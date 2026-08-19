@@ -63,6 +63,76 @@ export interface SystemParameter {
   isActiveLogic?: boolean
 }
 
+export interface Supplier {
+  id?: number
+  companyId?: number
+  supplierCode?: string
+  companyName: string
+  taxNumber?: string
+  iban?: string
+  balance?: number
+  isActive?: boolean
+}
+
+export interface Warehouse {
+  id?: number
+  companyId?: number
+  warehouseName: string
+  warehouseType?: 'FIXED' | 'VEHICLE'
+}
+
+export interface CashBankAccount {
+  id?: number
+  companyId?: number
+  accountName: string
+  accountType?: 'KASA' | 'BANKA'
+  currency?: string
+  bankName?: string
+  iban?: string
+  accountCode?: string
+  currentBalance?: number
+}
+
+export interface CheckNote {
+  id?: number
+  companyId?: number
+  instrumentType: 'CEK' | 'SENET'
+  direction: 'ALINAN' | 'VERILEN'
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  instrumentNumber?: string
+  bankName?: string
+  dueDate: string
+  amount: number
+  status?: string
+  cashBankAccountId?: number
+}
+
+export interface ChartOfAccount {
+  id?: number
+  accountCode: string
+  accountName: string
+  parentCode?: string
+  accountType?: string
+  isActive?: boolean
+}
+
+export interface JournalEntryLine {
+  accountCode: string
+  description?: string
+  debit: number
+  credit: number
+}
+
+export interface JournalEntry {
+  id?: number
+  entryNumber?: string
+  entryDate: string
+  entryType?: string
+  description?: string
+  lines: JournalEntryLine[]
+}
+
 export interface Invoice {
   id?: number
   companyId?: number

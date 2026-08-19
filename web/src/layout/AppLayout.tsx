@@ -18,8 +18,18 @@ const MODULE_LABELS: Record<string, string> = {
 // ek gorev 16 - buyuk kapsamli tam ekran seti ayri bir calisma).
 const IMPLEMENTED_ROUTES = new Set([
   '/sales/customers',
+  '/sales/customers/form',
   '/inventory/products',
+  '/inventory/products/form',
+  '/inventory/warehouses',
   '/sales/invoices/form',
+  '/purchases/suppliers',
+  '/purchases/suppliers/form',
+  '/finance/accounts/form',
+  '/finance/checks/form',
+  '/finance/checks',
+  '/accounting/chart-of-accounts',
+  '/accounting/journal-entries/form',
   '/sales/settings',
   '/purchases/settings',
   '/inventory/settings',
