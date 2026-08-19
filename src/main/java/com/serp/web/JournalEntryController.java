@@ -12,6 +12,7 @@ import java.util.List;
 import com.serp.web.dto.JournalEntryDto;
 import com.serp.web.dto.JournalEntryLineDto;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -30,6 +31,7 @@ public class JournalEntryController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public List<JournalEntryDto> list() {
         Long companyId = CurrentUser.get().companyId();
         return journalEntryRepository.findAll().stream()

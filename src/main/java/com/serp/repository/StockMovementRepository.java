@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StockMovementRepository extends JpaRepository<StockMovement, Long> {
 
     List<StockMovement> findBySourceDocumentIdAndMovementType(Long sourceDocumentId, StockMovementType movementType);
+
+    List<StockMovement> findByCompanyIdOrderByMovementDateDesc(Long companyId);
 }

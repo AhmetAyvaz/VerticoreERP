@@ -12,6 +12,7 @@ import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPag
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
 import { CheckNoteFormPage } from './pages/finance/CheckNoteFormPage'
 import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
+import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
@@ -21,6 +22,11 @@ import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPag
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
+import { AccountingTransactionsPage } from './pages/transactions/AccountingTransactionsPage'
+import { FinanceTransactionsPage } from './pages/transactions/FinanceTransactionsPage'
+import { InventoryTransactionsPage } from './pages/transactions/InventoryTransactionsPage'
+import { PurchaseTransactionsPage } from './pages/transactions/PurchaseTransactionsPage'
+import { SalesTransactionsPage } from './pages/transactions/SalesTransactionsPage'
 import { VanSalesPage } from './pages/vehicles/VanSalesPage'
 import { VehicleFormPage } from './pages/vehicles/VehicleFormPage'
 import { VehicleLoadingFormPage } from './pages/vehicles/VehicleLoadingFormPage'
@@ -57,8 +63,14 @@ function App() {
           <Route path="purchases/suppliers/form" element={<SupplierFormPage />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
+          <Route path="finance/transactions/form" element={<PaymentFormPage />} />
           <Route path="finance/checks/form" element={<CheckNoteFormPage />} />
           <Route path="finance/checks" element={<CheckNoteListPage />} />
+          <Route path="sales/transactions" element={<SalesTransactionsPage />} />
+          <Route path="purchases/transactions" element={<PurchaseTransactionsPage />} />
+          <Route path="inventory/transactions" element={<InventoryTransactionsPage />} />
+          <Route path="finance/transactions" element={<FinanceTransactionsPage />} />
+          <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
           <Route path="accounting/journal-entries/form" element={<JournalEntryFormPage />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />

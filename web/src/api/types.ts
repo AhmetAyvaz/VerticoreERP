@@ -136,6 +136,29 @@ export interface CreditNote {
   items: CreditNoteItem[]
 }
 
+export interface Payment {
+  id?: number
+  paymentType: 'TAHSILAT' | 'ODEME'
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  cashBankAccountId?: number
+  amount: number
+  paymentDate: string
+  matchedInvoiceId?: number
+}
+
+export interface StockMovement {
+  id?: number
+  productId: number
+  warehouseId?: number
+  movementType: string
+  sourceDocumentId?: number
+  quantityIn?: number
+  quantityOut?: number
+  unitCost?: number
+  movementDate?: string
+}
+
 export interface CashBankAccount {
   id?: number
   companyId?: number
