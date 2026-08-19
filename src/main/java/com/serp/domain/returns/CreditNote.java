@@ -1,0 +1,81 @@
+package com.serp.domain.returns;
+
+import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.Direction;
+import com.serp.domain.common.PartyType;
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "credit_notes")
+@Getter
+@Setter
+@NoArgsConstructor
+public class CreditNote {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Direction direction;
+
+    /** direction'a gore invoices.id ya da purchase_invoices.id (uygulama katmaninda cozumlenir) */
+    @Column(name = "original_invoice_id")
+    private Long originalInvoiceId;
+
+    @Column(name = "credit_note_number", nullable = false, length = 50)
+    private String creditNoteNumber;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "party_type", nullable = false, length = 10)
+    private PartyType partyType;
+
+    @Column(name = "party_id", nullable = false)
+    private Long partyId;
+
+    @Column(name = "warehouse_id")
+    private Long warehouseId;
+
+    @Column(name = "credit_note_date", nullable = false)
+    private LocalDate creditNoteDate;
+
+    @Column(columnDefinition = "TEXT")
+    private String reason;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private DocumentStatus status = DocumentStatus.DRAFT;
+
+    @Column(name = "net_total", precision = 18, scale = 2)
+    private BigDecimal netTotal;
+
+    @Column(name = "vat_total", precision = 18, scale = 2)
+    private BigDecimal vatTotal;
+
+    @Column(name = "grand_total", precision = 18, scale = 2)
+    private BigDecimal grandTotal;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+
+    @OneToMany(mappedBy = "creditNote", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<CreditNoteItem> items = new ArrayList<>();
+}

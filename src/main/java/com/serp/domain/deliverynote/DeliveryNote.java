@@ -1,0 +1,68 @@
+package com.serp.domain.deliverynote;
+
+import com.serp.domain.common.Direction;
+import com.serp.domain.common.DocumentSource;
+import com.serp.domain.common.PartyType;
+import jakarta.persistence.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "delivery_notes")
+@Getter
+@Setter
+@NoArgsConstructor
+public class DeliveryNote {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Direction direction;
+
+    @Column(name = "delivery_note_number", nullable = false, length = 50)
+    private String deliveryNoteNumber;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "party_type", nullable = false, length = 10)
+    private PartyType partyType;
+
+    @Column(name = "party_id", nullable = false)
+    private Long partyId;
+
+    @Column(name = "warehouse_id")
+    private Long warehouseId;
+
+    @Column(name = "delivery_date", nullable = false)
+    private LocalDate deliveryDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private DocumentSource source = DocumentSource.STANDARD;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+
+    @OneToMany(mappedBy = "deliveryNote", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<DeliveryNoteItem> items = new ArrayList<>();
+}

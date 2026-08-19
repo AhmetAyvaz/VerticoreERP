@@ -1,0 +1,38 @@
+package com.serp.domain.purchase;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "purchase_invoice_items")
+@Getter
+@Setter
+@NoArgsConstructor
+public class PurchaseInvoiceItem {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "purchase_invoice_id")
+    private PurchaseInvoice purchaseInvoice;
+
+    @Column(name = "product_id")
+    private Long productId;
+
+    @Column(precision = 18, scale = 3, nullable = false)
+    private BigDecimal quantity;
+
+    @Column(name = "unit_price", precision = 18, scale = 2, nullable = false)
+    private BigDecimal unitPrice;
+
+    @Column(name = "vat_rate", precision = 5, scale = 2)
+    private BigDecimal vatRate = new BigDecimal("20");
+
+    @Column(name = "line_total", precision = 18, scale = 2)
+    private BigDecimal lineTotal;
+}

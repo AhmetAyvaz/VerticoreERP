@@ -1,0 +1,76 @@
+package com.serp.engine;
+
+import com.serp.domain.accounting.PostingRule;
+import com.serp.domain.accounting.PostingRuleLine;
+import com.serp.domain.accounting.PostingSide;
+import com.serp.engine.amount.AmountBasisResolver;
+import com.serp.engine.condition.ConditionEvaluator;
+import com.serp.engine.token.AccountCodeResolver;
+import com.serp.repository.PostingRuleRepository;
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+
+/**
+ * Parametrik yevmiye kural motoru (Strategy deseniyle - bkz. serp-spec.md
+ * SS9.3 ve SS15 madde 2/3). company_id + event_type icin aktif kurallari
+ * priority sirasina gore dener, condition_json'i eslesen ilk kurali secer ve
+ * satirlarini (posting_rule_lines) hesaba/tutara cozumler.
+ */
+@Service
+public class PostingRuleEngine {
+
+    private final PostingRuleRepository postingRuleRepository;
+    private final ConditionEvaluator conditionEvaluator;
+    private final AmountBasisResolver amountBasisResolver;
+    private final AccountCodeResolver accountCodeResolver;
+
+    public PostingRuleEngine(
+            PostingRuleRepository postingRuleRepository,
+            ConditionEvaluator conditionEvaluator,
+            AmountBasisResolver amountBasisResolver,
+            AccountCodeResolver accountCodeResolver) {
+        this.postingRuleRepository = postingRuleRepository;
+        this.conditionEvaluator = conditionEvaluator;
+        this.amountBasisResolver = amountBasisResolver;
+        this.accountCodeResolver = accountCodeResolver;
+    }
+
+    public Optional<ResolvedPosting> resolve(PostingContext context) {
+        List<PostingRule> candidates = postingRuleRepository.findByCompanyIdAndEventTypeAndIsActiveTrueOrderByPriorityAsc(
+                context.getCompanyId(), context.getEventType());
+
+        for (PostingRule rule : candidates) {
+            if (conditionEvaluator.evaluate(rule.getConditionJson(), context)) {
+                List<ResolvedPostingLine> lines = rule.getLines().stream()
+                        .sorted(Comparator.comparing(PostingRuleLine::getLineOrder))
+                        .map(line -> new ResolvedPostingLine(
+                                accountCodeResolver.resolve(line.getAccountCode(), context),
+                                line.getSide(),
+                                amountBasisResolver.resolve(line.getAmountBasis(), context)))
+                        .toList();
+                assertBalanced(rule, lines);
+                return Optional.of(new ResolvedPosting(rule, lines));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void assertBalanced(PostingRule rule, List<ResolvedPostingLine> lines) {
+        BigDecimal debit = sumSide(lines, PostingSide.DEBIT);
+        BigDecimal credit = sumSide(lines, PostingSide.CREDIT);
+        if (debit.compareTo(credit) != 0) {
+            throw new IllegalStateException(
+                    "posting_rule id=" + rule.getId() + " dengeli degil: borc=" + debit + " alacak=" + credit);
+        }
+    }
+
+    private BigDecimal sumSide(List<ResolvedPostingLine> lines, PostingSide side) {
+        return lines.stream()
+                .filter(l -> l.side() == side)
+                .map(ResolvedPostingLine::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+}

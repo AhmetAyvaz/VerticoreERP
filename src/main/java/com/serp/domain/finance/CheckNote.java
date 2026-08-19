@@ -1,0 +1,68 @@
+package com.serp.domain.finance;
+
+import com.serp.domain.common.PartyType;
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "checks_notes")
+@Getter
+@Setter
+@NoArgsConstructor
+public class CheckNote {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "instrument_type", nullable = false, length = 10)
+    private InstrumentType instrumentType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private CheckDirection direction;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "party_type", nullable = false, length = 10)
+    private PartyType partyType;
+
+    @Column(name = "party_id", nullable = false)
+    private Long partyId;
+
+    @Column(name = "instrument_number", length = 50)
+    private String instrumentNumber;
+
+    @Column(name = "bank_name")
+    private String bankName;
+
+    @Column(name = "due_date", nullable = false)
+    private LocalDate dueDate;
+
+    @Column(precision = 18, scale = 2, nullable = false)
+    private BigDecimal amount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CheckStatus status = CheckStatus.PORTFOYDE;
+
+    @Column(name = "cash_bank_account_id")
+    private Long cashBankAccountId;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+}

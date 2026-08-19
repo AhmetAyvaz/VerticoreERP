@@ -1,0 +1,59 @@
+package com.serp.domain.inventory;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "products")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Product {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Column(name = "stock_code", nullable = false, length = 50)
+    private String stockCode;
+
+    @Column(name = "product_name", nullable = false)
+    private String productName;
+
+    /** TICARI_MAL, HAMMADDE, YARI_MAMUL, HIZMET */
+    @Column(name = "product_type", length = 30)
+    private String productType;
+
+    @Column(length = 20)
+    private String unit;
+
+    @Column(name = "purchase_price", precision = 18, scale = 2)
+    private BigDecimal purchasePrice = BigDecimal.ZERO;
+
+    @Column(name = "sales_price", precision = 18, scale = 2)
+    private BigDecimal salesPrice = BigDecimal.ZERO;
+
+    @Column(name = "purchase_vat_rate", precision = 5, scale = 2)
+    private BigDecimal purchaseVatRate = new BigDecimal("20");
+
+    @Column(name = "sales_vat_rate", precision = 5, scale = 2)
+    private BigDecimal salesVatRate = new BigDecimal("20");
+
+    @Column(name = "critical_stock_level", precision = 18, scale = 3)
+    private BigDecimal criticalStockLevel = BigDecimal.ZERO;
+
+    @Column(name = "current_stock", precision = 18, scale = 3)
+    private BigDecimal currentStock = BigDecimal.ZERO;
+
+    @Column(name = "is_active")
+    private Boolean isActive = true;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+}

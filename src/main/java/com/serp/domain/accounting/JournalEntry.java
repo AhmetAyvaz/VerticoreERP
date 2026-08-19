@@ -1,0 +1,62 @@
+package com.serp.domain.accounting;
+
+import jakarta.persistence.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Entity
+@Table(name = "journal_entries")
+@Getter
+@Setter
+@NoArgsConstructor
+public class JournalEntry {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
+    @Column(name = "entry_number", nullable = false, length = 50)
+    private String entryNumber;
+
+    @Column(name = "entry_date", nullable = false)
+    private LocalDate entryDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "entry_type", length = 30)
+    private JournalEntryType entryType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_event", length = 50)
+    private PostingEventType sourceEvent;
+
+    @Column(name = "source_document_id")
+    private Long sourceDocumentId;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+
+    @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<JournalEntryLine> lines = new ArrayList<>();
+
+    public void addLine(JournalEntryLine line) {
+        line.setJournalEntry(this);
+        lines.add(line);
+    }
+}
