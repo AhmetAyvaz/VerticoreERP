@@ -178,6 +178,11 @@ th {
 .items-table input {
   padding: 0.3rem;
 }
+.saved-hint {
+  color: #2c5f2d;
+  font-size: 0.8rem;
+  margin-left: 0.5rem;
+}
 .placeholder-page code {
   background: #eee;
   padding: 0.1rem 0.4rem;

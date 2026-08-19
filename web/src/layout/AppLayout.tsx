@@ -16,7 +16,17 @@ const MODULE_LABELS: Record<string, string> = {
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;
 // digerleri menude gorunur ama "yakinda" yer tutucusuna gider (bkz. SS15
 // ek gorev 16 - buyuk kapsamli tam ekran seti ayri bir calisma).
-const IMPLEMENTED_ROUTES = new Set(['/sales/customers', '/inventory/products', '/sales/invoices/form'])
+const IMPLEMENTED_ROUTES = new Set([
+  '/sales/customers',
+  '/inventory/products',
+  '/sales/invoices/form',
+  '/sales/settings',
+  '/purchases/settings',
+  '/inventory/settings',
+  '/finance/settings',
+  '/accounting/settings',
+  '/settings/system',
+])
 
 export function AppLayout() {
   const { username, role, logout } = useAuth()

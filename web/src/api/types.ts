@@ -53,6 +53,16 @@ export interface InvoiceItem {
   lineTotal?: number
 }
 
+export interface SystemParameter {
+  id?: number
+  paramKey: string
+  paramValue: string
+  dataType: 'BOOLEAN' | 'STRING' | 'INTEGER' | 'DECIMAL' | 'ENUM'
+  module: string
+  description?: string
+  isActiveLogic?: boolean
+}
+
 export interface Invoice {
   id?: number
   companyId?: number
