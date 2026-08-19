@@ -27,6 +27,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * yapar; {@link com.serp.web.graphql.GraphQlEnabledInterceptor} ise
  * sadece SYS_GRAPHQL_ENABLED kontrolunu ve principal'in GraphQLContext'e
  * aktarilmasini ustlenir (bkz. SS15 ek gorev 13).
+ *
+ * <p>/error de permitAll'dir: yakalanmamis bir istisna Spring Boot'un
+ * varsayilan hata yoluna dusebilir (JwtAuthenticationFilter ERROR
+ * dispatch'inde varsayilan olarak calismaz) - bu izin olmadan gercek bir
+ * 500 hatasi yanlislikla 401 olarak goruntuleniyordu. Asil onlem {@link
+ * com.serp.web.GlobalExceptionHandler}'daki genel Exception yakalayicisidir
+ * (bu, /error'a dusmeden once hatayi MVC katmaninda cozer); bu izin sadece
+ * ek bir guvenlik agidir (bkz. SS15 ek gorev 16 dogrulamasi).
  */
 @Configuration
 @EnableWebSecurity
@@ -42,7 +50,7 @@ public class SecurityConfig {
             throws Exception {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**", "/graphql")
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**", "/graphql", "/error")
                         .permitAll()
                         .anyRequest()
                         .authenticated())

@@ -5,14 +5,27 @@ import com.serp.service.BusinessRuleViolationException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Servis katmanindaki dogrulama/durum hatalarini temiz JSON yanitlarina cevirir (500 yerine). */
+/**
+ * Servis katmanindaki dogrulama/durum hatalarini temiz JSON yanitlarina
+ * cevirir (500 yerine). Sondaki genel {@code Exception} yakalayicisi
+ * kritik onemdedir: bu olmadan yakalanmamis herhangi bir istisna Spring
+ * Boot'un varsayilan /error yoluna dusuyor, bu yol SecurityConfig'te
+ * permitAll degil ve JWT filtresi ERROR dispatch'inde calismadigi icin
+ * gercek 500 hatasi yanlislikla 401 "Unauthorized" olarak goruluyordu
+ * (bkz. SS15 ek gorev 16 dogrulamasi sirasinda bulunan gercek hata).
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex) {
@@ -32,6 +45,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Object> handleIllegalArgument(IllegalArgumentException ex) {
         return body(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        return body(HttpStatus.BAD_REQUEST, "Veri butunlugu ihlali: eksik zorunlu alan ya da tekil kisit catismasi");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Object> handleUnexpected(Exception ex) {
+        log.error("Beklenmeyen hata", ex);
+        return body(HttpStatus.INTERNAL_SERVER_ERROR, "Beklenmeyen bir sunucu hatasi olustu");
     }
 
     private ResponseEntity<Object> body(HttpStatus status, String message) {

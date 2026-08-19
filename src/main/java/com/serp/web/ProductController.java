@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.inventory.Product;
 import com.serp.repository.ProductRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
 import java.util.List;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.*;
 public class ProductController {
 
     private final ProductRepository productRepository;
+    private final DocumentNumberingService documentNumberingService;
 
-    public ProductController(ProductRepository productRepository) {
+    public ProductController(ProductRepository productRepository, DocumentNumberingService documentNumberingService) {
         this.productRepository = productRepository;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -38,7 +41,10 @@ public class ProductController {
     public ProductDto create(@RequestBody ProductDto request) {
         Product product = new Product();
         product.setCompanyId(CurrentUser.get().companyId());
-        product.setStockCode(request.getStockCode());
+        product.setStockCode(
+                request.getStockCode() != null
+                        ? request.getStockCode()
+                        : documentNumberingService.next("URN", java.time.LocalDate.now().getYear(), productRepository.count() + 1));
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());
         product.setUnit(request.getUnit());
