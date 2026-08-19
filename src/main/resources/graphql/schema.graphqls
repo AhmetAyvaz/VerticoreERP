@@ -1,0 +1,50 @@
+# bkz. serp-spec.md SS0.1/SS2A (REST/GraphQL) ve SS15 ek gorev 13.
+# Kapsam: mevcut REST kaynaklarinin bir kismini salt-okunur (Query) olarak
+# GraphQL uzerinden de sunar; companyId her zaman JWT'den (CurrentUser)
+# cozumlenir, sema uzerinden alinmaz.
+
+type Query {
+    customers: [Customer!]!
+    products: [Product!]!
+    invoices: [Invoice!]!
+    menu: [MenuItem!]!
+}
+
+type Customer {
+    id: ID!
+    customerCode: String
+    companyName: String!
+    taxNumber: String
+    riskLimit: Float
+    balance: Float
+    isActive: Boolean
+}
+
+type Product {
+    id: ID!
+    stockCode: String!
+    productName: String!
+    unit: String
+    salesPrice: Float
+    currentStock: Float
+    isActive: Boolean
+}
+
+type Invoice {
+    id: ID!
+    invoiceNumber: String!
+    customerId: ID
+    invoiceDate: String
+    status: String!
+    netTotal: Float
+    vatTotal: Float
+    grandTotal: Float
+    source: String!
+}
+
+type MenuItem {
+    route: String!
+    label: String!
+    module: String!
+    enabled: Boolean!
+}
