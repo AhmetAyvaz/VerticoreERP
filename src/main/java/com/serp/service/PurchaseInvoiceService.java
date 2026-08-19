@@ -10,6 +10,7 @@ import com.serp.engine.PostingContext;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,6 +91,9 @@ public class PurchaseInvoiceService {
                 .build();
         journalPostingService.post(context);
 
+        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
+        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        Hibernate.initialize(invoice.getItems());
         return invoice;
     }
 

@@ -1,0 +1,90 @@
+package com.serp.web;
+
+import com.serp.domain.purchase.Supplier;
+import com.serp.repository.SupplierRepository;
+import com.serp.web.dto.SupplierDto;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/** bkz. serp-spec.md SS2.1/SS2.2 (Tedarikci Tanimlama ve Listesi). */
+@RestController
+@RequestMapping("/api/purchases/suppliers")
+public class SupplierController {
+
+    private final SupplierRepository supplierRepository;
+
+    public SupplierController(SupplierRepository supplierRepository) {
+        this.supplierRepository = supplierRepository;
+    }
+
+    @GetMapping
+    public List<SupplierDto> list(@RequestParam Long companyId) {
+        return supplierRepository.findAll().stream()
+                .filter(s -> companyId.equals(s.getCompanyId()) && !Boolean.TRUE.equals(s.getIsDeleted()))
+                .map(this::toDto)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<SupplierDto> get(@PathVariable Long id) {
+        return supplierRepository.findById(id).map(s -> ResponseEntity.ok(toDto(s))).orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping
+    public SupplierDto create(@RequestBody SupplierDto request) {
+        Supplier supplier = new Supplier();
+        supplier.setCompanyId(request.getCompanyId());
+        supplier.setSupplierCode(request.getSupplierCode());
+        supplier.setCompanyName(request.getCompanyName());
+        supplier.setTaxNumber(request.getTaxNumber());
+        supplier.setIban(request.getIban());
+        supplier.setBalance(BigDecimal.ZERO);
+        supplier.setIsActive(true);
+        supplier.setCreatedAt(LocalDateTime.now());
+        return toDto(supplierRepository.save(supplier));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<SupplierDto> update(@PathVariable Long id, @RequestBody SupplierDto request) {
+        return supplierRepository
+                .findById(id)
+                .map(supplier -> {
+                    supplier.setCompanyName(request.getCompanyName());
+                    supplier.setTaxNumber(request.getTaxNumber());
+                    supplier.setIban(request.getIban());
+                    if (request.getIsActive() != null) {
+                        supplier.setIsActive(request.getIsActive());
+                    }
+                    return ResponseEntity.ok(toDto(supplierRepository.save(supplier)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> softDelete(@PathVariable Long id) {
+        return supplierRepository
+                .findById(id)
+                .map(supplier -> {
+                    supplier.setIsDeleted(true);
+                    supplierRepository.save(supplier);
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    private SupplierDto toDto(Supplier supplier) {
+        SupplierDto dto = new SupplierDto();
+        dto.setId(supplier.getId());
+        dto.setCompanyId(supplier.getCompanyId());
+        dto.setSupplierCode(supplier.getSupplierCode());
+        dto.setCompanyName(supplier.getCompanyName());
+        dto.setTaxNumber(supplier.getTaxNumber());
+        dto.setIban(supplier.getIban());
+        dto.setBalance(supplier.getBalance());
+        dto.setIsActive(supplier.getIsActive());
+        return dto;
+    }
+}

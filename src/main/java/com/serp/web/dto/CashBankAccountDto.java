@@ -1,0 +1,21 @@
+package com.serp.web.dto;
+
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+public class CashBankAccountDto {
+    private Long id;
+    private Long companyId;
+    private String accountName;
+    private String accountType;
+    private String currency;
+    private String bankName;
+    private String iban;
+    private String accountCode;
+    private BigDecimal currentBalance;
+}

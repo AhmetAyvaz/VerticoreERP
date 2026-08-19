@@ -18,6 +18,7 @@ import com.serp.repository.PaymentRepository;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -104,6 +105,9 @@ public class SalesInvoiceService {
             recordCashCollection(invoice, approvedByUserId);
         }
 
+        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
+        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        Hibernate.initialize(invoice.getItems());
         return invoice;
     }
 

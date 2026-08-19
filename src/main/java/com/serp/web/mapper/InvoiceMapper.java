@@ -1,0 +1,46 @@
+package com.serp.web.mapper;
+
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.InvoiceItem;
+import com.serp.web.dto.InvoiceDto;
+import com.serp.web.dto.InvoiceItemDto;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/** Invoice entity <-> InvoiceDto donusumu (bkz. controller'lar arasi tekrar onlemek icin). */
+@Component
+public class InvoiceMapper {
+
+    public InvoiceDto toDto(Invoice invoice) {
+        InvoiceDto dto = new InvoiceDto();
+        dto.setId(invoice.getId());
+        dto.setCompanyId(invoice.getCompanyId());
+        dto.setInvoiceNumber(invoice.getInvoiceNumber());
+        dto.setCustomerId(invoice.getCustomerId());
+        dto.setWarehouseId(invoice.getWarehouseId());
+        dto.setInvoiceDate(invoice.getInvoiceDate());
+        dto.setDueDate(invoice.getDueDate());
+        dto.setPaymentType(invoice.getPaymentType() == null ? null : invoice.getPaymentType().name());
+        dto.setStatus(invoice.getStatus().name());
+        dto.setNetTotal(invoice.getNetTotal());
+        dto.setVatTotal(invoice.getVatTotal());
+        dto.setGrandTotal(invoice.getGrandTotal());
+        dto.setSource(invoice.getSource().name());
+        List<InvoiceItemDto> items = new ArrayList<>();
+        for (InvoiceItem item : invoice.getItems()) {
+            InvoiceItemDto itemDto = new InvoiceItemDto();
+            itemDto.setProductId(item.getProductId());
+            itemDto.setQuantity(item.getQuantity());
+            itemDto.setUnitPrice(item.getUnitPrice());
+            itemDto.setDiscount1(item.getDiscount1());
+            itemDto.setDiscount2(item.getDiscount2());
+            itemDto.setVatRate(item.getVatRate());
+            itemDto.setWithholdingRate(item.getWithholdingRate());
+            itemDto.setLineTotal(item.getLineTotal());
+            items.add(itemDto);
+        }
+        dto.setItems(items);
+        return dto;
+    }
+}

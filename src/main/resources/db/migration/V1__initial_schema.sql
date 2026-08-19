@@ -48,6 +48,11 @@ CREATE TABLE system_parameters (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- [DUZELTILDI] SS13'te tanimli degildi; ayni company_id+param_key icin
+-- birden fazla satir olusursa PostingRuleEngine'in bagli oldugu tekil
+-- parametre okumasi (SystemParameterService) calisma anda hata verirdi.
+CREATE UNIQUE INDEX ux_system_parameters_key ON system_parameters(company_id, param_key);
+
 -- OTOMATIK YEVMIYE ENTEGRASYON KURALLARI (satir tabanli)
 CREATE TABLE posting_rules (
     id BIGSERIAL PRIMARY KEY,
@@ -388,7 +393,7 @@ CREATE TABLE vehicle_reconciliations (
     sold_quantity DECIMAL(18,3),
     returned_quantity DECIMAL(18,3),
     discrepancy_quantity DECIMAL(18,3),
-    status VARCHAR(20) DEFAULT 'PENDING', -- PENDING, RECONCILED, DISCREPANCY_FLAGGED, DISCREPANCY_CORRECTED
+    status VARCHAR(30) DEFAULT 'PENDING', -- PENDING, RECONCILED, DISCREPANCY_FLAGGED, DISCREPANCY_CORRECTED [DUZELTILDI: VARCHAR(20) DISCREPANCY_CORRECTED (21 karakter) icin yetersizdi]
     created_by BIGINT REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

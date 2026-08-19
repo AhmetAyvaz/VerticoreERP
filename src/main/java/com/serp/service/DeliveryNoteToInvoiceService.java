@@ -9,11 +9,14 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
+import com.serp.domain.sales.PaymentType;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.service.PricingCalculator.LineTotals;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -26,9 +29,16 @@ import org.springframework.transaction.annotation.Transactional;
  * invoice_delivery_notes / purchase_invoice_delivery_notes ile isaretlenir
  * ve SalesInvoiceService/PurchaseInvoiceService onay aninda bu iliskiyi
  * kontrol ederek stok hareketini atlar.
+ *
+ * <p>delivery_note_items'ta KDV orani tutulmadigindan (bkz. SS13), donusum
+ * sirasinda urun bazinda varsayilan KDV orani (%20, invoice_items'in kendi
+ * varsayilanina esit) kullanilir. Acik irsaliyeden faturalandirma dogasi
+ * geregi vadeli oldugundan payment_type=CREDIT atanir.
  */
 @Service
 public class DeliveryNoteToInvoiceService {
+
+    private static final BigDecimal DEFAULT_VAT_RATE = new BigDecimal("20");
 
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceRepository invoiceRepository;
@@ -63,18 +73,30 @@ public class DeliveryNoteToInvoiceService {
         invoice.setCustomerId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
         invoice.setInvoiceDate(invoiceDate);
+        invoice.setPaymentType(PaymentType.CREDIT);
         invoice.setSource(first.getSource());
 
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
+                LineTotals totals = PricingCalculator.computeLine(
+                        dnItem.getQuantity(), dnItem.getUnitPrice(), null, null, DEFAULT_VAT_RATE);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(dnItem.getQuantity());
                 invoiceItem.setUnitPrice(dnItem.getUnitPrice());
+                invoiceItem.setVatRate(DEFAULT_VAT_RATE);
+                invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setInvoice(invoice);
                 invoice.getItems().add(invoiceItem);
+                net = net.add(totals.net());
+                vat = vat.add(totals.vat());
             }
         }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
 
         Invoice savedInvoice = invoiceRepository.save(invoice);
 
@@ -100,16 +122,27 @@ public class DeliveryNoteToInvoiceService {
         invoice.setWarehouseId(first.getWarehouseId());
         invoice.setInvoiceDate(invoiceDate);
 
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
+                LineTotals totals = PricingCalculator.computeLine(
+                        dnItem.getQuantity(), dnItem.getUnitPrice(), null, null, DEFAULT_VAT_RATE);
                 PurchaseInvoiceItem invoiceItem = new PurchaseInvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(dnItem.getQuantity());
                 invoiceItem.setUnitPrice(dnItem.getUnitPrice());
+                invoiceItem.setVatRate(DEFAULT_VAT_RATE);
+                invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
                 invoice.getItems().add(invoiceItem);
+                net = net.add(totals.net());
+                vat = vat.add(totals.vat());
             }
         }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
 
         PurchaseInvoice savedInvoice = purchaseInvoiceRepository.save(invoice);
 

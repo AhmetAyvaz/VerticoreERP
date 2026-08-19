@@ -1,0 +1,97 @@
+package com.serp.web;
+
+import com.serp.domain.common.DocumentSource;
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.InvoiceItem;
+import com.serp.domain.sales.PaymentType;
+import com.serp.repository.InvoiceRepository;
+import com.serp.service.PricingCalculator;
+import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.service.SalesInvoiceService;
+import com.serp.web.dto.InvoiceDto;
+import com.serp.web.dto.InvoiceItemDto;
+import com.serp.web.mapper.InvoiceMapper;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+/** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma). */
+@RestController
+@RequestMapping("/api/sales/invoices")
+public class SalesInvoiceController {
+
+    private final InvoiceRepository invoiceRepository;
+    private final SalesInvoiceService salesInvoiceService;
+    private final InvoiceMapper invoiceMapper;
+
+    public SalesInvoiceController(
+            InvoiceRepository invoiceRepository, SalesInvoiceService salesInvoiceService, InvoiceMapper invoiceMapper) {
+        this.invoiceRepository = invoiceRepository;
+        this.salesInvoiceService = salesInvoiceService;
+        this.invoiceMapper = invoiceMapper;
+    }
+
+    @GetMapping
+    @Transactional(readOnly = true)
+    public List<InvoiceDto> list(@RequestParam Long companyId) {
+        return invoiceRepository.findAll().stream()
+                .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
+                .map(invoiceMapper::toDto)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<InvoiceDto> get(@PathVariable Long id) {
+        return invoiceRepository.findById(id).map(i -> ResponseEntity.ok(invoiceMapper.toDto(i))).orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping
+    public InvoiceDto create(@RequestBody InvoiceDto request) {
+        Invoice invoice = new Invoice();
+        invoice.setCompanyId(request.getCompanyId());
+        invoice.setInvoiceNumber(request.getInvoiceNumber());
+        invoice.setCustomerId(request.getCustomerId());
+        invoice.setWarehouseId(request.getWarehouseId());
+        invoice.setInvoiceDate(request.getInvoiceDate());
+        invoice.setDueDate(request.getDueDate());
+        invoice.setPaymentType(request.getPaymentType() == null ? null : PaymentType.valueOf(request.getPaymentType()));
+        invoice.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
+        invoice.setCreatedAt(LocalDateTime.now());
+
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        for (InvoiceItemDto itemDto : request.getItems()) {
+            LineTotals totals = PricingCalculator.computeLine(
+                    itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    itemDto.getVatRate());
+            InvoiceItem item = new InvoiceItem();
+            item.setProductId(itemDto.getProductId());
+            item.setQuantity(itemDto.getQuantity());
+            item.setUnitPrice(itemDto.getUnitPrice());
+            item.setDiscount1(itemDto.getDiscount1());
+            item.setDiscount2(itemDto.getDiscount2());
+            item.setVatRate(itemDto.getVatRate());
+            item.setWithholdingRate(itemDto.getWithholdingRate());
+            item.setLineTotal(totals.grand());
+            item.setInvoice(invoice);
+            invoice.getItems().add(item);
+            net = net.add(totals.net());
+            vat = vat.add(totals.vat());
+        }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
+
+        return invoiceMapper.toDto(invoiceRepository.save(invoice));
+    }
+
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<InvoiceDto> approve(@PathVariable Long id, @RequestParam Long userId) {
+        Invoice approved = salesInvoiceService.approve(id, userId);
+        return ResponseEntity.ok(invoiceMapper.toDto(approved));
+    }
+}

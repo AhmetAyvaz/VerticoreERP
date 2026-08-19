@@ -1,0 +1,114 @@
+package com.serp.web;
+
+import com.serp.domain.inventory.Product;
+import com.serp.repository.ProductRepository;
+import com.serp.web.dto.ProductDto;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/** bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun Listesi). */
+@RestController
+@RequestMapping("/api/inventory/products")
+public class ProductController {
+
+    private final ProductRepository productRepository;
+
+    public ProductController(ProductRepository productRepository) {
+        this.productRepository = productRepository;
+    }
+
+    @GetMapping
+    public List<ProductDto> list(@RequestParam Long companyId) {
+        return productRepository.findAll().stream()
+                .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+                .map(this::toDto)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ProductDto> get(@PathVariable Long id) {
+        return productRepository.findById(id).map(p -> ResponseEntity.ok(toDto(p))).orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping
+    public ProductDto create(@RequestBody ProductDto request) {
+        Product product = new Product();
+        product.setCompanyId(request.getCompanyId());
+        product.setStockCode(request.getStockCode());
+        product.setProductName(request.getProductName());
+        product.setProductType(request.getProductType());
+        product.setUnit(request.getUnit());
+        product.setPurchasePrice(nz(request.getPurchasePrice()));
+        product.setSalesPrice(nz(request.getSalesPrice()));
+        if (request.getPurchaseVatRate() != null) {
+            product.setPurchaseVatRate(request.getPurchaseVatRate());
+        }
+        if (request.getSalesVatRate() != null) {
+            product.setSalesVatRate(request.getSalesVatRate());
+        }
+        product.setCriticalStockLevel(nz(request.getCriticalStockLevel()));
+        product.setCurrentStock(BigDecimal.ZERO);
+        product.setIsActive(true);
+        return toDto(productRepository.save(product));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {
+        return productRepository
+                .findById(id)
+                .map(product -> {
+                    product.setProductName(request.getProductName());
+                    product.setUnit(request.getUnit());
+                    if (request.getPurchasePrice() != null) {
+                        product.setPurchasePrice(request.getPurchasePrice());
+                    }
+                    if (request.getSalesPrice() != null) {
+                        product.setSalesPrice(request.getSalesPrice());
+                    }
+                    if (request.getCriticalStockLevel() != null) {
+                        product.setCriticalStockLevel(request.getCriticalStockLevel());
+                    }
+                    if (request.getIsActive() != null) {
+                        product.setIsActive(request.getIsActive());
+                    }
+                    return ResponseEntity.ok(toDto(productRepository.save(product)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> softDelete(@PathVariable Long id) {
+        return productRepository
+                .findById(id)
+                .map(product -> {
+                    product.setIsDeleted(true);
+                    productRepository.save(product);
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    private BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private ProductDto toDto(Product product) {
+        ProductDto dto = new ProductDto();
+        dto.setId(product.getId());
+        dto.setCompanyId(product.getCompanyId());
+        dto.setStockCode(product.getStockCode());
+        dto.setProductName(product.getProductName());
+        dto.setProductType(product.getProductType());
+        dto.setUnit(product.getUnit());
+        dto.setPurchasePrice(product.getPurchasePrice());
+        dto.setSalesPrice(product.getSalesPrice());
+        dto.setPurchaseVatRate(product.getPurchaseVatRate());
+        dto.setSalesVatRate(product.getSalesVatRate());
+        dto.setCriticalStockLevel(product.getCriticalStockLevel());
+        dto.setCurrentStock(product.getCurrentStock());
+        dto.setIsActive(product.getIsActive());
+        return dto;
+    }
+}

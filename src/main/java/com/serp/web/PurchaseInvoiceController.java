@@ -1,0 +1,94 @@
+package com.serp.web;
+
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.service.PricingCalculator;
+import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.service.PurchaseInvoiceService;
+import com.serp.web.dto.PurchaseInvoiceDto;
+import com.serp.web.dto.PurchaseInvoiceItemDto;
+import com.serp.web.mapper.PurchaseInvoiceMapper;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris). */
+@RestController
+@RequestMapping("/api/purchases/invoices")
+public class PurchaseInvoiceController {
+
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final PurchaseInvoiceService purchaseInvoiceService;
+    private final PurchaseInvoiceMapper purchaseInvoiceMapper;
+
+    public PurchaseInvoiceController(
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            PurchaseInvoiceService purchaseInvoiceService,
+            PurchaseInvoiceMapper purchaseInvoiceMapper) {
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.purchaseInvoiceService = purchaseInvoiceService;
+        this.purchaseInvoiceMapper = purchaseInvoiceMapper;
+    }
+
+    @GetMapping
+    @Transactional(readOnly = true)
+    public List<PurchaseInvoiceDto> list(@RequestParam Long companyId) {
+        return purchaseInvoiceRepository.findAll().stream()
+                .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
+                .map(purchaseInvoiceMapper::toDto)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<PurchaseInvoiceDto> get(@PathVariable Long id) {
+        return purchaseInvoiceRepository
+                .findById(id)
+                .map(i -> ResponseEntity.ok(purchaseInvoiceMapper.toDto(i)))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping
+    public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
+        PurchaseInvoice invoice = new PurchaseInvoice();
+        invoice.setCompanyId(request.getCompanyId());
+        invoice.setInvoiceNumber(request.getInvoiceNumber());
+        invoice.setSupplierId(request.getSupplierId());
+        invoice.setWarehouseId(request.getWarehouseId());
+        invoice.setInvoiceDate(request.getInvoiceDate());
+        invoice.setDueDate(request.getDueDate());
+        invoice.setCreatedAt(LocalDateTime.now());
+
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        for (PurchaseInvoiceItemDto itemDto : request.getItems()) {
+            LineTotals totals = PricingCalculator.computeLine(
+                    itemDto.getQuantity(), itemDto.getUnitPrice(), null, null, itemDto.getVatRate());
+            PurchaseInvoiceItem item = new PurchaseInvoiceItem();
+            item.setProductId(itemDto.getProductId());
+            item.setQuantity(itemDto.getQuantity());
+            item.setUnitPrice(itemDto.getUnitPrice());
+            item.setVatRate(itemDto.getVatRate());
+            item.setLineTotal(totals.grand());
+            item.setPurchaseInvoice(invoice);
+            invoice.getItems().add(item);
+            net = net.add(totals.net());
+            vat = vat.add(totals.vat());
+        }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
+
+        return purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.save(invoice));
+    }
+
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id, @RequestParam Long userId) {
+        PurchaseInvoice approved = purchaseInvoiceService.approve(id, userId);
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
+    }
+}

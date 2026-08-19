@@ -1,0 +1,38 @@
+package com.serp.web.mapper;
+
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.web.dto.DeliveryNoteDto;
+import com.serp.web.dto.DeliveryNoteItemDto;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/** DeliveryNote entity <-> DeliveryNoteDto donusumu. */
+@Component
+public class DeliveryNoteMapper {
+
+    public DeliveryNoteDto toDto(DeliveryNote deliveryNote) {
+        DeliveryNoteDto dto = new DeliveryNoteDto();
+        dto.setId(deliveryNote.getId());
+        dto.setCompanyId(deliveryNote.getCompanyId());
+        dto.setDirection(deliveryNote.getDirection().name());
+        dto.setDeliveryNoteNumber(deliveryNote.getDeliveryNoteNumber());
+        dto.setPartyType(deliveryNote.getPartyType().name());
+        dto.setPartyId(deliveryNote.getPartyId());
+        dto.setWarehouseId(deliveryNote.getWarehouseId());
+        dto.setDeliveryDate(deliveryNote.getDeliveryDate());
+        dto.setStatus(deliveryNote.getStatus().name());
+        dto.setSource(deliveryNote.getSource().name());
+        List<DeliveryNoteItemDto> items = new ArrayList<>();
+        for (DeliveryNoteItem item : deliveryNote.getItems()) {
+            DeliveryNoteItemDto itemDto = new DeliveryNoteItemDto();
+            itemDto.setProductId(item.getProductId());
+            itemDto.setQuantity(item.getQuantity());
+            itemDto.setUnitPrice(item.getUnitPrice());
+            items.add(itemDto);
+        }
+        dto.setItems(items);
+        return dto;
+    }
+}

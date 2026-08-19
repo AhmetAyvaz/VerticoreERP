@@ -1,0 +1,41 @@
+package com.serp.web.mapper;
+
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.web.dto.PurchaseInvoiceDto;
+import com.serp.web.dto.PurchaseInvoiceItemDto;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/** PurchaseInvoice entity <-> PurchaseInvoiceDto donusumu. */
+@Component
+public class PurchaseInvoiceMapper {
+
+    public PurchaseInvoiceDto toDto(PurchaseInvoice invoice) {
+        PurchaseInvoiceDto dto = new PurchaseInvoiceDto();
+        dto.setId(invoice.getId());
+        dto.setCompanyId(invoice.getCompanyId());
+        dto.setInvoiceNumber(invoice.getInvoiceNumber());
+        dto.setSupplierId(invoice.getSupplierId());
+        dto.setWarehouseId(invoice.getWarehouseId());
+        dto.setInvoiceDate(invoice.getInvoiceDate());
+        dto.setDueDate(invoice.getDueDate());
+        dto.setStatus(invoice.getStatus().name());
+        dto.setNetTotal(invoice.getNetTotal());
+        dto.setVatTotal(invoice.getVatTotal());
+        dto.setGrandTotal(invoice.getGrandTotal());
+        List<PurchaseInvoiceItemDto> items = new ArrayList<>();
+        for (PurchaseInvoiceItem item : invoice.getItems()) {
+            PurchaseInvoiceItemDto itemDto = new PurchaseInvoiceItemDto();
+            itemDto.setProductId(item.getProductId());
+            itemDto.setQuantity(item.getQuantity());
+            itemDto.setUnitPrice(item.getUnitPrice());
+            itemDto.setVatRate(item.getVatRate());
+            itemDto.setLineTotal(item.getLineTotal());
+            items.add(itemDto);
+        }
+        dto.setItems(items);
+        return dto;
+    }
+}
