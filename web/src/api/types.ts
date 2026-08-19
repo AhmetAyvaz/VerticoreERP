@@ -81,6 +81,61 @@ export interface Warehouse {
   warehouseType?: 'FIXED' | 'VEHICLE'
 }
 
+export interface Vehicle {
+  id?: number
+  companyId?: number
+  plateNumber: string
+  driverUserId?: number
+  warehouseId?: number
+  isActive?: boolean
+}
+
+export interface DeliveryNoteItem {
+  productId: number
+  quantity: number
+  unitPrice: number
+}
+
+export interface DeliveryNote {
+  id?: number
+  companyId?: number
+  direction: 'SALES' | 'PURCHASE'
+  deliveryNoteNumber?: string
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  warehouseId?: number
+  deliveryDate: string
+  status?: string
+  source?: string
+  items: DeliveryNoteItem[]
+}
+
+export interface CreditNoteItem {
+  productId: number
+  quantity: number
+  unitPrice: number
+  vatRate: number
+  lineTotal?: number
+}
+
+export interface CreditNote {
+  id?: number
+  companyId?: number
+  direction: 'SALES' | 'PURCHASE'
+  originalInvoiceId?: number
+  creditNoteNumber?: string
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  warehouseId?: number
+  creditNoteDate: string
+  reason?: string
+  status?: string
+  netTotal?: number
+  vatTotal?: number
+  grandTotal?: number
+  items: CreditNoteItem[]
+}
+
 export interface CashBankAccount {
   id?: number
   companyId?: number

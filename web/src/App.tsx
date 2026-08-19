@@ -7,16 +7,24 @@ import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
 import { JournalEntryFormPage } from './pages/accounting/JournalEntryFormPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
+import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
+import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
 import { CheckNoteFormPage } from './pages/finance/CheckNoteFormPage'
 import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
+import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
+import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
+import { VanSalesPage } from './pages/vehicles/VanSalesPage'
+import { VehicleFormPage } from './pages/vehicles/VehicleFormPage'
+import { VehicleLoadingFormPage } from './pages/vehicles/VehicleLoadingFormPage'
+import { VehicleReconciliationPage } from './pages/vehicles/VehicleReconciliationPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 
 /**
@@ -47,11 +55,22 @@ function App() {
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
           <Route path="purchases/suppliers/form" element={<SupplierFormPage />} />
+          <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/checks/form" element={<CheckNoteFormPage />} />
           <Route path="finance/checks" element={<CheckNoteListPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
           <Route path="accounting/journal-entries/form" element={<JournalEntryFormPage />} />
+          <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />
+          <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
+          <Route path="purchases/delivery-notes/form" element={<DeliveryNoteFormPage direction="PURCHASE" />} />
+          <Route path="purchases/delivery-notes" element={<DeliveryNoteListPage direction="PURCHASE" />} />
+          <Route path="sales/vehicles/form" element={<VehicleFormPage />} />
+          <Route path="sales/vehicle-loading/form" element={<VehicleLoadingFormPage />} />
+          <Route path="sales/van-sales" element={<VanSalesPage />} />
+          <Route path="sales/vehicle-reconciliation" element={<VehicleReconciliationPage />} />
+          <Route path="sales/returns/form" element={<ReturnFormPage direction="SALES" />} />
+          <Route path="purchases/returns/form" element={<ReturnFormPage direction="PURCHASE" />} />
           <Route path="sales/settings" element={<SettingsPage module="SALES" title="Satis Kurulumu" />} />
           <Route path="purchases/settings" element={<SettingsPage module="PURCHASE" title="Satin Alma Kurulumu" />} />
           <Route path="inventory/settings" element={<SettingsPage module="INVENTORY" title="Stok Kurulumu" />} />

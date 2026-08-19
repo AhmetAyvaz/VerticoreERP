@@ -6,6 +6,7 @@ import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.service.DocumentNumberingService;
 import com.serp.service.PurchaseInvoiceService;
 import com.serp.web.dto.PurchaseInvoiceDto;
 import com.serp.web.dto.PurchaseInvoiceItemDto;
@@ -25,14 +26,17 @@ public class PurchaseInvoiceController {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceService purchaseInvoiceService;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
+    private final DocumentNumberingService documentNumberingService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceService purchaseInvoiceService,
-            PurchaseInvoiceMapper purchaseInvoiceMapper) {
+            PurchaseInvoiceMapper purchaseInvoiceMapper,
+            DocumentNumberingService documentNumberingService) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -56,9 +60,13 @@ public class PurchaseInvoiceController {
 
     @PostMapping
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
+        Long companyId = CurrentUser.get().companyId();
         PurchaseInvoice invoice = new PurchaseInvoice();
-        invoice.setCompanyId(CurrentUser.get().companyId());
-        invoice.setInvoiceNumber(request.getInvoiceNumber());
+        invoice.setCompanyId(companyId);
+        invoice.setInvoiceNumber(
+                request.getInvoiceNumber() != null
+                        ? request.getInvoiceNumber()
+                        : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
         invoice.setSupplierId(request.getSupplierId());
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());

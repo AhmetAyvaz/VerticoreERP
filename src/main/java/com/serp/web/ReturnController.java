@@ -6,6 +6,7 @@ import com.serp.domain.returns.CreditNote;
 import com.serp.domain.returns.CreditNoteItem;
 import com.serp.repository.CreditNoteRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.DocumentNumberingService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.ReturnService;
@@ -26,10 +27,13 @@ public class ReturnController {
 
     private final CreditNoteRepository creditNoteRepository;
     private final ReturnService returnService;
+    private final DocumentNumberingService documentNumberingService;
 
-    public ReturnController(CreditNoteRepository creditNoteRepository, ReturnService returnService) {
+    public ReturnController(
+            CreditNoteRepository creditNoteRepository, ReturnService returnService, DocumentNumberingService documentNumberingService) {
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -51,11 +55,16 @@ public class ReturnController {
 
     @PostMapping
     public CreditNoteDto create(@RequestBody CreditNoteDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        Direction direction = Direction.valueOf(request.getDirection());
         CreditNote creditNote = new CreditNote();
-        creditNote.setCompanyId(CurrentUser.get().companyId());
-        creditNote.setDirection(Direction.valueOf(request.getDirection()));
+        creditNote.setCompanyId(companyId);
+        creditNote.setDirection(direction);
         creditNote.setOriginalInvoiceId(request.getOriginalInvoiceId());
-        creditNote.setCreditNoteNumber(request.getCreditNoteNumber());
+        creditNote.setCreditNoteNumber(
+                request.getCreditNoteNumber() != null
+                        ? request.getCreditNoteNumber()
+                        : documentNumberingService.next("IADE", java.time.LocalDate.now().getYear(), creditNoteRepository.count() + 1));
         creditNote.setPartyType(PartyType.valueOf(request.getPartyType()));
         creditNote.setPartyId(request.getPartyId());
         creditNote.setWarehouseId(request.getWarehouseId());
