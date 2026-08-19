@@ -35,7 +35,7 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
 - [x] 14. Webhook motoru (§12) — `INVOICE_CREATED`, `STOCK_LOW`, `DELIVERY_NOTE_OVERDUE`, `CHECK_DUE_SOON`, `RETURN_APPROVED` olayları
 - [x] 15. RabbitMQ mesaj kuyruğu entegrasyonu (§0.1, §2A, `SYS_MESSAGE_QUEUE_PROVIDER`)
 - [x] 16. React (Web) frontend iskeleti — §1-§10'daki ekranlar (buyuk kapsam, ayrica onay gerekir)
-- [ ] 17. React Native mobil frontend iskeleti — Sıcak Satış ekranı öncelikli (§2B) (buyuk kapsam, ayrica onay gerekir)
+- [x] 17. React Native mobil frontend iskeleti — Sıcak Satış ekranı öncelikli (§2B) (buyuk kapsam, ayrica onay gerekir)
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
