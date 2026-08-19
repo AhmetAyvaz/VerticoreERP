@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: serp
+  datasource:
+    url: ${SERP_DB_URL:jdbc:postgresql://localhost:5432/serp}
+    username: ${SERP_DB_USER:serp}
+    password: ${SERP_DB_PASSWORD:serp}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration

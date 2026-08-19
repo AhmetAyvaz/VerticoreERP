@@ -7,7 +7,7 @@ commit atılır (bkz. `CLAUDE.md`).
 
 ## Faz 1 — Başlangıç Adımları (§15)
 
-- [ ] 1. PostgreSQL veritabanı şemasını (§13) migration dosyaları olarak oluştur (partial unique index'ler dahil)
+- [x] 1. PostgreSQL veritabanı şemasını (§13) migration dosyaları olarak oluştur (partial unique index'ler dahil)
 - [ ] 2. Java Spring Boot Domain Entity sınıflarını ve satır-tabanlı (`posting_rule_lines`) Parametrik Rule Engine servis mimarisini (Strategy deseniyle) oluştur
 - [ ] 3. Fatura/iade onaylandığında `posting_rules` + `posting_rule_lines`'ı okuyup `{DEFAULT_CASH_ACCOUNT}` / `{DEFAULT_PAYMENT_ACCOUNT}` gibi token'ları belgenin `source` alanına göre çözümleyerek otomatik Yevmiye Kaydı üreten Java kod bloklarını oluştur
 - [ ] 4. Aşağıdaki iş akışlarını uygula:
