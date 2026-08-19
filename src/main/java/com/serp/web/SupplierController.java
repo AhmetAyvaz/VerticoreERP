@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.purchase.Supplier;
 import com.serp.repository.SupplierRepository;
+import com.serp.security.CurrentUser;
 import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
@@ -24,7 +25,8 @@ public class SupplierController {
     }
 
     @GetMapping
-    public List<SupplierDto> list(@RequestParam Long companyId) {
+    public List<SupplierDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return supplierRepository.findAll().stream()
                 .filter(s -> companyId.equals(s.getCompanyId()) && !Boolean.TRUE.equals(s.getIsDeleted()))
                 .map(this::toDto)
@@ -38,13 +40,14 @@ public class SupplierController {
 
     @PostMapping
     public SupplierDto create(@RequestBody SupplierDto request) {
+        Long companyId = CurrentUser.get().companyId();
         Supplier supplier = new Supplier();
-        supplier.setCompanyId(request.getCompanyId());
+        supplier.setCompanyId(companyId);
         supplier.setSupplierCode(
                 request.getSupplierCode() != null
                         ? request.getSupplierCode()
                         : documentNumberingService.generate(
-                                request.getCompanyId(), "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1));
+                                companyId, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1));
         supplier.setCompanyName(request.getCompanyName());
         supplier.setTaxNumber(request.getTaxNumber());
         supplier.setIban(request.getIban());

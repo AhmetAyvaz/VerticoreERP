@@ -30,6 +30,9 @@ public class User {
     @Column(nullable = false, length = 30)
     private UserRole role;
 
+    @Column(name = "password_hash")
+    private String passwordHash;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 

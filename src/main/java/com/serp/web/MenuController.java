@@ -1,10 +1,10 @@
 package com.serp.web;
 
+import com.serp.security.CurrentUser;
 import com.serp.service.MenuService;
 import com.serp.web.dto.MenuItemDto;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -22,7 +22,7 @@ public class MenuController {
     }
 
     @GetMapping("/api/config/menu")
-    public List<MenuItemDto> getMenu(@RequestParam(name = "companyId", defaultValue = "1") Long companyId) {
-        return menuService.getMenu(companyId);
+    public List<MenuItemDto> getMenu() {
+        return menuService.getMenu(CurrentUser.get().companyId());
     }
 }

@@ -1,5 +1,6 @@
 package com.serp.web;
 
+import com.serp.security.InvalidCredentialsException;
 import com.serp.service.BusinessRuleViolationException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -12,6 +13,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /** Servis katmanindaki dogrulama/durum hatalarini temiz JSON yanitlarina cevirir (500 yerine). */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex) {
+        return body(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
 
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<Object> handleBusinessRuleViolation(BusinessRuleViolationException ex) {

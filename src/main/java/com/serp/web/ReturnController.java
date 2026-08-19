@@ -5,6 +5,7 @@ import com.serp.domain.common.PartyType;
 import com.serp.domain.returns.CreditNote;
 import com.serp.domain.returns.CreditNoteItem;
 import com.serp.repository.CreditNoteRepository;
+import com.serp.security.CurrentUser;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.ReturnService;
@@ -33,7 +34,8 @@ public class ReturnController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    public List<CreditNoteDto> list(@RequestParam Long companyId, @RequestParam(required = false) String direction) {
+    public List<CreditNoteDto> list(@RequestParam(required = false) String direction) {
+        Long companyId = CurrentUser.get().companyId();
         return creditNoteRepository.findAll().stream()
                 .filter(cn -> companyId.equals(cn.getCompanyId()) && !Boolean.TRUE.equals(cn.getIsDeleted()))
                 .filter(cn -> direction == null || cn.getDirection().name().equals(direction))
@@ -50,7 +52,7 @@ public class ReturnController {
     @PostMapping
     public CreditNoteDto create(@RequestBody CreditNoteDto request) {
         CreditNote creditNote = new CreditNote();
-        creditNote.setCompanyId(request.getCompanyId());
+        creditNote.setCompanyId(CurrentUser.get().companyId());
         creditNote.setDirection(Direction.valueOf(request.getDirection()));
         creditNote.setOriginalInvoiceId(request.getOriginalInvoiceId());
         creditNote.setCreditNoteNumber(request.getCreditNoteNumber());
@@ -85,8 +87,8 @@ public class ReturnController {
     }
 
     @PostMapping("/{id}/approve")
-    public ResponseEntity<CreditNoteDto> approve(@PathVariable Long id, @RequestParam Long userId) {
-        CreditNote approved = returnService.approve(id, userId);
+    public ResponseEntity<CreditNoteDto> approve(@PathVariable Long id) {
+        CreditNote approved = returnService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(toDto(approved));
     }
 

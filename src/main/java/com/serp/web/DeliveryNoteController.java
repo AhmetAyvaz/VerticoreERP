@@ -6,6 +6,7 @@ import com.serp.domain.common.PartyType;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.repository.DeliveryNoteRepository;
+import com.serp.security.CurrentUser;
 import com.serp.service.DeliveryNoteService;
 import com.serp.service.DeliveryNoteToInvoiceService;
 import com.serp.service.DocumentNumberingService;
@@ -57,7 +58,8 @@ public class DeliveryNoteController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    public List<DeliveryNoteDto> list(@RequestParam Long companyId, @RequestParam(required = false) String direction) {
+    public List<DeliveryNoteDto> list(@RequestParam(required = false) String direction) {
+        Long companyId = CurrentUser.get().companyId();
         return deliveryNoteRepository.findAll().stream()
                 .filter(dn -> companyId.equals(dn.getCompanyId()) && !Boolean.TRUE.equals(dn.getIsDeleted()))
                 .filter(dn -> direction == null || dn.getDirection().name().equals(direction))
@@ -76,16 +78,16 @@ public class DeliveryNoteController {
 
     @PostMapping
     public DeliveryNoteDto create(@RequestBody DeliveryNoteDto request) {
+        Long companyId = CurrentUser.get().companyId();
         DeliveryNote deliveryNote = new DeliveryNote();
-        deliveryNote.setCompanyId(request.getCompanyId());
+        deliveryNote.setCompanyId(companyId);
         Direction direction = Direction.valueOf(request.getDirection());
         deliveryNote.setDirection(direction);
         String numberingFormatKey = direction == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
         deliveryNote.setDeliveryNoteNumber(
                 request.getDeliveryNoteNumber() != null
                         ? request.getDeliveryNoteNumber()
-                        : documentNumberingService.generate(
-                                request.getCompanyId(), numberingFormatKey, "IRS", deliveryNoteRepository.count() + 1));
+                        : documentNumberingService.generate(companyId, numberingFormatKey, "IRS", deliveryNoteRepository.count() + 1));
         deliveryNote.setPartyType(PartyType.valueOf(request.getPartyType()));
         deliveryNote.setPartyId(request.getPartyId());
         deliveryNote.setWarehouseId(request.getWarehouseId());

@@ -10,12 +10,10 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class VehicleReconciliationRequest {
-    private Long companyId;
     private Long vehicleId;
     private Long productId;
     private LocalDate reconciliationDate;
     private BigDecimal loadedQuantity;
     private BigDecimal soldQuantity;
     private BigDecimal returnedQuantity;
-    private Long createdByUserId;
 }

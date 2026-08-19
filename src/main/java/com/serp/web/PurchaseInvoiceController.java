@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.security.CurrentUser;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.PurchaseInvoiceService;
@@ -36,7 +37,8 @@ public class PurchaseInvoiceController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    public List<PurchaseInvoiceDto> list(@RequestParam Long companyId) {
+    public List<PurchaseInvoiceDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return purchaseInvoiceRepository.findAll().stream()
                 .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
                 .map(purchaseInvoiceMapper::toDto)
@@ -55,7 +57,7 @@ public class PurchaseInvoiceController {
     @PostMapping
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
         PurchaseInvoice invoice = new PurchaseInvoice();
-        invoice.setCompanyId(request.getCompanyId());
+        invoice.setCompanyId(CurrentUser.get().companyId());
         invoice.setInvoiceNumber(request.getInvoiceNumber());
         invoice.setSupplierId(request.getSupplierId());
         invoice.setWarehouseId(request.getWarehouseId());
@@ -87,8 +89,8 @@ public class PurchaseInvoiceController {
     }
 
     @PostMapping("/{id}/approve")
-    public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id, @RequestParam Long userId) {
-        PurchaseInvoice approved = purchaseInvoiceService.approve(id, userId);
+    public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id) {
+        PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
     }
 }

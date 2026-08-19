@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.sales.Invoice;
+import com.serp.security.CurrentUser;
 import com.serp.service.VanSalesService;
 import com.serp.service.VanSalesService.VanSaleLine;
 import com.serp.web.dto.VanSaleRequest;
@@ -35,7 +36,7 @@ public class VanSalesController {
                 .map(l -> new VanSaleLine(l.getProductId(), l.getQuantity(), l.getUnitPrice(), l.getVatRate()))
                 .toList();
         Object result = vanSalesService.createSale(
-                request.getVehicleId(), request.getCustomerId(), lines, request.getCreatedByUserId());
+                request.getVehicleId(), request.getCustomerId(), lines, CurrentUser.get().userId());
         if (result instanceof Invoice invoice) {
             return invoiceMapper.toDto(invoice);
         }

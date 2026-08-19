@@ -12,7 +12,6 @@ import lombok.Setter;
 public class VanSaleRequest {
     private Long vehicleId;
     private Long customerId;
-    private Long createdByUserId;
     private List<Line> lines;
 
     @Getter

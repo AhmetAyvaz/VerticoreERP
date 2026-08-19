@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseType;
 import com.serp.repository.WarehouseRepository;
+import com.serp.security.CurrentUser;
 import com.serp.web.dto.WarehouseDto;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +21,8 @@ public class WarehouseController {
     }
 
     @GetMapping
-    public List<WarehouseDto> list(@RequestParam Long companyId) {
+    public List<WarehouseDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return warehouseRepository.findAll().stream()
                 .filter(w -> companyId.equals(w.getCompanyId()))
                 .map(this::toDto)
@@ -30,7 +32,7 @@ public class WarehouseController {
     @PostMapping
     public WarehouseDto create(@RequestBody WarehouseDto request) {
         Warehouse warehouse = new Warehouse();
-        warehouse.setCompanyId(request.getCompanyId());
+        warehouse.setCompanyId(CurrentUser.get().companyId());
         warehouse.setWarehouseName(request.getWarehouseName());
         warehouse.setWarehouseType(
                 request.getWarehouseType() == null ? WarehouseType.FIXED : WarehouseType.valueOf(request.getWarehouseType()));

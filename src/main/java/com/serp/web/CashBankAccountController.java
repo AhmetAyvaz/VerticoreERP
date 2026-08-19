@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.repository.CashBankAccountRepository;
+import com.serp.security.CurrentUser;
 import com.serp.web.dto.CashBankAccountDto;
 import java.math.BigDecimal;
 import java.util.List;
@@ -21,7 +22,8 @@ public class CashBankAccountController {
     }
 
     @GetMapping
-    public List<CashBankAccountDto> list(@RequestParam Long companyId) {
+    public List<CashBankAccountDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return cashBankAccountRepository.findAll().stream()
                 .filter(a -> companyId.equals(a.getCompanyId()))
                 .map(this::toDto)
@@ -36,7 +38,7 @@ public class CashBankAccountController {
     @PostMapping
     public CashBankAccountDto create(@RequestBody CashBankAccountDto request) {
         CashBankAccount account = new CashBankAccount();
-        account.setCompanyId(request.getCompanyId());
+        account.setCompanyId(CurrentUser.get().companyId());
         account.setAccountName(request.getAccountName());
         account.setAccountType(AccountType.valueOf(request.getAccountType()));
         account.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());

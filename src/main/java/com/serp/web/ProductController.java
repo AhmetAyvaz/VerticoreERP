@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.inventory.Product;
 import com.serp.repository.ProductRepository;
+import com.serp.security.CurrentUser;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
 import java.util.List;
@@ -20,7 +21,8 @@ public class ProductController {
     }
 
     @GetMapping
-    public List<ProductDto> list(@RequestParam Long companyId) {
+    public List<ProductDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return productRepository.findAll().stream()
                 .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
                 .map(this::toDto)
@@ -35,7 +37,7 @@ public class ProductController {
     @PostMapping
     public ProductDto create(@RequestBody ProductDto request) {
         Product product = new Product();
-        product.setCompanyId(request.getCompanyId());
+        product.setCompanyId(CurrentUser.get().companyId());
         product.setStockCode(request.getStockCode());
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());

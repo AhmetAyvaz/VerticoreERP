@@ -6,6 +6,7 @@ import com.serp.domain.finance.CheckNote;
 import com.serp.domain.finance.CheckStatus;
 import com.serp.domain.finance.InstrumentType;
 import com.serp.repository.CheckNoteRepository;
+import com.serp.security.CurrentUser;
 import com.serp.web.dto.CheckNoteDto;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -24,7 +25,8 @@ public class CheckNoteController {
     }
 
     @GetMapping
-    public List<CheckNoteDto> list(@RequestParam Long companyId) {
+    public List<CheckNoteDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return checkNoteRepository.findAll().stream()
                 .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
                 .map(this::toDto)
@@ -39,7 +41,7 @@ public class CheckNoteController {
     @PostMapping
     public CheckNoteDto create(@RequestBody CheckNoteDto request) {
         CheckNote checkNote = new CheckNote();
-        checkNote.setCompanyId(request.getCompanyId());
+        checkNote.setCompanyId(CurrentUser.get().companyId());
         checkNote.setInstrumentType(InstrumentType.valueOf(request.getInstrumentType()));
         checkNote.setDirection(CheckDirection.valueOf(request.getDirection()));
         checkNote.setPartyType(PartyType.valueOf(request.getPartyType()));

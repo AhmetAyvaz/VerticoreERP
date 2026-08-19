@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.sales.Customer;
 import com.serp.repository.CustomerRepository;
+import com.serp.security.CurrentUser;
 import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
@@ -24,7 +25,8 @@ public class CustomerController {
     }
 
     @GetMapping
-    public List<CustomerDto> list(@RequestParam Long companyId) {
+    public List<CustomerDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return customerRepository.findAll().stream()
                 .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
                 .map(this::toDto)
@@ -38,13 +40,14 @@ public class CustomerController {
 
     @PostMapping
     public CustomerDto create(@RequestBody CustomerDto request) {
+        Long companyId = CurrentUser.get().companyId();
         Customer customer = new Customer();
-        customer.setCompanyId(request.getCompanyId());
+        customer.setCompanyId(companyId);
         customer.setCustomerCode(
                 request.getCustomerCode() != null
                         ? request.getCustomerCode()
                         : documentNumberingService.generate(
-                                request.getCompanyId(), "SALES_CUST_AUTO_CODE_FORMAT", "MUS", customerRepository.count() + 1));
+                                companyId, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", customerRepository.count() + 1));
         customer.setCompanyName(request.getCompanyName());
         customer.setTaxNumber(request.getTaxNumber());
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());

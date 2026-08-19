@@ -5,11 +5,12 @@ import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
 import com.serp.domain.sales.PaymentType;
 import com.serp.repository.InvoiceRepository;
+import com.serp.security.CurrentUser;
+import com.serp.service.DocumentNumberingService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.SalesInvoiceService;
 import com.serp.service.SalesRuleValidationService;
-import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.InvoiceDto;
 import com.serp.web.dto.InvoiceItemDto;
 import com.serp.web.mapper.InvoiceMapper;
@@ -46,7 +47,8 @@ public class SalesInvoiceController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    public List<InvoiceDto> list(@RequestParam Long companyId) {
+    public List<InvoiceDto> list() {
+        Long companyId = CurrentUser.get().companyId();
         return invoiceRepository.findAll().stream()
                 .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
                 .map(invoiceMapper::toDto)
@@ -61,13 +63,14 @@ public class SalesInvoiceController {
 
     @PostMapping
     public InvoiceDto create(@RequestBody InvoiceDto request) {
+        Long companyId = CurrentUser.get().companyId();
         Invoice invoice = new Invoice();
-        invoice.setCompanyId(request.getCompanyId());
+        invoice.setCompanyId(companyId);
         invoice.setInvoiceNumber(
                 request.getInvoiceNumber() != null
                         ? request.getInvoiceNumber()
                         : documentNumberingService.generate(
-                                request.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
+                                companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(request.getCustomerId());
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
@@ -79,7 +82,7 @@ public class SalesInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (InvoiceItemDto itemDto : request.getItems()) {
-            salesRuleValidationService.validateMaxDiscount(request.getCompanyId(), itemDto.getDiscount1(), itemDto.getDiscount2());
+            salesRuleValidationService.validateMaxDiscount(companyId, itemDto.getDiscount1(), itemDto.getDiscount2());
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
                     itemDto.getVatRate());
@@ -101,15 +104,15 @@ public class SalesInvoiceController {
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
 
-        salesRuleValidationService.validateRiskLimit(request.getCompanyId(), request.getCustomerId(), invoice.getGrandTotal());
-        salesRuleValidationService.validateOverduePolicy(request.getCompanyId(), request.getCustomerId());
+        salesRuleValidationService.validateRiskLimit(companyId, request.getCustomerId(), invoice.getGrandTotal());
+        salesRuleValidationService.validateOverduePolicy(companyId, request.getCustomerId());
 
         return invoiceMapper.toDto(invoiceRepository.save(invoice));
     }
 
     @PostMapping("/{id}/approve")
-    public ResponseEntity<InvoiceDto> approve(@PathVariable Long id, @RequestParam Long userId) {
-        Invoice approved = salesInvoiceService.approve(id, userId);
+    public ResponseEntity<InvoiceDto> approve(@PathVariable Long id) {
+        Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(approved));
     }
 }

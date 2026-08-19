@@ -1,6 +1,7 @@
 package com.serp.web;
 
 import com.serp.domain.vansales.VehicleReconciliation;
+import com.serp.security.CurrentUser;
 import com.serp.service.VehicleReconciliationService;
 import com.serp.web.dto.VehicleReconciliationRequest;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,13 +23,13 @@ public class VehicleReconciliationController {
     @PostMapping
     public VehicleReconciliation reconcile(@RequestBody VehicleReconciliationRequest request) {
         return vehicleReconciliationService.reconcile(
-                request.getCompanyId(),
+                CurrentUser.get().companyId(),
                 request.getVehicleId(),
                 request.getProductId(),
                 request.getReconciliationDate(),
                 request.getLoadedQuantity(),
                 request.getSoldQuantity(),
                 request.getReturnedQuantity(),
-                request.getCreatedByUserId());
+                CurrentUser.get().userId());
     }
 }
