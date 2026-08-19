@@ -17,6 +17,26 @@ commit atılır (bkz. `CLAUDE.md`).
   - [x] 4d. Satış/alış iadesi → otomatik muhasebe akışı
 - [x] 5. `GET /api/config/menu` uç noktasını oluştur
 
+## Faz 1 — Ek Kapsam (§0.1/§2/§12 gereği "Faz 1 kapsamında" ama §15'in 5 maddesine girmeyenler)
+
+§15 sadece 5 somut backend çıktısını listeliyordu; ancak §0.1 ve §2'de "Faz 1
+kapsamında" denen bazı mimari parçalar (GraphQL, Webhook, RabbitMQ, ekran
+CRUD uçları vb.) o listede yoktu ve hâlâ eksik. Bunlar burada ayrı bir bölüm
+olarak takip edilir (bkz. denetim: 2026-08-19).
+
+- [ ] 6. `posting_rules` + `posting_rule_lines` için §9.3'teki örnek kurallarla seed migration'ı ekle (Vadeli/Peşin Satış, Satış İadesi, Satın Alma İadesi + varsayılan Satın Alma Faturası kuralı)
+- [ ] 7. Ana modüller için REST controller'ları ekle (müşteri, tedarikçi, ürün, satış faturası, satın alma faturası, irsaliye, iade, kasa/banka, çek/senet — CRUD + onay/iptal/dönüştürme aksiyonları)
+- [ ] 8. Kurulum ekranlarındaki iş kuralı parametrelerini servislere bağla (risk limiti aşımı, maksimum iskonto, vade/gecikme politikaları, irsaliye faturalandırma süresi uyarısı vb.)
+- [ ] 9. `*_NUMBERING_FORMAT` parametrelerini gerçekten okuyup uygulayan bir belge numaralandırma servisi yaz (şu an sabit `PREFIX-YIL-000001` formatı kullanılıyor)
+- [ ] 10. Sektörel Profil Sihirbazı (`/settings/preset-wizard`, §10.1) — Bakkal/Market, Kafe/Restoran, Toptancı/Distribütör preset'lerini toplu uygulayan servis
+- [ ] 11. `role_module_permissions`'ı fiilen uygulayan bir yetki guard'ı ekle (§11)
+- [ ] 12. Spring Security + OAuth2/JWT kimlik doğrulama katmanı (§2A) — servislerdeki `userId`/`companyId` parametrelerinin güvenlik bağlamından çözülmesi
+- [ ] 13. GraphQL uç noktası (§0.1, §2A, `SYS_GRAPHQL_ENABLED`)
+- [ ] 14. Webhook motoru (§12) — `INVOICE_CREATED`, `STOCK_LOW`, `DELIVERY_NOTE_OVERDUE`, `CHECK_DUE_SOON`, `RETURN_APPROVED` olayları
+- [ ] 15. RabbitMQ mesaj kuyruğu entegrasyonu (§0.1, §2A, `SYS_MESSAGE_QUEUE_PROVIDER`)
+- [ ] 16. React (Web) frontend iskeleti — §1-§10'daki ekranlar (buyuk kapsam, ayrica onay gerekir)
+- [ ] 17. React Native mobil frontend iskeleti — Sıcak Satış ekranı öncelikli (§2B) (buyuk kapsam, ayrica onay gerekir)
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv gerçek API entegrasyonu
