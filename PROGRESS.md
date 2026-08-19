@@ -24,7 +24,7 @@ kapsamında" denen bazı mimari parçalar (GraphQL, Webhook, RabbitMQ, ekran
 CRUD uçları vb.) o listede yoktu ve hâlâ eksik. Bunlar burada ayrı bir bölüm
 olarak takip edilir (bkz. denetim: 2026-08-19).
 
-- [ ] 6. `posting_rules` + `posting_rule_lines` için §9.3'teki örnek kurallarla seed migration'ı ekle (Vadeli/Peşin Satış, Satış İadesi, Satın Alma İadesi + varsayılan Satın Alma Faturası kuralı)
+- [x] 6. `posting_rules` + `posting_rule_lines` için §9.3'teki örnek kurallarla seed migration'ı ekle (Vadeli/Peşin Satış, Satış İadesi, Satın Alma İadesi + varsayılan Satın Alma Faturası kuralı)
 - [ ] 7. Ana modüller için REST controller'ları ekle (müşteri, tedarikçi, ürün, satış faturası, satın alma faturası, irsaliye, iade, kasa/banka, çek/senet — CRUD + onay/iptal/dönüştürme aksiyonları)
 - [ ] 8. Kurulum ekranlarındaki iş kuralı parametrelerini servislere bağla (risk limiti aşımı, maksimum iskonto, vade/gecikme politikaları, irsaliye faturalandırma süresi uyarısı vb.)
 - [ ] 9. `*_NUMBERING_FORMAT` parametrelerini gerçekten okuyup uygulayan bir belge numaralandırma servisi yaz (şu an sabit `PREFIX-YIL-000001` formatı kullanılıyor)
