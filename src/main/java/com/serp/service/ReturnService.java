@@ -7,7 +7,11 @@ import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.returns.CreditNote;
 import com.serp.domain.returns.CreditNoteItem;
 import com.serp.engine.PostingContext;
+import com.serp.events.DomainEvent;
+import com.serp.events.DomainEventDispatcher;
+import com.serp.events.DomainEventType;
 import com.serp.repository.CreditNoteRepository;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,14 +30,17 @@ public class ReturnService {
     private final CreditNoteRepository creditNoteRepository;
     private final StockMovementService stockMovementService;
     private final JournalPostingService journalPostingService;
+    private final DomainEventDispatcher domainEventDispatcher;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
             StockMovementService stockMovementService,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            DomainEventDispatcher domainEventDispatcher) {
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
+        this.domainEventDispatcher = domainEventDispatcher;
     }
 
     @Transactional
@@ -78,6 +85,15 @@ public class ReturnService {
                 .description("Iade No: " + creditNote.getCreditNoteNumber())
                 .build();
         journalPostingService.post(context);
+
+        domainEventDispatcher.publish(DomainEvent.of(
+                DomainEventType.RETURN_APPROVED,
+                creditNote.getCompanyId(),
+                Map.of(
+                        "creditNoteId", creditNote.getId(),
+                        "creditNoteNumber", creditNote.getCreditNoteNumber(),
+                        "direction", creditNote.getDirection().name(),
+                        "grandTotal", creditNote.getGrandTotal())));
 
         return creditNote;
     }

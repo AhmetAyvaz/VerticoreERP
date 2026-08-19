@@ -3,10 +3,14 @@ package com.serp.service;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovement;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.events.DomainEvent;
+import com.serp.events.DomainEventDispatcher;
+import com.serp.events.DomainEventType;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,14 +21,17 @@ public class StockMovementService {
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
     private final SystemParameterService systemParameterService;
+    private final DomainEventDispatcher domainEventDispatcher;
 
     public StockMovementService(
             StockMovementRepository stockMovementRepository,
             ProductRepository productRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            DomainEventDispatcher domainEventDispatcher) {
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
         this.systemParameterService = systemParameterService;
+        this.domainEventDispatcher = domainEventDispatcher;
     }
 
     @Transactional
@@ -69,6 +76,21 @@ public class StockMovementService {
         }
         product.setCurrentStock(newStock);
         productRepository.save(product);
+
+        // STOK_LOW: sadece dusus sonrasi kritik seviyeye inildiginde/altina dusuldugunde tetiklenir (bkz. SS12).
+        if (delta.signum() < 0
+                && product.getCriticalStockLevel() != null
+                && product.getCriticalStockLevel().signum() > 0
+                && newStock.compareTo(product.getCriticalStockLevel()) <= 0) {
+            domainEventDispatcher.publish(DomainEvent.of(
+                    DomainEventType.STOCK_LOW,
+                    companyId,
+                    Map.of(
+                            "productId", productId,
+                            "stockCode", product.getStockCode(),
+                            "currentStock", newStock,
+                            "criticalStockLevel", product.getCriticalStockLevel())));
+        }
     }
 
     private StockMovement save(

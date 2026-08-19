@@ -4,6 +4,9 @@ import com.serp.domain.common.DocumentSource;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
 import com.serp.domain.sales.PaymentType;
+import com.serp.events.DomainEvent;
+import com.serp.events.DomainEventDispatcher;
+import com.serp.events.DomainEventType;
 import com.serp.repository.InvoiceRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DocumentNumberingService;
@@ -17,6 +20,7 @@ import com.serp.web.mapper.InvoiceMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -31,18 +35,21 @@ public class SalesInvoiceController {
     private final InvoiceMapper invoiceMapper;
     private final SalesRuleValidationService salesRuleValidationService;
     private final DocumentNumberingService documentNumberingService;
+    private final DomainEventDispatcher domainEventDispatcher;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
             SalesInvoiceService salesInvoiceService,
             InvoiceMapper invoiceMapper,
             SalesRuleValidationService salesRuleValidationService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            DomainEventDispatcher domainEventDispatcher) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
         this.salesRuleValidationService = salesRuleValidationService;
         this.documentNumberingService = documentNumberingService;
+        this.domainEventDispatcher = domainEventDispatcher;
     }
 
     @GetMapping
@@ -107,7 +114,17 @@ public class SalesInvoiceController {
         salesRuleValidationService.validateRiskLimit(companyId, request.getCustomerId(), invoice.getGrandTotal());
         salesRuleValidationService.validateOverduePolicy(companyId, request.getCustomerId());
 
-        return invoiceMapper.toDto(invoiceRepository.save(invoice));
+        Invoice saved = invoiceRepository.save(invoice);
+
+        domainEventDispatcher.publish(DomainEvent.of(
+                DomainEventType.INVOICE_CREATED,
+                companyId,
+                Map.of(
+                        "invoiceId", saved.getId(),
+                        "invoiceNumber", saved.getInvoiceNumber(),
+                        "grandTotal", saved.getGrandTotal())));
+
+        return invoiceMapper.toDto(saved);
     }
 
     @PostMapping("/{id}/approve")

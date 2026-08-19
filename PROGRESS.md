@@ -32,7 +32,7 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
 - [x] 11. `role_module_permissions`'ı fiilen uygulayan bir yetki guard'ı ekle (§11)
 - [x] 12. Spring Security + OAuth2/JWT kimlik doğrulama katmanı (§2A) — servislerdeki `userId`/`companyId` parametrelerinin güvenlik bağlamından çözülmesi
 - [x] 13. GraphQL uç noktası (§0.1, §2A, `SYS_GRAPHQL_ENABLED`)
-- [ ] 14. Webhook motoru (§12) — `INVOICE_CREATED`, `STOCK_LOW`, `DELIVERY_NOTE_OVERDUE`, `CHECK_DUE_SOON`, `RETURN_APPROVED` olayları
+- [x] 14. Webhook motoru (§12) — `INVOICE_CREATED`, `STOCK_LOW`, `DELIVERY_NOTE_OVERDUE`, `CHECK_DUE_SOON`, `RETURN_APPROVED` olayları
 - [ ] 15. RabbitMQ mesaj kuyruğu entegrasyonu (§0.1, §2A, `SYS_MESSAGE_QUEUE_PROVIDER`)
 - [ ] 16. React (Web) frontend iskeleti — §1-§10'daki ekranlar (buyuk kapsam, ayrica onay gerekir)
 - [ ] 17. React Native mobil frontend iskeleti — Sıcak Satış ekranı öncelikli (§2B) (buyuk kapsam, ayrica onay gerekir)

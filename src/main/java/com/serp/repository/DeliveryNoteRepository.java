@@ -11,4 +11,6 @@ public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long
 
     List<DeliveryNote> findByPartyIdAndDirectionAndStatusAndDeliveryDateBefore(
             Long partyId, Direction direction, DeliveryNoteStatus status, LocalDate date);
+
+    List<DeliveryNote> findByCompanyIdAndStatusAndDeliveryDateBefore(Long companyId, DeliveryNoteStatus status, LocalDate date);
 }
