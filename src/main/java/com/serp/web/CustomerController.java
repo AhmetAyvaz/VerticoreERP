@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.sales.Customer;
 import com.serp.repository.CustomerRepository;
+import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.*;
 public class CustomerController {
 
     private final CustomerRepository customerRepository;
+    private final DocumentNumberingService documentNumberingService;
 
-    public CustomerController(CustomerRepository customerRepository) {
+    public CustomerController(CustomerRepository customerRepository, DocumentNumberingService documentNumberingService) {
         this.customerRepository = customerRepository;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -37,7 +40,11 @@ public class CustomerController {
     public CustomerDto create(@RequestBody CustomerDto request) {
         Customer customer = new Customer();
         customer.setCompanyId(request.getCompanyId());
-        customer.setCustomerCode(request.getCustomerCode());
+        customer.setCustomerCode(
+                request.getCustomerCode() != null
+                        ? request.getCustomerCode()
+                        : documentNumberingService.generate(
+                                request.getCompanyId(), "SALES_CUST_AUTO_CODE_FORMAT", "MUS", customerRepository.count() + 1));
         customer.setCompanyName(request.getCompanyName());
         customer.setTaxNumber(request.getTaxNumber());
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());

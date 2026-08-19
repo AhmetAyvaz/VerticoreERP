@@ -17,7 +17,6 @@ import com.serp.web.dto.PurchaseInvoiceDto;
 import com.serp.web.mapper.DeliveryNoteMapper;
 import com.serp.web.mapper.InvoiceMapper;
 import com.serp.web.mapper.PurchaseInvoiceMapper;
-import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,12 +78,14 @@ public class DeliveryNoteController {
     public DeliveryNoteDto create(@RequestBody DeliveryNoteDto request) {
         DeliveryNote deliveryNote = new DeliveryNote();
         deliveryNote.setCompanyId(request.getCompanyId());
-        deliveryNote.setDirection(Direction.valueOf(request.getDirection()));
+        Direction direction = Direction.valueOf(request.getDirection());
+        deliveryNote.setDirection(direction);
+        String numberingFormatKey = direction == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
         deliveryNote.setDeliveryNoteNumber(
                 request.getDeliveryNoteNumber() != null
                         ? request.getDeliveryNoteNumber()
-                        : documentNumberingService.next(
-                                "IRS", LocalDate.now().getYear(), deliveryNoteRepository.count() + 1));
+                        : documentNumberingService.generate(
+                                request.getCompanyId(), numberingFormatKey, "IRS", deliveryNoteRepository.count() + 1));
         deliveryNote.setPartyType(PartyType.valueOf(request.getPartyType()));
         deliveryNote.setPartyId(request.getPartyId());
         deliveryNote.setWarehouseId(request.getWarehouseId());

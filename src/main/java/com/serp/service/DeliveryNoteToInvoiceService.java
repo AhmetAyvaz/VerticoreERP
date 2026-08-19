@@ -69,7 +69,9 @@ public class DeliveryNoteToInvoiceService {
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(first.getCompanyId());
-        invoice.setInvoiceNumber(documentNumberingService.next("FAT", invoiceDate.getYear(), invoiceRepository.count() + 1));
+        invoice.setInvoiceNumber(
+                documentNumberingService.generate(
+                        first.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
         invoice.setInvoiceDate(invoiceDate);

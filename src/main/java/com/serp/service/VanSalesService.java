@@ -75,7 +75,9 @@ public class VanSalesService {
         LocalDate today = LocalDate.now();
         Invoice invoice = new Invoice();
         invoice.setCompanyId(vehicle.getCompanyId());
-        invoice.setInvoiceNumber(documentNumberingService.next("VANFAT", today.getYear(), invoiceRepository.count() + 1));
+        invoice.setInvoiceNumber(
+                documentNumberingService.generate(
+                        vehicle.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "VANFAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(customerId);
         invoice.setWarehouseId(vehicle.getWarehouseId());
         invoice.setInvoiceDate(today);
@@ -114,7 +116,8 @@ public class VanSalesService {
         deliveryNote.setCompanyId(vehicle.getCompanyId());
         deliveryNote.setDirection(Direction.SALES);
         deliveryNote.setDeliveryNoteNumber(
-                documentNumberingService.next("VANIRS", LocalDate.now().getYear(), deliveryNoteRepository.count() + 1));
+                documentNumberingService.generate(
+                        vehicle.getCompanyId(), "SALES_DN_NUMBERING_FORMAT", "VANIRS", deliveryNoteRepository.count() + 1));
         deliveryNote.setPartyType(PartyType.CUSTOMER);
         deliveryNote.setPartyId(customerId);
         deliveryNote.setWarehouseId(vehicle.getWarehouseId());

@@ -23,17 +23,24 @@ public class DeliveryNoteService {
 
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final StockMovementService stockMovementService;
+    private final SalesRuleValidationService salesRuleValidationService;
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
-            StockMovementService stockMovementService) {
+            StockMovementService stockMovementService,
+            SalesRuleValidationService salesRuleValidationService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.stockMovementService = stockMovementService;
+        this.salesRuleValidationService = salesRuleValidationService;
     }
 
     /** Yeni acik irsaliyeyi kaydeder ve yonune gore stok hareketini (IRSALIYE_GIRIS/IRSALIYE_CIKIS) olusturur. */
     @Transactional
     public DeliveryNote create(DeliveryNote deliveryNote) {
+        if (deliveryNote.getDirection() == Direction.SALES) {
+            salesRuleValidationService.validateDeliveryNoteDeadline(
+                    deliveryNote.getCompanyId(), deliveryNote.getPartyId(), Direction.SALES);
+        }
         deliveryNote.setStatus(DeliveryNoteStatus.OPEN);
         deliveryNote.setCreatedAt(LocalDateTime.now());
         DeliveryNote saved = deliveryNoteRepository.save(deliveryNote);

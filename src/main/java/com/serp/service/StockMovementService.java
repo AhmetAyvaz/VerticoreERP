@@ -16,10 +16,15 @@ public class StockMovementService {
 
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
+    private final SystemParameterService systemParameterService;
 
-    public StockMovementService(StockMovementRepository stockMovementRepository, ProductRepository productRepository) {
+    public StockMovementService(
+            StockMovementRepository stockMovementRepository,
+            ProductRepository productRepository,
+            SystemParameterService systemParameterService) {
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @Transactional
@@ -31,7 +36,7 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
-        adjustProductStock(productId, quantity);
+        adjustProductStock(companyId, productId, quantity);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
     }
 
@@ -44,14 +49,25 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
-        adjustProductStock(productId, quantity.negate());
+        adjustProductStock(companyId, productId, quantity.negate());
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost);
     }
 
-    private void adjustProductStock(Long productId, BigDecimal delta) {
+    /** INV_ALLOW_NEGATIVE_STOCK: ALLOW, WARN_AND_ALLOW, BLOCK (bkz. serp-spec.md SS3.6). */
+    private void adjustProductStock(Long companyId, Long productId, BigDecimal delta) {
         Product product = productRepository.findById(productId).orElseThrow(
                 () -> new IllegalStateException("Urun bulunamadi: id=" + productId));
-        product.setCurrentStock(product.getCurrentStock().add(delta));
+        BigDecimal newStock = product.getCurrentStock().add(delta);
+        if (delta.signum() < 0 && newStock.signum() < 0) {
+            String policy = systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
+            if ("BLOCK".equals(policy)) {
+                throw new BusinessRuleViolationException(
+                        "Stok negatife dusuyor: urun id=" + productId + ", mevcut=" + product.getCurrentStock()
+                                + ", talep edilen dusum=" + delta.abs());
+            }
+            // ALLOW / WARN_AND_ALLOW: islem engellenmeden devam eder.
+        }
+        product.setCurrentStock(newStock);
         productRepository.save(product);
     }
 

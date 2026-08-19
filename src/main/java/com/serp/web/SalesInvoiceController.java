@@ -8,6 +8,8 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.SalesInvoiceService;
+import com.serp.service.SalesRuleValidationService;
+import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.InvoiceDto;
 import com.serp.web.dto.InvoiceItemDto;
 import com.serp.web.mapper.InvoiceMapper;
@@ -26,12 +28,20 @@ public class SalesInvoiceController {
     private final InvoiceRepository invoiceRepository;
     private final SalesInvoiceService salesInvoiceService;
     private final InvoiceMapper invoiceMapper;
+    private final SalesRuleValidationService salesRuleValidationService;
+    private final DocumentNumberingService documentNumberingService;
 
     public SalesInvoiceController(
-            InvoiceRepository invoiceRepository, SalesInvoiceService salesInvoiceService, InvoiceMapper invoiceMapper) {
+            InvoiceRepository invoiceRepository,
+            SalesInvoiceService salesInvoiceService,
+            InvoiceMapper invoiceMapper,
+            SalesRuleValidationService salesRuleValidationService,
+            DocumentNumberingService documentNumberingService) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
+        this.salesRuleValidationService = salesRuleValidationService;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -53,7 +63,11 @@ public class SalesInvoiceController {
     public InvoiceDto create(@RequestBody InvoiceDto request) {
         Invoice invoice = new Invoice();
         invoice.setCompanyId(request.getCompanyId());
-        invoice.setInvoiceNumber(request.getInvoiceNumber());
+        invoice.setInvoiceNumber(
+                request.getInvoiceNumber() != null
+                        ? request.getInvoiceNumber()
+                        : documentNumberingService.generate(
+                                request.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(request.getCustomerId());
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
@@ -65,6 +79,7 @@ public class SalesInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (InvoiceItemDto itemDto : request.getItems()) {
+            salesRuleValidationService.validateMaxDiscount(request.getCompanyId(), itemDto.getDiscount1(), itemDto.getDiscount2());
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
                     itemDto.getVatRate());
@@ -85,6 +100,9 @@ public class SalesInvoiceController {
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+
+        salesRuleValidationService.validateRiskLimit(request.getCompanyId(), request.getCustomerId(), invoice.getGrandTotal());
+        salesRuleValidationService.validateOverduePolicy(request.getCompanyId(), request.getCustomerId());
 
         return invoiceMapper.toDto(invoiceRepository.save(invoice));
     }

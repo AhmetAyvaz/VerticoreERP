@@ -19,10 +19,15 @@ public class JournalPostingService {
 
     private final PostingRuleEngine postingRuleEngine;
     private final JournalEntryRepository journalEntryRepository;
+    private final DocumentNumberingService documentNumberingService;
 
-    public JournalPostingService(PostingRuleEngine postingRuleEngine, JournalEntryRepository journalEntryRepository) {
+    public JournalPostingService(
+            PostingRuleEngine postingRuleEngine,
+            JournalEntryRepository journalEntryRepository,
+            DocumentNumberingService documentNumberingService) {
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @Transactional
@@ -59,6 +64,6 @@ public class JournalPostingService {
 
     private String nextEntryNumber(PostingContext context) {
         long sequence = journalEntryRepository.countByCompanyId(context.getCompanyId()) + 1;
-        return "YEV-%d-%06d".formatted(context.getEntryDate().getYear(), sequence);
+        return documentNumberingService.generate(context.getCompanyId(), "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
     }
 }

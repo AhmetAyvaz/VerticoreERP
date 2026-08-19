@@ -2,6 +2,7 @@ package com.serp.web;
 
 import com.serp.domain.purchase.Supplier;
 import com.serp.repository.SupplierRepository;
+import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.*;
 public class SupplierController {
 
     private final SupplierRepository supplierRepository;
+    private final DocumentNumberingService documentNumberingService;
 
-    public SupplierController(SupplierRepository supplierRepository) {
+    public SupplierController(SupplierRepository supplierRepository, DocumentNumberingService documentNumberingService) {
         this.supplierRepository = supplierRepository;
+        this.documentNumberingService = documentNumberingService;
     }
 
     @GetMapping
@@ -37,7 +40,11 @@ public class SupplierController {
     public SupplierDto create(@RequestBody SupplierDto request) {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(request.getCompanyId());
-        supplier.setSupplierCode(request.getSupplierCode());
+        supplier.setSupplierCode(
+                request.getSupplierCode() != null
+                        ? request.getSupplierCode()
+                        : documentNumberingService.generate(
+                                request.getCompanyId(), "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1));
         supplier.setCompanyName(request.getCompanyName());
         supplier.setTaxNumber(request.getTaxNumber());
         supplier.setIban(request.getIban());

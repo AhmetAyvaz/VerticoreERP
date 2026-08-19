@@ -1,6 +1,14 @@
 package com.serp.repository;
 
+import com.serp.domain.common.Direction;
 import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import java.time.LocalDate;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long> {}
+public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long> {
+
+    List<DeliveryNote> findByPartyIdAndDirectionAndStatusAndDeliveryDateBefore(
+            Long partyId, Direction direction, DeliveryNoteStatus status, LocalDate date);
+}
