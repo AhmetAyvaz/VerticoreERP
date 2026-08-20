@@ -77,7 +77,7 @@ export function SupplierListPage() {
         searchPlaceholder="Tedarikci ara..."
       />
       {modalOpen && (
-        <Modal title={editingId ? 'Tedarikci Duzenle' : 'Yeni Tedarikci'} onClose={() => setModalOpen(false)}>
+        <Modal title={editingId ? 'Tedarikci Duzenle' : 'Yeni Tedarikci'} onClose={() => setModalOpen(false)} wide>
           <SupplierForm id={editingId} onSaved={onSaved} />
         </Modal>
       )}

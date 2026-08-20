@@ -19,6 +19,7 @@ public class DeliveryNoteDto {
     private Long partyId;
     private Long warehouseId;
     private LocalDate deliveryDate;
+    private Long shippingAddressId;
     private String status;
     private String source;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();

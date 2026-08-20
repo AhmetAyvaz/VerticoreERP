@@ -53,6 +53,7 @@ export function PurchaseInvoiceFormPage() {
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
+  const vatRateConstraints = getFieldConstraints(fields, 'vat_rate')
   const invoiceProfileActive = isFieldActive(fields, 'invoice_profile')
   const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
   const invoiceProfileConstraints = getFieldConstraints(fields, 'invoice_profile')
@@ -227,12 +228,22 @@ export function PurchaseInvoiceFormPage() {
                   )}
                   {vatRateActive && (
                     <td>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={item.vatRate}
-                        onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
-                      />
+                      {vatRateConstraints.dropdownOptions ? (
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                          {vatRateConstraints.dropdownOptions.map((o) => (
+                            <option key={o} value={o}>
+                              %{o}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={item.vatRate}
+                          onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
+                        />
+                      )}
                     </td>
                   )}
                   <td>

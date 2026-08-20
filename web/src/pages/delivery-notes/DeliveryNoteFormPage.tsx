@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { Customer, Product, Supplier, Warehouse } from '../../api/types'
+import type { Customer, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 
@@ -21,6 +21,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [partyId, setPartyId] = useState('')
+  const [shippingAddresses, setShippingAddresses] = useState<PartyAddress[]>([])
+  const [shippingAddressId, setShippingAddressId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [deliveryDate, setDeliveryDate] = useState(() => todayLocalDate())
   const [lines, setLines] = useState<Line[]>([{ productId: '', quantity: '1', unitPrice: '0' }])
@@ -44,12 +46,26 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const quantityRequired = isFieldRequired(fields, 'quantity')
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
+  const shippingAddressIdActive = direction === 'SALES' && isFieldActive(fields, 'shipping_address_id')
 
   useEffect(() => {
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [direction])
+
+  // bkz. PROGRESS.md madde 34 - musteri secildiginde sevkiyat adresi serbest metin degil,
+  // o carinin tanimli SHIPPING/BOTH adreslerinden dropdown ile secilir (yalnizca SALES yonu).
+  useEffect(() => {
+    setShippingAddressId('')
+    if (!shippingAddressIdActive || !partyId) {
+      setShippingAddresses([])
+      return
+    }
+    apiClient
+      .get<PartyAddress[]>('/api/party-addresses', { params: { partyType: 'CUSTOMER', partyId, addressType: 'SHIPPING' } })
+      .then((res) => setShippingAddresses(res.data))
+  }, [partyId, shippingAddressIdActive])
 
   const updateLine = (index: number, patch: Partial<Line>) => {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)))
@@ -66,6 +82,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         direction,
         partyType,
         partyId: partyIdActive ? Number(partyId) : undefined,
+        shippingAddressId: shippingAddressIdActive && shippingAddressId ? Number(shippingAddressId) : undefined,
         warehouseId: warehouseIdActive && warehouseId ? Number(warehouseId) : undefined,
         deliveryDate: deliveryDateActive ? deliveryDate : undefined,
         items: lines
@@ -100,6 +117,19 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   {parties.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.companyName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {shippingAddressIdActive && partyId && (
+              <label>
+                Sevkiyat Adresi
+                <select value={shippingAddressId} onChange={(e) => setShippingAddressId(e.target.value)}>
+                  <option value="">Seciniz</option>
+                  {shippingAddresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title || a.fullAddress} ({a.city ?? '-'})
                     </option>
                   ))}
                 </select>

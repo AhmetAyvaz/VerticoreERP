@@ -1,16 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
-import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { getFieldConstraints, isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 
 const SCREEN_KEY = 'finance.accounts.form'
 
-/** bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13. */
+/** bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13.
+ * bkz. PROGRESS.md madde 34 - alanlar 2'li Grid yerlesimine gecirildi, Para
+ * Birimi artik serbest metin degil Kurulum'daki dropdown_options'tan
+ * beslenen standart ISO kod listesi (bkz. V15 migration). */
 export function CashBankAccountFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [accountName, setAccountName] = useState('')
   const [accountType, setAccountType] = useState<'KASA' | 'BANKA'>('KASA')
+  const [currency, setCurrency] = useState('TRY')
   const [bankName, setBankName] = useState('')
   const [iban, setIban] = useState('')
   const [accountCode, setAccountCode] = useState('')
@@ -18,6 +22,8 @@ export function CashBankAccountFormPage() {
 
   const accountNameActive = isFieldActive(fields, 'account_name')
   const accountTypeActive = isFieldActive(fields, 'account_type')
+  const currencyActive = isFieldActive(fields, 'currency')
+  const currencyConstraints = getFieldConstraints(fields, 'currency')
   const bankNameActive = isFieldActive(fields, 'bank_name')
   const ibanActive = isFieldActive(fields, 'iban')
   const accountCodeActive = isFieldActive(fields, 'account_code')
@@ -35,6 +41,7 @@ export function CashBankAccountFormPage() {
       await apiClient.post('/api/finance/accounts', {
         accountName: accountNameActive ? accountName : undefined,
         accountType: accountTypeActive ? accountType : undefined,
+        currency: currencyActive ? currency : undefined,
         bankName: bankNameActive ? bankName || undefined : undefined,
         iban: ibanActive ? iban || undefined : undefined,
         accountCode: accountCodeActive ? accountCode || undefined : undefined,
@@ -52,24 +59,63 @@ export function CashBankAccountFormPage() {
   return (
     <div>
       <h2>Kasa / Banka Hesaplari</h2>
-      <form className="inline-form" onSubmit={onCreate}>
-        {accountNameActive && (
-          <input placeholder="Hesap Adi" value={accountName} onChange={(e) => setAccountName(e.target.value)} required />
-        )}
-        {accountTypeActive && (
-          <select value={accountType} onChange={(e) => setAccountType(e.target.value as 'KASA' | 'BANKA')}>
-            <option value="KASA">Kasa</option>
-            <option value="BANKA">Banka</option>
-          </select>
-        )}
-        {bankNameActive && (
-          <input placeholder="Banka Adi (opsiyonel)" value={bankName} onChange={(e) => setBankName(e.target.value)} />
-        )}
-        {ibanActive && <input placeholder="IBAN (opsiyonel)" value={iban} onChange={(e) => setIban(e.target.value)} />}
-        {accountCodeActive && (
-          <input placeholder="TDHP Hesap Kodu (orn. 100.01)" value={accountCode} onChange={(e) => setAccountCode(e.target.value)} />
-        )}
-        <button type="submit">Ekle</button>
+      <form onSubmit={onCreate}>
+        <div className="form-grid-2">
+          {accountNameActive && (
+            <label>
+              Hesap Adi
+              <input value={accountName} onChange={(e) => setAccountName(e.target.value)} required />
+            </label>
+          )}
+          {accountTypeActive && (
+            <label>
+              Hesap Tipi
+              <select value={accountType} onChange={(e) => setAccountType(e.target.value as 'KASA' | 'BANKA')}>
+                <option value="KASA">Kasa</option>
+                <option value="BANKA">Banka</option>
+              </select>
+            </label>
+          )}
+          {currencyActive && (
+            <label>
+              Para Birimi
+              {currencyConstraints.dropdownOptions ? (
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  {currencyConstraints.dropdownOptions.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
+              )}
+            </label>
+          )}
+          {accountCodeActive && (
+            <label>
+              TDHP Hesap Kodu
+              <input value={accountCode} onChange={(e) => setAccountCode(e.target.value)} placeholder="orn. 100.01" />
+            </label>
+          )}
+          {bankNameActive && (
+            <label>
+              Banka Adi
+              <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="opsiyonel" />
+            </label>
+          )}
+          {ibanActive && (
+            <label>
+              IBAN
+              <input value={iban} onChange={(e) => setIban(e.target.value)} placeholder="opsiyonel" />
+            </label>
+          )}
+        </div>
+        <div className="card-actions">
+          <button type="submit" className="btn btn-primary">
+            Ekle
+          </button>
+        </div>
       </form>
       {error && <p className="form-error">{error}</p>}
       <table>

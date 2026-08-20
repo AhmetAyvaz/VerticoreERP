@@ -46,6 +46,10 @@ public class DeliveryNote {
     @Column(name = "delivery_date", nullable = false)
     private LocalDate deliveryDate;
 
+    /** bkz. PROGRESS.md madde 34 (V15) - carinin party_addresses'teki SHIPPING/BOTH adreslerinden secilir. */
+    @Column(name = "shipping_address_id")
+    private Long shippingAddressId;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;

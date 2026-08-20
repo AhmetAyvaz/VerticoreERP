@@ -57,11 +57,13 @@ public class PaymentController {
                         "party_id", request.getPartyId() == null ? "" : request.getPartyId(),
                         "cash_bank_account_id", request.getCashBankAccountId() == null ? "" : request.getCashBankAccountId(),
                         "tutar", request.getAmount() == null ? "" : request.getAmount(),
-                        "payment_date", request.getPaymentDate() == null ? "" : request.getPaymentDate()));
+                        "payment_date", request.getPaymentDate() == null ? "" : request.getPaymentDate(),
+                        "payment_method", request.getPaymentMethod() == null ? "" : request.getPaymentMethod()));
 
         Payment payment = new Payment();
         payment.setCompanyId(companyId);
         payment.setPaymentType(FinancePaymentType.valueOf(request.getPaymentType()));
+        payment.setPaymentMethod(request.getPaymentMethod());
         payment.setPartyType(PartyType.valueOf(request.getPartyType()));
         payment.setPartyId(request.getPartyId());
         payment.setCashBankAccountId(request.getCashBankAccountId());
@@ -88,6 +90,7 @@ public class PaymentController {
         PaymentDto dto = new PaymentDto();
         dto.setId(payment.getId());
         dto.setPaymentType(payment.getPaymentType() == null ? null : payment.getPaymentType().name());
+        dto.setPaymentMethod(payment.getPaymentMethod());
         dto.setPartyType(payment.getPartyType() == null ? null : payment.getPartyType().name());
         dto.setPartyId(payment.getPartyId());
         dto.setCashBankAccountId(payment.getCashBankAccountId());

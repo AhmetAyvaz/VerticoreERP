@@ -55,6 +55,12 @@ export function isFieldRequired(fields: FieldDefinition[], fieldKey: string): bo
   return f ? f.isRequired === true : false
 }
 
+/** bkz. PROGRESS.md madde 34 - Sekmeli form UI'sinin bir alani hangi sekmede
+ * gosterecegini group_key'den okur (bkz. V15, GENERAL/CONTACT/FINANCE vb.). */
+export function getFieldGroup(fields: FieldDefinition[], fieldKey: string): string | undefined {
+  return find(fields, fieldKey)?.groupKey ?? undefined
+}
+
 /**
  * bkz. V11 (conditional_on_field_key/conditional_length_required) - Bireysel/Kurumsal (TCKN/VKN)
  * turu kosullu zorunluluk kurallari icin. `currentValues` o an formdaki diger alanlarin CANLI

@@ -154,14 +154,30 @@ public class FieldDefinitionValidationService {
         }
     }
 
+    /**
+     * bkz. PROGRESS.md madde 34 - KDV orani/Birim gibi sayisal alanlar da artik
+     * DROPDOWN olabiliyor (orn. vat_rate secenekleri "0,1,10,20"). BigDecimal'in
+     * JSON'dan gelirken tasidigi olcek ("20" vs "20.00") string esitligini
+     * kirabilir - bu yuzden hem duz string hem sayisal (BigDecimal) karsilastirma
+     * denenir; herhangi biri eslesirse gecerli sayilir.
+     */
     private void validateDropdown(FieldDefinition f, Object rawValue) {
         if (f.getDropdownOptions() == null || f.getDropdownOptions().isBlank()) {
             return;
         }
         List<String> options = List.of(f.getDropdownOptions().split(","));
         String value = rawValue.toString();
-        if (options.stream().map(String::trim).noneMatch(o -> o.equals(value))) {
+        boolean matches = options.stream().map(String::trim).anyMatch(o -> o.equals(value) || numericEquals(o, value));
+        if (!matches) {
             throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir: " + f.getDropdownOptions());
+        }
+    }
+
+    private boolean numericEquals(String a, String b) {
+        try {
+            return new BigDecimal(a).compareTo(new BigDecimal(b)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 }

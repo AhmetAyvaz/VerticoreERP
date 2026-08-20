@@ -53,7 +53,8 @@ public class CashBankAccountController {
                         "account_type", request.getAccountType() == null ? "" : request.getAccountType(),
                         "bank_name", request.getBankName() == null ? "" : request.getBankName(),
                         "iban", request.getIban() == null ? "" : request.getIban(),
-                        "account_code", request.getAccountCode() == null ? "" : request.getAccountCode()));
+                        "account_code", request.getAccountCode() == null ? "" : request.getAccountCode(),
+                        "currency", request.getCurrency() == null ? "" : request.getCurrency()));
 
         CashBankAccount account = new CashBankAccount();
         account.setCompanyId(companyId);

@@ -88,6 +88,10 @@ public class Invoice {
     @Column(name = "contract_number", length = 50)
     private String contractNumber;
 
+    /** bkz. PROGRESS.md madde 34 (V15) - musterinin party_addresses'teki BILLING/BOTH adreslerinden secilir. */
+    @Column(name = "billing_address_id")
+    private Long billingAddressId;
+
     @Column(name = "efatura_provider", length = 30)
     private String efaturaProvider;
 

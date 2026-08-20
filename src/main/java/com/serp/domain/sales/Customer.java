@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/** bkz. PROGRESS.md madde 34 (V15) - adres artik burada tekil kolon degil,
+ * PartyAddress (party_addresses, party_type=CUSTOMER) uzerinden coklu adres. */
 @Entity
 @Table(name = "customers")
 @Getter
@@ -34,18 +36,6 @@ public class Customer {
     @Column(name = "tax_office", length = 100)
     private String taxOffice;
 
-    @Column(length = 100)
-    private String country;
-
-    @Column(length = 100)
-    private String city;
-
-    @Column(length = 100)
-    private String district;
-
-    @Column(name = "full_address", columnDefinition = "TEXT")
-    private String fullAddress;
-
     @Column(length = 255)
     private String email;
 
@@ -54,9 +44,6 @@ public class Customer {
 
     @Column(length = 34)
     private String iban;
-
-    @Column(name = "postal_code", length = 10)
-    private String postalCode;
 
     /** Faz 1'de salt-okunur, e-Fatura mukellefiyet sorgulama servisi Faz 2. */
     @Column(name = "is_efaktura_user")

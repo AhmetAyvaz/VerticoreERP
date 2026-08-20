@@ -74,13 +74,8 @@ public class SupplierController {
         supplier.setCompanyName(request.getCompanyName());
         supplier.setTaxNumber(request.getTaxNumber());
         supplier.setTaxOffice(request.getTaxOffice());
-        supplier.setCountry(request.getCountry());
-        supplier.setCity(request.getCity());
-        supplier.setDistrict(request.getDistrict());
-        supplier.setFullAddress(request.getFullAddress());
         supplier.setEmail(request.getEmail());
         supplier.setPhone(request.getPhone());
-        supplier.setPostalCode(request.getPostalCode());
         // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
         supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
@@ -102,13 +97,8 @@ public class SupplierController {
                     supplier.setCompanyName(request.getCompanyName());
                     supplier.setTaxNumber(request.getTaxNumber());
                     supplier.setTaxOffice(request.getTaxOffice());
-                    supplier.setCountry(request.getCountry());
-                    supplier.setCity(request.getCity());
-                    supplier.setDistrict(request.getDistrict());
-                    supplier.setFullAddress(request.getFullAddress());
                     supplier.setEmail(request.getEmail());
                     supplier.setPhone(request.getPhone());
-                    supplier.setPostalCode(request.getPostalCode());
                     supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     supplier.setIban(request.getIban());
                     if (request.getIsActive() != null) {
@@ -126,13 +116,8 @@ public class SupplierController {
         values.put("tax_number", request.getTaxNumber() == null ? "" : request.getTaxNumber());
         values.put("iban", request.getIban() == null ? "" : request.getIban());
         values.put("tax_office", request.getTaxOffice() == null ? "" : request.getTaxOffice());
-        values.put("country", request.getCountry() == null ? "" : request.getCountry());
-        values.put("city", request.getCity() == null ? "" : request.getCity());
-        values.put("district", request.getDistrict() == null ? "" : request.getDistrict());
-        values.put("full_address", request.getFullAddress() == null ? "" : request.getFullAddress());
         values.put("email", request.getEmail() == null ? "" : request.getEmail());
         values.put("phone", request.getPhone() == null ? "" : request.getPhone());
-        values.put("postal_code", request.getPostalCode() == null ? "" : request.getPostalCode());
         values.put("supplier_code", resolvedSupplierCode == null ? "" : resolvedSupplierCode);
         return values;
     }
@@ -161,13 +146,8 @@ public class SupplierController {
         dto.setCompanyName(supplier.getCompanyName());
         dto.setTaxNumber(supplier.getTaxNumber());
         dto.setTaxOffice(supplier.getTaxOffice());
-        dto.setCountry(supplier.getCountry());
-        dto.setCity(supplier.getCity());
-        dto.setDistrict(supplier.getDistrict());
-        dto.setFullAddress(supplier.getFullAddress());
         dto.setEmail(supplier.getEmail());
         dto.setPhone(supplier.getPhone());
-        dto.setPostalCode(supplier.getPostalCode());
         dto.setIsEfaturaUser(supplier.getIsEfaturaUser());
         dto.setIban(supplier.getIban());
         dto.setBalance(supplier.getBalance());

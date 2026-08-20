@@ -6,10 +6,18 @@ import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'finance.transactions.form'
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  NAKIT: 'Nakit',
+  KREDI_KARTI: 'Kredi Karti',
+  HAVALE_EFT: 'Havale/EFT',
+  CEK_SENET: 'Cek/Senet',
+}
+
 /** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris Sayfasi), SS0.1/SS1/SS4/SS13. */
 export function PaymentFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME'>('TAHSILAT')
+  const [paymentMethod, setPaymentMethod] = useState('')
   const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>('CUSTOMER')
   const [partyId, setPartyId] = useState('')
   const [cashBankAccountId, setCashBankAccountId] = useState('')
@@ -22,6 +30,8 @@ export function PaymentFormPage() {
   const [error, setError] = useState<string | null>(null)
 
   const paymentTypeActive = isFieldActive(fields, 'payment_type')
+  const paymentMethodActive = isFieldActive(fields, 'payment_method')
+  const paymentMethodConstraints = getFieldConstraints(fields, 'payment_method')
   const partyTypeActive = isFieldActive(fields, 'party_type')
   const partyIdActive = isFieldActive(fields, 'party_id')
   const partyIdRequired = isFieldRequired(fields, 'party_id')
@@ -62,6 +72,7 @@ export function PaymentFormPage() {
     try {
       await apiClient.post('/api/finance/payments', {
         paymentType: paymentTypeActive ? paymentType : undefined,
+        paymentMethod: paymentMethodActive ? paymentMethod || undefined : undefined,
         partyType: partyTypeActive ? partyType : undefined,
         partyId: partyIdActive && partyId ? Number(partyId) : undefined,
         cashBankAccountId: cashBankAccountIdActive && cashBankAccountId ? Number(cashBankAccountId) : undefined,
@@ -87,6 +98,19 @@ export function PaymentFormPage() {
             <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'TAHSILAT' | 'ODEME')}>
               <option value="TAHSILAT">Tahsilat</option>
               <option value="ODEME">Odeme</option>
+            </select>
+          </label>
+        )}
+        {paymentMethodActive && (
+          <label>
+            Odeme Yontemi
+            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+              <option value="">Seciniz</option>
+              {(paymentMethodConstraints.dropdownOptions ?? ['NAKIT', 'KREDI_KARTI', 'HAVALE_EFT', 'CEK_SENET']).map((opt) => (
+                <option key={opt} value={opt}>
+                  {PAYMENT_METHOD_LABELS[opt] ?? opt}
+                </option>
+              ))}
             </select>
           </label>
         )}

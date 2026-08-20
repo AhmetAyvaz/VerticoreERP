@@ -109,6 +109,7 @@ public class DeliveryNoteController {
         deliveryNote.setPartyId(request.getPartyId());
         deliveryNote.setWarehouseId(request.getWarehouseId());
         deliveryNote.setDeliveryDate(request.getDeliveryDate());
+        deliveryNote.setShippingAddressId(request.getShippingAddressId());
         deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {

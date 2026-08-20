@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, Product, Vehicle } from '../../api/types'
-import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 
 const SCREEN_KEY = 'sales.van_sales.form'
 
@@ -35,6 +35,7 @@ export function VanSalesPage() {
   const quantityActive = isFieldActive(fields, 'quantity')
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
+  const vatRateConstraints = getFieldConstraints(fields, 'vat_rate')
 
   useEffect(() => {
     apiClient.get<Vehicle[]>('/api/sales/vehicles').then((res) => setVehicles(res.data))
@@ -159,7 +160,17 @@ export function VanSalesPage() {
                 )}
                 {vatRateActive && (
                   <td>
-                    <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
+                    {vatRateConstraints.dropdownOptions ? (
+                      <select value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })}>
+                        {vatRateConstraints.dropdownOptions.map((o) => (
+                          <option key={o} value={o}>
+                            %{o}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
+                    )}
                   </td>
                 )}
                 <td>

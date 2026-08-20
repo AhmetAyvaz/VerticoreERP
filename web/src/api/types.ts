@@ -22,19 +22,42 @@ export interface Customer {
   companyName: string
   taxNumber?: string
   taxOffice?: string
-  country?: string
-  city?: string
-  district?: string
-  fullAddress?: string
   email?: string
   phone?: string
   iban?: string
-  postalCode?: string
   isEfaturaUser?: boolean
   riskLimit?: number
   salesmanCode?: string
   balance?: number
   isActive?: boolean
+}
+
+/** bkz. PROGRESS.md madde 34 (V15) - customers/suppliers.country/city/district/
+ * full_address/postal_code kolonlarinin yerini alan coklu adres kaydi. */
+export interface PartyAddress {
+  id?: number
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  title?: string
+  addressType: 'BILLING' | 'SHIPPING' | 'BOTH'
+  country?: string
+  city?: string
+  district?: string
+  neighborhood?: string
+  fullAddress?: string
+  postalCode?: string
+  isDefault?: boolean
+}
+
+export interface TrProvince {
+  id: number
+  plateCode: string
+  name: string
+}
+
+export interface TrDistrict {
+  id: number
+  name: string
 }
 
 export interface Product {
@@ -100,6 +123,8 @@ export interface FieldDefinition {
   formatPattern?: string
   showInReport?: boolean
   displayOrder?: number
+  /** bkz. PROGRESS.md madde 34 - Sekmeli form UI'sinin alanlari gruplamasi icin (GENERAL/CONTACT/FINANCE vb., ekrana ozel). */
+  groupKey?: string
 }
 
 export interface Supplier {
@@ -109,13 +134,8 @@ export interface Supplier {
   companyName: string
   taxNumber?: string
   taxOffice?: string
-  country?: string
-  city?: string
-  district?: string
-  fullAddress?: string
   email?: string
   phone?: string
-  postalCode?: string
   isEfaturaUser?: boolean
   iban?: string
   balance?: number
@@ -153,6 +173,7 @@ export interface DeliveryNote {
   partyId: number
   warehouseId?: number
   deliveryDate: string
+  shippingAddressId?: number
   status?: string
   source?: string
   items: DeliveryNoteItem[]
@@ -187,6 +208,7 @@ export interface CreditNote {
 export interface Payment {
   id?: number
   paymentType: 'TAHSILAT' | 'ODEME'
+  paymentMethod?: string
   partyType: 'CUSTOMER' | 'SUPPLIER'
   partyId: number
   cashBankAccountId?: number
@@ -281,6 +303,7 @@ export interface Invoice {
   waybillNumber?: string
   orderNumber?: string
   contractNumber?: string
+  billingAddressId?: number
   /** Yalnizca istek alani - kalici degil (bkz. SalesInvoiceController "Nihai Tuketici"). */
   retailCustomer?: boolean
   items: InvoiceItem[]

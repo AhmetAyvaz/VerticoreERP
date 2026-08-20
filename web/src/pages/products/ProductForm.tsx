@@ -1,12 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
+import { Tabs } from '../../components/Tabs'
 import type { Product } from '../../api/types'
-import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 
 const SCREEN_KEY = 'inventory.products.form'
 
 /** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). bkz. serp-spec.md SS0.1/SS1/SS4/SS13 -
- * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan (Kurulum > Alan Ayarlari) okunur. */
+ * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan (Kurulum > Alan Ayarlari) okunur.
+ * bkz. PROGRESS.md madde 34 - Sekmeli (Genel/Stok/Fiyatlandirma/Birimler) ve 2'li Grid
+ * yerlesimli tanimlama formu standardina gecirildi; Birim ve KDV Oranlari artik serbest
+ * metin/sayi degil, Kurulum'daki dropdown_options'tan beslenen standart secim listeleri
+ * (bkz. V15 migration - field_type DROPDOWN). */
 export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [productName, setProductName] = useState('')
@@ -25,10 +30,13 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   const productNameRequired = isFieldRequired(fields, 'product_name')
   const productTypeActive = isFieldActive(fields, 'product_type')
   const unitActive = isFieldActive(fields, 'unit')
+  const unitConstraints = getFieldConstraints(fields, 'unit')
   const purchasePriceActive = isFieldActive(fields, 'purchase_price')
   const salesPriceActive = isFieldActive(fields, 'sales_price')
   const purchaseVatRateActive = isFieldActive(fields, 'purchase_vat_rate')
+  const purchaseVatRateConstraints = getFieldConstraints(fields, 'purchase_vat_rate')
   const salesVatRateActive = isFieldActive(fields, 'sales_vat_rate')
+  const salesVatRateConstraints = getFieldConstraints(fields, 'sales_vat_rate')
   const criticalStockLevelActive = isFieldActive(fields, 'critical_stock_level')
   const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
   const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
@@ -78,11 +86,10 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
     }
   }
 
-  return (
-    <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
-      {error && <p className="form-error">{error}</p>}
+  const generalTab = (
+    <div className="form-grid-2">
       {productNameActive && (
-        <label>
+        <label className="form-col-span-2">
           Urun Adi{productNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
           <input value={productName} onChange={(e) => setProductName(e.target.value)} required={productNameRequired} />
         </label>
@@ -98,36 +105,17 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
           </select>
         </label>
       )}
-      {unitActive && (
-        <label>
-          Birim
-          <input value={unit} onChange={(e) => setUnit(e.target.value)} />
+      {id && (
+        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          Aktif
         </label>
       )}
-      {purchasePriceActive && (
-        <label>
-          Alis Fiyati
-          <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
-        </label>
-      )}
-      {salesPriceActive && (
-        <label>
-          Satis Fiyati
-          <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
-        </label>
-      )}
-      {purchaseVatRateActive && (
-        <label>
-          Alis KDV %
-          <input type="number" value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)} />
-        </label>
-      )}
-      {salesVatRateActive && (
-        <label>
-          Satis KDV %
-          <input type="number" value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)} />
-        </label>
-      )}
+    </div>
+  )
+
+  const stockTab = (
+    <div className="form-grid-2">
       {criticalStockLevelActive && (
         <label>
           Kritik Stok Seviyesi
@@ -140,12 +128,96 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
           <input value={shelfLocationCode} onChange={(e) => setShelfLocationCode(e.target.value)} required={shelfRequired} />
         </label>
       )}
-      {id && (
-        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
-          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-          Aktif
+    </div>
+  )
+
+  const pricingTab = (
+    <div className="form-grid-2">
+      {purchasePriceActive && (
+        <label>
+          Alis Fiyati
+          <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
         </label>
       )}
+      {salesPriceActive && (
+        <label>
+          Satis Fiyati
+          <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
+        </label>
+      )}
+      {purchaseVatRateActive &&
+        (purchaseVatRateConstraints.dropdownOptions ? (
+          <label>
+            Alis KDV %
+            <select value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)}>
+              {purchaseVatRateConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  %{o}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label>
+            Alis KDV %
+            <input type="number" value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)} />
+          </label>
+        ))}
+      {salesVatRateActive &&
+        (salesVatRateConstraints.dropdownOptions ? (
+          <label>
+            Satis KDV %
+            <select value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)}>
+              {salesVatRateConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  %{o}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label>
+            Satis KDV %
+            <input type="number" value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)} />
+          </label>
+        ))}
+    </div>
+  )
+
+  const unitTab = (
+    <div className="form-grid-2">
+      {unitActive &&
+        (unitConstraints.dropdownOptions ? (
+          <label>
+            Birim
+            <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+              {unitConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label>
+            Birim
+            <input value={unit} onChange={(e) => setUnit(e.target.value)} />
+          </label>
+        ))}
+    </div>
+  )
+
+  return (
+    <form onSubmit={onSubmit}>
+      {error && <p className="form-error">{error}</p>}
+      <Tabs
+        tabs={[
+          { key: 'general', label: 'Genel', content: generalTab },
+          { key: 'stock', label: 'Stok', content: stockTab },
+          { key: 'pricing', label: 'Fiyatlandirma', content: pricingTab },
+          { key: 'unit', label: 'Birimler', content: unitTab },
+        ]}
+      />
       <div className="card-actions">
         <button type="submit" className="btn btn-primary">
           Kaydet

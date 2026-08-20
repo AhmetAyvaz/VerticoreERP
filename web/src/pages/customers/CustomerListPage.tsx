@@ -77,7 +77,7 @@ export function CustomerListPage() {
         searchPlaceholder="Musteri ara..."
       />
       {modalOpen && (
-        <Modal title={editingId ? 'Musteri Duzenle' : 'Yeni Musteri'} onClose={() => setModalOpen(false)}>
+        <Modal title={editingId ? 'Musteri Duzenle' : 'Yeni Musteri'} onClose={() => setModalOpen(false)} wide>
           <CustomerForm id={editingId} onSaved={onSaved} />
         </Modal>
       )}

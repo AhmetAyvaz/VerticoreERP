@@ -27,6 +27,10 @@ public class Payment {
     @Column(name = "payment_type", length = 20)
     private FinancePaymentType paymentType;
 
+    /** field_definitions: finance.transactions.form / payment_method (NAKIT/KREDI_KARTI/HAVALE_EFT/CEK_SENET). */
+    @Column(name = "payment_method", length = 20)
+    private String paymentMethod;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "party_type", length = 10)
     private PartyType partyType;

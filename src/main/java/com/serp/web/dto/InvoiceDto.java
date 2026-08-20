@@ -33,6 +33,7 @@ public class InvoiceDto {
     private String waybillNumber;
     private String orderNumber;
     private String contractNumber;
+    private Long billingAddressId;
     /** Yalnizca istek (request) alani - kalici degil. bkz. SalesInvoiceController "Nihai Tuketici". */
     private Boolean retailCustomer;
     private List<InvoiceItemDto> items = new ArrayList<>();

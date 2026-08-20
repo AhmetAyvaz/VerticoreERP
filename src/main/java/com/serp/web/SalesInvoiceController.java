@@ -136,6 +136,7 @@ public class SalesInvoiceController {
         invoice.setWaybillNumber(request.getWaybillNumber());
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
+        invoice.setBillingAddressId(request.getBillingAddressId());
         invoice.setCreatedAt(LocalDateTime.now());
 
         BigDecimal net = BigDecimal.ZERO;

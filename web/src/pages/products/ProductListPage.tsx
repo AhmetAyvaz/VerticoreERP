@@ -79,7 +79,7 @@ export function ProductListPage() {
         searchPlaceholder="Urun ara..."
       />
       {modalOpen && (
-        <Modal title={editingId ? 'Urun Duzenle' : 'Yeni Urun'} onClose={() => setModalOpen(false)}>
+        <Modal title={editingId ? 'Urun Duzenle' : 'Yeni Urun'} onClose={() => setModalOpen(false)} wide>
           <ProductForm id={editingId} onSaved={onSaved} />
         </Modal>
       )}

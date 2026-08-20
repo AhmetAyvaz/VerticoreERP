@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { Customer, Invoice, Product, Supplier } from '../../api/types'
+import type { Invoice, Product } from '../../api/types'
 import { todayLocalDate } from '../../utils/date'
 
 interface Line {
@@ -13,7 +13,6 @@ interface Line {
 /** bkz. serp-spec.md SS1.13 (Satis Iadesi) / SS2.8 (Satin Alma Iadesi), docs/ui-patterns.md SS5. */
 export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [originalInvoiceId, setOriginalInvoiceId] = useState('')
   const [reason, setReason] = useState('')
@@ -23,12 +22,10 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   const [success, setSuccess] = useState<{ id: number } | null>(null)
 
   const invoiceEndpoint = direction === 'SALES' ? '/api/sales/invoices' : '/api/purchases/invoices'
-  const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const partyType = direction === 'SALES' ? 'CUSTOMER' : 'SUPPLIER'
 
   useEffect(() => {
     apiClient.get<Invoice[]>(invoiceEndpoint).then((res) => setInvoices(res.data))
-    apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [direction])
 

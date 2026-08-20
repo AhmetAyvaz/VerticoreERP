@@ -12,6 +12,7 @@ import lombok.Setter;
 public class PaymentDto {
     private Long id;
     private String paymentType;
+    private String paymentMethod;
     private String partyType;
     private Long partyId;
     private Long cashBankAccountId;

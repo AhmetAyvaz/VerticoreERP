@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
+import { PartyAddressManager } from '../../components/PartyAddressManager'
+import { Tabs } from '../../components/Tabs'
 import type { Supplier } from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
   isFieldRequired,
-  isFieldRequiredEffective,
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
 
@@ -14,22 +15,20 @@ const SCREEN_KEY = 'purchases.suppliers.form'
 type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
 
 /** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). bkz. serp-spec.md SS0.1/SS1/SS4/SS13 -
- * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan okunur. Vergi Dairesi'nin
- * zorunlulugu tax_number 10/11 hane kosuluna gore dinamiktir (bkz. V11, CustomerForm ile ayni desen).
- * bkz. V12/PROGRESS.md madde 32 - "e-Fatura Mukellefi mi?" CustomerForm ile ayni desende
- * salt-okunur, debounce'li asenkron sorgu rozeti (READ_ONLY_STATUS). */
+ * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan okunur.
+ * bkz. PROGRESS.md madde 34 - genis (min. 800px), Sekmeli (Genel/Iletisim/Adresler/Finans)
+ * ve 2'li Grid yerlesimli tanimlama formu standardina gecirildi; adres artik tekil
+ * alanlar degil, "Adresler" sekmesindeki PartyAddressManager (party_addresses, coklu
+ * adres) ile yonetilir - CustomerForm.tsx ile ayni desen (bkz. V15 migration).
+ * bkz. V12/PROGRESS.md madde 32 - "e-Fatura Mukellefi mi?" salt-okunur, debounce'li
+ * asenkron sorgu rozeti (READ_ONLY_STATUS). */
 export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
   const [taxOffice, setTaxOffice] = useState('')
-  const [country, setCountry] = useState('Turkiye')
-  const [city, setCity] = useState('')
-  const [district, setDistrict] = useState('')
-  const [fullAddress, setFullAddress] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
-  const [postalCode, setPostalCode] = useState('')
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [iban, setIban] = useState('')
   const [isActive, setIsActive] = useState(true)
@@ -39,22 +38,11 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const companyNameRequired = isFieldRequired(fields, 'company_name')
   const taxNumberActive = isFieldActive(fields, 'tax_number')
   const taxNumberRequired = isFieldRequired(fields, 'tax_number')
-  const currentValues = { tax_number: taxNumber }
   const taxOfficeActive = isFieldActive(fields, 'tax_office')
-  const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', currentValues)
-  const countryActive = isFieldActive(fields, 'country')
-  const countryRequired = isFieldRequired(fields, 'country')
-  const cityActive = isFieldActive(fields, 'city')
-  const cityRequired = isFieldRequired(fields, 'city')
-  const districtActive = isFieldActive(fields, 'district')
-  const districtRequired = isFieldRequired(fields, 'district')
-  const fullAddressActive = isFieldActive(fields, 'full_address')
-  const fullAddressRequired = isFieldRequired(fields, 'full_address')
+  const taxOfficeRequired = isFieldRequired(fields, 'tax_office')
   const emailActive = isFieldActive(fields, 'email')
   const emailConstraints = getFieldConstraints(fields, 'email')
   const phoneActive = isFieldActive(fields, 'phone')
-  const postalCodeActive = isFieldActive(fields, 'postal_code')
-  const postalCodeConstraints = getFieldConstraints(fields, 'postal_code')
   const isEfaturaUserActive = isFieldActive(fields, 'is_efaktura_user')
   const ibanActive = isFieldActive(fields, 'iban')
   const ibanRequired = isFieldRequired(fields, 'iban')
@@ -66,13 +54,8 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         setCompanyName(res.data.companyName)
         setTaxNumber(res.data.taxNumber ?? '')
         setTaxOffice(res.data.taxOffice ?? '')
-        setCountry(res.data.country ?? 'Turkiye')
-        setCity(res.data.city ?? '')
-        setDistrict(res.data.district ?? '')
-        setFullAddress(res.data.fullAddress ?? '')
         setEmail(res.data.email ?? '')
         setPhone(res.data.phone ?? '')
-        setPostalCode(res.data.postalCode ?? '')
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setIban(res.data.iban ?? '')
         setIsActive(res.data.isActive ?? true)
@@ -120,23 +103,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
       return
     }
     if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
-      setError('Vergi Dairesi alani zorunludur (kurumsal VKN icin)')
-      return
-    }
-    if (countryActive && countryRequired && !country.trim()) {
-      setError('Ulke alani zorunludur')
-      return
-    }
-    if (cityActive && cityRequired && !city.trim()) {
-      setError('Il alani zorunludur')
-      return
-    }
-    if (districtActive && districtRequired && !district.trim()) {
-      setError('Ilce alani zorunludur')
-      return
-    }
-    if (fullAddressActive && fullAddressRequired && !fullAddress.trim()) {
-      setError('Acik Adres alani zorunludur')
+      setError('Vergi Dairesi alani zorunludur')
       return
     }
     if (ibanActive && ibanRequired && !iban.trim()) {
@@ -148,13 +115,8 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         companyName: companyNameActive ? companyName : undefined,
         taxNumber: taxNumberActive ? taxNumber || undefined : undefined,
         taxOffice: taxOfficeActive ? taxOffice || undefined : undefined,
-        country: countryActive ? country || undefined : undefined,
-        city: cityActive ? city || undefined : undefined,
-        district: districtActive ? district || undefined : undefined,
-        fullAddress: fullAddressActive ? fullAddress || undefined : undefined,
         email: emailActive ? email || undefined : undefined,
         phone: phoneActive ? phone || undefined : undefined,
-        postalCode: postalCodeActive ? postalCode || undefined : undefined,
         iban: ibanActive ? iban || undefined : undefined,
       }
       if (id) {
@@ -168,11 +130,10 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
     }
   }
 
-  return (
-    <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
-      {error && <p className="form-error">{error}</p>}
+  const generalTab = (
+    <div className="form-grid-2">
       {companyNameActive && (
-        <label>
+        <label className="form-col-span-2">
           Ticaret Unvani{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
           <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required={companyNameRequired} />
         </label>
@@ -188,44 +149,31 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
           />
         </label>
       )}
-      {isEfaturaUserActive && efaturaStatus !== 'idle' && (
-        <label>
-          e-Fatura Mukellefi mi?
-          {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
-          {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
-          {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
-        </label>
-      )}
       {taxOfficeActive && (
         <label>
           Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
           <input value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired} />
         </label>
       )}
-      {countryActive && (
-        <label>
-          Ulke{countryRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={country} onChange={(e) => setCountry(e.target.value)} required={countryRequired} />
+      {isEfaturaUserActive && efaturaStatus !== 'idle' && (
+        <label className="form-col-span-2">
+          e-Fatura Mukellefi mi?
+          {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
+          {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
+          {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
         </label>
       )}
-      {cityActive && (
-        <label>
-          Il{cityRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={city} onChange={(e) => setCity(e.target.value)} required={cityRequired} />
+      {id && (
+        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          Aktif
         </label>
       )}
-      {districtActive && (
-        <label>
-          Ilce{districtRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={district} onChange={(e) => setDistrict(e.target.value)} required={districtRequired} />
-        </label>
-      )}
-      {fullAddressActive && (
-        <label>
-          Acik Adres{fullAddressRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <textarea value={fullAddress} onChange={(e) => setFullAddress(e.target.value)} required={fullAddressRequired} rows={2} />
-        </label>
-      )}
+    </div>
+  )
+
+  const contactTab = (
+    <div className="form-grid-2">
       {emailActive && (
         <label>
           E-Posta Adresi
@@ -238,24 +186,36 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
           <input value={phone} onChange={(e) => setPhone(e.target.value)} />
         </label>
       )}
-      {postalCodeActive && (
-        <label>
-          Posta Kodu
-          <input value={postalCode} onChange={(e) => setPostalCode(e.target.value)} maxLength={postalCodeConstraints.exactLength} />
-        </label>
-      )}
+    </div>
+  )
+
+  const financeTab = (
+    <div className="form-grid-2">
       {ibanActive && (
-        <label>
+        <label className="form-col-span-2">
           IBAN{ibanRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={iban} onChange={(e) => setIban(e.target.value.toUpperCase())} required={ibanRequired} pattern={ibanConstraints.pattern} />
+          <input
+            value={iban}
+            onChange={(e) => setIban(e.target.value.toUpperCase())}
+            required={ibanRequired}
+            pattern={ibanConstraints.pattern}
+          />
         </label>
       )}
-      {id && (
-        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
-          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-          Aktif
-        </label>
-      )}
+    </div>
+  )
+
+  return (
+    <form onSubmit={onSubmit}>
+      {error && <p className="form-error">{error}</p>}
+      <Tabs
+        tabs={[
+          { key: 'general', label: 'Genel Bilgiler', content: generalTab },
+          { key: 'contact', label: 'Iletisim', content: contactTab },
+          { key: 'addresses', label: 'Adresler', content: <PartyAddressManager partyType="SUPPLIER" partyId={id} /> },
+          { key: 'finance', label: 'Finans & Banka', content: financeTab },
+        ]}
+      />
       <div className="card-actions">
         <button type="submit" className="btn btn-primary">
           Kaydet

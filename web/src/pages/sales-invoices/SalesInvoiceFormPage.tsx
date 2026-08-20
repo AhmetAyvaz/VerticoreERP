@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { Customer, InvoiceItem, Product } from '../../api/types'
+import type { Customer, InvoiceItem, PartyAddress, Product } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 
@@ -32,6 +32,8 @@ export function SalesInvoiceFormPage() {
 
   const [customerId, setCustomerId] = useState<number | ''>('')
   const [retailCustomer, setRetailCustomer] = useState(false)
+  const [billingAddresses, setBillingAddresses] = useState<PartyAddress[]>([])
+  const [billingAddressId, setBillingAddressId] = useState<number | ''>('')
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
   const [carrierCompany, setCarrierCompany] = useState('')
   const [driverName, setDriverName] = useState('')
@@ -49,6 +51,19 @@ export function SalesInvoiceFormPage() {
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
 
+  // bkz. PROGRESS.md madde 34 - musteri secildiginde adres serbest metin degil, o
+  // carinin tanimli BILLING/BOTH adreslerinden dropdown ile secilir.
+  useEffect(() => {
+    setBillingAddressId('')
+    if (!customerId) {
+      setBillingAddresses([])
+      return
+    }
+    apiClient
+      .get<PartyAddress[]>('/api/party-addresses', { params: { partyType: 'CUSTOMER', partyId: customerId, addressType: 'BILLING' } })
+      .then((res) => setBillingAddresses(res.data))
+  }, [customerId])
+
   const customerIdActive = isFieldActive(fields, 'customer_id')
   const customerIdRequired = isFieldRequired(fields, 'customer_id')
   const paymentTypeActive = isFieldActive(fields, 'payment_type')
@@ -62,6 +77,8 @@ export function SalesInvoiceFormPage() {
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
+  const vatRateConstraints = getFieldConstraints(fields, 'vat_rate')
+  const billingAddressIdActive = isFieldActive(fields, 'billing_address_id')
   const discount1Active = isFieldActive(fields, 'iskonto_1')
   const discount1Required = isFieldRequired(fields, 'iskonto_1')
   const discount1Constraints = getFieldConstraints(fields, 'iskonto_1')
@@ -99,6 +116,7 @@ export function SalesInvoiceFormPage() {
       await apiClient.post('/api/sales/invoices', {
         customerId: customerIdActive && !retailCustomer ? customerId || undefined : undefined,
         retailCustomer: retailCustomer || undefined,
+        billingAddressId: billingAddressIdActive ? billingAddressId || undefined : undefined,
         invoiceDate: todayLocalDate(),
         paymentType: paymentTypeActive ? paymentType : undefined,
         source: 'STANDARD',
@@ -159,6 +177,19 @@ export function SalesInvoiceFormPage() {
                   }}
                 />
                 Nihai Tuketici (perakende)
+              </label>
+            )}
+            {billingAddressIdActive && customerIdActive && !retailCustomer && customerId && (
+              <label>
+                Fatura Adresi
+                <select value={billingAddressId} onChange={(e) => setBillingAddressId(e.target.value ? Number(e.target.value) : '')}>
+                  <option value="">Seciniz</option>
+                  {billingAddresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title || a.fullAddress} ({a.city ?? '-'})
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
             {invoiceProfileActive && (
@@ -290,12 +321,22 @@ export function SalesInvoiceFormPage() {
                   )}
                   {vatRateActive && (
                     <td>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={item.vatRate}
-                        onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
-                      />
+                      {vatRateConstraints.dropdownOptions ? (
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                          {vatRateConstraints.dropdownOptions.map((o) => (
+                            <option key={o} value={o}>
+                              %{o}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={item.vatRate}
+                          onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
+                        />
+                      )}
                     </td>
                   )}
                   {discount1Active && (

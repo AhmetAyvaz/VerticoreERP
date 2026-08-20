@@ -76,14 +76,9 @@ public class CustomerController {
         customer.setCompanyName(request.getCompanyName());
         customer.setTaxNumber(request.getTaxNumber());
         customer.setTaxOffice(request.getTaxOffice());
-        customer.setCountry(request.getCountry());
-        customer.setCity(request.getCity());
-        customer.setDistrict(request.getDistrict());
-        customer.setFullAddress(request.getFullAddress());
         customer.setEmail(request.getEmail());
         customer.setPhone(request.getPhone());
         customer.setIban(request.getIban());
-        customer.setPostalCode(request.getPostalCode());
         // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
         customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
@@ -106,14 +101,9 @@ public class CustomerController {
                     customer.setCompanyName(request.getCompanyName());
                     customer.setTaxNumber(request.getTaxNumber());
                     customer.setTaxOffice(request.getTaxOffice());
-                    customer.setCountry(request.getCountry());
-                    customer.setCity(request.getCity());
-                    customer.setDistrict(request.getDistrict());
-                    customer.setFullAddress(request.getFullAddress());
                     customer.setEmail(request.getEmail());
                     customer.setPhone(request.getPhone());
                     customer.setIban(request.getIban());
-                    customer.setPostalCode(request.getPostalCode());
                     customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     if (request.getRiskLimit() != null) {
                         customer.setRiskLimit(request.getRiskLimit());
@@ -135,14 +125,9 @@ public class CustomerController {
         values.put("tax_number", request.getTaxNumber() == null ? "" : request.getTaxNumber());
         values.put("plasiyer_kodu", request.getSalesmanCode() == null ? "" : request.getSalesmanCode());
         values.put("tax_office", request.getTaxOffice() == null ? "" : request.getTaxOffice());
-        values.put("country", request.getCountry() == null ? "" : request.getCountry());
-        values.put("city", request.getCity() == null ? "" : request.getCity());
-        values.put("district", request.getDistrict() == null ? "" : request.getDistrict());
-        values.put("full_address", request.getFullAddress() == null ? "" : request.getFullAddress());
         values.put("email", request.getEmail() == null ? "" : request.getEmail());
         values.put("phone", request.getPhone() == null ? "" : request.getPhone());
         values.put("iban", request.getIban() == null ? "" : request.getIban());
-        values.put("postal_code", request.getPostalCode() == null ? "" : request.getPostalCode());
         values.put("customer_code", resolvedCustomerCode == null ? "" : resolvedCustomerCode);
         return values;
     }
@@ -171,14 +156,9 @@ public class CustomerController {
         dto.setCompanyName(customer.getCompanyName());
         dto.setTaxNumber(customer.getTaxNumber());
         dto.setTaxOffice(customer.getTaxOffice());
-        dto.setCountry(customer.getCountry());
-        dto.setCity(customer.getCity());
-        dto.setDistrict(customer.getDistrict());
-        dto.setFullAddress(customer.getFullAddress());
         dto.setEmail(customer.getEmail());
         dto.setPhone(customer.getPhone());
         dto.setIban(customer.getIban());
-        dto.setPostalCode(customer.getPostalCode());
         dto.setIsEfaturaUser(customer.getIsEfaturaUser());
         dto.setRiskLimit(customer.getRiskLimit());
         dto.setSalesmanCode(customer.getSalesmanCode());

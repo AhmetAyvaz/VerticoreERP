@@ -35,6 +35,7 @@ public class InvoiceMapper {
         dto.setWaybillNumber(invoice.getWaybillNumber());
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
+        dto.setBillingAddressId(invoice.getBillingAddressId());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();

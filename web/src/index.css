@@ -338,6 +338,10 @@ th {
 .form-error {
   color: #b00020;
 }
+.form-hint {
+  color: #666;
+  font-size: 0.85rem;
+}
 .invoice-form-header {
   display: flex;
   gap: 1rem;
@@ -384,6 +388,10 @@ th {
   overflow-y: auto;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
 }
+/* bkz. PROGRESS.md madde 34 - sekmeli/coklu-sutun tanimlama formlari icin genis modal (min. 800px). */
+.modal-panel-wide {
+  max-width: 900px;
+}
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -404,6 +412,77 @@ th {
 }
 .modal-body {
   padding: 1.25rem;
+}
+
+/* Sekmeli form yapisi (bkz. Tabs.tsx, PROGRESS.md madde 34). */
+.tabs-bar {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 2px solid var(--color-border);
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+.tabs-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  padding: 0.6rem 1rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #666;
+  cursor: pointer;
+}
+.tabs-tab:hover {
+  color: var(--color-primary);
+}
+.tabs-tab-active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+/* Coklu sutun Grid yapisi - tanimlama formlarindaki alanlarin 2'li/3'lu yan
+ * yana yerlesimi icindir (bkz. PROGRESS.md madde 34). .form-col-span-2 genis
+ * alanlar (Acik Adres, Ticari Unvan vb.) icin tam satiri kaplar. */
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem 1.25rem;
+}
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.85rem 1.25rem;
+}
+.form-col-span-2 {
+  grid-column: span 2;
+}
+.form-col-span-3 {
+  grid-column: span 3;
+}
+@media (max-width: 640px) {
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .form-col-span-2,
+  .form-col-span-3 {
+    grid-column: span 1;
+  }
+}
+
+/* Coklu adres yonetimi (bkz. PartyAddressManager.tsx, PROGRESS.md madde 34). */
+.address-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.85rem;
+}
+.address-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.6rem;
 }
 
 /* DataTable (bkz. docs/ui-patterns.md SS3/SS4) */
