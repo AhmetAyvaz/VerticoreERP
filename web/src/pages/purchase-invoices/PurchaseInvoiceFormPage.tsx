@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Supplier } from '../../api/types'
-import { StatusBadge } from '../../components/StatusBadge'
 import { todayLocalDate } from '../../utils/date'
 
 interface PurchaseInvoiceItem {
@@ -11,21 +10,12 @@ interface PurchaseInvoiceItem {
   vatRate: number
 }
 
-interface PurchaseInvoice {
-  id?: number
-  invoiceNumber?: string
-  supplierId?: number
-  invoiceDate: string
-  status?: string
-  grandTotal?: number
-  items: PurchaseInvoiceItem[]
-}
-
 const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
-/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris) ve SS2.4 (Satin Alma Hareketleri), docs/ui-patterns.md SS5. */
+/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5. Bu ekranin altindaki
+ * "Satin Alma Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) - tam ozellikli hali ayri
+ * ekranda (PurchaseTransactionsPage) var. Onayla aksiyonu ayni mantikla o ekrana tasindi. */
 export function PurchaseInvoiceFormPage() {
-  const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
@@ -33,12 +23,7 @@ export function PurchaseInvoiceFormPage() {
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
-  const loadInvoices = () => {
-    apiClient.get<PurchaseInvoice[]>('/api/purchases/invoices').then((res) => setInvoices(res.data))
-  }
-
   useEffect(() => {
-    loadInvoices()
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
@@ -59,20 +44,8 @@ export function PurchaseInvoiceFormPage() {
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])
-      loadInvoices()
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
-    }
-  }
-
-  const onApprove = async (id?: number) => {
-    if (!id) return
-    setError(null)
-    try {
-      await apiClient.post(`/api/purchases/invoices/${id}/approve`)
-      loadInvoices()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura onaylanamadi')
     }
   }
 
@@ -167,40 +140,6 @@ export function PurchaseInvoiceFormPage() {
             </button>
           </div>
         </form>
-      </div>
-
-      <div className="card">
-        <h3 className="card-title">Satin Alma Hareketleri</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>No</th>
-              <th>Tarih</th>
-              <th>Durum</th>
-              <th>Genel Toplam</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((inv) => (
-              <tr key={inv.id}>
-                <td>{inv.invoiceNumber}</td>
-                <td>{inv.invoiceDate}</td>
-                <td>
-                  <StatusBadge status={inv.status} />
-                </td>
-                <td>{inv.grandTotal ?? 0}</td>
-                <td>
-                  {inv.status === 'DRAFT' && (
-                    <button className="btn btn-primary btn-sm" onClick={() => onApprove(inv.id)}>
-                      Onayla
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   )

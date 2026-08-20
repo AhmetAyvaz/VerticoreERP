@@ -14,6 +14,7 @@ interface PurchaseInvoice {
 
 interface Row {
   type: string
+  id?: number
   number: string
   date: string
   status: string
@@ -21,11 +22,14 @@ interface Row {
   party: string
 }
 
-/** bkz. serp-spec.md SS2.4 (Satin Alma Hareketleri). */
+/** bkz. serp-spec.md SS2.4 (Satin Alma Hareketleri). Fatura satirlarindaki Onayla aksiyonu,
+ * docs/ui-patterns.md "Kaldirilacak - gomulu hareketler tablosu" karari geregi
+ * PurchaseInvoiceFormPage'den buraya tasindi (ayni kosul/API cagrisi, mantik degismedi). */
 export function PurchaseTransactionsPage() {
   const [rows, setRows] = useState<Row[]>([])
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = () => {
     Promise.all([
       apiClient.get<PurchaseInvoice[]>('/api/purchases/invoices'),
       apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'PURCHASE' } }),
@@ -36,6 +40,7 @@ export function PurchaseTransactionsPage() {
       const combined: Row[] = [
         ...invoices.data.map((i) => ({
           type: 'Fatura',
+          id: i.id,
           number: i.invoiceNumber ?? '-',
           date: i.invoiceDate,
           status: i.status ?? '-',
@@ -62,7 +67,20 @@ export function PurchaseTransactionsPage() {
       combined.sort((a, b) => (a.date < b.date ? 1 : -1))
       setRows(combined)
     })
-  }, [])
+  }
+
+  useEffect(load, [])
+
+  const onApprove = async (id?: number) => {
+    if (!id) return
+    setError(null)
+    try {
+      await apiClient.post(`/api/purchases/invoices/${id}/approve`)
+      load()
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'Fatura onaylanamadi')
+    }
+  }
 
   const columns: ColumnDef<Row>[] = [
     { key: 'type', header: 'Tip', accessor: (r) => r.type, filterType: 'enum', enumOptions: ['Fatura', 'Irsaliye', 'Iade'] },
@@ -76,7 +94,20 @@ export function PurchaseTransactionsPage() {
   return (
     <div>
       <h2>Satin Alma Hareketleri</h2>
-      <DataTable rows={rows} columns={columns} getRowId={(r) => `${r.type}-${r.number}`} searchPlaceholder="Hareket ara..." />
+      {error && <p className="form-error">{error}</p>}
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => `${r.type}-${r.number}`}
+        searchPlaceholder="Hareket ara..."
+        renderRowActions={(r) =>
+          r.type === 'Fatura' && r.status === 'DRAFT' && r.id != null ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onApprove(r.id)}>
+              Onayla
+            </button>
+          ) : null
+        }
+      />
     </div>
   )
 }

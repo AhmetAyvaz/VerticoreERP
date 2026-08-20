@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { Customer, Invoice, InvoiceItem, Product } from '../../api/types'
-import { StatusBadge } from '../../components/StatusBadge'
+import type { Customer, InvoiceItem, Product } from '../../api/types'
 import { todayLocalDate } from '../../utils/date'
 
 const emptyItem: InvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
-/** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma) ve SS1.5 (Satis Hareketleri), docs/ui-patterns.md SS5. */
+/** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma), docs/ui-patterns.md SS5. Bu ekranin altindaki
+ * "Satis Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) - tam ozellikli hali ayri
+ * ekranda (SalesTransactionsPage) var. Onayla aksiyonu ayni mantikla o ekrana tasindi. */
 export function SalesInvoiceFormPage() {
-  const [invoices, setInvoices] = useState<Invoice[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
@@ -17,12 +17,7 @@ export function SalesInvoiceFormPage() {
   const [items, setItems] = useState<InvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
-  const loadInvoices = () => {
-    apiClient.get<Invoice[]>('/api/sales/invoices').then((res) => setInvoices(res.data))
-  }
-
   useEffect(() => {
-    loadInvoices()
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
@@ -46,20 +41,8 @@ export function SalesInvoiceFormPage() {
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])
-      loadInvoices()
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
-    }
-  }
-
-  const onApprove = async (id?: number) => {
-    if (!id) return
-    setError(null)
-    try {
-      await apiClient.post(`/api/sales/invoices/${id}/approve`)
-      loadInvoices()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura onaylanamadi')
     }
   }
 
@@ -161,40 +144,6 @@ export function SalesInvoiceFormPage() {
             </button>
           </div>
         </form>
-      </div>
-
-      <div className="card">
-        <h3 className="card-title">Satis Hareketleri</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>No</th>
-              <th>Tarih</th>
-              <th>Durum</th>
-              <th>Genel Toplam</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((inv) => (
-              <tr key={inv.id}>
-                <td>{inv.invoiceNumber}</td>
-                <td>{inv.invoiceDate}</td>
-                <td>
-                  <StatusBadge status={inv.status} />
-                </td>
-                <td>{inv.grandTotal ?? 0}</td>
-                <td>
-                  {inv.status === 'DRAFT' && (
-                    <button className="btn btn-primary btn-sm" onClick={() => onApprove(inv.id)}>
-                      Onayla
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   )

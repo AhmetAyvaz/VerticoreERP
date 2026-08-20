@@ -70,7 +70,11 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
           Aktif
         </label>
       )}
-      <button type="submit">Kaydet</button>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary">
+          Kaydet
+        </button>
+      </div>
     </form>
   )
 }

@@ -66,7 +66,7 @@ export function ProductListPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2>Urunler</h2>
-        <button type="button" onClick={openNew}>
+        <button type="button" className="btn btn-primary" onClick={openNew}>
           + Ekle
         </button>
       </div>

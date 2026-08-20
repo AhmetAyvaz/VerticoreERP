@@ -104,13 +104,19 @@ oluşturma ekranları için ortak görsel dil:
   StatusBadge.tsx`) ile renkli pill olarak gösterilir.
 - **Buton hiyerarşisi:**
   - **Birincil aksiyon** (Fatura/İade/İrsaliye Oluştur, Kaydet,
-    Satışı Tamamla) → `.btn.btn-primary` — dolu, belirgin renk.
+    Satışı Tamamla, Liste sayfasındaki **+ Ekle**, Ekle/Düzenle
+    modalındaki **Kaydet**/**Güncelle**) → `.btn.btn-primary` — dolu,
+    belirgin renk.
   - **İkincil aksiyon** (+ Kalem Ekle, Getir gibi yardımcı işlemler)
     → `.btn.btn-secondary` — outline, soluk.
   - **Yıkıcı aksiyon** (Sil, İptal Et, satır silme) → `.btn.btn-danger`
     — kırmızı tonlu outline.
   - Kural: birincil aksiyon her zaman en belirgin (dolu) buton olur;
-    yardımcı işlemler asla birincil aksiyonu görsel olarak ezmez.
+    yardımcı işlemler asla birincil aksiyonu görsel olarak ezmez. Bu
+    kural yalnızca belge formlarına değil, §1'deki Ekle/Düzenle modalına
+    ve Liste sayfası "+ Ekle" butonuna da uygulanır (bkz. `PROGRESS.md`
+    madde 24) — modal içindeki Kaydet butonu ayrıca tam-genişlik/ortalı
+    görünümden çıkarılıp `.card-actions` içine alınır.
 - **Stilize form kontrolleri:** `input`/`select`/`textarea` için
   global taban stil (`index.css`) — dolgu, kenarlık, odak (focus)
   hâli tutarlı; native tarayıcı görünümü kalmaz.
@@ -124,6 +130,21 @@ madde 22 — ekran ekran liste).
 **Not:** Bu standart yalnızca görsel/stil değişikliğidir. Onay
 butonunun HANGİ durumda göründüğü/ne yaptığı mantığına dokunulmamıştır
 (bkz. aşağıdaki "Henüz karara bağlanmamış").
+
+## Kaldırılacak — belge formlarındaki gömülü hareketler dökümü
+
+Fatura/İrsaliye/İade gibi belge oluşturma formlarının altına, o modülün
+tam özellikli Hareketler ekranının (arama/filtre/sayfalama içeren, bkz.
+§3-4) küçük/eksik bir kopyası **gömülmez** — bu gereksiz bir tekrardır.
+Satış Faturası ve Satın Alma Faturası formlarında bulunan bu gömülü
+dökümler kaldırılmıştır (bkz. `PROGRESS.md` madde 25); diğer 5 belge
+formunda zaten böyle bir tekrar yoktu.
+
+Gömülü dökümdeki tek işlevsel içerik (DRAFT faturayı onaylama) kaybolmaz:
+aynı koşul ve aynı API çağrısıyla ilgili Hareketler ekranına (`renderRowActions`
+ile, yalnızca fatura tipi satırlarda) taşınır — onay mantığının kendisi
+değişmez, yalnızca UI'daki konumu değişir. Kaydet/Onayla sonrası kullanıcı
+Hareketler ekranına yönlendirilmez; form sayfasında kalır.
 
 ## Kapsam ve ilk uygulama
 
