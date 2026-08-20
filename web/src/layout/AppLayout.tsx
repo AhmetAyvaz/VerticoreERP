@@ -58,6 +58,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/settings',
   '/accounting/settings',
   '/settings/system',
+  '/sales/pos',
+  '/settings/preset-wizard',
+  '/accounting/posting-rules',
 ])
 
 export function AppLayout() {

@@ -28,11 +28,11 @@ public class SystemParameterService {
 
     public Long getLong(Long companyId, String paramKey) {
         String value = getString(companyId, paramKey, null);
-        return value == null ? null : Long.valueOf(value);
+        return value == null || value.isBlank() ? null : Long.valueOf(value);
     }
 
     public Integer getInteger(Long companyId, String paramKey, Integer defaultValue) {
         String value = getString(companyId, paramKey, null);
-        return value == null ? defaultValue : Integer.valueOf(value);
+        return value == null || value.isBlank() ? defaultValue : Integer.valueOf(value);
     }
 }

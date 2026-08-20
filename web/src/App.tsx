@@ -5,6 +5,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
 import { JournalEntryFormPage } from './pages/accounting/JournalEntryFormPage'
+import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
@@ -14,6 +15,7 @@ import { CheckNoteFormPage } from './pages/finance/CheckNoteFormPage'
 import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { PosPage } from './pages/pos/PosPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
@@ -24,6 +26,7 @@ import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
 import { SalesReportsPage } from './pages/reports/SalesReportsPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
+import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
@@ -99,6 +102,9 @@ function App() {
           <Route path="finance/settings" element={<SettingsPage module="FINANCE" title="Finans Kurulumu" />} />
           <Route path="accounting/settings" element={<SettingsPage module="ACCOUNTING" title="Muhasebe Kurulumu" />} />
           <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
+          <Route path="sales/pos" element={<PosPage />} />
+          <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
+          <Route path="accounting/posting-rules" element={<PostingRulesPage />} />
           <Route path="soon/*" element={<PlaceholderPage />} />
         </Route>
       </Routes>

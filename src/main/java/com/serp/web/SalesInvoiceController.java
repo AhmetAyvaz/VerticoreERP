@@ -9,11 +9,13 @@ import com.serp.events.DomainEventDispatcher;
 import com.serp.events.DomainEventType;
 import com.serp.repository.InvoiceRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.SalesInvoiceService;
 import com.serp.service.SalesRuleValidationService;
+import com.serp.service.SystemParameterService;
 import com.serp.web.dto.InvoiceDto;
 import com.serp.web.dto.InvoiceItemDto;
 import com.serp.web.mapper.InvoiceMapper;
@@ -36,6 +38,7 @@ public class SalesInvoiceController {
     private final SalesRuleValidationService salesRuleValidationService;
     private final DocumentNumberingService documentNumberingService;
     private final DomainEventDispatcher domainEventDispatcher;
+    private final SystemParameterService systemParameterService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -43,13 +46,15 @@ public class SalesInvoiceController {
             InvoiceMapper invoiceMapper,
             SalesRuleValidationService salesRuleValidationService,
             DocumentNumberingService documentNumberingService,
-            DomainEventDispatcher domainEventDispatcher) {
+            DomainEventDispatcher domainEventDispatcher,
+            SystemParameterService systemParameterService) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
         this.salesRuleValidationService = salesRuleValidationService;
         this.documentNumberingService = documentNumberingService;
         this.domainEventDispatcher = domainEventDispatcher;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -78,12 +83,22 @@ public class SalesInvoiceController {
                         ? request.getInvoiceNumber()
                         : documentNumberingService.generate(
                                 companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
-        invoice.setCustomerId(request.getCustomerId());
+        DocumentSource source = request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource());
+        Long customerId = request.getCustomerId();
+        if (customerId == null && source == DocumentSource.POS) {
+            customerId = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
+            if (customerId == null) {
+                throw new BusinessRuleViolationException(
+                        "POS satisi icin musteri secilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanimli degil."
+                                + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista musteri secin.");
+            }
+        }
+        invoice.setCustomerId(customerId);
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
         invoice.setDueDate(request.getDueDate());
         invoice.setPaymentType(request.getPaymentType() == null ? null : PaymentType.valueOf(request.getPaymentType()));
-        invoice.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
+        invoice.setSource(source);
         invoice.setCreatedAt(LocalDateTime.now());
 
         BigDecimal net = BigDecimal.ZERO;
