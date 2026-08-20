@@ -3,6 +3,7 @@ package com.serp.service;
 import com.serp.domain.parameter.FieldDefinition;
 import com.serp.domain.parameter.FieldScope;
 import com.serp.repository.FieldDefinitionRepository;
+import com.serp.repository.MasterDataItemRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -43,14 +44,17 @@ import org.springframework.stereotype.Service;
 public class FieldDefinitionValidationService {
 
     private final FieldDefinitionRepository fieldDefinitionRepository;
+    private final MasterDataItemRepository masterDataItemRepository;
 
-    public FieldDefinitionValidationService(FieldDefinitionRepository fieldDefinitionRepository) {
+    public FieldDefinitionValidationService(
+            FieldDefinitionRepository fieldDefinitionRepository, MasterDataItemRepository masterDataItemRepository) {
         this.fieldDefinitionRepository = fieldDefinitionRepository;
+        this.masterDataItemRepository = masterDataItemRepository;
     }
 
     public void validateCreate(Long companyId, String screenKey, Map<String, Object> values) {
         for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.HEADER)) {
-            validateField(f, values, true);
+            validateField(companyId, f, values, true);
         }
     }
 
@@ -59,14 +63,14 @@ public class FieldDefinitionValidationService {
             if (!values.containsKey(f.getFieldKey())) {
                 continue;
             }
-            validateField(f, values, true);
+            validateField(companyId, f, values, true);
         }
     }
 
     /** Bir kalem/satir (LINE_ITEM kapsamli alanlar) icin - her satir icin ayri cagrilir. */
     public void validateLineItemCreate(Long companyId, String screenKey, Map<String, Object> values) {
         for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.LINE_ITEM)) {
-            validateField(f, values, true);
+            validateField(companyId, f, values, true);
         }
     }
 
@@ -79,7 +83,7 @@ public class FieldDefinitionValidationService {
                 .toList();
     }
 
-    private void validateField(FieldDefinition f, Map<String, Object> values, boolean checkRequired) {
+    private void validateField(Long companyId, FieldDefinition f, Map<String, Object> values, boolean checkRequired) {
         Object rawValue = values.get(f.getFieldKey());
         boolean empty = rawValue == null || (rawValue instanceof String s && s.isBlank());
 
@@ -94,7 +98,7 @@ public class FieldDefinitionValidationService {
             case NUMBER -> validateNumber(f, rawValue);
             case TEXT -> validateText(f, rawValue);
             case DATE -> validateFormatPattern(f, rawValue);
-            case DROPDOWN -> validateDropdown(f, rawValue);
+            case DROPDOWN -> validateDropdown(companyId, f, rawValue);
         }
     }
 
@@ -154,19 +158,42 @@ public class FieldDefinitionValidationService {
         }
     }
 
+    private static final String MASTER_DATA_PREFIX = "MASTER:";
+
     /**
      * bkz. PROGRESS.md madde 34 - KDV orani/Birim gibi sayisal alanlar da artik
      * DROPDOWN olabiliyor (orn. vat_rate secenekleri "0,1,10,20"). BigDecimal'in
      * JSON'dan gelirken tasidigi olcek ("20" vs "20.00") string esitligini
      * kirabilir - bu yuzden hem duz string hem sayisal (BigDecimal) karsilastirma
      * denenir; herhangi biri eslesirse gecerli sayilir.
+     *
+     * bkz. PROGRESS.md madde 38 (V17) - dropdown_options 'MASTER:<CATEGORY>'
+     * seklindeyse (orn. 'MASTER:CURRENCY'), secenekler bu string'i BOLMEK yerine
+     * master_data_items tablosundan CANLI, o an AKTIF olan satirlarin
+     * code'undan (code yoksa name'inden) okunur - Kurulum'dan yeni bir
+     * secenek eklendiginde/pasife alindiginda backend dogrulamasi field_definitions
+     * hic guncellenmeden otomatik senkron kalir.
      */
-    private void validateDropdown(FieldDefinition f, Object rawValue) {
+    private void validateDropdown(Long companyId, FieldDefinition f, Object rawValue) {
         if (f.getDropdownOptions() == null || f.getDropdownOptions().isBlank()) {
             return;
         }
-        List<String> options = List.of(f.getDropdownOptions().split(","));
         String value = rawValue.toString();
+
+        if (f.getDropdownOptions().startsWith(MASTER_DATA_PREFIX)) {
+            String category = f.getDropdownOptions().substring(MASTER_DATA_PREFIX.length());
+            boolean matches = masterDataItemRepository
+                    .findByCompanyIdAndCategoryAndIsActiveTrueOrderByDisplayOrderAscNameAsc(companyId, category)
+                    .stream()
+                    .map(m -> m.getCode() != null && !m.getCode().isBlank() ? m.getCode() : m.getName())
+                    .anyMatch(o -> o.equals(value) || numericEquals(o, value));
+            if (!matches) {
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            }
+            return;
+        }
+
+        List<String> options = List.of(f.getDropdownOptions().split(","));
         boolean matches = options.stream().map(String::trim).anyMatch(o -> o.equals(value) || numericEquals(o, value));
         if (!matches) {
             throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir: " + f.getDropdownOptions());

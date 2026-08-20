@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, Product, Vehicle } from '../../api/types'
-import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'sales.van_sales.form'
 
@@ -18,6 +19,8 @@ const emptyLine: SaleLine = { productId: '', quantity: '1', unitPrice: '0', vatR
  * mobil (VanSalesScreen) ile ayni uc noktayi paylasir. */
 export function VanSalesPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - KDV Orani artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const { items: vatRateItems } = useMasterData('VAT_RATE')
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -35,7 +38,6 @@ export function VanSalesPage() {
   const quantityActive = isFieldActive(fields, 'quantity')
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
-  const vatRateConstraints = getFieldConstraints(fields, 'vat_rate')
 
   useEffect(() => {
     apiClient.get<Vehicle[]>('/api/sales/vehicles').then((res) => setVehicles(res.data))
@@ -160,17 +162,13 @@ export function VanSalesPage() {
                 )}
                 {vatRateActive && (
                   <td>
-                    {vatRateConstraints.dropdownOptions ? (
-                      <select value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })}>
-                        {vatRateConstraints.dropdownOptions.map((o) => (
-                          <option key={o} value={o}>
-                            %{o}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
-                    )}
+                    <select value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })}>
+                      {withPreservedValue(vatRateItems, line.vatRate).map((it) => (
+                        <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                          {it.name}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                 )}
                 <td>

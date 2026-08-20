@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   flexRender,
   getCoreRowModel,
@@ -15,6 +15,14 @@ export interface GridColumnDef<T> {
    * sayisal alanlar mutlak suretle saga hizali render edilir. */
   align?: 'left' | 'right'
   width?: string
+  /** bkz. PROGRESS.md madde 38 - 'left' verilen kolonlar (orn. Cari Kodu,
+   * Unvan) tablonun en soluna sabitlenir; siralamaya (surukle-birak) ve
+   * gizlemeye (Kolonlar popover'i) KATILMAZ, daima gorunur ve daima ilk
+   * sirada render edilir. Sabit kolonlarda kumulatif `left` ofseti `width`
+   * degerinden hesaplanir; verilmezse 140px varsayilir. "Islemler" kolonu
+   * (onEdit/onDelete) her zaman ayrica, sagda sabit (sticky right) render
+   * edilir - GridColumnDef olarak tanimlanmaz. */
+  sticky?: 'left'
 }
 
 interface StoredGridState {
@@ -22,17 +30,21 @@ interface StoredGridState {
   visibility: Record<string, boolean>
 }
 
+const DEFAULT_STICKY_WIDTH_PX = 140
+const ACTIONS_COLUMN_WIDTH = '90px'
+
 /**
- * bkz. PROGRESS.md madde 37 - Musteri/Tedarikci listeleri icin gelismis,
+ * bkz. PROGRESS.md madde 37/38 - Musteri/Tedarikci listeleri icin gelismis,
  * TanStack Table (@tanstack/react-table) tabanli DataGrid: kolon
  * gorunurlugu (Kolonlar popover'i) + surukle-birak kolon siralama (native
  * HTML5 DnD - ekstra bir kutuphane eklenmedi) + localStorage'da
  * versiyonlu kalicilik (`storageKey`, orn. "grid_cust_v1" - koda yeni bir
- * kolon eklendiginde surum yukseltilip eski cache otomatik temizlenir).
- * Ayri, kucuk kapsamli bir bilesen olarak (mevcut DataTable.tsx'in YANINDA,
- * onun YERINE degil) eklendi - yalnizca Musteri/Tedarikci listelerinde
- * kullanilir, sistem genelindeki 20+ DataTable kullanimini etkilemez
- * (regresyon riski sifir).
+ * kolon eklendiginde surum yukseltilip eski cache otomatik temizlenir) +
+ * sol/sag sabit (sticky) kolonlar + varsayilan olarak yalnizca kritik
+ * kolonlarin gorunmesi (`defaultVisibleKeys`). Ayri, kucuk kapsamli bir
+ * bilesen olarak (mevcut DataTable.tsx'in YANINDA, onun YERINE degil)
+ * eklendi - yalnizca Musteri/Tedarikci listelerinde kullanilir, sistem
+ * genelindeki 20+ DataTable kullanimini etkilemez (regresyon riski sifir).
  */
 export function AdvancedDataGrid<T extends { id?: number }>({
   data,
@@ -40,14 +52,33 @@ export function AdvancedDataGrid<T extends { id?: number }>({
   storageKey,
   onEdit,
   onDelete,
+  defaultVisibleKeys,
 }: {
   data: T[]
   columns: GridColumnDef<T>[]
   storageKey: string
   onEdit?: (row: T) => void
   onDelete?: (row: T) => void
+  /** bkz. PROGRESS.md madde 38 - ilk acilista (kayitli localStorage durumu
+   * yoksa) yalnizca bu listedeki (sabit olmayan) kolonlar gorunur baslar;
+   * digerleri "Kolonlar" popover'indan acilabilir. Verilmezse (geriye donuk
+   * uyum icin) tum kolonlar varsayilan gorunur baslar. */
+  defaultVisibleKeys?: string[]
 }) {
-  const allKeys = useMemo(() => columns.map((c) => c.key), [columns])
+  const pinnedColumns = useMemo(() => columns.filter((c) => c.sticky === 'left'), [columns])
+  const scrollableColumns = useMemo(() => columns.filter((c) => c.sticky !== 'left'), [columns])
+  const allKeys = useMemo(() => scrollableColumns.map((c) => c.key), [scrollableColumns])
+
+  const pinnedLeftOffsets = useMemo(() => {
+    let cumulative = 0
+    const offsets = new Map<string, number>()
+    for (const c of pinnedColumns) {
+      offsets.set(c.key, cumulative)
+      const widthPx = c.width ? Number.parseInt(c.width, 10) : NaN
+      cumulative += Number.isFinite(widthPx) ? widthPx : DEFAULT_STICKY_WIDTH_PX
+    }
+    return offsets
+  }, [pinnedColumns])
 
   const loadStoredState = (): StoredGridState => {
     try {
@@ -57,13 +88,16 @@ export function AdvancedDataGrid<T extends { id?: number }>({
         // bkz. yorum - eger kayitli siradaki kolon kumesi mevcut kolon kumesiyle
         // BIREBIR eslesmiyorsa (kod yeni bir kolon eklemis/kaldirmis), cache
         // gecersiz sayilir ve varsayilana donulur (UI'nin cokmesi engellenir).
-        const sameSet = parsed.order.length === allKeys.length && allKeys.every((k) => parsed.order.includes(k));
+        const sameSet = parsed.order.length === allKeys.length && allKeys.every((k) => parsed.order.includes(k))
         if (sameSet) return parsed
       }
     } catch {
       // bozuk/eski JSON - varsayilana dus
     }
-    return { order: allKeys, visibility: Object.fromEntries(allKeys.map((k) => [k, true])) }
+    const defaultVisibility = defaultVisibleKeys
+      ? Object.fromEntries(allKeys.map((k) => [k, defaultVisibleKeys.includes(k)]))
+      : Object.fromEntries(allKeys.map((k) => [k, true]))
+    return { order: allKeys, visibility: defaultVisibility }
   }
 
   const [order, setOrder] = useState<string[]>(() => loadStoredState().order)
@@ -94,7 +128,7 @@ export function AdvancedDataGrid<T extends { id?: number }>({
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
 
-  const columnByKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns])
+  const columnByKey = useMemo(() => new Map(scrollableColumns.map((c) => [c.key, c])), [scrollableColumns])
 
   const tableColumns = useMemo<ColumnDef<T>[]>(
     () =>
@@ -137,6 +171,7 @@ export function AdvancedDataGrid<T extends { id?: number }>({
   }
 
   const visibleHeaderGroups = table.getHeaderGroups()
+  const hasActions = !!(onEdit || onDelete)
 
   return (
     <div>
@@ -148,7 +183,7 @@ export function AdvancedDataGrid<T extends { id?: number }>({
           </button>
           {columnsMenuOpen && (
             <div className="grid-columns-menu">
-              {columns.map((c) => (
+              {scrollableColumns.map((c) => (
                 <label key={c.key} className="grid-columns-menu-item">
                   <input
                     type="checkbox"
@@ -162,12 +197,27 @@ export function AdvancedDataGrid<T extends { id?: number }>({
           )}
         </div>
       </div>
-      <div className="data-table-container">
-        <div style={{ overflowX: 'auto' }}>
+      {/* bkz. PROGRESS.md madde 38 - overflow-x:auto DOGRUDAN bu elemanda; ic ice
+          iki ayri "scroll container" (bu ve eskiden var olan bir alt div) sticky
+          kolonlarin YANLIS scroll baglamina (disaridaki, gercekte kaymayan
+          overflow:hidden container'a) sabitlenmesine yol aciyordu - kaydirinca
+          sticky kolonlar da icerikle birlikte kayip gorunmez oluyordu. Tek
+          scroll container'a indirgenerek sticky'nin doğru (gercekte kayan)
+          baglama gore hesaplanmasi saglandi. */}
+      <div className="data-table-container" style={{ overflowX: 'auto' }}>
           <table className="grid-table">
             <thead>
               {visibleHeaderGroups.map((hg) => (
                 <tr key={hg.id}>
+                  {pinnedColumns.map((c) => (
+                    <th
+                      key={c.key}
+                      className={`grid-th grid-th-sticky grid-th-sticky-left${c.align === 'right' ? ' grid-th-right' : ''}`}
+                      style={{ left: pinnedLeftOffsets.get(c.key), width: c.width }}
+                    >
+                      {c.header}
+                    </th>
+                  ))}
                   {hg.headers.map((header, index) => {
                     const colDef = columnByKey.get(header.column.id)
                     return (
@@ -185,13 +235,26 @@ export function AdvancedDataGrid<T extends { id?: number }>({
                       </th>
                     )
                   })}
-                  {(onEdit || onDelete) && <th className="grid-th grid-th-right">Islemler</th>}
+                  {hasActions && (
+                    <th className="grid-th grid-th-right grid-th-sticky grid-th-sticky-right" style={{ right: 0, width: ACTIONS_COLUMN_WIDTH }}>
+                      Islemler
+                    </th>
+                  )}
                 </tr>
               ))}
             </thead>
             <tbody>
               {table.getRowModel().rows.map((row) => (
                 <tr key={row.id} className="grid-row">
+                  {pinnedColumns.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`grid-td grid-td-sticky grid-td-sticky-left${c.align === 'right' ? ' grid-td-right' : ''}`}
+                      style={{ left: pinnedLeftOffsets.get(c.key) } as CSSProperties}
+                    >
+                      {c.accessor(row.original)}
+                    </td>
+                  ))}
                   {row.getVisibleCells().map((cell) => {
                     const colDef = columnByKey.get(cell.column.id)
                     return (
@@ -200,8 +263,8 @@ export function AdvancedDataGrid<T extends { id?: number }>({
                       </td>
                     )
                   })}
-                  {(onEdit || onDelete) && (
-                    <td className="grid-td grid-td-right">
+                  {hasActions && (
+                    <td className="grid-td grid-td-right grid-td-sticky grid-td-sticky-right" style={{ right: 0 } as CSSProperties}>
                       {onEdit && (
                         <button type="button" title="Duzenle" className="grid-action-btn" onClick={() => onEdit(row.original)}>
                           &#9998;
@@ -218,14 +281,13 @@ export function AdvancedDataGrid<T extends { id?: number }>({
               ))}
               {data.length === 0 && (
                 <tr>
-                  <td className="grid-td" colSpan={order.length + 1}>
+                  <td className="grid-td" colSpan={pinnedColumns.length + order.length + (hasActions ? 1 : 0)}>
                     Kayit bulunamadi.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
       </div>
     </div>
   )

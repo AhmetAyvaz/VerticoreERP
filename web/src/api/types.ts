@@ -15,6 +15,17 @@ export interface MenuItem {
   enabled: boolean
 }
 
+/** bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu. */
+export interface MasterDataItem {
+  id?: number
+  category: string
+  code?: string
+  name: string
+  extraText?: string
+  isActive?: boolean
+  displayOrder?: number
+}
+
 export interface Customer {
   id?: number
   companyId?: number

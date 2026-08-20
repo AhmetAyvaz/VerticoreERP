@@ -11,6 +11,8 @@ const MODULE_LABELS: Record<string, string> = {
   FINANCE: 'Finans',
   ACCOUNTING: 'Muhasebe',
   SYSTEM: 'Sistem',
+  // bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu.
+  MASTER_DATA: 'Sistem Tanimlamalari',
 }
 
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;
@@ -61,6 +63,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/pos',
   '/settings/preset-wizard',
   '/accounting/posting-rules',
+  '/settings/crm-parameters',
+  '/settings/finance-parameters',
+  '/settings/invoicing-parameters',
 ])
 
 export function AppLayout() {

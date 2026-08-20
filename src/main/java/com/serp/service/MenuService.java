@@ -81,7 +81,12 @@ public class MenuService {
 
             // SISTEM (SS10)
             MenuEntryDefinition.always("/settings/system", "Sistem Kurulumu", "SYSTEM"),
-            MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"));
+            MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
+
+            // SISTEM TANIMLAMALARI / MASTER DATA (bkz. PROGRESS.md madde 38)
+            MenuEntryDefinition.always("/settings/crm-parameters", "Cari Tanimlari", "MASTER_DATA"),
+            MenuEntryDefinition.always("/settings/finance-parameters", "Finans & Vergi Tanimlari", "MASTER_DATA"),
+            MenuEntryDefinition.always("/settings/invoicing-parameters", "Fatura & Satis Tanimlari", "MASTER_DATA"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

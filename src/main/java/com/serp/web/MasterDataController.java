@@ -1,0 +1,93 @@
+package com.serp.web;
+
+import com.serp.domain.parameter.MasterDataItem;
+import com.serp.repository.MasterDataItemRepository;
+import com.serp.security.CurrentUser;
+import com.serp.web.dto.MasterDataItemDto;
+import com.serp.web.dto.MasterDataItemMapper;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" Kurulum ekranlarinin
+ * tam CRUD uc noktasi (Musteri/Tedarikci Grubu, Vergi Dairesi, Para Birimi,
+ * KDV Orani, Fatura Senaryosu, Fatura Tipi, Odeme Tipi). FieldDefinitionController
+ * ile AYNI desen: Kurulum tam listeyi (aktif+pasif) gorur, gercek formlar
+ * MasterDataConfigController'daki (/api/config/master-data) salt-okunur,
+ * yalnizca-aktif uc noktasini kullanir.
+ *
+ * Kritik Veri Guvenligi Kurali: kasitli olarak hicbir DELETE eslemesi (mapping)
+ * YOKTUR - kayitlar yalnizca update() ile isActive alani degistirilerek
+ * Aktif/Pasif yapilabilir. Bu, gecmis fatura/cari kayitlarinin iliskisel
+ * bütünlüğünü (bu tabloya FK ile degil gevsek/kod bazli baglandigi icin
+ * zaten risk altinda olmayan) korumanin yaninda, kullanicinin yanlislikla
+ * hala kullanilan bir parametreyi silmesini de yapisal olarak engeller.
+ */
+@RestController
+@RequestMapping("/api/master-data")
+public class MasterDataController {
+
+    private final MasterDataItemRepository repository;
+
+    public MasterDataController(MasterDataItemRepository repository) {
+        this.repository = repository;
+    }
+
+    @GetMapping
+    public List<MasterDataItemDto> list(@RequestParam String category) {
+        Long companyId = CurrentUser.get().companyId();
+        return repository.findByCompanyIdAndCategoryOrderByDisplayOrderAscNameAsc(companyId, category).stream()
+                .map(MasterDataItemMapper::toDto)
+                .toList();
+    }
+
+    @PostMapping
+    public ResponseEntity<MasterDataItemDto> create(@RequestBody MasterDataItemDto req) {
+        Long companyId = CurrentUser.get().companyId();
+        if (req.getCategory() == null || req.getCategory().isBlank()) {
+            throw new IllegalArgumentException("Kategori zorunludur");
+        }
+        if (req.getName() == null || req.getName().isBlank()) {
+            throw new IllegalArgumentException("Ad zorunludur");
+        }
+
+        MasterDataItem item = new MasterDataItem();
+        item.setCompanyId(companyId);
+        item.setCategory(req.getCategory());
+        item.setCode(req.getCode());
+        item.setName(req.getName().trim());
+        item.setExtraText(req.getExtraText());
+        item.setIsActive(req.getIsActive() == null || req.getIsActive());
+        item.setDisplayOrder(req.getDisplayOrder() == null ? 0 : req.getDisplayOrder());
+        item.setCreatedAt(LocalDateTime.now());
+        item.setUpdatedAt(LocalDateTime.now());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(MasterDataItemMapper.toDto(repository.save(item)));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<MasterDataItemDto> update(@PathVariable Long id, @RequestBody MasterDataItemDto req) {
+        Long companyId = CurrentUser.get().companyId();
+        return repository
+                .findByIdAndCompanyId(id, companyId)
+                .map(item -> {
+                    if (req.getName() != null && !req.getName().isBlank()) {
+                        item.setName(req.getName().trim());
+                    }
+                    item.setCode(req.getCode());
+                    item.setExtraText(req.getExtraText());
+                    if (req.getIsActive() != null) {
+                        item.setIsActive(req.getIsActive());
+                    }
+                    if (req.getDisplayOrder() != null) {
+                        item.setDisplayOrder(req.getDisplayOrder());
+                    }
+                    item.setUpdatedAt(LocalDateTime.now());
+                    return ResponseEntity.ok(MasterDataItemMapper.toDto(repository.save(item)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+}

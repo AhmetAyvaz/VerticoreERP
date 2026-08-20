@@ -329,6 +329,12 @@ select:disabled {
   flex: 1;
   display: flex;
   flex-direction: column;
+  /* bkz. PROGRESS.md madde 38 - flex ogeleri varsayilan olarak min-width:auto
+   * tasir, bu da genis bir tablo icerdiginde bu kapsayicinin (ve dolayisiyla
+   * sayfanin) icerik genisligine gore buyumesine (sayfa disi tasmaya) yol
+   * acar. min-width:0 kapsayiciyi kendi icerigine gore buyumeye zorlanmaktan
+   * kurtarir, ic overflow-x:auto kapsayicilarinin gercekten calismasini saglar. */
+  min-width: 0;
 }
 .topbar {
   display: flex;
@@ -353,6 +359,9 @@ select:disabled {
 }
 .content {
   padding: 1.5rem;
+  /* bkz. yorum - .main-area ile ayni flexbox tasma nedeni. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Tables & forms */
@@ -580,7 +589,18 @@ tbody tr:last-child td {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
-  overflow: hidden;
+  /* bkz. PROGRESS.md madde 38 - overflow-x AdvancedDataGrid.tsx'te inline
+   * (auto) verilir; burada overflow-y'yi de "hidden" YAPMIYORUZ - AynI
+   * eksende hem "auto" (inline) hem "hidden" (buradan) gelmesi bazi
+   * Chromium surumlerinde tablo hucrelerindeki position:sticky'nin yanlis
+   * (kaymayan disaridaki) bir scroll baglamina gore hesaplanmasina yol
+   * aciyordu (sticky kolonlar kaydirinca icerikle birlikte kayboluyordu) -
+   * denetimde bulunup duzeltildi. Kose yuvarlamasi icin gerekli olan
+   * overflow kirpma artik yok ama bu salt kozmetik bir kayip.
+   * Sayfa tasmasi zaten .main-area/.content'teki min-width:0 ile
+   * engellendigi ve overflow-x:auto tabloyu kendi icinde kaydirdigi icin
+   * bu degisiklik islevsel bir regresyon yaratmiyor. */
+  max-width: 100%;
 }
 .data-table-scroll {
   overflow-y: auto;
@@ -712,7 +732,25 @@ tbody tr:last-child td {
 }
 .grid-table {
   width: 100%;
-  border-collapse: collapse;
+  /* bkz. PROGRESS.md madde 38 - GERCEK kok neden bulundu (uzun bir denetim
+   * sonucu): asagidaki genel `table { overflow: hidden; }` kurali (satir
+   * ~368, diger duz <table> ekranlar icin) hicbir ozel `.grid-table` kurali
+   * `overflow` set etmedigi icin BU tabloya da uyguluyordu - tablonun
+   * KENDISINDE overflow:hidden olmasi, ic sticky th/td'lerin dogru scroll
+   * baglamini (ust .data-table-container) bulmasini engelleyip kaydirinca
+   * icerikle birlikte kaybolmalarina yol aciyordu (Chrome, overflow'u
+   * "visible" disi olan HERHANGI bir ata icin yeni bir tasma/kirpma baglami
+   * kurar - table de bunun disinda degil). `overflow: visible` ile bu genel
+   * kural acikca override edilip duzeltildi. table-layout:fixed + separate/
+   * border-spacing (asagida) ayrica denendi ve GERCEKTE gerekli olmadigi
+   * (kok neden bu degildi) dogrulandi ama border-collapse:separate + acik
+   * kolon genislikleri (CustomerListPage/SupplierListPage) sticky kolonlarin
+   * kumulatif `left` hesabini ongorulebilir kildigi icin KORUNDU.
+   */
+  overflow: visible;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
   margin: 0;
   border: none;
   border-radius: 0;
@@ -764,4 +802,34 @@ tbody tr:last-child td {
 }
 .grid-action-btn:hover {
   color: var(--color-primary);
+}
+
+/* bkz. PROGRESS.md madde 38 - Sticky (sabit) kolonlar: kaydirma sirasinda
+ * en soldaki kimlik kolonlari (Cari/Tedarikci Kodu, Unvan) ve en sagdaki
+ * Islemler kolonu sabit kalir. z-index, altindan kayan hucrelerin uzerine
+ * cikmasini saglar; box-shadow ile sinir cizgisi gorsel karisikligi engeller.
+ * left/right degerleri satir bazinda inline style ile (kumulatif genislik
+ * hesaplanarak) verilir - bkz. AdvancedDataGrid.tsx. */
+.grid-th-sticky,
+.grid-td-sticky {
+  position: sticky;
+  z-index: 2;
+  background: var(--color-surface);
+}
+.grid-row:hover .grid-td-sticky {
+  background: #f8fafc;
+}
+.grid-th-sticky-left,
+.grid-td-sticky-left {
+  box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.15);
+  border-right: 1px solid var(--color-border);
+}
+.grid-th-sticky-right,
+.grid-td-sticky-right {
+  box-shadow: -2px 0 4px -2px rgba(15, 23, 42, 0.15);
+  border-left: 1px solid var(--color-border);
+}
+.grid-th-sticky {
+  z-index: 3;
+  background: #f1f5f9;
 }

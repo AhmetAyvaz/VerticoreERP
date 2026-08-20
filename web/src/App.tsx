@@ -25,6 +25,9 @@ import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
 import { SalesReportsPage } from './pages/reports/SalesReportsPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
+import { CrmParametersPage } from './pages/settings/CrmParametersPage'
+import { FinanceParametersPage } from './pages/settings/FinanceParametersPage'
+import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
@@ -100,6 +103,9 @@ function App() {
           <Route path="finance/settings" element={<SettingsPage module="FINANCE" title="Finans Kurulumu" />} />
           <Route path="accounting/settings" element={<SettingsPage module="ACCOUNTING" title="Muhasebe Kurulumu" />} />
           <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
+          <Route path="settings/crm-parameters" element={<CrmParametersPage />} />
+          <Route path="settings/finance-parameters" element={<FinanceParametersPage />} />
+          <Route path="settings/invoicing-parameters" element={<InvoicingParametersPage />} />
           <Route path="sales/pos" element={<PosPage />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />

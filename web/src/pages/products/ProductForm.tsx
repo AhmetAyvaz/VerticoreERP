@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client'
 import { Tabs } from '../../components/Tabs'
 import type { Product } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'inventory.products.form'
 
@@ -14,6 +15,8 @@ const SCREEN_KEY = 'inventory.products.form'
  * (bkz. V15 migration - field_type DROPDOWN). */
 export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - KDV Orani artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const { items: vatRateItems } = useMasterData('VAT_RATE')
   const [productName, setProductName] = useState('')
   const [productType, setProductType] = useState('TICARI_MAL')
   const [unit, setUnit] = useState('ADET')
@@ -34,9 +37,7 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   const purchasePriceActive = isFieldActive(fields, 'purchase_price')
   const salesPriceActive = isFieldActive(fields, 'sales_price')
   const purchaseVatRateActive = isFieldActive(fields, 'purchase_vat_rate')
-  const purchaseVatRateConstraints = getFieldConstraints(fields, 'purchase_vat_rate')
   const salesVatRateActive = isFieldActive(fields, 'sales_vat_rate')
-  const salesVatRateConstraints = getFieldConstraints(fields, 'sales_vat_rate')
   const criticalStockLevelActive = isFieldActive(fields, 'critical_stock_level')
   const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
   const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
@@ -145,42 +146,30 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
           <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
         </label>
       )}
-      {purchaseVatRateActive &&
-        (purchaseVatRateConstraints.dropdownOptions ? (
-          <label>
-            Alis KDV %
-            <select value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)}>
-              {purchaseVatRateConstraints.dropdownOptions.map((o) => (
-                <option key={o} value={o}>
-                  %{o}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <label>
-            Alis KDV %
-            <input type="number" value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)} />
-          </label>
-        ))}
-      {salesVatRateActive &&
-        (salesVatRateConstraints.dropdownOptions ? (
-          <label>
-            Satis KDV %
-            <select value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)}>
-              {salesVatRateConstraints.dropdownOptions.map((o) => (
-                <option key={o} value={o}>
-                  %{o}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <label>
-            Satis KDV %
-            <input type="number" value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)} />
-          </label>
-        ))}
+      {purchaseVatRateActive && (
+        <label>
+          Alis KDV %
+          <select value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)}>
+            {withPreservedValue(vatRateItems, purchaseVatRate).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {salesVatRateActive && (
+        <label>
+          Satis KDV %
+          <select value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)}>
+            {withPreservedValue(vatRateItems, salesVatRate).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </div>
   )
 

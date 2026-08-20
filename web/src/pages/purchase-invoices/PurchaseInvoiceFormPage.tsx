@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Supplier } from '../../api/types'
-import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'purchases.invoices.form'
@@ -15,23 +16,16 @@ interface PurchaseInvoiceItem {
 
 const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
-const INVOICE_PROFILE_LABELS: Record<string, string> = {
-  TEMEL_FATURA: 'Temel Fatura',
-  TICARI_FATURA: 'Ticari Fatura',
-}
-const INVOICE_TYPE_LABELS: Record<string, string> = {
-  SATIS: 'Satis',
-  IADE: 'Iade',
-  TEVKIFAT: 'Tevkifat',
-  ISTISNA: 'Istisna',
-}
-
 /** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5, SS0.1/SS1/SS4/SS13.
  * Bu ekranin altindaki "Satin Alma Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) -
  * tam ozellikli hali ayri ekranda (PurchaseTransactionsPage) var. Onayla aksiyonu ayni mantikla o
  * ekrana tasindi. bkz. V11 - Fatura Senaryosu/Tipi/Irsaliye-Siparis-Sozlesme No header alanlari. */
 export function PurchaseInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - KDV/Fatura Senaryosu/Fatura Tipi artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const { items: vatRateItems } = useMasterData('VAT_RATE')
+  const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
+  const { items: invoiceTypeItems } = useMasterData('INVOICE_TYPE')
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
@@ -53,13 +47,10 @@ export function PurchaseInvoiceFormPage() {
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
-  const vatRateConstraints = getFieldConstraints(fields, 'vat_rate')
   const invoiceProfileActive = isFieldActive(fields, 'invoice_profile')
   const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
-  const invoiceProfileConstraints = getFieldConstraints(fields, 'invoice_profile')
   const invoiceTypeActive = isFieldActive(fields, 'invoice_type')
   const invoiceTypeRequired = isFieldRequired(fields, 'invoice_type')
-  const invoiceTypeConstraints = getFieldConstraints(fields, 'invoice_type')
   const waybillActive = isFieldActive(fields, 'waybill_number')
   const orderNumberActive = isFieldActive(fields, 'order_number')
   const contractNumberActive = isFieldActive(fields, 'contract_number')
@@ -134,9 +125,9 @@ export function PurchaseInvoiceFormPage() {
                 Fatura Senaryosu{invoiceProfileRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={invoiceProfile} onChange={(e) => setInvoiceProfile(e.target.value)} required={invoiceProfileRequired}>
                   <option value="">Seciniz</option>
-                  {(invoiceProfileConstraints.dropdownOptions ?? Object.keys(INVOICE_PROFILE_LABELS)).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {INVOICE_PROFILE_LABELS[opt] ?? opt}
+                  {withPreservedValue(invoiceProfileItems, invoiceProfile).map((it) => (
+                    <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                      {it.name}
                     </option>
                   ))}
                 </select>
@@ -147,9 +138,9 @@ export function PurchaseInvoiceFormPage() {
                 Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
                   <option value="">Seciniz</option>
-                  {(invoiceTypeConstraints.dropdownOptions ?? Object.keys(INVOICE_TYPE_LABELS)).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {INVOICE_TYPE_LABELS[opt] ?? opt}
+                  {withPreservedValue(invoiceTypeItems, invoiceType).map((it) => (
+                    <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                      {it.name}
                     </option>
                   ))}
                 </select>
@@ -228,22 +219,13 @@ export function PurchaseInvoiceFormPage() {
                   )}
                   {vatRateActive && (
                     <td>
-                      {vatRateConstraints.dropdownOptions ? (
-                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
-                          {vatRateConstraints.dropdownOptions.map((o) => (
-                            <option key={o} value={o}>
-                              %{o}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={item.vatRate}
-                          onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
-                        />
-                      )}
+                      <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                        {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
+                          <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                            {it.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                   )}
                   <td>

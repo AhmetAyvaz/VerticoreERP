@@ -10,6 +10,7 @@ import {
   isFieldRequiredEffective,
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'purchases.suppliers.form'
 
@@ -28,6 +29,11 @@ type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
  * tumu TEK bir POST/PUT isteginde tedarikci verisiyle ayni transaction'da yazilir. */
 export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - Vergi Dairesi/Tedarikci Grubu/Para Birimi
+  // artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
+  const { items: supplierGroupItems } = useMasterData('SUPPLIER_GROUP')
+  const { items: currencyItems } = useMasterData('CURRENCY')
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
   const [taxOffice, setTaxOffice] = useState('')
@@ -61,7 +67,6 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const ibanRequired = isFieldRequired(fields, 'iban')
   const ibanConstraints = getFieldConstraints(fields, 'iban')
   const currencyActive = isFieldActive(fields, 'currency')
-  const currencyConstraints = getFieldConstraints(fields, 'currency')
   const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
   const specialCodeActive = isFieldActive(fields, 'special_code')
   const supplierCategoryActive = isFieldActive(fields, 'supplier_category')
@@ -192,7 +197,14 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
       {taxOfficeActive && (
         <label>
           Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired} />
+          <select value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired}>
+            <option value="">Seciniz</option>
+            {withPreservedValue(taxOfficeItems, taxOffice).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {isEfaturaUserActive && efaturaStatus !== 'idle' && (
@@ -245,17 +257,13 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
       {currencyActive && (
         <label>
           Para Birimi
-          {currencyConstraints.dropdownOptions ? (
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {currencyConstraints.dropdownOptions.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
-          )}
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {withPreservedValue(currencyItems, currency).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {masterDataValue(it)} - {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {paymentTermDaysActive && (
@@ -278,7 +286,14 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
       {supplierCategoryActive && (
         <label>
           Kategori / Sektor
-          <input value={supplierCategory} onChange={(e) => setSupplierCategory(e.target.value)} />
+          <select value={supplierCategory} onChange={(e) => setSupplierCategory(e.target.value)}>
+            <option value="">Seciniz</option>
+            {withPreservedValue(supplierGroupItems, supplierCategory).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {abcClassActive && (

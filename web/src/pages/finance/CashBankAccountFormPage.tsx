@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
-import { getFieldConstraints, isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'finance.accounts.form'
 
@@ -11,6 +12,8 @@ const SCREEN_KEY = 'finance.accounts.form'
  * beslenen standart ISO kod listesi (bkz. V15 migration). */
 export function CashBankAccountFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - Para Birimi artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const { items: currencyItems } = useMasterData('CURRENCY')
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [accountName, setAccountName] = useState('')
   const [accountType, setAccountType] = useState<'KASA' | 'BANKA'>('KASA')
@@ -23,7 +26,6 @@ export function CashBankAccountFormPage() {
   const accountNameActive = isFieldActive(fields, 'account_name')
   const accountTypeActive = isFieldActive(fields, 'account_type')
   const currencyActive = isFieldActive(fields, 'currency')
-  const currencyConstraints = getFieldConstraints(fields, 'currency')
   const bankNameActive = isFieldActive(fields, 'bank_name')
   const ibanActive = isFieldActive(fields, 'iban')
   const accountCodeActive = isFieldActive(fields, 'account_code')
@@ -79,17 +81,13 @@ export function CashBankAccountFormPage() {
           {currencyActive && (
             <label>
               Para Birimi
-              {currencyConstraints.dropdownOptions ? (
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                  {currencyConstraints.dropdownOptions.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
-              )}
+              <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {withPreservedValue(currencyItems, currency).map((it) => (
+                  <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                    {masterDataValue(it)} - {it.name}
+                  </option>
+                ))}
+              </select>
             </label>
           )}
           {accountCodeActive && (

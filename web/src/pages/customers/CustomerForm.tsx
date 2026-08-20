@@ -10,6 +10,7 @@ import {
   isFieldRequiredEffective,
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'sales.customers.form'
 
@@ -44,6 +45,12 @@ type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
  */
 export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  // bkz. PROGRESS.md madde 38 - Vergi Dairesi/Musteri Grubu/Para Birimi artik
+  // "Sistem Tanimlamalari" master verisinden beslenir (field_definitions.
+  // dropdown_options='MASTER:<CATEGORY>' sentinel'i - bkz. useMasterData).
+  const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
+  const { items: customerGroupItems } = useMasterData('CUSTOMER_GROUP')
+  const { items: currencyItems } = useMasterData('CURRENCY')
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
   const [taxOffice, setTaxOffice] = useState('')
@@ -131,7 +138,6 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const salesmanActive = isFieldActive(fields, 'plasiyer_kodu')
   const salesmanRequired = isFieldRequired(fields, 'plasiyer_kodu')
   const currencyActive = isFieldActive(fields, 'currency')
-  const currencyConstraints = getFieldConstraints(fields, 'currency')
   const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
   const customerGroupActive = isFieldActive(fields, 'customer_group')
   const specialCodeActive = isFieldActive(fields, 'special_code')
@@ -208,7 +214,14 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
       {taxOfficeActive && (
         <label>
           Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-          <input value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired} />
+          <select value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired}>
+            <option value="">Seciniz</option>
+            {withPreservedValue(taxOfficeItems, taxOffice).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {isEfaturaUserActive && efaturaStatus !== 'idle' && (
@@ -228,7 +241,14 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
       {customerGroupActive && (
         <label>
           Musteri Grubu
-          <input value={customerGroup} onChange={(e) => setCustomerGroup(e.target.value)} />
+          <select value={customerGroup} onChange={(e) => setCustomerGroup(e.target.value)}>
+            <option value="">Seciniz</option>
+            {withPreservedValue(customerGroupItems, customerGroup).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {specialCodeActive && (
@@ -286,17 +306,13 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
       {currencyActive && (
         <label>
           Para Birimi
-          {currencyConstraints.dropdownOptions ? (
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {currencyConstraints.dropdownOptions.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
-          )}
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {withPreservedValue(currencyItems, currency).map((it) => (
+              <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                {masterDataValue(it)} - {it.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {paymentTermDaysActive && (
