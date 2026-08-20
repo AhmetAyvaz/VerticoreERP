@@ -1,6 +1,8 @@
 package com.serp.web.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,4 +25,20 @@ public class CustomerDto {
     private String salesmanCode;
     private BigDecimal balance;
     private Boolean isActive;
+    /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
+    private String currency;
+    private Integer paymentTermDays;
+    private String customerGroup;
+    private String specialCode;
+    /** Salt-okunur, hesaplanan (computed) alanlar - kaydetmede kullanilmaz (bkz. CustomerController.list()). */
+    private BigDecimal availableLimit;
+    private LocalDate lastTransactionDate;
+    /** bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri API cagrisi degil,
+     * ana Kaydet istegiyle ayni payload icinde gelir (bkz. PartyAddressUpsertService). */
+    private List<PartyAddressDto> addresses;
+    /** Yalnizca liste ekraninda salt-okunur goruntuleme icin - varsayilan adresin
+     * il/ilce/ulke bilgisi (bkz. CustomerController.list(), madde 36). Kaydetmede kullanilmaz. */
+    private String defaultCity;
+    private String defaultDistrict;
+    private String defaultCountry;
 }

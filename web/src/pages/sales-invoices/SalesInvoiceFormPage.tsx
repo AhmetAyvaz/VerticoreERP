@@ -167,7 +167,7 @@ export function SalesInvoiceFormPage() {
               </label>
             )}
             {customerIdActive && (
-              <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+              <label className="field-checkbox">
                 <input
                   type="checkbox"
                   checked={retailCustomer}

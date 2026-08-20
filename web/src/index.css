@@ -2,6 +2,14 @@
  * bkz. docs/ui-patterns.md SS5 (Belge Olusturma Ekranlari - Gorsel
  * Tasarim Standardi). Spacing skalasi, kart, buton hiyerarsisi ve form
  * kontrol stilleri burada tek yerde tanimlanir.
+ *
+ * bkz. PROGRESS.md madde 35 - Modern Kurumsal Tema (Linear/Stripe tarzi
+ * SaaS UI). Renk paleti slate/blue tabanli: ferah slate-50 arka plan,
+ * beyaz kart/modal + ince slate-200 kenarlik + yumusak golge, aksiyonlar
+ * icin blue-600. Eski koyu yesil (#2c5f2d) paletin YERINE gecti - class
+ * adlari (btn-primary, card, data-table-* vb.) DEGISMEDI, yalnizca
+ * degerler guncellendi (geriye donuk uyumlu, hicbir bilesen kodu
+ * degismedi).
  */
 :root {
   --space-1: 4px;
@@ -11,12 +19,26 @@
   --space-5: 24px;
   --space-6: 32px;
   --radius: 8px;
-  --color-primary: #2c5f2d;
-  --color-primary-hover: #234a24;
-  --color-primary-bg-soft: #eaf3ea;
-  --color-danger: #b00020;
-  --color-danger-bg-soft: #fdeeee;
-  --color-border: #e2e2e2;
+  --radius-sm: 6px;
+
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-text: #0f172a;
+  --color-text-muted: #64748b;
+
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-bg-soft: #eff6ff;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
+  --color-danger-bg-soft: #fef2f2;
+  --color-success: #16a34a;
+  --color-success-bg-soft: #f0fdf4;
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
 }
 
 * {
@@ -26,8 +48,12 @@
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: #f4f5f7;
-  color: #1a1a1a;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+h1, h2, h3, h4 {
+  color: var(--color-text);
 }
 
 /* Stilize form kontrolleri (bkz. SS5) - native tarayici gorunumu kalmaz. */
@@ -35,12 +61,12 @@ input,
 select,
 textarea {
   padding: 0.55rem 0.7rem;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
   font-size: 0.9rem;
   font-family: inherit;
-  background: white;
-  color: #1a1a1a;
+  background: var(--color-surface);
+  color: var(--color-text);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 input:focus,
@@ -52,50 +78,55 @@ textarea:focus {
 }
 input:disabled,
 select:disabled {
-  background: #f4f5f7;
-  color: #888;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
 }
 
 /* Buton hiyerarsisi (bkz. SS5): birincil = dolu/belirgin, ikincil =
    outline/soluk, yikici = kirmizi tonlu outline. */
 .btn {
   padding: 0.6rem 1.2rem;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .btn-primary {
   background: var(--color-primary);
   color: white;
   border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
 }
 .btn-primary:hover {
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
 }
 .btn-primary:disabled {
-  background: #9db89d;
-  border-color: #9db89d;
+  background: #93c5fd;
+  border-color: #93c5fd;
   cursor: default;
+  box-shadow: none;
 }
 .btn-secondary {
-  background: white;
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
 }
 .btn-secondary:hover {
-  background: var(--color-primary-bg-soft);
+  background: var(--color-bg);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 .btn-danger {
   background: white;
   color: var(--color-danger);
-  border-color: var(--color-danger);
+  border-color: var(--color-border-strong);
 }
 .btn-danger:hover {
   background: var(--color-danger-bg-soft);
+  border-color: var(--color-danger);
 }
 .btn-sm {
   padding: 0.35rem 0.7rem;
@@ -104,11 +135,11 @@ select:disabled {
 
 /* Kart tabanli yerlesim (bkz. SS5). */
 .card {
-  background: white;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: var(--space-5);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-sm);
 }
 .card + .card {
   margin-top: var(--space-5);
@@ -120,6 +151,7 @@ select:disabled {
 .card-field-grid {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
@@ -129,7 +161,17 @@ select:disabled {
   gap: var(--space-1);
   font-size: 0.85rem;
   font-weight: 600;
-  color: #444;
+  color: var(--color-text-muted);
+}
+/* bkz. PROGRESS.md madde 35 - checkbox/toggle turu alanlar dikey label
+ * satirinda ustte bosluk birakip diger select/input'larla ayni tabana
+ * (baseline) hizalanir; .card-field-grid'in items-end kurali ile birlikte
+ * kaymayi kesin olarak onler (orn. "Nihai Tuketici" checkbox'i). */
+.card-field-grid label.field-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.6rem;
 }
 .card-actions {
   display: flex;
@@ -179,8 +221,8 @@ select:disabled {
   color: #856404;
 }
 .status-default {
-  background: #e2e2e2;
-  color: #444;
+  background: #f1f5f9;
+  color: var(--color-text-muted);
 }
 
 /* Login */
@@ -189,12 +231,14 @@ select:disabled {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
+  background: var(--color-bg);
 }
 .login-form {
-  background: white;
+  background: var(--color-surface);
   padding: 2rem;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
   width: 320px;
   display: flex;
   flex-direction: column;
@@ -205,7 +249,7 @@ select:disabled {
 }
 .login-subtitle {
   margin: 0 0 0.5rem;
-  color: #666;
+  color: var(--color-text-muted);
   font-size: 0.9rem;
 }
 .login-form label {
@@ -216,20 +260,22 @@ select:disabled {
 }
 .login-form input {
   padding: 0.5rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
 }
 .login-form button {
   margin-top: 0.5rem;
-  padding: 0.6rem;
-  background: #2c5f2d;
+  padding: 0.65rem;
+  background: var(--color-primary);
   color: white;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  font-weight: 600;
+}
+.login-form button:hover {
+  background: var(--color-primary-hover);
 }
 .login-error {
-  color: #b00020;
+  color: var(--color-danger);
   font-size: 0.85rem;
   margin: 0;
 }
@@ -241,8 +287,8 @@ select:disabled {
 }
 .sidebar {
   width: 240px;
-  background: #1f2430;
-  color: #ddd;
+  background: #0f172a;
+  color: #cbd5e1;
   padding: 1rem 0;
   flex-shrink: 0;
 }
@@ -258,19 +304,26 @@ select:disabled {
 .sidebar-group-title {
   font-size: 0.75rem;
   text-transform: uppercase;
-  color: #888;
+  letter-spacing: 0.04em;
+  color: #64748b;
   padding: 0.5rem 1rem 0.25rem;
 }
 .sidebar a {
   display: block;
-  padding: 0.35rem 1rem;
-  color: #ccc;
+  padding: 0.4rem 1rem;
+  color: #cbd5e1;
   text-decoration: none;
   font-size: 0.9rem;
+  border-left: 2px solid transparent;
 }
 .sidebar a:hover {
-  background: #2c3242;
+  background: #1e293b;
   color: white;
+}
+.sidebar a.active {
+  background: #1e293b;
+  color: white;
+  border-left-color: var(--color-primary);
 }
 .main-area {
   flex: 1;
@@ -283,15 +336,20 @@ select:disabled {
   align-items: center;
   gap: 1rem;
   padding: 0.75rem 1.5rem;
-  background: white;
-  border-bottom: 1px solid #e2e2e2;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
 }
 .topbar button {
-  padding: 0.4rem 0.8rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
   background: white;
   cursor: pointer;
+  font-weight: 500;
+}
+.topbar button:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 .content {
   padding: 1.5rem;
@@ -302,17 +360,34 @@ table {
   border-collapse: collapse;
   width: 100%;
   margin-top: 1rem;
-  background: white;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 th,
 td {
-  border: 1px solid #e2e2e2;
-  padding: 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.75rem 1rem;
   text-align: left;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 th {
-  background: #f0f1f3;
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 600;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+tbody tr {
+  transition: background-color 0.12s;
+}
+tbody tr:hover {
+  background: rgba(248, 250, 252, 0.8);
+}
+tbody tr:last-child td {
+  border-bottom: none;
 }
 .inline-form {
   display: flex;
@@ -321,29 +396,30 @@ th {
 }
 .inline-form input {
   padding: 0.4rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
 }
 .inline-form button {
-  padding: 0.4rem 0.8rem;
-  border: 1px solid #2c5f2d;
-  background: #2c5f2d;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
   color: white;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  font-weight: 600;
 }
 /* .items-table / .invoice-form icindeki butonlar artik SS5'teki
    .btn-primary/.btn-secondary/.btn-danger siniflarini acikca kullanir
    (bkz. docs/ui-patterns.md SS5) - burada blanket bir renk verilmez. */
 .form-error {
-  color: #b00020;
+  color: var(--color-danger);
 }
 .form-hint {
-  color: #666;
+  color: var(--color-text-muted);
   font-size: 0.85rem;
 }
 .invoice-form-header {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 1rem;
   margin-bottom: 1rem;
 }
@@ -351,19 +427,21 @@ th {
   display: flex;
   flex-direction: column;
   font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
   gap: 0.25rem;
 }
 .items-table select,
 .items-table input {
-  padding: 0.3rem;
+  padding: 0.4rem 0.5rem;
 }
 .saved-hint {
-  color: #2c5f2d;
+  color: var(--color-success);
   font-size: 0.8rem;
   margin-left: 0.5rem;
 }
 .placeholder-page code {
-  background: #eee;
+  background: #f1f5f9;
   padding: 0.1rem 0.4rem;
   border-radius: 4px;
 }
@@ -372,7 +450,7 @@ th {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(15, 23, 42, 0.5);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -380,13 +458,14 @@ th {
   z-index: 100;
 }
 .modal-panel {
-  background: white;
-  border-radius: 8px;
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
   width: 100%;
   max-width: 520px;
   max-height: calc(100vh - 6rem);
   overflow-y: auto;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-md), 0 12px 32px rgba(15, 23, 42, 0.18);
 }
 /* bkz. PROGRESS.md madde 34 - sekmeli/coklu-sutun tanimlama formlari icin genis modal (min. 800px). */
 .modal-panel-wide {
@@ -397,7 +476,7 @@ th {
   justify-content: space-between;
   align-items: center;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid #e2e2e2;
+  border-bottom: 1px solid var(--color-border);
 }
 .modal-header h3 {
   margin: 0;
@@ -485,7 +564,7 @@ th {
   margin-bottom: 0.6rem;
 }
 
-/* DataTable (bkz. docs/ui-patterns.md SS3/SS4) */
+/* DataTable (bkz. docs/ui-patterns.md SS3/SS4, PROGRESS.md madde 35 - modern tablo tasarimi). */
 .data-table-toolbar {
   display: flex;
   justify-content: space-between;
@@ -493,15 +572,14 @@ th {
   margin: 0.75rem 0;
 }
 .data-table-search {
-  padding: 0.5rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 0.5rem 0.75rem;
   width: 260px;
 }
 .data-table-container {
-  background: white;
-  border: 1px solid #e2e2e2;
-  border-radius: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 .data-table-scroll {
@@ -520,18 +598,17 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #f0f1f3;
-  border-bottom: 1px solid #e2e2e2;
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--color-border);
 }
 .data-table-th {
-  padding: 0.5rem;
-  font-size: 0.9rem;
-  font-weight: bold;
-  border-right: 1px solid #e2e2e2;
+  padding: 0.7rem 1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   overflow: hidden;
-}
-.data-table-th:last-child {
-  border-right: none;
 }
 .data-table-th-label {
   cursor: pointer;
@@ -543,30 +620,31 @@ th {
 }
 .data-table-filter input,
 .data-table-filter select {
-  padding: 0.25rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 0.3rem 0.4rem;
   font-size: 0.8rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
   width: 100%;
 }
 .data-table-row {
-  border-bottom: 1px solid #e2e2e2;
+  border-bottom: 1px solid var(--color-border);
+  transition: background-color 0.12s;
+}
+.data-table-row:hover {
+  background: rgba(248, 250, 252, 0.9);
 }
 .data-table-row:last-child {
   border-bottom: none;
 }
 .data-table-td {
-  padding: 0.5rem;
-  font-size: 0.9rem;
-  border-right: 1px solid #e2e2e2;
+  padding: 0.85rem 1rem;
+  font-size: 0.88rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   display: flex;
   align-items: center;
-}
-.data-table-td:last-child {
-  border-right: none;
 }
 .data-table-actions {
   white-space: nowrap;
@@ -598,4 +676,92 @@ th {
 .data-table-pagination button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* AdvancedDataGrid (bkz. AdvancedDataGrid.tsx, PROGRESS.md madde 37) - Musteri/
+ * Tedarikci listeleri icin TanStack Table tabanli, kolon gorunurlugu + surukle-
+ * birak siralamali gelismis tablo. */
+.grid-columns-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  padding: 0.5rem;
+  z-index: 20;
+  min-width: 220px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.grid-columns-menu-item {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 500 !important;
+  color: var(--color-text) !important;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.grid-columns-menu-item:hover {
+  background: var(--color-bg);
+}
+.grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+.grid-th {
+  padding: 0.7rem 1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+}
+.grid-th:active {
+  cursor: grabbing;
+}
+.grid-th-right {
+  text-align: right;
+}
+.grid-row {
+  transition: background-color 0.12s;
+}
+.grid-row:hover {
+  background: rgba(248, 250, 252, 0.9);
+}
+.grid-td {
+  padding: 0.85rem 1rem;
+  font-size: 0.88rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+.grid-td-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.grid-action-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0.2rem 0.4rem;
+  color: var(--color-text-muted);
+}
+.grid-action-btn:hover {
+  color: var(--color-primary);
 }

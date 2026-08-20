@@ -25,7 +25,6 @@ const COUNTRIES = [
 ]
 
 const emptyForm = {
-  id: undefined as number | undefined,
   title: '',
   addressType: 'BOTH' as PartyAddress['addressType'],
   country: 'Turkiye',
@@ -40,27 +39,30 @@ const emptyForm = {
 }
 
 /**
- * bkz. PROGRESS.md madde 34 (V15) - Musteri/Tedarikci "Adresler" sekmesi icin
- * ortak coklu adres yonetim bileseni (CustomerForm.tsx/SupplierForm.tsx'te
- * ayni sekilde kullanilir). party_addresses uzerinde tam CRUD yapar; Il/Ilce
- * secimleri tr_provinces/tr_districts'ten (cascading) beslenir - Mahalle icin
- * guvenilir eksiksiz veri olmadigindan serbest metin olarak kalir (Faz 2).
+ * bkz. PROGRESS.md madde 36 - Musteri/Tedarikci "Adresler" sekmesi icin ortak
+ * coklu adres yonetim bileseni. TAMAMEN KONTROLLU (controlled) hale getirildi:
+ * artik kendi API cagrisini yapmiyor, `value`/`onChange` ile ust formun state'inin
+ * (CustomerForm.tsx/SupplierForm.tsx) bir parcasi - boylece kullanici Kaydet'e
+ * basmadan ONCE de adres ekleyebilir/duzenleyebilir/silebilir, tumu tek bir
+ * POST/PUT payload'inda (`addresses[]`) backend'e gonderilir (bkz.
+ * PartyAddressUpsertService - id'si olanlar guncellenir, id'siz olanlar eklenir,
+ * listeden cikarilanlar soft-delete edilir). "Once kaydi olusturun" engeli
+ * TAMAMEN kaldirildi. Il/Ilce secimleri tr_provinces/tr_districts'ten
+ * (cascading) beslenir - Mahalle icin guvenilir eksiksiz veri olmadigindan
+ * serbest metin olarak kalir (Faz 2).
  */
-export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOMER' | 'SUPPLIER'; partyId?: number }) {
-  const [addresses, setAddresses] = useState<PartyAddress[]>([])
+export function PartyAddressManager({
+  value,
+  onChange,
+}: {
+  value: PartyAddress[]
+  onChange: (next: PartyAddress[]) => void
+}) {
   const [provinces, setProvinces] = useState<TrProvince[]>([])
   const [districts, setDistricts] = useState<TrDistrict[]>([])
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [editing, setEditing] = useState<typeof emptyForm | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  const loadAddresses = () => {
-    if (!partyId) return
-    apiClient
-      .get<PartyAddress[]>('/api/party-addresses', { params: { partyType, partyId } })
-      .then((res) => setAddresses(res.data))
-  }
-
-  useEffect(loadAddresses, [partyType, partyId])
 
   useEffect(() => {
     apiClient.get<TrProvince[]>('/api/config/provinces').then((res) => setProvinces(res.data))
@@ -76,20 +78,18 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
       .then((res) => setDistricts(res.data))
   }, [editing?.provinceId])
 
-  if (!partyId) {
-    return <p className="form-hint">Adres eklemek icin once kaydi olusturun (Kaydet'e basin), ardindan bu sekmeye donun.</p>
-  }
-
   const startAdd = () => {
     setError(null)
+    setEditingIndex(-1)
     setEditing({ ...emptyForm })
   }
 
-  const startEdit = (a: PartyAddress) => {
+  const startEdit = (index: number) => {
     setError(null)
+    const a = value[index]
     const province = provinces.find((p) => p.name === a.city)
+    setEditingIndex(index)
     setEditing({
-      id: a.id,
       title: a.title ?? '',
       addressType: a.addressType,
       country: a.country ?? 'Turkiye',
@@ -104,10 +104,13 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
     })
   }
 
-  const cancelEdit = () => setEditing(null)
+  const cancelEdit = () => {
+    setEditingIndex(null)
+    setEditing(null)
+  }
 
-  const save = async () => {
-    if (!editing) return
+  const save = () => {
+    if (!editing || editingIndex === null) return
     setError(null)
     if (!editing.fullAddress.trim()) {
       setError('Acik Adres alani zorunludur')
@@ -115,9 +118,11 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
     }
     const provinceName = provinces.find((p) => p.id === editing.provinceId)?.name ?? editing.city
     const districtName = districts.find((d) => d.id === editing.districtId)?.name ?? editing.district
-    const payload = {
-      partyType,
-      partyId,
+    const isNew = editingIndex === -1
+    const nextAddress: PartyAddress = {
+      id: isNew ? undefined : value[editingIndex].id,
+      partyType: isNew ? ('CUSTOMER' as const) : value[editingIndex].partyType,
+      partyId: isNew ? 0 : value[editingIndex].partyId,
       title: editing.title || undefined,
       addressType: editing.addressType,
       country: editing.country || undefined,
@@ -128,29 +133,21 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
       postalCode: editing.postalCode || undefined,
       isDefault: editing.isDefault,
     }
-    try {
-      if (editing.id) {
-        await apiClient.put(`/api/party-addresses/${editing.id}`, payload)
-      } else {
-        await apiClient.post('/api/party-addresses', payload)
-      }
-      setEditing(null)
-      loadAddresses()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Adres kaydedilemedi')
-    }
+    const next = isNew ? [...value, nextAddress] : value.map((a, i) => (i === editingIndex ? nextAddress : a))
+    onChange(next)
+    setEditingIndex(null)
+    setEditing(null)
   }
 
-  const remove = async (id: number) => {
-    await apiClient.delete(`/api/party-addresses/${id}`)
-    loadAddresses()
+  const remove = (index: number) => {
+    onChange(value.filter((_, i) => i !== index))
   }
 
   return (
     <div>
-      {addresses.length === 0 && !editing && <p className="form-hint">Henuz tanimli adres yok.</p>}
-      {addresses.map((a) => (
-        <div key={a.id} className="address-card">
+      {value.length === 0 && editingIndex === null && <p className="form-hint">Henuz tanimli adres yok.</p>}
+      {value.map((a, index) => (
+        <div key={a.id ?? `new-${index}`} className="address-card">
           <div className="address-card-header">
             <strong>{a.title || 'Adres'}</strong>
             <span className={`status-badge ${a.isDefault ? 'status-approved' : 'status-default'}`}>
@@ -164,10 +161,10 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
           </div>
           <div>{a.fullAddress}</div>
           <div className="card-actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEdit(a)}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => startEdit(index)}>
               Duzenle
             </button>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => a.id && remove(a.id)}>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => remove(index)}>
               Sil
             </button>
           </div>
@@ -249,7 +246,7 @@ export function PartyAddressManager({ partyType, partyId }: { partyType: 'CUSTOM
               Posta Kodu
               <input value={editing.postalCode} onChange={(e) => setEditing({ ...editing, postalCode: e.target.value })} maxLength={5} />
             </label>
-            <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+            <label className="field-checkbox">
               <input type="checkbox" checked={editing.isDefault} onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })} />
               Varsayilan Yap
             </label>

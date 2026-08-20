@@ -52,6 +52,32 @@ public class Supplier {
     @Column(precision = 18, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/satin alma kolonlari icin. */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    @Column(name = "payment_term_days")
+    private Integer paymentTermDays;
+
+    @Column(name = "special_code", length = 50)
+    private String specialCode;
+
+    @Column(name = "supplier_category", length = 100)
+    private String supplierCategory;
+
+    @Column(name = "abc_class", length = 1)
+    private String abcClass;
+
+    @Column(name = "lead_time_days")
+    private Integer leadTimeDays;
+
+    @Column(name = "purchasing_owner", length = 100)
+    private String purchasingOwner;
+
+    /** Musteri.riskLimit'in tedarikci karsiligi - Gelismis DataGrid "Risk Limiti / Teminat" kolonu. */
+    @Column(name = "credit_limit", precision = 18, scale = 2)
+    private BigDecimal creditLimit;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 

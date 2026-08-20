@@ -1,19 +1,26 @@
 package com.serp.web;
 
+import com.serp.domain.common.PartyAddress;
+import com.serp.domain.common.PartyType;
 import com.serp.domain.sales.Customer;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.service.PartyAddressUpsertService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 /** bkz. serp-spec.md SS1.1/SS1.2 (Musteri Tanimlama ve Listesi). */
@@ -29,6 +36,8 @@ public class CustomerController {
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService;
+    private final PartyAddressUpsertService partyAddressUpsertService;
+    private final PartyAddressRepository partyAddressRepository;
 
     public CustomerController(
             CustomerRepository customerRepository,
@@ -36,30 +45,48 @@ public class CustomerController {
             InvoiceRepository invoiceRepository,
             DeletePolicyService deletePolicyService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
-            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService) {
+            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService,
+            PartyAddressUpsertService partyAddressUpsertService,
+            PartyAddressRepository partyAddressRepository) {
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
         this.invoiceRepository = invoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.efaturaMukellefiyetLookupService = efaturaMukellefiyetLookupService;
+        this.partyAddressUpsertService = partyAddressUpsertService;
+        this.partyAddressRepository = partyAddressRepository;
     }
 
     @GetMapping
     public List<CustomerDto> list() {
         Long companyId = CurrentUser.get().companyId();
+        // bkz. PROGRESS.md madde 36 - liste ekranindaki Il/Ilce/Ulke kolonlari icin
+        // TUM varsayilan adresler tek sorguyla cekilip partyId'ye gore eslenir (N+1 degil).
+        Map<Long, PartyAddress> defaultAddressByPartyId = new HashMap<>();
+        for (PartyAddress a :
+                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultTrue(companyId, PartyType.CUSTOMER)) {
+            defaultAddressByPartyId.put(a.getPartyId(), a);
+        }
+        // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum musterilerin
+        // son fatura tarihi TEK gruplu sorguyla getirilir (N+1 degil).
+        Map<Long, LocalDate> lastTransactionByCustomerId = new HashMap<>();
+        for (Object[] row : invoiceRepository.findMaxInvoiceDateByCustomer(companyId)) {
+            lastTransactionByCustomerId.put((Long) row[0], (LocalDate) row[1]);
+        }
         return customerRepository.findAll().stream()
                 .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
-                .map(this::toDto)
+                .map(c -> toDto(c, defaultAddressByPartyId.get(c.getId()), lastTransactionByCustomerId.get(c.getId())))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<CustomerDto> get(@PathVariable Long id) {
-        return customerRepository.findById(id).map(c -> ResponseEntity.ok(toDto(c))).orElse(ResponseEntity.notFound().build());
+        return customerRepository.findById(id).map(c -> ResponseEntity.ok(toDto(c, null, null))).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
+    @Transactional
     public CustomerDto create(@RequestBody CustomerDto request) {
         Long companyId = CurrentUser.get().companyId();
         // customer_code her zaman otomatik uretilir (kullanici doldurmaz) - field_definitions
@@ -84,13 +111,24 @@ public class CustomerController {
         customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());
         customer.setSalesmanCode(request.getSalesmanCode());
+        customer.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        customer.setPaymentTermDays(request.getPaymentTermDays());
+        customer.setCustomerGroup(request.getCustomerGroup());
+        customer.setSpecialCode(request.getSpecialCode());
         customer.setBalance(BigDecimal.ZERO);
         customer.setIsActive(true);
         customer.setCreatedAt(LocalDateTime.now());
-        return toDto(customerRepository.save(customer));
+        Customer saved = customerRepository.save(customer);
+
+        // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri istek degil, ayni
+        // Kaydet payload'inin parcasi (addresses[]) - musteri ile AYNI transaction'da yazilir.
+        partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
+
+        return toDto(saved, null, null);
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<CustomerDto> update(@PathVariable Long id, @RequestBody CustomerDto request) {
         Long companyId = CurrentUser.get().companyId();
         return customerRepository
@@ -109,10 +147,18 @@ public class CustomerController {
                         customer.setRiskLimit(request.getRiskLimit());
                     }
                     customer.setSalesmanCode(request.getSalesmanCode());
+                    customer.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+                    customer.setPaymentTermDays(request.getPaymentTermDays());
+                    customer.setCustomerGroup(request.getCustomerGroup());
+                    customer.setSpecialCode(request.getSpecialCode());
                     if (request.getIsActive() != null) {
                         customer.setIsActive(request.getIsActive());
                     }
-                    return ResponseEntity.ok(toDto(customerRepository.save(customer)));
+                    Customer saved = customerRepository.save(customer);
+                    // bkz. PROGRESS.md madde 36 - id'si olan adresler guncellenir, id'siz
+                    // olanlar eklenir, listeden cikarilanlar soft-delete edilir (Upsert).
+                    partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
+                    return ResponseEntity.ok(toDto(saved, null, null));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -129,6 +175,10 @@ public class CustomerController {
         values.put("phone", request.getPhone() == null ? "" : request.getPhone());
         values.put("iban", request.getIban() == null ? "" : request.getIban());
         values.put("customer_code", resolvedCustomerCode == null ? "" : resolvedCustomerCode);
+        values.put("currency", request.getCurrency() == null ? "" : request.getCurrency());
+        values.put("payment_term_days", request.getPaymentTermDays() == null ? "" : request.getPaymentTermDays());
+        values.put("customer_group", request.getCustomerGroup() == null ? "" : request.getCustomerGroup());
+        values.put("special_code", request.getSpecialCode() == null ? "" : request.getSpecialCode());
         return values;
     }
 
@@ -148,7 +198,7 @@ public class CustomerController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private CustomerDto toDto(Customer customer) {
+    private CustomerDto toDto(Customer customer, PartyAddress defaultAddress, LocalDate lastTransactionDate) {
         CustomerDto dto = new CustomerDto();
         dto.setId(customer.getId());
         dto.setCompanyId(customer.getCompanyId());
@@ -163,7 +213,21 @@ public class CustomerController {
         dto.setRiskLimit(customer.getRiskLimit());
         dto.setSalesmanCode(customer.getSalesmanCode());
         dto.setBalance(customer.getBalance());
+        dto.setCurrency(customer.getCurrency());
+        dto.setPaymentTermDays(customer.getPaymentTermDays());
+        dto.setCustomerGroup(customer.getCustomerGroup());
+        dto.setSpecialCode(customer.getSpecialCode());
         dto.setIsActive(customer.getIsActive());
+        // bkz. PROGRESS.md madde 37 - "Kullanilabilir Limit" = Kredi Limiti - Guncel Bakiye (hesaplanan, saklanmaz).
+        BigDecimal riskLimit = customer.getRiskLimit() == null ? BigDecimal.ZERO : customer.getRiskLimit();
+        BigDecimal balance = customer.getBalance() == null ? BigDecimal.ZERO : customer.getBalance();
+        dto.setAvailableLimit(riskLimit.subtract(balance));
+        dto.setLastTransactionDate(lastTransactionDate);
+        if (defaultAddress != null) {
+            dto.setDefaultCity(defaultAddress.getCity());
+            dto.setDefaultDistrict(defaultAddress.getDistrict());
+            dto.setDefaultCountry(defaultAddress.getCountry());
+        }
         return dto;
     }
 }

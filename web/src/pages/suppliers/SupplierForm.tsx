@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
 import { Tabs } from '../../components/Tabs'
-import type { Supplier } from '../../api/types'
+import type { PartyAddress, Supplier } from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
   isFieldRequired,
+  isFieldRequiredEffective,
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
 
@@ -21,7 +22,10 @@ type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
  * alanlar degil, "Adresler" sekmesindeki PartyAddressManager (party_addresses, coklu
  * adres) ile yonetilir - CustomerForm.tsx ile ayni desen (bkz. V15 migration).
  * bkz. V12/PROGRESS.md madde 32 - "e-Fatura Mukellefi mi?" salt-okunur, debounce'li
- * asenkron sorgu rozeti (READ_ONLY_STATUS). */
+ * asenkron sorgu rozeti (READ_ONLY_STATUS).
+ * bkz. PROGRESS.md madde 36 - PartyAddressManager artik KONTROLLU: adresler bu
+ * formun kendi state'inde tutulur, Kaydet'e basmadan da eklenebilir/silinebilir,
+ * tumu TEK bir POST/PUT isteginde tedarikci verisiyle ayni transaction'da yazilir. */
 export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [companyName, setCompanyName] = useState('')
@@ -31,7 +35,15 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [phone, setPhone] = useState('')
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [iban, setIban] = useState('')
+  const [currency, setCurrency] = useState('TRY')
+  const [paymentTermDays, setPaymentTermDays] = useState('')
+  const [specialCode, setSpecialCode] = useState('')
+  const [supplierCategory, setSupplierCategory] = useState('')
+  const [abcClass, setAbcClass] = useState('')
+  const [leadTimeDays, setLeadTimeDays] = useState('')
+  const [purchasingOwner, setPurchasingOwner] = useState('')
   const [isActive, setIsActive] = useState(true)
+  const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const companyNameActive = isFieldActive(fields, 'company_name')
@@ -39,7 +51,8 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const taxNumberActive = isFieldActive(fields, 'tax_number')
   const taxNumberRequired = isFieldRequired(fields, 'tax_number')
   const taxOfficeActive = isFieldActive(fields, 'tax_office')
-  const taxOfficeRequired = isFieldRequired(fields, 'tax_office')
+  // bkz. V11 conditional_on_field_key - VKN (10 hane) icin zorunlu, TCKN (11 hane) icin opsiyonel.
+  const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', { tax_number: taxNumber })
   const emailActive = isFieldActive(fields, 'email')
   const emailConstraints = getFieldConstraints(fields, 'email')
   const phoneActive = isFieldActive(fields, 'phone')
@@ -47,6 +60,15 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const ibanActive = isFieldActive(fields, 'iban')
   const ibanRequired = isFieldRequired(fields, 'iban')
   const ibanConstraints = getFieldConstraints(fields, 'iban')
+  const currencyActive = isFieldActive(fields, 'currency')
+  const currencyConstraints = getFieldConstraints(fields, 'currency')
+  const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
+  const specialCodeActive = isFieldActive(fields, 'special_code')
+  const supplierCategoryActive = isFieldActive(fields, 'supplier_category')
+  const abcClassActive = isFieldActive(fields, 'abc_class')
+  const abcClassConstraints = getFieldConstraints(fields, 'abc_class')
+  const leadTimeDaysActive = isFieldActive(fields, 'lead_time_days')
+  const purchasingOwnerActive = isFieldActive(fields, 'purchasing_owner')
 
   useEffect(() => {
     if (id) {
@@ -58,8 +80,18 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         setPhone(res.data.phone ?? '')
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setIban(res.data.iban ?? '')
+        setCurrency(res.data.currency ?? 'TRY')
+        setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
+        setSpecialCode(res.data.specialCode ?? '')
+        setSupplierCategory(res.data.supplierCategory ?? '')
+        setAbcClass(res.data.abcClass ?? '')
+        setLeadTimeDays(res.data.leadTimeDays != null ? String(res.data.leadTimeDays) : '')
+        setPurchasingOwner(res.data.purchasingOwner ?? '')
         setIsActive(res.data.isActive ?? true)
       })
+      apiClient
+        .get<PartyAddress[]>('/api/party-addresses', { params: { partyType: 'SUPPLIER', partyId: id } })
+        .then((res) => setAddresses(res.data))
     }
   }, [id])
 
@@ -118,6 +150,14 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         email: emailActive ? email || undefined : undefined,
         phone: phoneActive ? phone || undefined : undefined,
         iban: ibanActive ? iban || undefined : undefined,
+        currency: currencyActive ? currency || undefined : undefined,
+        paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
+        specialCode: specialCodeActive ? specialCode || undefined : undefined,
+        supplierCategory: supplierCategoryActive ? supplierCategory || undefined : undefined,
+        abcClass: abcClassActive ? abcClass || undefined : undefined,
+        leadTimeDays: leadTimeDaysActive && leadTimeDays ? Number(leadTimeDays) : undefined,
+        purchasingOwner: purchasingOwnerActive ? purchasingOwner || undefined : undefined,
+        addresses,
       }
       if (id) {
         await apiClient.put(`/api/purchases/suppliers/${id}`, { ...payload, isActive })
@@ -164,7 +204,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         </label>
       )}
       {id && (
-        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+        <label className="field-checkbox">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Aktif
         </label>
@@ -202,6 +242,74 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
           />
         </label>
       )}
+      {currencyActive && (
+        <label>
+          Para Birimi
+          {currencyConstraints.dropdownOptions ? (
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {currencyConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
+          )}
+        </label>
+      )}
+      {paymentTermDaysActive && (
+        <label>
+          Odeme Vadesi (Gun)
+          <input type="number" value={paymentTermDays} onChange={(e) => setPaymentTermDays(e.target.value)} min={0} />
+        </label>
+      )}
+      {specialCodeActive && (
+        <label>
+          Ozel Kod
+          <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
+        </label>
+      )}
+    </div>
+  )
+
+  const purchasingTab = (
+    <div className="form-grid-2">
+      {supplierCategoryActive && (
+        <label>
+          Kategori / Sektor
+          <input value={supplierCategory} onChange={(e) => setSupplierCategory(e.target.value)} />
+        </label>
+      )}
+      {abcClassActive && (
+        <label>
+          ABC Sinifi
+          {abcClassConstraints.dropdownOptions ? (
+            <select value={abcClass} onChange={(e) => setAbcClass(e.target.value)}>
+              <option value="">Seciniz</option>
+              {abcClassConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={abcClass} onChange={(e) => setAbcClass(e.target.value)} maxLength={1} />
+          )}
+        </label>
+      )}
+      {leadTimeDaysActive && (
+        <label>
+          Teslimat Suresi (Gun)
+          <input type="number" value={leadTimeDays} onChange={(e) => setLeadTimeDays(e.target.value)} min={0} />
+        </label>
+      )}
+      {purchasingOwnerActive && (
+        <label>
+          Satin Alma Sorumlusu
+          <input value={purchasingOwner} onChange={(e) => setPurchasingOwner(e.target.value)} />
+        </label>
+      )}
     </div>
   )
 
@@ -212,8 +320,9 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         tabs={[
           { key: 'general', label: 'Genel Bilgiler', content: generalTab },
           { key: 'contact', label: 'Iletisim', content: contactTab },
-          { key: 'addresses', label: 'Adresler', content: <PartyAddressManager partyType="SUPPLIER" partyId={id} /> },
+          { key: 'addresses', label: 'Adresler', content: <PartyAddressManager value={addresses} onChange={setAddresses} /> },
           { key: 'finance', label: 'Finans & Banka', content: financeTab },
+          { key: 'purchasing', label: 'Satin Alma', content: purchasingTab },
         ]}
       />
       <div className="card-actions">

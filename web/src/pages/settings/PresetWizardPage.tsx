@@ -47,7 +47,7 @@ export function PresetWizardPage() {
       {result && <p className="saved-hint">{result}</p>}
       <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
         {PRESETS.map((preset) => (
-          <div key={preset.value} style={{ flex: 1, background: 'white', padding: '1rem', borderRadius: 8, border: '1px solid #e2e2e2' }}>
+          <div key={preset.value} style={{ flex: 1, background: 'white', padding: '1rem', borderRadius: 8, border: '1px solid var(--color-border)' }}>
             <h3>{preset.label}</h3>
             <p style={{ fontSize: '0.85rem', color: '#666' }}>{preset.description}</p>
             <button type="button" onClick={() => apply(preset.value)} disabled={applying === preset.value}>

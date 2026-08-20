@@ -1,6 +1,8 @@
 package com.serp.web.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -21,4 +23,23 @@ public class SupplierDto {
     private String iban;
     private BigDecimal balance;
     private Boolean isActive;
+    /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/satin alma kolonlari. */
+    private String currency;
+    private Integer paymentTermDays;
+    private String specialCode;
+    private String supplierCategory;
+    private String abcClass;
+    private Integer leadTimeDays;
+    private String purchasingOwner;
+    private BigDecimal creditLimit;
+    /** Salt-okunur, hesaplanan (computed) alanlar - kaydetmede kullanilmaz (bkz. SupplierController.list()). */
+    private BigDecimal availableLimit;
+    private LocalDate lastTransactionDate;
+    /** bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri API cagrisi degil,
+     * ana Kaydet istegiyle ayni payload icinde gelir (bkz. PartyAddressUpsertService). */
+    private List<PartyAddressDto> addresses;
+    /** Yalnizca liste ekraninda salt-okunur goruntuleme icin - bkz. CustomerDto. */
+    private String defaultCity;
+    private String defaultDistrict;
+    private String defaultCountry;
 }

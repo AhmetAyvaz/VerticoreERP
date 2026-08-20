@@ -36,7 +36,7 @@ export function PostingRulesPage() {
         Bu ekran Faz 1'de salt-okunurdur; kurallar sistem tarafindan onceden tanimlanmistir.
       </p>
       {rules.map((rule) => (
-        <div key={rule.id} style={{ background: 'white', border: '1px solid #e2e2e2', borderRadius: 8, padding: '1rem', marginBottom: '1rem' }}>
+        <div key={rule.id} style={{ background: 'white', border: '1px solid var(--color-border)', borderRadius: 8, padding: '1rem', marginBottom: '1rem' }}>
           <h3>
             {rule.eventType} (oncelik: {rule.priority}, {rule.isActive ? 'aktif' : 'pasif'})
           </h3>

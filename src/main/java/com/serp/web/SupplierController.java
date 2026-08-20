@@ -1,6 +1,9 @@
 package com.serp.web;
 
+import com.serp.domain.common.PartyAddress;
+import com.serp.domain.common.PartyType;
 import com.serp.domain.purchase.Supplier;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
@@ -8,12 +11,16 @@ import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.service.PartyAddressUpsertService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 /** bkz. serp-spec.md SS2.1/SS2.2 (Tedarikci Tanimlama ve Listesi). */
@@ -29,6 +36,8 @@ public class SupplierController {
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService;
+    private final PartyAddressUpsertService partyAddressUpsertService;
+    private final PartyAddressRepository partyAddressRepository;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -36,30 +45,46 @@ public class SupplierController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             DeletePolicyService deletePolicyService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
-            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService) {
+            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService,
+            PartyAddressUpsertService partyAddressUpsertService,
+            PartyAddressRepository partyAddressRepository) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.efaturaMukellefiyetLookupService = efaturaMukellefiyetLookupService;
+        this.partyAddressUpsertService = partyAddressUpsertService;
+        this.partyAddressRepository = partyAddressRepository;
     }
 
     @GetMapping
     public List<SupplierDto> list() {
         Long companyId = CurrentUser.get().companyId();
+        Map<Long, PartyAddress> defaultAddressByPartyId = new HashMap<>();
+        for (PartyAddress a :
+                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultTrue(companyId, PartyType.SUPPLIER)) {
+            defaultAddressByPartyId.put(a.getPartyId(), a);
+        }
+        // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum tedarikcilerin
+        // son fatura tarihi TEK gruplu sorguyla getirilir (N+1 degil).
+        Map<Long, LocalDate> lastTransactionBySupplierId = new HashMap<>();
+        for (Object[] row : purchaseInvoiceRepository.findMaxInvoiceDateBySupplier(companyId)) {
+            lastTransactionBySupplierId.put((Long) row[0], (LocalDate) row[1]);
+        }
         return supplierRepository.findAll().stream()
                 .filter(s -> companyId.equals(s.getCompanyId()) && !Boolean.TRUE.equals(s.getIsDeleted()))
-                .map(this::toDto)
+                .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId())))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<SupplierDto> get(@PathVariable Long id) {
-        return supplierRepository.findById(id).map(s -> ResponseEntity.ok(toDto(s))).orElse(ResponseEntity.notFound().build());
+        return supplierRepository.findById(id).map(s -> ResponseEntity.ok(toDto(s, null, null))).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
+    @Transactional
     public SupplierDto create(@RequestBody SupplierDto request) {
         Long companyId = CurrentUser.get().companyId();
         // supplier_code her zaman otomatik uretilir (bkz. CustomerController'daki ayni desen).
@@ -80,13 +105,28 @@ public class SupplierController {
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
         supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         supplier.setIban(request.getIban());
+        supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        supplier.setPaymentTermDays(request.getPaymentTermDays());
+        supplier.setSpecialCode(request.getSpecialCode());
+        supplier.setSupplierCategory(request.getSupplierCategory());
+        supplier.setAbcClass(request.getAbcClass());
+        supplier.setLeadTimeDays(request.getLeadTimeDays());
+        supplier.setPurchasingOwner(request.getPurchasingOwner());
+        supplier.setCreditLimit(request.getCreditLimit());
         supplier.setBalance(BigDecimal.ZERO);
         supplier.setIsActive(true);
         supplier.setCreatedAt(LocalDateTime.now());
-        return toDto(supplierRepository.save(supplier));
+        Supplier saved = supplierRepository.save(supplier);
+
+        // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayni Kaydet payload'inin
+        // parcasi (addresses[]) - tedarikci ile AYNI transaction'da yazilir.
+        partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
+
+        return toDto(saved, null, null);
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<SupplierDto> update(@PathVariable Long id, @RequestBody SupplierDto request) {
         Long companyId = CurrentUser.get().companyId();
         return supplierRepository
@@ -101,10 +141,20 @@ public class SupplierController {
                     supplier.setPhone(request.getPhone());
                     supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     supplier.setIban(request.getIban());
+                    supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+                    supplier.setPaymentTermDays(request.getPaymentTermDays());
+                    supplier.setSpecialCode(request.getSpecialCode());
+                    supplier.setSupplierCategory(request.getSupplierCategory());
+                    supplier.setAbcClass(request.getAbcClass());
+                    supplier.setLeadTimeDays(request.getLeadTimeDays());
+                    supplier.setPurchasingOwner(request.getPurchasingOwner());
+                    supplier.setCreditLimit(request.getCreditLimit());
                     if (request.getIsActive() != null) {
                         supplier.setIsActive(request.getIsActive());
                     }
-                    return ResponseEntity.ok(toDto(supplierRepository.save(supplier)));
+                    Supplier saved = supplierRepository.save(supplier);
+                    partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
+                    return ResponseEntity.ok(toDto(saved, null, null));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -119,6 +169,14 @@ public class SupplierController {
         values.put("email", request.getEmail() == null ? "" : request.getEmail());
         values.put("phone", request.getPhone() == null ? "" : request.getPhone());
         values.put("supplier_code", resolvedSupplierCode == null ? "" : resolvedSupplierCode);
+        values.put("currency", request.getCurrency() == null ? "" : request.getCurrency());
+        values.put("payment_term_days", request.getPaymentTermDays() == null ? "" : request.getPaymentTermDays());
+        values.put("special_code", request.getSpecialCode() == null ? "" : request.getSpecialCode());
+        values.put("supplier_category", request.getSupplierCategory() == null ? "" : request.getSupplierCategory());
+        values.put("abc_class", request.getAbcClass() == null ? "" : request.getAbcClass());
+        values.put("lead_time_days", request.getLeadTimeDays() == null ? "" : request.getLeadTimeDays());
+        values.put("purchasing_owner", request.getPurchasingOwner() == null ? "" : request.getPurchasingOwner());
+        values.put("credit_limit", request.getCreditLimit() == null ? "" : request.getCreditLimit());
         return values;
     }
 
@@ -138,7 +196,7 @@ public class SupplierController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private SupplierDto toDto(Supplier supplier) {
+    private SupplierDto toDto(Supplier supplier, PartyAddress defaultAddress, LocalDate lastTransactionDate) {
         SupplierDto dto = new SupplierDto();
         dto.setId(supplier.getId());
         dto.setCompanyId(supplier.getCompanyId());
@@ -151,7 +209,26 @@ public class SupplierController {
         dto.setIsEfaturaUser(supplier.getIsEfaturaUser());
         dto.setIban(supplier.getIban());
         dto.setBalance(supplier.getBalance());
+        dto.setCurrency(supplier.getCurrency());
+        dto.setPaymentTermDays(supplier.getPaymentTermDays());
+        dto.setSpecialCode(supplier.getSpecialCode());
+        dto.setSupplierCategory(supplier.getSupplierCategory());
+        dto.setAbcClass(supplier.getAbcClass());
+        dto.setLeadTimeDays(supplier.getLeadTimeDays());
+        dto.setPurchasingOwner(supplier.getPurchasingOwner());
+        dto.setCreditLimit(supplier.getCreditLimit());
         dto.setIsActive(supplier.getIsActive());
+        // bkz. PROGRESS.md madde 37 - "Kullanilabilir Limit" = Risk Limiti/Teminat - Guncel Bakiye (hesaplanan).
+        if (supplier.getCreditLimit() != null) {
+            BigDecimal balance = supplier.getBalance() == null ? BigDecimal.ZERO : supplier.getBalance();
+            dto.setAvailableLimit(supplier.getCreditLimit().subtract(balance));
+        }
+        dto.setLastTransactionDate(lastTransactionDate);
+        if (defaultAddress != null) {
+            dto.setDefaultCity(defaultAddress.getCity());
+            dto.setDefaultDistrict(defaultAddress.getDistrict());
+            dto.setDefaultCountry(defaultAddress.getCountry());
+        }
         return dto;
     }
 }

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
 import { Tabs } from '../../components/Tabs'
-import type { Customer } from '../../api/types'
+import type { Customer, PartyAddress } from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
   isFieldRequired,
+  isFieldRequiredEffective,
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
 
@@ -25,6 +26,12 @@ type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
  * PartyAddressManager (party_addresses, coklu adres) ile yonetilir - V11'de
  * eklenen country/city/district/full_address/postal_code kolonlari V15'te
  * DROP edildi (bkz. serp-spec.md SS0.1/SS1/SS4/SS13, V15 migration).
+ *
+ * bkz. PROGRESS.md madde 36 - PartyAddressManager artik KONTROLLU: adresler
+ * bu formun kendi state'inde tutulur, ayri API cagrisi yapilmaz - Kaydet'e
+ * basmadan da adres eklenebilir/duzenlenebilir/silinebilir, tumu TEK bir
+ * POST/PUT isteginde (`addresses[]`) musteri verisiyle AYNI transaction'da
+ * backend'e yazilir (bkz. CustomerController, PartyAddressUpsertService).
  *
  * bkz. serp-spec.md SS0.1/SS1/SS4/SS13 - Kurulum > Alan Ayarlari'ndaki
  * field_definitions kurallari (gorunurluk/zorunluluk/kisit) burada
@@ -46,7 +53,12 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [riskLimit, setRiskLimit] = useState('0')
   const [salesmanCode, setSalesmanCode] = useState('')
+  const [currency, setCurrency] = useState('TRY')
+  const [paymentTermDays, setPaymentTermDays] = useState('')
+  const [customerGroup, setCustomerGroup] = useState('')
+  const [specialCode, setSpecialCode] = useState('')
   const [isActive, setIsActive] = useState(true)
+  const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -61,8 +73,15 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setRiskLimit(String(res.data.riskLimit ?? 0))
         setSalesmanCode(res.data.salesmanCode ?? '')
+        setCurrency(res.data.currency ?? 'TRY')
+        setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
+        setCustomerGroup(res.data.customerGroup ?? '')
+        setSpecialCode(res.data.specialCode ?? '')
         setIsActive(res.data.isActive ?? true)
       })
+      apiClient
+        .get<PartyAddress[]>('/api/party-addresses', { params: { partyType: 'CUSTOMER', partyId: id } })
+        .then((res) => setAddresses(res.data))
     }
   }, [id])
 
@@ -99,7 +118,8 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const taxNumberActive = isFieldActive(fields, 'tax_number')
   const taxNumberRequired = isFieldRequired(fields, 'tax_number')
   const taxOfficeActive = isFieldActive(fields, 'tax_office')
-  const taxOfficeRequired = isFieldRequired(fields, 'tax_office')
+  // bkz. V11 conditional_on_field_key - VKN (10 hane) icin zorunlu, TCKN (11 hane) icin opsiyonel.
+  const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', { tax_number: taxNumber })
   const emailActive = isFieldActive(fields, 'email')
   const emailConstraints = getFieldConstraints(fields, 'email')
   const phoneActive = isFieldActive(fields, 'phone')
@@ -110,6 +130,11 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const riskLimitConstraints = getFieldConstraints(fields, 'risk_limiti')
   const salesmanActive = isFieldActive(fields, 'plasiyer_kodu')
   const salesmanRequired = isFieldRequired(fields, 'plasiyer_kodu')
+  const currencyActive = isFieldActive(fields, 'currency')
+  const currencyConstraints = getFieldConstraints(fields, 'currency')
+  const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
+  const customerGroupActive = isFieldActive(fields, 'customer_group')
+  const specialCodeActive = isFieldActive(fields, 'special_code')
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -144,6 +169,11 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
         iban: ibanActive ? iban || undefined : undefined,
         riskLimit: riskLimitActive ? Number(riskLimit) : undefined,
         salesmanCode: salesmanActive ? salesmanCode || undefined : undefined,
+        currency: currencyActive ? currency || undefined : undefined,
+        paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
+        customerGroup: customerGroupActive ? customerGroup || undefined : undefined,
+        specialCode: specialCodeActive ? specialCode || undefined : undefined,
+        addresses,
       }
       if (id) {
         await apiClient.put(`/api/sales/customers/${id}`, { ...payload, isActive })
@@ -195,8 +225,20 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
           <input value={salesmanCode} onChange={(e) => setSalesmanCode(e.target.value)} required={salesmanRequired} />
         </label>
       )}
+      {customerGroupActive && (
+        <label>
+          Musteri Grubu
+          <input value={customerGroup} onChange={(e) => setCustomerGroup(e.target.value)} />
+        </label>
+      )}
+      {specialCodeActive && (
+        <label>
+          Ozel Kod
+          <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
+        </label>
+      )}
       {id && (
-        <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+        <label className="field-checkbox">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Aktif
         </label>
@@ -241,6 +283,28 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
           />
         </label>
       )}
+      {currencyActive && (
+        <label>
+          Para Birimi
+          {currencyConstraints.dropdownOptions ? (
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {currencyConstraints.dropdownOptions.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
+          )}
+        </label>
+      )}
+      {paymentTermDaysActive && (
+        <label>
+          Odeme Vadesi (Gun)
+          <input type="number" value={paymentTermDays} onChange={(e) => setPaymentTermDays(e.target.value)} min={0} />
+        </label>
+      )}
     </div>
   )
 
@@ -251,7 +315,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
         tabs={[
           { key: 'general', label: 'Genel Bilgiler', content: generalTab },
           { key: 'contact', label: 'Iletisim', content: contactTab },
-          { key: 'addresses', label: 'Adresler', content: <PartyAddressManager partyType="CUSTOMER" partyId={id} /> },
+          { key: 'addresses', label: 'Adresler', content: <PartyAddressManager value={addresses} onChange={setAddresses} /> },
           { key: 'finance', label: 'Finans & Banka', content: financeTab },
         ]}
       />

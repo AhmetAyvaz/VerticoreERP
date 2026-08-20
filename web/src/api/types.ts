@@ -30,6 +30,19 @@ export interface Customer {
   salesmanCode?: string
   balance?: number
   isActive?: boolean
+  /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
+  currency?: string
+  paymentTermDays?: number
+  customerGroup?: string
+  specialCode?: string
+  /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (CustomerController.list()). */
+  addresses?: PartyAddress[]
+  defaultCity?: string
+  defaultDistrict?: string
+  defaultCountry?: string
+  /** bkz. PROGRESS.md madde 37 - salt-okunur, hesaplanan (computed) alanlar. */
+  availableLimit?: number
+  lastTransactionDate?: string
 }
 
 /** bkz. PROGRESS.md madde 34 (V15) - customers/suppliers.country/city/district/
@@ -140,6 +153,23 @@ export interface Supplier {
   iban?: string
   balance?: number
   isActive?: boolean
+  /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/satin alma kolonlari. */
+  currency?: string
+  paymentTermDays?: number
+  specialCode?: string
+  supplierCategory?: string
+  abcClass?: string
+  leadTimeDays?: number
+  purchasingOwner?: string
+  creditLimit?: number
+  /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (SupplierController.list()). */
+  addresses?: PartyAddress[]
+  defaultCity?: string
+  defaultDistrict?: string
+  defaultCountry?: string
+  /** bkz. PROGRESS.md madde 37 - salt-okunur, hesaplanan (computed) alanlar. */
+  availableLimit?: number
+  lastTransactionDate?: string
 }
 
 export interface Warehouse {

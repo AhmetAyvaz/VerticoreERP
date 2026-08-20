@@ -59,6 +59,19 @@ public class Customer {
     @Column(precision = 18, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal kolonlari icin. */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    @Column(name = "payment_term_days")
+    private Integer paymentTermDays;
+
+    @Column(name = "customer_group", length = 100)
+    private String customerGroup;
+
+    @Column(name = "special_code", length = 50)
+    private String specialCode;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 
