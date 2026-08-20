@@ -8,7 +8,7 @@ const SCOPE_LABELS: Record<FieldDefinition['fieldScope'], string> = {
   LINE_ITEM: 'Kalem',
   LIST_COLUMN: 'Liste Kolonu',
 }
-const TYPES: FieldDefinition['fieldType'][] = ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN']
+const TYPES: FieldDefinition['fieldType'][] = ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN', 'READ_ONLY_STATUS']
 
 /**
  * bkz. serp-spec.md SS1 madde 11 (Alan Tanimi Tek Form Kaynagi) + SS4.

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Supplier } from '../../api/types'
 import {
@@ -11,9 +11,13 @@ import {
 
 const SCREEN_KEY = 'purchases.suppliers.form'
 
+type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
+
 /** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). bkz. serp-spec.md SS0.1/SS1/SS4/SS13 -
  * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan okunur. Vergi Dairesi'nin
- * zorunlulugu tax_number 10/11 hane kosuluna gore dinamiktir (bkz. V11, CustomerForm ile ayni desen). */
+ * zorunlulugu tax_number 10/11 hane kosuluna gore dinamiktir (bkz. V11, CustomerForm ile ayni desen).
+ * bkz. V12/PROGRESS.md madde 32 - "e-Fatura Mukellefi mi?" CustomerForm ile ayni desende
+ * salt-okunur, debounce'li asenkron sorgu rozeti (READ_ONLY_STATUS). */
 export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [companyName, setCompanyName] = useState('')
@@ -26,7 +30,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [postalCode, setPostalCode] = useState('')
-  const [isEfaturaUser, setIsEfaturaUser] = useState(false)
+  const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [iban, setIban] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -69,12 +73,40 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         setEmail(res.data.email ?? '')
         setPhone(res.data.phone ?? '')
         setPostalCode(res.data.postalCode ?? '')
-        setIsEfaturaUser(res.data.isEfaturaUser ?? false)
+        setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setIban(res.data.iban ?? '')
         setIsActive(res.data.isActive ?? true)
       })
     }
   }, [id])
+
+  // bkz. V12/PROGRESS.md madde 32 - yalnizca VKN (10) ya da TCKN (11) tam
+  // haneye ulastiginda, debounce ile bir kez sorgulanir (her tus vurusunda degil).
+  const efaturaRequestId = useRef(0)
+  useEffect(() => {
+    const trimmed = taxNumber.trim()
+    if (trimmed.length !== 10 && trimmed.length !== 11) {
+      setEfaturaStatus('idle')
+      return
+    }
+    setEfaturaStatus('loading')
+    const requestId = ++efaturaRequestId.current
+    const timer = setTimeout(() => {
+      apiClient
+        .get<{ isEfaturaUser: boolean }>('/api/config/efatura-status', { params: { taxNumber: trimmed } })
+        .then((res) => {
+          if (efaturaRequestId.current === requestId) {
+            setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
+          }
+        })
+        .catch(() => {
+          if (efaturaRequestId.current === requestId) {
+            setEfaturaStatus('idle')
+          }
+        })
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [taxNumber])
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -156,6 +188,14 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
           />
         </label>
       )}
+      {isEfaturaUserActive && efaturaStatus !== 'idle' && (
+        <label>
+          e-Fatura Mukellefi mi?
+          {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
+          {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
+          {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
+        </label>
+      )}
       {taxOfficeActive && (
         <label>
           Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
@@ -202,14 +242,6 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         <label>
           Posta Kodu
           <input value={postalCode} onChange={(e) => setPostalCode(e.target.value)} maxLength={postalCodeConstraints.exactLength} />
-        </label>
-      )}
-      {isEfaturaUserActive && id && (
-        <label>
-          e-Fatura Mukellefi mi?
-          <span className={`status-badge ${isEfaturaUser ? 'status-approved' : 'status-default'}`}>
-            {isEfaturaUser ? 'Evet' : 'Hayir'}
-          </span>
         </label>
       )}
       {ibanActive && (

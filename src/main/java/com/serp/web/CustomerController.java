@@ -6,6 +6,7 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
@@ -27,18 +28,21 @@ public class CustomerController {
     private final InvoiceRepository invoiceRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService;
 
     public CustomerController(
             CustomerRepository customerRepository,
             DocumentNumberingService documentNumberingService,
             InvoiceRepository invoiceRepository,
             DeletePolicyService deletePolicyService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService) {
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
         this.invoiceRepository = invoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.efaturaMukellefiyetLookupService = efaturaMukellefiyetLookupService;
     }
 
     @GetMapping
@@ -80,6 +84,9 @@ public class CustomerController {
         customer.setPhone(request.getPhone());
         customer.setIban(request.getIban());
         customer.setPostalCode(request.getPostalCode());
+        // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
+        // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
+        customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());
         customer.setSalesmanCode(request.getSalesmanCode());
         customer.setBalance(BigDecimal.ZERO);
@@ -107,6 +114,7 @@ public class CustomerController {
                     customer.setPhone(request.getPhone());
                     customer.setIban(request.getIban());
                     customer.setPostalCode(request.getPostalCode());
+                    customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     if (request.getRiskLimit() != null) {
                         customer.setRiskLimit(request.getRiskLimit());
                     }

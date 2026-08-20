@@ -84,7 +84,8 @@ export interface FieldDefinition {
   fieldLabel: string
   description?: string
   fieldScope: 'HEADER' | 'LINE_ITEM' | 'LIST_COLUMN'
-  fieldType: 'TEXT' | 'NUMBER' | 'DATE' | 'DROPDOWN'
+  /** READ_ONLY_STATUS: kullanici girdisi degil, sistem/servis tarafindan hesaplanan durum (bkz. V12, is_efaktura_user). */
+  fieldType: 'TEXT' | 'NUMBER' | 'DATE' | 'DROPDOWN' | 'READ_ONLY_STATUS'
   dropdownOptions?: string
   isActive?: boolean
   isRequired?: boolean

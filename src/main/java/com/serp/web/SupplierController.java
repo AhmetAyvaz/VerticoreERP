@@ -6,6 +6,7 @@ import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
@@ -27,18 +28,21 @@ public class SupplierController {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
             DocumentNumberingService documentNumberingService,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             DeletePolicyService deletePolicyService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.efaturaMukellefiyetLookupService = efaturaMukellefiyetLookupService;
     }
 
     @GetMapping
@@ -77,6 +81,9 @@ public class SupplierController {
         supplier.setEmail(request.getEmail());
         supplier.setPhone(request.getPhone());
         supplier.setPostalCode(request.getPostalCode());
+        // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
+        // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
+        supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         supplier.setIban(request.getIban());
         supplier.setBalance(BigDecimal.ZERO);
         supplier.setIsActive(true);
@@ -102,6 +109,7 @@ public class SupplierController {
                     supplier.setEmail(request.getEmail());
                     supplier.setPhone(request.getPhone());
                     supplier.setPostalCode(request.getPostalCode());
+                    supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     supplier.setIban(request.getIban());
                     if (request.getIsActive() != null) {
                         supplier.setIsActive(request.getIsActive());
