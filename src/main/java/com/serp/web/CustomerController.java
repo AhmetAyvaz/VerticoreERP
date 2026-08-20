@@ -2,7 +2,9 @@ package com.serp.web;
 
 import com.serp.domain.sales.Customer;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.InvoiceRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
@@ -18,10 +20,18 @@ public class CustomerController {
 
     private final CustomerRepository customerRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final InvoiceRepository invoiceRepository;
+    private final DeletePolicyService deletePolicyService;
 
-    public CustomerController(CustomerRepository customerRepository, DocumentNumberingService documentNumberingService) {
+    public CustomerController(
+            CustomerRepository customerRepository,
+            DocumentNumberingService documentNumberingService,
+            InvoiceRepository invoiceRepository,
+            DeletePolicyService deletePolicyService) {
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
+        this.invoiceRepository = invoiceRepository;
+        this.deletePolicyService = deletePolicyService;
     }
 
     @GetMapping
@@ -76,10 +86,14 @@ public class CustomerController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> softDelete(@PathVariable Long id) {
+    public ResponseEntity<Void> softDelete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean force) {
         return customerRepository
                 .findById(id)
                 .map(customer -> {
+                    boolean hasRelatedRecords =
+                            (customer.getBalance() != null && customer.getBalance().signum() != 0) || invoiceRepository.existsByCustomerId(id);
+                    deletePolicyService.checkDeletable(
+                            customer.getCompanyId(), "SALES_CUST_DELETE_WITH_BALANCE_ACTION", hasRelatedRecords, force);
                     customer.setIsDeleted(true);
                     customerRepository.save(customer);
                     return ResponseEntity.noContent().<Void>build();

@@ -10,4 +10,6 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     List<StockMovement> findBySourceDocumentIdAndMovementType(Long sourceDocumentId, StockMovementType movementType);
 
     List<StockMovement> findByCompanyIdOrderByMovementDateDesc(Long companyId);
+
+    boolean existsByProductId(Long productId);
 }

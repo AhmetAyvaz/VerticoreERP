@@ -2,7 +2,9 @@ package com.serp.web;
 
 import com.serp.domain.inventory.Product;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.StockMovementRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
@@ -17,10 +19,18 @@ public class ProductController {
 
     private final ProductRepository productRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final StockMovementRepository stockMovementRepository;
+    private final DeletePolicyService deletePolicyService;
 
-    public ProductController(ProductRepository productRepository, DocumentNumberingService documentNumberingService) {
+    public ProductController(
+            ProductRepository productRepository,
+            DocumentNumberingService documentNumberingService,
+            StockMovementRepository stockMovementRepository,
+            DeletePolicyService deletePolicyService) {
         this.productRepository = productRepository;
         this.documentNumberingService = documentNumberingService;
+        this.stockMovementRepository = stockMovementRepository;
+        this.deletePolicyService = deletePolicyService;
     }
 
     @GetMapping
@@ -87,10 +97,13 @@ public class ProductController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> softDelete(@PathVariable Long id) {
+    public ResponseEntity<Void> softDelete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean force) {
         return productRepository
                 .findById(id)
                 .map(product -> {
+                    boolean hasRelatedRecords = stockMovementRepository.existsByProductId(id);
+                    deletePolicyService.checkDeletable(
+                            product.getCompanyId(), "INV_PRODUCT_DELETE_WITH_MOVEMENT_ACTION", hasRelatedRecords, force);
                     product.setIsDeleted(true);
                     productRepository.save(product);
                     return ResponseEntity.noContent().<Void>build();

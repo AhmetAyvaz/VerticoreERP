@@ -1,14 +1,21 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { ProductForm } from './ProductForm'
 
-/** bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun Listesi). */
+/**
+ * bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun
+ * Listesi) ve docs/ui-patterns.md (Tek Form Kaynagi + Standart Liste
+ * Sablonu).
+ */
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
-  const [productName, setProductName] = useState('')
-  const [unit, setUnit] = useState('ADET')
-  const [salesPrice, setSalesPrice] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [editingId, setEditingId] = useState<number | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
@@ -16,55 +23,66 @@ export function ProductListPage() {
 
   useEffect(load, [])
 
-  const onCreate = async (e: FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    try {
-      await apiClient.post('/api/inventory/products', {
-        productName,
-        unit,
-        salesPrice: salesPrice ? Number(salesPrice) : undefined,
-      })
-      setProductName('')
-      setSalesPrice('')
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Urun olusturulamadi')
+  useEffect(() => {
+    if (searchParams.get('openNew') === '1') {
+      setEditingId(undefined)
+      setModalOpen(true)
+      searchParams.delete('openNew')
+      setSearchParams(searchParams, { replace: true })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const openNew = () => {
+    setEditingId(undefined)
+    setModalOpen(true)
   }
+
+  const openEdit = (product: Product) => {
+    setEditingId(product.id)
+    setModalOpen(true)
+  }
+
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
+  }
+
+  const onDelete = async (product: Product) => {
+    const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/inventory/products/${product.id}`, { params: { force } }))
+    if (ok) load()
+  }
+
+  const columns: ColumnDef<Product>[] = [
+    { key: 'stockCode', header: 'Stok Kodu', accessor: (p) => p.stockCode, filterType: 'text' },
+    { key: 'productName', header: 'Urun Adi', accessor: (p) => p.productName, filterType: 'text' },
+    { key: 'productType', header: 'Tip', accessor: (p) => p.productType, filterType: 'enum', enumOptions: ['TICARI_MAL', 'HAMMADDE', 'YARI_MAMUL', 'HIZMET'] },
+    { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
+    { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
+    { key: 'currentStock', header: 'Mevcut Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange' },
+  ]
 
   return (
     <div>
-      <h2>Urunler</h2>
-      <form className="inline-form" onSubmit={onCreate}>
-        <input placeholder="Urun Adi" value={productName} onChange={(e) => setProductName(e.target.value)} required />
-        <input placeholder="Birim" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <input placeholder="Satis Fiyati" type="number" step="0.01" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
-        <button type="submit">Ekle</button>
-      </form>
-      {error && <p className="form-error">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Stok Kodu</th>
-            <th>Urun Adi</th>
-            <th>Birim</th>
-            <th>Satis Fiyati</th>
-            <th>Mevcut Stok</th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((p) => (
-            <tr key={p.id}>
-              <td>{p.stockCode}</td>
-              <td>{p.productName}</td>
-              <td>{p.unit ?? '-'}</td>
-              <td>{p.salesPrice ?? 0}</td>
-              <td>{p.currentStock ?? 0}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Urunler</h2>
+        <button type="button" onClick={openNew}>
+          + Ekle
+        </button>
+      </div>
+      <DataTable
+        rows={products}
+        columns={columns}
+        getRowId={(p) => p.id!}
+        onEdit={openEdit}
+        onDelete={onDelete}
+        searchPlaceholder="Urun ara..."
+      />
+      {modalOpen && (
+        <Modal title={editingId ? 'Urun Duzenle' : 'Yeni Urun'} onClose={() => setModalOpen(false)}>
+          <ProductForm id={editingId} onSaved={onSaved} />
+        </Modal>
+      )}
     </div>
   )
 }

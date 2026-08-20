@@ -1,8 +1,10 @@
 package com.serp.web;
 
 import com.serp.domain.purchase.Supplier;
+import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
@@ -18,10 +20,18 @@ public class SupplierController {
 
     private final SupplierRepository supplierRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final DeletePolicyService deletePolicyService;
 
-    public SupplierController(SupplierRepository supplierRepository, DocumentNumberingService documentNumberingService) {
+    public SupplierController(
+            SupplierRepository supplierRepository,
+            DocumentNumberingService documentNumberingService,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            DeletePolicyService deletePolicyService) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.deletePolicyService = deletePolicyService;
     }
 
     @GetMapping
@@ -74,10 +84,14 @@ public class SupplierController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> softDelete(@PathVariable Long id) {
+    public ResponseEntity<Void> softDelete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean force) {
         return supplierRepository
                 .findById(id)
                 .map(supplier -> {
+                    boolean hasRelatedRecords = (supplier.getBalance() != null && supplier.getBalance().signum() != 0)
+                            || purchaseInvoiceRepository.existsBySupplierId(id);
+                    deletePolicyService.checkDeletable(
+                            supplier.getCompanyId(), "PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", hasRelatedRecords, force);
                     supplier.setIsDeleted(true);
                     supplierRepository.save(supplier);
                     return ResponseEntity.noContent().<Void>build();

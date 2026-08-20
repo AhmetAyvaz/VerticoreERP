@@ -11,4 +11,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     List<Invoice> findByCustomerIdAndStatusAndPaymentTypeAndDueDateBefore(
             Long customerId, DocumentStatus status, PaymentType paymentType, LocalDate date);
+
+    boolean existsByCustomerId(Long customerId);
 }

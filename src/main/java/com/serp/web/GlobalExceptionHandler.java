@@ -2,6 +2,8 @@ package com.serp.web;
 
 import com.serp.security.InvalidCredentialsException;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.DeleteBlockedException;
+import com.serp.service.DeleteNeedsConfirmationException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -37,6 +39,16 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    @ExceptionHandler(DeleteBlockedException.class)
+    public ResponseEntity<Object> handleDeleteBlocked(DeleteBlockedException ex) {
+        return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("blocked", true));
+    }
+
+    @ExceptionHandler(DeleteNeedsConfirmationException.class)
+    public ResponseEntity<Object> handleDeleteNeedsConfirmation(DeleteNeedsConfirmationException ex) {
+        return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("needsConfirmation", true));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Object> handleIllegalState(IllegalStateException ex) {
         return body(HttpStatus.CONFLICT, ex.getMessage());
@@ -59,11 +71,16 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Object> body(HttpStatus status, String message) {
+        return body(status, message, Map.of());
+    }
+
+    private ResponseEntity<Object> body(HttpStatus status, String message, Map<String, Object> extra) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("timestamp", LocalDateTime.now());
         payload.put("status", status.value());
         payload.put("error", status.getReasonPhrase());
         payload.put("message", message);
+        payload.putAll(extra);
         return ResponseEntity.status(status).body(payload);
     }
 }

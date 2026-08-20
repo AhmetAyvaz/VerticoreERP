@@ -1,13 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer } from '../../api/types'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { CustomerForm } from './CustomerForm'
 
-/** bkz. serp-spec.md SS1.1/SS1.2 (Musteri Tanimlama ve Listesi). */
+/**
+ * bkz. serp-spec.md SS1.1/SS1.2 (Musteri Tanimlama ve Listesi) ve
+ * docs/ui-patterns.md (Tek Form Kaynagi + Standart Liste Sablonu).
+ */
 export function CustomerListPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
-  const [companyName, setCompanyName] = useState('')
-  const [taxNumber, setTaxNumber] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [editingId, setEditingId] = useState<number | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
@@ -15,50 +22,65 @@ export function CustomerListPage() {
 
   useEffect(load, [])
 
-  const onCreate = async (e: FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    try {
-      await apiClient.post('/api/sales/customers', { companyName, taxNumber: taxNumber || undefined })
-      setCompanyName('')
-      setTaxNumber('')
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Musteri olusturulamadi')
+  useEffect(() => {
+    if (searchParams.get('openNew') === '1') {
+      setEditingId(undefined)
+      setModalOpen(true)
+      searchParams.delete('openNew')
+      setSearchParams(searchParams, { replace: true })
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const openNew = () => {
+    setEditingId(undefined)
+    setModalOpen(true)
   }
+
+  const openEdit = (customer: Customer) => {
+    setEditingId(customer.id)
+    setModalOpen(true)
+  }
+
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
+  }
+
+  const onDelete = async (customer: Customer) => {
+    const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/sales/customers/${customer.id}`, { params: { force } }))
+    if (ok) load()
+  }
+
+  const columns: ColumnDef<Customer>[] = [
+    { key: 'customerCode', header: 'Kod', accessor: (c) => c.customerCode, filterType: 'text' },
+    { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, filterType: 'text' },
+    { key: 'taxNumber', header: 'Vergi No', accessor: (c) => c.taxNumber, filterType: 'text' },
+    { key: 'riskLimit', header: 'Risk Limiti', accessor: (c) => c.riskLimit ?? 0, filterType: 'numberRange' },
+    { key: 'balance', header: 'Bakiye', accessor: (c) => c.balance ?? 0, filterType: 'numberRange' },
+  ]
 
   return (
     <div>
-      <h2>Musteriler</h2>
-      <form className="inline-form" onSubmit={onCreate}>
-        <input placeholder="Ticari Unvan" value={companyName} onChange={(e) => setCompanyName(e.target.value)} required />
-        <input placeholder="Vergi No (opsiyonel)" value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
-        <button type="submit">Ekle</button>
-      </form>
-      {error && <p className="form-error">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Kod</th>
-            <th>Unvan</th>
-            <th>Vergi No</th>
-            <th>Risk Limiti</th>
-            <th>Bakiye</th>
-          </tr>
-        </thead>
-        <tbody>
-          {customers.map((c) => (
-            <tr key={c.id}>
-              <td>{c.customerCode}</td>
-              <td>{c.companyName}</td>
-              <td>{c.taxNumber ?? '-'}</td>
-              <td>{c.riskLimit ?? 0}</td>
-              <td>{c.balance ?? 0}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Musteriler</h2>
+        <button type="button" onClick={openNew}>
+          + Ekle
+        </button>
+      </div>
+      <DataTable
+        rows={customers}
+        columns={columns}
+        getRowId={(c) => c.id!}
+        onEdit={openEdit}
+        onDelete={onDelete}
+        searchPlaceholder="Musteri ara..."
+      />
+      {modalOpen && (
+        <Modal title={editingId ? 'Musteri Duzenle' : 'Yeni Musteri'} onClose={() => setModalOpen(false)}>
+          <CustomerForm id={editingId} onSaved={onSaved} />
+        </Modal>
+      )}
     </div>
   )
 }

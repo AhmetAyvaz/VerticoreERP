@@ -6,7 +6,7 @@ import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
 import { JournalEntryFormPage } from './pages/accounting/JournalEntryFormPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
-import { CustomerFormPage } from './pages/customers/CustomerFormPage'
+import { NewRecordRedirect } from './components/NewRecordRedirect'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
 import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
@@ -16,7 +16,6 @@ import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { PosPage } from './pages/pos/PosPage'
-import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
 import { AccountingReportsPage } from './pages/reports/AccountingReportsPage'
@@ -28,7 +27,6 @@ import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
-import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
 import { AccountingTransactionsPage } from './pages/transactions/AccountingTransactionsPage'
 import { FinanceTransactionsPage } from './pages/transactions/FinanceTransactionsPage'
@@ -62,13 +60,13 @@ function App() {
         >
           <Route index element={<Navigate to="/sales/customers" replace />} />
           <Route path="sales/customers" element={<CustomerListPage />} />
-          <Route path="sales/customers/form" element={<CustomerFormPage />} />
+          <Route path="sales/customers/form" element={<NewRecordRedirect listRoute="/sales/customers" />} />
           <Route path="inventory/products" element={<ProductListPage />} />
-          <Route path="inventory/products/form" element={<ProductFormPage />} />
+          <Route path="inventory/products/form" element={<NewRecordRedirect listRoute="/inventory/products" />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
-          <Route path="purchases/suppliers/form" element={<SupplierFormPage />} />
+          <Route path="purchases/suppliers/form" element={<NewRecordRedirect listRoute="/purchases/suppliers" />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />
