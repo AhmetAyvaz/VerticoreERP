@@ -11,7 +11,7 @@ interface SaleLine {
 
 const emptyLine: SaleLine = { productId: '', quantity: '1', unitPrice: '0', vatRate: '20' }
 
-/** bkz. serp-spec.md SS1.11 (Sicak Satis). Web tarafi; mobil (VanSalesScreen) ile ayni uc noktayi paylasir. */
+/** bkz. serp-spec.md SS1.11 (Sicak Satis), docs/ui-patterns.md SS5. Web tarafi; mobil (VanSalesScreen) ile ayni uc noktayi paylasir. */
 export function VanSalesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -66,10 +66,11 @@ export function VanSalesPage() {
   return (
     <div>
       <h2>Sicak Satis</h2>
-      {error && <p className="form-error">{error}</p>}
-      {success && <p className="saved-hint">{success}</p>}
-      <form onSubmit={onSubmit}>
-        <div className="invoice-form-header">
+      <div className="card">
+        {error && <p className="form-error">{error}</p>}
+        {success && <p className="saved-hint">{success}</p>}
+        <form onSubmit={onSubmit}>
+        <div className="card-field-grid">
           <label>
             Arac
             <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
@@ -136,7 +137,7 @@ export function VanSalesPage() {
                   <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
                 </td>
                 <td>
-                  <button type="button" onClick={() => removeLine(index)}>
+                  <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
                     Sil
                   </button>
                 </td>
@@ -144,12 +145,19 @@ export function VanSalesPage() {
             ))}
           </tbody>
         </table>
-        <button type="button" onClick={addLine}>
-          + Kalem Ekle
-        </button>
+        <div className="card-actions">
+          <button type="button" className="btn btn-secondary" onClick={addLine}>
+            + Kalem Ekle
+          </button>
+        </div>
         <p>Toplam (KDV dahil): {total.toFixed(2)}</p>
-        <button type="submit">Satisi Kaydet</button>
-      </form>
+        <div className="card-actions">
+          <button type="submit" className="btn btn-primary">
+            Satisi Kaydet
+          </button>
+        </div>
+        </form>
+      </div>
     </div>
   )
 }

@@ -29,13 +29,23 @@ interface DataTableProps<T> {
   rows: T[]
   columns: ColumnDef<T>[]
   getRowId: (row: T) => string | number
-  onEdit: (row: T) => void
-  onDelete: (row: T) => void
+  /** Verilirse satir sonunda kalem (duzenle) ikonu gorunur. */
+  onEdit?: (row: T) => void
+  /** Verilirse satir sonunda cop kutusu (sil) ikonu gorunur. */
+  onDelete?: (row: T) => void
+  /** Ekrana ozel satir aksiyonlari (orn. "Iptal Et", durum degistirme
+   * butonlari) - verilirse edit/delete ikonlarinin yaninda/yerine render
+   * edilir. Hicbir aksiyon (onEdit/onDelete/renderRowActions) verilmezse
+   * aksiyon sutunu hic gosterilmez (salt-okunur Hareketler ekranlari icin). */
+  renderRowActions?: (row: T) => ReactNode
+  /** Aksiyon sutunu genisligi (varsayilan: ikonlar icin 84px, ozel aksiyon varsa 220px). */
+  actionsWidth?: string
   pageSize?: number
   searchPlaceholder?: string
 }
 
-const ACTIONS_COLUMN_WIDTH = '84px'
+const DEFAULT_ACTIONS_COLUMN_WIDTH = '84px'
+const CUSTOM_ACTIONS_COLUMN_WIDTH = '220px'
 
 /**
  * bkz. docs/ui-patterns.md SS3/SS4 (Standart Liste Sayfasi Sablonu +
@@ -55,16 +65,29 @@ const ACTIONS_COLUMN_WIDTH = '84px'
  * satirlar (header dahil) ayni `gridTemplateColumns` string'ini
  * kullandigi icin bu sinif hatasi yapisal olarak imkansiz hale gelir.
  */
-export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSize = 50, searchPlaceholder }: DataTableProps<T>) {
+export function DataTable<T>({
+  rows,
+  columns,
+  getRowId,
+  onEdit,
+  onDelete,
+  renderRowActions,
+  actionsWidth,
+  pageSize = 50,
+  searchPlaceholder,
+}: DataTableProps<T>) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null)
   const [filters, setFilters] = useState<Record<string, FilterValue>>({})
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [page, setPage] = useState(0)
 
+  const hasActions = !!(onEdit || onDelete || renderRowActions)
+  const resolvedActionsWidth = actionsWidth ?? (renderRowActions ? CUSTOM_ACTIONS_COLUMN_WIDTH : DEFAULT_ACTIONS_COLUMN_WIDTH)
+
   const gridTemplateColumns = useMemo(
-    () => [...columns.map((c) => c.width ?? '1fr'), ACTIONS_COLUMN_WIDTH].join(' '),
-    [columns],
+    () => [...columns.map((c) => c.width ?? '1fr'), ...(hasActions ? [resolvedActionsWidth] : [])].join(' '),
+    [columns, hasActions, resolvedActionsWidth],
   )
 
   const isFilterActive = (value: FilterValue): boolean => {
@@ -232,7 +255,7 @@ export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSi
             )}
           </div>
         ))}
-        <div role="columnheader" className="data-table-th data-table-th-actions"></div>
+        {hasActions && <div role="columnheader" className="data-table-th data-table-th-actions"></div>}
       </div>
 
       <div className="data-table-scroll" ref={scrollRef} style={{ height: Math.min(Math.max(pageRows.length, 1), 12) * 40 + 8 }}>
@@ -259,14 +282,21 @@ export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSi
                     {col.render ? col.render(row) : String(col.accessor(row) ?? '-')}
                   </div>
                 ))}
-                <div role="cell" className="data-table-td data-table-actions">
-                  <button type="button" title="Duzenle" onClick={() => onEdit(row)}>
-                    &#9998;
-                  </button>
-                  <button type="button" title="Sil" onClick={() => onDelete(row)}>
-                    &#128465;
-                  </button>
-                </div>
+                {hasActions && (
+                  <div role="cell" className="data-table-td data-table-actions">
+                    {renderRowActions?.(row)}
+                    {onEdit && (
+                      <button type="button" title="Duzenle" onClick={() => onEdit(row)}>
+                        &#9998;
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button type="button" title="Sil" onClick={() => onDelete(row)}>
+                        &#128465;
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}

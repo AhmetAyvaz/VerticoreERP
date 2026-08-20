@@ -9,7 +9,7 @@ interface Line {
   unitPrice: string
 }
 
-/** bkz. serp-spec.md SS1.7 (Satis) / SS2.6 (Satin Alma) - Irsaliye Olusturma. */
+/** bkz. serp-spec.md SS1.7 (Satis) / SS2.6 (Satin Alma) - Irsaliye Olusturma, docs/ui-patterns.md SS5. */
 export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -63,81 +63,87 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   return (
     <div>
       <h2>{title}</h2>
-      {error && <p className="form-error">{error}</p>}
-      {success && <p className="saved-hint">Irsaliye kaydedildi, stok guncellendi</p>}
-      <form onSubmit={onSubmit}>
-        <div className="invoice-form-header">
-          <label>
-            {partyLabel}
-            <select value={partyId} onChange={(e) => setPartyId(e.target.value)} required>
-              <option value="">Seciniz</option>
-              {parties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.companyName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Depo
-            <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-              <option value="">Seciniz</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.warehouseName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Tarih
-            <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required />
-          </label>
-        </div>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Urun</th>
-              <th>Miktar</th>
-              <th>Birim Fiyat</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((line, index) => (
-              <tr key={index}>
-                <td>
-                  <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
-                    <option value="">Urun seciniz</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.productName}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
-                </td>
-                <td>
-                  <input type="number" value={line.unitPrice} onChange={(e) => updateLine(index, { unitPrice: e.target.value })} />
-                </td>
-                <td>
-                  <button type="button" onClick={() => removeLine(index)}>
-                    Sil
-                  </button>
-                </td>
+      <div className="card">
+        {error && <p className="form-error">{error}</p>}
+        {success && <p className="saved-hint">Irsaliye kaydedildi, stok guncellendi</p>}
+        <form onSubmit={onSubmit}>
+          <div className="card-field-grid">
+            <label>
+              {partyLabel}
+              <select value={partyId} onChange={(e) => setPartyId(e.target.value)} required>
+                <option value="">Seciniz</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.companyName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Depo
+              <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+                <option value="">Seciniz</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.warehouseName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tarih
+              <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required />
+            </label>
+          </div>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Urun</th>
+                <th>Miktar</th>
+                <th>Birim Fiyat</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <button type="button" onClick={addLine}>
-          + Kalem Ekle
-        </button>
-        <p>
-          <button type="submit">Irsaliyeyi Kaydet</button>
-        </p>
-      </form>
+            </thead>
+            <tbody>
+              {lines.map((line, index) => (
+                <tr key={index}>
+                  <td>
+                    <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
+                      <option value="">Urun seciniz</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.productName}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
+                  </td>
+                  <td>
+                    <input type="number" value={line.unitPrice} onChange={(e) => updateLine(index, { unitPrice: e.target.value })} />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
+                      Sil
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addLine}>
+              + Kalem Ekle
+            </button>
+          </div>
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary">
+              Irsaliyeyi Kaydet
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

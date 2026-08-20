@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, StockMovement, Warehouse } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
-/** bkz. serp-spec.md SS3.4 (Stok Hareketleri). */
+/** bkz. serp-spec.md SS3.4 (Stok Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
 export function InventoryTransactionsPage() {
   const [movements, setMovements] = useState<StockMovement[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -17,33 +18,24 @@ export function InventoryTransactionsPage() {
   const productName = (id: number) => products.find((p) => p.id === id)?.productName ?? `#${id}`
   const warehouseName = (id?: number) => warehouses.find((w) => w.id === id)?.warehouseName ?? '-'
 
+  const columns: ColumnDef<StockMovement>[] = [
+    {
+      key: 'movementDate',
+      header: 'Tarih',
+      accessor: (m) => m.movementDate?.replace('T', ' ').slice(0, 19) ?? '',
+      filterType: 'text',
+    },
+    { key: 'movementType', header: 'Islem Tipi', accessor: (m) => m.movementType, filterType: 'text' },
+    { key: 'product', header: 'Urun', accessor: (m) => productName(m.productId), filterType: 'text' },
+    { key: 'warehouse', header: 'Depo', accessor: (m) => warehouseName(m.warehouseId), filterType: 'text' },
+    { key: 'quantityIn', header: 'Giris', accessor: (m) => m.quantityIn ?? 0, filterType: 'numberRange' },
+    { key: 'quantityOut', header: 'Cikis', accessor: (m) => m.quantityOut ?? 0, filterType: 'numberRange' },
+  ]
+
   return (
     <div>
       <h2>Stok Hareketleri</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Tarih</th>
-            <th>Islem Tipi</th>
-            <th>Urun</th>
-            <th>Depo</th>
-            <th>Giris</th>
-            <th>Cikis</th>
-          </tr>
-        </thead>
-        <tbody>
-          {movements.map((m) => (
-            <tr key={m.id}>
-              <td>{m.movementDate?.replace('T', ' ').slice(0, 19)}</td>
-              <td>{m.movementType}</td>
-              <td>{productName(m.productId)}</td>
-              <td>{warehouseName(m.warehouseId)}</td>
-              <td>{m.quantityIn ?? 0}</td>
-              <td>{m.quantityOut ?? 0}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable rows={movements} columns={columns} getRowId={(m) => m.id!} searchPlaceholder="Hareket ara..." />
     </div>
   )
 }

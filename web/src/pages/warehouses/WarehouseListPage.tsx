@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
-/** bkz. serp-spec.md SS3.3 (Depo/Sanal Depo Listesi). */
+/** bkz. serp-spec.md SS3.3 (Depo/Sanal Depo Listesi) ve docs/ui-patterns.md SS3/SS4. */
 export function WarehouseListPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [warehouseName, setWarehouseName] = useState('')
@@ -27,6 +28,18 @@ export function WarehouseListPage() {
     }
   }
 
+  const columns: ColumnDef<Warehouse>[] = [
+    { key: 'warehouseName', header: 'Depo Adi', accessor: (w) => w.warehouseName, filterType: 'text' },
+    {
+      key: 'warehouseType',
+      header: 'Tip',
+      accessor: (w) => w.warehouseType,
+      render: (w) => (w.warehouseType === 'VEHICLE' ? 'Arac (Sanal)' : 'Sabit'),
+      filterType: 'enum',
+      enumOptions: ['FIXED', 'VEHICLE'],
+    },
+  ]
+
   return (
     <div>
       <h2>Depolar / Sanal Depolar</h2>
@@ -39,22 +52,7 @@ export function WarehouseListPage() {
         <button type="submit">Ekle</button>
       </form>
       {error && <p className="form-error">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Depo Adi</th>
-            <th>Tip</th>
-          </tr>
-        </thead>
-        <tbody>
-          {warehouses.map((w) => (
-            <tr key={w.id}>
-              <td>{w.warehouseName}</td>
-              <td>{w.warehouseType === 'VEHICLE' ? 'Arac (Sanal)' : 'Sabit'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable rows={warehouses} columns={columns} getRowId={(w) => w.id!} searchPlaceholder="Depo ara..." />
     </div>
   )
 }

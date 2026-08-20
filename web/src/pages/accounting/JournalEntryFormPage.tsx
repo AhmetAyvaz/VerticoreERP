@@ -6,7 +6,7 @@ import { todayLocalDate } from '../../utils/date'
 
 const emptyLine: JournalEntryLine = { accountCode: '', description: '', debit: 0, credit: 0 }
 
-/** bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma - manuel MAHSUP fisi). */
+/** bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma - manuel MAHSUP fisi), docs/ui-patterns.md SS5. */
 export function JournalEntryFormPage() {
   const navigate = useNavigate()
   const [entryDate, setEntryDate] = useState(() => todayLocalDate())
@@ -48,71 +48,77 @@ export function JournalEntryFormPage() {
   return (
     <div>
       <h2>Yevmiye Fisi Olustur</h2>
-      {error && <p className="form-error">{error}</p>}
-      <form onSubmit={onSubmit}>
-        <div className="invoice-form-header">
-          <label>
-            Tarih
-            <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
-          </label>
-          <label>
-            Aciklama
-            <input value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-        </div>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Hesap Kodu</th>
-              <th>Aciklama</th>
-              <th>Borc</th>
-              <th>Alacak</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((line, index) => (
-              <tr key={index}>
-                <td>
-                  <input value={line.accountCode} onChange={(e) => updateLine(index, { accountCode: e.target.value })} required />
-                </td>
-                <td>
-                  <input value={line.description ?? ''} onChange={(e) => updateLine(index, { description: e.target.value })} />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    value={line.debit}
-                    onChange={(e) => updateLine(index, { debit: Number(e.target.value) || 0, credit: 0 })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    value={line.credit}
-                    onChange={(e) => updateLine(index, { credit: Number(e.target.value) || 0, debit: 0 })}
-                  />
-                </td>
-                <td>
-                  <button type="button" onClick={() => removeLine(index)}>
-                    Sil
-                  </button>
-                </td>
+      <div className="card">
+        {error && <p className="form-error">{error}</p>}
+        <form onSubmit={onSubmit}>
+          <div className="card-field-grid">
+            <label>
+              Tarih
+              <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
+            </label>
+            <label>
+              Aciklama
+              <input value={description} onChange={(e) => setDescription(e.target.value)} />
+            </label>
+          </div>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Hesap Kodu</th>
+                <th>Aciklama</th>
+                <th>Borc</th>
+                <th>Alacak</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <button type="button" onClick={addLine}>
-          + Satir Ekle
-        </button>
-        <p>
-          Toplam Borc: {totalDebit.toFixed(2)} / Toplam Alacak: {totalCredit.toFixed(2)}{' '}
-          {!balanced && <span className="form-error">(esit degil)</span>}
-        </p>
-        <button type="submit" disabled={!balanced}>
-          Kaydet
-        </button>
-      </form>
+            </thead>
+            <tbody>
+              {lines.map((line, index) => (
+                <tr key={index}>
+                  <td>
+                    <input value={line.accountCode} onChange={(e) => updateLine(index, { accountCode: e.target.value })} required />
+                  </td>
+                  <td>
+                    <input value={line.description ?? ''} onChange={(e) => updateLine(index, { description: e.target.value })} />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={line.debit}
+                      onChange={(e) => updateLine(index, { debit: Number(e.target.value) || 0, credit: 0 })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      value={line.credit}
+                      onChange={(e) => updateLine(index, { credit: Number(e.target.value) || 0, debit: 0 })}
+                    />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
+                      Sil
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addLine}>
+              + Satir Ekle
+            </button>
+          </div>
+          <p>
+            Toplam Borc: {totalDebit.toFixed(2)} / Toplam Alacak: {totalCredit.toFixed(2)}{' '}
+            {!balanced && <span className="form-error">(esit degil)</span>}
+          </p>
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary" disabled={!balanced}>
+              Kaydet
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

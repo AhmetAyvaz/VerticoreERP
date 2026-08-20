@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Supplier } from '../../api/types'
+import { StatusBadge } from '../../components/StatusBadge'
 import { todayLocalDate } from '../../utils/date'
 
 interface PurchaseInvoiceItem {
@@ -22,7 +23,7 @@ interface PurchaseInvoice {
 
 const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
-/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris) ve SS2.4 (Satin Alma Hareketleri). */
+/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris) ve SS2.4 (Satin Alma Hareketleri), docs/ui-patterns.md SS5. */
 export function PurchaseInvoiceFormPage() {
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
@@ -78,113 +79,129 @@ export function PurchaseInvoiceFormPage() {
   return (
     <div>
       <h2>Satin Alma Faturasi</h2>
-      <form className="invoice-form" onSubmit={onSubmit}>
-        <div className="invoice-form-header">
-          <label>
-            Tedarikci
-            <select value={supplierId} onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')} required>
-              <option value="">Seciniz</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.companyName}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+      <div className="card">
+        <form onSubmit={onSubmit}>
+          <div className="card-field-grid">
+            <label>
+              Tedarikci
+              <select value={supplierId} onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')} required>
+                <option value="">Seciniz</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.companyName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-        <table className="items-table">
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Urun</th>
+                <th>Miktar</th>
+                <th>Birim Fiyat</th>
+                <th>KDV %</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, index) => (
+                <tr key={index}>
+                  <td>
+                    <select
+                      value={item.productId || ''}
+                      onChange={(e) => updateItem(index, { productId: Number(e.target.value) })}
+                      required
+                    >
+                      <option value="">Seciniz</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.productName}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={item.quantity}
+                      onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={item.unitPrice}
+                      onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={item.vatRate}
+                      onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
+                      Sil
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addItemRow}>
+              + Kalem Ekle
+            </button>
+          </div>
+          {error && <p className="form-error">{error}</p>}
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary">
+              Fatura Olustur (DRAFT)
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Satin Alma Hareketleri</h3>
+        <table>
           <thead>
             <tr>
-              <th>Urun</th>
-              <th>Miktar</th>
-              <th>Birim Fiyat</th>
-              <th>KDV %</th>
+              <th>No</th>
+              <th>Tarih</th>
+              <th>Durum</th>
+              <th>Genel Toplam</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {items.map((item, index) => (
-              <tr key={index}>
+            {invoices.map((inv) => (
+              <tr key={inv.id}>
+                <td>{inv.invoiceNumber}</td>
+                <td>{inv.invoiceDate}</td>
                 <td>
-                  <select
-                    value={item.productId || ''}
-                    onChange={(e) => updateItem(index, { productId: Number(e.target.value) })}
-                    required
-                  >
-                    <option value="">Seciniz</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.productName}
-                      </option>
-                    ))}
-                  </select>
+                  <StatusBadge status={inv.status} />
                 </td>
+                <td>{inv.grandTotal ?? 0}</td>
                 <td>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={item.quantity}
-                    onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={item.unitPrice}
-                    onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={item.vatRate}
-                    onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
-                  />
-                </td>
-                <td>
-                  <button type="button" onClick={() => removeItemRow(index)}>
-                    Sil
-                  </button>
+                  {inv.status === 'DRAFT' && (
+                    <button className="btn btn-primary btn-sm" onClick={() => onApprove(inv.id)}>
+                      Onayla
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <button type="button" onClick={addItemRow}>
-          + Kalem Ekle
-        </button>
-        {error && <p className="form-error">{error}</p>}
-        <div>
-          <button type="submit">Fatura Olustur (DRAFT)</button>
-        </div>
-      </form>
-
-      <h3>Satin Alma Hareketleri</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>No</th>
-            <th>Tarih</th>
-            <th>Durum</th>
-            <th>Genel Toplam</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoices.map((inv) => (
-            <tr key={inv.id}>
-              <td>{inv.invoiceNumber}</td>
-              <td>{inv.invoiceDate}</td>
-              <td>{inv.status}</td>
-              <td>{inv.grandTotal ?? 0}</td>
-              <td>{inv.status === 'DRAFT' && <button onClick={() => onApprove(inv.id)}>Onayla</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      </div>
     </div>
   )
 }

@@ -84,14 +84,60 @@ Kullanım şekli: her Liste sayfası yalnızca `columns` tanımını ve
   alanını taşır; `DataTable` bu tipe göre doğru filtre girişini otomatik
   render eder.
 
+## 5. Belge Oluşturma Ekranları — Görsel Tasarım Standardı
+
+Fatura/İrsaliye/İade/Yevmiye Fişi gibi "üst bilgi alanları + kalem
+(satır) listesi + ana aksiyon butonu" düzenini kullanan tüm belge
+oluşturma ekranları için ortak görsel dil:
+
+- **Kart tabanlı yerleşim:** Form kendi kartında (`.card`), formun
+  altındaki ilişkili liste (varsa, örn. "Satış Hareketleri" özet
+  dökümü) ayrı bir kartta gösterilir. Kartlar arasında belirgin boşluk
+  bulunur (`.card + .card` → `margin-top`).
+- **Tutarlı spacing skalası:** `index.css`'teki `--space-1..6` CSS
+  değişkenleri (4/8/12/16/24/32px) kullanılır — form alanları arası,
+  kart iç padding'i, kalem tablosu ile buton arası boşluklar hep bu
+  skaladan seçilir, rastgele piksel değerleri kullanılmaz.
+- **Durum rozetleri:** `DRAFT`/`APPROVED`/`CANCELLED`/`OPEN`/
+  `INVOICED`/`PENDING` gibi durum değerleri düz metin yerine
+  `<StatusBadge status="..." />` bileseni (bkz. `web/src/components/
+  StatusBadge.tsx`) ile renkli pill olarak gösterilir.
+- **Buton hiyerarşisi:**
+  - **Birincil aksiyon** (Fatura/İade/İrsaliye Oluştur, Kaydet,
+    Satışı Tamamla) → `.btn.btn-primary` — dolu, belirgin renk.
+  - **İkincil aksiyon** (+ Kalem Ekle, Getir gibi yardımcı işlemler)
+    → `.btn.btn-secondary` — outline, soluk.
+  - **Yıkıcı aksiyon** (Sil, İptal Et, satır silme) → `.btn.btn-danger`
+    — kırmızı tonlu outline.
+  - Kural: birincil aksiyon her zaman en belirgin (dolu) buton olur;
+    yardımcı işlemler asla birincil aksiyonu görsel olarak ezmez.
+- **Stilize form kontrolleri:** `input`/`select`/`textarea` için
+  global taban stil (`index.css`) — dolgu, kenarlık, odak (focus)
+  hâli tutarlı; native tarayıcı görünümü kalmaz.
+
+Bu standart, "belge + kalem listesi" düzenini kullanan tüm ekranlara
+uygulanmıştır: Satış Faturası, Satın Alma Faturası, İade Oluşturma
+(Satış/Satın Alma), İrsaliye Oluşturma (Satış/Satın Alma), Yevmiye
+Fişi Oluşturma, Sıcak Satış, Araç Stok Yükleme (bkz. `PROGRESS.md`
+madde 22 — ekran ekran liste).
+
+**Not:** Bu standart yalnızca görsel/stil değişikliğidir. Onay
+butonunun HANGİ durumda göründüğü/ne yaptığı mantığına dokunulmamıştır
+(bkz. aşağıdaki "Henüz karara bağlanmamış").
+
 ## Kapsam ve ilk uygulama
 
-Bu standart ilk olarak spec'teki üç kanonik Tanımlama/Liste çiftine
-uygulanmıştır: **Müşteri**, **Tedarikçi**, **Ürün/Stok** (bkz. §2'deki
-üç parametre de yalnızca bunlar için tanımlıdır). Depo, Kasa/Banka,
-Araç gibi tek-sayfa (liste+hızlı-ekle birleşik) ekranlar bu oturumun
-kapsamı dışında bırakılmıştır; aynı `DataTable`/`Modal` bileşenleri
-kullanılarak aynı desene sonradan taşınabilirler.
+§1-4'teki Tek Form Kaynağı + Parametrik Silme kalıbı, spec'teki üç
+kanonik Tanımlama/Liste çiftine uygulanmıştır: **Müşteri**,
+**Tedarikçi**, **Ürün/Stok** (bkz. §2'deki üç parametre de yalnızca
+bunlar için tanımlıdır) — Depo, Kasa/Banka, Çek/Senet, Araç gibi
+tek-sayfa (liste+hızlı-ekle birleşik) ekranlarda hızlı-ekle formu
+korunmuştur, `Modal`/tek-form deseni bu ekranlara henüz taşınmamıştır.
+
+§3-4'teki Standart Liste Sayfası Şablonu (`DataTable`: arama,
+sıralama, sayfalama, sütun filtresi, sanallaştırma) ise artık
+spesifikasyondaki **tüm** Liste/Hareketler ekranlarına uygulanmıştır
+(bkz. `PROGRESS.md` madde 21/22 — ekran ekran liste).
 
 ## Henüz karara bağlanmamış
 

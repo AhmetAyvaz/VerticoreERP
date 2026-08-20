@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CheckNote, Customer, Supplier } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
 const STATUS_LABELS: Record<string, string> = {
   PORTFOYDE: 'Portfoyde',
@@ -21,7 +22,7 @@ const NEXT_STATUSES: Record<string, string[]> = {
   IADE_EDILDI: [],
 }
 
-/** bkz. serp-spec.md SS4.6 (Cek/Senet Hareketleri). */
+/** bkz. serp-spec.md SS4.6 (Cek/Senet Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
 export function CheckNoteListPage() {
   const [checks, setChecks] = useState<CheckNote[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -48,46 +49,58 @@ export function CheckNoteListPage() {
     load()
   }
 
+  const columns: ColumnDef<CheckNote>[] = [
+    { key: 'instrumentNumber', header: 'Enstruman No', accessor: (c) => c.instrumentNumber ?? '-', filterType: 'text' },
+    {
+      key: 'instrumentType',
+      header: 'Tip',
+      accessor: (c) => c.instrumentType,
+      render: (c) => (c.instrumentType === 'SENET' ? 'Senet' : 'Cek'),
+      filterType: 'enum',
+      enumOptions: ['CEK', 'SENET'],
+    },
+    {
+      key: 'direction',
+      header: 'Yon',
+      accessor: (c) => c.direction,
+      render: (c) => (c.direction === 'VERILEN' ? 'Verilen' : 'Alinan'),
+      filterType: 'enum',
+      enumOptions: ['ALINAN', 'VERILEN'],
+    },
+    { key: 'party', header: 'Cari', accessor: (c) => partyName(c), filterType: 'text' },
+    { key: 'dueDate', header: 'Vade Tarihi', accessor: (c) => c.dueDate, filterType: 'text' },
+    { key: 'amount', header: 'Tutar', accessor: (c) => c.amount, filterType: 'numberRange' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (c) => STATUS_LABELS[c.status ?? ''] ?? c.status ?? '',
+      filterType: 'enum',
+      enumOptions: Object.keys(STATUS_LABELS),
+    },
+  ]
+
   return (
     <div>
       <h2>Cek/Senet Hareketleri</h2>
       <p>
         <Link to="/finance/checks/form">+ Yeni Cek/Senet</Link>
       </p>
-      <table>
-        <thead>
-          <tr>
-            <th>Enstruman No</th>
-            <th>Tip</th>
-            <th>Yon</th>
-            <th>Cari</th>
-            <th>Vade Tarihi</th>
-            <th>Tutar</th>
-            <th>Durum</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {checks.map((c) => (
-            <tr key={c.id}>
-              <td>{c.instrumentNumber ?? '-'}</td>
-              <td>{c.instrumentType === 'SENET' ? 'Senet' : 'Cek'}</td>
-              <td>{c.direction === 'VERILEN' ? 'Verilen' : 'Alinan'}</td>
-              <td>{partyName(c)}</td>
-              <td>{c.dueDate}</td>
-              <td>{c.amount}</td>
-              <td>{STATUS_LABELS[c.status ?? ''] ?? c.status}</td>
-              <td>
-                {(NEXT_STATUSES[c.status ?? ''] ?? []).map((s) => (
-                  <button key={s} onClick={() => changeStatus(c.id, s)} style={{ marginRight: 4 }}>
-                    {STATUS_LABELS[s]}
-                  </button>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        rows={checks}
+        columns={columns}
+        getRowId={(c) => c.id!}
+        searchPlaceholder="Cek/Senet ara..."
+        actionsWidth="280px"
+        renderRowActions={(c) => (
+          <>
+            {(NEXT_STATUSES[c.status ?? ''] ?? []).map((s) => (
+              <button key={s} onClick={() => changeStatus(c.id, s)}>
+                {STATUS_LABELS[s]}
+              </button>
+            ))}
+          </>
+        )}
+      />
     </div>
   )
 }

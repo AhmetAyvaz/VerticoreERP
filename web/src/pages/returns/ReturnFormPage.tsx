@@ -10,7 +10,7 @@ interface Line {
   vatRate: string
 }
 
-/** bkz. serp-spec.md SS1.13 (Satis Iadesi) / SS2.8 (Satin Alma Iadesi). */
+/** bkz. serp-spec.md SS1.13 (Satis Iadesi) / SS2.8 (Satin Alma Iadesi), docs/ui-patterns.md SS5. */
 export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
@@ -87,85 +87,93 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   return (
     <div>
       <h2>{direction === 'SALES' ? 'Iade Olustur (Satis)' : 'Iade Olustur (Satin Alma)'}</h2>
-      {error && <p className="form-error">{error}</p>}
-      {success && (
-        <p className="saved-hint">
-          Iade taslak olarak kaydedildi (#{success.id}).{' '}
-          <button type="button" onClick={approve}>
-            Onayla
-          </button>
-        </p>
-      )}
-      <form onSubmit={onSubmit}>
-        <div className="invoice-form-header">
-          <label>
-            Orijinal Fatura
-            <select value={originalInvoiceId} onChange={(e) => setOriginalInvoiceId(e.target.value)} required>
-              <option value="">Seciniz</option>
-              {invoices.map((inv) => (
-                <option key={inv.id} value={inv.id}>
-                  {inv.invoiceNumber}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Tarih
-            <input type="date" value={creditNoteDate} onChange={(e) => setCreditNoteDate(e.target.value)} required />
-          </label>
-          <label>
-            Neden
-            <input value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
-        </div>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Urun</th>
-              <th>Miktar</th>
-              <th>Birim Fiyat</th>
-              <th>KDV %</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((line, index) => (
-              <tr key={index}>
-                <td>
-                  <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
-                    <option value="">Urun seciniz</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.productName}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
-                </td>
-                <td>
-                  <input type="number" value={line.unitPrice} onChange={(e) => updateLine(index, { unitPrice: e.target.value })} />
-                </td>
-                <td>
-                  <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
-                </td>
-                <td>
-                  <button type="button" onClick={() => removeLine(index)}>
-                    Sil
-                  </button>
-                </td>
+      <div className="card">
+        {error && <p className="form-error">{error}</p>}
+        {success && (
+          <div className="card-actions" style={{ marginTop: 0, marginBottom: 'var(--space-4)' }}>
+            <p className="saved-hint" style={{ margin: 0 }}>
+              Iade taslak olarak kaydedildi (#{success.id}).
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={approve}>
+              Onayla
+            </button>
+          </div>
+        )}
+        <form onSubmit={onSubmit}>
+          <div className="card-field-grid">
+            <label>
+              Orijinal Fatura
+              <select value={originalInvoiceId} onChange={(e) => setOriginalInvoiceId(e.target.value)} required>
+                <option value="">Seciniz</option>
+                {invoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoiceNumber}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tarih
+              <input type="date" value={creditNoteDate} onChange={(e) => setCreditNoteDate(e.target.value)} required />
+            </label>
+            <label>
+              Neden
+              <input value={reason} onChange={(e) => setReason(e.target.value)} />
+            </label>
+          </div>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Urun</th>
+                <th>Miktar</th>
+                <th>Birim Fiyat</th>
+                <th>KDV %</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <button type="button" onClick={addLine}>
-          + Kalem Ekle
-        </button>
-        <p>
-          <button type="submit">Iadeyi Kaydet</button>
-        </p>
-      </form>
+            </thead>
+            <tbody>
+              {lines.map((line, index) => (
+                <tr key={index}>
+                  <td>
+                    <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
+                      <option value="">Urun seciniz</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.productName}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
+                  </td>
+                  <td>
+                    <input type="number" value={line.unitPrice} onChange={(e) => updateLine(index, { unitPrice: e.target.value })} />
+                  </td>
+                  <td>
+                    <input type="number" value={line.vatRate} onChange={(e) => updateLine(index, { vatRate: e.target.value })} />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
+                      Sil
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addLine}>
+              + Kalem Ekle
+            </button>
+          </div>
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary">
+              Iadeyi Kaydet
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

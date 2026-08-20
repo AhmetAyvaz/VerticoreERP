@@ -67,6 +67,28 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
     | Muhasebe Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
 
     Not: native `<table>` kullanan 9 ekranda sütun bazlı hover-filtre özelliği henüz yok (bkz. madde 19 "Kapsam dışı bırakılan") — bu yüzden "filtre açıkken hiza" testi bunlara uygulanamadı; yalnızca temel (filtresiz + çok satırlı) hiza doğrulandı, ki zaten native `<table>` elemanı doğru yapılandırıldığında bu hizayı tarayıcı seviyesinde garanti eder.
+- [x] 22. Kalan liste ekranları `DataTable` bileşenine taşındı (madde 19 "Kapsam dışı bırakılan" listesindeki ekranlar dahil) — aynı `getBoundingClientRect()` piksel doğrulaması bu ekranlar için de yapıldı.
+  - `DataTable` bileşen API'si genişletildi: `onEdit`/`onDelete` artık opsiyonel, satır bazlı özel aksiyonlar (İptal Et, çek durum-geçiş butonları gibi) için `renderRowActions?: (row: T) => ReactNode` eklendi; aksiyon sütunu yalnızca `onEdit`/`onDelete`/`renderRowActions`'dan biri verildiğinde render ediliyor.
+  - **Taşınan 9 ekran:**
+
+    | Ekran | Route | Aksiyon tipi | Hiza sonucu |
+    |---|---|---|---|
+    | Depo Listesi | `/inventory/warehouses` | yok (backend edit/delete uç noktası yok) | 0.00px |
+    | Açık İrsaliye Listesi (Satış) | `/sales/delivery-notes` | özel (`renderRowActions`: "Iptal Et") | 0.00px, buton işlevi korundu |
+    | Açık İrsaliye Listesi (Satın Alma) | `/purchases/delivery-notes` | özel (`renderRowActions`: "Iptal Et") | 0.00px |
+    | Satış Hareketleri | `/sales/transactions` | salt-okunur | 0.00px |
+    | Satın Alma Hareketleri | `/purchases/transactions` | salt-okunur | 0.00px |
+    | Stok Hareketleri | `/inventory/transactions` | salt-okunur | 0.00px |
+    | Finans Hareketleri | `/finance/transactions` | salt-okunur | 0.00px |
+    | Çek/Senet Hareketleri | `/finance/checks` | özel (`renderRowActions`: durum-geçiş butonları) | 0.00px, buton işlevi korundu |
+    | Muhasebe Hareketleri | `/accounting/transactions` | salt-okunur | 0.00px |
+
+    Tüm ölçümler filtresiz + çok satırlı (2-9 satır) durumda, hem sütun-header hizası hem satır-satıra hizada 0.00px fark ile doğrulandı; "İptal Et" ve çek durum-geçiş butonlarının taşıma sonrası hâlâ çalıştığı ayrıca fonksiyonel olarak test edildi.
+- [x] 23. Belge oluşturma ekranlarına görsel tasarım standardı (`docs/ui-patterns.md` §5, bu oturumda yazıldı) uygulandı — kart tabanlı yerleşim, tutarlı spacing skalası (`--space-1..6`), durum rozetleri (`StatusBadge`), doğru buton hiyerarşisi (`.btn-primary`/`.btn-secondary`/`.btn-danger`), stilize form kontrolleri.
+  - **Somut hata düzeltmesi:** İade Oluştur ekranlarında buton hiyerarşisi tersti — "İadeyi Kaydet" (birincil) soluk/outline, "+ Kalem Ekle" (ikincil) dolu/belirgin görünüyordu. Kök neden: eski blanket CSS kuralı `.items-table button, .invoice-form button { background: ... }` (özgüllük 0,1,1), yeni tekil `.btn-danger`/`.btn-secondary` sınıflarını (özgüllük 0,1,0) eziyordu. Bu kural kaldırılıp `.items-table`/`.invoice-form` içindeki butonlar açık `.btn-*` sınıflarıyla değiştirildi.
+  - **Tasarım standardı uygulanan 7 ekran:** Satış Faturası (`/sales/invoices/form`), Satın Alma Faturası (`/purchases/invoices/form`), İade Oluştur - Satış (`/sales/returns/form`), İade Oluştur - Satın Alma (`/purchases/returns/form`, aynı bileşen), İrsaliye Oluşturma - Satış/Satın Alma (`/sales/delivery-notes/form`, `/purchases/delivery-notes/form`, aynı bileşen), Yevmiye Fişi Oluştur (`/accounting/journal-entries/form`), Sıcak Satış (`/sales/van-sales`), Araç Stok Yükleme (`/sales/vehicle-loading/form`).
+  - **DOKUNMA uyumu:** Onay butonunun hangi durumda göründüğü/etkinleştiği mantığı (madde 20'de açık kalan konu) bu işte değiştirilmedi — yalnızca görsel/CSS sınıfı uygulandı. Yevmiye Fişi ekranındaki `disabled={!balanced}` koşulu birebir korundu; test sırasında butonun `disabled` DOM özelliği `false` olduktan sonra CSS `transition` nedeniyle geçici olarak eski rengi göstermesi (test script'inin bekleme koymadan ölçüm yapması) ayrı bir kök nedene bağlandı ve ürün hatası olmadığı doğrulandı.
+  - **Doğrulama:** Playwright + gerçek Chrome ile 7 ekranın hepsinde `.card` varlığı, `.btn-primary`/`.btn-secondary`/`.btn-danger` computed style'ları (renk/arkaplan), İade ekranında birincil/ikincil buton hiyerarşisinin sayısal olarak doğru olduğu (`Kaydet=rgb(44,95,45)` dolu, `KalemEkle=rgb(255,255,255)` outline), `StatusBadge`'in pill şeklinde (`border-radius: 999px`) ve doğru renk sınıfıyla render edildiği doğrulandı — tüm kontroller geçti.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

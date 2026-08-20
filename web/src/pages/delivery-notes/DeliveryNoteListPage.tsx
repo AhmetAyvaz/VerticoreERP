@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Supplier } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
-/** bkz. serp-spec.md SS1.8 (Satis) / SS2.7 (Satin Alma) - Acik Irsaliye Listesi. */
+/** bkz. serp-spec.md SS1.8 (Satis) / SS2.7 (Satin Alma) - Acik Irsaliye Listesi ve docs/ui-patterns.md SS3/SS4. */
 export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const [notes, setNotes] = useState<DeliveryNote[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
@@ -34,6 +35,19 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
     }
   }
 
+  const columns: ColumnDef<DeliveryNote>[] = [
+    { key: 'deliveryNoteNumber', header: 'Irsaliye No', accessor: (n) => n.deliveryNoteNumber, filterType: 'text' },
+    { key: 'party', header: 'Cari', accessor: (n) => partyName(n.partyId), filterType: 'text' },
+    { key: 'deliveryDate', header: 'Tarih', accessor: (n) => n.deliveryDate, filterType: 'text' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (n) => n.status,
+      filterType: 'enum',
+      enumOptions: ['OPEN', 'INVOICED', 'CANCELLED'],
+    },
+  ]
+
   return (
     <div>
       <h2>{direction === 'SALES' ? 'Acik Irsaliyeler (Satis)' : 'Acik Irsaliyeler (Satin Alma)'}</h2>
@@ -41,34 +55,19 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
         <Link to={formRoute}>+ Yeni Irsaliye</Link>
       </p>
       {error && <p className="form-error">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Irsaliye No</th>
-            <th>Cari</th>
-            <th>Tarih</th>
-            <th>Durum</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {notes.map((n) => (
-            <tr key={n.id}>
-              <td>{n.deliveryNoteNumber}</td>
-              <td>{partyName(n.partyId)}</td>
-              <td>{n.deliveryDate}</td>
-              <td>{n.status}</td>
-              <td>
-                {n.status === 'OPEN' && (
-                  <button type="button" onClick={() => cancel(n.id)}>
-                    Iptal Et
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        rows={notes}
+        columns={columns}
+        getRowId={(n) => n.id!}
+        searchPlaceholder="Irsaliye ara..."
+        renderRowActions={(n) =>
+          n.status === 'OPEN' ? (
+            <button type="button" onClick={() => cancel(n.id)}>
+              Iptal Et
+            </button>
+          ) : null
+        }
+      />
     </div>
   )
 }

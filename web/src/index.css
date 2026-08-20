@@ -1,3 +1,24 @@
+/*
+ * bkz. docs/ui-patterns.md SS5 (Belge Olusturma Ekranlari - Gorsel
+ * Tasarim Standardi). Spacing skalasi, kart, buton hiyerarsisi ve form
+ * kontrol stilleri burada tek yerde tanimlanir.
+ */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius: 8px;
+  --color-primary: #2c5f2d;
+  --color-primary-hover: #234a24;
+  --color-primary-bg-soft: #eaf3ea;
+  --color-danger: #b00020;
+  --color-danger-bg-soft: #fdeeee;
+  --color-border: #e2e2e2;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -7,6 +28,159 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: #f4f5f7;
   color: #1a1a1a;
+}
+
+/* Stilize form kontrolleri (bkz. SS5) - native tarayici gorunumu kalmaz. */
+input,
+select,
+textarea {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background: white;
+  color: #1a1a1a;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-bg-soft);
+}
+input:disabled,
+select:disabled {
+  background: #f4f5f7;
+  color: #888;
+}
+
+/* Buton hiyerarsisi (bkz. SS5): birincil = dolu/belirgin, ikincil =
+   outline/soluk, yikici = kirmizi tonlu outline. */
+.btn {
+  padding: 0.6rem 1.2rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-primary {
+  background: var(--color-primary);
+  color: white;
+  border-color: var(--color-primary);
+}
+.btn-primary:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+.btn-primary:disabled {
+  background: #9db89d;
+  border-color: #9db89d;
+  cursor: default;
+}
+.btn-secondary {
+  background: white;
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.btn-secondary:hover {
+  background: var(--color-primary-bg-soft);
+}
+.btn-danger {
+  background: white;
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+.btn-danger:hover {
+  background: var(--color-danger-bg-soft);
+}
+.btn-sm {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+/* Kart tabanli yerlesim (bkz. SS5). */
+.card {
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.card + .card {
+  margin-top: var(--space-5);
+}
+.card-title {
+  margin: 0 0 var(--space-4);
+  font-size: 1.1rem;
+}
+.card-field-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.card-field-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #444;
+}
+.card-actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+/* Durum rozeti (bkz. SS5, web/src/components/StatusBadge.tsx). */
+.status-badge {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.status-draft {
+  background: #fff3cd;
+  color: #856404;
+}
+.status-approved,
+.status-invoiced,
+.status-tahsil_edildi,
+.status-ciro_edildi,
+.status-reconciled,
+.status-discrepancy_corrected {
+  background: #d4edda;
+  color: #155724;
+}
+.status-cancelled,
+.status-karsiliksiz,
+.status-discrepancy_flagged {
+  background: #f8d7da;
+  color: #721c24;
+}
+.status-open,
+.status-tahside {
+  background: #d1ecf1;
+  color: #0c5460;
+}
+.status-pending,
+.status-portfoyde {
+  background: #fff3cd;
+  color: #856404;
+}
+.status-default {
+  background: #e2e2e2;
+  color: #444;
 }
 
 /* Login */
@@ -150,9 +324,7 @@ th {
   border: 1px solid #ccc;
   border-radius: 4px;
 }
-.inline-form button,
-.items-table button,
-.invoice-form button {
+.inline-form button {
   padding: 0.4rem 0.8rem;
   border: 1px solid #2c5f2d;
   background: #2c5f2d;
@@ -160,6 +332,9 @@ th {
   border-radius: 4px;
   cursor: pointer;
 }
+/* .items-table / .invoice-form icindeki butonlar artik SS5'teki
+   .btn-primary/.btn-secondary/.btn-danger siniflarini acikca kullanir
+   (bkz. docs/ui-patterns.md SS5) - burada blanket bir renk verilmez. */
 .form-error {
   color: #b00020;
 }
@@ -317,6 +492,8 @@ th {
 .data-table-actions {
   white-space: nowrap;
   justify-content: flex-end;
+  gap: 0.3rem;
+  overflow-x: auto;
 }
 .data-table-actions button {
   border: none;

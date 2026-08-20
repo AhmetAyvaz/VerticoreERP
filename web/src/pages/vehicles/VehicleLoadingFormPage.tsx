@@ -8,7 +8,7 @@ interface LoadingLine {
   quantity: string
 }
 
-/** bkz. serp-spec.md SS1.10 (Arac Stok Yukleme). */
+/** bkz. serp-spec.md SS1.10 (Arac Stok Yukleme), docs/ui-patterns.md SS5. */
 export function VehicleLoadingFormPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -53,79 +53,85 @@ export function VehicleLoadingFormPage() {
   return (
     <div>
       <h2>Arac Stok Yukleme</h2>
-      {error && <p className="form-error">{error}</p>}
-      {success && <p className="saved-hint">Yukleme kaydedildi</p>}
-      <form onSubmit={onSubmit}>
-        <div className="invoice-form-header">
-          <label>
-            Arac
-            <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
-              <option value="">Seciniz</option>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.plateNumber}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Kaynak Depo
-            <select value={sourceWarehouseId} onChange={(e) => setSourceWarehouseId(e.target.value)} required>
-              <option value="">Seciniz</option>
-              {warehouses
-                .filter((w) => w.warehouseType !== 'VEHICLE')
-                .map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.warehouseName}
+      <div className="card">
+        {error && <p className="form-error">{error}</p>}
+        {success && <p className="saved-hint">Yukleme kaydedildi</p>}
+        <form onSubmit={onSubmit}>
+          <div className="card-field-grid">
+            <label>
+              Arac
+              <select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} required>
+                <option value="">Seciniz</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plateNumber}
                   </option>
                 ))}
-            </select>
-          </label>
-          <label>
-            Tarih
-            <input type="date" value={loadDate} onChange={(e) => setLoadDate(e.target.value)} required />
-          </label>
-        </div>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Urun</th>
-              <th>Miktar</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((line, index) => (
-              <tr key={index}>
-                <td>
-                  <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
-                    <option value="">Urun seciniz</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.productName}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
-                </td>
-                <td>
-                  <button type="button" onClick={() => removeLine(index)}>
-                    Sil
-                  </button>
-                </td>
+              </select>
+            </label>
+            <label>
+              Kaynak Depo
+              <select value={sourceWarehouseId} onChange={(e) => setSourceWarehouseId(e.target.value)} required>
+                <option value="">Seciniz</option>
+                {warehouses
+                  .filter((w) => w.warehouseType !== 'VEHICLE')
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.warehouseName}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Tarih
+              <input type="date" value={loadDate} onChange={(e) => setLoadDate(e.target.value)} required />
+            </label>
+          </div>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Urun</th>
+                <th>Miktar</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <button type="button" onClick={addLine}>
-          + Kalem Ekle
-        </button>
-        <p>
-          <button type="submit">Yuklemeyi Kaydet</button>
-        </p>
-      </form>
+            </thead>
+            <tbody>
+              {lines.map((line, index) => (
+                <tr key={index}>
+                  <td>
+                    <select value={line.productId} onChange={(e) => updateLine(index, { productId: e.target.value })}>
+                      <option value="">Urun seciniz</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.productName}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input type="number" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
+                      Sil
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addLine}>
+              + Kalem Ekle
+            </button>
+          </div>
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary">
+              Yuklemeyi Kaydet
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

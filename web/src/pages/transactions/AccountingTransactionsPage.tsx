@@ -1,46 +1,51 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
-/** bkz. serp-spec.md SS5.4 (Muhasebe Hareketleri). */
+interface Row {
+  id: number
+  entryNumber: string
+  entryDate: string
+  entryType: string
+  description: string
+  totalDebit: number
+  totalCredit: number
+}
+
+/** bkz. serp-spec.md SS5.4 (Muhasebe Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
 export function AccountingTransactionsPage() {
-  const [entries, setEntries] = useState<JournalEntry[]>([])
+  const [rows, setRows] = useState<Row[]>([])
 
   useEffect(() => {
-    apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
+    apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => {
+      setRows(
+        res.data.map((e, i) => ({
+          id: i,
+          entryNumber: e.entryNumber ?? '',
+          entryDate: e.entryDate,
+          entryType: e.entryType ?? '',
+          description: e.description ?? '-',
+          totalDebit: e.lines.reduce((sum, l) => sum + l.debit, 0),
+          totalCredit: e.lines.reduce((sum, l) => sum + l.credit, 0),
+        })),
+      )
+    })
   }, [])
+
+  const columns: ColumnDef<Row>[] = [
+    { key: 'entryNumber', header: 'Fis No', accessor: (r) => r.entryNumber, filterType: 'text' },
+    { key: 'entryDate', header: 'Tarih', accessor: (r) => r.entryDate, filterType: 'text' },
+    { key: 'entryType', header: 'Tip', accessor: (r) => r.entryType, filterType: 'enum', enumOptions: ['TAHSIL', 'TEDIYE', 'MAHSUP', 'OTOMATIK'] },
+    { key: 'description', header: 'Aciklama', accessor: (r) => r.description, filterType: 'text' },
+    { key: 'totalDebit', header: 'Toplam Borc', accessor: (r) => r.totalDebit, render: (r) => r.totalDebit.toFixed(2), filterType: 'numberRange' },
+    { key: 'totalCredit', header: 'Toplam Alacak', accessor: (r) => r.totalCredit, render: (r) => r.totalCredit.toFixed(2), filterType: 'numberRange' },
+  ]
 
   return (
     <div>
       <h2>Muhasebe Hareketleri</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Fis No</th>
-            <th>Tarih</th>
-            <th>Tip</th>
-            <th>Aciklama</th>
-            <th>Toplam Borc</th>
-            <th>Toplam Alacak</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((e) => {
-            const totalDebit = e.lines.reduce((sum, l) => sum + l.debit, 0)
-            const totalCredit = e.lines.reduce((sum, l) => sum + l.credit, 0)
-            return (
-              <tr key={e.id}>
-                <td>{e.entryNumber}</td>
-                <td>{e.entryDate}</td>
-                <td>{e.entryType}</td>
-                <td>{e.description ?? '-'}</td>
-                <td>{totalDebit.toFixed(2)}</td>
-                <td>{totalCredit.toFixed(2)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <DataTable rows={rows} columns={columns} getRowId={(r) => r.entryNumber || r.id} searchPlaceholder="Hareket ara..." />
     </div>
   )
 }

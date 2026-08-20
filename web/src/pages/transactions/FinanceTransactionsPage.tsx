@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CheckNote, Customer, Payment, Supplier } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 
 interface Row {
   type: string
@@ -44,31 +45,23 @@ export function FinanceTransactionsPage() {
     })
   }, [])
 
+  const columns: ColumnDef<Row>[] = [
+    { key: 'type', header: 'Tip', accessor: (r) => r.type, filterType: 'enum', enumOptions: ['Tahsilat', 'Odeme', 'Cek', 'Senet'] },
+    { key: 'party', header: 'Cari', accessor: (r) => r.party, filterType: 'text' },
+    { key: 'date', header: 'Tarih', accessor: (r) => r.date, filterType: 'text' },
+    { key: 'amount', header: 'Tutar', accessor: (r) => r.amount, filterType: 'numberRange' },
+    { key: 'detail', header: 'Durum', accessor: (r) => r.detail, filterType: 'text' },
+  ]
+
   return (
     <div>
       <h2>Finans Hareketleri</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Tip</th>
-            <th>Cari</th>
-            <th>Tarih</th>
-            <th>Tutar</th>
-            <th>Durum</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td>{r.type}</td>
-              <td>{r.party}</td>
-              <td>{r.date}</td>
-              <td>{r.amount}</td>
-              <td>{r.detail}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => `${r.type}-${r.party}-${r.date}-${r.amount}`}
+        searchPlaceholder="Hareket ara..."
+      />
     </div>
   )
 }
