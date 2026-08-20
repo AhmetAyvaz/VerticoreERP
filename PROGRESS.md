@@ -45,6 +45,28 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
   - Kapsam dışı bırakılan (aynı bileşenlerle sonradan taşınabilir): Depo, Kasa/Banka, Araç gibi tek-sayfa (liste+hızlı-ekle birleşik) ekranlar.
   - Süreçte bulunup düzeltilen gerçek hata: `CustomerForm`'da (eski `CustomerFormPage`'den miras) "Risk Limiti" alanı formda gösteriliyordu ama yeni kayıt oluştururken backend'e hiç gönderilmiyordu (yalnızca düzenlemede gönderiliyordu) — Playwright ile sütun filtresi testi sırasında yakalandı, düzeltildi.
 - [ ] 20. Belge onay akışı — netleşmeyi bekliyor. Fatura/İrsaliye/İade gibi durum akışlı (`DRAFT` → `APPROVED` → `CANCELLED`) belgelerdeki onay butonu davranışının UI/UX standardı henüz kullanıcıyla netleşmedi; mevcut onay mantığına (bkz. madde 7) bu oturumda dokunulmadı.
+- [x] 21. `DataTable` header/body hiza hatası — kök neden bulundu ve düzeltildi + sistemdeki tüm Liste/Hareketler ekranları tek tek doğrulandı.
+  - **Kök neden:** `DataTable.tsx` önceki sürümde native `<table>`/`<thead>`/`<tbody>` kullanıyordu; sanallaştırma için her satıra ayrı ayrı `display: table` veriliyordu. Bu, her satırı kendi başına izole bir mini-tabloya çeviriyordu — her satır sütun genişliklerini yalnızca kendi hücre içeriğine göre hesaplıyordu, header'ın (ve diğer satırların) genişliklerinden bağımsız. Header hücresinin içeriği değiştiğinde (örn. sütun filtresi açılıp hücre boyu/içeriği değişince) bu "ayrı ayrı hesaplanan iki genişlik seti" sorunu görünür hale geliyordu.
+  - **Düzeltme:** `DataTable.tsx`, native `<table>` yerine CSS Grid'e taşındı. Header satırı ve her gövde satırı (sanallaştırılmış olanlar dahil) artık TEK bir `gridTemplateColumns` string'ini (bileşende bir kere hesaplanır) paylaşıyor — bu, header/body hiza hatasını yapısal olarak imkansız hale getirir.
+  - **Doğrulama yöntemi:** Her ekranda `getBoundingClientRect().left` ile piksel bazlı ölçüm yapıldı (göz kararıyla "sorun yok" denmedi) — header hücresi ile karşılık gelen gövde hücresinin sol kenarları karşılaştırıldı; DataTable ekranlarında ayrıca filtre açıkken ve satırlar arası (row-to-row) hiza da ölçüldü. Tüm ekranlarda test verisi (2+ satır) eklenerek gerçek çoklu-satır senaryosu kontrol edildi.
+  - **Sonuç — kontrol edilen 12 ekran (spesifikasyondaki tüm "Liste"/"Hareketleri" adlı menü öğeleri):**
+
+    | Ekran | Bileşen | Sonuç |
+    |---|---|---|
+    | Müşteri Listesi | `DataTable` | Bozuktu → düzeltildi (filtresiz/filtreli/satır-satıra 0.00px fark) |
+    | Tedarikçi Listesi | `DataTable` | Bozuktu → düzeltildi (filtresiz/filtreli/satır-satıra 0.00px fark) |
+    | Stok/Ürün Listesi | `DataTable` | Bozuktu → düzeltildi (filtresiz/filtreli/satır-satıra 0.00px fark) — hatanın ilk bulunduğu ekran |
+    | Depo/Sanal Depo Listesi | native `<table>` | Zaten sorunsuzdu (0.00px fark) — sütun filtresi/sanallaştırma özelliği yok, bu bileşen sınıfı hatasına tabi değil |
+    | Açık İrsaliye Listesi (Satış) | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Açık İrsaliye Listesi (Satın Alma) | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Satış Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Satın Alma Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Stok Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Finans Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Çek/Senet Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+    | Muhasebe Hareketleri | native `<table>` | Zaten sorunsuzdu (0.00px fark) |
+
+    Not: native `<table>` kullanan 9 ekranda sütun bazlı hover-filtre özelliği henüz yok (bkz. madde 19 "Kapsam dışı bırakılan") — bu yüzden "filtre açıkken hiza" testi bunlara uygulanamadı; yalnızca temel (filtresiz + çok satırlı) hiza doğrulandı, ki zaten native `<table>` elemanı doğru yapılandırıldığında bu hizayı tarayıcı seviyesinde garanti eder.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

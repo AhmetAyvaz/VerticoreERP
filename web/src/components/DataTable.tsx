@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 export type FilterType = 'text' | 'numberRange' | 'enum'
 
@@ -14,6 +14,8 @@ export interface ColumnDef<T> {
   enumOptions?: string[]
   /** Ust arama kutusuna dahil mi (varsayilan: filterType === 'text'). */
   searchable?: boolean
+  /** CSS Grid track genisligi (varsayilan: '1fr'). Sabit genislik icin orn. '140px'. */
+  width?: string
 }
 
 interface NumberRangeFilter {
@@ -33,11 +35,25 @@ interface DataTableProps<T> {
   searchPlaceholder?: string
 }
 
+const ACTIONS_COLUMN_WIDTH = '84px'
+
 /**
  * bkz. docs/ui-patterns.md SS3/SS4 (Standart Liste Sayfasi Sablonu +
  * Tablo Mekanigi). Tum Liste ekranlari bu bileseni kullanir; arama,
  * siralama, sayfalama, sutun bazli filtre ve sanallastirma burada bir
  * kere yazilir.
+ *
+ * Onemli: header ve govde satirlari native HTML <table> DEGIL, CSS Grid
+ * ile hizalanir ve TEK bir `gridTemplateColumns` degerini paylasir (bkz.
+ * asagidaki `gridTemplateColumns` degiskeni). Once <table>/<tbody> ile
+ * denenmisti; sanallastirma icin her satira ayri ayri `display: table`
+ * verilince her satir kendi basina izole bir mini-tabloya donusuyor ve
+ * sutun genisliklerini yalnizca kendi hucrelerine gore hesapliyordu -
+ * bu da header'in genislikleriyle (ve satirlarin birbiriyle) hizasinin
+ * bozulmasina yol aciyordu, ozellikle bir sutunun filtre kutusu acilip
+ * header hucresinin icerigi/yuksekligi degisince. CSS Grid'de tum
+ * satirlar (header dahil) ayni `gridTemplateColumns` string'ini
+ * kullandigi icin bu sinif hatasi yapisal olarak imkansiz hale gelir.
  */
 export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSize = 50, searchPlaceholder }: DataTableProps<T>) {
   const [search, setSearch] = useState('')
@@ -45,6 +61,11 @@ export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSi
   const [filters, setFilters] = useState<Record<string, FilterValue>>({})
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [page, setPage] = useState(0)
+
+  const gridTemplateColumns = useMemo(
+    () => [...columns.map((c) => c.width ?? '1fr'), ACTIONS_COLUMN_WIDTH].join(' '),
+    [columns],
+  )
 
   const isFilterActive = (value: FilterValue): boolean => {
     if (value == null) return false
@@ -130,8 +151,10 @@ export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSi
 
   const shouldShowFilterInput = (key: string) => hoveredKey === key || isFilterActive(filters[key])
 
+  const rowGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns }
+
   return (
-    <div className="data-table">
+    <div className="data-table" role="table">
       <div className="data-table-toolbar">
         <input
           className="data-table-search"
@@ -143,108 +166,114 @@ export function DataTable<T>({ rows, columns, getRowId, onEdit, onDelete, pageSi
           }}
         />
       </div>
-      <div className="data-table-scroll" ref={scrollRef} style={{ height: Math.min(pageRows.length, 12) * 40 + 40, overflow: 'auto' }}>
-        <table className="data-table-table">
-          <thead>
-            <tr>
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  onMouseEnter={() => setHoveredKey(col.key)}
-                  onMouseLeave={() => setHoveredKey((k) => (k === col.key ? null : k))}
-                >
-                  <div className="data-table-th-label" onClick={() => toggleSort(col.key)}>
-                    {col.header}
-                    {sort?.key === col.key && <span>{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>}
+
+      <div className="data-table-container">
+      <div className="data-table-header-row" role="row" style={rowGridStyle}>
+        {columns.map((col) => (
+          <div
+            key={col.key}
+            role="columnheader"
+            className="data-table-th"
+            onMouseEnter={() => setHoveredKey(col.key)}
+            onMouseLeave={() => setHoveredKey((k) => (k === col.key ? null : k))}
+          >
+            <div className="data-table-th-label" onClick={() => toggleSort(col.key)}>
+              {col.header}
+              {sort?.key === col.key && <span>{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>}
+            </div>
+            {col.filterType && shouldShowFilterInput(col.key) && (
+              <div className="data-table-filter" onClick={(e) => e.stopPropagation()}>
+                {col.filterType === 'text' && (
+                  <input
+                    placeholder="icerir..."
+                    value={(filters[col.key] as string) ?? ''}
+                    onChange={(e) => updateFilter(col.key, e.target.value)}
+                  />
+                )}
+                {col.filterType === 'numberRange' && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="number"
+                      placeholder="min"
+                      style={{ width: '4rem' }}
+                      value={(filters[col.key] as NumberRangeFilter)?.min ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as NumberRangeFilter),
+                          min: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                    <input
+                      type="number"
+                      placeholder="max"
+                      style={{ width: '4rem' }}
+                      value={(filters[col.key] as NumberRangeFilter)?.max ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as NumberRangeFilter),
+                          max: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
                   </div>
-                  {col.filterType && shouldShowFilterInput(col.key) && (
-                    <div className="data-table-filter" onClick={(e) => e.stopPropagation()}>
-                      {col.filterType === 'text' && (
-                        <input
-                          placeholder="icerir..."
-                          value={(filters[col.key] as string) ?? ''}
-                          onChange={(e) => updateFilter(col.key, e.target.value)}
-                        />
-                      )}
-                      {col.filterType === 'numberRange' && (
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <input
-                            type="number"
-                            placeholder="min"
-                            style={{ width: '4rem' }}
-                            value={(filters[col.key] as NumberRangeFilter)?.min ?? ''}
-                            onChange={(e) =>
-                              updateFilter(col.key, {
-                                ...(filters[col.key] as NumberRangeFilter),
-                                min: e.target.value === '' ? undefined : Number(e.target.value),
-                              })
-                            }
-                          />
-                          <input
-                            type="number"
-                            placeholder="max"
-                            style={{ width: '4rem' }}
-                            value={(filters[col.key] as NumberRangeFilter)?.max ?? ''}
-                            onChange={(e) =>
-                              updateFilter(col.key, {
-                                ...(filters[col.key] as NumberRangeFilter),
-                                max: e.target.value === '' ? undefined : Number(e.target.value),
-                              })
-                            }
-                          />
-                        </div>
-                      )}
-                      {col.filterType === 'enum' && (
-                        <select value={(filters[col.key] as string) ?? ''} onChange={(e) => updateFilter(col.key, e.target.value)}>
-                          <option value="">(tumu)</option>
-                          {col.enumOptions?.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  )}
-                </th>
-              ))}
-              <th></th>
-            </tr>
-          </thead>
-          <tbody style={{ height: rowVirtualizer.getTotalSize(), position: 'relative', display: 'block' }}>
-            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const row = pageRows[virtualRow.index]
-              return (
-                <tr
-                  key={getRowId(row)}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: virtualRow.size,
-                    transform: `translateY(${virtualRow.start}px)`,
-                    display: 'table',
-                    tableLayout: 'fixed',
-                  }}
-                >
-                  {columns.map((col) => (
-                    <td key={col.key}>{col.render ? col.render(row) : String(col.accessor(row) ?? '-')}</td>
-                  ))}
-                  <td className="data-table-actions">
-                    <button type="button" title="Duzenle" onClick={() => onEdit(row)}>
-                      &#9998;
-                    </button>
-                    <button type="button" title="Sil" onClick={() => onDelete(row)}>
-                      &#128465;
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                )}
+                {col.filterType === 'enum' && (
+                  <select value={(filters[col.key] as string) ?? ''} onChange={(e) => updateFilter(col.key, e.target.value)}>
+                    <option value="">(tumu)</option>
+                    {col.enumOptions?.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+        <div role="columnheader" className="data-table-th data-table-th-actions"></div>
       </div>
+
+      <div className="data-table-scroll" ref={scrollRef} style={{ height: Math.min(Math.max(pageRows.length, 1), 12) * 40 + 8 }}>
+        <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
+          {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+            const row = pageRows[virtualRow.index]
+            return (
+              <div
+                key={getRowId(row)}
+                role="row"
+                className="data-table-row"
+                style={{
+                  ...rowGridStyle,
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: virtualRow.size,
+                  transform: `translateY(${virtualRow.start}px)`,
+                }}
+              >
+                {columns.map((col) => (
+                  <div key={col.key} role="cell" className="data-table-td">
+                    {col.render ? col.render(row) : String(col.accessor(row) ?? '-')}
+                  </div>
+                ))}
+                <div role="cell" className="data-table-td data-table-actions">
+                  <button type="button" title="Duzenle" onClick={() => onEdit(row)}>
+                    &#9998;
+                  </button>
+                  <button type="button" title="Sil" onClick={() => onDelete(row)}>
+                    &#128465;
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      </div>
+
       <div className="data-table-pagination">
         <button type="button" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
           &laquo; Onceki

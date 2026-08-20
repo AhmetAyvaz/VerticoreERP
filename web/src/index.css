@@ -244,20 +244,40 @@ th {
   border-radius: 4px;
   width: 260px;
 }
-.data-table-scroll {
+.data-table-container {
   background: white;
   border: 1px solid #e2e2e2;
   border-radius: 4px;
+  overflow: hidden;
 }
-.data-table-table {
-  margin: 0;
-  width: 100%;
+.data-table-scroll {
+  overflow-y: auto;
 }
-.data-table-table thead {
+/*
+ * Header ve govde satirlari CSS Grid ile hizalanir ve AYNI
+ * gridTemplateColumns degerini (DataTable.tsx'te tek yerde hesaplanir)
+ * paylasir - bkz. docs/ui-patterns.md SS3/SS4. Native <table> + her
+ * satira ayri "display: table" verilen onceki sanallastirma denemesi,
+ * her satirin kendi sutun genisliklerini bagimsiz hesaplamasina (ve
+ * header ile hizasinin bozulmasina) yol aciyordu; bu yapida ayni
+ * sablon paylasildigi icin bu sinif hata yapisal olarak olusamaz.
+ */
+.data-table-header-row {
   position: sticky;
   top: 0;
   z-index: 1;
   background: #f0f1f3;
+  border-bottom: 1px solid #e2e2e2;
+}
+.data-table-th {
+  padding: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: bold;
+  border-right: 1px solid #e2e2e2;
+  overflow: hidden;
+}
+.data-table-th:last-child {
+  border-right: none;
 }
 .data-table-th-label {
   cursor: pointer;
@@ -275,9 +295,28 @@ th {
   font-size: 0.8rem;
   width: 100%;
 }
+.data-table-row {
+  border-bottom: 1px solid #e2e2e2;
+}
+.data-table-row:last-child {
+  border-bottom: none;
+}
+.data-table-td {
+  padding: 0.5rem;
+  font-size: 0.9rem;
+  border-right: 1px solid #e2e2e2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+.data-table-td:last-child {
+  border-right: none;
+}
 .data-table-actions {
   white-space: nowrap;
-  text-align: right;
+  justify-content: flex-end;
 }
 .data-table-actions button {
   border: none;
