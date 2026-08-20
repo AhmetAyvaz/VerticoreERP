@@ -68,8 +68,14 @@ public class PurchaseInvoiceController {
     @PostMapping
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
-        fieldDefinitionValidationService.validateCreate(
-                companyId, SCREEN_KEY, Map.of("supplier_id", request.getSupplierId() == null ? "" : request.getSupplierId()));
+        Map<String, Object> headerValues = new java.util.HashMap<>();
+        headerValues.put("supplier_id", request.getSupplierId() == null ? "" : request.getSupplierId());
+        headerValues.put("invoice_profile", request.getInvoiceProfile() == null ? "" : request.getInvoiceProfile());
+        headerValues.put("invoice_type", request.getInvoiceType() == null ? "" : request.getInvoiceType());
+        headerValues.put("waybill_number", request.getWaybillNumber() == null ? "" : request.getWaybillNumber());
+        headerValues.put("order_number", request.getOrderNumber() == null ? "" : request.getOrderNumber());
+        headerValues.put("contract_number", request.getContractNumber() == null ? "" : request.getContractNumber());
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, headerValues);
 
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(companyId);
@@ -81,6 +87,11 @@ public class PurchaseInvoiceController {
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
         invoice.setDueDate(request.getDueDate());
+        invoice.setInvoiceProfile(request.getInvoiceProfile());
+        invoice.setInvoiceType(request.getInvoiceType());
+        invoice.setWaybillNumber(request.getWaybillNumber());
+        invoice.setOrderNumber(request.getOrderNumber());
+        invoice.setContractNumber(request.getContractNumber());
         invoice.setCreatedAt(LocalDateTime.now());
 
         BigDecimal net = BigDecimal.ZERO;

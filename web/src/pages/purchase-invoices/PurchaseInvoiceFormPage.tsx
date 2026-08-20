@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Supplier } from '../../api/types'
-import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'purchases.invoices.form'
@@ -15,16 +15,32 @@ interface PurchaseInvoiceItem {
 
 const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
+const INVOICE_PROFILE_LABELS: Record<string, string> = {
+  TEMEL_FATURA: 'Temel Fatura',
+  TICARI_FATURA: 'Ticari Fatura',
+}
+const INVOICE_TYPE_LABELS: Record<string, string> = {
+  SATIS: 'Satis',
+  IADE: 'Iade',
+  TEVKIFAT: 'Tevkifat',
+  ISTISNA: 'Istisna',
+}
+
 /** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5, SS0.1/SS1/SS4/SS13.
  * Bu ekranin altindaki "Satin Alma Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) -
  * tam ozellikli hali ayri ekranda (PurchaseTransactionsPage) var. Onayla aksiyonu ayni mantikla o
- * ekrana tasindi. */
+ * ekrana tasindi. bkz. V11 - Fatura Senaryosu/Tipi/Irsaliye-Siparis-Sozlesme No header alanlari. */
 export function PurchaseInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
   const [supplierId, setSupplierId] = useState<number | ''>('')
+  const [invoiceProfile, setInvoiceProfile] = useState('')
+  const [invoiceType, setInvoiceType] = useState('')
+  const [waybillNumber, setWaybillNumber] = useState('')
+  const [orderNumber, setOrderNumber] = useState('')
+  const [contractNumber, setContractNumber] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
@@ -37,6 +53,15 @@ export function PurchaseInvoiceFormPage() {
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
+  const invoiceProfileActive = isFieldActive(fields, 'invoice_profile')
+  const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
+  const invoiceProfileConstraints = getFieldConstraints(fields, 'invoice_profile')
+  const invoiceTypeActive = isFieldActive(fields, 'invoice_type')
+  const invoiceTypeRequired = isFieldRequired(fields, 'invoice_type')
+  const invoiceTypeConstraints = getFieldConstraints(fields, 'invoice_type')
+  const waybillActive = isFieldActive(fields, 'waybill_number')
+  const orderNumberActive = isFieldActive(fields, 'order_number')
+  const contractNumberActive = isFieldActive(fields, 'contract_number')
 
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
@@ -52,13 +77,29 @@ export function PurchaseInvoiceFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
+      setError('Fatura Senaryosu alani zorunludur')
+      return
+    }
+    if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
+      setError('Fatura Tipi alani zorunludur')
+      return
+    }
     try {
       await apiClient.post('/api/purchases/invoices', {
         supplierId: supplierIdActive ? supplierId || undefined : undefined,
         invoiceDate: todayLocalDate(),
+        invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
+        invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
+        waybillNumber: waybillActive ? waybillNumber || undefined : undefined,
+        orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
+        contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])
+      setWaybillNumber('')
+      setOrderNumber('')
+      setContractNumber('')
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -85,6 +126,50 @@ export function PurchaseInvoiceFormPage() {
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {invoiceProfileActive && (
+              <label>
+                Fatura Senaryosu{invoiceProfileRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={invoiceProfile} onChange={(e) => setInvoiceProfile(e.target.value)} required={invoiceProfileRequired}>
+                  <option value="">Seciniz</option>
+                  {(invoiceProfileConstraints.dropdownOptions ?? Object.keys(INVOICE_PROFILE_LABELS)).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {INVOICE_PROFILE_LABELS[opt] ?? opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoiceTypeActive && (
+              <label>
+                Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
+                  <option value="">Seciniz</option>
+                  {(invoiceTypeConstraints.dropdownOptions ?? Object.keys(INVOICE_TYPE_LABELS)).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {INVOICE_TYPE_LABELS[opt] ?? opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {waybillActive && (
+              <label>
+                Irsaliye No
+                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} />
+              </label>
+            )}
+            {orderNumberActive && (
+              <label>
+                Siparis No
+                <input value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} />
+              </label>
+            )}
+            {contractNumberActive && (
+              <label>
+                Sozlesme No
+                <input value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} />
               </label>
             )}
           </div>

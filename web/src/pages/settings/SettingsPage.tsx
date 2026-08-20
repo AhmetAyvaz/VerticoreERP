@@ -61,6 +61,7 @@ export function SettingsPage({ module, title }: { module: string; title: string 
 
   const fieldColumns: ColumnDef<FieldDefinition>[] = [
     { key: 'fieldLabel', header: 'Alan Adi', accessor: (f) => f.fieldLabel, filterType: 'text' },
+    { key: 'description', header: 'Aciklama', accessor: (f) => f.description || '-', filterType: 'text' },
     {
       key: 'fieldScope',
       header: 'Kapsam',
@@ -73,6 +74,7 @@ export function SettingsPage({ module, title }: { module: string; title: string 
     { key: 'fieldType', header: 'Tip', accessor: (f) => f.fieldType, filterType: 'enum', enumOptions: ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN'], width: '110px' },
     { key: 'isActive', header: 'Aktif mi', accessor: (f) => (f.isActive ? 'Evet' : 'Hayir'), filterType: 'text', width: '90px' },
     { key: 'isRequired', header: 'Zorunlu mu', accessor: (f) => (f.isRequired ? 'Evet' : 'Hayir'), filterType: 'text', width: '100px' },
+    { key: 'isLocked', header: 'Kilitli mi', accessor: (f) => (f.isLocked ? 'Evet' : 'Hayir'), filterType: 'text', width: '90px' },
     { key: 'constraint', header: 'Kisit', accessor: (f) => constraintSummary(f), filterType: 'text' },
   ]
 

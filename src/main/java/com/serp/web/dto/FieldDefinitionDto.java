@@ -14,11 +14,15 @@ public class FieldDefinitionDto {
     private String screenLabel;
     private String fieldKey;
     private String fieldLabel;
+    private String description;
     private String fieldScope;
     private String fieldType;
     private String dropdownOptions;
     private Boolean isActive;
     private Boolean isRequired;
+    private Boolean isLocked;
+    private String conditionalOnFieldKey;
+    private Integer conditionalLengthRequired;
     private BigDecimal minValue;
     private BigDecimal maxValue;
     private Integer exactLength;

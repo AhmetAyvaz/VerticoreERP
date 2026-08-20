@@ -23,5 +23,10 @@ public class PurchaseInvoiceDto {
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
+    private String invoiceProfile;
+    private String invoiceType;
+    private String waybillNumber;
+    private String orderNumber;
+    private String contractNumber;
     private List<PurchaseInvoiceItemDto> items = new ArrayList<>();
 }

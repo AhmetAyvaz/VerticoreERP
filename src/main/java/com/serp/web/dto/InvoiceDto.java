@@ -28,5 +28,12 @@ public class InvoiceDto {
     private String carrierCompany;
     private String driverName;
     private String vehiclePlate;
+    private String invoiceProfile;
+    private String invoiceType;
+    private String waybillNumber;
+    private String orderNumber;
+    private String contractNumber;
+    /** Yalnizca istek (request) alani - kalici degil. bkz. SalesInvoiceController "Nihai Tuketici". */
+    private Boolean retailCustomer;
     private List<InvoiceItemDto> items = new ArrayList<>();
 }

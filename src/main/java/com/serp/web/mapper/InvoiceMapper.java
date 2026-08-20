@@ -30,6 +30,11 @@ public class InvoiceMapper {
         dto.setCarrierCompany(invoice.getCarrierCompany());
         dto.setDriverName(invoice.getDriverName());
         dto.setVehiclePlate(invoice.getVehiclePlate());
+        dto.setInvoiceProfile(invoice.getInvoiceProfile());
+        dto.setInvoiceType(invoice.getInvoiceType());
+        dto.setWaybillNumber(invoice.getWaybillNumber());
+        dto.setOrderNumber(invoice.getOrderNumber());
+        dto.setContractNumber(invoice.getContractNumber());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();

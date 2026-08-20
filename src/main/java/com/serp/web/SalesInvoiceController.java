@@ -92,26 +92,35 @@ public class SalesInvoiceController {
                                 companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         DocumentSource source = request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource());
         Long customerId = request.getCustomerId();
-        if (customerId == null && source == DocumentSource.POS) {
+        // Nihai Tuketici (perakende): POS disinda da, "retailCustomer" isaretliyken musteri
+        // secilmemesi gecerlidir - SALES_DEFAULT_RETAIL_TCKN ile eslesen ayni varsayilan-cari
+        // mekanizmasi (POS_DEFAULT_CUSTOMER_ID) kullanilir (bkz. PROGRESS.md madde 31, madde 4.4 -
+        // Faz 1 altyapi kapsaminda invoice seviyesinde ayri bir TCKN alani yok).
+        boolean retailCustomer = Boolean.TRUE.equals(request.getRetailCustomer());
+        if (customerId == null && (source == DocumentSource.POS || retailCustomer)) {
             customerId = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
             if (customerId == null) {
                 throw new BusinessRuleViolationException(
-                        "POS satisi icin musteri secilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanimli degil."
+                        "POS/nihai tuketici satisi icin musteri secilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanimli degil."
                                 + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista musteri secin.");
             }
         }
 
-        // field_definitions dogrulamasi POS'un otomatik cozdugu customerId ile yapilir - aksi halde
-        // musteri secilmeden yapilan POS satisi (gecerli bir akis) sahte "Musteri zorunludur" hatasi alirdi.
-        fieldDefinitionValidationService.validateCreate(
-                companyId,
-                SCREEN_KEY,
-                Map.of(
-                        "customer_id", customerId == null ? "" : customerId,
-                        "payment_type", request.getPaymentType() == null ? "" : request.getPaymentType(),
-                        "tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany(),
-                        "surucu_adi", request.getDriverName() == null ? "" : request.getDriverName(),
-                        "arac_plakasi", request.getVehiclePlate() == null ? "" : request.getVehiclePlate()));
+        // field_definitions dogrulamasi POS'un/Nihai Tuketici'nin otomatik cozdugu customerId ile
+        // yapilir - aksi halde musteri secilmeden yapilan gecerli bir satis sahte "Musteri
+        // zorunludur" hatasi alirdi.
+        Map<String, Object> headerValues = new java.util.HashMap<>();
+        headerValues.put("customer_id", customerId == null ? "" : customerId);
+        headerValues.put("payment_type", request.getPaymentType() == null ? "" : request.getPaymentType());
+        headerValues.put("tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany());
+        headerValues.put("surucu_adi", request.getDriverName() == null ? "" : request.getDriverName());
+        headerValues.put("arac_plakasi", request.getVehiclePlate() == null ? "" : request.getVehiclePlate());
+        headerValues.put("invoice_profile", request.getInvoiceProfile() == null ? "" : request.getInvoiceProfile());
+        headerValues.put("invoice_type", request.getInvoiceType() == null ? "" : request.getInvoiceType());
+        headerValues.put("waybill_number", request.getWaybillNumber() == null ? "" : request.getWaybillNumber());
+        headerValues.put("order_number", request.getOrderNumber() == null ? "" : request.getOrderNumber());
+        headerValues.put("contract_number", request.getContractNumber() == null ? "" : request.getContractNumber());
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, headerValues);
 
         invoice.setCustomerId(customerId);
         invoice.setWarehouseId(request.getWarehouseId());
@@ -122,6 +131,11 @@ public class SalesInvoiceController {
         invoice.setCarrierCompany(request.getCarrierCompany());
         invoice.setDriverName(request.getDriverName());
         invoice.setVehiclePlate(request.getVehiclePlate());
+        invoice.setInvoiceProfile(request.getInvoiceProfile());
+        invoice.setInvoiceType(request.getInvoiceType());
+        invoice.setWaybillNumber(request.getWaybillNumber());
+        invoice.setOrderNumber(request.getOrderNumber());
+        invoice.setContractNumber(request.getContractNumber());
         invoice.setCreatedAt(LocalDateTime.now());
 
         BigDecimal net = BigDecimal.ZERO;

@@ -15,6 +15,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class UpdateFieldDefinitionRequest {
+    private String description;
     private String dropdownOptions;
     private Boolean isActive;
     private Boolean isRequired;

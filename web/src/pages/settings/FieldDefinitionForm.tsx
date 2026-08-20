@@ -31,6 +31,7 @@ export function FieldDefinitionForm({
 }) {
   const screens = screensForModule(module)
   const [fieldLabel, setFieldLabel] = useState(existing?.fieldLabel ?? '')
+  const [description, setDescription] = useState(existing?.description ?? '')
   const [screenKey, setScreenKey] = useState(existing?.screenKey ?? defaultScreenKey ?? screens[0]?.screenKey ?? '')
   const [fieldScope, setFieldScope] = useState<FieldDefinition['fieldScope']>(existing?.fieldScope ?? 'HEADER')
   const [fieldType, setFieldType] = useState<FieldDefinition['fieldType']>(existing?.fieldType ?? 'TEXT')
@@ -48,6 +49,7 @@ export function FieldDefinitionForm({
     e.preventDefault()
     setError(null)
     const payload = {
+      description: description || undefined,
       dropdownOptions: fieldType === 'DROPDOWN' ? dropdownOptions : undefined,
       isActive,
       isRequired,
@@ -75,6 +77,10 @@ export function FieldDefinitionForm({
       <label>
         Alan Adi
         <input value={fieldLabel} onChange={(e) => setFieldLabel(e.target.value)} disabled={!!existing} required />
+      </label>
+      <label>
+        Aciklama
+        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Bu alanin ne icin kullanildigi" />
       </label>
       <label>
         Ekran
@@ -141,13 +147,29 @@ export function FieldDefinitionForm({
         </label>
       )}
       <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
-        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={isActive}
+          onChange={(e) => setIsActive(e.target.checked)}
+          disabled={!!existing?.isLocked}
+        />
         Aktif mi
+        {existing?.isLocked && (
+          <span style={{ color: '#666', fontSize: '0.85em' }}>
+            (sistem tarafindan kilitlendi, degistirilemez)
+          </span>
+        )}
       </label>
       <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
         <input type="checkbox" checked={isRequired} onChange={(e) => setIsRequired(e.target.checked)} />
         Zorunlu mu
       </label>
+      {existing?.conditionalOnFieldKey && (
+        <p style={{ color: '#666', fontSize: '0.85em' }}>
+          Bu alanin zorunlulugu "{existing.conditionalOnFieldKey}" alaninin degerine ({existing.conditionalLengthRequired}{' '}
+          hane) gore otomatik hesaplanir; yukaridaki "Zorunlu mu" degeri yalnizca o alan bos oldugunda gecerlidir.
+        </p>
+      )}
       <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
         <input type="checkbox" checked={showInReport} onChange={(e) => setShowInReport(e.target.checked)} />
         Raporda Gorunsun mu

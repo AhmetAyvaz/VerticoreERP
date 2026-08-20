@@ -39,6 +39,10 @@ public class FieldDefinition {
     @Column(name = "field_label", nullable = false)
     private String fieldLabel;
 
+    /** [EKLENDI] Kurulum "Alan Ayarlari" tablosunda field_label yaninda ayri "Aciklama" sutunu. */
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "field_scope", length = 20)
     private FieldScope fieldScope = FieldScope.HEADER;
@@ -78,6 +82,17 @@ public class FieldDefinition {
     /** [EKLENDI] SYS_DELETE_POLICY ile tutarli soft-delete (diger tum tablolarda var). */
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
+
+    /** [EKLENDI] true ise is_active Kurulum ekranindan/API'den degistirilemez (bkz. V11). */
+    @Column(name = "is_locked")
+    private Boolean isLocked = false;
+
+    /** [EKLENDI] doluysa etkin zorunluluk bu alanin degil, referans alanin uzunluguna gore hesaplanir. */
+    @Column(name = "conditional_on_field_key", length = 100)
+    private String conditionalOnFieldKey;
+
+    @Column(name = "conditional_length_required")
+    private Integer conditionalLengthRequired;
 
     @Column(name = "created_by")
     private Long createdBy;

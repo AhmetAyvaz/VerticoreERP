@@ -7,21 +7,40 @@ import { todayLocalDate } from '../../utils/date'
 const SCREEN_KEY = 'sales.invoices.form'
 const emptyItem: InvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
+const INVOICE_PROFILE_LABELS: Record<string, string> = {
+  TEMEL_FATURA: 'Temel Fatura',
+  TICARI_FATURA: 'Ticari Fatura',
+}
+const INVOICE_TYPE_LABELS: Record<string, string> = {
+  SATIS: 'Satis',
+  IADE: 'Iade',
+  TEVKIFAT: 'Tevkifat',
+  ISTISNA: 'Istisna',
+}
+
 /** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma), docs/ui-patterns.md SS5. Bu ekranin altindaki
  * "Satis Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) - tam ozellikli hali ayri
  * ekranda (SalesTransactionsPage) var. Onayla aksiyonu ayni mantikla o ekrana tasindi.
  * bkz. serp-spec.md SS0.1/SS1/SS4/SS13 - field_definitions kurallari (Tasiyici Firma/Surucu Adi/
- * Arac Plakasi header'da, Iskonto 1/Iskonto 2/Tevkifat kalemde) useFieldDefinitions ile uygulanir. */
+ * Arac Plakasi, Fatura Senaryosu/Tipi, Irsaliye/Siparis/Sozlesme No header'da, Iskonto 1/Iskonto 2/
+ * Tevkifat kalemde) useFieldDefinitions ile uygulanir. bkz. V11 - "Nihai Tuketici" isaretlenirse
+ * musteri secimi atlanir, backend SALES_DEFAULT_RETAIL_TCKN/POS_DEFAULT_CUSTOMER_ID ile cozer. */
 export function SalesInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
   const [customerId, setCustomerId] = useState<number | ''>('')
+  const [retailCustomer, setRetailCustomer] = useState(false)
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
   const [carrierCompany, setCarrierCompany] = useState('')
   const [driverName, setDriverName] = useState('')
   const [vehiclePlate, setVehiclePlate] = useState('')
+  const [invoiceProfile, setInvoiceProfile] = useState('')
+  const [invoiceType, setInvoiceType] = useState('')
+  const [waybillNumber, setWaybillNumber] = useState('')
+  const [orderNumber, setOrderNumber] = useState('')
+  const [contractNumber, setContractNumber] = useState('')
   const [items, setItems] = useState<InvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
@@ -48,6 +67,15 @@ export function SalesInvoiceFormPage() {
   const discount1Constraints = getFieldConstraints(fields, 'iskonto_1')
   const discount2Active = isFieldActive(fields, 'iskonto_2')
   const withholdingActive = isFieldActive(fields, 'tevkifat')
+  const invoiceProfileActive = isFieldActive(fields, 'invoice_profile')
+  const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
+  const invoiceProfileConstraints = getFieldConstraints(fields, 'invoice_profile')
+  const invoiceTypeActive = isFieldActive(fields, 'invoice_type')
+  const invoiceTypeRequired = isFieldRequired(fields, 'invoice_type')
+  const invoiceTypeConstraints = getFieldConstraints(fields, 'invoice_type')
+  const waybillActive = isFieldActive(fields, 'waybill_number')
+  const orderNumberActive = isFieldActive(fields, 'order_number')
+  const contractNumberActive = isFieldActive(fields, 'contract_number')
 
   const updateItem = (index: number, patch: Partial<InvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
@@ -59,21 +87,38 @@ export function SalesInvoiceFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
+      setError('Fatura Senaryosu alani zorunludur')
+      return
+    }
+    if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
+      setError('Fatura Tipi alani zorunludur')
+      return
+    }
     try {
       await apiClient.post('/api/sales/invoices', {
-        customerId: customerIdActive ? customerId || undefined : undefined,
+        customerId: customerIdActive && !retailCustomer ? customerId || undefined : undefined,
+        retailCustomer: retailCustomer || undefined,
         invoiceDate: todayLocalDate(),
         paymentType: paymentTypeActive ? paymentType : undefined,
         source: 'STANDARD',
         carrierCompany: carrierActive ? carrierCompany || undefined : undefined,
         driverName: driverActive ? driverName || undefined : undefined,
         vehiclePlate: plateActive ? vehiclePlate || undefined : undefined,
+        invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
+        invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
+        waybillNumber: waybillActive ? waybillNumber || undefined : undefined,
+        orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
+        contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])
       setCarrierCompany('')
       setDriverName('')
       setVehiclePlate('')
+      setWaybillNumber('')
+      setOrderNumber('')
+      setContractNumber('')
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -87,11 +132,12 @@ export function SalesInvoiceFormPage() {
           <div className="card-field-grid">
             {customerIdActive && (
               <label>
-                Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                Musteri{customerIdRequired && !retailCustomer && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select
                   value={customerId}
                   onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
-                  required={customerIdRequired}
+                  required={customerIdRequired && !retailCustomer}
+                  disabled={retailCustomer}
                 >
                   <option value="">Seciniz</option>
                   {customers.map((c) => (
@@ -100,6 +146,63 @@ export function SalesInvoiceFormPage() {
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {customerIdActive && (
+              <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={retailCustomer}
+                  onChange={(e) => {
+                    setRetailCustomer(e.target.checked)
+                    if (e.target.checked) setCustomerId('')
+                  }}
+                />
+                Nihai Tuketici (perakende)
+              </label>
+            )}
+            {invoiceProfileActive && (
+              <label>
+                Fatura Senaryosu{invoiceProfileRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={invoiceProfile} onChange={(e) => setInvoiceProfile(e.target.value)} required={invoiceProfileRequired}>
+                  <option value="">Seciniz</option>
+                  {(invoiceProfileConstraints.dropdownOptions ?? Object.keys(INVOICE_PROFILE_LABELS)).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {INVOICE_PROFILE_LABELS[opt] ?? opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoiceTypeActive && (
+              <label>
+                Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
+                  <option value="">Seciniz</option>
+                  {(invoiceTypeConstraints.dropdownOptions ?? Object.keys(INVOICE_TYPE_LABELS)).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {INVOICE_TYPE_LABELS[opt] ?? opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {waybillActive && (
+              <label>
+                Irsaliye No
+                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} />
+              </label>
+            )}
+            {orderNumberActive && (
+              <label>
+                Siparis No
+                <input value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} />
+              </label>
+            )}
+            {contractNumberActive && (
+              <label>
+                Sozlesme No
+                <input value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} />
               </label>
             )}
             {paymentTypeActive && (

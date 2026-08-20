@@ -72,6 +72,22 @@ public class Invoice {
     @Column(name = "vehicle_plate", length = 20)
     private String vehiclePlate;
 
+    /** field_definitions: sales.invoices.form / invoice_profile, invoice_type, waybill_number, order_number, contract_number (bkz. V11). */
+    @Column(name = "invoice_profile", length = 30)
+    private String invoiceProfile;
+
+    @Column(name = "invoice_type", length = 30)
+    private String invoiceType;
+
+    @Column(name = "waybill_number", length = 50)
+    private String waybillNumber;
+
+    @Column(name = "order_number", length = 50)
+    private String orderNumber;
+
+    @Column(name = "contract_number", length = 50)
+    private String contractNumber;
+
     @Column(name = "efatura_provider", length = 30)
     private String efaturaProvider;
 

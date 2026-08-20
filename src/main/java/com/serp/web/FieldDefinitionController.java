@@ -89,6 +89,7 @@ public class FieldDefinitionController {
         field.setScreenLabel(screen.screenLabel());
         field.setFieldKey(fieldKey);
         field.setFieldLabel(fieldLabel);
+        field.setDescription(req.getDescription());
         field.setFieldScope(scope);
         field.setFieldType(type);
         field.setDropdownOptions(type == FieldType.DROPDOWN ? req.getDropdownOptions() : null);
@@ -113,10 +114,17 @@ public class FieldDefinitionController {
         return fieldDefinitionRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
                 .map(field -> {
+                    field.setDescription(req.getDescription());
                     if (field.getFieldType() == FieldType.DROPDOWN) {
                         field.setDropdownOptions(req.getDropdownOptions());
                     }
-                    if (req.getIsActive() != null) field.setIsActive(req.getIsActive());
+                    if (req.getIsActive() != null) {
+                        if (Boolean.TRUE.equals(field.getIsLocked()) && !req.getIsActive().equals(field.getIsActive())) {
+                            throw new IllegalStateException(
+                                    field.getFieldLabel() + " sistem tarafindan kilitlenmis, Aktif durumu degistirilemez");
+                        }
+                        field.setIsActive(req.getIsActive());
+                    }
                     if (req.getIsRequired() != null) field.setIsRequired(req.getIsRequired());
                     field.setMinValue(req.getMinValue());
                     field.setMaxValue(req.getMaxValue());

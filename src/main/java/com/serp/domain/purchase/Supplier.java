@@ -30,6 +30,35 @@ public class Supplier {
     @Column(name = "tax_number")
     private String taxNumber;
 
+    /** field_definitions: purchases.suppliers.form / tax_office (VKN icin zorunlu, TCKN icin degil - bkz. V11). */
+    @Column(name = "tax_office", length = 100)
+    private String taxOffice;
+
+    @Column(length = 100)
+    private String country;
+
+    @Column(length = 100)
+    private String city;
+
+    @Column(length = 100)
+    private String district;
+
+    @Column(name = "full_address", columnDefinition = "TEXT")
+    private String fullAddress;
+
+    @Column(length = 255)
+    private String email;
+
+    @Column(length = 30)
+    private String phone;
+
+    @Column(name = "postal_code", length = 10)
+    private String postalCode;
+
+    /** Faz 1'de salt-okunur, e-Fatura mukellefiyet sorgulama servisi Faz 2. */
+    @Column(name = "is_efaktura_user")
+    private Boolean isEfaturaUser = false;
+
     @Column(length = 34)
     private String iban;
 

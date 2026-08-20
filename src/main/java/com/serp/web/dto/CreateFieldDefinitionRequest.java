@@ -11,6 +11,7 @@ import lombok.Setter;
 public class CreateFieldDefinitionRequest {
     private String screenKey;
     private String fieldLabel;
+    private String description;
     private String fieldScope;
     private String fieldType;
     private String dropdownOptions;

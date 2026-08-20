@@ -14,6 +14,16 @@ public class CustomerDto {
     private String customerCode;
     private String companyName;
     private String taxNumber;
+    private String taxOffice;
+    private String country;
+    private String city;
+    private String district;
+    private String fullAddress;
+    private String email;
+    private String phone;
+    private String iban;
+    private String postalCode;
+    private Boolean isEfaturaUser;
     private BigDecimal riskLimit;
     private String salesmanCode;
     private BigDecimal balance;

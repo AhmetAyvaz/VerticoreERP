@@ -58,17 +58,25 @@ public class SupplierController {
     @PostMapping
     public SupplierDto create(@RequestBody SupplierDto request) {
         Long companyId = CurrentUser.get().companyId();
-        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
+        // supplier_code her zaman otomatik uretilir (bkz. CustomerController'daki ayni desen).
+        String supplierCode = request.getSupplierCode() != null
+                ? request.getSupplierCode()
+                : documentNumberingService.generate(companyId, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1);
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
 
         Supplier supplier = new Supplier();
         supplier.setCompanyId(companyId);
-        supplier.setSupplierCode(
-                request.getSupplierCode() != null
-                        ? request.getSupplierCode()
-                        : documentNumberingService.generate(
-                                companyId, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1));
+        supplier.setSupplierCode(supplierCode);
         supplier.setCompanyName(request.getCompanyName());
         supplier.setTaxNumber(request.getTaxNumber());
+        supplier.setTaxOffice(request.getTaxOffice());
+        supplier.setCountry(request.getCountry());
+        supplier.setCity(request.getCity());
+        supplier.setDistrict(request.getDistrict());
+        supplier.setFullAddress(request.getFullAddress());
+        supplier.setEmail(request.getEmail());
+        supplier.setPhone(request.getPhone());
+        supplier.setPostalCode(request.getPostalCode());
         supplier.setIban(request.getIban());
         supplier.setBalance(BigDecimal.ZERO);
         supplier.setIsActive(true);
@@ -79,13 +87,21 @@ public class SupplierController {
     @PutMapping("/{id}")
     public ResponseEntity<SupplierDto> update(@PathVariable Long id, @RequestBody SupplierDto request) {
         Long companyId = CurrentUser.get().companyId();
-        fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
-
         return supplierRepository
                 .findById(id)
                 .map(supplier -> {
+                    fieldDefinitionValidationService.validateUpdate(
+                            companyId, SCREEN_KEY, toFieldValues(request, supplier.getSupplierCode()));
                     supplier.setCompanyName(request.getCompanyName());
                     supplier.setTaxNumber(request.getTaxNumber());
+                    supplier.setTaxOffice(request.getTaxOffice());
+                    supplier.setCountry(request.getCountry());
+                    supplier.setCity(request.getCity());
+                    supplier.setDistrict(request.getDistrict());
+                    supplier.setFullAddress(request.getFullAddress());
+                    supplier.setEmail(request.getEmail());
+                    supplier.setPhone(request.getPhone());
+                    supplier.setPostalCode(request.getPostalCode());
                     supplier.setIban(request.getIban());
                     if (request.getIsActive() != null) {
                         supplier.setIsActive(request.getIsActive());
@@ -96,11 +112,21 @@ public class SupplierController {
     }
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
-    private Map<String, Object> toFieldValues(SupplierDto request) {
-        return Map.of(
-                "company_name", request.getCompanyName() == null ? "" : request.getCompanyName(),
-                "tax_number", request.getTaxNumber() == null ? "" : request.getTaxNumber(),
-                "iban", request.getIban() == null ? "" : request.getIban());
+    private Map<String, Object> toFieldValues(SupplierDto request, String resolvedSupplierCode) {
+        Map<String, Object> values = new java.util.HashMap<>();
+        values.put("company_name", request.getCompanyName() == null ? "" : request.getCompanyName());
+        values.put("tax_number", request.getTaxNumber() == null ? "" : request.getTaxNumber());
+        values.put("iban", request.getIban() == null ? "" : request.getIban());
+        values.put("tax_office", request.getTaxOffice() == null ? "" : request.getTaxOffice());
+        values.put("country", request.getCountry() == null ? "" : request.getCountry());
+        values.put("city", request.getCity() == null ? "" : request.getCity());
+        values.put("district", request.getDistrict() == null ? "" : request.getDistrict());
+        values.put("full_address", request.getFullAddress() == null ? "" : request.getFullAddress());
+        values.put("email", request.getEmail() == null ? "" : request.getEmail());
+        values.put("phone", request.getPhone() == null ? "" : request.getPhone());
+        values.put("postal_code", request.getPostalCode() == null ? "" : request.getPostalCode());
+        values.put("supplier_code", resolvedSupplierCode == null ? "" : resolvedSupplierCode);
+        return values;
     }
 
     @DeleteMapping("/{id}")
@@ -126,6 +152,15 @@ public class SupplierController {
         dto.setSupplierCode(supplier.getSupplierCode());
         dto.setCompanyName(supplier.getCompanyName());
         dto.setTaxNumber(supplier.getTaxNumber());
+        dto.setTaxOffice(supplier.getTaxOffice());
+        dto.setCountry(supplier.getCountry());
+        dto.setCity(supplier.getCity());
+        dto.setDistrict(supplier.getDistrict());
+        dto.setFullAddress(supplier.getFullAddress());
+        dto.setEmail(supplier.getEmail());
+        dto.setPhone(supplier.getPhone());
+        dto.setPostalCode(supplier.getPostalCode());
+        dto.setIsEfaturaUser(supplier.getIsEfaturaUser());
         dto.setIban(supplier.getIban());
         dto.setBalance(supplier.getBalance());
         dto.setIsActive(supplier.getIsActive());

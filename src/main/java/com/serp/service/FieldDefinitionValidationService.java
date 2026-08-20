@@ -83,7 +83,7 @@ public class FieldDefinitionValidationService {
         Object rawValue = values.get(f.getFieldKey());
         boolean empty = rawValue == null || (rawValue instanceof String s && s.isBlank());
 
-        if (checkRequired && Boolean.TRUE.equals(f.getIsRequired()) && empty) {
+        if (checkRequired && effectiveRequired(f, values) && empty) {
             throw new IllegalArgumentException(f.getFieldLabel() + " alani zorunludur");
         }
         if (empty) {
@@ -96,6 +96,25 @@ public class FieldDefinitionValidationService {
             case DATE -> validateFormatPattern(f, rawValue);
             case DROPDOWN -> validateDropdown(f, rawValue);
         }
+    }
+
+    /**
+     * bkz. V11 (conditional_on_field_key/conditional_length_required) - Bireysel/Kurumsal (TCKN/VKN)
+     * turu kosullu zorunluluk kurallari icin. Referans alan (ayni Map icinde) dolu ise, onun DEGER
+     * UZUNLUGU conditional_length_required'e esit mi diye bakilir ve bu, statik is_required'in YERINE
+     * gecer. Referans alan bos/Map'te yoksa (henuz bilinmiyor) statik is_required'e dusulur - guvenli
+     * varsayilan (orn. tax_number girilmeden once tax_office yine de zorunlu gorunur).
+     */
+    private boolean effectiveRequired(FieldDefinition f, Map<String, Object> values) {
+        String conditionalOn = f.getConditionalOnFieldKey();
+        if (conditionalOn == null || conditionalOn.isBlank() || f.getConditionalLengthRequired() == null) {
+            return Boolean.TRUE.equals(f.getIsRequired());
+        }
+        Object referencedValue = values.get(conditionalOn);
+        if (referencedValue == null || referencedValue.toString().isBlank()) {
+            return Boolean.TRUE.equals(f.getIsRequired());
+        }
+        return referencedValue.toString().length() == f.getConditionalLengthRequired();
     }
 
     private void validateNumber(FieldDefinition f, Object rawValue) {

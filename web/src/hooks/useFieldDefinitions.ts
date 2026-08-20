@@ -55,6 +55,30 @@ export function isFieldRequired(fields: FieldDefinition[], fieldKey: string): bo
   return f ? f.isRequired === true : false
 }
 
+/**
+ * bkz. V11 (conditional_on_field_key/conditional_length_required) - Bireysel/Kurumsal (TCKN/VKN)
+ * turu kosullu zorunluluk kurallari icin. `currentValues` o an formdaki diger alanlarin CANLI
+ * degerlerini field_key'e gore tasir (orn. { tax_number: '1234567890' }). Referans alan doluysa,
+ * onun DEGER UZUNLUGU conditional_length_required'e esit mi diye bakilir ve bu, statik
+ * isRequired'in YERINE gecer; referans alan bos/tanimsizsa statik isRequired'e dusulur - backend
+ * FieldDefinitionValidationService.effectiveRequired ile birebir ayni mantik.
+ */
+export function isFieldRequiredEffective(
+  fields: FieldDefinition[],
+  fieldKey: string,
+  currentValues: Record<string, string>,
+): boolean {
+  const f = find(fields, fieldKey)
+  if (!f) return false
+  if (f.conditionalOnFieldKey && f.conditionalLengthRequired != null) {
+    const referenced = currentValues[f.conditionalOnFieldKey]
+    if (referenced && referenced.trim() !== '') {
+      return referenced.trim().length === f.conditionalLengthRequired
+    }
+  }
+  return f.isRequired === true
+}
+
 export interface FieldConstraints {
   min?: number
   max?: number

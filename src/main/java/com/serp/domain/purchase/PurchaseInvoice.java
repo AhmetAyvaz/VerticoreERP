@@ -53,6 +53,22 @@ public class PurchaseInvoice {
     @Column(name = "grand_total", precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** field_definitions: purchases.invoices.form / invoice_profile, invoice_type, waybill_number, order_number, contract_number (bkz. V11). */
+    @Column(name = "invoice_profile", length = 30)
+    private String invoiceProfile;
+
+    @Column(name = "invoice_type", length = 30)
+    private String invoiceType;
+
+    @Column(name = "waybill_number", length = 50)
+    private String waybillNumber;
+
+    @Column(name = "order_number", length = 50)
+    private String orderNumber;
+
+    @Column(name = "contract_number", length = 50)
+    private String contractNumber;
+
     @Column(name = "created_by")
     private Long createdBy;
 

@@ -25,6 +25,11 @@ public class PurchaseInvoiceMapper {
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
+        dto.setInvoiceProfile(invoice.getInvoiceProfile());
+        dto.setInvoiceType(invoice.getInvoiceType());
+        dto.setWaybillNumber(invoice.getWaybillNumber());
+        dto.setOrderNumber(invoice.getOrderNumber());
+        dto.setContractNumber(invoice.getContractNumber());
         List<PurchaseInvoiceItemDto> items = new ArrayList<>();
         for (PurchaseInvoiceItem item : invoice.getItems()) {
             PurchaseInvoiceItemDto itemDto = new PurchaseInvoiceItemDto();

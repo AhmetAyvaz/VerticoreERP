@@ -21,6 +21,16 @@ export interface Customer {
   customerCode?: string
   companyName: string
   taxNumber?: string
+  taxOffice?: string
+  country?: string
+  city?: string
+  district?: string
+  fullAddress?: string
+  email?: string
+  phone?: string
+  iban?: string
+  postalCode?: string
+  isEfaturaUser?: boolean
   riskLimit?: number
   salesmanCode?: string
   balance?: number
@@ -72,11 +82,17 @@ export interface FieldDefinition {
   screenLabel: string
   fieldKey: string
   fieldLabel: string
+  description?: string
   fieldScope: 'HEADER' | 'LINE_ITEM' | 'LIST_COLUMN'
   fieldType: 'TEXT' | 'NUMBER' | 'DATE' | 'DROPDOWN'
   dropdownOptions?: string
   isActive?: boolean
   isRequired?: boolean
+  /** true ise Aktif durumu Kurulum'dan degistirilemez (bkz. V11 "sistem korumali" alanlar). */
+  isLocked?: boolean
+  /** doluysa etkin zorunluluk bu alanin degil, referans alanin (ayni ekrandaki) deger uzunluguna gore hesaplanir. */
+  conditionalOnFieldKey?: string
+  conditionalLengthRequired?: number
   minValue?: number
   maxValue?: number
   exactLength?: number
@@ -91,6 +107,15 @@ export interface Supplier {
   supplierCode?: string
   companyName: string
   taxNumber?: string
+  taxOffice?: string
+  country?: string
+  city?: string
+  district?: string
+  fullAddress?: string
+  email?: string
+  phone?: string
+  postalCode?: string
+  isEfaturaUser?: boolean
   iban?: string
   balance?: number
   isActive?: boolean
@@ -250,6 +275,13 @@ export interface Invoice {
   carrierCompany?: string
   driverName?: string
   vehiclePlate?: string
+  invoiceProfile?: string
+  invoiceType?: string
+  waybillNumber?: string
+  orderNumber?: string
+  contractNumber?: string
+  /** Yalnizca istek alani - kalici degil (bkz. SalesInvoiceController "Nihai Tuketici"). */
+  retailCustomer?: boolean
   items: InvoiceItem[]
 }
 
