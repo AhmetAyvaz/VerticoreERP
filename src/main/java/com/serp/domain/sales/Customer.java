@@ -33,6 +33,10 @@ public class Customer {
     @Column(name = "risk_limit", precision = 18, scale = 2)
     private BigDecimal riskLimit = BigDecimal.ZERO;
 
+    /** field_definitions: sales.customers.form / plasiyer_kodu. */
+    @Column(name = "salesman_code", length = 50)
+    private String salesmanCode;
+
     @Column(precision = 18, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
 

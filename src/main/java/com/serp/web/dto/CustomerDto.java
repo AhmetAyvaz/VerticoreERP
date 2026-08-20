@@ -15,6 +15,7 @@ public class CustomerDto {
     private String companyName;
     private String taxNumber;
     private BigDecimal riskLimit;
+    private String salesmanCode;
     private BigDecimal balance;
     private Boolean isActive;
 }

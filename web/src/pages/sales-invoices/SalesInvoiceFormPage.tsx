@@ -1,19 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, InvoiceItem, Product } from '../../api/types'
+import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 
+const SCREEN_KEY = 'sales.invoices.form'
 const emptyItem: InvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
 /** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma), docs/ui-patterns.md SS5. Bu ekranin altindaki
  * "Satis Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) - tam ozellikli hali ayri
- * ekranda (SalesTransactionsPage) var. Onayla aksiyonu ayni mantikla o ekrana tasindi. */
+ * ekranda (SalesTransactionsPage) var. Onayla aksiyonu ayni mantikla o ekrana tasindi.
+ * bkz. serp-spec.md SS0.1/SS1/SS4/SS13 - field_definitions kurallari (Tasiyici Firma/Surucu Adi/
+ * Arac Plakasi header'da, Iskonto 1/Iskonto 2/Tevkifat kalemde) useFieldDefinitions ile uygulanir. */
 export function SalesInvoiceFormPage() {
+  const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
   const [customerId, setCustomerId] = useState<number | ''>('')
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
+  const [carrierCompany, setCarrierCompany] = useState('')
+  const [driverName, setDriverName] = useState('')
+  const [vehiclePlate, setVehiclePlate] = useState('')
   const [items, setItems] = useState<InvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
@@ -21,6 +29,15 @@ export function SalesInvoiceFormPage() {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
+
+  const carrierActive = isFieldActive(fields, 'tasiyici_firma')
+  const driverActive = isFieldActive(fields, 'surucu_adi')
+  const plateActive = isFieldActive(fields, 'arac_plakasi')
+  const discount1Active = isFieldActive(fields, 'iskonto_1')
+  const discount1Required = isFieldRequired(fields, 'iskonto_1')
+  const discount1Constraints = getFieldConstraints(fields, 'iskonto_1')
+  const discount2Active = isFieldActive(fields, 'iskonto_2')
+  const withholdingActive = isFieldActive(fields, 'tevkifat')
 
   const updateItem = (index: number, patch: Partial<InvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
@@ -38,9 +55,15 @@ export function SalesInvoiceFormPage() {
         invoiceDate: todayLocalDate(),
         paymentType,
         source: 'STANDARD',
+        carrierCompany: carrierActive ? carrierCompany || undefined : undefined,
+        driverName: driverActive ? driverName || undefined : undefined,
+        vehiclePlate: plateActive ? vehiclePlate || undefined : undefined,
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])
+      setCarrierCompany('')
+      setDriverName('')
+      setVehiclePlate('')
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -70,6 +93,24 @@ export function SalesInvoiceFormPage() {
                 <option value="CASH">Pesin</option>
               </select>
             </label>
+            {carrierActive && (
+              <label>
+                Tasiyici Firma
+                <input value={carrierCompany} onChange={(e) => setCarrierCompany(e.target.value)} />
+              </label>
+            )}
+            {driverActive && (
+              <label>
+                Surucu Adi
+                <input value={driverName} onChange={(e) => setDriverName(e.target.value)} />
+              </label>
+            )}
+            {plateActive && (
+              <label>
+                Arac Plakasi
+                <input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} />
+              </label>
+            )}
           </div>
 
           <table className="items-table">
@@ -79,6 +120,9 @@ export function SalesInvoiceFormPage() {
                 <th>Miktar</th>
                 <th>Birim Fiyat</th>
                 <th>KDV %</th>
+                {discount1Active && <th>Iskonto 1 %{discount1Required && ' *'}</th>}
+                {discount2Active && <th>Iskonto 2 %</th>}
+                {withholdingActive && <th>Tevkifat %</th>}
                 <th></th>
               </tr>
             </thead>
@@ -123,6 +167,39 @@ export function SalesInvoiceFormPage() {
                       onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
                     />
                   </td>
+                  {discount1Active && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={discount1Constraints.min}
+                        max={discount1Constraints.max}
+                        required={discount1Required}
+                        value={item.discount1 ?? 0}
+                        onChange={(e) => updateItem(index, { discount1: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
+                  {discount2Active && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.discount2 ?? 0}
+                        onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
+                  {withholdingActive && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.withholdingRate ?? 0}
+                        onChange={(e) => updateItem(index, { withholdingRate: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
                   <td>
                     <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
                       Sil

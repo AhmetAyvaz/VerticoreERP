@@ -1,9 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
+import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 
-/** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). */
+const SCREEN_KEY = 'inventory.products.form'
+
+/** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). bkz. serp-spec.md SS0.1/SS1/SS4/SS13 -
+ * Raf/Lokasyon Kodu alaninin gorunurlugu/zorunlulugu field_definitions'tan okunur. */
 export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
+  const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [productName, setProductName] = useState('')
   const [productType, setProductType] = useState('TICARI_MAL')
   const [unit, setUnit] = useState('ADET')
@@ -12,8 +17,12 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   const [purchaseVatRate, setPurchaseVatRate] = useState('20')
   const [salesVatRate, setSalesVatRate] = useState('20')
   const [criticalStockLevel, setCriticalStockLevel] = useState('0')
+  const [shelfLocationCode, setShelfLocationCode] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
+  const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
 
   useEffect(() => {
     if (id) {
@@ -27,6 +36,7 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
         setPurchaseVatRate(String(p.purchaseVatRate ?? 20))
         setSalesVatRate(String(p.salesVatRate ?? 20))
         setCriticalStockLevel(String(p.criticalStockLevel ?? 0))
+        setShelfLocationCode(p.shelfLocationCode ?? '')
         setIsActive(p.isActive ?? true)
       })
     }
@@ -44,6 +54,7 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
       purchaseVatRate: Number(purchaseVatRate),
       salesVatRate: Number(salesVatRate),
       criticalStockLevel: Number(criticalStockLevel),
+      shelfLocationCode: shelfActive ? shelfLocationCode || undefined : undefined,
       isActive,
     }
     try {
@@ -98,6 +109,12 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
         Kritik Stok Seviyesi
         <input type="number" value={criticalStockLevel} onChange={(e) => setCriticalStockLevel(e.target.value)} />
       </label>
+      {shelfActive && (
+        <label>
+          Raf/Lokasyon Kodu{shelfRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+          <input value={shelfLocationCode} onChange={(e) => setShelfLocationCode(e.target.value)} required={shelfRequired} />
+        </label>
+      )}
       {id && (
         <label style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

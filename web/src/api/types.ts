@@ -22,6 +22,7 @@ export interface Customer {
   companyName: string
   taxNumber?: string
   riskLimit?: number
+  salesmanCode?: string
   balance?: number
   isActive?: boolean
 }
@@ -39,6 +40,7 @@ export interface Product {
   salesVatRate?: number
   criticalStockLevel?: number
   currentStock?: number
+  shelfLocationCode?: string
   isActive?: boolean
 }
 
@@ -245,6 +247,9 @@ export interface Invoice {
   vatTotal?: number
   grandTotal?: number
   source?: 'STANDARD' | 'POS' | 'VAN_SALES'
+  carrierCompany?: string
+  driverName?: string
+  vehiclePlate?: string
   items: InvoiceItem[]
 }
 

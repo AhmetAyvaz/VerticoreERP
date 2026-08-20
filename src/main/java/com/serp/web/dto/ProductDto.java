@@ -21,5 +21,6 @@ public class ProductDto {
     private BigDecimal salesVatRate;
     private BigDecimal criticalStockLevel;
     private BigDecimal currentStock;
+    private String shelfLocationCode;
     private Boolean isActive;
 }

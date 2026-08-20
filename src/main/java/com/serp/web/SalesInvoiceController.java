@@ -13,6 +13,7 @@ import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.SalesInvoiceService;
 import com.serp.service.SalesRuleValidationService;
 import com.serp.service.SystemParameterService;
@@ -32,6 +33,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/sales/invoices")
 public class SalesInvoiceController {
 
+    private static final String SCREEN_KEY = "sales.invoices.form";
+
     private final InvoiceRepository invoiceRepository;
     private final SalesInvoiceService salesInvoiceService;
     private final InvoiceMapper invoiceMapper;
@@ -39,6 +42,7 @@ public class SalesInvoiceController {
     private final DocumentNumberingService documentNumberingService;
     private final DomainEventDispatcher domainEventDispatcher;
     private final SystemParameterService systemParameterService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -47,7 +51,8 @@ public class SalesInvoiceController {
             SalesRuleValidationService salesRuleValidationService,
             DocumentNumberingService documentNumberingService,
             DomainEventDispatcher domainEventDispatcher,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -55,6 +60,7 @@ public class SalesInvoiceController {
         this.documentNumberingService = documentNumberingService;
         this.domainEventDispatcher = domainEventDispatcher;
         this.systemParameterService = systemParameterService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -76,6 +82,14 @@ public class SalesInvoiceController {
     @PostMapping
     public InvoiceDto create(@RequestBody InvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany(),
+                        "surucu_adi", request.getDriverName() == null ? "" : request.getDriverName(),
+                        "arac_plakasi", request.getVehiclePlate() == null ? "" : request.getVehiclePlate()));
+
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
         invoice.setInvoiceNumber(
@@ -99,6 +113,9 @@ public class SalesInvoiceController {
         invoice.setDueDate(request.getDueDate());
         invoice.setPaymentType(request.getPaymentType() == null ? null : PaymentType.valueOf(request.getPaymentType()));
         invoice.setSource(source);
+        invoice.setCarrierCompany(request.getCarrierCompany());
+        invoice.setDriverName(request.getDriverName());
+        invoice.setVehiclePlate(request.getVehiclePlate());
         invoice.setCreatedAt(LocalDateTime.now());
 
         BigDecimal net = BigDecimal.ZERO;

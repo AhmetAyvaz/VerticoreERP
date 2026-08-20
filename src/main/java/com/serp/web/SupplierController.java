@@ -6,10 +6,12 @@ import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,20 +20,25 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/purchases/suppliers")
 public class SupplierController {
 
+    private static final String SCREEN_KEY = "purchases.suppliers.form";
+
     private final SupplierRepository supplierRepository;
     private final DocumentNumberingService documentNumberingService;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final DeletePolicyService deletePolicyService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
             DocumentNumberingService documentNumberingService,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
-            DeletePolicyService deletePolicyService) {
+            DeletePolicyService deletePolicyService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deletePolicyService = deletePolicyService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -51,6 +58,8 @@ public class SupplierController {
     @PostMapping
     public SupplierDto create(@RequestBody SupplierDto request) {
         Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
+
         Supplier supplier = new Supplier();
         supplier.setCompanyId(companyId);
         supplier.setSupplierCode(
@@ -69,6 +78,9 @@ public class SupplierController {
 
     @PutMapping("/{id}")
     public ResponseEntity<SupplierDto> update(@PathVariable Long id, @RequestBody SupplierDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
+
         return supplierRepository
                 .findById(id)
                 .map(supplier -> {
@@ -81,6 +93,11 @@ public class SupplierController {
                     return ResponseEntity.ok(toDto(supplierRepository.save(supplier)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
+    private Map<String, Object> toFieldValues(SupplierDto request) {
+        return Map.of("iban", request.getIban() == null ? "" : request.getIban());
     }
 
     @DeleteMapping("/{id}")

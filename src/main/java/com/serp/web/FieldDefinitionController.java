@@ -8,6 +8,7 @@ import com.serp.repository.FieldDefinitionRepository;
 import com.serp.security.CurrentUser;
 import com.serp.web.dto.CreateFieldDefinitionRequest;
 import com.serp.web.dto.FieldDefinitionDto;
+import com.serp.web.dto.FieldDefinitionMapper;
 import com.serp.web.dto.UpdateFieldDefinitionRequest;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,7 +41,7 @@ public class FieldDefinitionController {
             return fieldDefinitionRepository
                     .findByCompanyIdAndScreenKeyAndIsDeletedFalseOrderByDisplayOrderAsc(companyId, screenKey)
                     .stream()
-                    .map(this::toDto)
+                    .map(FieldDefinitionMapper::toDto)
                     .toList();
         }
         if (module == null) {
@@ -50,7 +51,7 @@ public class FieldDefinitionController {
         return fieldDefinitionRepository
                 .findByCompanyIdAndScreenKeyInAndIsDeletedFalseOrderByScreenKeyAscDisplayOrderAsc(companyId, screenKeys)
                 .stream()
-                .map(this::toDto)
+                .map(FieldDefinitionMapper::toDto)
                 .toList();
     }
 
@@ -103,7 +104,7 @@ public class FieldDefinitionController {
         field.setCreatedAt(LocalDateTime.now());
         field.setUpdatedAt(LocalDateTime.now());
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(fieldDefinitionRepository.save(field)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(FieldDefinitionMapper.toDto(fieldDefinitionRepository.save(field)));
     }
 
     @PutMapping("/{id}")
@@ -123,7 +124,7 @@ public class FieldDefinitionController {
                     field.setFormatPattern(req.getFormatPattern());
                     if (req.getShowInReport() != null) field.setShowInReport(req.getShowInReport());
                     field.setUpdatedAt(LocalDateTime.now());
-                    return ResponseEntity.ok(toDto(fieldDefinitionRepository.save(field)));
+                    return ResponseEntity.ok(FieldDefinitionMapper.toDto(fieldDefinitionRepository.save(field)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -139,26 +140,5 @@ public class FieldDefinitionController {
                 .replace('ç', 'c');
         String slug = normalized.replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
         return slug.isBlank() ? "alan" : slug;
-    }
-
-    private FieldDefinitionDto toDto(FieldDefinition f) {
-        FieldDefinitionDto dto = new FieldDefinitionDto();
-        dto.setId(f.getId());
-        dto.setScreenKey(f.getScreenKey());
-        dto.setScreenLabel(f.getScreenLabel());
-        dto.setFieldKey(f.getFieldKey());
-        dto.setFieldLabel(f.getFieldLabel());
-        dto.setFieldScope(f.getFieldScope() == null ? null : f.getFieldScope().name());
-        dto.setFieldType(f.getFieldType() == null ? null : f.getFieldType().name());
-        dto.setDropdownOptions(f.getDropdownOptions());
-        dto.setIsActive(f.getIsActive());
-        dto.setIsRequired(f.getIsRequired());
-        dto.setMinValue(f.getMinValue());
-        dto.setMaxValue(f.getMaxValue());
-        dto.setExactLength(f.getExactLength());
-        dto.setFormatPattern(f.getFormatPattern());
-        dto.setShowInReport(f.getShowInReport());
-        dto.setDisplayOrder(f.getDisplayOrder());
-        return dto;
     }
 }

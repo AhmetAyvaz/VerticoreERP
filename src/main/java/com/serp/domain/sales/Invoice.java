@@ -62,6 +62,16 @@ public class Invoice {
     @Column(length = 20)
     private DocumentSource source = DocumentSource.STANDARD;
 
+    /** field_definitions: sales.invoices.form / tasiyici_firma, surucu_adi, arac_plakasi. */
+    @Column(name = "carrier_company")
+    private String carrierCompany;
+
+    @Column(name = "driver_name")
+    private String driverName;
+
+    @Column(name = "vehicle_plate", length = 20)
+    private String vehiclePlate;
+
     @Column(name = "efatura_provider", length = 30)
     private String efaturaProvider;
 

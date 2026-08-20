@@ -25,5 +25,8 @@ public class InvoiceDto {
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
     private String source;
+    private String carrierCompany;
+    private String driverName;
+    private String vehiclePlate;
     private List<InvoiceItemDto> items = new ArrayList<>();
 }

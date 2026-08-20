@@ -6,10 +6,12 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,20 +20,25 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/sales/customers")
 public class CustomerController {
 
+    private static final String SCREEN_KEY = "sales.customers.form";
+
     private final CustomerRepository customerRepository;
     private final DocumentNumberingService documentNumberingService;
     private final InvoiceRepository invoiceRepository;
     private final DeletePolicyService deletePolicyService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public CustomerController(
             CustomerRepository customerRepository,
             DocumentNumberingService documentNumberingService,
             InvoiceRepository invoiceRepository,
-            DeletePolicyService deletePolicyService) {
+            DeletePolicyService deletePolicyService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
         this.invoiceRepository = invoiceRepository;
         this.deletePolicyService = deletePolicyService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -51,6 +58,8 @@ public class CustomerController {
     @PostMapping
     public CustomerDto create(@RequestBody CustomerDto request) {
         Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
+
         Customer customer = new Customer();
         customer.setCompanyId(companyId);
         customer.setCustomerCode(
@@ -61,6 +70,7 @@ public class CustomerController {
         customer.setCompanyName(request.getCompanyName());
         customer.setTaxNumber(request.getTaxNumber());
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());
+        customer.setSalesmanCode(request.getSalesmanCode());
         customer.setBalance(BigDecimal.ZERO);
         customer.setIsActive(true);
         customer.setCreatedAt(LocalDateTime.now());
@@ -69,6 +79,9 @@ public class CustomerController {
 
     @PutMapping("/{id}")
     public ResponseEntity<CustomerDto> update(@PathVariable Long id, @RequestBody CustomerDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
+
         return customerRepository
                 .findById(id)
                 .map(customer -> {
@@ -77,12 +90,21 @@ public class CustomerController {
                     if (request.getRiskLimit() != null) {
                         customer.setRiskLimit(request.getRiskLimit());
                     }
+                    customer.setSalesmanCode(request.getSalesmanCode());
                     if (request.getIsActive() != null) {
                         customer.setIsActive(request.getIsActive());
                     }
                     return ResponseEntity.ok(toDto(customerRepository.save(customer)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
+    private Map<String, Object> toFieldValues(CustomerDto request) {
+        return Map.of(
+                "risk_limiti", request.getRiskLimit() == null ? "" : request.getRiskLimit(),
+                "tckn_vergi_no", request.getTaxNumber() == null ? "" : request.getTaxNumber(),
+                "plasiyer_kodu", request.getSalesmanCode() == null ? "" : request.getSalesmanCode());
     }
 
     @DeleteMapping("/{id}")
@@ -109,6 +131,7 @@ public class CustomerController {
         dto.setCompanyName(customer.getCompanyName());
         dto.setTaxNumber(customer.getTaxNumber());
         dto.setRiskLimit(customer.getRiskLimit());
+        dto.setSalesmanCode(customer.getSalesmanCode());
         dto.setBalance(customer.getBalance());
         dto.setIsActive(customer.getIsActive());
         return dto;

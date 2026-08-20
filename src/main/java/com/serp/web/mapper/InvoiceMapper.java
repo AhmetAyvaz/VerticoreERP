@@ -27,6 +27,9 @@ public class InvoiceMapper {
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
         dto.setSource(invoice.getSource().name());
+        dto.setCarrierCompany(invoice.getCarrierCompany());
+        dto.setDriverName(invoice.getDriverName());
+        dto.setVehiclePlate(invoice.getVehiclePlate());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();

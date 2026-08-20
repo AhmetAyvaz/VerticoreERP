@@ -6,9 +6,11 @@ import com.serp.repository.StockMovementRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,20 +19,25 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/inventory/products")
 public class ProductController {
 
+    private static final String SCREEN_KEY = "inventory.products.form";
+
     private final ProductRepository productRepository;
     private final DocumentNumberingService documentNumberingService;
     private final StockMovementRepository stockMovementRepository;
     private final DeletePolicyService deletePolicyService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public ProductController(
             ProductRepository productRepository,
             DocumentNumberingService documentNumberingService,
             StockMovementRepository stockMovementRepository,
-            DeletePolicyService deletePolicyService) {
+            DeletePolicyService deletePolicyService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.productRepository = productRepository;
         this.documentNumberingService = documentNumberingService;
         this.stockMovementRepository = stockMovementRepository;
         this.deletePolicyService = deletePolicyService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -49,8 +56,11 @@ public class ProductController {
 
     @PostMapping
     public ProductDto create(@RequestBody ProductDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
+
         Product product = new Product();
-        product.setCompanyId(CurrentUser.get().companyId());
+        product.setCompanyId(companyId);
         product.setStockCode(
                 request.getStockCode() != null
                         ? request.getStockCode()
@@ -68,12 +78,16 @@ public class ProductController {
         }
         product.setCriticalStockLevel(nz(request.getCriticalStockLevel()));
         product.setCurrentStock(BigDecimal.ZERO);
+        product.setShelfLocationCode(request.getShelfLocationCode());
         product.setIsActive(true);
         return toDto(productRepository.save(product));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
+
         return productRepository
                 .findById(id)
                 .map(product -> {
@@ -88,12 +102,18 @@ public class ProductController {
                     if (request.getCriticalStockLevel() != null) {
                         product.setCriticalStockLevel(request.getCriticalStockLevel());
                     }
+                    product.setShelfLocationCode(request.getShelfLocationCode());
                     if (request.getIsActive() != null) {
                         product.setIsActive(request.getIsActive());
                     }
                     return ResponseEntity.ok(toDto(productRepository.save(product)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
+    private Map<String, Object> toFieldValues(ProductDto request) {
+        return Map.of("raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
     }
 
     @DeleteMapping("/{id}")
@@ -129,6 +149,7 @@ public class ProductController {
         dto.setSalesVatRate(product.getSalesVatRate());
         dto.setCriticalStockLevel(product.getCriticalStockLevel());
         dto.setCurrentStock(product.getCurrentStock());
+        dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
         return dto;
     }

@@ -51,6 +51,10 @@ public class Product {
     @Column(name = "current_stock", precision = 18, scale = 3)
     private BigDecimal currentStock = BigDecimal.ZERO;
 
+    /** field_definitions: inventory.products.form / raf_lokasyon_kodu. */
+    @Column(name = "shelf_location_code", length = 50)
+    private String shelfLocationCode;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 
