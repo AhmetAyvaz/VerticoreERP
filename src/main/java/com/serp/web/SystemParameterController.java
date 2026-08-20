@@ -1,12 +1,15 @@
 package com.serp.web;
 
+import com.serp.domain.parameter.ParameterDataType;
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.SystemParameterRepository;
 import com.serp.security.CurrentUser;
+import com.serp.web.dto.CreateSystemParameterRequest;
 import com.serp.web.dto.SystemParameterDto;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,6 +35,43 @@ public class SystemParameterController {
         return systemParameterRepository.findByCompanyIdAndModuleOrderByParamKey(companyId, module).stream()
                 .map(this::toDto)
                 .toList();
+    }
+
+    /**
+     * bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi) + PROGRESS.md - Kurulum
+     * ekranlarindaki "+ Ekle" ile spesifikasyonda olmayan ozel/ek bir
+     * parametre tanimlar. paramKey ayni sirket+modul icin zaten varsa 409
+     * doner (GlobalExceptionHandler IllegalStateException'i CONFLICT'e cevirir).
+     */
+    @PostMapping
+    public ResponseEntity<SystemParameterDto> create(@RequestParam String module, @RequestBody CreateSystemParameterRequest req) {
+        Long companyId = CurrentUser.get().companyId();
+        String paramKey = req.getParamKey() == null ? "" : req.getParamKey().trim();
+        if (paramKey.isBlank()) {
+            throw new IllegalArgumentException("Parametre adi bos olamaz");
+        }
+        if (systemParameterRepository.findByCompanyIdAndParamKey(companyId, paramKey).isPresent()) {
+            throw new IllegalStateException("Bu parametre adi zaten kullaniliyor: " + paramKey);
+        }
+        ParameterDataType dataType;
+        try {
+            dataType = ParameterDataType.valueOf(req.getDataType());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Gecersiz tip: " + req.getDataType());
+        }
+
+        SystemParameter param = new SystemParameter();
+        param.setCompanyId(companyId);
+        param.setParamKey(paramKey);
+        param.setParamValue(req.getValue() == null ? "" : req.getValue());
+        param.setDataType(dataType);
+        param.setModule(module);
+        param.setDescription(req.getDescription());
+        param.setIsActiveLogic(true);
+        param.setUpdatedBy(CurrentUser.get().userId());
+        param.setUpdatedAt(LocalDateTime.now());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(systemParameterRepository.save(param)));
     }
 
     @PutMapping("/{paramKey}")

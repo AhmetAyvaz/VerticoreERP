@@ -1,131 +1,90 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { SystemParameter } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { SettingsParameterForm } from './SettingsParameterForm'
+
+const DATA_TYPE_OPTIONS = ['BOOLEAN', 'STRING', 'INTEGER', 'DECIMAL', 'ENUM']
 
 /**
- * bkz. serp-spec.md SS4 (Modul Kurulum Ekranlari - Genel Kural) ve SS15
- * ek gorev 16. Tum 6 Kurulum ekrani (Satis/Satin Alma/Stok/Finans/
- * Muhasebe/Sistem) ayni parametre semasini (system_parameters) module
- * bazli okuyup yazdigi icin tek bir genel bilesen kullanilir.
+ * bkz. serp-spec.md SS4 (Modul Kurulum Ekranlari - Genel Kural) ve
+ * docs/ui-patterns.md SS1/SS3/SS4. Tum 6 Kurulum ekrani (Satis/Satin Alma/
+ * Stok/Finans/Muhasebe/Sistem) ayni parametre semasini (system_parameters)
+ * module bazli okuyup yazdigi icin tek bir genel bilesen kullanilir; Ekle/
+ * Duzenle standart Modal + tek kanonik form (SettingsParameterForm) uzerinden,
+ * liste ise standart DataTable (arama + sutun filtresi + siralama) uzerinden
+ * calisir.
  */
 export function SettingsPage({ module, title }: { module: string; title: string }) {
   const [params, setParams] = useState<SystemParameter[]>([])
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [savedKey, setSavedKey] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<SystemParameter | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
-    apiClient.get<SystemParameter[]>('/api/settings/parameters', { params: { module } }).then((res) => {
-      setParams(res.data)
-      setDrafts(Object.fromEntries(res.data.map((p) => [p.paramKey, p.paramValue])))
-    })
+    apiClient.get<SystemParameter[]>('/api/settings/parameters', { params: { module } }).then((res) => setParams(res.data))
   }
 
   useEffect(load, [module])
 
-  const enumOptions = (description?: string): string[] | null => {
-    if (!description) return null
-    const idx = description.lastIndexOf(':')
-    if (idx === -1) return null
-    const tail = description.slice(idx + 1).trim()
-    if (!/^[A-Z0-9_]+(,\s*[A-Z0-9_]+)+$/.test(tail)) return null
-    return tail.split(',').map((s) => s.trim())
+  const openNew = () => {
+    setEditing(undefined)
+    setModalOpen(true)
   }
 
-  const flash = (key: string) => {
-    setSavedKey(key)
-    setTimeout(() => setSavedKey((k) => (k === key ? null : k)), 1200)
+  const openEdit = (p: SystemParameter) => {
+    setEditing(p)
+    setModalOpen(true)
   }
 
-  const saveImmediate = async (key: string, value: string) => {
-    setError(null)
-    setDrafts((d) => ({ ...d, [key]: value }))
-    try {
-      await apiClient.put(`/api/settings/parameters/${key}`, { value })
-      flash(key)
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Parametre guncellenemedi')
-    }
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
   }
 
-  const saveDraft = async (key: string) => {
-    setError(null)
-    try {
-      await apiClient.put(`/api/settings/parameters/${key}`, { value: drafts[key] ?? '' })
-      flash(key)
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Parametre guncellenemedi')
-    }
+  const displayValue = (p: SystemParameter) => {
+    if (p.dataType === 'BOOLEAN') return p.paramValue === 'true' ? 'Evet' : 'Hayir'
+    return p.paramValue || '-'
   }
+
+  const columns: ColumnDef<SystemParameter>[] = [
+    { key: 'paramKey', header: 'Parametre', accessor: (p) => p.paramKey, filterType: 'text', render: (p) => <code>{p.paramKey}</code> },
+    { key: 'description', header: 'Aciklama', accessor: (p) => p.description ?? '', filterType: 'text' },
+    { key: 'dataType', header: 'Tip', accessor: (p) => p.dataType, filterType: 'enum', enumOptions: DATA_TYPE_OPTIONS, width: '110px' },
+    {
+      key: 'paramValue',
+      header: 'Deger',
+      accessor: (p) => p.paramValue,
+      filterType: 'text',
+      render: (p) => (
+        <span style={p.isActiveLogic === false ? { opacity: 0.55 } : undefined}>
+          {displayValue(p)}
+          {p.isActiveLogic === false && ' (placeholder)'}
+        </span>
+      ),
+    },
+  ]
 
   return (
     <div>
-      <h2>{title}</h2>
-      {error && <p className="form-error">{error}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>Parametre</th>
-            <th>Aciklama</th>
-            <th>Deger</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {params.map((p) => {
-            const options = p.dataType === 'ENUM' ? enumOptions(p.description) : null
-            const passive = p.isActiveLogic === false
-            return (
-              <tr key={p.paramKey} style={passive ? { opacity: 0.55 } : undefined}>
-                <td>
-                  <code>{p.paramKey}</code>
-                </td>
-                <td>
-                  {p.description}
-                  {passive && ' (placeholder - is mantigina henuz baglanmadi)'}
-                </td>
-                <td>
-                  {p.dataType === 'BOOLEAN' ? (
-                    <input
-                      type="checkbox"
-                      checked={drafts[p.paramKey] === 'true'}
-                      disabled={passive}
-                      onChange={(e) => saveImmediate(p.paramKey, String(e.target.checked))}
-                    />
-                  ) : options ? (
-                    <select
-                      value={drafts[p.paramKey] ?? ''}
-                      disabled={passive}
-                      onChange={(e) => saveImmediate(p.paramKey, e.target.value)}
-                    >
-                      {options.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type={p.dataType === 'INTEGER' || p.dataType === 'DECIMAL' ? 'number' : 'text'}
-                      disabled={passive}
-                      value={drafts[p.paramKey] ?? ''}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [p.paramKey]: e.target.value }))}
-                    />
-                  )}
-                </td>
-                <td>
-                  {(p.dataType === 'STRING' || p.dataType === 'INTEGER' || p.dataType === 'DECIMAL') && !passive && (
-                    <button onClick={() => saveDraft(p.paramKey)}>Kaydet</button>
-                  )}
-                  {savedKey === p.paramKey && <span className="saved-hint">Kaydedildi</span>}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>{title}</h2>
+        <button type="button" className="btn btn-primary" onClick={openNew}>
+          + Ekle
+        </button>
+      </div>
+      <DataTable
+        rows={params}
+        columns={columns}
+        getRowId={(p) => p.paramKey}
+        onEdit={openEdit}
+        searchPlaceholder="Parametre ara..."
+      />
+      {modalOpen && (
+        <Modal title={editing ? `Duzenle: ${editing.paramKey}` : 'Yeni Parametre'} onClose={() => setModalOpen(false)}>
+          <SettingsParameterForm module={module} existing={editing} onSaved={onSaved} />
+        </Modal>
+      )}
     </div>
   )
 }
