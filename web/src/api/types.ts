@@ -63,6 +63,26 @@ export interface SystemParameter {
   isActiveLogic?: boolean
 }
 
+/** bkz. serp-spec.md SS13 (field_definitions) - Kurulum "Alan Ayarlari" bolumu. */
+export interface FieldDefinition {
+  id?: number
+  screenKey: string
+  screenLabel: string
+  fieldKey: string
+  fieldLabel: string
+  fieldScope: 'HEADER' | 'LINE_ITEM' | 'LIST_COLUMN'
+  fieldType: 'TEXT' | 'NUMBER' | 'DATE' | 'DROPDOWN'
+  dropdownOptions?: string
+  isActive?: boolean
+  isRequired?: boolean
+  minValue?: number
+  maxValue?: number
+  exactLength?: number
+  formatPattern?: string
+  showInReport?: boolean
+  displayOrder?: number
+}
+
 export interface Supplier {
   id?: number
   companyId?: number

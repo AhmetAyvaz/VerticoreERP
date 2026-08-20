@@ -7,6 +7,7 @@ import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.PaymentType;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.FieldDefinitionRepository;
 import com.serp.repository.InvoiceRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -24,16 +25,19 @@ public class SalesRuleValidationService {
     private final CustomerRepository customerRepository;
     private final InvoiceRepository invoiceRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
+    private final FieldDefinitionRepository fieldDefinitionRepository;
 
     public SalesRuleValidationService(
             SystemParameterService systemParameterService,
             CustomerRepository customerRepository,
             InvoiceRepository invoiceRepository,
-            DeliveryNoteRepository deliveryNoteRepository) {
+            DeliveryNoteRepository deliveryNoteRepository,
+            FieldDefinitionRepository fieldDefinitionRepository) {
         this.systemParameterService = systemParameterService;
         this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
+        this.fieldDefinitionRepository = fieldDefinitionRepository;
     }
 
     /** SALES_CUST_RISK_EXCEEDED_ACTION: ALLOW, WARN_AND_ALLOW, BLOCK. */
@@ -56,13 +60,23 @@ public class SalesRuleValidationService {
         // WARN_AND_ALLOW: Faz 1'de ayri bir uyari kanali olmadigindan islem engellenmeden devam eder.
     }
 
-    /** SALES_INV_MAX_DISCOUNT_PERCENT tanimliysa iskonto toplaminin bunu asmadigini dogrular. */
+    /**
+     * SALES_INV_MAX_DISCOUNT_PERCENT tanimliysa iskonto toplaminin bunu
+     * asmadigini dogrular. [GUNCELLENDI - v7] Bu parametre field_definitions'a
+     * tasindi (bkz. serp-spec.md SS4.2, migration V8); kaynak artik
+     * field_definitions (screen_key=sales.invoices.form, field_key=iskonto_1,
+     * max_value) - eski system_parameters okumasi kaldirilirsa bu kontrol
+     * sessizce devre disi kalirdi, bu yuzden kaynak degistirildi, kontrolun
+     * kendisi (mantigi) aynen korundu.
+     */
     public void validateMaxDiscount(Long companyId, BigDecimal discount1, BigDecimal discount2) {
-        String maxDiscountValue = systemParameterService.getString(companyId, "SALES_INV_MAX_DISCOUNT_PERCENT", null);
-        if (maxDiscountValue == null) {
+        BigDecimal maxDiscount = fieldDefinitionRepository
+                .findByCompanyIdAndScreenKeyAndFieldKeyAndIsDeletedFalse(companyId, "sales.invoices.form", "iskonto_1")
+                .map(f -> f.getMaxValue())
+                .orElse(null);
+        if (maxDiscount == null) {
             return;
         }
-        BigDecimal maxDiscount = new BigDecimal(maxDiscountValue);
         BigDecimal totalDiscount = nz(discount1).add(nz(discount2));
         if (totalDiscount.compareTo(maxDiscount) > 0) {
             throw new BusinessRuleViolationException(
