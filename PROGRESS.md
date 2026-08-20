@@ -36,6 +36,7 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
 - [x] 15. RabbitMQ mesaj kuyruğu entegrasyonu (§0.1, §2A, `SYS_MESSAGE_QUEUE_PROVIDER`)
 - [x] 16. React (Web) frontend iskeleti — §1-§10'daki ekranlar (buyuk kapsam, ayrica onay gerekir)
 - [x] 17. React Native mobil frontend iskeleti — Sıcak Satış ekranı öncelikli (§2B) (buyuk kapsam, ayrica onay gerekir)
+- [x] 18. Web frontend'in tam ekran seti (§1-§10, 44 rota) — madde 16 "iskelet" kapsamını (3 sayfa) tamamlayan geri kalan 41 sayfa: 6 Kurulum ekranı (genel parametre CRUD API'si dahil), 11 basit CRUD liste/form (tedarikçi, ürün formu, depo, kasa/banka, çek/senet, hesap planı, yevmiye fişi, müşteri formu, satın alma faturası formu), 11 irsaliye/iade/sıcak satış akış ekranı, 6 Hareketler ekranı (tahsilat/ödeme girişi dahil), 5 Raporlar ekranı (gerçek backend agregasyon mantığı dahil), POS, Sektörel Profil Sihirbazı UI, Otomatik Yevmiye Kuralları ekranı (salt-okunur). Süreçte bulunup düzeltilen gerçek hatalar: PurchaseInvoiceController/ReturnController'da eksik belge numarası fallback'i, JournalEntryController'da eksik `@Transactional` (LazyInitializationException), 3 sayfada `customers`/`suppliers` Axios response'unun `.data` olmadan spread edilmesi, 8 formda `toISOString()` UTC tarih hatası, `SystemParameterService.getLong/getInteger`'da boş string NumberFormatException'ı, POS'ta müşterisiz satışta `POS_DEFAULT_CUSTOMER_ID` çözümlemesi eksikliği.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
