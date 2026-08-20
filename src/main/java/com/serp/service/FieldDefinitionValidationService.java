@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.parameter.FieldDefinition;
+import com.serp.domain.parameter.FieldScope;
 import com.serp.repository.FieldDefinitionRepository;
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,6 +29,15 @@ import org.springframework.stereotype.Service;
  * degismeyen alanlari Map'e hic koymayarak partial-update niyetini
  * ifade edebilir); anahtari varsa degeri null/bos olsa da zorunluluk
  * kontrolu calisir.
+ *
+ * Scope ayrimi: bir ekranin HEADER alanlari (fatura basligi gibi tek
+ * kayit) ile LINE_ITEM alanlari (kalem tablosu, birden fazla satir) ayni
+ * screen_key altinda ama farkli field_scope'ta yasar. Header dogrulamasi
+ * yalnizca HEADER kapsamli alanlari kontrol eder - aksi halde bir
+ * ekranda hem HEADER hem LINE_ITEM alani "zorunlu" ise, header Map'inde
+ * bulunmayan (cunku kalemde yasayan) bir alan sahte bir "eksik alan"
+ * hatasi firlatirdi. Kalem satirlari validateLineItemCreate ile HER
+ * satir icin ayri ayri dogrulanir (bkz. cagiran controller'daki dongu).
  */
 @Service
 public class FieldDefinitionValidationService {
@@ -39,13 +49,13 @@ public class FieldDefinitionValidationService {
     }
 
     public void validateCreate(Long companyId, String screenKey, Map<String, Object> values) {
-        for (FieldDefinition f : activeFields(companyId, screenKey)) {
+        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.HEADER)) {
             validateField(f, values, true);
         }
     }
 
     public void validateUpdate(Long companyId, String screenKey, Map<String, Object> values) {
-        for (FieldDefinition f : activeFields(companyId, screenKey)) {
+        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.HEADER)) {
             if (!values.containsKey(f.getFieldKey())) {
                 continue;
             }
@@ -53,11 +63,19 @@ public class FieldDefinitionValidationService {
         }
     }
 
-    private List<FieldDefinition> activeFields(Long companyId, String screenKey) {
+    /** Bir kalem/satir (LINE_ITEM kapsamli alanlar) icin - her satir icin ayri cagrilir. */
+    public void validateLineItemCreate(Long companyId, String screenKey, Map<String, Object> values) {
+        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.LINE_ITEM)) {
+            validateField(f, values, true);
+        }
+    }
+
+    private List<FieldDefinition> activeFields(Long companyId, String screenKey, FieldScope scope) {
         return fieldDefinitionRepository
                 .findByCompanyIdAndScreenKeyAndIsDeletedFalseOrderByDisplayOrderAsc(companyId, screenKey)
                 .stream()
                 .filter(f -> Boolean.TRUE.equals(f.getIsActive()))
+                .filter(f -> f.getFieldScope() == scope)
                 .toList();
     }
 

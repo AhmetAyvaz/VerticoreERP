@@ -30,9 +30,19 @@ export function SalesInvoiceFormPage() {
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
 
+  const customerIdActive = isFieldActive(fields, 'customer_id')
+  const customerIdRequired = isFieldRequired(fields, 'customer_id')
+  const paymentTypeActive = isFieldActive(fields, 'payment_type')
   const carrierActive = isFieldActive(fields, 'tasiyici_firma')
   const driverActive = isFieldActive(fields, 'surucu_adi')
   const plateActive = isFieldActive(fields, 'arac_plakasi')
+  const productIdActive = isFieldActive(fields, 'product_id')
+  const productIdRequired = isFieldRequired(fields, 'product_id')
+  const quantityActive = isFieldActive(fields, 'quantity')
+  const quantityRequired = isFieldRequired(fields, 'quantity')
+  const unitPriceActive = isFieldActive(fields, 'unit_price')
+  const unitPriceRequired = isFieldRequired(fields, 'unit_price')
+  const vatRateActive = isFieldActive(fields, 'vat_rate')
   const discount1Active = isFieldActive(fields, 'iskonto_1')
   const discount1Required = isFieldRequired(fields, 'iskonto_1')
   const discount1Constraints = getFieldConstraints(fields, 'iskonto_1')
@@ -51,9 +61,9 @@ export function SalesInvoiceFormPage() {
     setError(null)
     try {
       await apiClient.post('/api/sales/invoices', {
-        customerId: customerId || undefined,
+        customerId: customerIdActive ? customerId || undefined : undefined,
         invoiceDate: todayLocalDate(),
-        paymentType,
+        paymentType: paymentTypeActive ? paymentType : undefined,
         source: 'STANDARD',
         carrierCompany: carrierActive ? carrierCompany || undefined : undefined,
         driverName: driverActive ? driverName || undefined : undefined,
@@ -75,24 +85,32 @@ export function SalesInvoiceFormPage() {
       <div className="card">
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
-            <label>
-              Musteri
-              <select value={customerId} onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')} required>
-                <option value="">Seciniz</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.companyName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Odeme Tipi
-              <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'CREDIT')}>
-                <option value="CREDIT">Vadeli</option>
-                <option value="CASH">Pesin</option>
-              </select>
-            </label>
+            {customerIdActive && (
+              <label>
+                Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select
+                  value={customerId}
+                  onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
+                  required={customerIdRequired}
+                >
+                  <option value="">Seciniz</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.companyName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {paymentTypeActive && (
+              <label>
+                Odeme Tipi
+                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'CREDIT')}>
+                  <option value="CREDIT">Vadeli</option>
+                  <option value="CASH">Pesin</option>
+                </select>
+              </label>
+            )}
             {carrierActive && (
               <label>
                 Tasiyici Firma
@@ -116,10 +134,10 @@ export function SalesInvoiceFormPage() {
           <table className="items-table">
             <thead>
               <tr>
-                <th>Urun</th>
-                <th>Miktar</th>
-                <th>Birim Fiyat</th>
-                <th>KDV %</th>
+                {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
+                {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
+                {vatRateActive && <th>KDV %</th>}
                 {discount1Active && <th>Iskonto 1 %{discount1Required && ' *'}</th>}
                 {discount2Active && <th>Iskonto 2 %</th>}
                 {withholdingActive && <th>Tevkifat %</th>}
@@ -129,44 +147,54 @@ export function SalesInvoiceFormPage() {
             <tbody>
               {items.map((item, index) => (
                 <tr key={index}>
-                  <td>
-                    <select
-                      value={item.productId || ''}
-                      onChange={(e) => updateItem(index, { productId: Number(e.target.value) })}
-                      required
-                    >
-                      <option value="">Seciniz</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.productName}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      step="0.001"
-                      value={item.quantity}
-                      onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={item.unitPrice}
-                      onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={item.vatRate}
-                      onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
-                    />
-                  </td>
+                  {productIdActive && (
+                    <td>
+                      <select
+                        value={item.productId || ''}
+                        onChange={(e) => updateItem(index, { productId: Number(e.target.value) })}
+                        required={productIdRequired}
+                      >
+                        <option value="">Seciniz</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.productName}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
+                  {quantityActive && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.001"
+                        required={quantityRequired}
+                        value={item.quantity}
+                        onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
+                  {unitPriceActive && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required={unitPriceRequired}
+                        value={item.unitPrice}
+                        onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
+                  {vatRateActive && (
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={item.vatRate}
+                        onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}
+                      />
+                    </td>
+                  )}
                   {discount1Active && (
                     <td>
                       <input

@@ -4,21 +4,28 @@ import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.CashBankAccountDto;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama). */
+/** bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13. */
 @RestController
 @RequestMapping("/api/finance/accounts")
 public class CashBankAccountController {
 
-    private final CashBankAccountRepository cashBankAccountRepository;
+    private static final String SCREEN_KEY = "finance.accounts.form";
 
-    public CashBankAccountController(CashBankAccountRepository cashBankAccountRepository) {
+    private final CashBankAccountRepository cashBankAccountRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
+
+    public CashBankAccountController(
+            CashBankAccountRepository cashBankAccountRepository, FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.cashBankAccountRepository = cashBankAccountRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -37,8 +44,19 @@ public class CashBankAccountController {
 
     @PostMapping
     public CashBankAccountDto create(@RequestBody CashBankAccountDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "account_name", request.getAccountName() == null ? "" : request.getAccountName(),
+                        "account_type", request.getAccountType() == null ? "" : request.getAccountType(),
+                        "bank_name", request.getBankName() == null ? "" : request.getBankName(),
+                        "iban", request.getIban() == null ? "" : request.getIban(),
+                        "account_code", request.getAccountCode() == null ? "" : request.getAccountCode()));
+
         CashBankAccount account = new CashBankAccount();
-        account.setCompanyId(CurrentUser.get().companyId());
+        account.setCompanyId(companyId);
         account.setAccountName(request.getAccountName());
         account.setAccountType(AccountType.valueOf(request.getAccountType()));
         account.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());

@@ -6,24 +6,33 @@ import com.serp.domain.finance.Payment;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.PaymentRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris) ve SS4.3 (Finans Hareketleri). */
+/** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris) ve SS4.3 (Finans Hareketleri), SS0.1/SS1/SS4/SS13. */
 @RestController
 @RequestMapping("/api/finance/payments")
 public class PaymentController {
 
+    private static final String SCREEN_KEY = "finance.transactions.form";
+
     private final PaymentRepository paymentRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
-    public PaymentController(PaymentRepository paymentRepository, CashBankAccountRepository cashBankAccountRepository) {
+    public PaymentController(
+            PaymentRepository paymentRepository,
+            CashBankAccountRepository cashBankAccountRepository,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -39,6 +48,17 @@ public class PaymentController {
     @Transactional
     public PaymentDto create(@RequestBody PaymentDto request) {
         Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "payment_type", request.getPaymentType() == null ? "" : request.getPaymentType(),
+                        "party_type", request.getPartyType() == null ? "" : request.getPartyType(),
+                        "party_id", request.getPartyId() == null ? "" : request.getPartyId(),
+                        "cash_bank_account_id", request.getCashBankAccountId() == null ? "" : request.getCashBankAccountId(),
+                        "tutar", request.getAmount() == null ? "" : request.getAmount(),
+                        "payment_date", request.getPaymentDate() == null ? "" : request.getPaymentDate()));
+
         Payment payment = new Payment();
         payment.setCompanyId(companyId);
         payment.setPaymentType(FinancePaymentType.valueOf(request.getPaymentType()));

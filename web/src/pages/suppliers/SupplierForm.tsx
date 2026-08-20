@@ -15,6 +15,10 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [isActive, setIsActive] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const companyNameActive = isFieldActive(fields, 'company_name')
+  const companyNameRequired = isFieldRequired(fields, 'company_name')
+  const taxNumberActive = isFieldActive(fields, 'tax_number')
+  const taxNumberRequired = isFieldRequired(fields, 'tax_number')
   const ibanActive = isFieldActive(fields, 'iban')
   const ibanRequired = isFieldRequired(fields, 'iban')
 
@@ -33,16 +37,18 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
     e.preventDefault()
     setError(null)
     try {
+      const companyNameValue = companyNameActive ? companyName : undefined
+      const taxNumberValue = taxNumberActive ? taxNumber || undefined : undefined
       const ibanValue = ibanActive ? iban || undefined : undefined
       if (id) {
         await apiClient.put(`/api/purchases/suppliers/${id}`, {
-          companyName,
-          taxNumber: taxNumber || undefined,
+          companyName: companyNameValue,
+          taxNumber: taxNumberValue,
           iban: ibanValue,
           isActive,
         })
       } else {
-        await apiClient.post('/api/purchases/suppliers', { companyName, taxNumber: taxNumber || undefined, iban: ibanValue })
+        await apiClient.post('/api/purchases/suppliers', { companyName: companyNameValue, taxNumber: taxNumberValue, iban: ibanValue })
       }
       onSaved()
     } catch (err: any) {
@@ -53,14 +59,18 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
       {error && <p className="form-error">{error}</p>}
-      <label>
-        Ticari Unvan
-        <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required />
-      </label>
-      <label>
-        Vergi No
-        <input value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
-      </label>
+      {companyNameActive && (
+        <label>
+          Ticari Unvan{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+          <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required={companyNameRequired} />
+        </label>
+      )}
+      {taxNumberActive && (
+        <label>
+          Vergi No{taxNumberRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+          <input value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} required={taxNumberRequired} />
+        </label>
+      )}
       {ibanActive && (
         <label>
           IBAN{ibanRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}

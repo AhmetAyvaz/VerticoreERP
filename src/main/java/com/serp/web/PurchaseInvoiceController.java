@@ -4,6 +4,7 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.DocumentNumberingService;
@@ -14,29 +15,35 @@ import com.serp.web.mapper.PurchaseInvoiceMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris). */
+/** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), SS0.1/SS1/SS4/SS13. */
 @RestController
 @RequestMapping("/api/purchases/invoices")
 public class PurchaseInvoiceController {
+
+    private static final String SCREEN_KEY = "purchases.invoices.form";
 
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceService purchaseInvoiceService;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
     private final DocumentNumberingService documentNumberingService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceService purchaseInvoiceService,
             PurchaseInvoiceMapper purchaseInvoiceMapper,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
         this.documentNumberingService = documentNumberingService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -61,6 +68,9 @@ public class PurchaseInvoiceController {
     @PostMapping
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(
+                companyId, SCREEN_KEY, Map.of("supplier_id", request.getSupplierId() == null ? "" : request.getSupplierId()));
+
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(companyId);
         invoice.setInvoiceNumber(
@@ -76,6 +86,13 @@ public class PurchaseInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (PurchaseInvoiceItemDto itemDto : request.getItems()) {
+            fieldDefinitionValidationService.validateLineItemCreate(
+                    companyId,
+                    SCREEN_KEY,
+                    Map.of(
+                            "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
+                            "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
+                            "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), null, null, itemDto.getVatRate());
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();

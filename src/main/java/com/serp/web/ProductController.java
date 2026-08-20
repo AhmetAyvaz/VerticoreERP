@@ -113,7 +113,16 @@ public class ProductController {
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
     private Map<String, Object> toFieldValues(ProductDto request) {
-        return Map.of("raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
+        return Map.of(
+                "product_name", request.getProductName() == null ? "" : request.getProductName(),
+                "product_type", request.getProductType() == null ? "" : request.getProductType(),
+                "unit", request.getUnit() == null ? "" : request.getUnit(),
+                "purchase_price", request.getPurchasePrice() == null ? "" : request.getPurchasePrice(),
+                "sales_price", request.getSalesPrice() == null ? "" : request.getSalesPrice(),
+                "purchase_vat_rate", request.getPurchaseVatRate() == null ? "" : request.getPurchaseVatRate(),
+                "sales_vat_rate", request.getSalesVatRate() == null ? "" : request.getSalesVatRate(),
+                "critical_stock_level", request.getCriticalStockLevel() == null ? "" : request.getCriticalStockLevel(),
+                "raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
     }
 
     @DeleteMapping("/{id}")

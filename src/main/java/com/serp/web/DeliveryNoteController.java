@@ -10,6 +10,7 @@ import com.serp.security.CurrentUser;
 import com.serp.service.DeliveryNoteService;
 import com.serp.service.DeliveryNoteToInvoiceService;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.ConvertDeliveryNotesRequest;
 import com.serp.web.dto.DeliveryNoteDto;
 import com.serp.web.dto.DeliveryNoteItemDto;
@@ -19,6 +20,7 @@ import com.serp.web.mapper.DeliveryNoteMapper;
 import com.serp.web.mapper.InvoiceMapper;
 import com.serp.web.mapper.PurchaseInvoiceMapper;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +40,7 @@ public class DeliveryNoteController {
     private final DeliveryNoteMapper deliveryNoteMapper;
     private final InvoiceMapper invoiceMapper;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -46,7 +49,8 @@ public class DeliveryNoteController {
             DocumentNumberingService documentNumberingService,
             DeliveryNoteMapper deliveryNoteMapper,
             InvoiceMapper invoiceMapper,
-            PurchaseInvoiceMapper purchaseInvoiceMapper) {
+            PurchaseInvoiceMapper purchaseInvoiceMapper,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
@@ -54,6 +58,7 @@ public class DeliveryNoteController {
         this.deliveryNoteMapper = deliveryNoteMapper;
         this.invoiceMapper = invoiceMapper;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -79,9 +84,21 @@ public class DeliveryNoteController {
     @PostMapping
     public DeliveryNoteDto create(@RequestBody DeliveryNoteDto request) {
         Long companyId = CurrentUser.get().companyId();
+        Direction direction = Direction.valueOf(request.getDirection());
+        // bkz. serp-spec.md SS0.1/SS1/SS4/SS13 - yalnizca SALES yonu (sales.delivery_notes.form) icin
+        // alan kurallari tanimli; PURCHASE yonunde (purchases.delivery_notes.form) henuz hic satir
+        // yok, bu yuzden validasyon bir no-op olur (davranis degismez).
+        String screenKey = direction == Direction.SALES ? "sales.delivery_notes.form" : "purchases.delivery_notes.form";
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                screenKey,
+                Map.of(
+                        "party_id", request.getPartyId() == null ? "" : request.getPartyId(),
+                        "warehouse_id", request.getWarehouseId() == null ? "" : request.getWarehouseId(),
+                        "delivery_date", request.getDeliveryDate() == null ? "" : request.getDeliveryDate()));
+
         DeliveryNote deliveryNote = new DeliveryNote();
         deliveryNote.setCompanyId(companyId);
-        Direction direction = Direction.valueOf(request.getDirection());
         deliveryNote.setDirection(direction);
         String numberingFormatKey = direction == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
         deliveryNote.setDeliveryNoteNumber(
@@ -95,6 +112,13 @@ public class DeliveryNoteController {
         deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {
+            fieldDefinitionValidationService.validateLineItemCreate(
+                    companyId,
+                    screenKey,
+                    Map.of(
+                            "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
+                            "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
+                            "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
             DeliveryNoteItem item = new DeliveryNoteItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());

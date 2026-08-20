@@ -6,9 +6,11 @@ import com.serp.domain.accounting.JournalEntryType;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.FieldDefinitionValidationService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import com.serp.web.dto.JournalEntryDto;
 import com.serp.web.dto.JournalEntryLineDto;
 import org.springframework.http.HttpStatus;
@@ -16,18 +18,24 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-/** bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma - manuel MAHSUP fisi). */
+/** bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma - manuel MAHSUP fisi), SS0.1/SS1/SS4/SS13. */
 @RestController
 @RequestMapping("/api/accounting/journal-entries")
 public class JournalEntryController {
 
+    private static final String SCREEN_KEY = "accounting.journal_entries.form";
+
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public JournalEntryController(
-            JournalEntryRepository journalEntryRepository, DocumentNumberingService documentNumberingService) {
+            JournalEntryRepository journalEntryRepository,
+            DocumentNumberingService documentNumberingService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -45,6 +53,22 @@ public class JournalEntryController {
         Long companyId = CurrentUser.get().companyId();
         if (request.getLines() == null || request.getLines().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "En az bir yevmiye satiri gerekli");
+        }
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "entry_date", request.getEntryDate() == null ? "" : request.getEntryDate(),
+                        "description", request.getDescription() == null ? "" : request.getDescription()));
+        for (JournalEntryLineDto lineDto : request.getLines()) {
+            fieldDefinitionValidationService.validateLineItemCreate(
+                    companyId,
+                    SCREEN_KEY,
+                    Map.of(
+                            "account_code", lineDto.getAccountCode() == null ? "" : lineDto.getAccountCode(),
+                            "line_description", lineDto.getDescription() == null ? "" : lineDto.getDescription(),
+                            "debit", lineDto.getDebit() == null ? "" : lineDto.getDebit(),
+                            "credit", lineDto.getCredit() == null ? "" : lineDto.getCredit()));
         }
         BigDecimal totalDebit = request.getLines().stream()
                 .map(l -> l.getDebit() == null ? BigDecimal.ZERO : l.getDebit())

@@ -3,20 +3,26 @@ package com.serp.web;
 import com.serp.domain.vansales.Vehicle;
 import com.serp.repository.VehicleRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.VehicleDto;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS1.9 (Arac/Rota Tanimlama Sayfasi). */
+/** bkz. serp-spec.md SS1.9 (Arac/Rota Tanimlama Sayfasi), SS0.1/SS1/SS4/SS13. */
 @RestController
 @RequestMapping("/api/sales/vehicles")
 public class VehicleController {
 
-    private final VehicleRepository vehicleRepository;
+    private static final String SCREEN_KEY = "sales.vehicles.form";
 
-    public VehicleController(VehicleRepository vehicleRepository) {
+    private final VehicleRepository vehicleRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
+
+    public VehicleController(VehicleRepository vehicleRepository, FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.vehicleRepository = vehicleRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     @GetMapping
@@ -30,8 +36,16 @@ public class VehicleController {
 
     @PostMapping
     public VehicleDto create(@RequestBody VehicleDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "plate_number", request.getPlateNumber() == null ? "" : request.getPlateNumber(),
+                        "warehouse_id", request.getWarehouseId() == null ? "" : request.getWarehouseId()));
+
         Vehicle vehicle = new Vehicle();
-        vehicle.setCompanyId(CurrentUser.get().companyId());
+        vehicle.setCompanyId(companyId);
         vehicle.setPlateNumber(request.getPlateNumber());
         vehicle.setDriverUserId(request.getDriverUserId());
         vehicle.setWarehouseId(request.getWarehouseId());

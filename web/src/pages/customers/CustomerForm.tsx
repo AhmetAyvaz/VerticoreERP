@@ -35,6 +35,8 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
     }
   }, [id])
 
+  const companyNameActive = isFieldActive(fields, 'company_name')
+  const companyNameRequired = isFieldRequired(fields, 'company_name')
   const riskLimitActive = isFieldActive(fields, 'risk_limiti')
   const riskLimitConstraints = getFieldConstraints(fields, 'risk_limiti')
   const taxNumberActive = isFieldActive(fields, 'tckn_vergi_no')
@@ -45,6 +47,10 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (companyNameActive && companyNameRequired && !companyName.trim()) {
+      setError('Ticari Unvan alani zorunludur')
+      return
+    }
     if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
       setError('TCKN/Vergi No alani zorunludur')
       return
@@ -59,7 +65,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
     }
     try {
       const payload = {
-        companyName,
+        companyName: companyNameActive ? companyName : undefined,
         taxNumber: taxNumberActive ? taxNumber || undefined : undefined,
         riskLimit: riskLimitActive ? Number(riskLimit) : undefined,
         salesmanCode: salesmanActive ? salesmanCode || undefined : undefined,
@@ -78,10 +84,12 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
       {error && <p className="form-error">{error}</p>}
-      <label>
-        Ticari Unvan
-        <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required />
-      </label>
+      {companyNameActive && (
+        <label>
+          Ticari Unvan{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+          <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} required={companyNameRequired} />
+        </label>
+      )}
       {taxNumberActive && (
         <label>
           TCKN/Vergi No{taxNumberRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}

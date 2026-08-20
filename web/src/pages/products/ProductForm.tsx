@@ -6,7 +6,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 const SCREEN_KEY = 'inventory.products.form'
 
 /** bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). bkz. serp-spec.md SS0.1/SS1/SS4/SS13 -
- * Raf/Lokasyon Kodu alaninin gorunurlugu/zorunlulugu field_definitions'tan okunur. */
+ * tum alanlarin gorunurlugu/zorunlulugu field_definitions'tan (Kurulum > Alan Ayarlari) okunur. */
 export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void }) {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const [productName, setProductName] = useState('')
@@ -21,6 +21,15 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   const [isActive, setIsActive] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const productNameActive = isFieldActive(fields, 'product_name')
+  const productNameRequired = isFieldRequired(fields, 'product_name')
+  const productTypeActive = isFieldActive(fields, 'product_type')
+  const unitActive = isFieldActive(fields, 'unit')
+  const purchasePriceActive = isFieldActive(fields, 'purchase_price')
+  const salesPriceActive = isFieldActive(fields, 'sales_price')
+  const purchaseVatRateActive = isFieldActive(fields, 'purchase_vat_rate')
+  const salesVatRateActive = isFieldActive(fields, 'sales_vat_rate')
+  const criticalStockLevelActive = isFieldActive(fields, 'critical_stock_level')
   const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
   const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
 
@@ -46,14 +55,14 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
     e.preventDefault()
     setError(null)
     const payload = {
-      productName,
-      productType,
-      unit,
-      purchasePrice: Number(purchasePrice),
-      salesPrice: Number(salesPrice),
-      purchaseVatRate: Number(purchaseVatRate),
-      salesVatRate: Number(salesVatRate),
-      criticalStockLevel: Number(criticalStockLevel),
+      productName: productNameActive ? productName : undefined,
+      productType: productTypeActive ? productType : undefined,
+      unit: unitActive ? unit : undefined,
+      purchasePrice: purchasePriceActive ? Number(purchasePrice) : undefined,
+      salesPrice: salesPriceActive ? Number(salesPrice) : undefined,
+      purchaseVatRate: purchaseVatRateActive ? Number(purchaseVatRate) : undefined,
+      salesVatRate: salesVatRateActive ? Number(salesVatRate) : undefined,
+      criticalStockLevel: criticalStockLevelActive ? Number(criticalStockLevel) : undefined,
       shelfLocationCode: shelfActive ? shelfLocationCode || undefined : undefined,
       isActive,
     }
@@ -72,43 +81,59 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
       {error && <p className="form-error">{error}</p>}
-      <label>
-        Urun Adi
-        <input value={productName} onChange={(e) => setProductName(e.target.value)} required />
-      </label>
-      <label>
-        Urun Tipi
-        <select value={productType} onChange={(e) => setProductType(e.target.value)}>
-          <option value="TICARI_MAL">Ticari Mal</option>
-          <option value="HAMMADDE">Hammadde</option>
-          <option value="YARI_MAMUL">Yari Mamul</option>
-          <option value="HIZMET">Hizmet</option>
-        </select>
-      </label>
-      <label>
-        Birim
-        <input value={unit} onChange={(e) => setUnit(e.target.value)} />
-      </label>
-      <label>
-        Alis Fiyati
-        <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
-      </label>
-      <label>
-        Satis Fiyati
-        <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
-      </label>
-      <label>
-        Alis KDV %
-        <input type="number" value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)} />
-      </label>
-      <label>
-        Satis KDV %
-        <input type="number" value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)} />
-      </label>
-      <label>
-        Kritik Stok Seviyesi
-        <input type="number" value={criticalStockLevel} onChange={(e) => setCriticalStockLevel(e.target.value)} />
-      </label>
+      {productNameActive && (
+        <label>
+          Urun Adi{productNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+          <input value={productName} onChange={(e) => setProductName(e.target.value)} required={productNameRequired} />
+        </label>
+      )}
+      {productTypeActive && (
+        <label>
+          Urun Tipi
+          <select value={productType} onChange={(e) => setProductType(e.target.value)}>
+            <option value="TICARI_MAL">Ticari Mal</option>
+            <option value="HAMMADDE">Hammadde</option>
+            <option value="YARI_MAMUL">Yari Mamul</option>
+            <option value="HIZMET">Hizmet</option>
+          </select>
+        </label>
+      )}
+      {unitActive && (
+        <label>
+          Birim
+          <input value={unit} onChange={(e) => setUnit(e.target.value)} />
+        </label>
+      )}
+      {purchasePriceActive && (
+        <label>
+          Alis Fiyati
+          <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
+        </label>
+      )}
+      {salesPriceActive && (
+        <label>
+          Satis Fiyati
+          <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
+        </label>
+      )}
+      {purchaseVatRateActive && (
+        <label>
+          Alis KDV %
+          <input type="number" value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)} />
+        </label>
+      )}
+      {salesVatRateActive && (
+        <label>
+          Satis KDV %
+          <input type="number" value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)} />
+        </label>
+      )}
+      {criticalStockLevelActive && (
+        <label>
+          Kritik Stok Seviyesi
+          <input type="number" value={criticalStockLevel} onChange={(e) => setCriticalStockLevel(e.target.value)} />
+        </label>
+      )}
       {shelfActive && (
         <label>
           Raf/Lokasyon Kodu{shelfRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}

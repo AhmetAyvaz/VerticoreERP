@@ -102,6 +102,7 @@ public class CustomerController {
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
     private Map<String, Object> toFieldValues(CustomerDto request) {
         return Map.of(
+                "company_name", request.getCompanyName() == null ? "" : request.getCompanyName(),
                 "risk_limiti", request.getRiskLimit() == null ? "" : request.getRiskLimit(),
                 "tckn_vergi_no", request.getTaxNumber() == null ? "" : request.getTaxNumber(),
                 "plasiyer_kodu", request.getSalesmanCode() == null ? "" : request.getSalesmanCode());

@@ -82,13 +82,6 @@ public class SalesInvoiceController {
     @PostMapping
     public InvoiceDto create(@RequestBody InvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
-        fieldDefinitionValidationService.validateCreate(
-                companyId,
-                SCREEN_KEY,
-                Map.of(
-                        "tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany(),
-                        "surucu_adi", request.getDriverName() == null ? "" : request.getDriverName(),
-                        "arac_plakasi", request.getVehiclePlate() == null ? "" : request.getVehiclePlate()));
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
@@ -107,6 +100,19 @@ public class SalesInvoiceController {
                                 + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista musteri secin.");
             }
         }
+
+        // field_definitions dogrulamasi POS'un otomatik cozdugu customerId ile yapilir - aksi halde
+        // musteri secilmeden yapilan POS satisi (gecerli bir akis) sahte "Musteri zorunludur" hatasi alirdi.
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                SCREEN_KEY,
+                Map.of(
+                        "customer_id", customerId == null ? "" : customerId,
+                        "payment_type", request.getPaymentType() == null ? "" : request.getPaymentType(),
+                        "tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany(),
+                        "surucu_adi", request.getDriverName() == null ? "" : request.getDriverName(),
+                        "arac_plakasi", request.getVehiclePlate() == null ? "" : request.getVehiclePlate()));
+
         invoice.setCustomerId(customerId);
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
@@ -121,6 +127,13 @@ public class SalesInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (InvoiceItemDto itemDto : request.getItems()) {
+            fieldDefinitionValidationService.validateLineItemCreate(
+                    companyId,
+                    SCREEN_KEY,
+                    Map.of(
+                            "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
+                            "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
+                            "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
             salesRuleValidationService.validateMaxDiscount(companyId, itemDto.getDiscount1(), itemDto.getDiscount2());
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),

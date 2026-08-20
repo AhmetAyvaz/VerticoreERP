@@ -97,7 +97,10 @@ public class SupplierController {
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
     private Map<String, Object> toFieldValues(SupplierDto request) {
-        return Map.of("iban", request.getIban() == null ? "" : request.getIban());
+        return Map.of(
+                "company_name", request.getCompanyName() == null ? "" : request.getCompanyName(),
+                "tax_number", request.getTaxNumber() == null ? "" : request.getTaxNumber(),
+                "iban", request.getIban() == null ? "" : request.getIban());
     }
 
     @DeleteMapping("/{id}")
