@@ -17,6 +17,11 @@ import { PlaceholderPage } from './pages/PlaceholderPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
+import { AccountingReportsPage } from './pages/reports/AccountingReportsPage'
+import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
+import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
+import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
+import { SalesReportsPage } from './pages/reports/SalesReportsPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
@@ -71,6 +76,11 @@ function App() {
           <Route path="inventory/transactions" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<FinanceTransactionsPage />} />
           <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
+          <Route path="sales/reports" element={<SalesReportsPage />} />
+          <Route path="purchases/reports" element={<PurchaseReportsPage />} />
+          <Route path="inventory/reports" element={<InventoryReportsPage />} />
+          <Route path="finance/reports" element={<FinanceReportsPage />} />
+          <Route path="accounting/reports" element={<AccountingReportsPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
           <Route path="accounting/journal-entries/form" element={<JournalEntryFormPage />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />

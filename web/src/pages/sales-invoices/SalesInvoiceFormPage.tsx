@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice, InvoiceItem, Product } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 const emptyItem: InvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
@@ -38,7 +39,7 @@ export function SalesInvoiceFormPage() {
     try {
       await apiClient.post('/api/sales/invoices', {
         customerId: customerId || undefined,
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayLocalDate(),
         paymentType,
         source: 'STANDARD',
         items: items.filter((it) => it.productId),

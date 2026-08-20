@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Vehicle } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 /** bkz. serp-spec.md SS1.12 (Gun Sonu Arac Mutabakati). */
 export function VehicleReconciliationPage() {
@@ -8,7 +9,7 @@ export function VehicleReconciliationPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [vehicleId, setVehicleId] = useState('')
   const [productId, setProductId] = useState('')
-  const [reconciliationDate, setReconciliationDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [reconciliationDate, setReconciliationDate] = useState(() => todayLocalDate())
   const [loadedQuantity, setLoadedQuantity] = useState('0')
   const [soldQuantity, setSoldQuantity] = useState('0')
   const [returnedQuantity, setReturnedQuantity] = useState('0')

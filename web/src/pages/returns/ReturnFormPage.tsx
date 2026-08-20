@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice, Product, Supplier } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 interface Line {
   productId: string
@@ -16,7 +17,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   const [products, setProducts] = useState<Product[]>([])
   const [originalInvoiceId, setOriginalInvoiceId] = useState('')
   const [reason, setReason] = useState('')
-  const [creditNoteDate, setCreditNoteDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [creditNoteDate, setCreditNoteDate] = useState(() => todayLocalDate())
   const [lines, setLines] = useState<Line[]>([{ productId: '', quantity: '1', unitPrice: '0', vatRate: '20' }])
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ id: number } | null>(null)

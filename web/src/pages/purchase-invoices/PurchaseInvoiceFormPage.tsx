@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Supplier } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 interface PurchaseInvoiceItem {
   productId: number
@@ -53,7 +54,7 @@ export function PurchaseInvoiceFormPage() {
     try {
       await apiClient.post('/api/purchases/invoices', {
         supplierId: supplierId || undefined,
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayLocalDate(),
         items: items.filter((it) => it.productId),
       })
       setItems([{ ...emptyItem }])

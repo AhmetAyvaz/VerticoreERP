@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Vehicle, Warehouse } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 interface LoadingLine {
   productId: string
@@ -14,7 +15,7 @@ export function VehicleLoadingFormPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [vehicleId, setVehicleId] = useState('')
   const [sourceWarehouseId, setSourceWarehouseId] = useState('')
-  const [loadDate, setLoadDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [loadDate, setLoadDate] = useState(() => todayLocalDate())
   const [lines, setLines] = useState<LoadingLine[]>([{ productId: '', quantity: '1' }])
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)

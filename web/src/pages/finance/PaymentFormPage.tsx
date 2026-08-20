@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, Payment, Supplier } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 /** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris Sayfasi). */
 export function PaymentFormPage() {
@@ -9,7 +10,7 @@ export function PaymentFormPage() {
   const [partyId, setPartyId] = useState('')
   const [cashBankAccountId, setCashBankAccountId] = useState('')
   const [amount, setAmount] = useState('0')
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])

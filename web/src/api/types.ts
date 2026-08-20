@@ -227,3 +227,73 @@ export interface Invoice {
   source?: 'STANDARD' | 'POS' | 'VAN_SALES'
   items: InvoiceItem[]
 }
+
+export interface TrialBalanceRow {
+  accountCode: string
+  accountName: string
+  accountType?: string
+  totalDebit: number
+  totalCredit: number
+  balance: number
+}
+
+export interface LedgerLine {
+  entryNumber: string
+  entryDate: string
+  description?: string
+  debit: number
+  credit: number
+}
+
+export interface InventoryValuationRow {
+  productId: number
+  productName: string
+  currentStock: number
+  purchasePrice: number
+  totalValue: number
+}
+
+export interface StockTurnoverRow {
+  productId: number
+  productName: string
+  totalOutQuantity: number
+  currentStock: number
+  turnoverRatio: number
+}
+
+export interface DeadStockRow {
+  productId: number
+  productName: string
+  currentStock: number
+  lastOutMovementDate?: string
+}
+
+export interface CashFlowRow {
+  date: string
+  expectedInflow: number
+  expectedOutflow: number
+}
+
+export interface CustomerAgingRow {
+  customerId: number
+  customerName: string
+  bucket0to30: number
+  bucket31to60: number
+  bucket61to90: number
+  bucketOver90: number
+  total: number
+}
+
+export interface ProductSalesRow {
+  productId: number
+  productName: string
+  totalQuantity: number
+  totalAmount: number
+}
+
+export interface SupplierSummaryRow {
+  supplierId: number
+  supplierName: string
+  invoiceCount: number
+  totalAmount: number
+}

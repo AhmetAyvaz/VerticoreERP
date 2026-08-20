@@ -2,13 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntryLine } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 const emptyLine: JournalEntryLine = { accountCode: '', description: '', debit: 0, credit: 0 }
 
 /** bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma - manuel MAHSUP fisi). */
 export function JournalEntryFormPage() {
   const navigate = useNavigate()
-  const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [entryDate, setEntryDate] = useState(() => todayLocalDate())
   const [description, setDescription] = useState('')
   const [lines, setLines] = useState<JournalEntryLine[]>([{ ...emptyLine }, { ...emptyLine }])
   const [error, setError] = useState<string | null>(null)

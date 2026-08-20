@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Customer, Product, Supplier, Warehouse } from '../../api/types'
+import { todayLocalDate } from '../../utils/date'
 
 interface Line {
   productId: string
@@ -15,7 +16,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [products, setProducts] = useState<Product[]>([])
   const [partyId, setPartyId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
-  const [deliveryDate, setDeliveryDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [deliveryDate, setDeliveryDate] = useState(() => todayLocalDate())
   const [lines, setLines] = useState<Line[]>([{ productId: '', quantity: '1', unitPrice: '0' }])
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
