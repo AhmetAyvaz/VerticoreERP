@@ -68,6 +68,7 @@ public class CategoryService {
         Category category = new Category();
         category.setCompanyId(companyId);
         category.setName(name);
+        category.setCode(normalizeCode(request.getCode()));
         category.setParentId(parent == null ? null : parent.getId());
         category.setStatus(request.getStatus() == null || request.getStatus());
         category.setCreatedAt(LocalDateTime.now());
@@ -99,6 +100,9 @@ public class CategoryService {
             Long effectiveParentId = request.getParentId();
             checkSiblingNameUnique(companyId, effectiveParentId, newName, id);
             category.setName(newName);
+        }
+        if (request.getCode() != null) {
+            category.setCode(normalizeCode(request.getCode()));
         }
         category.setUpdatedAt(LocalDateTime.now());
         Category saved = categoryRepository.save(category);
@@ -261,10 +265,19 @@ public class CategoryService {
         return request.getName().trim();
     }
 
+    /** bkz. GÖREV bölüm 1 (madde 45) - bos string'i null'a cevirir, bosluklari kirpar (numaratör tokeni icin tutarli). */
+    private String normalizeCode(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        return code.trim();
+    }
+
     private CategoryDto toDto(Category category, boolean hasChildren, Map<Long, String> nameById) {
         CategoryDto dto = new CategoryDto();
         dto.setId(category.getId());
         dto.setName(category.getName());
+        dto.setCode(category.getCode());
         dto.setParentId(category.getParentId());
         dto.setStatus(category.getStatus());
         dto.setHasChildren(hasChildren);

@@ -1,6 +1,7 @@
 package com.serp.web.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,7 +24,10 @@ public class ProductDto {
     private BigDecimal currentStock;
     private String shelfLocationCode;
     private Boolean isActive;
-    private String barcode;
+    /** bkz. GÖREV bölüm 2-3 (madde 45) - eski tekil `barcode` yerine Sistem+Harici barkodların dinamik dizisi. */
+    private List<ProductBarcodeDto> barcodes;
+    /** Salt-okunur (yalnızca liste ekranında, N+1-önleyici olarak doldurulur): birincil barkod. */
+    private String primaryBarcode;
     /** bkz. GÖREV bölüm 3 - eski `categoryCode` (serbest metin) yerine gerçek {@link com.serp.domain.inventory.Category} FK'i. */
     private Long categoryId;
     /** Salt-okunur (yalnizca yanitta doldurulur): kategorinin ID tabanli tam yolunun insan-okur karsiligi, orn. "Gida > Mantar Urunleri". */

@@ -43,7 +43,7 @@ export function ProductListPage() {
       filterType: 'enum',
       enumOptions: ['TICARI_MAL', 'HAMMADDE', 'YARI_MAMUL', 'MAMUL', 'HIZMET'],
     },
-    { key: 'barcode', header: 'Barkod', accessor: (p) => p.barcode, filterType: 'text' },
+    { key: 'barcode', header: 'Barkod', accessor: (p) => p.primaryBarcode ?? '-', filterType: 'text' },
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },
     { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
     { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },

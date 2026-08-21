@@ -30,6 +30,8 @@ export interface PartyGroup {
 export interface Category {
   id?: number
   name: string
+  /** bkz. GÖREV bölüm 1 (madde 45) - Numaratör {CATEGORY_CODE} dinamik tokeni icin, opsiyonel. */
+  code?: string
   parentId?: number | null
   status?: boolean
   /** Salt-okunur (yalnizca yanitta gelir). */
@@ -144,7 +146,10 @@ export interface Product {
   currentStock?: number
   shelfLocationCode?: string
   isActive?: boolean
-  barcode?: string
+  /** bkz. GÖREV bölüm 2-3 (madde 45) - eski tekil `barcode` yerine Sistem+Harici barkodların dinamik dizisi. */
+  barcodes?: ProductBarcode[]
+  /** Salt-okunur (yalnızca liste ekranında, N+1-önleyici olarak doldurulur): birincil barkod. */
+  primaryBarcode?: string
   /** bkz. GÖREV bölüm 3 (V21) - eski serbest-metin `categoryCode` yerine gercek Category FK'i. */
   categoryId?: number
   /** Salt-okunur (yalnizca yanitta gelir): kategorinin tam yol etiketi, orn. "Gida > Mantar Urunleri". */
@@ -154,6 +159,28 @@ export interface Product {
   currency?: string
   secondaryUnit?: string
   secondaryUnitMultiplier?: number
+}
+
+/** bkz. GÖREV bölüm 2-3 (madde 45) - Ürün Kartı "Barkod Yönetimi" bölümü. */
+export interface ProductBarcode {
+  id?: number
+  barcode: string
+  sourceType: 'SYSTEM' | 'MANUAL'
+  description?: string
+  isPrimary?: boolean
+}
+
+/** bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi (`/settings/numerators`). */
+export interface Numerator {
+  id?: number
+  objectType: string
+  label: string
+  prefix: string
+  separator: string
+  padding: number
+  currentCounter?: number
+  yearlyReset: boolean
+  isEan13: boolean
 }
 
 export interface InvoiceItem {

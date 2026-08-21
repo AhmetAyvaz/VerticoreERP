@@ -32,6 +32,10 @@ public class Category {
     @Column(nullable = false, length = 150)
     private String name;
 
+    /** bkz. GÖREV bölüm 1 (madde 45) - Numaratör Önek dinamik tokeni {CATEGORY_CODE} bu alani cozer. Opsiyonel, kisa (orn. "GID"). */
+    @Column(length = 20)
+    private String code;
+
     /** NULL = en ust seviye kok kategori. */
     @Column(name = "parent_id")
     private Long parentId;

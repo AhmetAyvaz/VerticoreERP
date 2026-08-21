@@ -1,23 +1,31 @@
 package com.serp.web;
 
+import com.serp.domain.inventory.BarcodeSourceType;
 import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.ProductBarcode;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.repository.ProductBarcodeRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.CategoryService;
 import com.serp.service.DeletePolicyService;
-import com.serp.service.DocumentNumberingService;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.service.NumeratorService;
+import com.serp.service.ProductBarcodeUpsertService;
 import com.serp.web.dto.CategoryDto;
+import com.serp.web.dto.ProductBarcodeDto;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 /** bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun Listesi). */
@@ -28,25 +36,31 @@ public class ProductController {
     private static final String SCREEN_KEY = "inventory.products.form";
 
     private final ProductRepository productRepository;
-    private final DocumentNumberingService documentNumberingService;
     private final StockMovementRepository stockMovementRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final CategoryService categoryService;
+    private final NumeratorService numeratorService;
+    private final ProductBarcodeRepository productBarcodeRepository;
+    private final ProductBarcodeUpsertService productBarcodeUpsertService;
 
     public ProductController(
             ProductRepository productRepository,
-            DocumentNumberingService documentNumberingService,
             StockMovementRepository stockMovementRepository,
             DeletePolicyService deletePolicyService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
-            CategoryService categoryService) {
+            CategoryService categoryService,
+            NumeratorService numeratorService,
+            ProductBarcodeRepository productBarcodeRepository,
+            ProductBarcodeUpsertService productBarcodeUpsertService) {
         this.productRepository = productRepository;
-        this.documentNumberingService = documentNumberingService;
         this.stockMovementRepository = stockMovementRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.categoryService = categoryService;
+        this.numeratorService = numeratorService;
+        this.productBarcodeRepository = productBarcodeRepository;
+        this.productBarcodeUpsertService = productBarcodeUpsertService;
     }
 
     /**
@@ -68,12 +82,18 @@ public class ProductController {
                 inactiveCategoryIds.add(c.getId());
             }
         }
+        // bkz. PROGRESS.md madde 36/37'deki AYNI N+1-onleyici desen - liste ekraninda her
+        // urunun birincil barkodunu gostermek icin TUM barkodlar tek sorguyla cekilir.
+        Map<Long, ProductBarcode> primaryBarcodeByProductId = new HashMap<>();
+        for (ProductBarcode b : productBarcodeRepository.findByCompanyIdAndIsDeletedFalseAndIsPrimaryTrue(companyId)) {
+            primaryBarcodeByProductId.put(b.getProductId(), b);
+        }
         return productRepository.findAll().stream()
                 .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
                 .filter(p -> !Boolean.TRUE.equals(activeCategoryOnly)
                         || p.getCategoryId() == null
                         || !inactiveCategoryIds.contains(p.getCategoryId()))
-                .map(p -> toDto(p, categoryPathLabelById))
+                .map(p -> toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId())))
                 .toList();
     }
 
@@ -83,20 +103,20 @@ public class ProductController {
         Map<Long, String> categoryPathLabelById = categoryPathLabelMap(companyId);
         return productRepository
                 .findById(id)
-                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById)))
+                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById, barcodesOf(companyId, id), null)))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
+    @Transactional
     public ProductDto create(@RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
 
         String stockCode = request.getStockCode() != null
                 ? request.getStockCode()
-                : documentNumberingService.next("URN", java.time.LocalDate.now().getYear(), productRepository.count() + 1);
+                : numeratorService.generate(companyId, NumeratorObjectType.PRODUCT_STOCK_CODE, request.getCategoryId());
         checkStockCodeUnique(companyId, stockCode, null);
-        checkBarcodeUnique(companyId, request.getBarcode(), null);
 
         Product product = new Product();
         product.setCompanyId(companyId);
@@ -104,10 +124,17 @@ public class ProductController {
         applyFields(companyId, product, request);
         product.setCurrentStock(BigDecimal.ZERO);
         product.setIsActive(true);
-        return toDto(productRepository.save(product), categoryPathLabelMap(companyId));
+        Product saved = productRepository.save(product);
+
+        // bkz. GÖREV bölüm 2-3 - Barkod Yonetimi (Sistem + Harici barkodlar) urunle AYNI
+        // transaction'da yazilir (PartyAddress/PartyContact upsert ile ayni desen).
+        productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
+
+        return toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null);
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
         fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
@@ -119,12 +146,13 @@ public class ProductController {
                         checkStockCodeUnique(companyId, request.getStockCode(), id);
                         product.setStockCode(request.getStockCode());
                     }
-                    checkBarcodeUnique(companyId, request.getBarcode(), id);
                     applyFields(companyId, product, request);
                     if (request.getIsActive() != null) {
                         product.setIsActive(request.getIsActive());
                     }
-                    return ResponseEntity.ok(toDto(productRepository.save(product), categoryPathLabelMap(companyId)));
+                    Product saved = productRepository.save(product);
+                    productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
+                    return ResponseEntity.ok(toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -137,7 +165,15 @@ public class ProductController {
         return map;
     }
 
-    /** bkz. GÖREV bölüm 3.B.4 - ayni Stok Kodu/Barkod ile ikinci urun engellenir (servis katmani;
+    private List<ProductBarcodeDto> barcodesOf(Long companyId, Long productId) {
+        List<ProductBarcodeDto> result = new ArrayList<>();
+        for (ProductBarcode b : productBarcodeRepository.findByCompanyIdAndProductIdAndIsDeletedFalseOrderByIdAsc(companyId, productId)) {
+            result.add(toBarcodeDto(b));
+        }
+        return result;
+    }
+
+    /** bkz. GÖREV bölüm 3.B.4 - ayni Stok Kodu ile ikinci urun engellenir (servis katmani;
      * V19'daki kismi UNIQUE index veritabani seviyesinde ikinci bir savunma katmanidir). */
     private void checkStockCodeUnique(Long companyId, String stockCode, Long excludeId) {
         productRepository
@@ -148,26 +184,11 @@ public class ProductController {
                 });
     }
 
-    private void checkBarcodeUnique(Long companyId, String barcode, Long excludeId) {
-        if (barcode == null || barcode.isBlank()) {
-            return;
-        }
-        productRepository
-                .findByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
-                .filter(p -> !p.getId().equals(excludeId))
-                .ifPresent(p -> {
-                    throw new BusinessRuleViolationException("Bu Barkod (" + barcode + ") baska bir urunde zaten kullaniliyor.");
-                });
-    }
-
     /** Olustur/Guncelle arasinda ORTAK alan atamalari (bkz. GÖREV bölüm 3.A - 4 sekmeli form). */
     private void applyFields(Long companyId, Product product, ProductDto request) {
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());
         product.setUnit(request.getUnit());
-        if (request.getBarcode() != null) {
-            product.setBarcode(request.getBarcode().isBlank() ? null : request.getBarcode());
-        }
         // bkz. GÖREV bölüm 3 - eski serbest-metin category_code yerine gercek Category FK'i;
         // var olan (ve ayni sirkete ait) bir kategori olup olmadigi dogrulanir (CATEGORY:PRODUCT
         // dropdown sentinel'i ile FieldDefinitionValidationService'te de AYRICA dogrulanir -
@@ -217,7 +238,6 @@ public class ProductController {
         values.put("sales_vat_rate", request.getSalesVatRate() == null ? "" : request.getSalesVatRate());
         values.put("critical_stock_level", request.getCriticalStockLevel() == null ? "" : request.getCriticalStockLevel());
         values.put("raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
-        values.put("barcode", request.getBarcode() == null ? "" : request.getBarcode());
         values.put("category_id", request.getCategoryId() == null ? "" : request.getCategoryId());
         values.put("max_stock_level", request.getMaxStockLevel() == null ? "" : request.getMaxStockLevel());
         values.put("default_warehouse_id", request.getDefaultWarehouseId() == null ? "" : request.getDefaultWarehouseId());
@@ -244,7 +264,9 @@ public class ProductController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private ProductDto toDto(Product product, Map<Long, String> categoryPathLabelById) {
+    /** Liste ekraninda (N+1 onleyici) `primaryBarcode` tek bir on-yuklu deger olarak verilir; Detay/Duzenle'de tam `barcodes[]` listesi verilir. */
+    private ProductDto toDto(
+            Product product, Map<Long, String> categoryPathLabelById, List<ProductBarcodeDto> barcodes, ProductBarcode primaryBarcode) {
         ProductDto dto = new ProductDto();
         dto.setId(product.getId());
         dto.setCompanyId(product.getCompanyId());
@@ -260,7 +282,6 @@ public class ProductController {
         dto.setCurrentStock(product.getCurrentStock());
         dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
-        dto.setBarcode(product.getBarcode());
         dto.setCategoryId(product.getCategoryId());
         dto.setCategoryPathLabel(
                 product.getCategoryId() == null ? null : categoryPathLabelById.get(product.getCategoryId()));
@@ -269,6 +290,22 @@ public class ProductController {
         dto.setCurrency(product.getCurrency());
         dto.setSecondaryUnit(product.getSecondaryUnit());
         dto.setSecondaryUnitMultiplier(product.getSecondaryUnitMultiplier());
+        if (barcodes != null) {
+            dto.setBarcodes(barcodes);
+        }
+        if (primaryBarcode != null) {
+            dto.setPrimaryBarcode(primaryBarcode.getBarcode());
+        }
+        return dto;
+    }
+
+    private static ProductBarcodeDto toBarcodeDto(ProductBarcode b) {
+        ProductBarcodeDto dto = new ProductBarcodeDto();
+        dto.setId(b.getId());
+        dto.setBarcode(b.getBarcode());
+        dto.setSourceType(b.getSourceType() == BarcodeSourceType.SYSTEM ? "SYSTEM" : "MANUAL");
+        dto.setDescription(b.getDescription());
+        dto.setIsPrimary(b.getIsPrimary());
         return dto;
     }
 }

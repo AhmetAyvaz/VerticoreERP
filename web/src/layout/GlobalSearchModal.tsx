@@ -61,7 +61,7 @@ export function GlobalSearchModal({ onClose }: { onClose: () => void }) {
       }
     }
     for (const p of products) {
-      if (p.productName?.toLowerCase().includes(q) || p.stockCode?.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q)) {
+      if (p.productName?.toLowerCase().includes(q) || p.stockCode?.toLowerCase().includes(q) || p.primaryBarcode?.toLowerCase().includes(q)) {
         out.push({ key: `p-${p.id}`, category: 'Urunler', icon: Package, label: p.productName, sublabel: p.stockCode, route: '/inventory/products' })
       }
     }

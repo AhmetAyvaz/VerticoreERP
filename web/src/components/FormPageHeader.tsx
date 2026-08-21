@@ -16,6 +16,7 @@ export function FormPageHeader({
   title,
   formId,
   saving,
+  savingLabel,
   extraActions,
 }: {
   backRoute: string
@@ -24,6 +25,9 @@ export function FormPageHeader({
   /** Kaydet butonunun `type="submit"` olarak baglandigi form'un id'si (bkz. `<form id={formId}>`). */
   formId: string
   saving?: boolean
+  /** bkz. GÖREV bölüm 2 (madde 45) - `saving` true iken "Kaydediliyor..." yerine gosterilecek ozel metin
+   * (orn. asenkron Sistem Barkodu uretimi surerken "Barkod Bekleniyor..."). Verilmezse varsayilan kullanilir. */
+  savingLabel?: string
   extraActions?: ReactNode
 }) {
   const navigate = useNavigate()
@@ -42,7 +46,7 @@ export function FormPageHeader({
           Vazgec
         </button>
         <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
-          {saving ? 'Kaydediliyor...' : 'Kaydet'}
+          {saving ? (savingLabel ?? 'Kaydediliyor...') : 'Kaydet'}
         </button>
       </div>
     </div>

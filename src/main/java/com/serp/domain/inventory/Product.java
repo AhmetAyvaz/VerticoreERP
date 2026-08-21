@@ -33,9 +33,6 @@ public class Product {
     @Column(length = 20)
     private String unit;
 
-    @Column(name = "barcode", length = 50)
-    private String barcode;
-
     /** bkz. GÖREV bölüm 3 - eski serbest-metin `category_code` (V19) yerini alir; {@link Category}'ye FK (bkz. V21 migration). */
     @Column(name = "category_id")
     private Long categoryId;

@@ -9,8 +9,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByCompanyIdAndStockCodeAndIsDeletedFalse(Long companyId, String stockCode);
 
-    Optional<Product> findByCompanyIdAndBarcodeAndIsDeletedFalse(Long companyId, String barcode);
-
     /** bkz. GÖREV bölüm 3.C.2 (CategoryService silme guard'i - "altinda aktif urun olan kategori silinemez"). */
     boolean existsByCompanyIdAndCategoryIdAndIsDeletedFalse(Long companyId, Long categoryId);
 

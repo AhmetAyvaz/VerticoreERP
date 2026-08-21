@@ -1,11 +1,12 @@
-import { Boxes, DollarSign, Package, Ruler } from 'lucide-react'
+import { Barcode, Boxes, DollarSign, Package, Ruler } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
-import type { Product, Warehouse } from '../../api/types'
+import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
+import type { Product, ProductBarcode, Warehouse } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
@@ -33,7 +34,10 @@ export function ProductFormPage() {
   const [stockCode, setStockCode] = useState('')
   const [productName, setProductName] = useState('')
   const [productType, setProductType] = useState('TICARI_MAL')
-  const [barcode, setBarcode] = useState('')
+  const [barcodes, setBarcodes] = useState<ProductBarcode[]>([])
+  const [barcodeGenerationStatus, setBarcodeGenerationStatus] = useState<GenerationStatus>('idle')
+  const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
+  const [barcodeConflicts, setBarcodeConflicts] = useState<Record<number, string>>({})
   const [categoryId, setCategoryId] = useState<number | ''>('')
   const [unit, setUnit] = useState('ADET')
   const [purchasePrice, setPurchasePrice] = useState('0')
@@ -54,6 +58,12 @@ export function ProductFormPage() {
   const [loaded, setLoaded] = useState(!id)
 
   const productNameRef = useRef<HTMLInputElement>(null)
+  const barcodeCardRef = useRef<HTMLDivElement>(null)
+  // bkz. GÖREV bölüm 2 (madde 45) - "ilk yukleme"de (duzenleme modunda veriler gelince) otomatik
+  // uretimin YANLISLIKLA tetiklenmemesi icin: `armedRef` yalniz kullanicinin GERCEKTEN kategori
+  // degistirdigi andan itibaren true olur; `prevCategoryIdRef` onceki degeri tutar (StrictMode-safe).
+  const armedRef = useRef(false)
+  const prevCategoryIdRef = useRef<number | ''>('')
 
   const scrollToAndFocus = (el: HTMLElement | null) => {
     if (!el) return
@@ -86,7 +96,7 @@ export function ProductFormPage() {
         setStockCode(p.stockCode ?? '')
         setProductName(p.productName)
         setProductType(p.productType ?? 'TICARI_MAL')
-        setBarcode(p.barcode ?? '')
+        setBarcodes(p.barcodes ?? [])
         setCategoryId(p.categoryId ?? '')
         setUnit(p.unit ?? 'ADET')
         setPurchasePrice(String(p.purchasePrice ?? 0))
@@ -106,12 +116,80 @@ export function ProductFormPage() {
     }
   }, [id])
 
+  // bkz. GÖREV bölüm 2 (madde 45) - Kategori secildiginde/degistiginde Sistem Barkodu asenkron
+  // olarak (Numeratör uzerinden) uretilir. Onceki Sistem Barkodu (varsa) DAIMA once kaldirilir
+  // ("Kategori Degisim Guard'i" - bkz. GÖREV) - eski kategoriye ait barkod yeni urun icin gecersizdir.
+  // `generate` -> `check` ile mukerrerlik dogrulanir; cok dusuk ihtimalli bir cakisma tespit edilirse
+  // (`retrying` durumu) uretim en fazla 3 kez tekrar denenir, sonrasinda `error` durumuna dusulur.
+  const generateSystemBarcode = async (catId: number) => {
+    setBarcodes((prev) => prev.filter((b) => b.sourceType !== 'SYSTEM'))
+    setBarcodeGenerationStatus('loading')
+    setBarcodeGenerationMessage(undefined)
+    const maxAttempts = 3
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const genRes = await apiClient.post<{ barcode: string }>('/api/inventory/products/barcodes/generate', { categoryId: catId })
+        const candidate = genRes.data.barcode
+        const checkRes = await apiClient.get<{ conflict: boolean }>('/api/inventory/products/barcodes/check', {
+          params: { barcode: candidate, excludeProductId: id },
+        })
+        if (checkRes.data.conflict) {
+          setBarcodeGenerationStatus('retrying')
+          continue
+        }
+        setBarcodes((prev) => {
+          const withoutSystem = prev.filter((b) => b.sourceType !== 'SYSTEM')
+          const shouldBePrimary = withoutSystem.every((b) => !b.isPrimary)
+          return [...withoutSystem, { barcode: candidate, sourceType: 'SYSTEM' as const, isPrimary: shouldBePrimary }]
+        })
+        setBarcodeGenerationStatus('success')
+        return
+      } catch {
+        // bkz. yorum - agdan gelen gecici bir hata da ayni retry dongusune girer; son denemede asagida "error" olarak isaretlenir.
+      }
+    }
+    setBarcodeGenerationStatus('error')
+    setBarcodeGenerationMessage('Sistem barkodu uretilemedi. Lutfen tekrar deneyin veya manuel barkod ekleyin.')
+  }
+
+  useEffect(() => {
+    if (!loaded) return
+    if (!armedRef.current) {
+      // bkz. yorum - ilk render (mount veya duzenleme verisi yuklendikten hemen sonraki render) - tetikleme, sadece "kur".
+      armedRef.current = true
+      prevCategoryIdRef.current = categoryId
+      return
+    }
+    if (categoryId === prevCategoryIdRef.current) return
+    prevCategoryIdRef.current = categoryId
+    if (!categoryId) {
+      setBarcodes((prev) => prev.filter((b) => b.sourceType !== 'SYSTEM'))
+      setBarcodeGenerationStatus('idle')
+      setBarcodeGenerationMessage(undefined)
+      return
+    }
+    generateSystemBarcode(categoryId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryId, loaded])
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     if (productNameActive && productNameRequired && !productName.trim()) {
       setError('Urun Adi alani zorunludur')
       scrollToAndFocus(productNameRef.current)
+      return
+    }
+    // bkz. GÖREV bölüm 3.1 (madde 45) - asenkron Sistem Barkodu uretimi surerken ya da mevcut
+    // manuel barkod satirlarindan biri cakisma icindeyken Kaydet ENGELLENIR.
+    if (barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying') {
+      setError('Sistem Barkodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.')
+      scrollToAndFocus(barcodeCardRef.current)
+      return
+    }
+    if (Object.keys(barcodeConflicts).length > 0) {
+      setError('Mukerrer barkod hatasi cozulmeden kaydedilemez.')
+      scrollToAndFocus(barcodeCardRef.current)
       return
     }
     // bkz. eski yorum - KDV Dahil girisi acikken kaydetmeden once KDV HARIC tutara cevrilir.
@@ -121,7 +199,7 @@ export function ProductFormPage() {
       stockCode: stockCode.trim() ? stockCode.trim() : undefined,
       productName: productNameActive ? productName : undefined,
       productType: productTypeActive ? productType : undefined,
-      barcode: barcode.trim() || undefined,
+      barcodes,
       categoryId: categoryId || undefined,
       unit: unitActive ? unit : undefined,
       purchasePrice: purchasePriceActive ? toExclusive(purchasePrice, purchaseVatRate) : undefined,
@@ -163,7 +241,8 @@ export function ProductFormPage() {
           backRoute="/inventory/products"
           title={id ? 'Urun Duzenle' : 'Yeni Urun Olustur'}
           formId="product-form"
-          saving={saving}
+          saving={saving || barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying'}
+          savingLabel={barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying' ? 'Barkod Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
           {error && <p className="form-error">{error}</p>}
@@ -180,10 +259,6 @@ export function ProductFormPage() {
                   <input ref={productNameRef} value={productName} onChange={(e) => setProductName(e.target.value)} required={productNameRequired} />
                 </label>
               )}
-              <label>
-                Barkod (EAN/UPC)
-                <input value={barcode} onChange={(e) => setBarcode(e.target.value)} />
-              </label>
               <label>
                 Kategori
                 <SearchableSelect
@@ -214,6 +289,27 @@ export function ProductFormPage() {
                 </label>
               )}
             </div>
+          </FormSectionCard>
+
+          <FormSectionCard ref={barcodeCardRef} icon={Barcode} title="Barkod Yonetimi">
+            <ProductBarcodeManager
+              value={barcodes}
+              onChange={setBarcodes}
+              generationStatus={barcodeGenerationStatus}
+              generationMessage={barcodeGenerationMessage}
+              productId={id}
+              onDuplicateCheck={(index, conflictMessage) =>
+                setBarcodeConflicts((prev) => {
+                  const next = { ...prev }
+                  if (conflictMessage) {
+                    next[index] = conflictMessage
+                  } else {
+                    delete next[index]
+                  }
+                  return next
+                })
+              }
+            />
           </FormSectionCard>
 
           {!isService && (

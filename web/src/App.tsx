@@ -33,6 +33,7 @@ import { CategoryTreePage } from './pages/settings/CategoryTreePage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { FinanceParametersPage } from './pages/settings/FinanceParametersPage'
 import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPage'
+import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
@@ -117,6 +118,7 @@ function App() {
           <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
           <Route path="settings/finance-parameters" element={<FinanceParametersPage />} />
           <Route path="settings/invoicing-parameters" element={<InvoicingParametersPage />} />
+          <Route path="settings/numerators" element={<NumeratorListPage />} />
           <Route path="sales/pos" element={<PosPage />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />

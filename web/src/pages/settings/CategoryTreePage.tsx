@@ -239,7 +239,10 @@ function CategoryTreeNode({
         >
           {hasChildren && <ChevronRight size={14} className={isOpen ? 'category-tree-chevron-open' : ''} />}
         </button>
-        <span className="category-tree-name">{category.name}</span>
+        <span className="category-tree-name">
+          {category.name}
+          {category.code && <span className="form-hint" style={{ marginLeft: 'var(--space-2)' }}>({category.code})</span>}
+        </span>
         <span className={`status-badge ${category.status === false ? 'status-default' : 'status-approved'}`}>
           {category.status === false ? 'Pasif' : 'Aktif'}
         </span>
@@ -304,6 +307,7 @@ function CategoryForm({
   onSaved: () => void
 }) {
   const [name, setName] = useState(category?.name ?? '')
+  const [code, setCode] = useState(category?.code ?? '')
   const [selectedParentId, setSelectedParentId] = useState<string>(parentId != null ? String(parentId) : '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -323,6 +327,7 @@ function CategoryForm({
     try {
       const payload = {
         name: name.trim(),
+        code: code.trim() || undefined,
         parentId: selectedParentId ? Number(selectedParentId) : null,
       }
       if (mode === 'edit' && category?.id) {
@@ -342,9 +347,19 @@ function CategoryForm({
     <form onSubmit={onSubmit}>
       {error && <p className="form-error">{error}</p>}
       <div className="form-grid-2">
-        <label className="form-col-span-2">
+        <label>
           Kategori Adi <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        </label>
+        <label>
+          Kategori Kodu
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            placeholder="orn. GID"
+            maxLength={20}
+            title="Numaratör önek tokeni {CATEGORY_CODE} bu değeri kullanır (orn. Barkod üretiminde)."
+          />
         </label>
         <label className="form-col-span-2">
           Ust Kategori

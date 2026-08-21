@@ -91,6 +91,10 @@ public class MenuService {
             // SISTEM (SS10)
             MenuEntryDefinition.always("/settings/system", "Sistem Kurulumu", "SYSTEM"),
             MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
+            // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
+            // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
+            // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
+            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
 
             // SISTEM TANIMLAMALARI / MASTER DATA (bkz. PROGRESS.md madde 38)
             // bkz. GÖREV bölüm 1 - "Cari Tanimlari" (Musteri/Tedarikci Gruplari,
