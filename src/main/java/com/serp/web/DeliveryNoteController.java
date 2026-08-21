@@ -95,7 +95,10 @@ public class DeliveryNoteController {
                 Map.of(
                         "party_id", request.getPartyId() == null ? "" : request.getPartyId(),
                         "warehouse_id", request.getWarehouseId() == null ? "" : request.getWarehouseId(),
-                        "delivery_date", request.getDeliveryDate() == null ? "" : request.getDeliveryDate()));
+                        "delivery_date", request.getDeliveryDate() == null ? "" : request.getDeliveryDate(),
+                        "actual_ship_date", request.getActualShipDate() == null ? "" : request.getActualShipDate(),
+                        "vehicle_plate", request.getVehiclePlate() == null ? "" : request.getVehiclePlate(),
+                        "carrier_tax_number", request.getCarrierTaxNumber() == null ? "" : request.getCarrierTaxNumber()));
 
         DeliveryNote deliveryNote = new DeliveryNote();
         deliveryNote.setCompanyId(companyId);
@@ -105,12 +108,48 @@ public class DeliveryNoteController {
                 request.getDeliveryNoteNumber() != null
                         ? request.getDeliveryNoteNumber()
                         : documentNumberingService.generate(companyId, numberingFormatKey, "IRS", deliveryNoteRepository.count() + 1));
+        deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
+        applyRequestToDeliveryNote(deliveryNote, request, companyId, screenKey);
+
+        return deliveryNoteMapper.toDto(deliveryNoteService.create(deliveryNote));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - Irsaliye Listesi "Duzenle" aksiyonu: yalnizca OPEN icin. */
+    @PutMapping("/{id}")
+    public DeliveryNoteDto update(@PathVariable Long id, @RequestBody DeliveryNoteDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        DeliveryNote existing = deliveryNoteRepository
+                .findById(id)
+                .filter(dn -> companyId.equals(dn.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
+        String screenKey = existing.getDirection() == Direction.SALES ? "sales.delivery_notes.form" : "purchases.delivery_notes.form";
+
+        DeliveryNote patch = new DeliveryNote();
+        applyRequestToDeliveryNote(patch, request, companyId, screenKey);
+
+        return deliveryNoteMapper.toDto(deliveryNoteService.update(id, patch));
+    }
+
+    private void applyRequestToDeliveryNote(DeliveryNote deliveryNote, DeliveryNoteDto request, Long companyId, String screenKey) {
+        fieldDefinitionValidationService.validateCreate(
+                companyId,
+                screenKey,
+                Map.of(
+                        "party_id", request.getPartyId() == null ? "" : request.getPartyId(),
+                        "warehouse_id", request.getWarehouseId() == null ? "" : request.getWarehouseId(),
+                        "delivery_date", request.getDeliveryDate() == null ? "" : request.getDeliveryDate(),
+                        "actual_ship_date", request.getActualShipDate() == null ? "" : request.getActualShipDate(),
+                        "vehicle_plate", request.getVehiclePlate() == null ? "" : request.getVehiclePlate(),
+                        "carrier_tax_number", request.getCarrierTaxNumber() == null ? "" : request.getCarrierTaxNumber()));
+
         deliveryNote.setPartyType(PartyType.valueOf(request.getPartyType()));
         deliveryNote.setPartyId(request.getPartyId());
         deliveryNote.setWarehouseId(request.getWarehouseId());
         deliveryNote.setDeliveryDate(request.getDeliveryDate());
         deliveryNote.setShippingAddressId(request.getShippingAddressId());
-        deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
+        deliveryNote.setActualShipDate(request.getActualShipDate());
+        deliveryNote.setVehiclePlate(request.getVehiclePlate());
+        deliveryNote.setCarrierTaxNumber(request.getCarrierTaxNumber());
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
@@ -124,11 +163,10 @@ public class DeliveryNoteController {
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitPrice(itemDto.getUnitPrice());
+            item.setNotes(itemDto.getNotes());
             item.setDeliveryNote(deliveryNote);
             deliveryNote.getItems().add(item);
         }
-
-        return deliveryNoteMapper.toDto(deliveryNoteService.create(deliveryNote));
     }
 
     @PostMapping("/{id}/cancel")

@@ -16,21 +16,26 @@ public class MenuService {
 
     private static final List<MenuEntryDefinition> ENTRIES = List.of(
             // SATIS (SS5)
-            MenuEntryDefinition.always("/sales/customers/form", "Musteri Tanimlama", "SALES"),
+            // bkz. PROGRESS.md madde 39 - "Musteri Tanimlama"/"Satis Faturasi"/"Irsaliye Olusturma"
+            // gibi dogrudan form acan menu kalemleri KALDIRILDI; tum ekleme/olusturma islemleri
+            // ilgili Liste ekraninin (Musteri Listesi'ndeki "+ Ekle", Fatura Listesi'ndeki
+            // "+ Fatura Olustur", Irsaliye Listesi'ndeki "+ Irsaliye Olustur") butonlari uzerinden
+            // yapilir - route'lar (App.tsx) DEGISMEDI, yalnizca sidebar'dan kaldirildi.
             MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
-            MenuEntryDefinition.always("/sales/invoices/form", "Satis Faturasi", "SALES"),
+            MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             MenuEntryDefinition.booleanGated("/sales/pos", "Hizli Satis (POS)", "SALES", "POS_ENABLED"),
             MenuEntryDefinition.always("/sales/transactions", "Satis Hareketleri", "SALES"),
             MenuEntryDefinition.always("/sales/reports", "Satis Raporlari", "SALES"),
             MenuEntryDefinition.booleanGated(
-                    "/sales/delivery-notes/form", "Irsaliye Olusturma", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/sales/delivery-notes", "Acik Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
+                    "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
             MenuEntryDefinition.booleanGated(
                     "/sales/vehicles/form", "Arac/Rota Tanimlama", "SALES", "SALES_VAN_SALES_ENABLED"),
             MenuEntryDefinition.booleanGated(
                     "/sales/vehicle-loading/form", "Arac Stok Yukleme", "SALES", "SALES_VAN_SALES_ENABLED"),
-            MenuEntryDefinition.booleanGated("/sales/van-sales", "Sicak Satis", "SALES", "SALES_VAN_SALES_ENABLED"),
+            // bkz. PROGRESS.md madde 39 - "Sicak Satis" KALDIRILMADI, istisna olarak korunup
+            // yeniden adlandirildi.
+            MenuEntryDefinition.booleanGated(
+                    "/sales/van-sales", "Sicak / Hizli Satis (POS)", "SALES", "SALES_VAN_SALES_ENABLED"),
             MenuEntryDefinition.booleanGated(
                     "/sales/vehicle-reconciliation", "Gun Sonu Arac Mutabakati", "SALES", "SALES_VAN_SALES_ENABLED"),
             MenuEntryDefinition.enumGated(
@@ -38,15 +43,12 @@ public class MenuService {
             MenuEntryDefinition.always("/sales/settings", "Satis Kurulumu", "SALES"),
 
             // SATIN ALMA (SS6)
-            MenuEntryDefinition.always("/purchases/suppliers/form", "Tedarikci Tanimlama", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikci Listesi", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/invoices/form", "Satin Alma Faturasi", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/transactions", "Satin Alma Hareketleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports", "Satin Alma Raporlari", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
-                    "/purchases/delivery-notes/form", "Gelen Irsaliye Kaydi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/purchases/delivery-notes", "Acik Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
+                    "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
             MenuEntryDefinition.enumGated(
                     "/purchases/returns/form", "Iade Olusturma", "PURCHASE", "PURCH_RETURN_DOCUMENT_MODE", "CREDIT_NOTE"),
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),

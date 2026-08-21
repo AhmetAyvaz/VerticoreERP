@@ -34,6 +34,8 @@ public class InvoiceDto {
     private String orderNumber;
     private String contractNumber;
     private Long billingAddressId;
+    private String currency;
+    private String notes;
     /** Yalnizca istek (request) alani - kalici degil. bkz. SalesInvoiceController "Nihai Tuketici". */
     private Boolean retailCustomer;
     private List<InvoiceItemDto> items = new ArrayList<>();

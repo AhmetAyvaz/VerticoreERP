@@ -44,21 +44,7 @@ public class DeliveryNoteService {
         deliveryNote.setStatus(DeliveryNoteStatus.OPEN);
         deliveryNote.setCreatedAt(LocalDateTime.now());
         DeliveryNote saved = deliveryNoteRepository.save(deliveryNote);
-
-        StockMovementType movementType =
-                saved.getDirection() == Direction.SALES ? StockMovementType.IRSALIYE_CIKIS : StockMovementType.IRSALIYE_GIRIS;
-
-        for (DeliveryNoteItem item : saved.getItems()) {
-            if (saved.getDirection() == Direction.SALES) {
-                stockMovementService.recordOut(
-                        saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
-                        item.getQuantity(), item.getUnitPrice());
-            } else {
-                stockMovementService.recordIn(
-                        saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
-                        item.getQuantity(), item.getUnitPrice());
-            }
-        }
+        applyStock(saved);
         return saved;
     }
 
@@ -74,9 +60,65 @@ public class DeliveryNoteService {
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
         }
+        reverseStock(deliveryNote);
+        deliveryNote.setStatus(DeliveryNoteStatus.CANCELLED);
+        return deliveryNoteRepository.save(deliveryNote);
+    }
 
-        // Orijinal hareket SALES ise stok cikisiydi -> iptalde geri eklenir (giris).
-        // Orijinal hareket PURCHASE ise stok girisiydi -> iptalde geri dusurulur (cikis).
+    /**
+     * bkz. PROGRESS.md madde 39 - Irsaliye Listesi "Duzenle" aksiyonu: yalnizca OPEN irsaliye
+     * icin. Irsaliye olusturulunca stok ANINDA hareket ettigi icin (bkz. create()), duzenlemede
+     * ONCE eski kalemlerin stok etkisi ters kayitla (IRSALIYE_IPTAL) geri alinir, SONRA yeni
+     * kalemlerle stok tekrar hareket ettirilir (IRSALIYE_GIRIS/CIKIS) - net etki, kullanicinin
+     * yeni girdigi miktarlarla birebir eslesir; durum/kayit numarasi degismez.
+     */
+    @Transactional
+    public DeliveryNote update(Long deliveryNoteId, DeliveryNote updated) {
+        DeliveryNote existing = deliveryNoteRepository
+                .findById(deliveryNoteId)
+                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + deliveryNoteId));
+        if (existing.getStatus() != DeliveryNoteStatus.OPEN) {
+            throw new IllegalStateException("Sadece OPEN durumundaki irsaliye duzenlenebilir: id=" + deliveryNoteId);
+        }
+        reverseStock(existing);
+
+        existing.setPartyType(updated.getPartyType());
+        existing.setPartyId(updated.getPartyId());
+        existing.setWarehouseId(updated.getWarehouseId());
+        existing.setDeliveryDate(updated.getDeliveryDate());
+        existing.setShippingAddressId(updated.getShippingAddressId());
+        existing.setActualShipDate(updated.getActualShipDate());
+        existing.setVehiclePlate(updated.getVehiclePlate());
+        existing.setCarrierTaxNumber(updated.getCarrierTaxNumber());
+        existing.getItems().clear();
+        for (DeliveryNoteItem item : updated.getItems()) {
+            item.setDeliveryNote(existing);
+            existing.getItems().add(item);
+        }
+
+        DeliveryNote saved = deliveryNoteRepository.save(existing);
+        applyStock(saved);
+        return saved;
+    }
+
+    private void applyStock(DeliveryNote saved) {
+        StockMovementType movementType =
+                saved.getDirection() == Direction.SALES ? StockMovementType.IRSALIYE_CIKIS : StockMovementType.IRSALIYE_GIRIS;
+        for (DeliveryNoteItem item : saved.getItems()) {
+            if (saved.getDirection() == Direction.SALES) {
+                stockMovementService.recordOut(
+                        saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
+                        item.getQuantity(), item.getUnitPrice());
+            } else {
+                stockMovementService.recordIn(
+                        saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
+                        item.getQuantity(), item.getUnitPrice());
+            }
+        }
+    }
+
+    /** Orijinal hareket SALES ise stok cikisiydi -> ters kayit giris; PURCHASE ise tam tersi. */
+    private void reverseStock(DeliveryNote deliveryNote) {
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
             if (deliveryNote.getDirection() == Direction.SALES) {
                 stockMovementService.recordIn(
@@ -88,8 +130,5 @@ public class DeliveryNoteService {
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), item.getQuantity(), item.getUnitPrice());
             }
         }
-
-        deliveryNote.setStatus(DeliveryNoteStatus.CANCELLED);
-        return deliveryNoteRepository.save(deliveryNote);
     }
 }

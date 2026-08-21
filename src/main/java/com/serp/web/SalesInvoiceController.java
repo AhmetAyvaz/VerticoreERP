@@ -90,6 +90,41 @@ public class SalesInvoiceController {
                         ? request.getInvoiceNumber()
                         : documentNumberingService.generate(
                                 companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
+        invoice.setCreatedAt(LocalDateTime.now());
+        Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+
+        domainEventDispatcher.publish(DomainEvent.of(
+                DomainEventType.INVOICE_CREATED,
+                companyId,
+                Map.of(
+                        "invoiceId", saved.getId(),
+                        "invoiceNumber", saved.getInvoiceNumber(),
+                        "grandTotal", saved.getGrandTotal())));
+
+        return invoiceMapper.toDto(saved);
+    }
+
+    /** bkz. PROGRESS.md madde 39 - "Duzenle": yalnizca DRAFT fatura icin (hicbir stok/muhasebe
+     * hareketi yaratilmamis oldugundan tum basligin/kalemlerin serbestce degistirilmesi guvenlidir).
+     * bkz. bulunan gercek hata - @Transactional olmadan invoice.getItems().clear() lazy koleksiyon
+     * uzerinde "no Session" hatasi veriyordu (findById() sonrasi oturum kapaniyor). */
+    @PutMapping("/{id}")
+    @Transactional
+    public InvoiceDto update(@PathVariable Long id, @RequestBody InvoiceDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        Invoice invoice = invoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+        if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Sadece DRAFT durumundaki fatura duzenlenebilir: id=" + id);
+        }
+        invoice.getItems().clear();
+        Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        return invoiceMapper.toDto(saved);
+    }
+
+    private Invoice applyRequestToInvoice(Invoice invoice, InvoiceDto request, Long companyId) {
         DocumentSource source = request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource());
         Long customerId = request.getCustomerId();
         // Nihai Tuketici (perakende): POS disinda da, "retailCustomer" isaretliyken musteri
@@ -137,7 +172,8 @@ public class SalesInvoiceController {
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
         invoice.setBillingAddressId(request.getBillingAddressId());
-        invoice.setCreatedAt(LocalDateTime.now());
+        invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        invoice.setNotes(request.getNotes());
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
@@ -152,13 +188,14 @@ public class SalesInvoiceController {
             salesRuleValidationService.validateMaxDiscount(companyId, itemDto.getDiscount1(), itemDto.getDiscount2());
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
-                    itemDto.getVatRate());
+                    itemDto.getDiscountAmount(), itemDto.getVatRate());
             InvoiceItem item = new InvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitPrice(itemDto.getUnitPrice());
             item.setDiscount1(itemDto.getDiscount1());
             item.setDiscount2(itemDto.getDiscount2());
+            item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
             item.setWithholdingRate(itemDto.getWithholdingRate());
             item.setLineTotal(totals.grand());
@@ -174,22 +211,36 @@ public class SalesInvoiceController {
         salesRuleValidationService.validateRiskLimit(companyId, request.getCustomerId(), invoice.getGrandTotal());
         salesRuleValidationService.validateOverduePolicy(companyId, request.getCustomerId());
 
-        Invoice saved = invoiceRepository.save(invoice);
-
-        domainEventDispatcher.publish(DomainEvent.of(
-                DomainEventType.INVOICE_CREATED,
-                companyId,
-                Map.of(
-                        "invoiceId", saved.getId(),
-                        "invoiceNumber", saved.getInvoiceNumber(),
-                        "grandTotal", saved.getGrandTotal())));
-
-        return invoiceMapper.toDto(saved);
+        return invoice;
     }
 
     @PostMapping("/{id}/approve")
     public ResponseEntity<InvoiceDto> approve(@PathVariable Long id) {
         Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(approved));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - "GiB Iptal/Itiraz Isle": yalnizca APPROVED fatura icin, ters kayitla. */
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<InvoiceDto> cancel(@PathVariable Long id) {
+        Invoice cancelled = salesInvoiceService.cancelApproved(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(invoiceMapper.toDto(cancelled));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - Taslak durumundaki fatura hicbir stok/muhasebe hareketi
+     * yaratmadigindan (bkz. approve()) sadece DRAFT icin izinlidir; hard delete degil, is_deleted. */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        Invoice invoice = invoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+        if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
+        }
+        invoice.setIsDeleted(true);
+        invoiceRepository.save(invoice);
+        return ResponseEntity.noContent().build();
     }
 }

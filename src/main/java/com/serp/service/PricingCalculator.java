@@ -14,9 +14,30 @@ public final class PricingCalculator {
 
     public static LineTotals computeLine(
             BigDecimal quantity, BigDecimal unitPrice, BigDecimal discount1, BigDecimal discount2, BigDecimal vatRate) {
+        return computeLine(quantity, unitPrice, discount1, discount2, null, vatRate);
+    }
+
+    /**
+     * bkz. PROGRESS.md madde 39 (V18) - discountAmount (TL), yuzde indirimlerinden (discount1/discount2)
+     * SONRA, KDV hesabindan ONCE dusulen sabit tutarli bir indirim asamasidir (frontend '%'/'TL'
+     * toggle'i ile bu ikisi ayni satirda birlikte DEGIL, birbirinin YERINE kullanilir - ama hesap
+     * motoru ikisini de guvenle uygulayabilir, karisikliga izin vermez). Net, sifirin altina
+     * dusemez (asiri TL indirimi negatif fatura uretmez).
+     */
+    public static LineTotals computeLine(
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal discount1,
+            BigDecimal discount2,
+            BigDecimal discountAmount,
+            BigDecimal vatRate) {
         BigDecimal gross = quantity.multiply(unitPrice);
         BigDecimal afterDiscount1 = applyDiscount(gross, discount1);
-        BigDecimal net = applyDiscount(afterDiscount1, discount2).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal afterDiscount2 = applyDiscount(afterDiscount1, discount2);
+        BigDecimal net = afterDiscount2.subtract(nz(discountAmount)).setScale(2, RoundingMode.HALF_UP);
+        if (net.signum() < 0) {
+            net = BigDecimal.ZERO;
+        }
         BigDecimal vat = net.multiply(nz(vatRate)).divide(HUNDRED, 2, RoundingMode.HALF_UP);
         return new LineTotals(net, vat, net.add(vat));
     }

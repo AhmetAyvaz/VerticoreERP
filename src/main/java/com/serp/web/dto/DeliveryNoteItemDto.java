@@ -12,4 +12,5 @@ public class DeliveryNoteItemDto {
     private Long productId;
     private BigDecimal quantity;
     private BigDecimal unitPrice;
+    private String notes;
 }

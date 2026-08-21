@@ -28,5 +28,7 @@ public class PurchaseInvoiceDto {
     private String waybillNumber;
     private String orderNumber;
     private String contractNumber;
+    private String currency;
+    private String notes;
     private List<PurchaseInvoiceItemDto> items = new ArrayList<>();
 }

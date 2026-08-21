@@ -36,6 +36,8 @@ public class InvoiceMapper {
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
         dto.setBillingAddressId(invoice.getBillingAddressId());
+        dto.setCurrency(invoice.getCurrency());
+        dto.setNotes(invoice.getNotes());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();
@@ -44,6 +46,7 @@ public class InvoiceMapper {
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setDiscount1(item.getDiscount1());
             itemDto.setDiscount2(item.getDiscount2());
+            itemDto.setDiscountAmount(item.getDiscountAmount());
             itemDto.setVatRate(item.getVatRate());
             itemDto.setWithholdingRate(item.getWithholdingRate());
             itemDto.setLineTotal(item.getLineTotal());

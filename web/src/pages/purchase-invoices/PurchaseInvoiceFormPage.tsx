@@ -1,40 +1,49 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product, Supplier } from '../../api/types'
+import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
-interface PurchaseInvoiceItem {
-  productId: number
-  quantity: number
-  unitPrice: number
-  vatRate: number
-}
-
 const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
 
+function computeLineTotals(item: PurchaseInvoiceItem) {
+  const gross = (item.quantity || 0) * (item.unitPrice || 0)
+  const net = Math.round(gross * 100) / 100
+  const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
+  return { net, vat, grand: net + vat }
+}
+
 /** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5, SS0.1/SS1/SS4/SS13.
- * Bu ekranin altindaki "Satin Alma Hareketleri" gomulu dokum kaldirildi (bkz. docs/ui-patterns.md) -
- * tam ozellikli hali ayri ekranda (PurchaseTransactionsPage) var. Onayla aksiyonu ayni mantikla o
- * ekrana tasindi. bkz. V11 - Fatura Senaryosu/Tipi/Irsaliye-Siparis-Sozlesme No header alanlari. */
+ * bkz. PROGRESS.md madde 39 - Para Birimi, urun secildiginde Birim/Fiyat/KDV otomatik doldurma,
+ * dip toplamlar (anlik) ve `?editId=` ile Duzenle destegi eklendi (bkz. SalesInvoiceFormPage,
+ * ayni desen - GiB/e-Fatura otomasyonu ve iskonto burada YOK, satin alma faturasinda ilgisiz). */
 export function PurchaseInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
-  // bkz. PROGRESS.md madde 38 - KDV/Fatura Senaryosu/Fatura Tipi artik "Sistem Tanimlamalari" master verisinden beslenir.
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editId = searchParams.get('editId')
+
   const { items: vatRateItems } = useMasterData('VAT_RATE')
   const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
   const { items: invoiceTypeItems } = useMasterData('INVOICE_TYPE')
+  const { items: currencyItems } = useMasterData('CURRENCY')
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
 
   const [supplierId, setSupplierId] = useState<number | ''>('')
+  const [invoiceDate, setInvoiceDate] = useState(() => todayLocalDate())
+  const [dueDate, setDueDate] = useState('')
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
   const [waybillNumber, setWaybillNumber] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
   const [contractNumber, setContractNumber] = useState('')
+  const [currency, setCurrency] = useState('TRY')
+  const [notes, setNotes] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
 
@@ -54,17 +63,54 @@ export function PurchaseInvoiceFormPage() {
   const waybillActive = isFieldActive(fields, 'waybill_number')
   const orderNumberActive = isFieldActive(fields, 'order_number')
   const contractNumberActive = isFieldActive(fields, 'contract_number')
+  const currencyActive = isFieldActive(fields, 'currency')
+  const notesActive = isFieldActive(fields, 'notes')
 
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
   }, [])
 
+  useEffect(() => {
+    if (!editId) return
+    apiClient.get<PurchaseInvoice>(`/api/purchases/invoices/${editId}`).then((res) => {
+      const inv = res.data
+      setSupplierId(inv.supplierId ?? '')
+      setInvoiceDate(inv.invoiceDate)
+      setDueDate(inv.dueDate ?? '')
+      setInvoiceProfile(inv.invoiceProfile ?? '')
+      setInvoiceType(inv.invoiceType ?? '')
+      setWaybillNumber(inv.waybillNumber ?? '')
+      setOrderNumber(inv.orderNumber ?? '')
+      setContractNumber(inv.contractNumber ?? '')
+      setCurrency(inv.currency ?? 'TRY')
+      setNotes(inv.notes ?? '')
+      setItems(inv.items)
+    })
+  }, [editId])
+
   const updateItem = (index: number, patch: Partial<PurchaseInvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
   }
+  const onProductChange = (index: number, productId: number) => {
+    const product = products.find((p) => p.id === productId)
+    updateItem(index, {
+      productId,
+      unitPrice: product?.purchasePrice ?? 0,
+      vatRate: product?.purchaseVatRate ?? 20,
+    })
+  }
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
+
+  const totals = items.reduce(
+    (acc, item) => {
+      const t = computeLineTotals(item)
+      return { net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand }
+    },
+    { net: 0, vat: 0, grand: 0 },
+  )
+  const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -78,20 +124,30 @@ export function PurchaseInvoiceFormPage() {
       return
     }
     try {
-      await apiClient.post('/api/purchases/invoices', {
+      const payload = {
         supplierId: supplierIdActive ? supplierId || undefined : undefined,
-        invoiceDate: todayLocalDate(),
+        invoiceDate,
+        dueDate: dueDate || undefined,
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
         waybillNumber: waybillActive ? waybillNumber || undefined : undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
+        currency: currencyActive ? currency || undefined : undefined,
+        notes: notesActive ? notes || undefined : undefined,
         items: items.filter((it) => it.productId),
-      })
+      }
+      if (editId) {
+        await apiClient.put(`/api/purchases/invoices/${editId}`, payload)
+        navigate('/purchases/invoices')
+        return
+      }
+      await apiClient.post('/api/purchases/invoices', payload)
       setItems([{ ...emptyItem }])
       setWaybillNumber('')
       setOrderNumber('')
       setContractNumber('')
+      setNotes('')
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -99,7 +155,7 @@ export function PurchaseInvoiceFormPage() {
 
   return (
     <div>
-      <h2>Satin Alma Faturasi</h2>
+      <h2>{editId ? 'Satin Alma Faturasi Duzenle' : 'Satin Alma Faturasi'}</h2>
       <div className="card">
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
@@ -120,6 +176,14 @@ export function PurchaseInvoiceFormPage() {
                 </select>
               </label>
             )}
+            <label>
+              Fatura Tarihi
+              <input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />
+            </label>
+            <label>
+              Vade Tarihi
+              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            </label>
             {invoiceProfileActive && (
               <label>
                 Fatura Senaryosu{invoiceProfileRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
@@ -141,6 +205,18 @@ export function PurchaseInvoiceFormPage() {
                   {withPreservedValue(invoiceTypeItems, invoiceType).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {currencyActive && (
+              <label>
+                Para Birimi
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  {withPreservedValue(currencyItems, currency).map((it) => (
+                    <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                      {masterDataValue(it)} - {it.name}
                     </option>
                   ))}
                 </select>
@@ -170,71 +246,79 @@ export function PurchaseInvoiceFormPage() {
             <thead>
               <tr>
                 {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
+                <th>Tutar</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item, index) => (
-                <tr key={index}>
-                  {productIdActive && (
+              {items.map((item, index) => {
+                const product = products.find((p) => p.id === item.productId)
+                const lineTotals = computeLineTotals(item)
+                return (
+                  <tr key={index}>
+                    {productIdActive && (
+                      <td>
+                        <select
+                          value={item.productId || ''}
+                          onChange={(e) => onProductChange(index, Number(e.target.value))}
+                          required={productIdRequired}
+                        >
+                          <option value="">Seciniz</option>
+                          {products.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.productName}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
+                    <td>{product?.unit ?? '-'}</td>
+                    {quantityActive && (
+                      <td>
+                        <input
+                          type="number"
+                          step="0.001"
+                          required={quantityRequired}
+                          value={item.quantity}
+                          onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                        />
+                      </td>
+                    )}
+                    {unitPriceActive && (
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          required={unitPriceRequired}
+                          value={item.unitPrice}
+                          onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                        />
+                      </td>
+                    )}
+                    {vatRateActive && (
+                      <td>
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                          {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
+                            <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                              {it.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
+                    <td>{money(lineTotals.grand)}</td>
                     <td>
-                      <select
-                        value={item.productId || ''}
-                        onChange={(e) => updateItem(index, { productId: Number(e.target.value) })}
-                        required={productIdRequired}
-                      >
-                        <option value="">Seciniz</option>
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.productName}
-                          </option>
-                        ))}
-                      </select>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
+                        Sil
+                      </button>
                     </td>
-                  )}
-                  {quantityActive && (
-                    <td>
-                      <input
-                        type="number"
-                        step="0.001"
-                        required={quantityRequired}
-                        value={item.quantity}
-                        onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
-                      />
-                    </td>
-                  )}
-                  {unitPriceActive && (
-                    <td>
-                      <input
-                        type="number"
-                        step="0.01"
-                        required={unitPriceRequired}
-                        value={item.unitPrice}
-                        onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
-                      />
-                    </td>
-                  )}
-                  {vatRateActive && (
-                    <td>
-                      <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
-                        {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
-                          <option key={masterDataValue(it)} value={masterDataValue(it)}>
-                            {it.name}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  )}
-                  <td>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
-                      Sil
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           <div className="card-actions">
@@ -242,10 +326,37 @@ export function PurchaseInvoiceFormPage() {
               + Kalem Ekle
             </button>
           </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
+            <div style={{ minWidth: '260px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Ara Toplam (Matrah)</span>
+                <span>{money(totals.net)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Hesaplanan KDV</span>
+                <span>{money(totals.vat)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1.05rem' }}>
+                <span>Genel Toplam</span>
+                <span>
+                  {money(totals.grand)} {currency}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {notesActive && (
+            <label style={{ display: 'block', marginTop: '1rem' }}>
+              Not / Aciklama
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
+            </label>
+          )}
+
           {error && <p className="form-error">{error}</p>}
           <div className="card-actions">
             <button type="submit" className="btn btn-primary">
-              Fatura Olustur (DRAFT)
+              {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
             </button>
           </div>
         </form>

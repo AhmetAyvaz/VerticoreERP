@@ -92,6 +92,13 @@ public class Invoice {
     @Column(name = "billing_address_id")
     private Long billingAddressId;
 
+    /** bkz. PROGRESS.md madde 39 (V18) - field_definitions: sales.invoices.form / currency, notes. */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
     @Column(name = "efatura_provider", length = 30)
     private String efaturaProvider;
 

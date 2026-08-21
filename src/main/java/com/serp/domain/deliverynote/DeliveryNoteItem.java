@@ -29,4 +29,8 @@ public class DeliveryNoteItem {
 
     @Column(name = "unit_price", precision = 18, scale = 2)
     private BigDecimal unitPrice;
+
+    /** bkz. PROGRESS.md madde 39 (V18) - field_definitions: sales/purchases.delivery_notes.form / item_notes. */
+    @Column(length = 255)
+    private String notes;
 }

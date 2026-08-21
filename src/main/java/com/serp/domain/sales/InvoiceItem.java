@@ -36,6 +36,11 @@ public class InvoiceItem {
     @Column(name = "discount_2", precision = 5, scale = 2)
     private BigDecimal discount2 = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS.md madde 39 (V18) - discount1/discount2 (yuzde) ile AYNI satirda birlikte
+     * kullanilmaz; frontend '%' modundaysa discount1/discount2, 'TL' modundaysa bu alani doldurur. */
+    @Column(name = "discount_amount", precision = 18, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 

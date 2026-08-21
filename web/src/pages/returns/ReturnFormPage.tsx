@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Invoice, Product } from '../../api/types'
 import { todayLocalDate } from '../../utils/date'
@@ -10,11 +11,14 @@ interface Line {
   vatRate: string
 }
 
-/** bkz. serp-spec.md SS1.13 (Satis Iadesi) / SS2.8 (Satin Alma Iadesi), docs/ui-patterns.md SS5. */
+/** bkz. serp-spec.md SS1.13 (Satis Iadesi) / SS2.8 (Satin Alma Iadesi), docs/ui-patterns.md SS5.
+ * bkz. PROGRESS.md madde 39 - Fatura Listesi'ndeki "Iade Et" aksiyonundan `?originalInvoiceId=`
+ * ile prefill destegi eklendi. */
 export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
+  const [searchParams] = useSearchParams()
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [products, setProducts] = useState<Product[]>([])
-  const [originalInvoiceId, setOriginalInvoiceId] = useState('')
+  const [originalInvoiceId, setOriginalInvoiceId] = useState(searchParams.get('originalInvoiceId') ?? '')
   const [reason, setReason] = useState('')
   const [creditNoteDate, setCreditNoteDate] = useState(() => todayLocalDate())
   const [lines, setLines] = useState<Line[]>([{ productId: '', quantity: '1', unitPrice: '0', vatRate: '20' }])

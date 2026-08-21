@@ -4,7 +4,9 @@ import com.serp.domain.common.PartyType;
 import com.serp.domain.finance.FinancePaymentType;
 import com.serp.domain.finance.Payment;
 import com.serp.repository.CashBankAccountRepository;
+import com.serp.repository.CustomerRepository;
 import com.serp.repository.PaymentRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.PaymentDto;
@@ -25,14 +27,20 @@ public class PaymentController {
     private final PaymentRepository paymentRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
 
     public PaymentController(
             PaymentRepository paymentRepository,
             CashBankAccountRepository cashBankAccountRepository,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
     }
 
     @GetMapping
@@ -83,7 +91,30 @@ public class PaymentController {
                 cashBankAccountRepository.save(account);
             });
         }
+
+        // bkz. PROGRESS.md madde 39 - Musteri/Tedarikci cari bakiyesi fatura ONAYINDA
+        // ARTIRILIYOR (bkz. SalesInvoiceService/PurchaseInvoiceService); bu odemenin
+        // (Tahsilat/Odeme) KARSILIGI olarak burada DUSURULMEZSE bakiye hicbir zaman geri
+        // inmez - "InvoiceListPage > Tahsilat Ekle" / "PurchaseInvoiceListPage > Odeme
+        // Ekle" akislarinin dogru calismasi icin gereklidir.
+        if (payment.getPartyId() != null) {
+            if (payment.getPartyType() == PartyType.CUSTOMER) {
+                customerRepository.findById(payment.getPartyId()).ifPresent(customer -> {
+                    customer.setBalance(nz(customer.getBalance()).subtract(payment.getAmount()));
+                    customerRepository.save(customer);
+                });
+            } else if (payment.getPartyType() == PartyType.SUPPLIER) {
+                supplierRepository.findById(payment.getPartyId()).ifPresent(supplier -> {
+                    supplier.setBalance(nz(supplier.getBalance()).subtract(payment.getAmount()));
+                    supplierRepository.save(supplier);
+                });
+            }
+        }
         return toDto(saved);
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     private PaymentDto toDto(Payment payment) {

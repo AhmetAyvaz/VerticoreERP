@@ -6,10 +6,13 @@ import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.domain.purchase.Supplier;
 import com.serp.engine.PostingContext;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.SupplierRepository;
+import java.math.BigDecimal;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +31,7 @@ public class PurchaseInvoiceService {
     private final JournalPostingService journalPostingService;
     private final SystemParameterService systemParameterService;
     private final ProductRepository productRepository;
+    private final SupplierRepository supplierRepository;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -35,13 +39,15 @@ public class PurchaseInvoiceService {
             StockMovementService stockMovementService,
             JournalPostingService journalPostingService,
             SystemParameterService systemParameterService,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            SupplierRepository supplierRepository) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
         this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
+        this.supplierRepository = supplierRepository;
     }
 
     @Transactional
@@ -78,6 +84,17 @@ public class PurchaseInvoiceService {
         invoice.setStatus(DocumentStatus.APPROVED);
         purchaseInvoiceRepository.save(invoice);
 
+        // bkz. PROGRESS.md madde 39 - Supplier.balance daha once hicbir yerde guncellenmiyordu
+        // (SalesInvoiceService.approve() ile ayni denetimde bulundu); onayda ARTIRILMASI, iptalde
+        // "cari borc dusmeli" gereksiniminin dogru calismasi icin gereklidir.
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                supplier.setBalance(nz(supplier.getBalance()).add(invoice.getGrandTotal()));
+                supplierRepository.save(supplier);
+            }
+        }
+
         PostingContext context = PostingContext.builder()
                 .companyId(invoice.getCompanyId())
                 .eventType(PostingEventType.PURCHASE_INVOICE_APPROVED)
@@ -97,11 +114,73 @@ public class PurchaseInvoiceService {
         return invoice;
     }
 
+    /**
+     * bkz. PROGRESS.md madde 39 - Onaylanmis satin alma faturasinin iptali: stok ters kayitla
+     * (FATURA_IPTAL) geri dusurulur, tedarikci cari bakiyesi dusurulur, orijinal yevmiye kaydinin
+     * tersi (PURCHASE_INVOICE_CANCELLED posting_rule'i, bkz. V18) islenir.
+     */
+    @Transactional
+    public PurchaseInvoice cancelApproved(Long purchaseInvoiceId, Long cancelledByUserId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getStatus() != DocumentStatus.APPROVED) {
+            throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + purchaseInvoiceId);
+        }
+
+        boolean fromDeliveryNote =
+                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
+        boolean autoStockEntry = systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
+        if (!fromDeliveryNote && autoStockEntry) {
+            for (PurchaseInvoiceItem item : invoice.getItems()) {
+                stockMovementService.recordOut(
+                        invoice.getCompanyId(),
+                        item.getProductId(),
+                        invoice.getWarehouseId(),
+                        StockMovementType.FATURA_IPTAL,
+                        invoice.getId(),
+                        item.getQuantity(),
+                        item.getUnitPrice());
+            }
+        }
+
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplierRepository.save(supplier);
+            }
+        }
+
+        invoice.setStatus(DocumentStatus.CANCELLED);
+        purchaseInvoiceRepository.save(invoice);
+
+        PostingContext context = PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(PostingEventType.PURCHASE_INVOICE_CANCELLED)
+                .sourceDocumentId(invoice.getId())
+                .netTotal(invoice.getNetTotal())
+                .vatTotal(invoice.getVatTotal())
+                .grandTotal(invoice.getGrandTotal())
+                .entryDate(java.time.LocalDate.now())
+                .createdBy(cancelledByUserId)
+                .description("Satin Alma Faturasi Iptali No: " + invoice.getInvoiceNumber())
+                .build();
+        journalPostingService.post(context);
+
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
     private void updateProductBuyPrice(PurchaseInvoiceItem item) {
         Product product = productRepository
                 .findById(item.getProductId())
                 .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
         product.setPurchasePrice(item.getUnitPrice());
         productRepository.save(product);
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

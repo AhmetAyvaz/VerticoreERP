@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, Payment, Supplier } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -7,18 +8,26 @@ import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'finance.transactions.form'
 
-/** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris Sayfasi), SS0.1/SS1/SS4/SS13. */
+/** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris Sayfasi), SS0.1/SS1/SS4/SS13.
+ * bkz. PROGRESS.md madde 39 - Fatura/Satin Alma Faturasi Listesi'ndeki "Tahsilat Ekle"/
+ * "Odeme Ekle" aksiyonlarindan `?partyType=&partyId=&invoiceId=&amount=` ile prefill
+ * destegi eklendi (bkz. InvoiceListPage/PurchaseInvoiceListPage). */
 export function PaymentFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
+  const [searchParams] = useSearchParams()
   // bkz. PROGRESS.md madde 38 - Odeme Yontemi artik "Sistem Tanimlamalari" master verisinden beslenir.
   const { items: paymentTypeItems } = useMasterData('PAYMENT_TYPE')
-  const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME'>('TAHSILAT')
+  const prefillPartyType = searchParams.get('partyType') === 'SUPPLIER' ? 'SUPPLIER' : searchParams.get('partyType') === 'CUSTOMER' ? 'CUSTOMER' : null
+  const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME'>(prefillPartyType === 'SUPPLIER' ? 'ODEME' : 'TAHSILAT')
   const [paymentMethod, setPaymentMethod] = useState('')
-  const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>('CUSTOMER')
-  const [partyId, setPartyId] = useState('')
+  const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>(prefillPartyType ?? 'CUSTOMER')
+  const [partyId, setPartyId] = useState(searchParams.get('partyId') ?? '')
   const [cashBankAccountId, setCashBankAccountId] = useState('')
-  const [amount, setAmount] = useState('0')
+  const [amount, setAmount] = useState(searchParams.get('amount') ?? '0')
   const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())
+  const [matchedInvoiceId] = useState<number | undefined>(
+    searchParams.get('invoiceId') ? Number(searchParams.get('invoiceId')) : undefined,
+  )
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
@@ -73,6 +82,7 @@ export function PaymentFormPage() {
         cashBankAccountId: cashBankAccountIdActive && cashBankAccountId ? Number(cashBankAccountId) : undefined,
         amount: amountActive ? Number(amount) : undefined,
         paymentDate: paymentDateActive ? paymentDate : undefined,
+        matchedInvoiceId,
       })
       setPartyId('')
       setAmount('0')

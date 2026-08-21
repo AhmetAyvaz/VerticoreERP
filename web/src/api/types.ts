@@ -107,6 +107,9 @@ export interface InvoiceItem {
   unitPrice: number
   discount1?: number
   discount2?: number
+  /** bkz. PROGRESS.md madde 39 - Tutar (TL) bazli iskonto; discount1/discount2 (yuzde) ile AYNI
+   * satirda birlikte kullanilmaz, frontend '%'/'TL' toggle'i ile ikisinden yalnizca biri doldurulur. */
+  discountAmount?: number
   vatRate: number
   withholdingRate?: number
   lineTotal?: number
@@ -203,6 +206,7 @@ export interface DeliveryNoteItem {
   productId: number
   quantity: number
   unitPrice: number
+  notes?: string
 }
 
 export interface DeliveryNote {
@@ -215,6 +219,10 @@ export interface DeliveryNote {
   warehouseId?: number
   deliveryDate: string
   shippingAddressId?: number
+  /** bkz. PROGRESS.md madde 39 - fiili sevk tarihi/saati (e-Irsaliye icin zorunlu), arac plakasi, tasiyici VKN. */
+  actualShipDate?: string
+  vehiclePlate?: string
+  carrierTaxNumber?: string
   status?: string
   source?: string
   items: DeliveryNoteItem[]
@@ -345,9 +353,44 @@ export interface Invoice {
   orderNumber?: string
   contractNumber?: string
   billingAddressId?: number
+  /** bkz. PROGRESS.md madde 39 - fatura Para Birimi + e-Faturada gorunecek Not/Aciklama. */
+  currency?: string
+  notes?: string
   /** Yalnizca istek alani - kalici degil (bkz. SalesInvoiceController "Nihai Tuketici"). */
   retailCustomer?: boolean
   items: InvoiceItem[]
+}
+
+/** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
+ * ortak tip (yeni Fatura Listesi/PurchaseInvoiceListPage de bunu kullanir). */
+export interface PurchaseInvoiceItem {
+  productId: number
+  quantity: number
+  unitPrice: number
+  vatRate: number
+  lineTotal?: number
+}
+
+export interface PurchaseInvoice {
+  id?: number
+  companyId?: number
+  invoiceNumber?: string
+  supplierId?: number
+  warehouseId?: number
+  invoiceDate: string
+  dueDate?: string
+  status?: string
+  netTotal?: number
+  vatTotal?: number
+  grandTotal?: number
+  invoiceProfile?: string
+  invoiceType?: string
+  waybillNumber?: string
+  orderNumber?: string
+  contractNumber?: string
+  currency?: string
+  notes?: string
+  items: PurchaseInvoiceItem[]
 }
 
 export interface TrialBalanceRow {

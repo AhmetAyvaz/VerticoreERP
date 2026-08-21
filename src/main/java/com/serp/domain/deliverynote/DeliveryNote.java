@@ -50,6 +50,17 @@ public class DeliveryNote {
     @Column(name = "shipping_address_id")
     private Long shippingAddressId;
 
+    /** bkz. PROGRESS.md madde 39 (V18) - field_definitions: sales/purchases.delivery_notes.form /
+     * actual_ship_date, vehicle_plate, carrier_tax_number (e-Irsaliye icin Faz 1 altyapisi). */
+    @Column(name = "actual_ship_date")
+    private LocalDateTime actualShipDate;
+
+    @Column(name = "vehicle_plate", length = 20)
+    private String vehiclePlate;
+
+    @Column(name = "carrier_tax_number", length = 11)
+    private String carrierTaxNumber;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;

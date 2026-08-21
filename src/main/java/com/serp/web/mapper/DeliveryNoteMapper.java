@@ -23,6 +23,9 @@ public class DeliveryNoteMapper {
         dto.setWarehouseId(deliveryNote.getWarehouseId());
         dto.setDeliveryDate(deliveryNote.getDeliveryDate());
         dto.setShippingAddressId(deliveryNote.getShippingAddressId());
+        dto.setActualShipDate(deliveryNote.getActualShipDate());
+        dto.setVehiclePlate(deliveryNote.getVehiclePlate());
+        dto.setCarrierTaxNumber(deliveryNote.getCarrierTaxNumber());
         dto.setStatus(deliveryNote.getStatus().name());
         dto.setSource(deliveryNote.getSource().name());
         List<DeliveryNoteItemDto> items = new ArrayList<>();
@@ -31,6 +34,7 @@ public class DeliveryNoteMapper {
             itemDto.setProductId(item.getProductId());
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
+            itemDto.setNotes(item.getNotes());
             items.add(itemDto);
         }
         dto.setItems(items);

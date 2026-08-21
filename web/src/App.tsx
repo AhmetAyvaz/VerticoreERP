@@ -24,7 +24,9 @@ import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
 import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
 import { SalesReportsPage } from './pages/reports/SalesReportsPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
+import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
+import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
 import { CrmParametersPage } from './pages/settings/CrmParametersPage'
 import { FinanceParametersPage } from './pages/settings/FinanceParametersPage'
 import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPage'
@@ -68,9 +70,11 @@ function App() {
           <Route path="inventory/products/form" element={<NewRecordRedirect listRoute="/inventory/products" />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
+          <Route path="sales/invoices" element={<InvoiceListPage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
           <Route path="purchases/suppliers/form" element={<NewRecordRedirect listRoute="/purchases/suppliers" />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
+          <Route path="purchases/invoices" element={<PurchaseInvoiceListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />
           <Route path="finance/checks/form" element={<CheckNoteFormPage />} />

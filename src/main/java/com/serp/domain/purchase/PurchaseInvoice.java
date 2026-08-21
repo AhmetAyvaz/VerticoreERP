@@ -69,6 +69,13 @@ public class PurchaseInvoice {
     @Column(name = "contract_number", length = 50)
     private String contractNumber;
 
+    /** bkz. PROGRESS.md madde 39 (V18) - field_definitions: purchases.invoices.form / currency, notes. */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
     @Column(name = "created_by")
     private Long createdBy;
 

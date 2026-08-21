@@ -5,6 +5,7 @@ import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.deliverynote.InvoiceDeliveryNote;
 import com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote;
+import com.serp.domain.inventory.Product;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
@@ -13,6 +14,7 @@ import com.serp.domain.sales.PaymentType;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.service.PricingCalculator.LineTotals;
@@ -46,6 +48,7 @@ public class DeliveryNoteToInvoiceService {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final ProductRepository productRepository;
 
     public DeliveryNoteToInvoiceService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -53,13 +56,31 @@ public class DeliveryNoteToInvoiceService {
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            ProductRepository productRepository) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.documentNumberingService = documentNumberingService;
+        this.productRepository = productRepository;
+    }
+
+    /**
+     * bkz. PROGRESS.md madde 39 (3.A) - Irsaliye kaleminde Birim Fiyat artik OPSIYONEL
+     * (irsaliye tutar/KDV icermez, salt bilgi amaclidir); faturaya donusturulurken null ise
+     * urunun GUNCEL satis/alis fiyatina dusulur (0 TL'lik sahte bir fatura kalemi uretilmez).
+     */
+    private BigDecimal resolveUnitPrice(DeliveryNoteItem item, boolean forSales) {
+        if (item.getUnitPrice() != null) {
+            return item.getUnitPrice();
+        }
+        Product product = productRepository
+                .findById(item.getProductId())
+                .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
+        BigDecimal fallback = forSales ? product.getSalesPrice() : product.getPurchasePrice();
+        return fallback == null ? BigDecimal.ZERO : fallback;
     }
 
     @Transactional
@@ -82,12 +103,12 @@ public class DeliveryNoteToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
-                LineTotals totals = PricingCalculator.computeLine(
-                        dnItem.getQuantity(), dnItem.getUnitPrice(), null, null, DEFAULT_VAT_RATE);
+                BigDecimal unitPrice = resolveUnitPrice(dnItem, true);
+                LineTotals totals = PricingCalculator.computeLine(dnItem.getQuantity(), unitPrice, null, null, DEFAULT_VAT_RATE);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(dnItem.getQuantity());
-                invoiceItem.setUnitPrice(dnItem.getUnitPrice());
+                invoiceItem.setUnitPrice(unitPrice);
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setInvoice(invoice);
@@ -128,12 +149,12 @@ public class DeliveryNoteToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
-                LineTotals totals = PricingCalculator.computeLine(
-                        dnItem.getQuantity(), dnItem.getUnitPrice(), null, null, DEFAULT_VAT_RATE);
+                BigDecimal unitPrice = resolveUnitPrice(dnItem, false);
+                LineTotals totals = PricingCalculator.computeLine(dnItem.getQuantity(), unitPrice, null, null, DEFAULT_VAT_RATE);
                 PurchaseInvoiceItem invoiceItem = new PurchaseInvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(dnItem.getQuantity());
-                invoiceItem.setUnitPrice(dnItem.getUnitPrice());
+                invoiceItem.setUnitPrice(unitPrice);
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
@@ -168,6 +189,16 @@ public class DeliveryNoteToInvoiceService {
                 throw new IllegalStateException("Sadece OPEN durumundaki irsaliyeler faturaya donusturulebilir: id=" + dn.getId());
             }
         });
+        // bkz. PROGRESS.md madde 39 - "Coklu Irsaliye Birlestirme": birlestirilen tum
+        // irsaliyeler AYNI cariye ait olmak zorundadir, aksi halde uretilen tek fatura
+        // yanlis cariye (ilk irsaliyenin carisine) atfedilir. Frontend zaten yalnizca
+        // ayni cariye ait secimlere izin verir - burasi sinir/API seviyesinde ayni
+        // kontrolu tekrarlayan bir savunma katmanidir (bkz. FieldDefinitionValidationService
+        // ile ayni "frontend + backend ikisi de dogrular" ilkesi).
+        long distinctParties = deliveryNotes.stream().map(DeliveryNote::getPartyId).distinct().count();
+        if (distinctParties > 1) {
+            throw new IllegalArgumentException("Birlestirilen irsaliyelerin tumu ayni cariye ait olmalidir");
+        }
         return deliveryNotes;
     }
 }

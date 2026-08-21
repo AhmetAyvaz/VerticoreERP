@@ -68,6 +68,37 @@ public class PurchaseInvoiceController {
     @PostMapping
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
+        PurchaseInvoice invoice = new PurchaseInvoice();
+        invoice.setCompanyId(companyId);
+        invoice.setInvoiceNumber(
+                request.getInvoiceNumber() != null
+                        ? request.getInvoiceNumber()
+                        : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
+        invoice.setCreatedAt(LocalDateTime.now());
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        return purchaseInvoiceMapper.toDto(saved);
+    }
+
+    /** bkz. PROGRESS.md madde 39 - "Duzenle": yalnizca DRAFT fatura icin.
+     * bkz. bulunan gercek hata (SalesInvoiceController.update() ile ayni) - @Transactional
+     * olmadan invoice.getItems().clear() lazy koleksiyon uzerinde "no Session" hatasi veriyordu. */
+    @PutMapping("/{id}")
+    @Transactional
+    public PurchaseInvoiceDto update(@PathVariable Long id, @RequestBody PurchaseInvoiceDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+        if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Sadece DRAFT durumundaki fatura duzenlenebilir: id=" + id);
+        }
+        invoice.getItems().clear();
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        return purchaseInvoiceMapper.toDto(saved);
+    }
+
+    private PurchaseInvoice applyRequestToInvoice(PurchaseInvoice invoice, PurchaseInvoiceDto request, Long companyId) {
         Map<String, Object> headerValues = new java.util.HashMap<>();
         headerValues.put("supplier_id", request.getSupplierId() == null ? "" : request.getSupplierId());
         headerValues.put("invoice_profile", request.getInvoiceProfile() == null ? "" : request.getInvoiceProfile());
@@ -77,12 +108,6 @@ public class PurchaseInvoiceController {
         headerValues.put("contract_number", request.getContractNumber() == null ? "" : request.getContractNumber());
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, headerValues);
 
-        PurchaseInvoice invoice = new PurchaseInvoice();
-        invoice.setCompanyId(companyId);
-        invoice.setInvoiceNumber(
-                request.getInvoiceNumber() != null
-                        ? request.getInvoiceNumber()
-                        : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
         invoice.setSupplierId(request.getSupplierId());
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
@@ -92,7 +117,8 @@ public class PurchaseInvoiceController {
         invoice.setWaybillNumber(request.getWaybillNumber());
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
-        invoice.setCreatedAt(LocalDateTime.now());
+        invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        invoice.setNotes(request.getNotes());
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
@@ -121,12 +147,35 @@ public class PurchaseInvoiceController {
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
 
-        return purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.save(invoice));
+        return invoice;
     }
 
     @PostMapping("/{id}/approve")
     public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id) {
         PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - yalnizca APPROVED fatura icin, ters kayitla. */
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<PurchaseInvoiceDto> cancel(@PathVariable Long id) {
+        PurchaseInvoice cancelled = purchaseInvoiceService.cancelApproved(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(cancelled));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - yalnizca DRAFT icin; hard delete degil, is_deleted. */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+        if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
+        }
+        invoice.setIsDeleted(true);
+        purchaseInvoiceRepository.save(invoice);
+        return ResponseEntity.noContent().build();
     }
 }

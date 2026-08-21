@@ -30,6 +30,8 @@ public class PurchaseInvoiceMapper {
         dto.setWaybillNumber(invoice.getWaybillNumber());
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
+        dto.setCurrency(invoice.getCurrency());
+        dto.setNotes(invoice.getNotes());
         List<PurchaseInvoiceItemDto> items = new ArrayList<>();
         for (PurchaseInvoiceItem item : invoice.getItems()) {
             PurchaseInvoiceItemDto itemDto = new PurchaseInvoiceItemDto();
