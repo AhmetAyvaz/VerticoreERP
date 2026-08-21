@@ -19,22 +19,28 @@ const TITLE_OVERRIDES: Record<string, string> = {
   '/finance/transactions/form': 'Tahsilat/Odeme Girisi',
   '/finance/checks/form': 'Cek/Senet Kaydi',
   '/accounting/journal-entries/form': 'Yevmiye Fisi Olusturma',
+  '/sales/customers/new': 'Yeni Musteri',
+  '/purchases/suppliers/new': 'Yeni Tedarikci',
+  '/inventory/products/new': 'Yeni Urun',
 }
 
-// bkz. GÖREV bölüm 4.3 (Hizli Olustur) - Musteri/Tedarikci icin dogrudan
-// "/liste?openNew=1"e degil, mevcut `/form` -> `NewRecordRedirect` iki adimli
-// rotasina yonlendirilir (bkz. App.tsx). Sebep: CustomerListPage/
-// SupplierListPage'deki `openNew` effect'i yalnizca MOUNT'ta calisir ([]
-// bagimliligi) - kullanici zaten o liste sayfasindaysa (cok olasi, varsayilan
-// inis sayfasi budur) dogrudan `?openNew=1` eklemek route DEGISMEDIGI icin
-// yeniden mount tetiklemez, modal ACILMAZ (doğrulama sirasinda bulunan
-// gercek bir hata). `/form` rotasina gitmek EN AZ BIR rota degisikligi
-// garanti eder (mevcut liste bileseni unmount olur), boylece
-// NewRecordRedirect'in `?openNew=1`e yonlendirmesi HER ZAMAN taze bir
-// mount'a denk gelir.
+// bkz. GÖREV bölüm 1-2 (madde 44) - `/sales/customers/:id/edit` gibi ID
+// iceren dinamik rotalar TITLE_OVERRIDES'in duz esitlik eslesmesine
+// uymaz; bu 3 Duzenle rotasi icin ayri bir desen-bazli fallback.
+const EDIT_ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
+  { pattern: /^\/sales\/customers\/\d+\/edit$/, title: 'Musteri Duzenle' },
+  { pattern: /^\/purchases\/suppliers\/\d+\/edit$/, title: 'Tedarikci Duzenle' },
+  { pattern: /^\/inventory\/products\/\d+\/edit$/, title: 'Urun Duzenle' },
+]
+
+// bkz. GÖREV bölüm 1-2 (madde 44) - Musteri/Tedarikci artik Modal ACAN bir
+// liste route'u degil, GERCEK ayri sayfalar (`/sales/customers/new` vb.) -
+// eski "iki adimli /form -> NewRecordRedirect" workaround'u (mount-once
+// modal-ac sorunundan kaynaklaniyordu, bkz. git gecmisi) artik GEREKSIZ,
+// dogrudan hedef rotaya gidilir.
 const QUICK_CREATE_ITEMS = [
-  { key: 'customer', label: 'Musteri', icon: Users, route: '/sales/customers/form' },
-  { key: 'supplier', label: 'Tedarikci', icon: Building2, route: '/purchases/suppliers/form' },
+  { key: 'customer', label: 'Musteri', icon: Users, route: '/sales/customers/new' },
+  { key: 'supplier', label: 'Tedarikci', icon: Building2, route: '/purchases/suppliers/new' },
   { key: 'invoice', label: 'Fatura', icon: FileText, route: '/sales/invoices/form' },
   { key: 'delivery-note', label: 'Irsaliye', icon: Truck, route: '/sales/delivery-notes/form' },
 ]
@@ -91,7 +97,11 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     navigate('/login')
   }
 
-  const pageTitle = menuTitleByRoute[location.pathname] ?? TITLE_OVERRIDES[location.pathname] ?? 'SERP'
+  const pageTitle =
+    menuTitleByRoute[location.pathname] ??
+    TITLE_OVERRIDES[location.pathname] ??
+    EDIT_ROUTE_TITLES.find((r) => r.pattern.test(location.pathname))?.title ??
+    'SERP'
   const activeWarehouse = warehouses.find((w) => w.id === activeWarehouseId)
 
   return (

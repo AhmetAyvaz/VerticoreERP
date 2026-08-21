@@ -14,11 +14,17 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * bkz. PROGRESS.md madde 34 (V15 migration). Musteri/Tedarikci coklu adres
- * CRUD'u - Musteri/Tedarikci formundaki "Adresler" sekmesi ve Fatura/
- * Irsaliye'nin cariye ait adresleri dropdown olarak listelemesi icindir
- * (bkz. SalesInvoiceController/DeliveryNoteController - BILLING/SHIPPING
- * filtreli okuma). Tek tablo (party_addresses) hem Musteri hem Tedarikci
- * icin kullanilir - party_type ile ayrisir.
+ * CRUD'u - GET ucu Musteri/Tedarikci formundaki "Adres Bilgileri" karti ve
+ * Fatura/Irsaliye'nin cariye ait adresleri dropdown olarak listelemesi
+ * icindir (bkz. SalesInvoiceController/DeliveryNoteController - BILLING/
+ * SHIPPING filtreli okuma). Tek tablo (party_addresses) hem Musteri hem
+ * Tedarikci icin kullanilir - party_type ile ayrisir.
+ *
+ * <p>bkz. GÖREV bölüm 4 (madde 44) - POST/PUT/DELETE artik gercek formlar
+ * tarafindan DOGRUDAN cagrilmiyor (bkz. PartyAddressUpsertService - Musteri/
+ * Tedarikci Kaydet istegiyle AYNI transaction'da toplu upsert yapar); bu uc
+ * noktalar API tutarliligi icin korunur (orn. ileride baska bir istemci
+ * tek bir adresi bagimsiz guncellemek isteyebilir).
  */
 @RestController
 @RequestMapping("/api/party-addresses")
@@ -38,7 +44,7 @@ public class PartyAddressController {
         Long companyId = CurrentUser.get().companyId();
         PartyType type = PartyType.valueOf(partyType);
         List<PartyAddress> addresses = partyAddressRepository
-                .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIsDefaultDescIdAsc(companyId, type, partyId);
+                .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(companyId, type, partyId);
         if (addressType != null) {
             AddressType filter = AddressType.valueOf(addressType);
             addresses = addresses.stream()
@@ -58,10 +64,9 @@ public class PartyAddressController {
         applyRequest(address, req);
         address.setCreatedAt(LocalDateTime.now());
         address.setUpdatedAt(LocalDateTime.now());
-        if (Boolean.TRUE.equals(address.getIsDefault())) {
-            clearOtherDefaults(companyId, address.getPartyType(), address.getPartyId(), null);
-        }
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(partyAddressRepository.save(address)));
+        PartyAddress saved = partyAddressRepository.save(address);
+        applyDefaults(companyId, saved, req);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved));
     }
 
     @PutMapping("/{id}")
@@ -72,10 +77,9 @@ public class PartyAddressController {
                 .map(address -> {
                     applyRequest(address, req);
                     address.setUpdatedAt(LocalDateTime.now());
-                    if (Boolean.TRUE.equals(address.getIsDefault())) {
-                        clearOtherDefaults(companyId, address.getPartyType(), address.getPartyId(), id);
-                    }
-                    return ResponseEntity.ok(toDto(partyAddressRepository.save(address)));
+                    PartyAddress saved = partyAddressRepository.save(address);
+                    applyDefaults(companyId, saved, req);
+                    return ResponseEntity.ok(toDto(saved));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -96,23 +100,46 @@ public class PartyAddressController {
 
     private void applyRequest(PartyAddress address, PartyAddressDto req) {
         address.setTitle(req.getTitle());
-        address.setAddressType(req.getAddressType() == null ? AddressType.BOTH : AddressType.valueOf(req.getAddressType()));
+        address.setAddressType(req.getAddressType() == null ? AddressType.OTHER : AddressType.valueOf(req.getAddressType()));
         address.setCountry(req.getCountry());
         address.setCity(req.getCity());
         address.setDistrict(req.getDistrict());
         address.setNeighborhood(req.getNeighborhood());
         address.setFullAddress(req.getFullAddress());
         address.setPostalCode(req.getPostalCode());
-        address.setIsDefault(Boolean.TRUE.equals(req.getIsDefault()));
+        // bkz. PartyAddressUpsertService yorumu - kismi UNIQUE index'i ihlal etmemek icin
+        // once false yazilir, true'ya gecis applyDefaults()'ta (ikinci, ayri bir save ile) yapilir.
+        address.setIsDefaultBilling(false);
+        address.setIsDefaultShipping(false);
     }
 
-    /** Bir parti icin ayni anda yalnizca bir varsayilan adres olabilir. */
-    private void clearOtherDefaults(Long companyId, PartyType partyType, Long partyId, Long exceptId) {
-        for (PartyAddress other :
-                partyAddressRepository.findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIsDefaultDescIdAsc(
-                        companyId, partyType, partyId)) {
-            if (!other.getId().equals(exceptId) && Boolean.TRUE.equals(other.getIsDefault())) {
-                other.setIsDefault(false);
+    /** bkz. GÖREV bölüm 4.B - iki bagimsiz varsayilan bayragi da AYNI "once digerlerini temizle, sonra true'ya cek" sirasini izler. */
+    private void applyDefaults(Long companyId, PartyAddress saved, PartyAddressDto req) {
+        if (Boolean.TRUE.equals(req.getIsDefaultBilling())) {
+            clearOtherDefaults(companyId, saved, true);
+            saved.setIsDefaultBilling(true);
+            partyAddressRepository.save(saved);
+        }
+        if (Boolean.TRUE.equals(req.getIsDefaultShipping())) {
+            clearOtherDefaults(companyId, saved, false);
+            saved.setIsDefaultShipping(true);
+            partyAddressRepository.save(saved);
+        }
+    }
+
+    private void clearOtherDefaults(Long companyId, PartyAddress keep, boolean billing) {
+        for (PartyAddress other : partyAddressRepository.findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
+                companyId, keep.getPartyType(), keep.getPartyId())) {
+            if (other.getId().equals(keep.getId())) {
+                continue;
+            }
+            boolean current = billing ? Boolean.TRUE.equals(other.getIsDefaultBilling()) : Boolean.TRUE.equals(other.getIsDefaultShipping());
+            if (current) {
+                if (billing) {
+                    other.setIsDefaultBilling(false);
+                } else {
+                    other.setIsDefaultShipping(false);
+                }
                 partyAddressRepository.save(other);
             }
         }
@@ -131,7 +158,8 @@ public class PartyAddressController {
         dto.setNeighborhood(a.getNeighborhood());
         dto.setFullAddress(a.getFullAddress());
         dto.setPostalCode(a.getPostalCode());
-        dto.setIsDefault(a.getIsDefault());
+        dto.setIsDefaultBilling(a.getIsDefaultBilling());
+        dto.setIsDefaultShipping(a.getIsDefaultShipping());
         return dto;
     }
 }

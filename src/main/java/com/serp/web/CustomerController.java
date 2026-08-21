@@ -14,6 +14,7 @@ import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
+import com.serp.service.PartyContactUpsertService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -41,6 +42,7 @@ public class CustomerController {
     private final PartyAddressUpsertService partyAddressUpsertService;
     private final PartyAddressRepository partyAddressRepository;
     private final PartyGroupRepository partyGroupRepository;
+    private final PartyContactUpsertService partyContactUpsertService;
 
     public CustomerController(
             CustomerRepository customerRepository,
@@ -51,7 +53,8 @@ public class CustomerController {
             EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService,
             PartyAddressUpsertService partyAddressUpsertService,
             PartyAddressRepository partyAddressRepository,
-            PartyGroupRepository partyGroupRepository) {
+            PartyGroupRepository partyGroupRepository,
+            PartyContactUpsertService partyContactUpsertService) {
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
         this.invoiceRepository = invoiceRepository;
@@ -61,6 +64,7 @@ public class CustomerController {
         this.partyAddressUpsertService = partyAddressUpsertService;
         this.partyAddressRepository = partyAddressRepository;
         this.partyGroupRepository = partyGroupRepository;
+        this.partyContactUpsertService = partyContactUpsertService;
     }
 
     @GetMapping
@@ -70,7 +74,7 @@ public class CustomerController {
         // TUM varsayilan adresler tek sorguyla cekilip partyId'ye gore eslenir (N+1 degil).
         Map<Long, PartyAddress> defaultAddressByPartyId = new HashMap<>();
         for (PartyAddress a :
-                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultTrue(companyId, PartyType.CUSTOMER)) {
+                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultBillingTrue(companyId, PartyType.CUSTOMER)) {
             defaultAddressByPartyId.put(a.getPartyId(), a);
         }
         // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum musterilerin
@@ -138,6 +142,8 @@ public class CustomerController {
         // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri istek degil, ayni
         // Kaydet payload'inin parcasi (addresses[]) - musteri ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
+        // bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü, adreslerle AYNI transaction'da.
+        partyContactUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getContacts());
 
         return toDto(saved, null, null, groupNameMap(companyId));
     }
@@ -173,6 +179,7 @@ public class CustomerController {
                     // bkz. PROGRESS.md madde 36 - id'si olan adresler guncellenir, id'siz
                     // olanlar eklenir, listeden cikarilanlar soft-delete edilir (Upsert).
                     partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
+                    partyContactUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getContacts());
                     return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());

@@ -58,8 +58,15 @@ public class PartyAddress {
     @Column(name = "postal_code", length = 10)
     private String postalCode;
 
-    @Column(name = "is_default", nullable = false)
-    private Boolean isDefault = false;
+    /** bkz. GÖREV bölüm 4.B (V22) - eski tekil `is_default` yerini alır: bir parti için AYNI ANDA
+     * hem bir varsayılan Fatura Adresi hem farklı bir varsayılan Sevkiyat Adresi olabilir - artık
+     * birbirinden bağımsız iki ayrı switch (bkz. PartyAddressUpsertService - her biri kendi
+     * başına, WarehouseService'teki AYNI "önce temizle, sonra true'ya çek" desenle exclusive). */
+    @Column(name = "is_default_billing", nullable = false)
+    private Boolean isDefaultBilling = false;
+
+    @Column(name = "is_default_shipping", nullable = false)
+    private Boolean isDefaultShipping = false;
 
     @Column(name = "is_deleted", nullable = false)
     private Boolean isDeleted = false;

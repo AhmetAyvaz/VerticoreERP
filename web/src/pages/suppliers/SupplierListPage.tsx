@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Supplier } from '../../api/types'
 import { Factory } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { SupplierForm } from './SupplierForm'
 
 /**
  * bkz. serp-spec.md SS2.1/SS2.2 (Tedarikci Tanimlama ve Listesi) ve
@@ -17,12 +15,14 @@ import { SupplierForm } from './SupplierForm'
  * kullanilir. Tedarikci Kodu/Unvan varsayilan olarak sola sabit (pinned)
  * baslar, Islemler her zaman sagda sabit. Storage anahtari "table_supp_v1"
  * (eski "grid_supp_v2" AdvancedDataGrid semasiyla uyumsuz).
+ *
+ * bkz. GÖREV bölüm 1-2 (madde 44) - "+ Ekle"/"Duzenle" artik Modal ACMAZ,
+ * tam sayfa `/purchases/suppliers/new` ve `/purchases/suppliers/:id/edit`
+ * rotalarina yonlendirir (bkz. SupplierFormPage.tsx).
  */
 export function SupplierListPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [editingId, setEditingId] = useState<number | undefined>(undefined)
-  const [modalOpen, setModalOpen] = useState(false)
+  const navigate = useNavigate()
 
   const load = () => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
@@ -30,30 +30,8 @@ export function SupplierListPage() {
 
   useEffect(load, [])
 
-  useEffect(() => {
-    if (searchParams.get('openNew') === '1') {
-      setEditingId(undefined)
-      setModalOpen(true)
-      searchParams.delete('openNew')
-      setSearchParams(searchParams, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const openNew = () => {
-    setEditingId(undefined)
-    setModalOpen(true)
-  }
-
-  const openEdit = (supplier: Supplier) => {
-    setEditingId(supplier.id)
-    setModalOpen(true)
-  }
-
-  const onSaved = () => {
-    setModalOpen(false)
-    load()
-  }
+  const openNew = () => navigate('/purchases/suppliers/new')
+  const openEdit = (supplier: Supplier) => navigate(`/purchases/suppliers/${supplier.id}/edit`)
 
   const onDelete = async (supplier: Supplier) => {
     const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/purchases/suppliers/${supplier.id}`, { params: { force } }))
@@ -180,11 +158,6 @@ export function SupplierListPage() {
         ]}
         searchPlaceholder="Tedarikci ara..."
       />
-      {modalOpen && (
-        <Modal title={editingId ? 'Tedarikci Duzenle' : 'Yeni Tedarikci'} onClose={() => setModalOpen(false)} wide>
-          <SupplierForm id={editingId} onSaved={onSaved} />
-        </Modal>
-      )}
     </div>
   )
 }

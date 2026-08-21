@@ -1,0 +1,404 @@
+import { Briefcase, CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
+import { PartyAddressManager } from '../../components/PartyAddressManager'
+import { PartyContactManager } from '../../components/PartyContactManager'
+import type { PartyAddress, PartyContact, Supplier } from '../../api/types'
+import {
+  getFieldConstraints,
+  isFieldActive,
+  isFieldRequired,
+  isFieldRequiredEffective,
+  useFieldDefinitions,
+} from '../../hooks/useFieldDefinitions'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
+import { partyGroupLabel, usePartyGroups } from '../../hooks/usePartyGroups'
+
+const SCREEN_KEY = 'purchases.suppliers.form'
+
+type EfaturaStatus = 'idle' | 'loading' | 'efatura' | 'earsiv'
+
+/**
+ * bkz. GÖREV bölüm 1-3 (madde 44) - Tam Sayfa Form Donusumu: `CustomerFormPage`
+ * ile AYNI desen (bkz. o dosyadaki yorumlar). Rotalar: `/purchases/suppliers/new`
+ * ve `/purchases/suppliers/:id/edit`.
+ */
+export function SupplierFormPage() {
+  const { id: idParam } = useParams()
+  const id = idParam ? Number(idParam) : undefined
+  const navigate = useNavigate()
+  const { fields } = useFieldDefinitions(SCREEN_KEY)
+  const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
+  const { items: supplierGroupItems } = usePartyGroups('SUPPLIER')
+  const { items: currencyItems } = useMasterData('CURRENCY')
+
+  const [companyName, setCompanyName] = useState('')
+  const [taxNumber, setTaxNumber] = useState('')
+  const [taxOffice, setTaxOffice] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
+  const [iban, setIban] = useState('')
+  const [currency, setCurrency] = useState('TRY')
+  const [paymentTermDays, setPaymentTermDays] = useState('')
+  const [specialCode, setSpecialCode] = useState('')
+  const [supplierGroupId, setSupplierGroupId] = useState('')
+  const [abcClass, setAbcClass] = useState('')
+  const [leadTimeDays, setLeadTimeDays] = useState('')
+  const [purchasingOwner, setPurchasingOwner] = useState('')
+  const [isActive, setIsActive] = useState(true)
+  const [addresses, setAddresses] = useState<PartyAddress[]>([])
+  const [contacts, setContacts] = useState<PartyContact[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [loaded, setLoaded] = useState(!id)
+
+  const companyNameRef = useRef<HTMLInputElement>(null)
+  const taxNumberRef = useRef<HTMLInputElement>(null)
+  const taxOfficeRef = useRef<HTMLSelectElement>(null)
+  const ibanRef = useRef<HTMLInputElement>(null)
+  const contactsCardRef = useRef<HTMLDivElement>(null)
+  const addressesCardRef = useRef<HTMLDivElement>(null)
+
+  const scrollToAndFocus = (el: HTMLElement | null) => {
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el.focus({ preventScroll: true })
+  }
+
+  const companyNameActive = isFieldActive(fields, 'company_name')
+  const companyNameRequired = isFieldRequired(fields, 'company_name')
+  const taxNumberActive = isFieldActive(fields, 'tax_number')
+  const taxNumberRequired = isFieldRequired(fields, 'tax_number')
+  const taxOfficeActive = isFieldActive(fields, 'tax_office')
+  const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', { tax_number: taxNumber })
+  const emailActive = isFieldActive(fields, 'email')
+  const emailConstraints = getFieldConstraints(fields, 'email')
+  const phoneActive = isFieldActive(fields, 'phone')
+  const isEfaturaUserActive = isFieldActive(fields, 'is_efaktura_user')
+  const ibanActive = isFieldActive(fields, 'iban')
+  const ibanRequired = isFieldRequired(fields, 'iban')
+  const ibanConstraints = getFieldConstraints(fields, 'iban')
+  const currencyActive = isFieldActive(fields, 'currency')
+  const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
+  const specialCodeActive = isFieldActive(fields, 'special_code')
+  const supplierGroupActive = isFieldActive(fields, 'supplier_group_id')
+  const abcClassActive = isFieldActive(fields, 'abc_class')
+  const abcClassConstraints = getFieldConstraints(fields, 'abc_class')
+  const leadTimeDaysActive = isFieldActive(fields, 'lead_time_days')
+  const purchasingOwnerActive = isFieldActive(fields, 'purchasing_owner')
+
+  useEffect(() => {
+    if (id) {
+      apiClient.get<Supplier>(`/api/purchases/suppliers/${id}`).then((res) => {
+        setCompanyName(res.data.companyName)
+        setTaxNumber(res.data.taxNumber ?? '')
+        setTaxOffice(res.data.taxOffice ?? '')
+        setEmail(res.data.email ?? '')
+        setPhone(res.data.phone ?? '')
+        setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
+        setIban(res.data.iban ?? '')
+        setCurrency(res.data.currency ?? 'TRY')
+        setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
+        setSpecialCode(res.data.specialCode ?? '')
+        setSupplierGroupId(res.data.supplierGroupId != null ? String(res.data.supplierGroupId) : '')
+        setAbcClass(res.data.abcClass ?? '')
+        setLeadTimeDays(res.data.leadTimeDays != null ? String(res.data.leadTimeDays) : '')
+        setPurchasingOwner(res.data.purchasingOwner ?? '')
+        setIsActive(res.data.isActive ?? true)
+        setLoaded(true)
+      })
+      apiClient
+        .get<PartyAddress[]>('/api/party-addresses', { params: { partyType: 'SUPPLIER', partyId: id } })
+        .then((res) => setAddresses(res.data))
+      apiClient
+        .get<PartyContact[]>('/api/party-contacts', { params: { partyType: 'SUPPLIER', partyId: id } })
+        .then((res) => setContacts(res.data))
+    }
+  }, [id])
+
+  const efaturaRequestId = useRef(0)
+  useEffect(() => {
+    const trimmed = taxNumber.trim()
+    if (trimmed.length !== 10 && trimmed.length !== 11) {
+      setEfaturaStatus('idle')
+      return
+    }
+    setEfaturaStatus('loading')
+    const requestId = ++efaturaRequestId.current
+    const timer = setTimeout(() => {
+      apiClient
+        .get<{ isEfaturaUser: boolean }>('/api/config/efatura-status', { params: { taxNumber: trimmed } })
+        .then((res) => {
+          if (efaturaRequestId.current === requestId) {
+            setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
+          }
+        })
+        .catch(() => {
+          if (efaturaRequestId.current === requestId) {
+            setEfaturaStatus('idle')
+          }
+        })
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [taxNumber])
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    if (companyNameActive && companyNameRequired && !companyName.trim()) {
+      setError('Ticaret Unvani alani zorunludur')
+      scrollToAndFocus(companyNameRef.current)
+      return
+    }
+    if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
+      setError('VKN/TCKN alani zorunludur')
+      scrollToAndFocus(taxNumberRef.current)
+      return
+    }
+    if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
+      setError('Vergi Dairesi alani zorunludur')
+      scrollToAndFocus(taxOfficeRef.current)
+      return
+    }
+    if (ibanActive && ibanRequired && !iban.trim()) {
+      setError('IBAN alani zorunludur')
+      scrollToAndFocus(ibanRef.current)
+      return
+    }
+    for (const c of contacts) {
+      if (!c.fullName.trim()) {
+        setError('Iletisim Kisileri bolumunde Ad Soyad alani zorunludur')
+        scrollToAndFocus(contactsCardRef.current)
+        return
+      }
+    }
+    for (const a of addresses) {
+      if (!a.title?.trim() || !a.fullAddress?.trim()) {
+        setError('Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur')
+        scrollToAndFocus(addressesCardRef.current)
+        return
+      }
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        companyName: companyNameActive ? companyName : undefined,
+        taxNumber: taxNumberActive ? taxNumber || undefined : undefined,
+        taxOffice: taxOfficeActive ? taxOffice || undefined : undefined,
+        email: emailActive ? email || undefined : undefined,
+        phone: phoneActive ? phone || undefined : undefined,
+        iban: ibanActive ? iban || undefined : undefined,
+        currency: currencyActive ? currency || undefined : undefined,
+        paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
+        specialCode: specialCodeActive ? specialCode || undefined : undefined,
+        supplierGroupId: supplierGroupActive && supplierGroupId ? Number(supplierGroupId) : undefined,
+        abcClass: abcClassActive ? abcClass || undefined : undefined,
+        leadTimeDays: leadTimeDaysActive && leadTimeDays ? Number(leadTimeDays) : undefined,
+        purchasingOwner: purchasingOwnerActive ? purchasingOwner || undefined : undefined,
+        addresses,
+        contacts,
+      }
+      if (id) {
+        await apiClient.put(`/api/purchases/suppliers/${id}`, { ...payload, isActive })
+      } else {
+        await apiClient.post('/api/purchases/suppliers', payload)
+      }
+      navigate('/purchases/suppliers')
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'Tedarikci kaydedilemedi')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!loaded) {
+    return <p className="form-hint">Yukleniyor...</p>
+  }
+
+  return (
+    <div className="form-page">
+      <form id="supplier-form" onSubmit={onSubmit}>
+        <FormPageHeader
+          backRoute="/purchases/suppliers"
+          title={id ? 'Tedarikci Duzenle' : 'Yeni Tedarikci Olustur'}
+          formId="supplier-form"
+          saving={saving}
+        />
+        <div className="form-page-body">
+          {error && <p className="form-error">{error}</p>}
+
+          <FormSectionCard icon={User} title="Genel Bilgiler">
+            <div className="form-grid-2">
+              {companyNameActive && (
+                <label className="form-col-span-2">
+                  Ticaret Unvani{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  <input ref={companyNameRef} value={companyName} onChange={(e) => setCompanyName(e.target.value)} required={companyNameRequired} />
+                </label>
+              )}
+              {taxNumberActive && (
+                <label>
+                  VKN / TCKN{taxNumberRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  <input
+                    ref={taxNumberRef}
+                    value={taxNumber}
+                    onChange={(e) => setTaxNumber(e.target.value)}
+                    required={taxNumberRequired}
+                    placeholder="10 haneli VKN ya da 11 haneli TCKN"
+                  />
+                </label>
+              )}
+              {taxOfficeActive && (
+                <label>
+                  Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  <select ref={taxOfficeRef} value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired}>
+                    <option value="">Seciniz</option>
+                    {withPreservedValue(taxOfficeItems, taxOffice).map((it) => (
+                      <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                        {it.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {isEfaturaUserActive && efaturaStatus !== 'idle' && (
+                <label className="form-col-span-2">
+                  e-Fatura Mukellefi mi?
+                  {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
+                  {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
+                  {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
+                </label>
+              )}
+              {id && (
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+                  Aktif
+                </label>
+              )}
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard icon={Mail} title="Iletisim">
+            <div className="form-grid-2">
+              {emailActive && (
+                <label>
+                  E-Posta Adresi
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} pattern={emailConstraints.pattern} />
+                </label>
+              )}
+              {phoneActive && (
+                <label>
+                  Telefon Numarasi
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </label>
+              )}
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard
+            ref={addressesCardRef}
+            icon={MapPin}
+            title="Adres Bilgileri"
+            description="Bir cari icin birden fazla adres tanimlanabilir. Fatura ve Sevkiyat icin ayri ayri varsayilan adres secilebilir."
+          >
+            <PartyAddressManager value={addresses} onChange={setAddresses} />
+          </FormSectionCard>
+
+          <FormSectionCard
+            ref={contactsCardRef}
+            icon={Users}
+            title="Iletisim Kisileri"
+            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satin Alma, Depo, Genel Mudur vb.)."
+          >
+            <PartyContactManager value={contacts} onChange={setContacts} />
+          </FormSectionCard>
+
+          <FormSectionCard icon={CreditCard} title="Finans & Banka">
+            <div className="form-grid-2">
+              {ibanActive && (
+                <label className="form-col-span-2">
+                  IBAN{ibanRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  <input ref={ibanRef} value={iban} onChange={(e) => setIban(e.target.value.toUpperCase())} required={ibanRequired} pattern={ibanConstraints.pattern} />
+                </label>
+              )}
+              {currencyActive && (
+                <label>
+                  Para Birimi
+                  <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                    {withPreservedValue(currencyItems, currency).map((it) => (
+                      <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                        {masterDataValue(it)} - {it.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {paymentTermDaysActive && (
+                <label>
+                  Odeme Vadesi (Gun)
+                  <input type="number" value={paymentTermDays} onChange={(e) => setPaymentTermDays(e.target.value)} min={0} />
+                </label>
+              )}
+              {specialCodeActive && (
+                <label>
+                  Ozel Kod
+                  <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
+                </label>
+              )}
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard icon={Briefcase} title="Satin Alma">
+            <div className="form-grid-2">
+              {supplierGroupActive && (
+                <label>
+                  Tedarikci Grubu
+                  <select value={supplierGroupId} onChange={(e) => setSupplierGroupId(e.target.value)}>
+                    <option value="">Seciniz</option>
+                    {supplierGroupItems.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {partyGroupLabel(g)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {abcClassActive && (
+                <label>
+                  ABC Sinifi
+                  {abcClassConstraints.dropdownOptions ? (
+                    <select value={abcClass} onChange={(e) => setAbcClass(e.target.value)}>
+                      <option value="">Seciniz</option>
+                      {abcClassConstraints.dropdownOptions.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={abcClass} onChange={(e) => setAbcClass(e.target.value)} maxLength={1} />
+                  )}
+                </label>
+              )}
+              {leadTimeDaysActive && (
+                <label>
+                  Teslimat Suresi (Gun)
+                  <input type="number" value={leadTimeDays} onChange={(e) => setLeadTimeDays(e.target.value)} min={0} />
+                </label>
+              )}
+              {purchasingOwnerActive && (
+                <label>
+                  Satin Alma Sorumlusu
+                  <input value={purchasingOwner} onChange={(e) => setPurchasingOwner(e.target.value)} />
+                </label>
+              )}
+            </div>
+          </FormSectionCard>
+        </div>
+      </form>
+    </div>
+  )
+}

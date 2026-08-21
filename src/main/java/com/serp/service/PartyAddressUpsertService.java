@@ -12,14 +12,22 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
- * bkz. PROGRESS.md madde 36. Musteri/Tedarikci formu artik "Adresler" sekmesini
+ * bkz. PROGRESS.md madde 36. Musteri/Tedarikci formu "Adresler" bolumunu
  * ayri API cagrilari yerine ana Kaydet isteginin payload'i icinde (`addresses`)
  * gonderiyor - bu servis o listeyi TEK bir transaction icinde (cagiran
  * controller'in @Transactional metodu) upsert eder: id'si olan ve mevcut bir
  * kayda karsilik gelen satirlar guncellenir, id'si olmayan (veya eslesmeyen)
  * satirlar yeni eklenir, DB'de olup istekte artik bulunmayan satirlar
- * soft-delete edilir (is_deleted=true) - kullanicinin sekmeden sildigi bir
- * adres bu sekilde gercekten silinmis sayilir.
+ * soft-delete edilir (is_deleted=true).
+ *
+ * <p>bkz. GÖREV bölüm 4.B (V22) - eski tekil `is_default` yerine birbirinden
+ * BAGIMSIZ iki switch: `is_default_billing`/`is_default_shipping`. Bir parti
+ * icin ayni anda EN FAZLA bir varsayilan Fatura Adresi VE (bagimsiz olarak)
+ * en fazla bir varsayilan Sevkiyat Adresi olabilir - AYNI adres ikisi de
+ * olabilir. Kismi UNIQUE index'ler (V22) bunu DB seviyesinde de zorunlu
+ * kilar; bu yuzden WarehouseService'teki AYNI "once TUM digerlerini false'a
+ * cek, SONRA istenen satiri true'ya cek" sirasi izlenir (aksi halde bir ara
+ * adimda iki satirin ayni anda true oldugu durum index ihlaline yol acar).
  */
 @Service
 public class PartyAddressUpsertService {
@@ -32,10 +40,12 @@ public class PartyAddressUpsertService {
 
     public void upsert(Long companyId, PartyType partyType, Long partyId, List<PartyAddressDto> requested) {
         List<PartyAddress> existing =
-                partyAddressRepository.findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIsDefaultDescIdAsc(
+                partyAddressRepository.findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
                         companyId, partyType, partyId);
 
         Set<Long> keptIds = new HashSet<>();
+        Long wantsDefaultBillingId = null;
+        Long wantsDefaultShippingId = null;
         if (requested != null) {
             for (PartyAddressDto req : requested) {
                 PartyAddress address = null;
@@ -51,17 +61,26 @@ public class PartyAddressUpsertService {
                     address.setCreatedAt(LocalDateTime.now());
                 }
                 address.setTitle(req.getTitle());
-                address.setAddressType(req.getAddressType() == null ? AddressType.BOTH : AddressType.valueOf(req.getAddressType()));
+                address.setAddressType(req.getAddressType() == null ? AddressType.OTHER : AddressType.valueOf(req.getAddressType()));
                 address.setCountry(req.getCountry());
                 address.setCity(req.getCity());
                 address.setDistrict(req.getDistrict());
                 address.setNeighborhood(req.getNeighborhood());
                 address.setFullAddress(req.getFullAddress());
                 address.setPostalCode(req.getPostalCode());
-                address.setIsDefault(Boolean.TRUE.equals(req.getIsDefault()));
+                // bkz. sinif yorumu - burada dogrudan true yazilmaz (kismi index'i ihlal edebilir);
+                // once TUMU false ile kaydedilir, hangi satirin true olacagi asagida ikinci geciste cozulur.
+                address.setIsDefaultBilling(false);
+                address.setIsDefaultShipping(false);
                 address.setUpdatedAt(LocalDateTime.now());
                 PartyAddress saved = partyAddressRepository.save(address);
                 keptIds.add(saved.getId());
+                if (Boolean.TRUE.equals(req.getIsDefaultBilling())) {
+                    wantsDefaultBillingId = saved.getId();
+                }
+                if (Boolean.TRUE.equals(req.getIsDefaultShipping())) {
+                    wantsDefaultShippingId = saved.getId();
+                }
             }
         }
 
@@ -73,25 +92,29 @@ public class PartyAddressUpsertService {
             }
         }
 
-        // Ayni parti icin ayni anda yalnizca bir varsayilan adres olabilir - birden
-        // fazla isDefault=true gelirse en sonuncusu (listede en son) gecerli sayilir.
-        List<PartyAddress> afterUpsert =
-                partyAddressRepository.findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIsDefaultDescIdAsc(
-                        companyId, partyType, partyId);
-        PartyAddress lastDefault = null;
-        for (PartyAddress a : afterUpsert) {
-            if (Boolean.TRUE.equals(a.getIsDefault())) {
-                lastDefault = a;
-            }
+        // bkz. sinif yorumu - birden fazla satir true gonderirse (istemci hatasi/yaris durumu)
+        // listede EN SON gelen gecerli sayilir; digerleri zaten yukarida false yazildigi icin
+        // burada yalnizca istenen TEK satir true'ya cekilir.
+        applySingleDefault(companyId, partyType, partyId, wantsDefaultBillingId, true);
+        applySingleDefault(companyId, partyType, partyId, wantsDefaultShippingId, false);
+    }
+
+    private void applySingleDefault(Long companyId, PartyType partyType, Long partyId, Long targetId, boolean billing) {
+        if (targetId == null) {
+            return;
         }
-        if (lastDefault != null) {
-            for (PartyAddress a : afterUpsert) {
-                boolean shouldBeDefault = a.getId().equals(lastDefault.getId());
-                if (!a.getIsDefault().equals(shouldBeDefault)) {
-                    a.setIsDefault(shouldBeDefault);
+        partyAddressRepository
+                .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(companyId, partyType, partyId)
+                .stream()
+                .filter(a -> a.getId().equals(targetId))
+                .findFirst()
+                .ifPresent(a -> {
+                    if (billing) {
+                        a.setIsDefaultBilling(true);
+                    } else {
+                        a.setIsDefaultShipping(true);
+                    }
                     partyAddressRepository.save(a);
-                }
-            }
-        }
+                });
     }
 }

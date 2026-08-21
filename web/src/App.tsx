@@ -6,7 +6,7 @@ import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
 import { JournalEntryFormPage } from './pages/accounting/JournalEntryFormPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
-import { NewRecordRedirect } from './components/NewRecordRedirect'
+import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
 import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
@@ -16,6 +16,7 @@ import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { PosPage } from './pages/pos/PosPage'
+import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { StockOpeningFormPage } from './pages/products/StockOpeningFormPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
@@ -35,6 +36,7 @@ import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPag
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
+import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
 import { AccountingTransactionsPage } from './pages/transactions/AccountingTransactionsPage'
 import { FinanceTransactionsPage } from './pages/transactions/FinanceTransactionsPage'
@@ -64,15 +66,22 @@ function App() {
         >
           <Route index element={<Navigate to="/sales/customers" replace />} />
           <Route path="sales/customers" element={<CustomerListPage />} />
-          <Route path="sales/customers/form" element={<NewRecordRedirect listRoute="/sales/customers" />} />
+          <Route path="sales/customers/new" element={<CustomerFormPage />} />
+          <Route path="sales/customers/:id/edit" element={<CustomerFormPage />} />
+          {/* bkz. GÖREV bölüm 1-2 (madde 44) - eski Modal-tetikleyici rota, geriye donuk uyumluluk icin dogrudan /new'e yonlendirir. */}
+          <Route path="sales/customers/form" element={<Navigate to="/sales/customers/new" replace />} />
           <Route path="inventory/products" element={<ProductListPage />} />
-          <Route path="inventory/products/form" element={<NewRecordRedirect listRoute="/inventory/products" />} />
+          <Route path="inventory/products/new" element={<ProductFormPage />} />
+          <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
+          <Route path="inventory/products/form" element={<Navigate to="/inventory/products/new" replace />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
           <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
-          <Route path="purchases/suppliers/form" element={<NewRecordRedirect listRoute="/purchases/suppliers" />} />
+          <Route path="purchases/suppliers/new" element={<SupplierFormPage />} />
+          <Route path="purchases/suppliers/:id/edit" element={<SupplierFormPage />} />
+          <Route path="purchases/suppliers/form" element={<Navigate to="/purchases/suppliers/new" replace />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="purchases/invoices" element={<PurchaseInvoiceListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />

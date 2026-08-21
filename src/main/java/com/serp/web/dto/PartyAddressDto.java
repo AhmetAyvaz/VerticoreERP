@@ -20,5 +20,7 @@ public class PartyAddressDto {
     private String neighborhood;
     private String fullAddress;
     private String postalCode;
-    private Boolean isDefault;
+    /** bkz. GÖREV bölüm 4.B (V22) - eski tekil `isDefault` yerine birbirinden bağımsız iki switch. */
+    private Boolean isDefaultBilling;
+    private Boolean isDefaultShipping;
 }

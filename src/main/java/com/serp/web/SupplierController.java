@@ -14,6 +14,7 @@ import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
+import com.serp.service.PartyContactUpsertService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -41,6 +42,7 @@ public class SupplierController {
     private final PartyAddressUpsertService partyAddressUpsertService;
     private final PartyAddressRepository partyAddressRepository;
     private final PartyGroupRepository partyGroupRepository;
+    private final PartyContactUpsertService partyContactUpsertService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -51,7 +53,8 @@ public class SupplierController {
             EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService,
             PartyAddressUpsertService partyAddressUpsertService,
             PartyAddressRepository partyAddressRepository,
-            PartyGroupRepository partyGroupRepository) {
+            PartyGroupRepository partyGroupRepository,
+            PartyContactUpsertService partyContactUpsertService) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -61,6 +64,7 @@ public class SupplierController {
         this.partyAddressUpsertService = partyAddressUpsertService;
         this.partyAddressRepository = partyAddressRepository;
         this.partyGroupRepository = partyGroupRepository;
+        this.partyContactUpsertService = partyContactUpsertService;
     }
 
     @GetMapping
@@ -68,7 +72,7 @@ public class SupplierController {
         Long companyId = CurrentUser.get().companyId();
         Map<Long, PartyAddress> defaultAddressByPartyId = new HashMap<>();
         for (PartyAddress a :
-                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultTrue(companyId, PartyType.SUPPLIER)) {
+                partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultBillingTrue(companyId, PartyType.SUPPLIER)) {
             defaultAddressByPartyId.put(a.getPartyId(), a);
         }
         // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum tedarikcilerin
@@ -130,6 +134,7 @@ public class SupplierController {
         // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayni Kaydet payload'inin
         // parcasi (addresses[]) - tedarikci ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
+        partyContactUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getContacts());
 
         return toDto(saved, null, null, groupNameMap(companyId));
     }
@@ -163,6 +168,7 @@ public class SupplierController {
                     }
                     Supplier saved = supplierRepository.save(supplier);
                     partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
+                    partyContactUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getContacts());
                     return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());

@@ -41,6 +41,8 @@ public class SupplierDto {
     /** bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri API cagrisi degil,
      * ana Kaydet istegiyle ayni payload icinde gelir (bkz. PartyAddressUpsertService). */
     private List<PartyAddressDto> addresses;
+    /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü, adreslerle AYNI upsert deseni. */
+    private List<PartyContactDto> contacts;
     /** Yalnizca liste ekraninda salt-okunur goruntuleme icin - bkz. CustomerDto. */
     private String defaultCity;
     private String defaultDistrict;

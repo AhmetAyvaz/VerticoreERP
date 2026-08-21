@@ -78,6 +78,8 @@ export interface Customer {
   specialCode?: string
   /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (CustomerController.list()). */
   addresses?: PartyAddress[]
+  /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
+  contacts?: PartyContact[]
   defaultCity?: string
   defaultDistrict?: string
   defaultCountry?: string
@@ -93,14 +95,27 @@ export interface PartyAddress {
   partyType: 'CUSTOMER' | 'SUPPLIER'
   partyId: number
   title?: string
-  addressType: 'BILLING' | 'SHIPPING' | 'BOTH'
+  addressType: 'BILLING' | 'SHIPPING' | 'BOTH' | 'OTHER'
   country?: string
   city?: string
   district?: string
   neighborhood?: string
   fullAddress?: string
   postalCode?: string
-  isDefault?: boolean
+  /** bkz. GÖREV bölüm 4.B (V22, madde 44) - eski tekil `isDefault` yerine birbirinden bağımsız iki switch. */
+  isDefaultBilling?: boolean
+  isDefaultShipping?: boolean
+}
+
+/** bkz. GÖREV bölüm 4.A (madde 44) - Müşteri/Tedarikçi Tanımlama'nın "İletişim Kişileri" bölümü. */
+export interface PartyContact {
+  id?: number
+  fullName: string
+  jobTitle?: string
+  email?: string
+  phone?: string
+  phoneExtension?: string
+  isPrimary?: boolean
 }
 
 export interface TrProvince {
@@ -221,6 +236,8 @@ export interface Supplier {
   creditLimit?: number
   /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (SupplierController.list()). */
   addresses?: PartyAddress[]
+  /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
+  contacts?: PartyContact[]
   defaultCity?: string
   defaultDistrict?: string
   defaultCountry?: string

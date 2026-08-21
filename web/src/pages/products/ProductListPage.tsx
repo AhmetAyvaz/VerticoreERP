@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
 import { Package } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { ProductForm } from './ProductForm'
 
 /**
  * bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun
  * Listesi) ve docs/ui-patterns.md (Tek Form Kaynagi + Standart Liste
  * Sablonu).
+ *
+ * bkz. GÖREV bölüm 1-2 (madde 44) - "+ Ekle"/"Duzenle" artik Modal ACMAZ,
+ * tam sayfa `/inventory/products/new` ve `/inventory/products/:id/edit`
+ * rotalarina yonlendirir (bkz. ProductFormPage.tsx).
  */
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [editingId, setEditingId] = useState<number | undefined>(undefined)
-  const [modalOpen, setModalOpen] = useState(false)
+  const navigate = useNavigate()
 
   const load = () => {
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
@@ -25,30 +25,8 @@ export function ProductListPage() {
 
   useEffect(load, [])
 
-  useEffect(() => {
-    if (searchParams.get('openNew') === '1') {
-      setEditingId(undefined)
-      setModalOpen(true)
-      searchParams.delete('openNew')
-      setSearchParams(searchParams, { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const openNew = () => {
-    setEditingId(undefined)
-    setModalOpen(true)
-  }
-
-  const openEdit = (product: Product) => {
-    setEditingId(product.id)
-    setModalOpen(true)
-  }
-
-  const onSaved = () => {
-    setModalOpen(false)
-    load()
-  }
+  const openNew = () => navigate('/inventory/products/new')
+  const openEdit = (product: Product) => navigate(`/inventory/products/${product.id}/edit`)
 
   const onDelete = async (product: Product) => {
     const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/inventory/products/${product.id}`, { params: { force } }))
@@ -95,11 +73,6 @@ export function ProductListPage() {
         storageKey="table_product_v1"
         defaultPinnedKeys={['stockCode', 'productName']}
       />
-      {modalOpen && (
-        <Modal title={editingId ? 'Urun Duzenle' : 'Yeni Urun'} onClose={() => setModalOpen(false)} wide>
-          <ProductForm id={editingId} onSaved={onSaved} />
-        </Modal>
-      )}
     </div>
   )
 }
