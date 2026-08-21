@@ -167,6 +167,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',
   '/inventory/settings/categories',
+  // bkz. GÖREV bölüm 1 (madde 45).
+  '/settings/numerators',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
