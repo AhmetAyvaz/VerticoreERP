@@ -411,20 +411,37 @@ export interface ChartOfAccount {
   accountName: string
   parentCode?: string
   accountType?: string
+  /** bkz. GÖREV bölüm 1 (madde 47) - 'GRUP' | 'SINIF' | 'ANA_HESAP' | 'ALT_HESAP'. */
+  accountLevel?: string
   isActive?: boolean
+}
+
+export interface ChartOfAccountImportResult {
+  importedCount: number
+  errors: { row: number; message: string }[]
 }
 
 export interface JournalEntryLine {
   accountCode: string
+  /** bkz. GÖREV bölüm 3.B.2 (madde 47) - salt-okunur, hesap kodu secilince otomatik dolar. */
+  accountName?: string
   description?: string
   debit: number
   credit: number
+  /** bkz. GÖREV bölüm 3.B.4 - 'FATURA' | 'CEK' | 'MAKBUZ' | 'DEKONT' | 'Z_RAPORU' | 'DIGER'. */
+  documentType?: string
+  documentDate?: string
+  documentNumber?: string
+  /** bkz. GÖREV bölüm 3.B.6 - 'CUSTOMER' | 'SUPPLIER' (hesap kodu 120/320 onekine gore). */
+  partyType?: string
+  partyId?: number
 }
 
 export interface JournalEntry {
   id?: number
   entryNumber?: string
   entryDate: string
+  /** bkz. GÖREV bölüm 3.A (madde 47) - 'ACILIS' | 'TAHSIL' | 'TEDIYE' | 'MAHSUP' | 'KAPANIS' | 'OTOMATIK'. */
   entryType?: string
   description?: string
   lines: JournalEntryLine[]

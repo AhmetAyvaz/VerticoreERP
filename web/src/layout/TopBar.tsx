@@ -18,7 +18,6 @@ const TITLE_OVERRIDES: Record<string, string> = {
   '/finance/accounts/form': 'Kasa/Banka Kart Tanimlama',
   '/finance/transactions/form': 'Tahsilat/Odeme Girisi',
   '/finance/checks/form': 'Cek/Senet Kaydi',
-  '/accounting/journal-entries/form': 'Yevmiye Fisi Olusturma',
   '/sales/customers/new': 'Yeni Musteri',
   '/purchases/suppliers/new': 'Yeni Tedarikci',
   '/inventory/products/new': 'Yeni Urun',

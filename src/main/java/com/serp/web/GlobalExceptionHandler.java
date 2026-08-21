@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Servis katmanindaki dogrulama/durum hatalarini temiz JSON yanitlarina
@@ -63,6 +64,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Object> handleIllegalArgument(IllegalArgumentException ex) {
         return body(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /**
+     * bkz. GÖREV bölüm 3.C.3 (madde 47) doğrulaması sırasında bulunan gerçek bir hata:
+     * {@code ResponseStatusException} (orn. JournalEntryController'ın "en az 2 satır"/"borç-alacak
+     * eşit değil" 400'leri - bu ÖNCEDEN de var olan bir desendi, sadece hiç canlı test
+     * edilmemişti) için özel bir handler YOKTU - aşağıdaki genel `Exception` yakalayıcısına
+     * düşüp kendi 400/409 durumu yerine hep 500 dönüyordu. `getStatusCode()`/`getReason()` ile
+     * exception'ın KENDİ taşıdığı durumu/mesajı kullanılır.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Object> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        return body(status != null ? status : HttpStatus.BAD_REQUEST, ex.getReason() != null ? ex.getReason() : ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

@@ -4,7 +4,7 @@ import { LoginPage } from './auth/LoginPage'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
-import { JournalEntryFormPage } from './pages/accounting/JournalEntryFormPage'
+import { JournalEntryListPage } from './pages/accounting/JournalEntryListPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
@@ -105,7 +105,7 @@ function App() {
           <Route path="finance/reports" element={<FinanceReportsPage />} />
           <Route path="accounting/reports" element={<AccountingReportsPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
-          <Route path="accounting/journal-entries/form" element={<JournalEntryFormPage />} />
+          <Route path="accounting/journal-entries" element={<JournalEntryListPage />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />
           <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
           <Route path="purchases/delivery-notes/form" element={<DeliveryNoteFormPage direction="PURCHASE" />} />

@@ -81,7 +81,11 @@ public class MenuService {
 
             // MUHASEBE (SS9)
             MenuEntryDefinition.always("/accounting/chart-of-accounts", "Tek Duzen Hesap Plani", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/journal-entries/form", "Yevmiye Fisi Olusturma", "ACCOUNTING"),
+            // bkz. GÖREV bölüm 2 (madde 47) - bagimsiz "/form" olusturma sayfasi kaldirildi,
+            // yerine Yevmiye Fiş Listesi + "+ Yeni Yevmiye Fişi" Drawer'i geldi (bkz.
+            // JournalEntryListPage.tsx). Manuel olusturulanlarin YANI SIRA e-Fatura GİB
+            // onayinda otomatik olusan fisler de (bkz. madde 46) bu AYNI listede gorunur.
+            MenuEntryDefinition.always("/accounting/journal-entries", "Yevmiye Fiş Listesi", "ACCOUNTING"),
             MenuEntryDefinition.always(
                     "/accounting/posting-rules", "Otomatik Yevmiye Entegrasyon Kurallari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
@@ -109,8 +113,12 @@ public class MenuService {
             // RBAC'ine tabidir (uc noktalar /api/sales/invoices/**, /api/purchases/invoices/** altinda
             // kaldigindan RbacGuardInterceptor zaten dogru moduli cozer - ayri bir RBAC katmani
             // GEREKMEZ, bkz. SalesInvoiceController/PurchaseInvoiceController).
-            MenuEntryDefinition.always("/efatura/outbox", "Giden e-Faturalar", "EFATURA"),
-            MenuEntryDefinition.always("/efatura/inbox", "Gelen e-Faturalar", "EFATURA"));
+            // bkz. GÖREV bölüm 4 (madde 47) - PRD'nin istedigi BİREBİR menu agaci:
+            // E-DÖNÜŞÜM MODÜLÜ > E-Fatura Yönetimi > {Gelen Faturalar, Giden Faturalar}
+            // (bkz. AppLayout.tsx MODULE_STATIC_SUBGROUP_LABEL - "E-Fatura Yönetimi" statik
+            // alt-baslik olarak render edilir). Sira PRD'deki agacla AYNI (Gelen ONCE).
+            MenuEntryDefinition.always("/efatura/inbox", "Gelen Faturalar", "EFATURA"),
+            MenuEntryDefinition.always("/efatura/outbox", "Giden Faturalar", "EFATURA"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

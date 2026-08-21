@@ -1,7 +1,9 @@
 package com.serp.domain.accounting;
 
+import com.serp.domain.common.PartyType;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -31,4 +33,24 @@ public class JournalEntryLine {
 
     @Column(precision = 18, scale = 2)
     private BigDecimal credit = BigDecimal.ZERO;
+
+    /** bkz. GÖREV bölüm 3.B.4 (madde 47) - Belge Tipi/Tarihi/No. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "document_type", length = 20)
+    private JournalDocumentType documentType;
+
+    @Column(name = "document_date")
+    private LocalDate documentDate;
+
+    @Column(name = "document_number", length = 50)
+    private String documentNumber;
+
+    /** bkz. GÖREV bölüm 3.B.6 - hesap kodu 120 ile başlıyorsa CUSTOMER, 320 ile başlıyorsa
+     * SUPPLIER olarak doldurulur; diğer hesaplarda ikisi de NULL kalır. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "party_type", length = 20)
+    private PartyType partyType;
+
+    @Column(name = "party_id")
+    private Long partyId;
 }

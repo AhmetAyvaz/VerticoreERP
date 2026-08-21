@@ -51,8 +51,19 @@ const MODULE_LABELS: Record<string, string> = {
   MASTER_DATA: 'Sistem Tanimlamalari',
   // bkz. GÖREV bölüm 7 (madde 46) - E-Dönüşüm / E-Fatura Yönetimi (yeni, bagimsiz bir modul -
   // Giden/Gelen e-Fatura listeleri Satis/Satin Alma'nin ALT kategorisi degil, kendi basina bir
-  // bolum olarak istendi).
-  EFATURA: 'E-Donusum / E-Fatura Yonetimi',
+  // bolum olarak istendi). bkz. GÖREV bölüm 4 (madde 47) - modul basligi PRD'nin istedigi
+  // agacla birebir: "E-DÖNÜŞÜM MODÜLÜ" (alt-baslik "E-Fatura Yönetimi" - bkz.
+  // MODULE_STATIC_SUBGROUP_LABEL).
+  EFATURA: 'E-Donusum Modulu',
+}
+
+// bkz. GÖREV bölüm 4 (madde 47) - "E-Dönüşüm Modülü > E-Fatura Yönetimi > {Gelen/Giden
+// Faturalar}" agacinin ORTA katmani: `MODULES_WITH_SUBCATEGORIES`teki 3 sabit kategori
+// (İşlemler/Raporlar/Kurulum) mekanizmasindan FARKLI olarak, burada modulun TEK ve DAİMA-AÇIK
+// bir alt-baslik grubu vardir (aç/kapa gerekmez, ictindeki 2 oge her zaman gorunur) - ayri,
+// hafif bir mekanizma (bkz. asagida render).
+const MODULE_STATIC_SUBGROUP_LABEL: Record<string, string> = {
+  EFATURA: 'E-Fatura Yönetimi',
 }
 
 // bkz. PROGRESS.md madde 41 - GÖREV bölüm 2 (Ikon Standartlastirmasi): emoji/
@@ -90,7 +101,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/checks': Repeat,
   '/finance/settings': Settings,
   '/accounting/chart-of-accounts': BookOpen,
-  '/accounting/journal-entries/form': NotebookPen,
+  '/accounting/journal-entries': NotebookPen,
   '/accounting/posting-rules': Link2,
   '/accounting/transactions': Repeat,
   '/accounting/reports': BarChart3,
@@ -155,7 +166,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/reports',
   '/accounting/reports',
   '/accounting/chart-of-accounts',
-  '/accounting/journal-entries/form',
+  '/accounting/journal-entries',
   '/sales/delivery-notes/form',
   '/sales/delivery-notes',
   '/purchases/delivery-notes/form',
@@ -305,7 +316,14 @@ export function AppLayout() {
                       MODULE_LABELS[module] ?? module
                     )}
                   </div>
-                  {useSubcategories
+                  {MODULE_STATIC_SUBGROUP_LABEL[module] && !collapsed ? (
+                    <div className="sidebar-subgroup">
+                      <div className="sidebar-subgroup-title sidebar-subgroup-title-static">
+                        <span>{MODULE_STATIC_SUBGROUP_LABEL[module]}</span>
+                      </div>
+                      <div className="sidebar-subgroup-items">{items.map(renderLink)}</div>
+                    </div>
+                  ) : useSubcategories
                     ? (() => {
                         const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [] }
                         for (const item of items) bySub[categorize(item.route)].push(item)

@@ -32,6 +32,11 @@ public class ChartOfAccount {
     @Column(name = "account_type", length = 30)
     private String accountType;
 
+    /** bkz. GÖREV bölüm 1 (madde 47) - {@link AccountLevel}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_level", length = 20)
+    private AccountLevel accountLevel;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 }

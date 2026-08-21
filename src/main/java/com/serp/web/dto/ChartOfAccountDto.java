@@ -13,5 +13,7 @@ public class ChartOfAccountDto {
     private String accountName;
     private String parentCode;
     private String accountType;
+    /** bkz. GÖREV bölüm 1 (madde 47) - "GRUP" | "SINIF" | "ANA_HESAP" | "ALT_HESAP". */
+    private String accountLevel;
     private Boolean isActive;
 }
