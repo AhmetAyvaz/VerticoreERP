@@ -16,6 +16,33 @@ export interface MenuItem {
 }
 
 /** bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu. */
+/** bkz. GÖREV bölüm 2 (Musteri/Tedarikci Grup Yonetimi). */
+export interface PartyGroup {
+  id?: number
+  name: string
+  parentId?: number | null
+  isMainGroup?: boolean
+  /** Salt-okunur (yalnizca yanitta gelir). */
+  parentName?: string
+}
+
+/** bkz. GÖREV bölüm 3 (Stok Kategori Iliski Listesi - sinirsiz hiyerarsi). */
+export interface Category {
+  id?: number
+  name: string
+  parentId?: number | null
+  status?: boolean
+  /** Salt-okunur (yalnizca yanitta gelir). */
+  hasChildren?: boolean
+  pathLabel?: string
+}
+
+export interface CategoryRollup {
+  categoryId: number
+  totalStockWithDescendants: number
+  productCount: number
+}
+
 export interface MasterDataItem {
   id?: number
   category: string
@@ -44,7 +71,10 @@ export interface Customer {
   /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
   currency?: string
   paymentTermDays?: number
-  customerGroup?: string
+  /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `customerGroup` yerine gercek PartyGroup FK'i. */
+  customerGroupId?: number
+  /** Salt-okunur (yalnizca yanitta gelir). */
+  customerGroupName?: string
   specialCode?: string
   /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (CustomerController.list()). */
   addresses?: PartyAddress[]
@@ -100,7 +130,10 @@ export interface Product {
   shelfLocationCode?: string
   isActive?: boolean
   barcode?: string
-  categoryCode?: string
+  /** bkz. GÖREV bölüm 3 (V21) - eski serbest-metin `categoryCode` yerine gercek Category FK'i. */
+  categoryId?: number
+  /** Salt-okunur (yalnizca yanitta gelir): kategorinin tam yol etiketi, orn. "Gida > Mantar Urunleri". */
+  categoryPathLabel?: string
   maxStockLevel?: number
   defaultWarehouseId?: number
   currency?: string
@@ -178,7 +211,10 @@ export interface Supplier {
   currency?: string
   paymentTermDays?: number
   specialCode?: string
-  supplierCategory?: string
+  /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `supplierCategory` yerine gercek PartyGroup FK'i. */
+  supplierGroupId?: number
+  /** Salt-okunur (yalnizca yanitta gelir). */
+  supplierGroupName?: string
   abcClass?: string
   leadTimeDays?: number
   purchasingOwner?: string

@@ -4,6 +4,7 @@ import com.serp.security.InvalidCredentialsException;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DeleteBlockedException;
 import com.serp.service.DeleteNeedsConfirmationException;
+import com.serp.service.ForbiddenOperationException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,6 +29,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ResponseEntity<Object> handleForbiddenOperation(ForbiddenOperationException ex) {
+        return body(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
 
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Object> handleInvalidCredentials(InvalidCredentialsException ex) {

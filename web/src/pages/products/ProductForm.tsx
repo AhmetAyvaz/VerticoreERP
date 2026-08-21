@@ -4,6 +4,8 @@ import { Tabs } from '../../components/Tabs'
 import type { Product, Warehouse } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
+import { useCategories } from '../../hooks/useCategories'
+import { SearchableSelect } from '../../components/SearchableSelect'
 
 const SCREEN_KEY = 'inventory.products.form'
 
@@ -18,12 +20,15 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
   // bkz. PROGRESS.md madde 38 - KDV Orani artik "Sistem Tanimlamalari" master verisinden beslenir.
   const { items: vatRateItems } = useMasterData('VAT_RATE')
   const { items: currencyItems } = useMasterData('CURRENCY')
+  // bkz. GÖREV bölüm 3 (V21) - Kategori/Grup Kodu artik serbest metin degil,
+  // Kategori Iliski Listesi'nden (Stok > Kurulum) gercek bir agac dugumu secimi.
+  const { items: categoryItems } = useCategories()
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [stockCode, setStockCode] = useState('')
   const [productName, setProductName] = useState('')
   const [productType, setProductType] = useState('TICARI_MAL')
   const [barcode, setBarcode] = useState('')
-  const [categoryCode, setCategoryCode] = useState('')
+  const [categoryId, setCategoryId] = useState<number | ''>('')
   const [unit, setUnit] = useState('ADET')
   const [purchasePrice, setPurchasePrice] = useState('0')
   const [salesPrice, setSalesPrice] = useState('0')
@@ -70,7 +75,7 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
         setProductName(p.productName)
         setProductType(p.productType ?? 'TICARI_MAL')
         setBarcode(p.barcode ?? '')
-        setCategoryCode(p.categoryCode ?? '')
+        setCategoryId(p.categoryId ?? '')
         setUnit(p.unit ?? 'ADET')
         setPurchasePrice(String(p.purchasePrice ?? 0))
         setSalesPrice(String(p.salesPrice ?? 0))
@@ -99,7 +104,7 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
       productName: productNameActive ? productName : undefined,
       productType: productTypeActive ? productType : undefined,
       barcode: barcode.trim() || undefined,
-      categoryCode: categoryCode.trim() || undefined,
+      categoryId: categoryId || undefined,
       unit: unitActive ? unit : undefined,
       purchasePrice: purchasePriceActive ? toExclusive(purchasePrice, purchaseVatRate) : undefined,
       salesPrice: salesPriceActive ? toExclusive(salesPrice, salesVatRate) : undefined,
@@ -143,8 +148,15 @@ export function ProductForm({ id, onSaved }: { id?: number; onSaved: () => void 
         <input value={barcode} onChange={(e) => setBarcode(e.target.value)} />
       </label>
       <label>
-        Kategori/Grup Kodu
-        <input value={categoryCode} onChange={(e) => setCategoryCode(e.target.value)} />
+        Kategori
+        <SearchableSelect
+          options={categoryItems}
+          getId={(c) => c.id!}
+          getLabel={(c) => c.pathLabel || c.name}
+          value={categoryId}
+          onChange={(id) => setCategoryId(id)}
+          placeholder="Kategori ara... (orn. Istiridye)"
+        />
       </label>
       {productTypeActive && (
         <label>

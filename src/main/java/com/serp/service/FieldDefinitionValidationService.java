@@ -1,9 +1,12 @@
 package com.serp.service;
 
+import com.serp.domain.common.PartyType;
 import com.serp.domain.parameter.FieldDefinition;
 import com.serp.domain.parameter.FieldScope;
+import com.serp.repository.CategoryRepository;
 import com.serp.repository.FieldDefinitionRepository;
 import com.serp.repository.MasterDataItemRepository;
+import com.serp.repository.PartyGroupRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -45,11 +48,18 @@ public class FieldDefinitionValidationService {
 
     private final FieldDefinitionRepository fieldDefinitionRepository;
     private final MasterDataItemRepository masterDataItemRepository;
+    private final PartyGroupRepository partyGroupRepository;
+    private final CategoryRepository categoryRepository;
 
     public FieldDefinitionValidationService(
-            FieldDefinitionRepository fieldDefinitionRepository, MasterDataItemRepository masterDataItemRepository) {
+            FieldDefinitionRepository fieldDefinitionRepository,
+            MasterDataItemRepository masterDataItemRepository,
+            PartyGroupRepository partyGroupRepository,
+            CategoryRepository categoryRepository) {
         this.fieldDefinitionRepository = fieldDefinitionRepository;
         this.masterDataItemRepository = masterDataItemRepository;
+        this.partyGroupRepository = partyGroupRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     public void validateCreate(Long companyId, String screenKey, Map<String, Object> values) {
@@ -159,6 +169,8 @@ public class FieldDefinitionValidationService {
     }
 
     private static final String MASTER_DATA_PREFIX = "MASTER:";
+    private static final String PARTY_GROUP_PREFIX = "PARTY_GROUP:";
+    private static final String CATEGORY_PREFIX = "CATEGORY:";
 
     /**
      * bkz. PROGRESS.md madde 34 - KDV orani/Birim gibi sayisal alanlar da artik
@@ -180,6 +192,33 @@ public class FieldDefinitionValidationService {
         }
         String value = rawValue.toString();
 
+        // bkz. GÖREV bölüm 1-2/3 - customer_group_id/supplier_group_id/category_id artik
+        // serbest metin/isim degil, gercek bir FK ID'si secer (PartyGroup/Category). 'MASTER:'
+        // sentinel'inin ADI/kodu string-eslesen desenden farkli olarak, burada gonderilen
+        // deger bir ID'dir ve ilgili tabloda VAR + silinmemis olup olmadigi kontrol edilir
+        // (aktif/pasif olmasi sart degil - bkz. GÖREV bölüm 3.C.2, pasif kategori sadece YENI
+        // secimlerde UI'da gizlenir, mevcut atamayi API seviyesinde gecersiz kilmaz).
+        if (f.getDropdownOptions().startsWith(PARTY_GROUP_PREFIX)) {
+            String partyType = f.getDropdownOptions().substring(PARTY_GROUP_PREFIX.length());
+            Long id = parseId(f, value);
+            boolean exists = partyGroupRepository
+                    .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, PartyType.valueOf(partyType))
+                    .isPresent();
+            if (!exists) {
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            }
+            return;
+        }
+
+        if (f.getDropdownOptions().startsWith(CATEGORY_PREFIX)) {
+            Long id = parseId(f, value);
+            boolean exists = categoryRepository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId).isPresent();
+            if (!exists) {
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            }
+            return;
+        }
+
         if (f.getDropdownOptions().startsWith(MASTER_DATA_PREFIX)) {
             String category = f.getDropdownOptions().substring(MASTER_DATA_PREFIX.length());
             boolean matches = masterDataItemRepository
@@ -197,6 +236,14 @@ public class FieldDefinitionValidationService {
         boolean matches = options.stream().map(String::trim).anyMatch(o -> o.equals(value) || numericEquals(o, value));
         if (!matches) {
             throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir: " + f.getDropdownOptions());
+        }
+    }
+
+    private Long parseId(FieldDefinition f, String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
         }
     }
 

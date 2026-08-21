@@ -1462,3 +1462,91 @@ tbody tr:last-child td {
     display: none;
   }
 }
+
+/* bkz. GÖREV bölüm 3 (Stok Kategori Iliski Listesi - Sinirsiz Hiyerarsi / Tree View,
+ * CategoryTreePage.tsx). Genisletilebilir/daraltilabilir agac gorunumu + native HTML5
+ * drag&drop (DataTable'in kolon surukle-birakiyla ayni yaklasim - ekstra bir DnD
+ * kutuphanesi eklenmedi). */
+.category-tree-root-drop {
+  min-height: 40px;
+}
+.category-tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+}
+.category-tree-row:hover {
+  background: var(--color-bg);
+}
+.category-tree-row-dragging {
+  opacity: 0.4;
+}
+.category-tree-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+.category-tree-toggle:disabled {
+  cursor: default;
+}
+.category-tree-chevron-open {
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+.category-tree-name {
+  font-weight: 500;
+  color: var(--color-text);
+  flex-shrink: 0;
+}
+.category-tree-rollup {
+  white-space: nowrap;
+}
+.category-tree-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* bkz. GÖREV bölüm 3.B.2 (Autocomplete/Cascader - SearchableSelect.tsx). */
+.searchable-select {
+  position: relative;
+}
+.searchable-select-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.searchable-select-option {
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.searchable-select-option:hover {
+  background: var(--color-primary-bg-soft);
+}
+.searchable-select-empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}

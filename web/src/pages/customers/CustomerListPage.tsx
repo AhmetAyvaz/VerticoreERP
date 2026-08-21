@@ -122,7 +122,7 @@ export function CustomerListPage() {
       filterType: 'numberRange',
       render: (c) => (c.paymentTermDays != null ? `${c.paymentTermDays} gun` : '-'),
     },
-    { key: 'customerGroup', header: 'Musteri Grubu', accessor: (c) => c.customerGroup ?? '-', filterType: 'text', width: '150px' },
+    { key: 'customerGroupName', header: 'Musteri Grubu', accessor: (c) => c.customerGroupName ?? '-', filterType: 'text', width: '150px' },
     { key: 'salesmanCode', header: 'Satis Temsilcisi', accessor: (c) => c.salesmanCode ?? '-', filterType: 'text', width: '150px' },
     { key: 'specialCode', header: 'Ozel Kod', accessor: (c) => c.specialCode ?? '-', filterType: 'text', width: '120px' },
     {
@@ -174,7 +174,7 @@ export function CustomerListPage() {
           'riskLimit',
           'availableLimit',
           'paymentTermDays',
-          'customerGroup',
+          'customerGroupName',
           'salesmanCode',
           'specialCode',
           'lastTransactionDate',

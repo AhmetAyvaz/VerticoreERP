@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.user.UserRole;
 import com.serp.web.dto.MenuItemDto;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,13 @@ public class MenuService {
             // birbirine bagimliydi, biri kalinca digerleri anlamsizlasirdi). "Iade Olusturma"
             // menu kalemi de kaldirildi (route'lar App.tsx'te KALDI - Fatura Listesi'ndeki
             // Akilli Islemler menusundeki "Iade Et" hala bu route'lara yonlendirir).
+            // bkz. GÖREV bölüm 2.A - Musteri/Tedarikci Grup Yonetimi (SATIS/SATIN ALMA > Kurulum).
+            // Rota adi "settings/" iceriyor -> AppLayout.tsx'teki categorize() otomatik olarak
+            // "Kurulum" alt kategorisine yerlestirir. adminManagerOnly=true -> menude yalnizca
+            // ADMIN/MANAGER rolune GORUNUR (gercek yetkilendirme sunucuda PermissionService.
+            // requireAdminOrManager ile ZATEN zorunlu kilinir - bu yalnizca UX: baska bir role
+            // hemen 403 verecek bir linkin sidebar'da gorunmesini onler).
+            MenuEntryDefinition.adminManagerOnly("/sales/settings/customer-groups", "Musteri Grup Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/settings", "Satis Kurulumu", "SALES"),
 
             // SATIN ALMA (SS6)
@@ -43,6 +51,7 @@ public class MenuService {
             MenuEntryDefinition.always("/purchases/reports", "Satin Alma Raporlari", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
                     "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
+            MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
 
             // STOK (SS7)
@@ -54,6 +63,9 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/stock-opening", "Stok Acilis Fisi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports", "Stok Raporlari", "INVENTORY"),
+            // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
+            // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
+            MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/settings", "Stok Kurulumu", "INVENTORY"),
 
             // FINANS (SS8)
@@ -81,7 +93,9 @@ public class MenuService {
             MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
 
             // SISTEM TANIMLAMALARI / MASTER DATA (bkz. PROGRESS.md madde 38)
-            MenuEntryDefinition.always("/settings/crm-parameters", "Cari Tanimlari", "MASTER_DATA"),
+            // bkz. GÖREV bölüm 1 - "Cari Tanimlari" (Musteri/Tedarikci Gruplari,
+            // /settings/crm-parameters) ekrani KALDIRILDI; yerini SATIS/SATIN ALMA > Kurulum
+            // altindaki hiyerarsik Musteri/Tedarikci Grup Listesi ekranlari aldi (yukarida).
             MenuEntryDefinition.always("/settings/finance-parameters", "Finans & Vergi Tanimlari", "MASTER_DATA"),
             MenuEntryDefinition.always("/settings/invoicing-parameters", "Fatura & Satis Tanimlari", "MASTER_DATA"));
 
@@ -89,33 +103,47 @@ public class MenuService {
         this.systemParameterService = systemParameterService;
     }
 
-    public List<MenuItemDto> getMenu(Long companyId) {
-        return ENTRIES.stream().map(entry -> entry.toDto(companyId, systemParameterService)).toList();
+    /** bkz. GÖREV bölüm 2.A - `role` yalnizca adminManagerOnly=true isaretli girdilerin GORUNURLUGUNU etkiler (UX kolayligi - gercek yetkilendirme sunucuda PermissionService.requireAdminOrManager ile zorunlu). */
+    public List<MenuItemDto> getMenu(Long companyId, UserRole role) {
+        return ENTRIES.stream().map(entry -> entry.toDto(companyId, role, systemParameterService)).toList();
     }
 
     private record MenuEntryDefinition(
-            String route, String label, String module, String booleanParamKey, String enumParamKey, String expectedEnumValue) {
+            String route,
+            String label,
+            String module,
+            String booleanParamKey,
+            String enumParamKey,
+            String expectedEnumValue,
+            boolean adminManagerOnly) {
 
         static MenuEntryDefinition always(String route, String label, String module) {
-            return new MenuEntryDefinition(route, label, module, null, null, null);
+            return new MenuEntryDefinition(route, label, module, null, null, null, false);
+        }
+
+        static MenuEntryDefinition adminManagerOnly(String route, String label, String module) {
+            return new MenuEntryDefinition(route, label, module, null, null, null, true);
         }
 
         static MenuEntryDefinition booleanGated(String route, String label, String module, String booleanParamKey) {
-            return new MenuEntryDefinition(route, label, module, booleanParamKey, null, null);
+            return new MenuEntryDefinition(route, label, module, booleanParamKey, null, null, false);
         }
 
         static MenuEntryDefinition enumGated(
                 String route, String label, String module, String enumParamKey, String expectedEnumValue) {
-            return new MenuEntryDefinition(route, label, module, null, enumParamKey, expectedEnumValue);
+            return new MenuEntryDefinition(route, label, module, null, enumParamKey, expectedEnumValue, false);
         }
 
-        MenuItemDto toDto(Long companyId, SystemParameterService systemParameterService) {
+        MenuItemDto toDto(Long companyId, UserRole role, SystemParameterService systemParameterService) {
             boolean enabled = true;
             if (booleanParamKey != null) {
                 enabled = systemParameterService.getBoolean(companyId, booleanParamKey, false);
             } else if (enumParamKey != null) {
                 enabled = expectedEnumValue.equals(
                         systemParameterService.getString(companyId, enumParamKey, expectedEnumValue));
+            }
+            if (adminManagerOnly && role != UserRole.ADMIN && role != UserRole.MANAGER) {
+                enabled = false;
             }
             return new MenuItemDto(route, label, module, enabled);
         }

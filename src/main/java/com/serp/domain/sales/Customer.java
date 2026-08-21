@@ -66,8 +66,9 @@ public class Customer {
     @Column(name = "payment_term_days")
     private Integer paymentTermDays;
 
-    @Column(name = "customer_group", length = 100)
-    private String customerGroup;
+    /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `customer_group` yerine {@link com.serp.domain.common.PartyGroup} FK'i. */
+    @Column(name = "customer_group_id")
+    private Long customerGroupId;
 
     @Column(name = "special_code", length = 50)
     private String specialCode;

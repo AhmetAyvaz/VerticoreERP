@@ -5,6 +5,7 @@ import type { Customer, Invoice, InvoiceItem, PartyAddress, Product } from '../.
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
+import { SearchableSelect } from '../../components/SearchableSelect'
 
 const SCREEN_KEY = 'sales.invoices.form'
 
@@ -73,7 +74,10 @@ export function SalesInvoiceFormPage() {
 
   useEffect(() => {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+    // bkz. GÖREV bölüm 3.C.2 - pasif kategorideki urunler YENI fatura olusturma
+    // ekranindaki secimden gizlenir (gecmis kayitlar etkilenmez, ProductListPage
+    // bu parametreyi hic gondermez).
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
   }, [])
 
   useEffect(() => {
@@ -383,18 +387,15 @@ export function SalesInvoiceFormPage() {
                   <tr key={index}>
                     {productIdActive && (
                       <td>
-                        <select
+                        <SearchableSelect
+                          options={products}
+                          getId={(p) => p.id!}
+                          getLabel={(p) => (p.categoryPathLabel ? `${p.productName} (${p.categoryPathLabel})` : p.productName)}
                           value={item.productId || ''}
-                          onChange={(e) => onProductChange(index, Number(e.target.value))}
+                          onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
-                        >
-                          <option value="">Seciniz</option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.productName}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="Urun ara..."
+                        />
                       </td>
                     )}
                     <td>{product?.unit ?? '-'}</td>

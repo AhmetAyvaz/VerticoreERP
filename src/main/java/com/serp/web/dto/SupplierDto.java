@@ -27,7 +27,10 @@ public class SupplierDto {
     private String currency;
     private Integer paymentTermDays;
     private String specialCode;
-    private String supplierCategory;
+    /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `supplierCategory` yerine gercek PartyGroup FK'i. */
+    private Long supplierGroupId;
+    /** Salt-okunur (yalnizca yanitta doldurulur): grubun insan-okur adi. */
+    private String supplierGroupName;
     private String abcClass;
     private Integer leadTimeDays;
     private String purchasingOwner;

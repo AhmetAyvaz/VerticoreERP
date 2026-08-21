@@ -62,8 +62,9 @@ public class Supplier {
     @Column(name = "special_code", length = 50)
     private String specialCode;
 
-    @Column(name = "supplier_category", length = 100)
-    private String supplierCategory;
+    /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `supplier_category` yerine {@link com.serp.domain.common.PartyGroup} FK'i. */
+    @Column(name = "supplier_group_id")
+    private Long supplierGroupId;
 
     @Column(name = "abc_class", length = 1)
     private String abcClass;

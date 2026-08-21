@@ -28,11 +28,13 @@ import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
-import { CrmParametersPage } from './pages/settings/CrmParametersPage'
+import { CategoryTreePage } from './pages/settings/CategoryTreePage'
+import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { FinanceParametersPage } from './pages/settings/FinanceParametersPage'
 import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
+import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
 import { AccountingTransactionsPage } from './pages/transactions/AccountingTransactionsPage'
 import { FinanceTransactionsPage } from './pages/transactions/FinanceTransactionsPage'
@@ -95,13 +97,15 @@ function App() {
           <Route path="purchases/delivery-notes" element={<DeliveryNoteListPage direction="PURCHASE" />} />
           <Route path="sales/returns/form" element={<ReturnFormPage direction="SALES" />} />
           <Route path="purchases/returns/form" element={<ReturnFormPage direction="PURCHASE" />} />
+          <Route path="sales/settings/customer-groups" element={<CustomerGroupListPage />} />
           <Route path="sales/settings" element={<SettingsPage module="SALES" title="Satis Kurulumu" />} />
+          <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />
           <Route path="purchases/settings" element={<SettingsPage module="PURCHASE" title="Satin Alma Kurulumu" />} />
+          <Route path="inventory/settings/categories" element={<CategoryTreePage />} />
           <Route path="inventory/settings" element={<SettingsPage module="INVENTORY" title="Stok Kurulumu" />} />
           <Route path="finance/settings" element={<SettingsPage module="FINANCE" title="Finans Kurulumu" />} />
           <Route path="accounting/settings" element={<SettingsPage module="ACCOUNTING" title="Muhasebe Kurulumu" />} />
           <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
-          <Route path="settings/crm-parameters" element={<CrmParametersPage />} />
           <Route path="settings/finance-parameters" element={<FinanceParametersPage />} />
           <Route path="settings/invoicing-parameters" element={<InvoicingParametersPage />} />
           <Route path="sales/pos" element={<PosPage />} />

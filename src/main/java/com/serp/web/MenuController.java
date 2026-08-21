@@ -23,6 +23,7 @@ public class MenuController {
 
     @GetMapping("/api/config/menu")
     public List<MenuItemDto> getMenu() {
-        return menuService.getMenu(CurrentUser.get().companyId());
+        var user = CurrentUser.get();
+        return menuService.getMenu(user.companyId(), user.role());
     }
 }

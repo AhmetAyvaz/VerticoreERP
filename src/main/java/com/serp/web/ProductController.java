@@ -5,13 +5,18 @@ import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.CategoryService;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.web.dto.CategoryDto;
 import com.serp.web.dto.ProductDto;
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,32 +32,59 @@ public class ProductController {
     private final StockMovementRepository stockMovementRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final CategoryService categoryService;
 
     public ProductController(
             ProductRepository productRepository,
             DocumentNumberingService documentNumberingService,
             StockMovementRepository stockMovementRepository,
             DeletePolicyService deletePolicyService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            CategoryService categoryService) {
         this.productRepository = productRepository;
         this.documentNumberingService = documentNumberingService;
         this.stockMovementRepository = stockMovementRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.categoryService = categoryService;
     }
 
+    /**
+     * bkz. GÖREV bölüm 3.C.2 - "Pasif kategorideki ürünler yeni fatura/irsaliye oluşturma
+     * seçim ekranlarında gizlenecektir; ancak geçmişe dönük kayıtlarda görünür kalmaya devam
+     * edecektir." `activeCategoryOnly=true` yalnızca Satış/Satın Alma Faturası ve İrsaliye
+     * OLUŞTURMA formlarındaki canlı ürün seçicileri tarafından gönderilir (bkz. ilgili React
+     * bileşenleri) - Stok/Ürün Listesi (Kurulum-bitişik ana liste) ve geçmiş kayıt ekranları
+     * bu parametreyi hiç göndermez, dolayısıyla HER ZAMAN tüm ürünleri görür (veri kaybı yok).
+     */
     @GetMapping
-    public List<ProductDto> list() {
+    public List<ProductDto> list(@RequestParam(required = false) Boolean activeCategoryOnly) {
         Long companyId = CurrentUser.get().companyId();
+        Map<Long, String> categoryPathLabelById = new HashMap<>();
+        Set<Long> inactiveCategoryIds = new HashSet<>();
+        for (CategoryDto c : categoryService.list(companyId)) {
+            categoryPathLabelById.put(c.getId(), c.getPathLabel());
+            if (!Boolean.TRUE.equals(c.getStatus())) {
+                inactiveCategoryIds.add(c.getId());
+            }
+        }
         return productRepository.findAll().stream()
                 .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
-                .map(this::toDto)
+                .filter(p -> !Boolean.TRUE.equals(activeCategoryOnly)
+                        || p.getCategoryId() == null
+                        || !inactiveCategoryIds.contains(p.getCategoryId()))
+                .map(p -> toDto(p, categoryPathLabelById))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ProductDto> get(@PathVariable Long id) {
-        return productRepository.findById(id).map(p -> ResponseEntity.ok(toDto(p))).orElse(ResponseEntity.notFound().build());
+        Long companyId = CurrentUser.get().companyId();
+        Map<Long, String> categoryPathLabelById = categoryPathLabelMap(companyId);
+        return productRepository
+                .findById(id)
+                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById)))
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
@@ -69,10 +101,10 @@ public class ProductController {
         Product product = new Product();
         product.setCompanyId(companyId);
         product.setStockCode(stockCode);
-        applyFields(product, request);
+        applyFields(companyId, product, request);
         product.setCurrentStock(BigDecimal.ZERO);
         product.setIsActive(true);
-        return toDto(productRepository.save(product));
+        return toDto(productRepository.save(product), categoryPathLabelMap(companyId));
     }
 
     @PutMapping("/{id}")
@@ -88,13 +120,21 @@ public class ProductController {
                         product.setStockCode(request.getStockCode());
                     }
                     checkBarcodeUnique(companyId, request.getBarcode(), id);
-                    applyFields(product, request);
+                    applyFields(companyId, product, request);
                     if (request.getIsActive() != null) {
                         product.setIsActive(request.getIsActive());
                     }
-                    return ResponseEntity.ok(toDto(productRepository.save(product)));
+                    return ResponseEntity.ok(toDto(productRepository.save(product), categoryPathLabelMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    private Map<Long, String> categoryPathLabelMap(Long companyId) {
+        Map<Long, String> map = new HashMap<>();
+        for (CategoryDto c : categoryService.list(companyId)) {
+            map.put(c.getId(), c.getPathLabel());
+        }
+        return map;
     }
 
     /** bkz. GÖREV bölüm 3.B.4 - ayni Stok Kodu/Barkod ile ikinci urun engellenir (servis katmani;
@@ -121,14 +161,26 @@ public class ProductController {
     }
 
     /** Olustur/Guncelle arasinda ORTAK alan atamalari (bkz. GÖREV bölüm 3.A - 4 sekmeli form). */
-    private void applyFields(Product product, ProductDto request) {
+    private void applyFields(Long companyId, Product product, ProductDto request) {
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());
         product.setUnit(request.getUnit());
         if (request.getBarcode() != null) {
             product.setBarcode(request.getBarcode().isBlank() ? null : request.getBarcode());
         }
-        product.setCategoryCode(request.getCategoryCode());
+        // bkz. GÖREV bölüm 3 - eski serbest-metin category_code yerine gercek Category FK'i;
+        // var olan (ve ayni sirkete ait) bir kategori olup olmadigi dogrulanir (CATEGORY:PRODUCT
+        // dropdown sentinel'i ile FieldDefinitionValidationService'te de AYRICA dogrulanir -
+        // bkz. o servis; burasi ek bir savunma katmani, API dogrudan cagrilabilir).
+        if (request.getCategoryId() != null) {
+            categoryService
+                    .list(companyId)
+                    .stream()
+                    .filter(c -> c.getId().equals(request.getCategoryId()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Secilen kategori bulunamadi"));
+        }
+        product.setCategoryId(request.getCategoryId());
         if (request.getPurchasePrice() != null) {
             product.setPurchasePrice(request.getPurchasePrice());
         }
@@ -166,7 +218,7 @@ public class ProductController {
         values.put("critical_stock_level", request.getCriticalStockLevel() == null ? "" : request.getCriticalStockLevel());
         values.put("raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
         values.put("barcode", request.getBarcode() == null ? "" : request.getBarcode());
-        values.put("category_code", request.getCategoryCode() == null ? "" : request.getCategoryCode());
+        values.put("category_id", request.getCategoryId() == null ? "" : request.getCategoryId());
         values.put("max_stock_level", request.getMaxStockLevel() == null ? "" : request.getMaxStockLevel());
         values.put("default_warehouse_id", request.getDefaultWarehouseId() == null ? "" : request.getDefaultWarehouseId());
         values.put("currency", request.getCurrency() == null ? "" : request.getCurrency());
@@ -192,7 +244,7 @@ public class ProductController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private ProductDto toDto(Product product) {
+    private ProductDto toDto(Product product, Map<Long, String> categoryPathLabelById) {
         ProductDto dto = new ProductDto();
         dto.setId(product.getId());
         dto.setCompanyId(product.getCompanyId());
@@ -209,7 +261,9 @@ public class ProductController {
         dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
         dto.setBarcode(product.getBarcode());
-        dto.setCategoryCode(product.getCategoryCode());
+        dto.setCategoryId(product.getCategoryId());
+        dto.setCategoryPathLabel(
+                product.getCategoryId() == null ? null : categoryPathLabelById.get(product.getCategoryId()));
         dto.setMaxStockLevel(product.getMaxStockLevel());
         dto.setDefaultWarehouseId(product.getDefaultWarehouseId());
         dto.setCurrency(product.getCurrency());

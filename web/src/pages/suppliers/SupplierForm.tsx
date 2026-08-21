@@ -11,6 +11,7 @@ import {
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
+import { partyGroupLabel, usePartyGroups } from '../../hooks/usePartyGroups'
 
 const SCREEN_KEY = 'purchases.suppliers.form'
 
@@ -32,7 +33,9 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   // bkz. PROGRESS.md madde 38 - Vergi Dairesi/Tedarikci Grubu/Para Birimi
   // artik "Sistem Tanimlamalari" master verisinden beslenir.
   const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
-  const { items: supplierGroupItems } = useMasterData('SUPPLIER_GROUP')
+  // bkz. GÖREV bölüm 1-2 (V20) - Tedarikci Grubu artik master_data_items'tan degil,
+  // hiyerarsik party_groups'tan (SATIN ALMA > Kurulum > Tedarikci Grup Listesi) beslenir.
+  const { items: supplierGroupItems } = usePartyGroups('SUPPLIER')
   const { items: currencyItems } = useMasterData('CURRENCY')
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
@@ -44,7 +47,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [currency, setCurrency] = useState('TRY')
   const [paymentTermDays, setPaymentTermDays] = useState('')
   const [specialCode, setSpecialCode] = useState('')
-  const [supplierCategory, setSupplierCategory] = useState('')
+  const [supplierGroupId, setSupplierGroupId] = useState('')
   const [abcClass, setAbcClass] = useState('')
   const [leadTimeDays, setLeadTimeDays] = useState('')
   const [purchasingOwner, setPurchasingOwner] = useState('')
@@ -69,7 +72,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
   const currencyActive = isFieldActive(fields, 'currency')
   const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
   const specialCodeActive = isFieldActive(fields, 'special_code')
-  const supplierCategoryActive = isFieldActive(fields, 'supplier_category')
+  const supplierGroupActive = isFieldActive(fields, 'supplier_group_id')
   const abcClassActive = isFieldActive(fields, 'abc_class')
   const abcClassConstraints = getFieldConstraints(fields, 'abc_class')
   const leadTimeDaysActive = isFieldActive(fields, 'lead_time_days')
@@ -88,7 +91,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         setCurrency(res.data.currency ?? 'TRY')
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
         setSpecialCode(res.data.specialCode ?? '')
-        setSupplierCategory(res.data.supplierCategory ?? '')
+        setSupplierGroupId(res.data.supplierGroupId != null ? String(res.data.supplierGroupId) : '')
         setAbcClass(res.data.abcClass ?? '')
         setLeadTimeDays(res.data.leadTimeDays != null ? String(res.data.leadTimeDays) : '')
         setPurchasingOwner(res.data.purchasingOwner ?? '')
@@ -158,7 +161,7 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
         currency: currencyActive ? currency || undefined : undefined,
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
-        supplierCategory: supplierCategoryActive ? supplierCategory || undefined : undefined,
+        supplierGroupId: supplierGroupActive && supplierGroupId ? Number(supplierGroupId) : undefined,
         abcClass: abcClassActive ? abcClass || undefined : undefined,
         leadTimeDays: leadTimeDaysActive && leadTimeDays ? Number(leadTimeDays) : undefined,
         purchasingOwner: purchasingOwnerActive ? purchasingOwner || undefined : undefined,
@@ -283,14 +286,14 @@ export function SupplierForm({ id, onSaved }: { id?: number; onSaved: () => void
 
   const purchasingTab = (
     <div className="form-grid-2">
-      {supplierCategoryActive && (
+      {supplierGroupActive && (
         <label>
-          Kategori / Sektor
-          <select value={supplierCategory} onChange={(e) => setSupplierCategory(e.target.value)}>
+          Tedarikci Grubu
+          <select value={supplierGroupId} onChange={(e) => setSupplierGroupId(e.target.value)}>
             <option value="">Seciniz</option>
-            {withPreservedValue(supplierGroupItems, supplierCategory).map((it) => (
-              <option key={masterDataValue(it)} value={masterDataValue(it)}>
-                {it.name}
+            {supplierGroupItems.map((g) => (
+              <option key={g.id} value={g.id}>
+                {partyGroupLabel(g)}
               </option>
             ))}
           </select>

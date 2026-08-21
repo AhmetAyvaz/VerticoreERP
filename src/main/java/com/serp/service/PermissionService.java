@@ -22,6 +22,22 @@ public class PermissionService {
         this.roleModulePermissionRepository = roleModulePermissionRepository;
     }
 
+    /**
+     * bkz. GÖREV bölüm 2.A - Müşteri/Tedarikçi Grup Yönetimi ekranları
+     * "Kurulum" sekmesinde yer alsa da role_module_permissions matrisindeki
+     * (VIEW/EDIT/APPROVE) yapılandırılabilir izinlerden BAĞIMSIZ, sabit bir
+     * taban olarak varsayılan durumda yalnızca ADMIN ve MANAGER erişebilir.
+     * Bu, bir yöneticinin başka bir role (örn. SATIS_PERSONELI) SALES
+     * modülünde genel EDIT izni vermesi durumunda bile bu ekranların
+     * korunmuş kalmasını sağlar.
+     */
+    public void requireAdminOrManager(UserRole role) {
+        if (role != UserRole.ADMIN && role != UserRole.MANAGER) {
+            throw new ForbiddenOperationException(
+                    "Bu ekrana erisim yetkiniz yok: yalnizca Admin ve Manager rolleri erisebilir (rol=" + role + ")");
+        }
+    }
+
     public boolean hasPermission(Long companyId, UserRole role, ErpModule module, PermissionLevel level) {
         if (role == UserRole.ADMIN) {
             return true;

@@ -36,8 +36,9 @@ public class Product {
     @Column(name = "barcode", length = 50)
     private String barcode;
 
-    @Column(name = "category_code", length = 50)
-    private String categoryCode;
+    /** bkz. GÖREV bölüm 3 - eski serbest-metin `category_code` (V19) yerini alir; {@link Category}'ye FK (bkz. V21 migration). */
+    @Column(name = "category_id")
+    private Long categoryId;
 
     @Column(name = "max_stock_level", precision = 18, scale = 3)
     private BigDecimal maxStockLevel;

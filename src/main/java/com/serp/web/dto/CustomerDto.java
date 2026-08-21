@@ -28,7 +28,10 @@ public class CustomerDto {
     /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
     private String currency;
     private Integer paymentTermDays;
-    private String customerGroup;
+    /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `customerGroup` yerine gercek PartyGroup FK'i. */
+    private Long customerGroupId;
+    /** Salt-okunur (yalnizca yanitta doldurulur): grubun (ve varsa ust grubunun) insan-okur adi. */
+    private String customerGroupName;
     private String specialCode;
     /** Salt-okunur, hesaplanan (computed) alanlar - kaydetmede kullanilmaz (bkz. CustomerController.list()). */
     private BigDecimal availableLimit;

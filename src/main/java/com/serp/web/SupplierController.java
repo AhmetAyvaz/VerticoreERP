@@ -1,9 +1,11 @@
 package com.serp.web;
 
 import com.serp.domain.common.PartyAddress;
+import com.serp.domain.common.PartyGroup;
 import com.serp.domain.common.PartyType;
 import com.serp.domain.purchase.Supplier;
 import com.serp.repository.PartyAddressRepository;
+import com.serp.repository.PartyGroupRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
@@ -38,6 +40,7 @@ public class SupplierController {
     private final EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService;
     private final PartyAddressUpsertService partyAddressUpsertService;
     private final PartyAddressRepository partyAddressRepository;
+    private final PartyGroupRepository partyGroupRepository;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -47,7 +50,8 @@ public class SupplierController {
             FieldDefinitionValidationService fieldDefinitionValidationService,
             EfaturaMukellefiyetLookupService efaturaMukellefiyetLookupService,
             PartyAddressUpsertService partyAddressUpsertService,
-            PartyAddressRepository partyAddressRepository) {
+            PartyAddressRepository partyAddressRepository,
+            PartyGroupRepository partyGroupRepository) {
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -56,6 +60,7 @@ public class SupplierController {
         this.efaturaMukellefiyetLookupService = efaturaMukellefiyetLookupService;
         this.partyAddressUpsertService = partyAddressUpsertService;
         this.partyAddressRepository = partyAddressRepository;
+        this.partyGroupRepository = partyGroupRepository;
     }
 
     @GetMapping
@@ -72,15 +77,19 @@ public class SupplierController {
         for (Object[] row : purchaseInvoiceRepository.findMaxInvoiceDateBySupplier(companyId)) {
             lastTransactionBySupplierId.put((Long) row[0], (LocalDate) row[1]);
         }
+        Map<Long, String> groupNameById = groupNameMap(companyId);
         return supplierRepository.findAll().stream()
                 .filter(s -> companyId.equals(s.getCompanyId()) && !Boolean.TRUE.equals(s.getIsDeleted()))
-                .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId())))
+                .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId()), groupNameById))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<SupplierDto> get(@PathVariable Long id) {
-        return supplierRepository.findById(id).map(s -> ResponseEntity.ok(toDto(s, null, null))).orElse(ResponseEntity.notFound().build());
+        return supplierRepository
+                .findById(id)
+                .map(s -> ResponseEntity.ok(toDto(s, null, null, groupNameMap(s.getCompanyId()))))
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
@@ -108,7 +117,7 @@ public class SupplierController {
         supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         supplier.setPaymentTermDays(request.getPaymentTermDays());
         supplier.setSpecialCode(request.getSpecialCode());
-        supplier.setSupplierCategory(request.getSupplierCategory());
+        supplier.setSupplierGroupId(resolveSupplierGroupId(companyId, request.getSupplierGroupId()));
         supplier.setAbcClass(request.getAbcClass());
         supplier.setLeadTimeDays(request.getLeadTimeDays());
         supplier.setPurchasingOwner(request.getPurchasingOwner());
@@ -122,7 +131,7 @@ public class SupplierController {
         // parcasi (addresses[]) - tedarikci ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
 
-        return toDto(saved, null, null);
+        return toDto(saved, null, null, groupNameMap(companyId));
     }
 
     @PutMapping("/{id}")
@@ -144,7 +153,7 @@ public class SupplierController {
                     supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
                     supplier.setPaymentTermDays(request.getPaymentTermDays());
                     supplier.setSpecialCode(request.getSpecialCode());
-                    supplier.setSupplierCategory(request.getSupplierCategory());
+                    supplier.setSupplierGroupId(resolveSupplierGroupId(companyId, request.getSupplierGroupId()));
                     supplier.setAbcClass(request.getAbcClass());
                     supplier.setLeadTimeDays(request.getLeadTimeDays());
                     supplier.setPurchasingOwner(request.getPurchasingOwner());
@@ -154,9 +163,29 @@ public class SupplierController {
                     }
                     Supplier saved = supplierRepository.save(supplier);
                     partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
-                    return ResponseEntity.ok(toDto(saved, null, null));
+                    return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. CustomerController.resolveCustomerGroupId - AYNI ikinci savunma katmani, SUPPLIER yonunde. */
+    private Long resolveSupplierGroupId(Long companyId, Long requestedGroupId) {
+        if (requestedGroupId == null) {
+            return null;
+        }
+        PartyGroup group = partyGroupRepository
+                .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(requestedGroupId, companyId, PartyType.SUPPLIER)
+                .orElseThrow(() -> new IllegalArgumentException("Secilen Tedarikci Grubu bulunamadi"));
+        return group.getId();
+    }
+
+    private Map<Long, String> groupNameMap(Long companyId) {
+        Map<Long, String> groupNameById = new HashMap<>();
+        for (PartyGroup g : partyGroupRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseOrderByParentIdAscNameAsc(
+                companyId, PartyType.SUPPLIER)) {
+            groupNameById.put(g.getId(), g.getName());
+        }
+        return groupNameById;
     }
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
@@ -172,7 +201,7 @@ public class SupplierController {
         values.put("currency", request.getCurrency() == null ? "" : request.getCurrency());
         values.put("payment_term_days", request.getPaymentTermDays() == null ? "" : request.getPaymentTermDays());
         values.put("special_code", request.getSpecialCode() == null ? "" : request.getSpecialCode());
-        values.put("supplier_category", request.getSupplierCategory() == null ? "" : request.getSupplierCategory());
+        values.put("supplier_group_id", request.getSupplierGroupId() == null ? "" : request.getSupplierGroupId());
         values.put("abc_class", request.getAbcClass() == null ? "" : request.getAbcClass());
         values.put("lead_time_days", request.getLeadTimeDays() == null ? "" : request.getLeadTimeDays());
         values.put("purchasing_owner", request.getPurchasingOwner() == null ? "" : request.getPurchasingOwner());
@@ -196,7 +225,7 @@ public class SupplierController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private SupplierDto toDto(Supplier supplier, PartyAddress defaultAddress, LocalDate lastTransactionDate) {
+    private SupplierDto toDto(Supplier supplier, PartyAddress defaultAddress, LocalDate lastTransactionDate, Map<Long, String> groupNameById) {
         SupplierDto dto = new SupplierDto();
         dto.setId(supplier.getId());
         dto.setCompanyId(supplier.getCompanyId());
@@ -212,7 +241,9 @@ public class SupplierController {
         dto.setCurrency(supplier.getCurrency());
         dto.setPaymentTermDays(supplier.getPaymentTermDays());
         dto.setSpecialCode(supplier.getSpecialCode());
-        dto.setSupplierCategory(supplier.getSupplierCategory());
+        dto.setSupplierGroupId(supplier.getSupplierGroupId());
+        dto.setSupplierGroupName(
+                supplier.getSupplierGroupId() == null ? null : groupNameById.get(supplier.getSupplierGroupId()));
         dto.setAbcClass(supplier.getAbcClass());
         dto.setLeadTimeDays(supplier.getLeadTimeDays());
         dto.setPurchasingOwner(supplier.getPurchasingOwner());

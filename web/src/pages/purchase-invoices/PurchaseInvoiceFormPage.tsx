@@ -5,6 +5,7 @@ import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '..
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
+import { SearchableSelect } from '../../components/SearchableSelect'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -68,7 +69,7 @@ export function PurchaseInvoiceFormPage() {
 
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
   }, [])
 
   useEffect(() => {
@@ -262,18 +263,15 @@ export function PurchaseInvoiceFormPage() {
                   <tr key={index}>
                     {productIdActive && (
                       <td>
-                        <select
+                        <SearchableSelect
+                          options={products}
+                          getId={(p) => p.id!}
+                          getLabel={(p) => (p.categoryPathLabel ? `${p.productName} (${p.categoryPathLabel})` : p.productName)}
                           value={item.productId || ''}
-                          onChange={(e) => onProductChange(index, Number(e.target.value))}
+                          onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
-                        >
-                          <option value="">Seciniz</option>
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.productName}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="Urun ara..."
+                        />
                       </td>
                     )}
                     <td>{product?.unit ?? '-'}</td>

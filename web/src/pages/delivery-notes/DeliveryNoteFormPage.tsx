@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
+import { SearchableSelect } from '../../components/SearchableSelect'
 
 interface Line {
   productId: string
@@ -66,7 +67,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   useEffect(() => {
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
 
@@ -247,18 +248,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 <tr key={index}>
                   {productIdActive && (
                     <td>
-                      <select
-                        value={line.productId}
-                        onChange={(e) => updateLine(index, { productId: e.target.value })}
+                      <SearchableSelect
+                        options={products}
+                        getId={(p) => p.id!}
+                        getLabel={(p) =>
+                          `${p.productName} (${p.unit ?? '-'})${p.categoryPathLabel ? ` - ${p.categoryPathLabel}` : ''}`
+                        }
+                        value={line.productId ? Number(line.productId) : ''}
+                        onChange={(id) => updateLine(index, { productId: String(id) })}
                         required={productIdRequired}
-                      >
-                        <option value="">Urun seciniz</option>
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.productName} ({p.unit ?? '-'})
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Urun ara..."
+                      />
                     </td>
                   )}
                   {quantityActive && (

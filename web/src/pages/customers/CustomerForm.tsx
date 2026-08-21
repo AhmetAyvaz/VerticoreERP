@@ -11,6 +11,7 @@ import {
   useFieldDefinitions,
 } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
+import { partyGroupLabel, usePartyGroups } from '../../hooks/usePartyGroups'
 
 const SCREEN_KEY = 'sales.customers.form'
 
@@ -49,7 +50,9 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   // "Sistem Tanimlamalari" master verisinden beslenir (field_definitions.
   // dropdown_options='MASTER:<CATEGORY>' sentinel'i - bkz. useMasterData).
   const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
-  const { items: customerGroupItems } = useMasterData('CUSTOMER_GROUP')
+  // bkz. GÖREV bölüm 1-2 (V20) - Musteri Grubu artik master_data_items'tan degil,
+  // hiyerarsik party_groups'tan (SATIS > Kurulum > Musteri Grup Listesi) beslenir.
+  const { items: customerGroupItems } = usePartyGroups('CUSTOMER')
   const { items: currencyItems } = useMasterData('CURRENCY')
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
@@ -62,7 +65,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const [salesmanCode, setSalesmanCode] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [paymentTermDays, setPaymentTermDays] = useState('')
-  const [customerGroup, setCustomerGroup] = useState('')
+  const [customerGroupId, setCustomerGroupId] = useState('')
   const [specialCode, setSpecialCode] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
@@ -82,7 +85,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
         setSalesmanCode(res.data.salesmanCode ?? '')
         setCurrency(res.data.currency ?? 'TRY')
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
-        setCustomerGroup(res.data.customerGroup ?? '')
+        setCustomerGroupId(res.data.customerGroupId != null ? String(res.data.customerGroupId) : '')
         setSpecialCode(res.data.specialCode ?? '')
         setIsActive(res.data.isActive ?? true)
       })
@@ -139,7 +142,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
   const salesmanRequired = isFieldRequired(fields, 'plasiyer_kodu')
   const currencyActive = isFieldActive(fields, 'currency')
   const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
-  const customerGroupActive = isFieldActive(fields, 'customer_group')
+  const customerGroupActive = isFieldActive(fields, 'customer_group_id')
   const specialCodeActive = isFieldActive(fields, 'special_code')
 
   const onSubmit = async (e: FormEvent) => {
@@ -177,7 +180,7 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
         salesmanCode: salesmanActive ? salesmanCode || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
-        customerGroup: customerGroupActive ? customerGroup || undefined : undefined,
+        customerGroupId: customerGroupActive && customerGroupId ? Number(customerGroupId) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
         addresses,
       }
@@ -241,11 +244,11 @@ export function CustomerForm({ id, onSaved }: { id?: number; onSaved: () => void
       {customerGroupActive && (
         <label>
           Musteri Grubu
-          <select value={customerGroup} onChange={(e) => setCustomerGroup(e.target.value)}>
+          <select value={customerGroupId} onChange={(e) => setCustomerGroupId(e.target.value)}>
             <option value="">Seciniz</option>
-            {withPreservedValue(customerGroupItems, customerGroup).map((it) => (
-              <option key={masterDataValue(it)} value={masterDataValue(it)}>
-                {it.name}
+            {customerGroupItems.map((g) => (
+              <option key={g.id} value={g.id}>
+                {partyGroupLabel(g)}
               </option>
             ))}
           </select>
