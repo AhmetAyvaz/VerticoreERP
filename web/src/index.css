@@ -281,22 +281,36 @@ select:disabled {
 }
 
 /* Shell */
+/* bkz. PROGRESS.md madde 41 - GÖREV bölüm 5 (Cam Efekti/Katman Mimarisi):
+ * .app-shell artik viewport yuksekliginde SABIT (height:100vh + overflow:
+ * hidden) - Sidebar ve Top Bar kendi eksenlerinde bagimsiz kayar/sabit
+ * kalir, yalnizca `.main-area` (Top Bar + icerik) dikey kaydirilir. Bu,
+ * Top Bar'in `position:sticky` ile "icerigin USTUNDE cam gibi sabit kalip
+ * altindaki veri tablolari kaydikca bulanik/yari saydam katman gorunmesi"
+ * efektini SAGLAR (eskiden butun sayfa birlikte kayiyordu, sticky'nin
+ * hicbir gorsel anlami olmuyordu). z-index katmanlari (GÖREV bölüm 5):
+ * icerik/tablolar varsayilan (z-0), Top Bar z-40, Sidebar z-50. */
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
-/* bkz. PROGRESS.md madde 40 - Modern koyu mor/lacivert sidebar teması
- * (glassmorphism + neon glow). Koyu gradient arka plan uzerinde yari
- * saydam katmanlar (backdrop-filter: blur) + aktif/hover satirlarda
- * marka rengine (indigo/violet) yakin bir neon glow (box-shadow) + soft
- * gradient. Metin renkleri (#cbd5e1 / #f1f5f9) koyu zeminde WCAG AA
- * kontrastini (>=4.5:1) saglayacak sekilde secildi. Genislik `width`
- * uzerinde `transition` ile collapse/expand animasyonlu; .sidebar-collapsed
- * durumu (bkz. AppLayout.tsx `collapsed` state, localStorage'da kalici)
- * yalnizca ikonlarin gorundugu dar (64px) moda gecirir. */
+/* bkz. PROGRESS.md madde 40/41 - Modern koyu mor/lacivert sidebar teması
+ * (glassmorphism + neon glow). Yari saydam (rgba) gradient arka plan +
+ * `backdrop-filter: blur` ile arkadaki icerigin (kaydirilirken) hafifce
+ * sizip bulanan bir derinlik hissi verir. Aktif/hover satirlarda marka
+ * rengine (indigo/violet) yakin bir neon glow (box-shadow) + soft gradient.
+ * Metin renkleri (#cbd5e1 / #f1f5f9) koyu zeminde WCAG AA kontrastini
+ * (>=4.5:1) saglayacak sekilde secildi. Genislik `width` uzerinde
+ * `transition` ile collapse/expand animasyonlu; .sidebar-collapsed durumu
+ * (bkz. AppLayout.tsx `collapsed` state, localStorage'da kalici) yalnizca
+ * ikonlarin gorundugu dar (64px) moda gecirir. */
 .sidebar {
   width: 240px;
-  background: linear-gradient(165deg, #1e1b4b 0%, #171335 45%, #0f0b24 100%);
+  height: 100vh;
+  background: linear-gradient(165deg, rgba(30, 27, 75, 0.88) 0%, rgba(23, 19, 53, 0.9) 45%, rgba(15, 11, 36, 0.94) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   color: #cbd5e1;
   padding: 1rem 0;
   flex-shrink: 0;
@@ -306,42 +320,55 @@ select:disabled {
   box-shadow: 4px 0 24px rgba(15, 11, 36, 0.35);
   transition: width 0.18s ease;
   overflow-x: hidden;
+  overflow-y: auto;
+  position: relative;
+  z-index: 50;
 }
 .sidebar-collapsed {
   width: 64px;
 }
+/* bkz. GÖREV bölüm 3 (Logo & Daralma Kilit Mekanizmasi) - marka ikonu
+ * (Boxes, lucide-react) SABIT boyutta bir "amblem" olarak render edilir;
+ * collapse durumunda harfin cerceveye alinip yapay bir ikona donusturulmesi
+ * KESINLIKLE yapilmaz - yalnizca yaninda YER ALAN metin fade-out olur, amblem
+ * hicbir zaman degismez/kirpilmaz. */
 .sidebar-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-weight: 800;
-  font-size: 1.2rem;
-  padding: 0 1rem 1rem;
+  gap: 0.6rem;
+  padding: 0 1rem 1.1rem;
   color: #f1f5f9;
-  letter-spacing: 0.02em;
 }
 .sidebar-collapsed .sidebar-brand {
-  padding: 0 0.6rem 1rem;
+  padding: 0 0 1.1rem;
+  justify-content: center;
+}
+.sidebar-brand-mark {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #818cf8, #6366f1 55%, #4f46e5);
+  color: white;
+  box-shadow: 0 0 16px rgba(129, 140, 248, 0.55);
 }
 .sidebar-brand-text {
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 1;
+  max-width: 160px;
+  transition: opacity 0.15s ease, max-width 0.18s ease;
   text-shadow: 0 0 12px rgba(129, 140, 248, 0.55);
 }
-.sidebar-collapse-btn {
-  border: 1px solid rgba(148, 163, 253, 0.3);
-  background: rgba(99, 102, 241, 0.12);
-  color: #c7d2fe;
-  border-radius: 6px;
-  width: 24px;
-  height: 24px;
-  line-height: 1;
-  cursor: pointer;
-  font-size: 0.85rem;
-  flex-shrink: 0;
-  transition: background 0.15s, box-shadow 0.15s;
-}
-.sidebar-collapse-btn:hover {
-  background: rgba(99, 102, 241, 0.28);
-  box-shadow: 0 0 10px rgba(129, 140, 248, 0.5);
+.sidebar-brand-text-hidden {
+  opacity: 0;
+  max-width: 0;
 }
 .sidebar-group {
   margin-bottom: 0.75rem;
@@ -357,12 +384,14 @@ select:disabled {
 }
 .sidebar-collapsed .sidebar-group-title {
   padding: 0.5rem 0;
-  text-align: center;
+  display: flex;
+  justify-content: center;
   border-top: 1px solid rgba(129, 140, 248, 0.15);
   margin-top: 0.25rem;
 }
 .sidebar-group-icon {
-  font-size: 0.85rem;
+  display: inline-flex;
+  opacity: 0.85;
 }
 .sidebar a {
   display: flex;
@@ -381,10 +410,19 @@ select:disabled {
   justify-content: center;
   padding: 0.55rem 0.4rem;
 }
+/* bkz. GÖREV bölüm 2 (Ikon Standartlastirmasi) - lucide-react ikonlari
+ * `currentColor` kullanir (stroke), bu yuzden pasifte metinle ayni soluk
+ * tonu, hover/active'de parlak beyaz/mor tonu otomatik miras alir - ayrica
+ * bir renk/filter kurali gerekmez. */
 .sidebar-link-icon {
   flex-shrink: 0;
-  font-size: 0.95rem;
-  filter: grayscale(0.25);
+  display: inline-flex;
+  opacity: 0.75;
+  transition: opacity 0.15s;
+}
+.sidebar a:hover .sidebar-link-icon,
+.sidebar a.active .sidebar-link-icon {
+  opacity: 1;
 }
 .sidebar-link-text {
   overflow: hidden;
@@ -403,6 +441,8 @@ select:disabled {
 }
 .main-area {
   flex: 1;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   /* bkz. PROGRESS.md madde 38 - flex ogeleri varsayilan olarak min-width:auto
@@ -412,32 +452,346 @@ select:disabled {
    * kurtarir, ic overflow-x:auto kapsayicilarinin gercekten calismasini saglar. */
   min-width: 0;
 }
+/* bkz. GÖREV bölüm 4/5 - Top Bar SaaS yeniden tasarimi: sayfa basligi +
+ * global arama + Hizli Olustur + Depo/Yil secicileri + bildirim + kullanici
+ * menusu. `position: sticky` ile `.main-area` kaydirildikca en ustte sabit
+ * kalir; yari saydam+blur (glassmorphism) arka plan altindaki icerigin
+ * kaymasini gorunur kilar. z-index:40 (Sidebar'in z-50'sinin altinda,
+ * icerigin z-0'inin ustunde - bkz. GÖREV bölüm 5). */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--color-surface);
+  padding: 0.65rem 1.5rem;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
 }
-.topbar button {
-  padding: 0.45rem 0.85rem;
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+.topbar-sidebar-toggle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: white;
+  background: var(--color-surface);
   cursor: pointer;
-  font-weight: 500;
+  flex-shrink: 0;
+  padding: 0 7px;
 }
-.topbar button:hover {
+.topbar-sidebar-toggle span {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-text-muted);
+}
+.topbar-sidebar-toggle:hover span {
+  background: var(--color-primary);
+}
+.topbar-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--color-border-strong);
+  flex-shrink: 0;
+}
+.topbar-search-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  min-width: 220px;
+}
+.topbar-search-trigger:hover {
   border-color: var(--color-primary);
   color: var(--color-primary);
+}
+.topbar-search-trigger span {
+  flex: 1;
+  text-align: left;
+}
+.topbar-search-trigger kbd {
+  font-size: 0.68rem;
+  font-family: inherit;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+.topbar-quick-create {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.topbar-dropdown-wrap {
+  position: relative;
+}
+.topbar-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 0.83rem;
+  font-weight: 500;
+  max-width: 160px;
+}
+.topbar-selector span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-selector:hover {
+  border-color: var(--color-primary);
+}
+.topbar-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.topbar-icon-btn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.topbar-avatar-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem 0.3rem 0.3rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.topbar-avatar-btn:hover {
+  border-color: var(--color-primary);
+}
+.topbar-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #818cf8, #6366f1);
+  color: white;
+  font-weight: 700;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.topbar-avatar-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.topbar-avatar-role {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+.topbar-menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  min-width: 200px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  padding: 0.35rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.topbar-menu-wide {
+  min-width: 260px;
+}
+.topbar-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  text-align: left;
+  color: var(--color-text);
+}
+.topbar-menu-item:hover {
+  background: var(--color-bg);
+}
+.topbar-menu-item-active {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: var(--color-primary-bg-soft);
+}
+.topbar-menu-empty {
+  padding: 0.6rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
 }
 .content {
   padding: 1.5rem;
   /* bkz. yorum - .main-area ile ayni flexbox tasma nedeni. */
   min-width: 0;
   max-width: 100%;
+  /* bkz. GÖREV bölüm 5 - "Sayfa Icerigi: z-0 VEYA varsayilan" (kasitli olarak
+   * pozisyonsuz/varsayilan birakildi): position+z-index vermek yeni bir
+   * stacking context olustururdu, bu da icerik icindeki position:fixed
+   * popover'lari (orn. DataTable carh ikonu menusu, bkz. madde 40) bu
+   * context'in icine hapsedip Top Bar/Sidebar'in ARKASINDA kalmalarina yol
+   * acardi - varsayilan (static) konumlandirma bu tuzagi onler, ayni zamanda
+   * dogal boyama sirasi zaten Top Bar/Sidebar'in ALTINDA kalmasini saglar. */
+}
+
+/* bkz. GÖREV bölüm 4.1 (Hizli Arama, Ctrl/Cmd+K) - global arama modali. */
+.global-search-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 1rem 1rem;
+  z-index: 100;
+}
+.global-search-panel {
+  width: 100%;
+  max-width: 560px;
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+}
+.global-search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.global-search-icon {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+.global-search-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 1rem;
+  padding: 0;
+}
+.global-search-close {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  display: flex;
+  padding: 0.2rem;
+}
+.global-search-close:hover {
+  color: var(--color-danger);
+}
+.global-search-results {
+  overflow-y: auto;
+  padding: 0.5rem;
+}
+.global-search-hint {
+  padding: 1.2rem;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+.global-search-group {
+  margin-bottom: 0.4rem;
+}
+.global-search-group-title {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  padding: 0.4rem 0.6rem 0.2rem;
+}
+.global-search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--color-text);
+  font-size: 0.88rem;
+}
+.global-search-result:hover {
+  background: var(--color-bg);
+}
+.global-search-result-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.global-search-result-sub {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  flex-shrink: 0;
 }
 
 /* Tables & forms */

@@ -39,10 +39,6 @@ import { FinanceTransactionsPage } from './pages/transactions/FinanceTransaction
 import { InventoryTransactionsPage } from './pages/transactions/InventoryTransactionsPage'
 import { PurchaseTransactionsPage } from './pages/transactions/PurchaseTransactionsPage'
 import { SalesTransactionsPage } from './pages/transactions/SalesTransactionsPage'
-import { VanSalesPage } from './pages/vehicles/VanSalesPage'
-import { VehicleFormPage } from './pages/vehicles/VehicleFormPage'
-import { VehicleLoadingFormPage } from './pages/vehicles/VehicleLoadingFormPage'
-import { VehicleReconciliationPage } from './pages/vehicles/VehicleReconciliationPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 
 /**
@@ -97,10 +93,6 @@ function App() {
           <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
           <Route path="purchases/delivery-notes/form" element={<DeliveryNoteFormPage direction="PURCHASE" />} />
           <Route path="purchases/delivery-notes" element={<DeliveryNoteListPage direction="PURCHASE" />} />
-          <Route path="sales/vehicles/form" element={<VehicleFormPage />} />
-          <Route path="sales/vehicle-loading/form" element={<VehicleLoadingFormPage />} />
-          <Route path="sales/van-sales" element={<VanSalesPage />} />
-          <Route path="sales/vehicle-reconciliation" element={<VehicleReconciliationPage />} />
           <Route path="sales/returns/form" element={<ReturnFormPage direction="SALES" />} />
           <Route path="purchases/returns/form" element={<ReturnFormPage direction="PURCHASE" />} />
           <Route path="sales/settings" element={<SettingsPage module="SALES" title="Satis Kurulumu" />} />

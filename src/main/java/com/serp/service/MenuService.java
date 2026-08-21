@@ -28,18 +28,12 @@ public class MenuService {
             MenuEntryDefinition.always("/sales/reports", "Satis Raporlari", "SALES"),
             MenuEntryDefinition.booleanGated(
                     "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/sales/vehicles/form", "Arac/Rota Tanimlama", "SALES", "SALES_VAN_SALES_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/sales/vehicle-loading/form", "Arac Stok Yukleme", "SALES", "SALES_VAN_SALES_ENABLED"),
-            // bkz. PROGRESS.md madde 39 - "Sicak Satis" KALDIRILMADI, istisna olarak korunup
-            // yeniden adlandirildi.
-            MenuEntryDefinition.booleanGated(
-                    "/sales/van-sales", "Sicak / Hizli Satis (POS)", "SALES", "SALES_VAN_SALES_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/sales/vehicle-reconciliation", "Gun Sonu Arac Mutabakati", "SALES", "SALES_VAN_SALES_ENABLED"),
-            MenuEntryDefinition.enumGated(
-                    "/sales/returns/form", "Iade Olusturma", "SALES", "SALES_RETURN_DOCUMENT_MODE", "CREDIT_NOTE"),
+            // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Gun Sonu Arac
+            // Mutabakati VE Sicak/Hizli Satis (POS) menu kalemleri + route'lari + sayfalari
+            // TAMAMEN kaldirildi (kullaniciyla teyit edildi - route'lar da silindiginden bu 4'u
+            // birbirine bagimliydi, biri kalinca digerleri anlamsizlasirdi). "Iade Olusturma"
+            // menu kalemi de kaldirildi (route'lar App.tsx'te KALDI - Fatura Listesi'ndeki
+            // Akilli Islemler menusundeki "Iade Et" hala bu route'lara yonlendirir).
             MenuEntryDefinition.always("/sales/settings", "Satis Kurulumu", "SALES"),
 
             // SATIN ALMA (SS6)
@@ -49,8 +43,6 @@ public class MenuService {
             MenuEntryDefinition.always("/purchases/reports", "Satin Alma Raporlari", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
                     "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
-            MenuEntryDefinition.enumGated(
-                    "/purchases/returns/form", "Iade Olusturma", "PURCHASE", "PURCH_RETURN_DOCUMENT_MODE", "CREDIT_NOTE"),
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
 
             // STOK (SS7)
