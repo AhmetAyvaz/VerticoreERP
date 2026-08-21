@@ -44,6 +44,7 @@ public class SalesInvoiceService {
     private final PaymentRepository paymentRepository;
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
+    private final SystemParameterService systemParameterService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -54,7 +55,8 @@ public class SalesInvoiceService {
             CashBankAccountRepository cashBankAccountRepository,
             PaymentRepository paymentRepository,
             ProductRepository productRepository,
-            CustomerRepository customerRepository) {
+            CustomerRepository customerRepository,
+            SystemParameterService systemParameterService) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -64,6 +66,7 @@ public class SalesInvoiceService {
         this.paymentRepository = paymentRepository;
         this.productRepository = productRepository;
         this.customerRepository = customerRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @Transactional
@@ -78,19 +81,25 @@ public class SalesInvoiceService {
         // Irsaliyeden uretilen faturalar stok hareketi tekrar olusturmaz (bkz. SS1.3).
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
         if (!fromDeliveryNote) {
-            // bkz. PROGRESS.md madde 39 - Taslakta stok dusmez; onaya/GiB'e Gonder asamasinda
-            // dusurulmeden ONCE tum kalemler icin yeterlilik kontrol edilir (tum kalemler basarili
-            // olmadan HICBIRI dusurulmez - kismi/tutarsiz stok hareketi olusmasi engellenir). Bu,
-            // INV_ALLOW_NEGATIVE_STOCK parametresinden BAGIMSIZ, fatura onayina ozel kesin bir
-            // kural (o parametre irsaliye/manuel hareketler gibi genel stok hareketlerini yonetir).
-            for (InvoiceItem item : invoice.getItems()) {
-                Product product = productRepository
-                        .findById(item.getProductId())
-                        .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
-                if (product.getCurrentStock().compareTo(item.getQuantity()) < 0) {
-                    throw new BusinessRuleViolationException(
-                            product.getProductName() + " icin stok yetersiz (mevcut: " + product.getCurrentStock()
-                                    + ", istenen: " + item.getQuantity() + "). Fatura onaylanamadi.");
+            // bkz. PROGRESS.md madde 40 - GÖREV bölüm 3.B.2 "izin verilmiyorsa... engellensin":
+            // bu on-kontrol artik INV_ALLOW_NEGATIVE_STOCK parametresini okur; yalnizca BLOCK
+            // politikasinda calisir (ALLOW/WARN_AND_ALLOW'da atlanir, StockMovementService.recordOut
+            // zaten ayni parametreyi kendi icinde tekrar uygular - DeliveryNoteService'teki davranisla
+            // simetrik hale getirildi). BLOCK'ta ise Taslakta stok dusmez; onaya/GiB'e Gonder
+            // asamasinda dusurulmeden ONCE tum kalemler icin yeterlilik TEK GECISTE kontrol edilir
+            // (tum kalemler basarili olmadan HICBIRI dusurulmez - kismi/tutarsiz stok hareketi
+            // olusmasi engellenir).
+            String stockPolicy = systemParameterService.getString(invoice.getCompanyId(), "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
+            if ("BLOCK".equals(stockPolicy)) {
+                for (InvoiceItem item : invoice.getItems()) {
+                    Product product = productRepository
+                            .findById(item.getProductId())
+                            .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
+                    if (product.getCurrentStock().compareTo(item.getQuantity()) < 0) {
+                        throw new BusinessRuleViolationException(
+                                product.getProductName() + " icin stok yetersiz (mevcut: " + product.getCurrentStock()
+                                        + ", istenen: " + item.getQuantity() + "). Fatura onaylanamadi.");
+                    }
                 }
             }
             for (InvoiceItem item : invoice.getItems()) {

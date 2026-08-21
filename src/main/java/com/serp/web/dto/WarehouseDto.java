@@ -12,4 +12,11 @@ public class WarehouseDto {
     private Long companyId;
     private String warehouseName;
     private String warehouseType;
+    private String warehouseCode;
+    private String address;
+    private String responsibleName;
+    private String responsiblePhone;
+    private String responsibleEmail;
+    private Boolean isDefault;
+    private Boolean isActive;
 }

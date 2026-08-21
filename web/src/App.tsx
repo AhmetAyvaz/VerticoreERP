@@ -17,6 +17,7 @@ import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { PosPage } from './pages/pos/PosPage'
 import { ProductListPage } from './pages/products/ProductListPage'
+import { StockOpeningFormPage } from './pages/products/StockOpeningFormPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
 import { AccountingReportsPage } from './pages/reports/AccountingReportsPage'
 import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
@@ -69,6 +70,7 @@ function App() {
           <Route path="inventory/products" element={<ProductListPage />} />
           <Route path="inventory/products/form" element={<NewRecordRedirect listRoute="/inventory/products" />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
+          <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />

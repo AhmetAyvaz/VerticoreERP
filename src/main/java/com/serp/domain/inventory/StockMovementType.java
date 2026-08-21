@@ -14,5 +14,6 @@ public enum StockMovementType {
     ARAC_MUTABAKAT_DUZELTME,
     IADE_GIRIS,
     IADE_CIKIS,
-    FATURA_IPTAL
+    FATURA_IPTAL,
+    ACILIS
 }

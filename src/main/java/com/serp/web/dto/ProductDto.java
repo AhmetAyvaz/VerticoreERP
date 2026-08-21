@@ -23,4 +23,11 @@ public class ProductDto {
     private BigDecimal currentStock;
     private String shelfLocationCode;
     private Boolean isActive;
+    private String barcode;
+    private String categoryCode;
+    private BigDecimal maxStockLevel;
+    private Long defaultWarehouseId;
+    private String currency;
+    private String secondaryUnit;
+    private BigDecimal secondaryUnitMultiplier;
 }

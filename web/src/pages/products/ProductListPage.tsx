@@ -56,7 +56,14 @@ export function ProductListPage() {
   const columns: ColumnDef<Product>[] = [
     { key: 'stockCode', header: 'Stok Kodu', accessor: (p) => p.stockCode, filterType: 'text' },
     { key: 'productName', header: 'Urun Adi', accessor: (p) => p.productName, filterType: 'text' },
-    { key: 'productType', header: 'Tip', accessor: (p) => p.productType, filterType: 'enum', enumOptions: ['TICARI_MAL', 'HAMMADDE', 'YARI_MAMUL', 'HIZMET'] },
+    {
+      key: 'productType',
+      header: 'Tip',
+      accessor: (p) => p.productType,
+      filterType: 'enum',
+      enumOptions: ['TICARI_MAL', 'HAMMADDE', 'YARI_MAMUL', 'MAMUL', 'HIZMET'],
+    },
+    { key: 'barcode', header: 'Barkod', accessor: (p) => p.barcode, filterType: 'text' },
     { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
     { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
     { key: 'currentStock', header: 'Mevcut Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange' },
@@ -77,6 +84,8 @@ export function ProductListPage() {
         onEdit={openEdit}
         onDelete={onDelete}
         searchPlaceholder="Urun ara..."
+        storageKey="table_product_v1"
+        defaultPinnedKeys={['stockCode', 'productName']}
       />
       {modalOpen && (
         <Modal title={editingId ? 'Urun Duzenle' : 'Yeni Urun'} onClose={() => setModalOpen(false)} wide>

@@ -17,7 +17,7 @@ export interface ActionMenuItem {
  * (orn. Taslakta [GiB'e Gonder], Acik irsaliyede [Faturalastir]), (2) "..." ile acilan bir
  * dropdown'da genel aksiyonlar (Goruntule/Yazdir/Kopyala) + duruma gore GORUNEN/GIZLENEN
  * aksiyonlar (orn. resmi faturada Duzenle/Sil KESINLIKLE gizlenir). Sistemdeki mevcut
- * "Kolonlar" popover'i (AdvancedDataGrid.tsx) ile ayni click-outside-kapat davranisi.
+ * "Kolonlar" popover'i (DataTable.tsx) ile ayni click-outside-kapat davranisi.
  */
 export function ActionsMenu({
   primaryAction,

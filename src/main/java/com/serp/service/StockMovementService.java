@@ -3,11 +3,14 @@ package com.serp.service;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovement;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.inventory.WarehouseType;
 import com.serp.events.DomainEvent;
 import com.serp.events.DomainEventDispatcher;
 import com.serp.events.DomainEventType;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
+import com.serp.repository.WarehouseRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -20,16 +23,19 @@ public class StockMovementService {
 
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
+    private final WarehouseRepository warehouseRepository;
     private final SystemParameterService systemParameterService;
     private final DomainEventDispatcher domainEventDispatcher;
 
     public StockMovementService(
             StockMovementRepository stockMovementRepository,
             ProductRepository productRepository,
+            WarehouseRepository warehouseRepository,
             SystemParameterService systemParameterService,
             DomainEventDispatcher domainEventDispatcher) {
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
+        this.warehouseRepository = warehouseRepository;
         this.systemParameterService = systemParameterService;
         this.domainEventDispatcher = domainEventDispatcher;
     }
@@ -43,7 +49,7 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
-        adjustProductStock(companyId, productId, quantity);
+        adjustProductStock(companyId, productId, warehouseId, quantity);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
     }
 
@@ -56,16 +62,24 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
-        adjustProductStock(companyId, productId, quantity.negate());
+        adjustProductStock(companyId, productId, warehouseId, quantity.negate());
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost);
     }
 
-    /** INV_ALLOW_NEGATIVE_STOCK: ALLOW, WARN_AND_ALLOW, BLOCK (bkz. serp-spec.md SS3.6). */
-    private void adjustProductStock(Long companyId, Long productId, BigDecimal delta) {
+    /** INV_ALLOW_NEGATIVE_STOCK: ALLOW, WARN_AND_ALLOW, BLOCK (bkz. serp-spec.md SS3.6). bkz.
+     * GÖREV bölüm 4.3 - sistem genelinde eksi stoğa izin verilse dahi Hurda/Zayi (SCRAP) veya
+     * Transit/Sevk (TRANSIT) depodan eksiye düşerek çıkış KESİNLİKLE engellenir (parametreden
+     * bağımsız, depo tipine özel kesin bir kural). */
+    private void adjustProductStock(Long companyId, Long productId, Long warehouseId, BigDecimal delta) {
         Product product = productRepository.findById(productId).orElseThrow(
                 () -> new IllegalStateException("Urun bulunamadi: id=" + productId));
         BigDecimal newStock = product.getCurrentStock().add(delta);
         if (delta.signum() < 0 && newStock.signum() < 0) {
+            if (isTransitOrScrap(warehouseId)) {
+                throw new BusinessRuleViolationException(
+                        "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
+                                + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
+            }
             String policy = systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
             if ("BLOCK".equals(policy)) {
                 throw new BusinessRuleViolationException(
@@ -91,6 +105,17 @@ public class StockMovementService {
                             "currentStock", newStock,
                             "criticalStockLevel", product.getCriticalStockLevel())));
         }
+    }
+
+    private boolean isTransitOrScrap(Long warehouseId) {
+        if (warehouseId == null) {
+            return false;
+        }
+        return warehouseRepository
+                .findById(warehouseId)
+                .map(Warehouse::getWarehouseType)
+                .map(type -> type == WarehouseType.TRANSIT || type == WarehouseType.SCRAP)
+                .orElse(false);
     }
 
     private StockMovement save(

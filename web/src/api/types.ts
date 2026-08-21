@@ -99,6 +99,13 @@ export interface Product {
   currentStock?: number
   shelfLocationCode?: string
   isActive?: boolean
+  barcode?: string
+  categoryCode?: string
+  maxStockLevel?: number
+  defaultWarehouseId?: number
+  currency?: string
+  secondaryUnit?: string
+  secondaryUnitMultiplier?: number
 }
 
 export interface InvoiceItem {
@@ -190,7 +197,14 @@ export interface Warehouse {
   id?: number
   companyId?: number
   warehouseName: string
-  warehouseType?: 'FIXED' | 'VEHICLE'
+  warehouseType?: 'FIXED' | 'VEHICLE' | 'TRANSIT' | 'SCRAP' | 'CONSIGNMENT'
+  warehouseCode?: string
+  address?: string
+  responsibleName?: string
+  responsiblePhone?: string
+  responsibleEmail?: string
+  isDefault?: boolean
+  isActive?: boolean
 }
 
 export interface Vehicle {

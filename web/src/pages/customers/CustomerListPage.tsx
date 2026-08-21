@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer } from '../../api/types'
-import { AdvancedDataGrid, type GridColumnDef } from '../../components/AdvancedDataGrid'
-import { deleteWithConfirm } from '../../components/DataTable'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { CustomerForm } from './CustomerForm'
 
@@ -11,18 +10,12 @@ import { CustomerForm } from './CustomerForm'
  * bkz. serp-spec.md SS1.1/SS1.2 (Musteri Tanimlama ve Listesi) ve
  * docs/ui-patterns.md (Tek Form Kaynagi + Standart Liste Sablonu).
  *
- * bkz. PROGRESS.md madde 37 - AdvancedDataGrid'e (TanStack Table, kolon
- * gorunurlugu + surukle-birak siralama + localStorage kalicilik) gecirildi.
- * Tum kolonlar madde 37'de tanimlanan "MUSTERI TABLOSU KOLONLARI" listesiyle
- * birebir eslesir - "Son Islem Tarihi" haric hepsi (o da CustomerController.
- * list()'te ayrica hesaplanip embed edilir).
- *
- * bkz. PROGRESS.md madde 38 - Cari Kodu/Unvan sola, Islemler saga sabit
- * (sticky); ilk acilista yalnizca 7 kolon gorunur (Cari Kodu, Unvan,
- * VKN/TCKN, Bakiye, Para Birimi, Durum, Islemler) - digerleri "Kolonlar"
- * popover'indan acilir. Storage anahtari "grid_cust_v2"ye yukseltildi
- * (sabit kolonlar artik order/visibility durumunun DISINDA tutuluyor, eski
- * "v1" semasiyla uyumsuz).
+ * bkz. PROGRESS.md madde 40 - artik ayri AdvancedDataGrid degil, ortak
+ * DataTable (pin + carh ikonuyla kolon gorunurlugu + kolon bazli filtre)
+ * kullanilir. Cari Kodu/Unvan varsayilan olarak sola sabit (pinned) baslar,
+ * Islemler her zaman sagda sabit. Storage anahtari "table_cust_v1" (eski
+ * "grid_cust_v2" AdvancedDataGrid semasiyla uyumsuz - yeni sema
+ * {visibility,pinned} seklinde).
  */
 export function CustomerListPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -68,59 +61,76 @@ export function CustomerListPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  const columns: GridColumnDef<Customer>[] = [
-    // --- Temel Bilgiler (sabit/sticky kolonlar - bkz. PROGRESS.md madde 38) ---
-    { key: 'customerCode', header: 'Cari Kodu', accessor: (c) => c.customerCode ?? '-', sticky: 'left', width: '120px' },
-    { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, sticky: 'left', width: '220px' },
-    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', width: '180px' },
-    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', width: '130px' },
+  const columns: ColumnDef<Customer>[] = [
+    { key: 'customerCode', header: 'Cari Kodu', accessor: (c) => c.customerCode ?? '-', filterType: 'text', width: '120px' },
+    { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, filterType: 'text', width: '220px' },
+    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', filterType: 'text', width: '180px' },
+    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {
       key: 'isEfaturaUser',
       header: 'e-Fatura Tipi',
       width: '140px',
-      accessor: (c) => (
+      accessor: (c) => (c.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'),
+      filterType: 'enum',
+      enumOptions: ['e-Fatura', 'e-Arsiv'],
+      render: (c) => (
         <span className={`status-badge ${c.isEfaturaUser ? 'status-approved' : 'status-open'}`}>
           {c.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'}
         </span>
       ),
     },
-    { key: 'defaultCity', header: 'Il', accessor: (c) => c.defaultCity ?? '-', width: '120px' },
-    { key: 'defaultDistrict', header: 'Ilce', accessor: (c) => c.defaultDistrict ?? '-', width: '120px' },
-    { key: 'defaultCountry', header: 'Ulke', accessor: (c) => c.defaultCountry ?? '-', width: '110px' },
-    { key: 'email', header: 'E-Posta', accessor: (c) => c.email ?? '-', width: '200px' },
-    { key: 'phone', header: 'Telefon', accessor: (c) => c.phone ?? '-', width: '140px' },
-    // --- Finansal (sag hizali) ---
+    { key: 'defaultCity', header: 'Il', accessor: (c) => c.defaultCity ?? '-', filterType: 'text', width: '120px' },
+    { key: 'defaultDistrict', header: 'Ilce', accessor: (c) => c.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
+    { key: 'defaultCountry', header: 'Ulke', accessor: (c) => c.defaultCountry ?? '-', filterType: 'text', width: '110px' },
+    { key: 'email', header: 'E-Posta', accessor: (c) => c.email ?? '-', filterType: 'text', width: '200px' },
+    { key: 'phone', header: 'Telefon', accessor: (c) => c.phone ?? '-', filterType: 'text', width: '140px' },
     {
       key: 'balance',
       header: 'Guncel Bakiye',
-      align: 'right',
       width: '140px',
-      accessor: (c) => {
+      accessor: (c) => c.balance ?? 0,
+      filterType: 'numberRange',
+      render: (c) => {
         const b = c.balance ?? 0
         return <span style={{ color: b > 0 ? 'var(--color-danger)' : b < 0 ? 'var(--color-success)' : undefined }}>{money(b)}</span>
       },
     },
-    { key: 'currency', header: 'Para Birimi', align: 'right', accessor: (c) => c.currency ?? 'TRY', width: '120px' },
-    { key: 'riskLimit', header: 'Kredi Limiti', align: 'right', accessor: (c) => money(c.riskLimit), width: '140px' },
-    { key: 'availableLimit', header: 'Kullanilabilir Limit', align: 'right', accessor: (c) => money(c.availableLimit), width: '160px' },
+    {
+      key: 'currency',
+      header: 'Para Birimi',
+      accessor: (c) => c.currency ?? 'TRY',
+      filterType: 'enum',
+      enumOptions: ['TRY', 'USD', 'EUR', 'GBP'],
+      width: '120px',
+    },
+    { key: 'riskLimit', header: 'Kredi Limiti', accessor: (c) => c.riskLimit ?? 0, filterType: 'numberRange', width: '140px', render: (c) => money(c.riskLimit) },
+    {
+      key: 'availableLimit',
+      header: 'Kullanilabilir Limit',
+      accessor: (c) => c.availableLimit ?? 0,
+      filterType: 'numberRange',
+      width: '160px',
+      render: (c) => money(c.availableLimit),
+    },
     {
       key: 'paymentTermDays',
       header: 'Odeme Vadesi',
-      align: 'right',
       width: '130px',
-      accessor: (c) => (c.paymentTermDays != null ? `${c.paymentTermDays} gun` : '-'),
+      accessor: (c) => c.paymentTermDays ?? undefined,
+      filterType: 'numberRange',
+      render: (c) => (c.paymentTermDays != null ? `${c.paymentTermDays} gun` : '-'),
     },
-    // --- Operasyonel ---
-    { key: 'customerGroup', header: 'Musteri Grubu', accessor: (c) => c.customerGroup ?? '-', width: '150px' },
-    { key: 'salesmanCode', header: 'Satis Temsilcisi', accessor: (c) => c.salesmanCode ?? '-', width: '150px' },
-    { key: 'specialCode', header: 'Ozel Kod', accessor: (c) => c.specialCode ?? '-', width: '120px' },
+    { key: 'customerGroup', header: 'Musteri Grubu', accessor: (c) => c.customerGroup ?? '-', filterType: 'text', width: '150px' },
+    { key: 'salesmanCode', header: 'Satis Temsilcisi', accessor: (c) => c.salesmanCode ?? '-', filterType: 'text', width: '150px' },
+    { key: 'specialCode', header: 'Ozel Kod', accessor: (c) => c.specialCode ?? '-', filterType: 'text', width: '120px' },
     {
       key: 'isActive',
       header: 'Durum',
       width: '100px',
-      accessor: (c) => (
-        <span className={`status-badge ${c.isActive ? 'status-approved' : 'status-default'}`}>{c.isActive ? 'Aktif' : 'Pasif'}</span>
-      ),
+      accessor: (c) => (c.isActive ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      render: (c) => <span className={`status-badge ${c.isActive ? 'status-approved' : 'status-default'}`}>{c.isActive ? 'Aktif' : 'Pasif'}</span>,
     },
     {
       key: 'lastTransactionDate',
@@ -138,13 +148,31 @@ export function CustomerListPage() {
           + Ekle
         </button>
       </div>
-      <AdvancedDataGrid
-        data={customers}
+      <DataTable
+        rows={customers}
         columns={columns}
-        storageKey="grid_cust_v2"
+        getRowId={(c) => c.id!}
+        storageKey="table_cust_v1"
         onEdit={openEdit}
         onDelete={onDelete}
-        defaultVisibleKeys={['taxNumber', 'balance', 'currency', 'isActive']}
+        defaultPinnedKeys={['customerCode', 'companyName']}
+        defaultHiddenKeys={[
+          'taxOffice',
+          'isEfaturaUser',
+          'defaultCity',
+          'defaultDistrict',
+          'defaultCountry',
+          'email',
+          'phone',
+          'riskLimit',
+          'availableLimit',
+          'paymentTermDays',
+          'customerGroup',
+          'salesmanCode',
+          'specialCode',
+          'lastTransactionDate',
+        ]}
+        searchPlaceholder="Musteri ara..."
       />
       {modalOpen && (
         <Modal title={editingId ? 'Musteri Duzenle' : 'Yeni Musteri'} onClose={() => setModalOpen(false)} wide>

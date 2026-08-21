@@ -4,6 +4,7 @@ import com.serp.domain.inventory.Product;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DeletePolicyService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.FieldDefinitionValidationService;
@@ -59,26 +60,17 @@ public class ProductController {
         Long companyId = CurrentUser.get().companyId();
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
 
+        String stockCode = request.getStockCode() != null
+                ? request.getStockCode()
+                : documentNumberingService.next("URN", java.time.LocalDate.now().getYear(), productRepository.count() + 1);
+        checkStockCodeUnique(companyId, stockCode, null);
+        checkBarcodeUnique(companyId, request.getBarcode(), null);
+
         Product product = new Product();
         product.setCompanyId(companyId);
-        product.setStockCode(
-                request.getStockCode() != null
-                        ? request.getStockCode()
-                        : documentNumberingService.next("URN", java.time.LocalDate.now().getYear(), productRepository.count() + 1));
-        product.setProductName(request.getProductName());
-        product.setProductType(request.getProductType());
-        product.setUnit(request.getUnit());
-        product.setPurchasePrice(nz(request.getPurchasePrice()));
-        product.setSalesPrice(nz(request.getSalesPrice()));
-        if (request.getPurchaseVatRate() != null) {
-            product.setPurchaseVatRate(request.getPurchaseVatRate());
-        }
-        if (request.getSalesVatRate() != null) {
-            product.setSalesVatRate(request.getSalesVatRate());
-        }
-        product.setCriticalStockLevel(nz(request.getCriticalStockLevel()));
+        product.setStockCode(stockCode);
+        applyFields(product, request);
         product.setCurrentStock(BigDecimal.ZERO);
-        product.setShelfLocationCode(request.getShelfLocationCode());
         product.setIsActive(true);
         return toDto(productRepository.save(product));
     }
@@ -91,18 +83,12 @@ public class ProductController {
         return productRepository
                 .findById(id)
                 .map(product -> {
-                    product.setProductName(request.getProductName());
-                    product.setUnit(request.getUnit());
-                    if (request.getPurchasePrice() != null) {
-                        product.setPurchasePrice(request.getPurchasePrice());
+                    if (request.getStockCode() != null) {
+                        checkStockCodeUnique(companyId, request.getStockCode(), id);
+                        product.setStockCode(request.getStockCode());
                     }
-                    if (request.getSalesPrice() != null) {
-                        product.setSalesPrice(request.getSalesPrice());
-                    }
-                    if (request.getCriticalStockLevel() != null) {
-                        product.setCriticalStockLevel(request.getCriticalStockLevel());
-                    }
-                    product.setShelfLocationCode(request.getShelfLocationCode());
+                    checkBarcodeUnique(companyId, request.getBarcode(), id);
+                    applyFields(product, request);
                     if (request.getIsActive() != null) {
                         product.setIsActive(request.getIsActive());
                     }
@@ -111,18 +97,84 @@ public class ProductController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. GÖREV bölüm 3.B.4 - ayni Stok Kodu/Barkod ile ikinci urun engellenir (servis katmani;
+     * V19'daki kismi UNIQUE index veritabani seviyesinde ikinci bir savunma katmanidir). */
+    private void checkStockCodeUnique(Long companyId, String stockCode, Long excludeId) {
+        productRepository
+                .findByCompanyIdAndStockCodeAndIsDeletedFalse(companyId, stockCode)
+                .filter(p -> !p.getId().equals(excludeId))
+                .ifPresent(p -> {
+                    throw new BusinessRuleViolationException("Bu Stok Kodu (" + stockCode + ") baska bir urunde zaten kullaniliyor.");
+                });
+    }
+
+    private void checkBarcodeUnique(Long companyId, String barcode, Long excludeId) {
+        if (barcode == null || barcode.isBlank()) {
+            return;
+        }
+        productRepository
+                .findByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
+                .filter(p -> !p.getId().equals(excludeId))
+                .ifPresent(p -> {
+                    throw new BusinessRuleViolationException("Bu Barkod (" + barcode + ") baska bir urunde zaten kullaniliyor.");
+                });
+    }
+
+    /** Olustur/Guncelle arasinda ORTAK alan atamalari (bkz. GÖREV bölüm 3.A - 4 sekmeli form). */
+    private void applyFields(Product product, ProductDto request) {
+        product.setProductName(request.getProductName());
+        product.setProductType(request.getProductType());
+        product.setUnit(request.getUnit());
+        if (request.getBarcode() != null) {
+            product.setBarcode(request.getBarcode().isBlank() ? null : request.getBarcode());
+        }
+        product.setCategoryCode(request.getCategoryCode());
+        if (request.getPurchasePrice() != null) {
+            product.setPurchasePrice(request.getPurchasePrice());
+        }
+        if (request.getSalesPrice() != null) {
+            product.setSalesPrice(request.getSalesPrice());
+        }
+        if (request.getPurchaseVatRate() != null) {
+            product.setPurchaseVatRate(request.getPurchaseVatRate());
+        }
+        if (request.getSalesVatRate() != null) {
+            product.setSalesVatRate(request.getSalesVatRate());
+        }
+        if (request.getCriticalStockLevel() != null) {
+            product.setCriticalStockLevel(request.getCriticalStockLevel());
+        }
+        product.setMaxStockLevel(request.getMaxStockLevel());
+        // bkz. GÖREV bölüm 3.A.Stok - Urun Tipi=Hizmet ise depo zorunlulugu aranmaz.
+        product.setDefaultWarehouseId("HIZMET".equals(request.getProductType()) ? null : request.getDefaultWarehouseId());
+        product.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        product.setSecondaryUnit(request.getSecondaryUnit());
+        product.setSecondaryUnitMultiplier(request.getSecondaryUnitMultiplier());
+        product.setShelfLocationCode(request.getShelfLocationCode());
+    }
+
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
     private Map<String, Object> toFieldValues(ProductDto request) {
-        return Map.of(
-                "product_name", request.getProductName() == null ? "" : request.getProductName(),
-                "product_type", request.getProductType() == null ? "" : request.getProductType(),
-                "unit", request.getUnit() == null ? "" : request.getUnit(),
-                "purchase_price", request.getPurchasePrice() == null ? "" : request.getPurchasePrice(),
-                "sales_price", request.getSalesPrice() == null ? "" : request.getSalesPrice(),
-                "purchase_vat_rate", request.getPurchaseVatRate() == null ? "" : request.getPurchaseVatRate(),
-                "sales_vat_rate", request.getSalesVatRate() == null ? "" : request.getSalesVatRate(),
-                "critical_stock_level", request.getCriticalStockLevel() == null ? "" : request.getCriticalStockLevel(),
-                "raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
+        Map<String, Object> values = new java.util.HashMap<>();
+        values.put("product_name", request.getProductName() == null ? "" : request.getProductName());
+        values.put("product_type", request.getProductType() == null ? "" : request.getProductType());
+        values.put("unit", request.getUnit() == null ? "" : request.getUnit());
+        values.put("purchase_price", request.getPurchasePrice() == null ? "" : request.getPurchasePrice());
+        values.put("sales_price", request.getSalesPrice() == null ? "" : request.getSalesPrice());
+        values.put("purchase_vat_rate", request.getPurchaseVatRate() == null ? "" : request.getPurchaseVatRate());
+        values.put("sales_vat_rate", request.getSalesVatRate() == null ? "" : request.getSalesVatRate());
+        values.put("critical_stock_level", request.getCriticalStockLevel() == null ? "" : request.getCriticalStockLevel());
+        values.put("raf_lokasyon_kodu", request.getShelfLocationCode() == null ? "" : request.getShelfLocationCode());
+        values.put("barcode", request.getBarcode() == null ? "" : request.getBarcode());
+        values.put("category_code", request.getCategoryCode() == null ? "" : request.getCategoryCode());
+        values.put("max_stock_level", request.getMaxStockLevel() == null ? "" : request.getMaxStockLevel());
+        values.put("default_warehouse_id", request.getDefaultWarehouseId() == null ? "" : request.getDefaultWarehouseId());
+        values.put("currency", request.getCurrency() == null ? "" : request.getCurrency());
+        values.put("secondary_unit", request.getSecondaryUnit() == null ? "" : request.getSecondaryUnit());
+        values.put(
+                "secondary_unit_multiplier",
+                request.getSecondaryUnitMultiplier() == null ? "" : request.getSecondaryUnitMultiplier());
+        return values;
     }
 
     @DeleteMapping("/{id}")
@@ -138,10 +190,6 @@ public class ProductController {
                     return ResponseEntity.noContent().<Void>build();
                 })
                 .orElse(ResponseEntity.notFound().build());
-    }
-
-    private BigDecimal nz(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private ProductDto toDto(Product product) {
@@ -160,6 +208,13 @@ public class ProductController {
         dto.setCurrentStock(product.getCurrentStock());
         dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
+        dto.setBarcode(product.getBarcode());
+        dto.setCategoryCode(product.getCategoryCode());
+        dto.setMaxStockLevel(product.getMaxStockLevel());
+        dto.setDefaultWarehouseId(product.getDefaultWarehouseId());
+        dto.setCurrency(product.getCurrency());
+        dto.setSecondaryUnit(product.getSecondaryUnit());
+        dto.setSecondaryUnitMultiplier(product.getSecondaryUnitMultiplier());
         return dto;
     }
 }

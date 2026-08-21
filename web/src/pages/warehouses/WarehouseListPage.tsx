@@ -1,14 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
-import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { WarehouseForm } from './WarehouseForm'
 
-/** bkz. serp-spec.md SS3.3 (Depo/Sanal Depo Listesi) ve docs/ui-patterns.md SS3/SS4. */
+const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
+  FIXED: 'Ana Depo / Merkez Depo',
+  VEHICLE: 'Saha / Arac Deposu',
+  TRANSIT: 'Transit / Sevk Deposu',
+  SCRAP: 'Hurda / Zayi Deposu',
+  CONSIGNMENT: 'Konsinye Deposu',
+}
+
+/** bkz. serp-spec.md SS3.3 (Depo Listesi) ve GÖREV bölüm 4 (Depo Modülü Refactoring) -
+ * satir ici ekleme formu kaldirildi, yerine sag ustte "+ Yeni Depo Ekle" + modal (Musteri/
+ * Tedarikci/Urun ile ayni Tek Form Kaynagi deseni). */
 export function WarehouseListPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [warehouseName, setWarehouseName] = useState('')
-  const [warehouseType, setWarehouseType] = useState<'FIXED' | 'VEHICLE'>('FIXED')
-  const [error, setError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<number | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
@@ -16,43 +27,84 @@ export function WarehouseListPage() {
 
   useEffect(load, [])
 
-  const onCreate = async (e: FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    try {
-      await apiClient.post('/api/inventory/warehouses', { warehouseName, warehouseType })
-      setWarehouseName('')
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Depo olusturulamadi')
-    }
+  const openNew = () => {
+    setEditingId(undefined)
+    setModalOpen(true)
+  }
+
+  const openEdit = (warehouse: Warehouse) => {
+    setEditingId(warehouse.id)
+    setModalOpen(true)
+  }
+
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
+  }
+
+  const onDelete = async (warehouse: Warehouse) => {
+    const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/inventory/warehouses/${warehouse.id}`, { params: { force } }))
+    if (ok) load()
   }
 
   const columns: ColumnDef<Warehouse>[] = [
+    { key: 'warehouseCode', header: 'Depo Kodu', accessor: (w) => w.warehouseCode, filterType: 'text', width: '130px' },
     { key: 'warehouseName', header: 'Depo Adi', accessor: (w) => w.warehouseName, filterType: 'text' },
     {
       key: 'warehouseType',
       header: 'Tip',
       accessor: (w) => w.warehouseType,
-      render: (w) => (w.warehouseType === 'VEHICLE' ? 'Arac (Sanal)' : 'Sabit'),
+      render: (w) => WAREHOUSE_TYPE_LABELS[w.warehouseType ?? ''] ?? w.warehouseType,
       filterType: 'enum',
-      enumOptions: ['FIXED', 'VEHICLE'],
+      enumOptions: Object.keys(WAREHOUSE_TYPE_LABELS),
+    },
+    { key: 'responsibleName', header: 'Sorumlu', accessor: (w) => w.responsibleName, filterType: 'text' },
+    { key: 'responsiblePhone', header: 'Telefon', accessor: (w) => w.responsiblePhone, filterType: 'text' },
+    {
+      key: 'isDefault',
+      header: 'Varsayilan',
+      accessor: (w) => (w.isDefault ? 'Evet' : 'Hayir'),
+      filterType: 'enum',
+      enumOptions: ['Evet', 'Hayir'],
+      render: (w) => (w.isDefault ? <span className="status-badge status-approved">Varsayilan</span> : '-'),
+    },
+    {
+      key: 'isActive',
+      header: 'Durum',
+      accessor: (w) => (w.isActive === false ? 'Pasif' : 'Aktif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      render: (w) => (
+        <span className={`status-badge ${w.isActive === false ? 'status-default' : 'status-approved'}`}>
+          {w.isActive === false ? 'Pasif' : 'Aktif'}
+        </span>
+      ),
     },
   ]
 
   return (
     <div>
-      <h2>Depolar / Sanal Depolar</h2>
-      <form className="inline-form" onSubmit={onCreate}>
-        <input placeholder="Depo Adi" value={warehouseName} onChange={(e) => setWarehouseName(e.target.value)} required />
-        <select value={warehouseType} onChange={(e) => setWarehouseType(e.target.value as 'FIXED' | 'VEHICLE')}>
-          <option value="FIXED">Sabit</option>
-          <option value="VEHICLE">Arac (Sanal)</option>
-        </select>
-        <button type="submit">Ekle</button>
-      </form>
-      {error && <p className="form-error">{error}</p>}
-      <DataTable rows={warehouses} columns={columns} getRowId={(w) => w.id!} searchPlaceholder="Depo ara..." />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Depo Listesi</h2>
+        <button type="button" className="btn btn-primary" onClick={openNew}>
+          + Yeni Depo Ekle
+        </button>
+      </div>
+      <DataTable
+        rows={warehouses}
+        columns={columns}
+        getRowId={(w) => w.id!}
+        onEdit={openEdit}
+        onDelete={onDelete}
+        searchPlaceholder="Depo ara..."
+        storageKey="table_warehouse_v1"
+        defaultPinnedKeys={['warehouseCode', 'warehouseName']}
+      />
+      {modalOpen && (
+        <Modal title={editingId ? 'Depo Duzenle' : 'Yeni Depo'} onClose={() => setModalOpen(false)}>
+          <WarehouseForm id={editingId} onSaved={onSaved} />
+        </Modal>
+      )}
     </div>
   )
 }

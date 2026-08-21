@@ -12,4 +12,6 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     List<StockMovement> findByCompanyIdOrderByMovementDateDesc(Long companyId);
 
     boolean existsByProductId(Long productId);
+
+    boolean existsByWarehouseId(Long warehouseId);
 }

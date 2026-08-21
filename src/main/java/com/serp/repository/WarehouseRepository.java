@@ -1,6 +1,15 @@
 package com.serp.repository;
 
 import com.serp.domain.inventory.Warehouse;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {}
+public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {
+
+    List<Warehouse> findByCompanyIdAndIsDefaultTrueAndIsDeletedFalse(Long companyId);
+
+    List<Warehouse> findByCompanyIdAndIsDeletedFalse(Long companyId);
+
+    Optional<Warehouse> findByCompanyIdAndWarehouseCodeAndIsDeletedFalse(Long companyId, String warehouseCode);
+}

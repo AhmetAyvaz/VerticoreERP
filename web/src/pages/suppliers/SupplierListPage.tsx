@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Supplier } from '../../api/types'
-import { AdvancedDataGrid, type GridColumnDef } from '../../components/AdvancedDataGrid'
-import { deleteWithConfirm } from '../../components/DataTable'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { SupplierForm } from './SupplierForm'
 
@@ -11,15 +10,11 @@ import { SupplierForm } from './SupplierForm'
  * bkz. serp-spec.md SS2.1/SS2.2 (Tedarikci Tanimlama ve Listesi) ve
  * docs/ui-patterns.md (Tek Form Kaynagi + Standart Liste Sablonu).
  *
- * bkz. PROGRESS.md madde 37 - AdvancedDataGrid'e gecirildi (CustomerListPage
- * ile ayni desen). "Banka Adi" kolonu icin Supplier'da hicbir zaman bir
- * "bankName" alani olmadigi (yalnizca IBAN var, CashBankAccount'un aksine)
- * denetimde bulundu - fabrikasyon bir alan eklemek yerine kolon yalnizca
- * IBAN gosterir (dogru/gercek veriye sadik kalindi).
- *
- * bkz. PROGRESS.md madde 38 - Tedarikci Kodu/Unvan sola, Islemler saga sabit
- * (sticky); ilk acilista yalnizca 7 kolon gorunur. Storage anahtari
- * "grid_supp_v2"ye yukseltildi.
+ * bkz. PROGRESS.md madde 40 - artik ayri AdvancedDataGrid degil, ortak
+ * DataTable (pin + carh ikonuyla kolon gorunurlugu + kolon bazli filtre)
+ * kullanilir. Tedarikci Kodu/Unvan varsayilan olarak sola sabit (pinned)
+ * baslar, Islemler her zaman sagda sabit. Storage anahtari "table_supp_v1"
+ * (eski "grid_supp_v2" AdvancedDataGrid semasiyla uyumsuz).
  */
 export function SupplierListPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
@@ -65,65 +60,76 @@ export function SupplierListPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  const columns: GridColumnDef<Supplier>[] = [
-    // --- Temel Bilgiler (sabit/sticky kolonlar - bkz. PROGRESS.md madde 38) ---
-    { key: 'supplierCode', header: 'Tedarikci Kodu', accessor: (s) => s.supplierCode ?? '-', sticky: 'left', width: '140px' },
-    { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, sticky: 'left', width: '220px' },
-    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', width: '180px' },
-    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', width: '130px' },
+  const columns: ColumnDef<Supplier>[] = [
+    { key: 'supplierCode', header: 'Tedarikci Kodu', accessor: (s) => s.supplierCode ?? '-', filterType: 'text', width: '140px' },
+    { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, filterType: 'text', width: '220px' },
+    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
+    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {
       key: 'isEfaturaUser',
       header: 'e-Fatura Mukellefiyeti',
       width: '160px',
-      accessor: (s) => (
+      accessor: (s) => (s.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'),
+      filterType: 'enum',
+      enumOptions: ['e-Fatura', 'e-Arsiv'],
+      render: (s) => (
         <span className={`status-badge ${s.isEfaturaUser ? 'status-approved' : 'status-open'}`}>
           {s.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'}
         </span>
       ),
     },
-    { key: 'defaultCity', header: 'Il', accessor: (s) => s.defaultCity ?? '-', width: '120px' },
-    { key: 'defaultDistrict', header: 'Ilce', accessor: (s) => s.defaultDistrict ?? '-', width: '120px' },
-    { key: 'email', header: 'E-Posta', accessor: (s) => s.email ?? '-', width: '200px' },
-    { key: 'phone', header: 'Telefon', accessor: (s) => s.phone ?? '-', width: '140px' },
-    // --- Finansal (sag hizali) ---
+    { key: 'defaultCity', header: 'Il', accessor: (s) => s.defaultCity ?? '-', filterType: 'text', width: '120px' },
+    { key: 'defaultDistrict', header: 'Ilce', accessor: (s) => s.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
+    { key: 'email', header: 'E-Posta', accessor: (s) => s.email ?? '-', filterType: 'text', width: '200px' },
+    { key: 'phone', header: 'Telefon', accessor: (s) => s.phone ?? '-', filterType: 'text', width: '140px' },
     {
       key: 'balance',
       header: 'Guncel Bakiye',
-      align: 'right',
       width: '140px',
-      accessor: (s) => {
+      accessor: (s) => s.balance ?? 0,
+      filterType: 'numberRange',
+      render: (s) => {
         const b = s.balance ?? 0
         return <span style={{ color: b > 0 ? 'var(--color-danger)' : b < 0 ? 'var(--color-success)' : undefined }}>{money(b)}</span>
       },
     },
-    { key: 'currency', header: 'Para Birimi', align: 'right', accessor: (s) => s.currency ?? 'TRY', width: '120px' },
-    { key: 'iban', header: 'Banka IBAN', accessor: (s) => s.iban ?? '-', width: '220px' },
+    {
+      key: 'currency',
+      header: 'Para Birimi',
+      accessor: (s) => s.currency ?? 'TRY',
+      filterType: 'enum',
+      enumOptions: ['TRY', 'USD', 'EUR', 'GBP'],
+      width: '120px',
+    },
+    { key: 'iban', header: 'Banka IBAN', accessor: (s) => s.iban ?? '-', filterType: 'text', width: '220px' },
     {
       key: 'paymentTermDays',
       header: 'Odeme Vadesi',
-      align: 'right',
       width: '130px',
-      accessor: (s) => (s.paymentTermDays != null ? `${s.paymentTermDays} gun` : '-'),
+      accessor: (s) => s.paymentTermDays ?? undefined,
+      filterType: 'numberRange',
+      render: (s) => (s.paymentTermDays != null ? `${s.paymentTermDays} gun` : '-'),
     },
-    { key: 'creditLimit', header: 'Risk Limiti / Teminat', align: 'right', accessor: (s) => money(s.creditLimit), width: '160px' },
-    // --- Satin Alma ---
-    { key: 'supplierCategory', header: 'Kategori / Sektor', accessor: (s) => s.supplierCategory ?? '-', width: '160px' },
-    { key: 'abcClass', header: 'ABC Sinifi', accessor: (s) => s.abcClass ?? '-', width: '110px' },
+    { key: 'creditLimit', header: 'Risk Limiti / Teminat', accessor: (s) => s.creditLimit ?? 0, filterType: 'numberRange', width: '160px', render: (s) => money(s.creditLimit) },
+    { key: 'supplierCategory', header: 'Kategori / Sektor', accessor: (s) => s.supplierCategory ?? '-', filterType: 'text', width: '160px' },
+    { key: 'abcClass', header: 'ABC Sinifi', accessor: (s) => s.abcClass ?? '-', filterType: 'enum', enumOptions: ['A', 'B', 'C'], width: '110px' },
     {
       key: 'leadTimeDays',
       header: 'Teslimat Suresi',
-      align: 'right',
       width: '140px',
-      accessor: (s) => (s.leadTimeDays != null ? `${s.leadTimeDays} gun` : '-'),
+      accessor: (s) => s.leadTimeDays ?? undefined,
+      filterType: 'numberRange',
+      render: (s) => (s.leadTimeDays != null ? `${s.leadTimeDays} gun` : '-'),
     },
-    { key: 'purchasingOwner', header: 'Satin Alma Sorumlusu', accessor: (s) => s.purchasingOwner ?? '-', width: '170px' },
+    { key: 'purchasingOwner', header: 'Satin Alma Sorumlusu', accessor: (s) => s.purchasingOwner ?? '-', filterType: 'text', width: '170px' },
     {
       key: 'isActive',
       header: 'Durum',
       width: '100px',
-      accessor: (s) => (
-        <span className={`status-badge ${s.isActive ? 'status-approved' : 'status-default'}`}>{s.isActive ? 'Aktif' : 'Pasif'}</span>
-      ),
+      accessor: (s) => (s.isActive ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      render: (s) => <span className={`status-badge ${s.isActive ? 'status-approved' : 'status-default'}`}>{s.isActive ? 'Aktif' : 'Pasif'}</span>,
     },
     {
       key: 'lastTransactionDate',
@@ -141,13 +147,31 @@ export function SupplierListPage() {
           + Ekle
         </button>
       </div>
-      <AdvancedDataGrid
-        data={suppliers}
+      <DataTable
+        rows={suppliers}
         columns={columns}
-        storageKey="grid_supp_v2"
+        getRowId={(s) => s.id!}
+        storageKey="table_supp_v1"
         onEdit={openEdit}
         onDelete={onDelete}
-        defaultVisibleKeys={['taxNumber', 'balance', 'currency', 'isActive']}
+        defaultPinnedKeys={['supplierCode', 'companyName']}
+        defaultHiddenKeys={[
+          'taxOffice',
+          'isEfaturaUser',
+          'defaultCity',
+          'defaultDistrict',
+          'email',
+          'phone',
+          'iban',
+          'paymentTermDays',
+          'creditLimit',
+          'supplierCategory',
+          'abcClass',
+          'leadTimeDays',
+          'purchasingOwner',
+          'lastTransactionDate',
+        ]}
+        searchPlaceholder="Tedarikci ara..."
       />
       {modalOpen && (
         <Modal title={editingId ? 'Tedarikci Duzenle' : 'Yeni Tedarikci'} onClose={() => setModalOpen(false)} wide>

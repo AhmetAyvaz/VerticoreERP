@@ -285,45 +285,121 @@ select:disabled {
   display: flex;
   min-height: 100vh;
 }
+/* bkz. PROGRESS.md madde 40 - Modern koyu mor/lacivert sidebar teması
+ * (glassmorphism + neon glow). Koyu gradient arka plan uzerinde yari
+ * saydam katmanlar (backdrop-filter: blur) + aktif/hover satirlarda
+ * marka rengine (indigo/violet) yakin bir neon glow (box-shadow) + soft
+ * gradient. Metin renkleri (#cbd5e1 / #f1f5f9) koyu zeminde WCAG AA
+ * kontrastini (>=4.5:1) saglayacak sekilde secildi. Genislik `width`
+ * uzerinde `transition` ile collapse/expand animasyonlu; .sidebar-collapsed
+ * durumu (bkz. AppLayout.tsx `collapsed` state, localStorage'da kalici)
+ * yalnizca ikonlarin gorundugu dar (64px) moda gecirir. */
 .sidebar {
   width: 240px;
-  background: #0f172a;
+  background: linear-gradient(165deg, #1e1b4b 0%, #171335 45%, #0f0b24 100%);
   color: #cbd5e1;
   padding: 1rem 0;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(129, 140, 248, 0.15);
+  box-shadow: 4px 0 24px rgba(15, 11, 36, 0.35);
+  transition: width 0.18s ease;
+  overflow-x: hidden;
+}
+.sidebar-collapsed {
+  width: 64px;
 }
 .sidebar-brand {
-  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 800;
   font-size: 1.2rem;
   padding: 0 1rem 1rem;
-  color: white;
+  color: #f1f5f9;
+  letter-spacing: 0.02em;
+}
+.sidebar-collapsed .sidebar-brand {
+  padding: 0 0.6rem 1rem;
+}
+.sidebar-brand-text {
+  text-shadow: 0 0 12px rgba(129, 140, 248, 0.55);
+}
+.sidebar-collapse-btn {
+  border: 1px solid rgba(148, 163, 253, 0.3);
+  background: rgba(99, 102, 241, 0.12);
+  color: #c7d2fe;
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  line-height: 1;
+  cursor: pointer;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.sidebar-collapse-btn:hover {
+  background: rgba(99, 102, 241, 0.28);
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.5);
 }
 .sidebar-group {
   margin-bottom: 0.75rem;
 }
 .sidebar-group-title {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
+  letter-spacing: 0.06em;
+  color: #8b8fc7;
   padding: 0.5rem 1rem 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sidebar-collapsed .sidebar-group-title {
+  padding: 0.5rem 0;
+  text-align: center;
+  border-top: 1px solid rgba(129, 140, 248, 0.15);
+  margin-top: 0.25rem;
+}
+.sidebar-group-icon {
+  font-size: 0.85rem;
 }
 .sidebar a {
-  display: block;
-  padding: 0.4rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 1rem;
   color: #cbd5e1;
   text-decoration: none;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   border-left: 2px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.sidebar-collapsed a {
+  justify-content: center;
+  padding: 0.55rem 0.4rem;
+}
+.sidebar-link-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  filter: grayscale(0.25);
+}
+.sidebar-link-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sidebar a:hover {
-  background: #1e293b;
-  color: white;
+  background: rgba(99, 102, 241, 0.14);
+  color: #f1f5f9;
+  box-shadow: inset 0 0 12px rgba(129, 140, 248, 0.15);
 }
 .sidebar a.active {
-  background: #1e293b;
-  color: white;
-  border-left-color: var(--color-primary);
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.28), rgba(99, 102, 241, 0.08));
+  color: #ffffff;
+  border-left-color: #818cf8;
+  box-shadow: 0 0 14px rgba(129, 140, 248, 0.45), inset 0 0 10px rgba(129, 140, 248, 0.2);
 }
 .main-area {
   flex: 1;
@@ -589,18 +665,16 @@ tbody tr:last-child td {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
-  /* bkz. PROGRESS.md madde 38 - overflow-x AdvancedDataGrid.tsx'te inline
-   * (auto) verilir; burada overflow-y'yi de "hidden" YAPMIYORUZ - AynI
-   * eksende hem "auto" (inline) hem "hidden" (buradan) gelmesi bazi
-   * Chromium surumlerinde tablo hucrelerindeki position:sticky'nin yanlis
-   * (kaymayan disaridaki) bir scroll baglamina gore hesaplanmasina yol
-   * aciyordu (sticky kolonlar kaydirinca icerikle birlikte kayboluyordu) -
-   * denetimde bulunup duzeltildi. Kose yuvarlamasi icin gerekli olan
-   * overflow kirpma artik yok ama bu salt kozmetik bir kayip.
-   * Sayfa tasmasi zaten .main-area/.content'teki min-width:0 ile
-   * engellendigi ve overflow-x:auto tabloyu kendi icinde kaydirdigi icin
-   * bu degisiklik islevsel bir regresyon yaratmiyor. */
   max-width: 100%;
+  /* bkz. PROGRESS.md madde 40 - Dinamik Kolon Sabitleme (pin/sticky) icin
+   * yatay kaydirma gerekir; header (.data-table-header-row) ve govde
+   * (.data-table-scroll) AYNI ebeveynin (bu eleman) DOGRUDAN cocuklari
+   * olduklari icin overflow-x:auto BURADA verilince ikisi de TEK bir
+   * kaydirma cubuguyla birlikte (senkron) kayar - ayrica bir sarmalayici
+   * div gerekmez. CSS Grid'de position:sticky, madde 39'daki <table>
+   * ozgu Chrome kisitlamalarindan (table-layout/overflow etkilesimi)
+   * etkilenmez, bu yuzden ek bir onlem gerekmiyor. */
+  overflow-x: auto;
 }
 .data-table-scroll {
   overflow-y: auto;
@@ -630,10 +704,85 @@ tbody tr:last-child td {
   letter-spacing: 0.04em;
   overflow: hidden;
 }
+.data-table-th-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
 .data-table-th-label {
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* bkz. PROGRESS.md madde 40 - kolon basligi pin (sabitleme) ikonu; varsayilan
+ * gizli, hover'da belirir (asiri gorsel kalabalik onlenir), sabitken hep gorunur. */
+.data-table-pin-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0.1rem 0.25rem;
+  color: var(--color-text-muted);
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity 0.12s;
+}
+.data-table-th:hover .data-table-pin-btn,
+.data-table-pin-btn-active {
+  opacity: 1;
+}
+.data-table-pin-btn-active {
+  color: var(--color-primary);
+}
+.data-table-pin-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.3 !important;
+}
+.data-table-gear-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+.data-table-gear-btn:hover {
+  color: var(--color-primary);
+}
+/* bkz. PROGRESS.md madde 40 - sola sabitlenen (pinned) kolonlar; sagdaki
+ * Islemler sutunu HER ZAMAN sabit (bkz. .data-table-th-pinned-right). */
+.data-table-th-pinned,
+.data-table-td-pinned {
+  position: sticky;
+  z-index: 2;
+  background: var(--color-surface);
+  box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.15);
+  border-right: 1px solid var(--color-border);
+}
+.data-table-th-pinned {
+  background: #f1f5f9;
+  z-index: 3;
+}
+.data-table-row:hover .data-table-td-pinned {
+  background: #f8fafc;
+}
+.data-table-th-pinned-right,
+.data-table-td-pinned-right {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--color-surface);
+  box-shadow: -2px 0 4px -2px rgba(15, 23, 42, 0.15);
+  border-left: 1px solid var(--color-border);
+}
+.data-table-th-pinned-right {
+  background: #f1f5f9;
+  z-index: 3;
+}
+.data-table-row:hover .data-table-td-pinned-right {
+  background: #f8fafc;
 }
 .data-table-filter {
   margin-top: 0.35rem;
@@ -730,110 +879,6 @@ tbody tr:last-child td {
 .grid-columns-menu-item:hover {
   background: var(--color-bg);
 }
-.grid-table {
-  width: 100%;
-  /* bkz. PROGRESS.md madde 38 - GERCEK kok neden bulundu (uzun bir denetim
-   * sonucu): asagidaki genel `table { overflow: hidden; }` kurali (satir
-   * ~368, diger duz <table> ekranlar icin) hicbir ozel `.grid-table` kurali
-   * `overflow` set etmedigi icin BU tabloya da uyguluyordu - tablonun
-   * KENDISINDE overflow:hidden olmasi, ic sticky th/td'lerin dogru scroll
-   * baglamini (ust .data-table-container) bulmasini engelleyip kaydirinca
-   * icerikle birlikte kaybolmalarina yol aciyordu (Chrome, overflow'u
-   * "visible" disi olan HERHANGI bir ata icin yeni bir tasma/kirpma baglami
-   * kurar - table de bunun disinda degil). `overflow: visible` ile bu genel
-   * kural acikca override edilip duzeltildi. table-layout:fixed + separate/
-   * border-spacing (asagida) ayrica denendi ve GERCEKTE gerekli olmadigi
-   * (kok neden bu degildi) dogrulandi ama border-collapse:separate + acik
-   * kolon genislikleri (CustomerListPage/SupplierListPage) sticky kolonlarin
-   * kumulatif `left` hesabini ongorulebilir kildigi icin KORUNDU.
-   */
-  overflow: visible;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  margin: 0;
-  border: none;
-  border-radius: 0;
-}
-.grid-th {
-  padding: 0.7rem 1rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #334155;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  text-align: left;
-  background: #f1f5f9;
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
-  cursor: grab;
-  user-select: none;
-}
-.grid-th:active {
-  cursor: grabbing;
-}
-.grid-th-right {
-  text-align: right;
-}
-.grid-row {
-  transition: background-color 0.12s;
-}
-.grid-row:hover {
-  background: rgba(248, 250, 252, 0.9);
-}
-.grid-td {
-  padding: 0.85rem 1rem;
-  font-size: 0.88rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  white-space: nowrap;
-}
-.grid-td-right {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.grid-action-btn {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 1rem;
-  padding: 0.2rem 0.4rem;
-  color: var(--color-text-muted);
-}
-.grid-action-btn:hover {
-  color: var(--color-primary);
-}
-
-/* bkz. PROGRESS.md madde 38 - Sticky (sabit) kolonlar: kaydirma sirasinda
- * en soldaki kimlik kolonlari (Cari/Tedarikci Kodu, Unvan) ve en sagdaki
- * Islemler kolonu sabit kalir. z-index, altindan kayan hucrelerin uzerine
- * cikmasini saglar; box-shadow ile sinir cizgisi gorsel karisikligi engeller.
- * left/right degerleri satir bazinda inline style ile (kumulatif genislik
- * hesaplanarak) verilir - bkz. AdvancedDataGrid.tsx. */
-.grid-th-sticky,
-.grid-td-sticky {
-  position: sticky;
-  z-index: 2;
-  background: var(--color-surface);
-}
-.grid-row:hover .grid-td-sticky {
-  background: #f8fafc;
-}
-.grid-th-sticky-left,
-.grid-td-sticky-left {
-  box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.15);
-  border-right: 1px solid var(--color-border);
-}
-.grid-th-sticky-right,
-.grid-td-sticky-right {
-  box-shadow: -2px 0 4px -2px rgba(15, 23, 42, 0.15);
-  border-left: 1px solid var(--color-border);
-}
-.grid-th-sticky {
-  z-index: 3;
-  background: #f1f5f9;
-}
-
 /* bkz. PROGRESS.md madde 39 - ActionsMenu.tsx (3 kademeli Akilli Islemler menusu):
  * Fatura/Irsaliye listelerinde "..." ile acilan dropdown. */
 .actions-menu {

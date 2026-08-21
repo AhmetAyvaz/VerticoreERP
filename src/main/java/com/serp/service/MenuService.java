@@ -54,9 +54,12 @@ public class MenuService {
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
 
             // STOK (SS7)
-            MenuEntryDefinition.always("/inventory/products/form", "Urun Karti Tanimlama", "INVENTORY"),
+            // bkz. PROGRESS.md madde 40 - "Urun Karti Tanimlama" menu kaleminden
+            // KALDIRILDI; ekleme yalnizca Stok/Urun Listesi'ndeki "+ Yeni Ekle"
+            // uzerinden yapilir (Musteri/Tedarikci listesindeki desenle ayni).
             MenuEntryDefinition.always("/inventory/products", "Stok/Urun Listesi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/warehouses", "Depo/Sanal Depo Listesi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/stock-opening", "Stok Acilis Fisi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports", "Stok Raporlari", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/settings", "Stok Kurulumu", "INVENTORY"),

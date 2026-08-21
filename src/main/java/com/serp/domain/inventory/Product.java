@@ -26,12 +26,33 @@ public class Product {
     @Column(name = "product_name", nullable = false)
     private String productName;
 
-    /** TICARI_MAL, HAMMADDE, YARI_MAMUL, HIZMET */
+    /** TICARI_MAL, HAMMADDE, YARI_MAMUL, MAMUL, HIZMET */
     @Column(name = "product_type", length = 30)
     private String productType;
 
     @Column(length = 20)
     private String unit;
+
+    @Column(name = "barcode", length = 50)
+    private String barcode;
+
+    @Column(name = "category_code", length = 50)
+    private String categoryCode;
+
+    @Column(name = "max_stock_level", precision = 18, scale = 3)
+    private BigDecimal maxStockLevel;
+
+    @Column(name = "default_warehouse_id")
+    private Long defaultWarehouseId;
+
+    @Column(name = "currency", length = 10)
+    private String currency = "TRY";
+
+    @Column(name = "secondary_unit", length = 20)
+    private String secondaryUnit;
+
+    @Column(name = "secondary_unit_multiplier", precision = 18, scale = 6)
+    private BigDecimal secondaryUnitMultiplier;
 
     @Column(name = "purchase_price", precision = 18, scale = 2)
     private BigDecimal purchasePrice = BigDecimal.ZERO;
