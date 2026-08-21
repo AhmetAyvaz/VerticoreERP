@@ -29,6 +29,7 @@ public class PurchaseInvoiceMapper {
         dto.setInvoiceProfile(invoice.getInvoiceProfile());
         dto.setInvoiceType(invoice.getInvoiceType());
         dto.setWaybillNumber(invoice.getWaybillNumber());
+        dto.setWaybillDate(invoice.getWaybillDate());
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
         dto.setCurrency(invoice.getCurrency());
@@ -43,6 +44,11 @@ public class PurchaseInvoiceMapper {
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
+            // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.
+            com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),
+                    item.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : item.getUnitMultiplier());
+            itemDto.setVatAmount(totals.vat());
             items.add(itemDto);
         }
         dto.setItems(items);

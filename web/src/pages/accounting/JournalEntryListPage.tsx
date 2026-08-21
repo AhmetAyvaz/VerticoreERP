@@ -1,5 +1,6 @@
-import { BookOpen } from 'lucide-react'
+import { BookOpen, Eye, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
@@ -8,29 +9,50 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryForm } from './JournalEntryForm'
 
-const ENTRY_TYPE_LABELS: Record<string, string> = {
+/** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
+ * (faturadan üretilmiş) fişler kendi "türü" yerine en yakın yasal karşılığıyla (Mahsup Fişi -
+ * çift taraflı otomatik postalamalar mahiyeti gereği mahsup niteliğindedir) + küçük bir
+ * "[Sistem]" rozetiyle gösterilir (bkz. render() - `isSystemGenerated`). */
+const LEGAL_TYPE_LABELS: Record<string, string> = {
   ACILIS: 'Açılış Fişi',
   TAHSIL: 'Tahsil Fişi',
   TEDIYE: 'Tediye Fişi',
   MAHSUP: 'Mahsup Fişi',
   KAPANIS: 'Kapanış Fişi',
-  OTOMATIK: 'Otomatik',
+}
+function fisTipiLabel(entryType?: string): string {
+  if (!entryType || entryType === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
+  return LEGAL_TYPE_LABELS[entryType] ?? entryType
 }
 
+const REQUIRED_OTOMATIK_WARNING =
+  'Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. ' +
+  'Hata durumunda Fatura İptal/Storno süreci işletilmelidir.'
+
 /**
- * bkz. GÖREV bölüm 2 (madde 47) - "Yevmiye Fiş Listesi" entegre mimarisi:
- * eski bağımsız `/accounting/journal-entries/form` oluşturma sayfası
- * KALDIRILDI (bkz. App.tsx/MenuService.java), yerine bu liste + "+ Yeni
- * Yevmiye Fişi" butonuyla açılan Ultra Geniş Drawer (bkz. Drawer.tsx)
- * kondu. e-Fatura GİB onayında otomatik oluşan fişler (bkz. madde 46,
- * `JournalPostingService`) zaten AYNI `journal_entries` tablosuna
- * yazıldığından, bu liste onları da OTOMATİK olarak (entryType=OTOMATIK
- * rozetiyle) gösterir - ayrı bir entegrasyon kodu GEREKMEDİ.
+ * bkz. GÖREV bölüm 1-2/5.C (madde 47-48) - "Yevmiye Fiş Listesi" entegre mimarisi:
+ * eski bağımsız `/accounting/journal-entries/form` oluşturma sayfası KALDIRILDI
+ * (bkz. App.tsx/MenuService.java), yerine bu liste + "+ Yeni Yevmiye Fişi"
+ * butonuyla açılan Ultra Geniş Drawer (bkz. Drawer.tsx) kondu. e-Fatura GİB
+ * onayında otomatik oluşan fişler (bkz. madde 46, `JournalPostingService`)
+ * zaten AYNI `journal_entries` tablosuna yazıldığından, bu liste onları da
+ * OTOMATİK olarak (küçük "[Sistem]" rozetiyle) gösterir.
+ *
+ * bkz. GÖREV bölüm 5.C (madde 48) - "Statü Kısıt Mimarisi": bu şemada ayrı bir
+ * Taslak/Kesinleşti alanı YOK - `entryType` bizzat bu ayrımı taşır: `OTOMATIK`
+ * fişler DAİMA kilitlidir (yalnızca Ters Kayıt/Storno), MANUEL girilen tüm
+ * türler DAİMA düzenlenebilir/silinebilir (bilinçli kapsam kararı - bu sistemde
+ * manuel fişler için ayrı bir "kesinleştir/e-Defter mühürle" iş akışı henüz yok,
+ * bkz. JournalEntryController.java, PROGRESS.md madde 48).
  */
 export function JournalEntryListPage() {
+  const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [editEntry, setEditEntry] = useState<JournalEntry | null>(null)
   const [detail, setDetail] = useState<JournalEntry | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [printMode, setPrintMode] = useState(false)
 
   const load = () => {
     apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
@@ -38,13 +60,67 @@ export function JournalEntryListPage() {
 
   useEffect(load, [])
 
-  const totalOf = (entry: JournalEntry) => entry.lines.reduce((sum, l) => sum + (Number(l.debit) || 0), 0)
-  const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   const onSaved = () => {
     setDrawerOpen(false)
+    setEditEntry(null)
     load()
   }
+
+  const openDetail = async (entry: JournalEntry) => {
+    const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
+    setDetail(full)
+  }
+
+  const onPrint = async (entry: JournalEntry) => {
+    await openDetail(entry)
+    setPrintMode(true)
+  }
+  useEffect(() => {
+    if (detail && printMode) {
+      const timer = setTimeout(() => {
+        window.print()
+        setPrintMode(false)
+      }, 200)
+      return () => clearTimeout(timer)
+    }
+  }, [detail, printMode])
+
+  const onEdit = (entry: JournalEntry) => {
+    setDetail(null)
+    setEditEntry(entry)
+    setDrawerOpen(true)
+  }
+
+  const onDelete = (entry: JournalEntry) => {
+    if (!window.confirm(`${entry.entryNumber} numaralı yevmiye fişi silinsin mi?`)) return
+    setError(null)
+    apiClient
+      .delete(`/api/accounting/journal-entries/${entry.id}`)
+      .then(() => {
+        setDetail(null)
+        load()
+      })
+      .catch((err) => setError(err.response?.data?.message ?? 'Yevmiye fişi silinemedi'))
+  }
+
+  const onReverse = (entry: JournalEntry) => {
+    if (!window.confirm(`${entry.entryNumber} numaralı fişin Ters Kaydı (Storno) oluşturulsun mu?`)) return
+    setError(null)
+    apiClient
+      .post(`/api/accounting/journal-entries/${entry.id}/reverse`)
+      .then(() => {
+        setDetail(null)
+        load()
+      })
+      .catch((err) => setError(err.response?.data?.message ?? 'Ters kayıt (Storno) oluşturulamadı'))
+  }
+
+  /** bkz. GÖREV bölüm 1 - "BELGE NO / KAYNAK": kaynak fatura numarasına tıklanınca ilgili
+   * Fatura Listesi'ne yönlendirir (bkz. cross-navigation, madde 48 doğrulama maddesi 1). */
+  const sourceRoute = (entry: JournalEntry) =>
+    entry.sourceEvent?.startsWith('SALES_') ? '/sales/invoices' : entry.sourceEvent?.startsWith('PURCHASE_') ? '/purchases/invoices' : null
 
   const columns: ColumnDef<JournalEntry>[] = [
     { key: 'entryNumber', header: 'Fiş No', accessor: (e) => e.entryNumber ?? '-', filterType: 'text' },
@@ -52,23 +128,64 @@ export function JournalEntryListPage() {
     {
       key: 'entryType',
       header: 'Fiş Tipi',
-      accessor: (e) => ENTRY_TYPE_LABELS[e.entryType ?? ''] ?? e.entryType ?? '-',
+      accessor: (e) => fisTipiLabel(e.entryType),
       filterType: 'enum',
-      enumOptions: Object.values(ENTRY_TYPE_LABELS),
+      enumOptions: Object.values(LEGAL_TYPE_LABELS),
       render: (e) => (
-        <span className={`status-badge ${e.entryType === 'OTOMATIK' ? 'status-default' : 'status-approved'}`}>
-          {ENTRY_TYPE_LABELS[e.entryType ?? ''] ?? e.entryType ?? '-'}
+        <span>
+          <span className="status-badge status-approved">{fisTipiLabel(e.entryType)}</span>
+          {e.entryType === 'OTOMATIK' && (
+            <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }} title={REQUIRED_OTOMATIK_WARNING}>
+              [Sistem]
+            </span>
+          )}
         </span>
       ),
     },
+    {
+      key: 'source',
+      header: 'Belge No / Kaynak',
+      accessor: (e) => e.sourceDocumentNumber ?? '-',
+      filterType: 'text',
+      render: (e) => {
+        const route = sourceRoute(e)
+        if (!e.sourceDocumentNumber || !route) return e.sourceDocumentNumber ?? '-'
+        return (
+          <a
+            href={route}
+            style={{ color: 'var(--color-primary)' }}
+            onClick={(ev) => {
+              ev.preventDefault()
+              navigate(route)
+            }}
+          >
+            {e.sourceDocumentNumber}
+          </a>
+        )
+      },
+    },
     { key: 'description', header: 'Açıklama', accessor: (e) => e.description ?? '-', filterType: 'text' },
-    { key: 'lineCount', header: 'Satır', accessor: (e) => e.lines.length },
+    {
+      key: 'lineAccountCodes',
+      header: 'Satır (Hesaplar)',
+      accessor: (e) => (e.lineAccountCodes ?? []).join(', '),
+      filterType: 'text',
+      render: (e) => (
+        <span style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+          {(e.lineAccountCodes ?? []).map((code, idx) => (
+            <span key={idx} className="status-badge status-default" style={{ fontSize: '0.72rem' }}>
+              {code}
+            </span>
+          ))}
+        </span>
+      ),
+    },
     {
       key: 'total',
       header: 'Tutar',
-      accessor: (e) => totalOf(e),
+      accessor: (e) => e.totalAmount ?? 0,
       filterType: 'numberRange',
-      render: (e) => money(totalOf(e)),
+      render: (e) => <strong>{money(e.totalAmount)}</strong>,
     },
   ]
 
@@ -79,57 +196,187 @@ export function JournalEntryListPage() {
         title="Yevmiye Fiş Listesi"
         badge={{ icon: BookOpen, text: `Toplam: ${entries.length} Fiş` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setDrawerOpen(true)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setEditEntry(null)
+              setDrawerOpen(true)
+            }}
+          >
             + Yeni Yevmiye Fişi
           </button>
         }
       />
+      {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={entries}
         columns={columns}
         getRowId={(e) => e.id!}
-        onEdit={(e) => setDetail(e)}
         searchPlaceholder="Fiş ara..."
-        storageKey="table_journal_entries_v1"
+        actionsWidth="70px"
+        storageKey="table_journal_entries_v2"
+        renderRowActions={(entry) => (
+          <button type="button" title="Detay" onClick={() => openDetail(entry)}>
+            <Eye size={16} />
+          </button>
+        )}
       />
       {drawerOpen && (
-        <Drawer title="Yeni Yevmiye Fişi" onClose={() => setDrawerOpen(false)}>
-          <JournalEntryForm onSaved={onSaved} />
+        <Drawer title={editEntry ? `Yevmiye Fişini Düzenle - ${editEntry.entryNumber}` : 'Yeni Yevmiye Fişi'} onClose={() => setDrawerOpen(false)}>
+          <JournalEntryForm onSaved={onSaved} editEntry={editEntry ?? undefined} />
         </Drawer>
       )}
       {detail && (
-        <Modal title={`Yevmiye Fişi - ${detail.entryNumber}`} onClose={() => setDetail(null)} wide>
-          <div className="form-grid-2">
-            <div>
-              <strong>Tarih:</strong> {detail.entryDate}
+        <Modal title={`Yevmiye Fişi Detayı - ${detail.entryNumber}`} onClose={() => setDetail(null)} wide>
+          <div>
+            {/* (a) Başlık / Meta Bilgi */}
+            <div className="form-grid-2">
+              <div>
+                <strong>Fiş No:</strong> {detail.entryNumber}
+              </div>
+              <div>
+                <strong>Tarih:</strong> {detail.entryDate}
+              </div>
+              <div>
+                <strong>Tür:</strong> {fisTipiLabel(detail.entryType)}
+                {detail.entryType === 'OTOMATIK' && (
+                  <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>
+                    [Sistem]
+                  </span>
+                )}
+              </div>
+              <div>
+                <strong>Kaynak Belge:</strong>{' '}
+                {detail.sourceDocumentNumber ? (
+                  <a
+                    href={sourceRoute(detail) ?? '#'}
+                    style={{ color: 'var(--color-primary)' }}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      const route = sourceRoute(detail)
+                      if (route) {
+                        setDetail(null)
+                        navigate(route)
+                      }
+                    }}
+                  >
+                    {detail.sourceDocumentNumber}
+                  </a>
+                ) : (
+                  '-'
+                )}
+              </div>
+              <div className="form-col-span-2">
+                <strong>Genel Açıklama:</strong> {detail.description ?? '-'}
+              </div>
+              {detail.reversalOfEntryNumber && (
+                <div className="form-col-span-2">
+                  <strong>Ters Kaydı Olduğu Fiş:</strong> {detail.reversalOfEntryNumber}
+                </div>
+              )}
+              {detail.isReversed && (
+                <div className="form-col-span-2">
+                  <span className="status-badge status-cancelled">Bu fişin Ters Kaydı (Storno) oluşturulmuştur</span>
+                </div>
+              )}
             </div>
-            <div>
-              <strong>Fiş Tipi:</strong> {ENTRY_TYPE_LABELS[detail.entryType ?? ''] ?? detail.entryType ?? '-'}
+
+            {/* (b) Kalemler Grid */}
+            <table className="items-table" style={{ marginTop: '1rem' }}>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Hesap Kodu</th>
+                  <th>Hesap Adı</th>
+                  <th>Satır Açıklaması</th>
+                  <th>Borç</th>
+                  <th>Alacak</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.lines.map((line, idx) => (
+                  <tr key={idx}>
+                    <td>{idx + 1}</td>
+                    <td>{line.accountCode}</td>
+                    <td>{line.accountName ?? '-'}</td>
+                    <td>{line.description ?? '-'}</td>
+                    <td>{money(Number(line.debit) || 0)}</td>
+                    <td>{money(Number(line.credit) || 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* (c) Toplamlar / Bakiye Kartı */}
+            {(() => {
+              const totalDebit = detail.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
+              const totalCredit = detail.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
+              const balanced = Math.round((totalDebit - totalCredit) * 100) / 100 === 0
+              return (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem' }}>
+                  <div>
+                    <div>Toplam Borç: {money(totalDebit)}</div>
+                    <div>Toplam Alacak: {money(totalCredit)}</div>
+                  </div>
+                  <span className={`status-badge ${balanced ? 'status-approved' : 'status-cancelled'}`}>
+                    {balanced ? '✓ BORÇ / ALACAK EŞİT (DENGELİ)' : '✗ DENGESİZ'}
+                  </span>
+                </div>
+              )
+            })()}
+
+            {/* (d) Denetim İzi */}
+            <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+              <div>Oluşturan: {detail.createdByName ?? '-'}</div>
+              <div>Oluşturma Tarihi/Saati: {detail.createdAt ? new Date(detail.createdAt).toLocaleString('tr-TR') : '-'}</div>
+              {/* bkz. GÖREV bölüm 2.4 - bilinçli kapsam sınırı: bu şemada ayrı bir
+                  updated_by/updated_at alanı yok (yalnızca created_by/created_at izlenir,
+                  manuel fişler zaten serbestçe düzenlenebildiği için PRD'nin istediği "Son
+                  Güncelleyen" alanı gösterilecek veri kaynağına sahip değil - bkz.
+                  PROGRESS.md madde 48 "Bilinçli Kapsam Sınırları"). */}
+              <div>Son Güncelleyen: -</div>
             </div>
-            <div className="form-col-span-2">
-              <strong>Açıklama:</strong> {detail.description ?? '-'}
+
+            {/* (e) Aksiyonlar */}
+            <div className="card-actions" style={{ marginTop: '1rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => onPrint(detail)}>
+                <Printer size={14} /> Yazdır / PDF
+              </button>
+              {detail.entryType !== 'OTOMATIK' ? (
+                <button type="button" className="btn btn-secondary" onClick={() => onEdit(detail)}>
+                  <Pencil size={14} /> Düzenle
+                </button>
+              ) : (
+                <button type="button" className="btn btn-secondary" disabled title={REQUIRED_OTOMATIK_WARNING}>
+                  <Pencil size={14} /> Düzenle
+                </button>
+              )}
+              {detail.entryType !== 'OTOMATIK' && (
+                <button type="button" className="btn btn-danger" onClick={() => onDelete(detail)}>
+                  <Trash2 size={14} /> Sil
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={detail.entryType === 'OTOMATIK' || !!detail.isReversed}
+                title={
+                  detail.entryType === 'OTOMATIK'
+                    ? REQUIRED_OTOMATIK_WARNING
+                    : detail.isReversed
+                      ? 'Bu fişin ters kaydı (storno) zaten oluşturulmuş.'
+                      : undefined
+                }
+                onClick={() => onReverse(detail)}
+              >
+                <RotateCcw size={14} /> Ters Kayıt (Storno)
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>
+                ✖ Kapat
+              </button>
             </div>
           </div>
-          <table className="items-table" style={{ marginTop: '1rem' }}>
-            <thead>
-              <tr>
-                <th>Hesap Kodu</th>
-                <th>Açıklama</th>
-                <th>Borç</th>
-                <th>Alacak</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.lines.map((line, idx) => (
-                <tr key={idx}>
-                  <td>{line.accountCode}</td>
-                  <td>{line.description ?? '-'}</td>
-                  <td>{money(Number(line.debit) || 0)}</td>
-                  <td>{money(Number(line.credit) || 0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </Modal>
       )}
     </div>

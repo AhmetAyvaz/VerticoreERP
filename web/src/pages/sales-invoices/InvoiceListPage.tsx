@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice } from '../../api/types'
-import { FileText } from 'lucide-react'
-import { ActionsMenu } from '../../components/ActionsMenu'
+import { Copy, Eye, FileText, Pencil, Printer, RotateCcw, Trash2, Wallet, XCircle, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,6 +15,12 @@ import { PageHeader } from '../../components/PageHeader'
  * tek dokum) ile KARISTIRILMASIN - o ekran BILINCLI olarak degistirilmedi
  * (capraz-belge tarihce/audit gorunumu), bu ekran ise SADECE faturaya ozel,
  * zengin Akilli Islemler menusune sahip YENI bir liste.
+ *
+ * bkz. GÖREV bölüm 4/5 (madde 48) - dropdown ActionsMenu kaldırıldı, DeliveryNoteListPage
+ * ile AYNI dogrudan icon+tooltip aksiyon deseni getirildi; "Onayla &amp; GİB'e Gönder"
+ * yerine ⚡ GİB'e Gönder ikonu; Düzenle/Sil yalnızca Taslak (DRAFT) durumda görünür
+ * ("Statü Kısıt Mimarisi" - bkz. GÖREV bölüm 5.A) - Onaylı/GİB'e Gönderildi/Başarılı
+ * fatura SİLİNEMEZ/DÜZENLENEMEZ, yalnızca resmi İptal/İade akışı geçerlidir.
  */
 export function InvoiceListPage() {
   const navigate = useNavigate()
@@ -152,7 +157,7 @@ export function InvoiceListPage() {
         columns={columns}
         getRowId={(i) => i.id!}
         searchPlaceholder="Fatura ara..."
-        actionsWidth="240px"
+        actionsWidth="260px"
         selectable
         renderRowActions={(invoice) => {
           // bkz. GÖREV bölüm 7 (madde 46) - "Düzenle"/"Sil" artık `isDraft`in yanı sıra otomatik
@@ -162,47 +167,73 @@ export function InvoiceListPage() {
           const isApproved = invoice.status === 'APPROVED'
           const isConfirmed = invoice.efaturaStatus === 'CONFIRMED'
           return (
-            <ActionsMenu
-              primaryAction={isDraft ? { label: "Onayla & GİB'e Gönder", onClick: () => onSendToGib(invoice) } : undefined}
-              items={[
-                { key: 'view', label: 'Goruntule / Detay', onClick: () => openDetail(invoice) },
-                { key: 'print', label: 'Yazdir / Indir (PDF)', onClick: () => onPrint(invoice) },
-                { key: 'copy', label: 'Kopyala / Yinele', onClick: () => onDuplicate(invoice) },
-                { key: 'edit', label: 'Duzenle', onClick: () => navigate(`/sales/invoices/form?editId=${invoice.id}`), hidden: !isDraft },
-                { key: 'delete', label: 'Sil', danger: true, onClick: () => onDelete(invoice), hidden: !isDraft },
-                {
-                  key: 'return',
-                  label: 'Iade Et',
-                  onClick: () => navigate(`/sales/returns/form?originalInvoiceId=${invoice.id}`),
-                  hidden: !isApproved,
-                },
-                {
-                  key: 'payment',
-                  label: 'Tahsilat Ekle',
-                  onClick: () =>
+            <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+              <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                <Eye size={16} />
+              </button>
+              <button type="button" title="Yazdır / PDF" onClick={() => onPrint(invoice)}>
+                <Printer size={16} />
+              </button>
+              <button type="button" title="Kopyala / Yinele" onClick={() => onDuplicate(invoice)}>
+                <Copy size={16} />
+              </button>
+              {isDraft && (
+                <button type="button" title="Onayla & GİB'e Gönder" onClick={() => onSendToGib(invoice)}>
+                  <Zap size={16} />
+                </button>
+              )}
+              {isDraft && (
+                <button type="button" title="Düzenle" onClick={() => navigate(`/sales/invoices/form?editId=${invoice.id}`)}>
+                  <Pencil size={16} />
+                </button>
+              )}
+              {isDraft && (
+                <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
+                  <Trash2 size={16} />
+                </button>
+              )}
+              {isApproved && (
+                <button
+                  type="button"
+                  title="İade Et"
+                  onClick={() => navigate(`/sales/returns/form?originalInvoiceId=${invoice.id}`)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              )}
+              {isApproved && (
+                <button
+                  type="button"
+                  title="Tahsilat Ekle"
+                  onClick={() =>
                     navigate(
                       `/finance/transactions/form?partyType=CUSTOMER&partyId=${invoice.customerId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`,
-                    ),
-                  hidden: !isApproved,
-                },
-                {
-                  key: 'cancel',
-                  label: 'GiB Iptal/Itiraz Isle',
-                  danger: true,
-                  onClick: () => onCancel(invoice),
-                  // bkz. GÖREV bölüm 7.B.3 - yalnizca GİB Onaylandi (CONFIRMED, gercek bir Yevmiye
-                  // Fisi kesilmis) faturalar icin izinlidir; PENDING olanlar Giden e-Faturalar
-                  // ekranindan (bkz. EInvoiceOutboxPage.tsx) Reddedildi ile geri alinir.
-                  hidden: !isApproved || !isConfirmed,
-                },
-              ]}
-            />
+                    )
+                  }
+                >
+                  <Wallet size={16} />
+                </button>
+              )}
+              {/* bkz. GÖREV bölüm 7.B.3 - yalnizca GİB Onaylandi (CONFIRMED, gercek bir Yevmiye
+                  Fisi kesilmis) faturalar icin izinlidir; PENDING olanlar Giden e-Faturalar
+                  ekranindan (bkz. EInvoiceOutboxPage.tsx) Reddedildi ile geri alinir. */}
+              {isApproved && isConfirmed && (
+                <button type="button" title="GiB İptal / İtiraz İşle" onClick={() => onCancel(invoice)}>
+                  <XCircle size={16} />
+                </button>
+              )}
+            </div>
           )
         }}
       />
       {detail && (
         <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPrint(detail)}>
+                <Printer size={14} /> Yazdır / PDF (e-Fatura Görüntüle)
+              </button>
+            </div>
             <div className="form-grid-2">
               <div>
                 <strong>Cari:</strong> {customerName(detail.customerId)}
@@ -220,26 +251,58 @@ export function InvoiceListPage() {
                 <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail.status)}`}>{statusLabel(detail.status)}</span>
               </div>
               <div>
+                <strong>GİB ETTN:</strong> {detail.gibEttn ?? '-'}
+              </div>
+              <div>
+                <strong>Müşteri VKN/TCKN:</strong> {detail.customerTaxNumber ?? '-'}
+              </div>
+              <div>
+                <strong>Vergi Dairesi:</strong> {detail.customerTaxOffice ?? '-'}
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <strong>Adres:</strong> {detail.billingAddressText ?? '-'}
+              </div>
+              <div>
                 <strong>Para Birimi:</strong> {detail.currency ?? 'TRY'}
               </div>
+              {detail.linkedDeliveryNoteNumber && (
+                <div>
+                  <strong>Kaynak İrsaliye:</strong>{' '}
+                  <a
+                    href="/sales/delivery-notes"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      navigate('/sales/delivery-notes')
+                    }}
+                  >
+                    {detail.linkedDeliveryNoteNumber}
+                  </a>
+                </div>
+              )}
             </div>
             <table className="items-table" style={{ marginTop: '1rem' }}>
               <thead>
                 <tr>
-                  <th>Urun</th>
+                  <th>Stok Kodu</th>
+                  <th>Ürün Adı</th>
                   <th>Miktar</th>
+                  <th>Birim</th>
                   <th>Birim Fiyat</th>
                   <th>KDV %</th>
+                  <th>KDV Tutarı</th>
                   <th>Tutar</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.items.map((item, idx) => (
                   <tr key={idx}>
-                    <td>#{item.productId}</td>
+                    <td>{item.stockCode ?? '-'}</td>
+                    <td>{item.productName ?? `#${item.productId}`}</td>
                     <td>{item.quantity}</td>
+                    <td>{item.unit ?? '-'}</td>
                     <td>{money(item.unitPrice)}</td>
                     <td>{item.vatRate}</td>
+                    <td>{money(item.vatAmount)}</td>
                     <td>{money(item.lineTotal)}</td>
                   </tr>
                 ))}

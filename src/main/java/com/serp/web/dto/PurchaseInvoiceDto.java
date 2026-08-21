@@ -28,9 +28,23 @@ public class PurchaseInvoiceDto {
     private String invoiceProfile;
     private String invoiceType;
     private String waybillNumber;
+    /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
+    private LocalDate waybillDate;
     private String orderNumber;
     private String contractNumber;
     private String currency;
     private String notes;
+    /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI (yalnızca istek). */
+    private List<Long> sourceDeliveryNoteIds;
     private List<PurchaseInvoiceItemDto> items = new ArrayList<>();
+
+    /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları.
+     * `gibEttn`: PurchaseInvoice entity'sinde henüz karşılığı yok (gelen e-Fatura GİB entegrasyonu/
+     * ingestion akışı bu görevin kapsamı dışında) - şimdilik daima null döner, ileride eklenecek
+     * gelen e-Fatura entegrasyonu için alan burada rezerve edilmiştir. */
+    private String gibEttn;
+    private String supplierTaxNumber;
+    private String supplierTaxOffice;
+    private Long linkedDeliveryNoteId;
+    private String linkedDeliveryNoteNumber;
 }

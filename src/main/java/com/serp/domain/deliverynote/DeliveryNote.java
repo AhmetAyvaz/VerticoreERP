@@ -61,6 +61,10 @@ public class DeliveryNote {
     @Column(name = "carrier_tax_number", length = 11)
     private String carrierTaxNumber;
 
+    /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı/Soyadı. */
+    @Column(name = "driver_name", length = 150)
+    private String driverName;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;

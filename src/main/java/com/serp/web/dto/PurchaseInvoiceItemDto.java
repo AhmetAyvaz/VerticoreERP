@@ -17,4 +17,10 @@ public class PurchaseInvoiceItemDto {
     /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItemDto.unitMultiplier ile AYNI. */
     private BigDecimal unitMultiplier;
     private Boolean isSecondaryUnit;
+
+    /** bkz. GÖREV bölüm 4 (madde 48) - InvoiceItemDto ile AYNI. */
+    private String stockCode;
+    private String productName;
+    private String unit;
+    private BigDecimal vatAmount;
 }

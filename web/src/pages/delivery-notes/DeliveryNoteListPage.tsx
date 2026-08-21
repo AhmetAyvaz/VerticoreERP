@@ -1,20 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, DeliveryNote, Supplier } from '../../api/types'
-import { Truck } from 'lucide-react'
-import { ActionsMenu } from '../../components/ActionsMenu'
+import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
+import { Eye, FileOutput, Pencil, Printer, Trash2, Truck, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { todayLocalDate } from '../../utils/date'
 
 /**
  * bkz. serp-spec.md SS1.8 (Satis) / SS2.7 (Satin Alma) - Irsaliye Listesi, PROGRESS.md
  * madde 39 - Akilli Islemler menusu (3 kademeli) + coklu secim ile "Secilenleri
- * Birlestirerek Faturalastir". Tekil "Faturalastir" ve coklu birlestirme AYNI backend
- * uc noktasini (POST /api/delivery-notes/convert-to-*-invoice, deliveryNoteIds[]) kullanir -
- * bu uc nokta zaten mevcuttu (bkz. DeliveryNoteToInvoiceService), burada yalnizca
- * frontend UI'si (checkbox + coklu secim butonu) eklendi.
+ * Birlestirerek Faturalastir". Coklu birlestirme HALEN eski (server-side, dogrudan
+ * kaydeden) `POST /api/delivery-notes/convert-to-*-invoice` uc noktasini kullanir
+ * (bkz. DeliveryNoteToInvoiceService) - GÖREV bölüm 3 (madde 48) yalnizca TEKIL
+ * "📄 Faturalaştır" aksiyonunun davranışını DEĞİŞTİRDİ: artık sunucuda dogrudan
+ * fatura oluşturmuyor, bunun yerine Fatura formuna ÖNCEDEN DOLDURULMUŞ (ama henüz
+ * kaydedilmemiş) state ile yönlendiriyor (bkz. onFaturalastirClick,
+ * SalesInvoiceFormPage/PurchaseInvoiceFormPage `prefillInvoice`) - kullanıcı formu
+ * gözden geçirip/değiştirip normal "Fatura Oluştur" ile kaydeder; o an backend
+ * `sourceDeliveryNoteIds` üzerinden İrsaliye'yi INVOICED yapar ve join'i kurar
+ * (bkz. SalesInvoiceController/PurchaseInvoiceController.linkSourceDeliveryNotes).
+ *
+ * bkz. GÖREV bölüm 3 (madde 48) - "Statü Kısıt Mimarisi": bu şemada ayrı bir
+ * Hazırlanıyor/Yolda/Sevk Edildi katmanı YOK (delivery_notes.status yalnızca
+ * OPEN/INVOICED/CANCELLED taşır, bkz. DeliveryNoteStatus.java) - bilinçli kapsam
+ * kararı: OPEN = "Hazırlanıyor/Taslak" katmanına (editable/deletable/faturalastirilabilir/
+ * iptal edilebilir), INVOICED/CANCELLED = kilitli katmana karşılık gelir (bkz.
+ * PROGRESS.md madde 48 "Bilinçli Kapsam Sınırları").
  */
 export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const navigate = useNavigate()
@@ -30,6 +43,7 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const formRoute = direction === 'SALES' ? '/sales/delivery-notes/form' : '/purchases/delivery-notes/form'
+  const invoiceFormRoute = direction === 'SALES' ? '/sales/invoices/form' : '/purchases/invoices/form'
   const convertEndpoint = direction === 'SALES' ? '/api/delivery-notes/convert-to-sales-invoice' : '/api/delivery-notes/convert-to-purchase-invoice'
   const invoiceListRoute = direction === 'SALES' ? '/sales/invoices' : '/purchases/invoices'
 
@@ -63,11 +77,37 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
     }, 'Irsaliye iptal edilemedi')
   }
 
-  const convertOne = (note: DeliveryNote) =>
+  const onDelete = (note: DeliveryNote) => {
+    if (!window.confirm(`${note.deliveryNoteNumber} numarali irsaliye silinsin mi?`)) return
     withError(async () => {
-      await apiClient.post(convertEndpoint, { deliveryNoteIds: [note.id], invoiceDate: new Date().toISOString().slice(0, 10) })
-      navigate(invoiceListRoute)
-    }, 'Irsaliye faturalastirilamadi')
+      await apiClient.delete(`/api/delivery-notes/${note.id}`)
+    }, 'Irsaliye silinemedi')
+  }
+
+  /** bkz. GÖREV bölüm 3 (madde 48) - "📄 Faturalaştır": client-side pre-fill akışı (üstteki dosya
+   * yorumuna bkz.) - AYNI cari/depo/kalemlerle önceden doldurulmuş bir Fatura formuna yönlendirir. */
+  const onFaturalastir = (note: DeliveryNote) => {
+    const prefillInvoice: Partial<Invoice & PurchaseInvoice> = {
+      customerId: direction === 'SALES' ? note.partyId : undefined,
+      supplierId: direction === 'PURCHASE' ? note.partyId : undefined,
+      warehouseId: note.warehouseId,
+      invoiceDate: todayLocalDate(),
+      paymentType: 'CREDIT',
+      source: note.source as any,
+      waybillNumber: note.deliveryNoteNumber,
+      waybillDate: note.deliveryDate,
+      sourceDeliveryNoteIds: [note.id!],
+      items: note.items.map((it) => ({
+        productId: it.productId,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice ?? 0,
+        vatRate: 20,
+        unitMultiplier: it.unitMultiplier ?? 1,
+        isSecondaryUnit: it.isSecondaryUnit ?? false,
+      })),
+    }
+    navigate(invoiceFormRoute, { state: { prefillInvoice } })
+  }
 
   const openDetail = (note: DeliveryNote) => setDetail(note)
   const onPrint = (note: DeliveryNote) => {
@@ -94,7 +134,7 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
     withError(async () => {
       await apiClient.post(convertEndpoint, {
         deliveryNoteIds: [...selectedIds],
-        invoiceDate: new Date().toISOString().slice(0, 10),
+        invoiceDate: todayLocalDate(),
       })
       setSelectedIds(new Set())
       navigate(invoiceListRoute)
@@ -151,22 +191,45 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
         columns={columns}
         getRowId={(n) => n.id!}
         searchPlaceholder="Irsaliye ara..."
-        actionsWidth="200px"
+        actionsWidth="230px"
         selectable
         isRowSelectable={(n) => n.status === 'OPEN'}
         onSelectionChange={setSelectedIds}
         renderRowActions={(n) => {
+          // bkz. GÖREV bölüm 3/5.B (madde 48) - dropdown ActionsMenu TAMAMEN kaldırıldı,
+          // yerine icon+tooltip dogrudan butonlar geldi; Duzenle/Sil/Iptal yalnizca OPEN
+          // (Hazırlanıyor/Taslak) durumunda GÖRÜNÜR - "UI/UX Gösterim Kuralı" (bkz. GÖREV
+          // bölüm 5, "tamamen gizli VEYA disabled+tooltip" ikisinden GİZLEME seçildi).
           const isOpen = n.status === 'OPEN'
           return (
-            <ActionsMenu
-              primaryAction={isOpen ? { label: 'Faturalastir', onClick: () => convertOne(n) } : undefined}
-              items={[
-                { key: 'view', label: 'Detay / Goster', onClick: () => openDetail(n) },
-                { key: 'print', label: 'Yazdir / PDF', onClick: () => onPrint(n) },
-                { key: 'edit', label: 'Duzenle', onClick: () => navigate(`${formRoute}?editId=${n.id}`), hidden: !isOpen },
-                { key: 'cancel', label: 'Iptal Et', danger: true, onClick: () => cancel(n), hidden: !isOpen },
-              ]}
-            />
+            <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+              <button type="button" title="Detay" onClick={() => openDetail(n)}>
+                <Eye size={16} />
+              </button>
+              <button type="button" title="Yazdır / PDF" onClick={() => onPrint(n)}>
+                <Printer size={16} />
+              </button>
+              {isOpen && (
+                <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
+                  <FileOutput size={16} />
+                </button>
+              )}
+              {isOpen && (
+                <button type="button" title="Düzenle" onClick={() => navigate(`${formRoute}?editId=${n.id}`)}>
+                  <Pencil size={16} />
+                </button>
+              )}
+              {isOpen && (
+                <button type="button" title="İptal Et" onClick={() => cancel(n)}>
+                  <XCircle size={16} />
+                </button>
+              )}
+              {isOpen && (
+                <button type="button" title="Sil" onClick={() => onDelete(n)}>
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </div>
           )
         }}
       />
@@ -184,20 +247,48 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
                 <strong>Fiili Sevk Tarihi/Saati:</strong> {detail.actualShipDate ?? '-'}
               </div>
               <div>
+                <strong>Çıkış Deposu:</strong> {detail.warehouseName ?? '-'}
+              </div>
+              <div>
+                <strong>Şoför Adı Soyadı:</strong> {detail.driverName ?? '-'}
+              </div>
+              <div>
                 <strong>Arac Plakasi:</strong> {detail.vehiclePlate ?? '-'}
               </div>
               <div>
-                <strong>Tasiyici VKN:</strong> {detail.carrierTaxNumber ?? '-'}
+                <strong>Tasiyici VKN/TCKN:</strong> {detail.carrierTaxNumber ?? '-'}
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <strong>Sevk / Teslimat Adresi:</strong> {detail.shippingAddressText ?? '-'}
               </div>
               <div>
-                <strong>Durum:</strong> {detail.status}
+                <strong>Durum:</strong> {detail.status === 'INVOICED' ? 'Faturalastirildi' : detail.status === 'CANCELLED' ? 'Iptal' : 'Acik'}
               </div>
+              {detail.status === 'INVOICED' && detail.linkedInvoiceNumber && (
+                <div>
+                  <strong>Fatura No:</strong>{' '}
+                  <a
+                    href={invoiceListRoute}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      navigate(invoiceListRoute)
+                    }}
+                  >
+                    {detail.linkedInvoiceNumber}
+                  </a>{' '}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(invoiceListRoute)}>
+                    Faturaya Git
+                  </button>
+                </div>
+              )}
             </div>
             <table className="items-table" style={{ marginTop: '1rem' }}>
               <thead>
                 <tr>
-                  <th>Urun</th>
+                  <th>Stok Kodu</th>
+                  <th>Urun Adi</th>
                   <th>Miktar</th>
+                  <th>Birim</th>
                   <th>Birim Fiyat</th>
                   <th>Aciklama</th>
                 </tr>
@@ -205,13 +296,24 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
               <tbody>
                 {detail.items.map((item, idx) => (
                   <tr key={idx}>
-                    <td>#{item.productId}</td>
+                    <td>{item.stockCode ?? '-'}</td>
+                    <td>{item.productName ?? `#${item.productId}`}</td>
                     <td>{item.quantity}</td>
+                    <td>{item.unit ?? '-'}</td>
                     <td>{item.unitPrice ?? '-'}</td>
                     <td>{item.notes ?? '-'}</td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2} style={{ fontWeight: 700, textAlign: 'right' }}>
+                    Genel Miktar Toplamı
+                  </td>
+                  <td style={{ fontWeight: 700 }}>{detail.items.reduce((sum, it) => sum + (it.quantity ?? 0), 0)}</td>
+                  <td colSpan={3}></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </Modal>

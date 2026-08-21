@@ -21,4 +21,11 @@ public class InvoiceItemDto {
     /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
     private BigDecimal unitMultiplier;
     private Boolean isSecondaryUnit;
+
+    /** bkz. GÖREV bölüm 4 (madde 48) - DeliveryNoteItemDto ile AYNI; salt-okunur, ham `productId`
+     * gösterimi yerine sunucu tarafında (N+1-önleyici toplu sorgu ile) çözülür. */
+    private String stockCode;
+    private String productName;
+    private String unit;
+    private BigDecimal vatAmount;
 }

@@ -7,7 +7,10 @@ import com.serp.domain.sales.PaymentType;
 import com.serp.events.DomainEvent;
 import com.serp.events.DomainEventDispatcher;
 import com.serp.events.DomainEventType;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
@@ -43,6 +46,11 @@ public class SalesInvoiceController {
     private final DomainEventDispatcher domainEventDispatcher;
     private final SystemParameterService systemParameterService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final CustomerRepository customerRepository;
+    private final PartyAddressRepository partyAddressRepository;
+    private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
+    private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
+    private final com.serp.repository.ProductRepository productRepository;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -52,7 +60,12 @@ public class SalesInvoiceController {
             DocumentNumberingService documentNumberingService,
             DomainEventDispatcher domainEventDispatcher,
             SystemParameterService systemParameterService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            CustomerRepository customerRepository,
+            PartyAddressRepository partyAddressRepository,
+            InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
+            com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
+            com.serp.repository.ProductRepository productRepository) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -61,6 +74,11 @@ public class SalesInvoiceController {
         this.domainEventDispatcher = domainEventDispatcher;
         this.systemParameterService = systemParameterService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.customerRepository = customerRepository;
+        this.partyAddressRepository = partyAddressRepository;
+        this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+        this.productRepository = productRepository;
     }
 
     @GetMapping
@@ -69,17 +87,78 @@ public class SalesInvoiceController {
         Long companyId = CurrentUser.get().companyId();
         return invoiceRepository.findAll().stream()
                 .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
-                .map(invoiceMapper::toDto)
+                .map(i -> enrich(invoiceMapper.toDto(i)))
                 .toList();
     }
 
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public ResponseEntity<InvoiceDto> get(@PathVariable Long id) {
-        return invoiceRepository.findById(id).map(i -> ResponseEntity.ok(invoiceMapper.toDto(i))).orElse(ResponseEntity.notFound().build());
+        return invoiceRepository
+                .findById(id)
+                .map(i -> ResponseEntity.ok(enrich(invoiceMapper.toDto(i))))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. GÖREV bölüm 3/4 (madde 48) - "📄 Faturalaştır" client-side pre-fill akışı, tek/coklu
+     * kaynak Irsaliye'yi INVOICED'a cevirir ve join tablosunu kurar; DeliveryNoteToInvoiceService'in
+     * yaptigi is'in AYNISI, sadece kaynak burada onceden hazirlanmis Fatura kalemleri (kullanicinin
+     * formda gozden gecirip degistirebildigi) uzerinden calisir - stok tekrar dusurulmez (stok zaten
+     * Irsaliye olusturulurken islenmisti), yalnizca iliski/durum kurulur. */
+    private void linkSourceDeliveryNotes(Invoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
+        if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
+            return;
+        }
+        for (Long deliveryNoteId : deliveryNoteIds) {
+            com.serp.domain.deliverynote.DeliveryNote deliveryNote = deliveryNoteRepository
+                    .findById(deliveryNoteId)
+                    .filter(dn -> companyId.equals(dn.getCompanyId()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadi: id=" + deliveryNoteId));
+            if (deliveryNote.getStatus() != com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN) {
+                throw new BusinessRuleViolationException(
+                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + deliveryNoteId);
+            }
+            deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
+            deliveryNoteRepository.save(deliveryNote);
+            invoiceDeliveryNoteRepository.save(
+                    new com.serp.domain.deliverynote.InvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
+        }
+    }
+
+    /** bkz. GÖREV bölüm 4 (madde 48) - e-Fatura detay ekraninin ihtiyac duydugu, salt-okunur,
+     * sunucu tarafinda cozulen goruntuleme alanlarini (musteri VKN/Vergi Dairesi, acik adres,
+     * baglantili irsaliye) doldurur. */
+    private InvoiceDto enrich(InvoiceDto dto) {
+        if (dto.getCustomerId() != null) {
+            customerRepository.findById(dto.getCustomerId()).ifPresent(c -> {
+                dto.setCustomerTaxNumber(c.getTaxNumber());
+                dto.setCustomerTaxOffice(c.getTaxOffice());
+            });
+        }
+        if (dto.getBillingAddressId() != null) {
+            partyAddressRepository.findById(dto.getBillingAddressId()).ifPresent(a -> dto.setBillingAddressText(a.getFullAddress()));
+        }
+        invoiceDeliveryNoteRepository.findByIdInvoiceId(dto.getId()).stream()
+                .findFirst()
+                .ifPresent(link -> {
+                    dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
+                    deliveryNoteRepository
+                            .findById(link.getId().getDeliveryNoteId())
+                            .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
+                });
+        for (InvoiceItemDto item : dto.getItems()) {
+            if (item.getProductId() == null) continue;
+            productRepository.findById(item.getProductId()).ifPresent(p -> {
+                item.setStockCode(p.getStockCode());
+                item.setProductName(p.getProductName());
+                item.setUnit(p.getUnit());
+            });
+        }
+        return dto;
     }
 
     @PostMapping
+    @Transactional
     public InvoiceDto create(@RequestBody InvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
 
@@ -92,6 +171,7 @@ public class SalesInvoiceController {
                                 companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCreatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
 
         domainEventDispatcher.publish(DomainEvent.of(
                 DomainEventType.INVOICE_CREATED,
@@ -101,7 +181,7 @@ public class SalesInvoiceController {
                         "invoiceNumber", saved.getInvoiceNumber(),
                         "grandTotal", saved.getGrandTotal())));
 
-        return invoiceMapper.toDto(saved);
+        return enrich(invoiceMapper.toDto(saved));
     }
 
     /** bkz. PROGRESS.md madde 39 - "Duzenle": yalnizca DRAFT fatura icin (hicbir stok/muhasebe
@@ -121,7 +201,7 @@ public class SalesInvoiceController {
         }
         invoice.getItems().clear();
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
-        return invoiceMapper.toDto(saved);
+        return enrich(invoiceMapper.toDto(saved));
     }
 
     private Invoice applyRequestToInvoice(Invoice invoice, InvoiceDto request, Long companyId) {
@@ -169,6 +249,7 @@ public class SalesInvoiceController {
         invoice.setInvoiceProfile(request.getInvoiceProfile());
         invoice.setInvoiceType(request.getInvoiceType());
         invoice.setWaybillNumber(request.getWaybillNumber());
+        invoice.setWaybillDate(request.getWaybillDate());
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
         invoice.setBillingAddressId(request.getBillingAddressId());

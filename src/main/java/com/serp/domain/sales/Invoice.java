@@ -83,6 +83,10 @@ public class Invoice {
     @Column(name = "waybill_number", length = 50)
     private String waybillNumber;
 
+    /** bkz. GÖREV bölüm 4 (madde 48) - "[ ] İrsaliye Bilgisi Ekle" toggle'ının açtığı alan. */
+    @Column(name = "waybill_date")
+    private LocalDate waybillDate;
+
     @Column(name = "order_number", length = 50)
     private String orderNumber;
 

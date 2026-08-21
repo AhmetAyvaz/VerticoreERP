@@ -1,6 +1,7 @@
 package com.serp.web.dto;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,4 +17,23 @@ public class JournalEntryDto {
     private String entryType;
     private String description;
     private List<JournalEntryLineDto> lines;
+
+    /** bkz. GÖREV bölüm 1 (madde 48) - "BELGE NO / KAYNAK" cross-navigation sütunu; salt-okunur,
+     * sunucu tarafında çözülür (istekte gönderilse dahi göz ardı edilir). */
+    private String sourceEvent;
+    private Long sourceDocumentId;
+    private String sourceDocumentNumber;
+    /** bkz. GÖREV bölüm 1 - "SATIR (HESAPLAR)" ve "TUTAR" sütunları için satırlardan bağımsız,
+     * hazır hesaplanmış özet (frontend'in her satırı toplaması yerine). */
+    private List<String> lineAccountCodes;
+    private java.math.BigDecimal totalAmount;
+
+    /** bkz. GÖREV bölüm 2.4 (Denetim İzi) - salt-okunur, sunucu tarafında çözülür. */
+    private String createdByName;
+    private LocalDateTime createdAt;
+
+    /** bkz. GÖREV bölüm 5.C (madde 48) - Ters Kayıt (Storno) izlenebilirliği. */
+    private Long reversalOfEntryId;
+    private String reversalOfEntryNumber;
+    private Boolean isReversed;
 }

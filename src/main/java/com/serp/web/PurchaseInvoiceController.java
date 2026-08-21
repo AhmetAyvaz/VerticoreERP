@@ -32,18 +32,30 @@ public class PurchaseInvoiceController {
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
     private final DocumentNumberingService documentNumberingService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final com.serp.repository.SupplierRepository supplierRepository;
+    private final com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+    private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
+    private final com.serp.repository.ProductRepository productRepository;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceService purchaseInvoiceService,
             PurchaseInvoiceMapper purchaseInvoiceMapper,
             DocumentNumberingService documentNumberingService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            com.serp.repository.SupplierRepository supplierRepository,
+            com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
+            com.serp.repository.ProductRepository productRepository) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.supplierRepository = supplierRepository;
+        this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+        this.productRepository = productRepository;
     }
 
     @GetMapping
@@ -52,7 +64,7 @@ public class PurchaseInvoiceController {
         Long companyId = CurrentUser.get().companyId();
         return purchaseInvoiceRepository.findAll().stream()
                 .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
-                .map(purchaseInvoiceMapper::toDto)
+                .map(i -> enrich(purchaseInvoiceMapper.toDto(i)))
                 .toList();
     }
 
@@ -61,11 +73,39 @@ public class PurchaseInvoiceController {
     public ResponseEntity<PurchaseInvoiceDto> get(@PathVariable Long id) {
         return purchaseInvoiceRepository
                 .findById(id)
-                .map(i -> ResponseEntity.ok(purchaseInvoiceMapper.toDto(i)))
+                .map(i -> ResponseEntity.ok(enrich(purchaseInvoiceMapper.toDto(i))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. GÖREV bölüm 4 (madde 48) - SalesInvoiceController.enrich() ile SİMETRİK. */
+    private PurchaseInvoiceDto enrich(PurchaseInvoiceDto dto) {
+        if (dto.getSupplierId() != null) {
+            supplierRepository.findById(dto.getSupplierId()).ifPresent(s -> {
+                dto.setSupplierTaxNumber(s.getTaxNumber());
+                dto.setSupplierTaxOffice(s.getTaxOffice());
+            });
+        }
+        purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(dto.getId()).stream()
+                .findFirst()
+                .ifPresent(link -> {
+                    dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
+                    deliveryNoteRepository
+                            .findById(link.getId().getDeliveryNoteId())
+                            .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
+                });
+        for (PurchaseInvoiceItemDto item : dto.getItems()) {
+            if (item.getProductId() == null) continue;
+            productRepository.findById(item.getProductId()).ifPresent(p -> {
+                item.setStockCode(p.getStockCode());
+                item.setProductName(p.getProductName());
+                item.setUnit(p.getUnit());
+            });
+        }
+        return dto;
+    }
+
     @PostMapping
+    @Transactional
     public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
         Long companyId = CurrentUser.get().companyId();
         PurchaseInvoice invoice = new PurchaseInvoice();
@@ -76,7 +116,29 @@ public class PurchaseInvoiceController {
                         : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
-        return purchaseInvoiceMapper.toDto(saved);
+        linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
+        return enrich(purchaseInvoiceMapper.toDto(saved));
+    }
+
+    /** bkz. SalesInvoiceController.linkSourceDeliveryNotes() ile AYNI (bkz. GÖREV bölüm 3/4, madde 48). */
+    private void linkSourceDeliveryNotes(PurchaseInvoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
+        if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
+            return;
+        }
+        for (Long deliveryNoteId : deliveryNoteIds) {
+            com.serp.domain.deliverynote.DeliveryNote deliveryNote = deliveryNoteRepository
+                    .findById(deliveryNoteId)
+                    .filter(dn -> companyId.equals(dn.getCompanyId()))
+                    .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Irsaliye bulunamadi: id=" + deliveryNoteId));
+            if (deliveryNote.getStatus() != com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + deliveryNoteId);
+            }
+            deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
+            deliveryNoteRepository.save(deliveryNote);
+            purchaseInvoiceDeliveryNoteRepository.save(
+                    new com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
+        }
     }
 
     /** bkz. PROGRESS.md madde 39 - "Duzenle": yalnizca DRAFT fatura icin.
@@ -95,7 +157,7 @@ public class PurchaseInvoiceController {
         }
         invoice.getItems().clear();
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
-        return purchaseInvoiceMapper.toDto(saved);
+        return enrich(purchaseInvoiceMapper.toDto(saved));
     }
 
     private PurchaseInvoice applyRequestToInvoice(PurchaseInvoice invoice, PurchaseInvoiceDto request, Long companyId) {
@@ -115,6 +177,7 @@ public class PurchaseInvoiceController {
         invoice.setInvoiceProfile(request.getInvoiceProfile());
         invoice.setInvoiceType(request.getInvoiceType());
         invoice.setWaybillNumber(request.getWaybillNumber());
+        invoice.setWaybillDate(request.getWaybillDate());
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
         invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());

@@ -9,4 +9,7 @@ public interface PurchaseInvoiceDeliveryNoteRepository
         extends JpaRepository<PurchaseInvoiceDeliveryNote, PurchaseInvoiceDeliveryNoteId> {
 
     List<PurchaseInvoiceDeliveryNote> findByIdPurchaseInvoiceId(Long purchaseInvoiceId);
+
+    /** bkz. GÖREV bölüm 3 (madde 48) - bkz. InvoiceDeliveryNoteRepository.findByIdDeliveryNoteId ile AYNI. */
+    List<PurchaseInvoiceDeliveryNote> findByIdDeliveryNoteId(Long deliveryNoteId);
 }

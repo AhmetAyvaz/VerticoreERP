@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -29,8 +29,11 @@ function computeLineTotals(item: PurchaseInvoiceItem) {
 export function PurchaseInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const editId = searchParams.get('editId')
+  // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3, madde 48).
+  const prefill = (location.state as { prefillInvoice?: PurchaseInvoice } | null)?.prefillInvoice
 
   const { items: vatRateItems } = useMasterData('VAT_RATE')
   const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
@@ -45,12 +48,31 @@ export function PurchaseInvoiceFormPage() {
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
   const [waybillNumber, setWaybillNumber] = useState('')
+  const [waybillDate, setWaybillDate] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
   const [contractNumber, setContractNumber] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
+  // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48).
+  const [showWaybillInfo, setShowWaybillInfo] = useState(false)
+  const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
+
+  useEffect(() => {
+    if (!prefill) return
+    setSupplierId(prefill.supplierId ?? '')
+    setInvoiceDate(prefill.invoiceDate || todayLocalDate())
+    setInvoiceProfile(prefill.invoiceProfile ?? '')
+    setInvoiceType(prefill.invoiceType ?? '')
+    setWaybillNumber(prefill.waybillNumber ?? '')
+    setWaybillDate(prefill.waybillDate ?? '')
+    setCurrency(prefill.currency ?? 'TRY')
+    setShowWaybillInfo(true)
+    setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
+    setItems(prefill.items.length ? prefill.items.map((it) => ({ ...emptyItem, ...it })) : [{ ...emptyItem }])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const supplierIdActive = isFieldActive(fields, 'supplier_id')
   const supplierIdRequired = isFieldRequired(fields, 'supplier_id')
@@ -86,6 +108,9 @@ export function PurchaseInvoiceFormPage() {
       setInvoiceProfile(inv.invoiceProfile ?? '')
       setInvoiceType(inv.invoiceType ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
+      setWaybillDate(inv.waybillDate ?? '')
+      setShowWaybillInfo(!!inv.waybillNumber || !!inv.linkedDeliveryNoteId)
+      if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setContractNumber(inv.contractNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
@@ -144,11 +169,13 @@ export function PurchaseInvoiceFormPage() {
         dueDate: dueDate || undefined,
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
-        waybillNumber: waybillActive ? waybillNumber || undefined : undefined,
+        waybillNumber: showWaybillInfo ? waybillNumber || undefined : undefined,
+        waybillDate: showWaybillInfo ? waybillDate || undefined : undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
+        sourceDeliveryNoteIds,
         items: items.filter((it) => it.productId),
       }
       if (editId) {
@@ -159,9 +186,13 @@ export function PurchaseInvoiceFormPage() {
       await apiClient.post('/api/purchases/invoices', payload)
       setItems([{ ...emptyItem }])
       setWaybillNumber('')
+      setWaybillDate('')
       setOrderNumber('')
       setContractNumber('')
       setNotes('')
+      // bkz. SalesInvoiceFormPage.tsx ile AYNI (bulunan gerçek hata, bkz. GÖREV bölüm 3, madde 48).
+      setShowWaybillInfo(false)
+      setSourceDeliveryNoteIds(undefined)
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -243,9 +274,40 @@ export function PurchaseInvoiceFormPage() {
               </label>
             )}
             {waybillActive && (
+              <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
+                <input
+                  type="checkbox"
+                  checked={showWaybillInfo}
+                  disabled={!!sourceDeliveryNoteIds?.length}
+                  onChange={(e) => setShowWaybillInfo(e.target.checked)}
+                />
+                İrsaliye Bilgisi Ekle
+                {!!sourceDeliveryNoteIds?.length && (
+                  <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>
+                    (Bu fatura bir İrsaliye'den Faturalaştırıldı -{' '}
+                    <a href="/purchases/delivery-notes" onClick={(e) => { e.preventDefault(); navigate('/purchases/delivery-notes') }}>
+                      İrsaliye Listesine Git
+                    </a>
+                    )
+                  </span>
+                )}
+              </label>
+            )}
+            {waybillActive && showWaybillInfo && (
               <label>
-                Irsaliye No
-                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} />
+                İrsaliye No
+                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} readOnly={!!sourceDeliveryNoteIds?.length} />
+              </label>
+            )}
+            {waybillActive && showWaybillInfo && (
+              <label>
+                İrsaliye Tarihi
+                <input
+                  type="date"
+                  value={waybillDate}
+                  onChange={(e) => setWaybillDate(e.target.value)}
+                  readOnly={!!sourceDeliveryNoteIds?.length}
+                />
               </label>
             )}
             {orderNumberActive && (

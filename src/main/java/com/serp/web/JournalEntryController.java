@@ -1,11 +1,21 @@
 package com.serp.web;
 
+import com.serp.domain.accounting.ChartOfAccount;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.JournalEntryType;
+import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.user.User;
+import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.JournalEntryRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.UserRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.FieldDefinitionValidationService;
 import java.math.BigDecimal;
@@ -20,12 +30,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma) ve GÖREV bölüm 2-3 (madde
- * 47) - Yevmiye Fiş Listesi entegre mimarisi: standalone `/form` rotası
- * kaldırıldı (bkz. AppLayout/MenuService), bu controller artık HEM listeyi
- * (madde 46'dan beri var olan otomatik e-Fatura fişleri dahil - {@code
- * JournalPostingService} zaten bu tabloya yazıyordu, burada SADECE
- * listeleniyor) HEM manuel oluşturmayı (Drawer içindeki form) besler.
+ * bkz. serp-spec.md SS5.2 (Yevmiye Fisi Olusturma) ve GÖREV bölüm 1-2/5.C
+ * (madde 47-48) - Yevmiye Fiş Listesi entegre mimarisi + cross-navigation
+ * (Belge No/Kaynak) + Ters Kayıt (Storno).
  */
 @RestController
 @RequestMapping("/api/accounting/journal-entries")
@@ -36,14 +43,26 @@ public class JournalEntryController {
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final ChartOfAccountRepository chartOfAccountRepository;
+    private final UserRepository userRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            ChartOfAccountRepository chartOfAccountRepository,
+            UserRepository userRepository,
+            InvoiceRepository invoiceRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.chartOfAccountRepository = chartOfAccountRepository;
+        this.userRepository = userRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
     }
 
     @GetMapping
@@ -52,8 +71,19 @@ public class JournalEntryController {
         Long companyId = CurrentUser.get().companyId();
         return journalEntryRepository.findAll().stream()
                 .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
-                .map(this::toDto)
+                .map(e -> toDto(e, companyId))
                 .toList();
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly = true)
+    public JournalEntryDto get(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        JournalEntry entry = journalEntryRepository
+                .findById(id)
+                .filter(e -> companyId.equals(e.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+        return toDto(entry, companyId);
     }
 
     /**
@@ -65,6 +95,82 @@ public class JournalEntryController {
     @PostMapping
     public JournalEntryDto create(@RequestBody JournalEntryDto request) {
         Long companyId = CurrentUser.get().companyId();
+        List<JournalEntryLineDto> validLines = validateLines(request, companyId);
+
+        JournalEntry entry = new JournalEntry();
+        entry.setCompanyId(companyId);
+        entry.setEntryNumber(
+                request.getEntryNumber() != null && !request.getEntryNumber().isBlank()
+                        ? request.getEntryNumber()
+                        : documentNumberingService.generate(
+                                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
+        entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
+        entry.setEntryType(request.getEntryType() == null ? JournalEntryType.MAHSUP : JournalEntryType.valueOf(request.getEntryType()));
+        entry.setDescription(request.getDescription());
+        entry.setCreatedBy(CurrentUser.get().userId());
+        entry.setCreatedAt(LocalDateTime.now());
+        applyLines(entry, validLines);
+        return toDto(journalEntryRepository.save(entry), companyId);
+    }
+
+    /**
+     * bkz. GÖREV bölüm 5.C (madde 48) - "Statü Kısıt Mimarisi": bu şemada ayrı bir
+     * Taslak/Kesinleşti alanı YOK - `entryType` bizzat bu ayrımı taşır: `OTOMATIK` (faturadan
+     * otomatik üretilmiş) fişler DAİMA kilitlidir (yalnızca /reverse ile Storno edilebilir);
+     * MANUEL girilen tüm türler (MAHSUP/TAHSIL/TEDIYE/AÇILIŞ/KAPANIŞ) PRD'nin "Taslak/Geçici
+     * Kayıt" katmanına karşılık gelir ve DAİMA düzenlenebilir/silinebilir (bu sistemde manuel
+     * fişler için ayrı bir "kesinleştir/e-Defter mühürle" iş akışı henüz yok - bilinçli kapsam
+     * kararı, bkz. PROGRESS.md madde 48).
+     */
+    @PutMapping("/{id}")
+    @Transactional
+    public JournalEntryDto update(@PathVariable Long id, @RequestBody JournalEntryDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        JournalEntry entry = journalEntryRepository
+                .findById(id)
+                .filter(e -> companyId.equals(e.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+        if (entry.getEntryType() == JournalEntryType.OTOMATIK) {
+            throw new BusinessRuleViolationException(
+                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
+                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
+        }
+        List<JournalEntryLineDto> validLines = validateLines(request, companyId);
+        entry.setEntryDate(request.getEntryDate() == null ? entry.getEntryDate() : request.getEntryDate());
+        entry.setEntryType(request.getEntryType() == null ? entry.getEntryType() : JournalEntryType.valueOf(request.getEntryType()));
+        entry.setDescription(request.getDescription());
+        entry.getLines().clear();
+        applyLines(entry, validLines);
+        return toDto(journalEntryRepository.save(entry), companyId);
+    }
+
+    /** bkz. update() ile AYNI statü kısıtı - yalnızca manuel (OTOMATIK olmayan) fişler silinebilir. */
+    @DeleteMapping("/{id}")
+    @Transactional
+    public org.springframework.http.ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        JournalEntry entry = journalEntryRepository
+                .findById(id)
+                .filter(e -> companyId.equals(e.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+        if (entry.getEntryType() == JournalEntryType.OTOMATIK) {
+            throw new BusinessRuleViolationException(
+                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
+                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
+        }
+        entry.setIsDeleted(true);
+        journalEntryRepository.save(entry);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
+    /**
+     * bkz. GÖREV bölüm 3.C.3 (Katı Kaydetme Şartları) - frontend'in `Kaydet` butonunu
+     * `disabled` bıraktığı AYNI 3 şart burada da (savunmanın ikinci katmanı olarak) zorunlu
+     * kılınır: (1) Borç toplamı == Alacak toplamı, (2) toplam sıfırdan büyük, (3) en az 2
+     * GEÇERLİ satır (hesap kodu dolu VE borç veya alacaktan biri sıfırdan büyük). create() ve
+     * update() ARASINDA PAYLAŞILIR (bkz. madde 48 - update() eklenirken tekrar önlendi).
+     */
+    private List<JournalEntryLineDto> validateLines(JournalEntryDto request, Long companyId) {
         List<JournalEntryLineDto> validLines = request.getLines() == null
                 ? List.of()
                 : request.getLines().stream()
@@ -98,20 +204,11 @@ public class JournalEntryController {
         if (totalDebit.signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Toplam tutar sifirdan buyuk olmalidir");
         }
+        return validLines;
+    }
 
-        JournalEntry entry = new JournalEntry();
-        entry.setCompanyId(companyId);
-        entry.setEntryNumber(
-                request.getEntryNumber() != null && !request.getEntryNumber().isBlank()
-                        ? request.getEntryNumber()
-                        : documentNumberingService.generate(
-                                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
-        entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
-        entry.setEntryType(request.getEntryType() == null ? JournalEntryType.MAHSUP : JournalEntryType.valueOf(request.getEntryType()));
-        entry.setDescription(request.getDescription());
-        entry.setCreatedBy(CurrentUser.get().userId());
-        entry.setCreatedAt(LocalDateTime.now());
-        for (JournalEntryLineDto lineDto : validLines) {
+    private void applyLines(JournalEntry entry, List<JournalEntryLineDto> lineDtos) {
+        for (JournalEntryLineDto lineDto : lineDtos) {
             JournalEntryLine line = new JournalEntryLine();
             line.setAccountCode(lineDto.getAccountCode());
             line.setDescription(lineDto.getDescription());
@@ -136,21 +233,122 @@ public class JournalEntryController {
             }
             entry.addLine(line);
         }
-        return toDto(journalEntryRepository.save(entry));
     }
 
-    private JournalEntryDto toDto(JournalEntry entry) {
+    /**
+     * bkz. GÖREV bölüm 5.C (madde 48) - "Ters Kayıt (Storno)": kesinleşmiş bir fişin
+     * DEĞİŞTİRİLMESİ yerine, tüm satırlarının Borç/Alacak'ı TERS ÇEVRİLEREK yeni bir fiş
+     * oluşturulur - orijinal fiş SİLİNMEZ/DEĞİŞTİRİLMEZ (audit-log ilkesi). `OTOMATIK`
+     * (faturadan üretilmiş) fişler bu uç noktadan KESİNLİKLE storno edilemez - onların
+     * doğru düzeltme yolu ilgili Fatura'nın KENDİ İptal akışıdır (bkz.
+     * SalesInvoiceService/PurchaseInvoiceService.cancelApproved, madde 46), çünkü yalnızca o
+     * akış stok/cari bakiye gibi YAN etkileri de doğru şekilde geri alır - salt Yevmiye
+     * satırlarını ters çevirmek muhasebe kaydını fatura'nın gerçek durumuyla TUTARSIZ
+     * bırakırdı.
+     */
+    @PostMapping("/{id}/reverse")
+    @Transactional
+    public JournalEntryDto reverse(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        JournalEntry original = journalEntryRepository
+                .findById(id)
+                .filter(e -> companyId.equals(e.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+        if (original.getEntryType() == JournalEntryType.OTOMATIK) {
+            throw new BusinessRuleViolationException(
+                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
+                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
+        }
+        if (journalEntryRepository.existsByCompanyIdAndReversalOfEntryId(companyId, id)) {
+            throw new BusinessRuleViolationException("Bu fişin ters kaydı (storno) zaten daha önce oluşturulmuş.");
+        }
+
+        JournalEntry reversal = new JournalEntry();
+        reversal.setCompanyId(companyId);
+        reversal.setEntryNumber(documentNumberingService.generate(
+                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
+        reversal.setEntryDate(java.time.LocalDate.now());
+        reversal.setEntryType(original.getEntryType());
+        reversal.setDescription("Ters Kayıt (Storno) - " + original.getEntryNumber()
+                + (original.getDescription() != null ? ": " + original.getDescription() : ""));
+        reversal.setCreatedBy(CurrentUser.get().userId());
+        reversal.setCreatedAt(LocalDateTime.now());
+        reversal.setReversalOfEntryId(original.getId());
+        for (JournalEntryLine originalLine : original.getLines()) {
+            JournalEntryLine line = new JournalEntryLine();
+            line.setAccountCode(originalLine.getAccountCode());
+            line.setDescription(originalLine.getDescription());
+            // bkz. yorum - TERS kayit: Borc<->Alacak yer degistirir.
+            line.setDebit(originalLine.getCredit());
+            line.setCredit(originalLine.getDebit());
+            line.setDocumentType(originalLine.getDocumentType());
+            line.setDocumentDate(originalLine.getDocumentDate());
+            line.setDocumentNumber(originalLine.getDocumentNumber());
+            line.setPartyType(originalLine.getPartyType());
+            line.setPartyId(originalLine.getPartyId());
+            reversal.addLine(line);
+        }
+        return toDto(journalEntryRepository.save(reversal), companyId);
+    }
+
+    private JournalEntryDto toDto(JournalEntry entry, Long companyId) {
         JournalEntryDto dto = new JournalEntryDto();
         dto.setId(entry.getId());
         dto.setEntryNumber(entry.getEntryNumber());
         dto.setEntryDate(entry.getEntryDate());
         dto.setEntryType(entry.getEntryType() == null ? null : entry.getEntryType().name());
         dto.setDescription(entry.getDescription());
-        dto.setLines(entry.getLines().stream().map(this::toLineDto).toList());
+        dto.setLines(entry.getLines().stream().map(line -> toLineDto(line, companyId)).toList());
+
+        dto.setLineAccountCodes(entry.getLines().stream().map(JournalEntryLine::getAccountCode).toList());
+        BigDecimal total = entry.getLines().stream().map(l -> nz(l.getDebit())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        dto.setTotalAmount(total);
+
+        dto.setSourceEvent(entry.getSourceEvent() == null ? null : entry.getSourceEvent().name());
+        dto.setSourceDocumentId(entry.getSourceDocumentId());
+        dto.setSourceDocumentNumber(resolveSourceDocumentNumber(entry, companyId));
+
+        User creator = entry.getCreatedBy() == null ? null : userRepository.findById(entry.getCreatedBy()).orElse(null);
+        dto.setCreatedByName(creator == null ? null : (creator.getFullName() != null ? creator.getFullName() : creator.getUsername()));
+        dto.setCreatedAt(entry.getCreatedAt());
+
+        dto.setReversalOfEntryId(entry.getReversalOfEntryId());
+        if (entry.getReversalOfEntryId() != null) {
+            journalEntryRepository
+                    .findById(entry.getReversalOfEntryId())
+                    .ifPresent(orig -> dto.setReversalOfEntryNumber(orig.getEntryNumber()));
+        }
+        dto.setIsReversed(journalEntryRepository.existsByCompanyIdAndReversalOfEntryId(companyId, entry.getId()));
         return dto;
     }
 
-    private JournalEntryLineDto toLineDto(JournalEntryLine line) {
+    /** bkz. GÖREV bölüm 1 (madde 48) - "BELGE NO / KAYNAK" cross-navigation: fatura onayında
+     * (bkz. JournalPostingService, madde 46) `sourceEvent`/`sourceDocumentId` zaten
+     * doldurulmuştu ama hiç OKUNMUYORDU (yalnızca yazılıyordu) - burada ilk kez gerçek fatura
+     * numarasına çözülüp frontend'e sunulur. */
+    private String resolveSourceDocumentNumber(JournalEntry entry, Long companyId) {
+        if (entry.getSourceEvent() == null || entry.getSourceDocumentId() == null) {
+            return null;
+        }
+        PostingEventType eventType = entry.getSourceEvent();
+        if (eventType == PostingEventType.SALES_INVOICE_APPROVED || eventType == PostingEventType.SALES_INVOICE_CANCELLED) {
+            return invoiceRepository
+                    .findById(entry.getSourceDocumentId())
+                    .filter(inv -> companyId.equals(inv.getCompanyId()))
+                    .map(Invoice::getInvoiceNumber)
+                    .orElse(null);
+        }
+        if (eventType == PostingEventType.PURCHASE_INVOICE_APPROVED || eventType == PostingEventType.PURCHASE_INVOICE_CANCELLED) {
+            return purchaseInvoiceRepository
+                    .findById(entry.getSourceDocumentId())
+                    .filter(inv -> companyId.equals(inv.getCompanyId()))
+                    .map(PurchaseInvoice::getInvoiceNumber)
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private JournalEntryLineDto toLineDto(JournalEntryLine line, Long companyId) {
         JournalEntryLineDto dto = new JournalEntryLineDto();
         dto.setAccountCode(line.getAccountCode());
         dto.setDescription(line.getDescription());
@@ -161,6 +359,9 @@ public class JournalEntryController {
         dto.setDocumentNumber(line.getDocumentNumber());
         dto.setPartyType(line.getPartyType() == null ? null : line.getPartyType().name());
         dto.setPartyId(line.getPartyId());
+        ChartOfAccount account =
+                chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, line.getAccountCode()).orElse(null);
+        dto.setAccountName(account == null ? null : account.getAccountName());
         return dto;
     }
 

@@ -33,6 +33,8 @@ public class InvoiceDto {
     private String invoiceProfile;
     private String invoiceType;
     private String waybillNumber;
+    /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
+    private LocalDate waybillDate;
     private String orderNumber;
     private String contractNumber;
     private Long billingAddressId;
@@ -40,5 +42,19 @@ public class InvoiceDto {
     private String notes;
     /** Yalnizca istek (request) alani - kalici degil. bkz. SalesInvoiceController "Nihai Tuketici". */
     private Boolean retailCustomer;
+    /** bkz. GÖREV bölüm 3/4 (madde 48) - "📄 Faturalaştır" client-side pre-fill akışı: yalnızca
+     * istek (request) alanı, kalıcı değil. Doluysa, create() bu id'lerdeki İrsaliyeleri OPEN'dan
+     * INVOICED'a çevirir ve invoice_delivery_notes bağlantısını kurar (aynı stok-tekrar-etmeme
+     * garantisi için - bkz. SalesInvoiceService.approve()'daki `fromDeliveryNote` kontrolü). */
+    private List<Long> sourceDeliveryNoteIds;
     private List<InvoiceItemDto> items = new ArrayList<>();
+
+    /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları
+     * (e-Fatura detay ekranı için GİB ETTN/VKN-TCKN/Vergi Dairesi/açık adres ve İrsaliye geri-linki). */
+    private String gibEttn;
+    private String customerTaxNumber;
+    private String customerTaxOffice;
+    private String billingAddressText;
+    private Long linkedDeliveryNoteId;
+    private String linkedDeliveryNoteNumber;
 }

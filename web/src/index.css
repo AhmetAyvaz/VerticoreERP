@@ -1406,6 +1406,16 @@ tbody tr:last-child td {
   gap: 0.3rem;
   overflow-x: auto;
 }
+/* bkz. GÖREV bölüm 3/4 (madde 48) - gercek bir hata, Chrome'da bulundu: `renderRowActions`
+ * icinde dogrudan ikon butonlari icin kullanilan `<div style="display:flex">` sarmalayicisi,
+ * varsayilan `flex-shrink:1` yuzunden butonlari (ozellikle ilk sıradaki 👁️ Detay) actionsWidth
+ * dar kaldiginda GORUNMEZ olacak kadar sikistiriyordu (scrollWidth cell genisligine esitleniyor,
+ * ust `.data-table-actions`'daki `overflow-x:auto` hic devreye girmiyordu). Butonlara
+ * `flex-shrink:0` vererek asiri ikon sayisinda gercek bir yatay scroll'a (sikismak yerine)
+ * geri donulmesi saglandi. */
+.data-table-actions button {
+  flex-shrink: 0;
+}
 /* bkz. GÖREV bölüm 5 (madde 46) - gercek bir hata, Chrome'da bulundu: bu sifirlama
  * yalnizca varsayilan (sinifsiz) Duzenle/Sil ikon butonlari ICIN dusunulmustu, ama
  * `renderRowActions` ile eklenen `.btn`/`ActionsMenu` (`.actions-menu-trigger` dahil)

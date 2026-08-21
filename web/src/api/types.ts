@@ -198,6 +198,11 @@ export interface InvoiceItem {
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
   unitMultiplier?: number
   isSecondaryUnit?: boolean
+  /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
+  stockCode?: string
+  productName?: string
+  unit?: string
+  vatAmount?: number
 }
 
 export interface SystemParameter {
@@ -307,6 +312,10 @@ export interface DeliveryNoteItem {
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
   unitMultiplier?: number
   isSecondaryUnit?: boolean
+  /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
+  stockCode?: string
+  productName?: string
+  unit?: string
 }
 
 export interface DeliveryNote {
@@ -323,9 +332,17 @@ export interface DeliveryNote {
   actualShipDate?: string
   vehiclePlate?: string
   carrierTaxNumber?: string
+  /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı Soyadı. */
+  driverName?: string
   status?: string
   source?: string
   items: DeliveryNoteItem[]
+
+  /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
+  warehouseName?: string
+  shippingAddressText?: string
+  linkedInvoiceId?: number
+  linkedInvoiceNumber?: string
 }
 
 export interface CreditNoteItem {
@@ -445,6 +462,21 @@ export interface JournalEntry {
   entryType?: string
   description?: string
   lines: JournalEntryLine[]
+
+  /** bkz. GÖREV bölüm 1 (madde 48) - "BELGE NO / KAYNAK" cross-navigation; salt-okunur. */
+  sourceEvent?: string
+  sourceDocumentId?: number
+  sourceDocumentNumber?: string
+  /** bkz. GÖREV bölüm 1 - "SATIR (HESAPLAR)" ve "TUTAR" sütunları için hazır özet. */
+  lineAccountCodes?: string[]
+  totalAmount?: number
+  /** bkz. GÖREV bölüm 2.4 (Denetim İzi) - salt-okunur. */
+  createdByName?: string
+  createdAt?: string
+  /** bkz. GÖREV bölüm 5.C (madde 48) - Ters Kayıt (Storno) izlenebilirliği. */
+  reversalOfEntryId?: number
+  reversalOfEntryNumber?: string
+  isReversed?: boolean
 }
 
 export interface Invoice {
@@ -469,6 +501,8 @@ export interface Invoice {
   invoiceProfile?: string
   invoiceType?: string
   waybillNumber?: string
+  /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
+  waybillDate?: string
   orderNumber?: string
   contractNumber?: string
   billingAddressId?: number
@@ -477,7 +511,17 @@ export interface Invoice {
   notes?: string
   /** Yalnizca istek alani - kalici degil (bkz. SalesInvoiceController "Nihai Tuketici"). */
   retailCustomer?: boolean
+  /** bkz. GÖREV bölüm 3/4 (madde 48) - "📄 Faturalaştır" akışı; yalnızca istek alanı, kalıcı değil. */
+  sourceDeliveryNoteIds?: number[]
   items: InvoiceItem[]
+
+  /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
+  gibEttn?: string
+  customerTaxNumber?: string
+  customerTaxOffice?: string
+  billingAddressText?: string
+  linkedDeliveryNoteId?: number
+  linkedDeliveryNoteNumber?: string
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -491,6 +535,11 @@ export interface PurchaseInvoiceItem {
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
   unitMultiplier?: number
   isSecondaryUnit?: boolean
+  /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
+  stockCode?: string
+  productName?: string
+  unit?: string
+  vatAmount?: number
 }
 
 export interface PurchaseInvoice {
@@ -510,11 +559,22 @@ export interface PurchaseInvoice {
   invoiceProfile?: string
   invoiceType?: string
   waybillNumber?: string
+  /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
+  waybillDate?: string
   orderNumber?: string
   contractNumber?: string
   currency?: string
   notes?: string
+  /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI. */
+  sourceDeliveryNoteIds?: number[]
   items: PurchaseInvoiceItem[]
+
+  /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
+  gibEttn?: string
+  supplierTaxNumber?: string
+  supplierTaxOffice?: string
+  linkedDeliveryNoteId?: number
+  linkedDeliveryNoteNumber?: string
 }
 
 export interface TrialBalanceRow {

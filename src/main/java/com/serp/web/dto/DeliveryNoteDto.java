@@ -24,7 +24,16 @@ public class DeliveryNoteDto {
     private LocalDateTime actualShipDate;
     private String vehiclePlate;
     private String carrierTaxNumber;
+    /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı/Soyadı. */
+    private String driverName;
     private String status;
     private String source;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();
+
+    /** bkz. GÖREV bölüm 3 - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
+    private String warehouseName;
+    private String shippingAddressText;
+    /** bkz. GÖREV bölüm 3 ("Bağlı Fatura Bağlantısı") - FATURALASTIRILDI durumundaysa dolar. */
+    private Long linkedInvoiceId;
+    private String linkedInvoiceNumber;
 }

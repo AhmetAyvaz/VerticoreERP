@@ -44,17 +44,23 @@ function partyKindFor(accountCode: string): 'CUSTOMER' | 'SUPPLIER' | null {
  * `JournalEntryListPage.tsx`'in "+ Yeni Yevmiye Fişi" butonuyla açtığı
  * `Drawer.tsx` içinde render edilir (bkz. GÖREV bölüm 2 - "Ultra Geniş
  * Slide-over Drawer", 9 sütunlu tablonun sıkışmasını önlemek için).
+ * bkz. GÖREV bölüm 2/5.C (madde 48) - `editEntry` verilirse form DÜZENLEME modunda açılır
+ * (PUT /{id}) - yalnızca manuel (OTOMATIK olmayan) fişler için JournalEntryListPage.tsx
+ * tarafından ("✏️ Düzenle") çağrılır; backend zaten bu kısıtı tekrar doğrular
+ * (bkz. JournalEntryController.update() - "Statü Kısıt Mimarisi").
  */
-export function JournalEntryForm({ onSaved }: { onSaved: () => void }) {
+export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; editEntry?: JournalEntry }) {
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
 
-  const [entryType, setEntryType] = useState('MAHSUP')
-  const [entryNumber, setEntryNumber] = useState('')
-  const [entryDate, setEntryDate] = useState(() => todayLocalDate())
-  const [description, setDescription] = useState('')
-  const [lines, setLines] = useState<FormLine[]>([emptyLine(), emptyLine()])
+  const [entryType, setEntryType] = useState(editEntry?.entryType ?? 'MAHSUP')
+  const [entryNumber, setEntryNumber] = useState(editEntry?.entryNumber ?? '')
+  const [entryDate, setEntryDate] = useState(() => editEntry?.entryDate ?? todayLocalDate())
+  const [description, setDescription] = useState(editEntry?.description ?? '')
+  const [lines, setLines] = useState<FormLine[]>(
+    editEntry?.lines?.length ? editEntry.lines.map((l) => ({ ...l, _key: ++lineKeySeq })) : [emptyLine(), emptyLine()],
+  )
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -125,7 +131,11 @@ export function JournalEntryForm({ onSaved }: { onSaved: () => void }) {
           .filter((l) => l.accountCode && ((Number(l.debit) || 0) > 0 || (Number(l.credit) || 0) > 0))
           .map(({ _key: _k, accountName: _an, ...rest }) => rest),
       }
-      await apiClient.post('/api/accounting/journal-entries', payload)
+      if (editEntry?.id) {
+        await apiClient.put(`/api/accounting/journal-entries/${editEntry.id}`, payload)
+      } else {
+        await apiClient.post('/api/accounting/journal-entries', payload)
+      }
       onSaved()
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Yevmiye fisi kaydedilemedi')

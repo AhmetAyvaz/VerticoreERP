@@ -34,11 +34,13 @@ public class InvoiceMapper {
         dto.setInvoiceProfile(invoice.getInvoiceProfile());
         dto.setInvoiceType(invoice.getInvoiceType());
         dto.setWaybillNumber(invoice.getWaybillNumber());
+        dto.setWaybillDate(invoice.getWaybillDate());
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
         dto.setBillingAddressId(invoice.getBillingAddressId());
         dto.setCurrency(invoice.getCurrency());
         dto.setNotes(invoice.getNotes());
+        dto.setGibEttn(invoice.getEfaturaUuid());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();
@@ -53,6 +55,14 @@ public class InvoiceMapper {
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
+            // bkz. GÖREV bölüm 4 (madde 48) - kalıcı olarak saklanmayan KDV Tutarı, kayıt
+            // anında kullanılan AYNI formülle (bkz. SalesInvoiceController.applyRequestToInvoice)
+            // görüntüleme amaçlı yeniden hesaplanır.
+            com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), item.getDiscount1(), item.getDiscount2(),
+                    item.getDiscountAmount(), item.getVatRate(),
+                    item.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : item.getUnitMultiplier());
+            itemDto.setVatAmount(totals.vat());
             items.add(itemDto);
         }
         dto.setItems(items);

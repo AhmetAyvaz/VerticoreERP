@@ -5,8 +5,18 @@ import com.serp.domain.common.DocumentSource;
 import com.serp.domain.common.PartyType;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import com.serp.domain.inventory.Product;
 import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.InvoiceDeliveryNoteRepository;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PartyAddressRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.WarehouseRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DeliveryNoteService;
 import com.serp.service.DeliveryNoteToInvoiceService;
 import com.serp.service.DocumentNumberingService;
@@ -19,15 +29,20 @@ import com.serp.web.dto.PurchaseInvoiceDto;
 import com.serp.web.mapper.DeliveryNoteMapper;
 import com.serp.web.mapper.InvoiceMapper;
 import com.serp.web.mapper.PurchaseInvoiceMapper;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 /**
  * bkz. serp-spec.md SS1.7/SS1.8 (Satis Acik Irsaliye) ve SS2.6/SS2.7
- * (Satin Alma Acik Irsaliye), SS15 madde 4a/4b.
+ * (Satin Alma Acik Irsaliye), SS15 madde 4a/4b ve GÖREV bölüm 3 (madde 48) -
+ * eksik lojistik alanlar (Şoför), satır ürün bilgisi (ham `productId` yerine
+ * Stok Kodu/Ürün Adı) ve Fatura cross-navigation linki.
  */
 @RestController
 @RequestMapping("/api/delivery-notes")
@@ -41,6 +56,13 @@ public class DeliveryNoteController {
     private final InvoiceMapper invoiceMapper;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final ProductRepository productRepository;
+    private final WarehouseRepository warehouseRepository;
+    private final PartyAddressRepository partyAddressRepository;
+    private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
+    private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -50,7 +72,14 @@ public class DeliveryNoteController {
             DeliveryNoteMapper deliveryNoteMapper,
             InvoiceMapper invoiceMapper,
             PurchaseInvoiceMapper purchaseInvoiceMapper,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            ProductRepository productRepository,
+            WarehouseRepository warehouseRepository,
+            PartyAddressRepository partyAddressRepository,
+            InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            InvoiceRepository invoiceRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
@@ -59,17 +88,33 @@ public class DeliveryNoteController {
         this.invoiceMapper = invoiceMapper;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.productRepository = productRepository;
+        this.warehouseRepository = warehouseRepository;
+        this.partyAddressRepository = partyAddressRepository;
+        this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
+        this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
     }
 
     @GetMapping
     @Transactional(readOnly = true)
     public List<DeliveryNoteDto> list(@RequestParam(required = false) String direction) {
         Long companyId = CurrentUser.get().companyId();
-        return deliveryNoteRepository.findAll().stream()
+        List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findAll().stream()
                 .filter(dn -> companyId.equals(dn.getCompanyId()) && !Boolean.TRUE.equals(dn.getIsDeleted()))
                 .filter(dn -> direction == null || dn.getDirection().name().equals(direction))
-                .map(deliveryNoteMapper::toDto)
                 .toList();
+        // bkz. GÖREV bölüm 3 - N+1-onleyici: tum satirlardaki urun id'leri TEK sorguda cekilir.
+        Map<Long, Product> productById = new HashMap<>();
+        for (DeliveryNote dn : deliveryNotes) {
+            for (DeliveryNoteItem item : dn.getItems()) {
+                if (!productById.containsKey(item.getProductId())) {
+                    productRepository.findById(item.getProductId()).ifPresent(p -> productById.put(p.getId(), p));
+                }
+            }
+        }
+        return deliveryNotes.stream().map(dn -> enrich(deliveryNoteMapper.toDto(dn), dn, productById)).toList();
     }
 
     @GetMapping("/{id}")
@@ -77,8 +122,53 @@ public class DeliveryNoteController {
     public ResponseEntity<DeliveryNoteDto> get(@PathVariable Long id) {
         return deliveryNoteRepository
                 .findById(id)
-                .map(dn -> ResponseEntity.ok(deliveryNoteMapper.toDto(dn)))
+                .map(dn -> ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null)))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. GÖREV bölüm 3 - salt-okunur goruntuleme alanlarini (Depo Adi, Sevkiyat Adresi, ham
+     * urun id'si yerine Stok Kodu/Urun Adi/Birim, Baglı Fatura linki) doldurur.
+     * `productById` verilirse (liste ekrani) onceden yuklu haritayi kullanir, null ise (tekil
+     * kayit ekrani) kendi ici ihtiyaci kadar sorgular. */
+    private DeliveryNoteDto enrich(DeliveryNoteDto dto, DeliveryNote entity, Map<Long, Product> productById) {
+        if (entity.getWarehouseId() != null) {
+            warehouseRepository.findById(entity.getWarehouseId()).ifPresent(w -> dto.setWarehouseName(w.getWarehouseName()));
+        }
+        if (entity.getShippingAddressId() != null) {
+            partyAddressRepository.findById(entity.getShippingAddressId()).ifPresent(a -> dto.setShippingAddressText(a.getFullAddress()));
+        }
+        if (entity.getStatus() == DeliveryNoteStatus.INVOICED) {
+            if (entity.getDirection() == Direction.SALES) {
+                invoiceDeliveryNoteRepository.findByIdDeliveryNoteId(entity.getId()).stream()
+                        .findFirst()
+                        .ifPresent(link -> {
+                            dto.setLinkedInvoiceId(link.getId().getInvoiceId());
+                            invoiceRepository.findById(link.getId().getInvoiceId()).ifPresent(inv -> dto.setLinkedInvoiceNumber(inv.getInvoiceNumber()));
+                        });
+            } else {
+                purchaseInvoiceDeliveryNoteRepository.findByIdDeliveryNoteId(entity.getId()).stream()
+                        .findFirst()
+                        .ifPresent(link -> {
+                            dto.setLinkedInvoiceId(link.getId().getPurchaseInvoiceId());
+                            purchaseInvoiceRepository
+                                    .findById(link.getId().getPurchaseInvoiceId())
+                                    .ifPresent(inv -> dto.setLinkedInvoiceNumber(inv.getInvoiceNumber()));
+                        });
+            }
+        }
+        for (int i = 0; i < entity.getItems().size(); i++) {
+            DeliveryNoteItem itemEntity = entity.getItems().get(i);
+            DeliveryNoteItemDto itemDto = dto.getItems().get(i);
+            Product product = productById != null
+                    ? productById.get(itemEntity.getProductId())
+                    : productRepository.findById(itemEntity.getProductId()).orElse(null);
+            if (product != null) {
+                itemDto.setStockCode(product.getStockCode());
+                itemDto.setProductName(product.getProductName());
+                itemDto.setUnit(product.getUnit());
+            }
+        }
+        return dto;
     }
 
     @PostMapping
@@ -111,7 +201,8 @@ public class DeliveryNoteController {
         deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
         applyRequestToDeliveryNote(deliveryNote, request, companyId, screenKey);
 
-        return deliveryNoteMapper.toDto(deliveryNoteService.create(deliveryNote));
+        DeliveryNote saved = deliveryNoteService.create(deliveryNote);
+        return enrich(deliveryNoteMapper.toDto(saved), saved, null);
     }
 
     /** bkz. PROGRESS.md madde 39 - Irsaliye Listesi "Duzenle" aksiyonu: yalnizca OPEN icin. */
@@ -127,7 +218,8 @@ public class DeliveryNoteController {
         DeliveryNote patch = new DeliveryNote();
         applyRequestToDeliveryNote(patch, request, companyId, screenKey);
 
-        return deliveryNoteMapper.toDto(deliveryNoteService.update(id, patch));
+        DeliveryNote saved = deliveryNoteService.update(id, patch);
+        return enrich(deliveryNoteMapper.toDto(saved), saved, null);
     }
 
     private void applyRequestToDeliveryNote(DeliveryNote deliveryNote, DeliveryNoteDto request, Long companyId, String screenKey) {
@@ -150,6 +242,7 @@ public class DeliveryNoteController {
         deliveryNote.setActualShipDate(request.getActualShipDate());
         deliveryNote.setVehiclePlate(request.getVehiclePlate());
         deliveryNote.setCarrierTaxNumber(request.getCarrierTaxNumber());
+        deliveryNote.setDriverName(request.getDriverName());
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
@@ -173,7 +266,8 @@ public class DeliveryNoteController {
 
     @PostMapping("/{id}/cancel")
     public ResponseEntity<DeliveryNoteDto> cancel(@PathVariable Long id) {
-        return ResponseEntity.ok(deliveryNoteMapper.toDto(deliveryNoteService.cancel(id)));
+        DeliveryNote cancelled = deliveryNoteService.cancel(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(cancelled), cancelled, null));
     }
 
     @PostMapping("/convert-to-sales-invoice")
@@ -186,5 +280,23 @@ public class DeliveryNoteController {
     public PurchaseInvoiceDto convertToPurchaseInvoice(@RequestBody ConvertDeliveryNotesRequest request) {
         return purchaseInvoiceMapper.toDto(
                 deliveryNoteToInvoiceService.convertToPurchaseInvoice(request.getDeliveryNoteIds(), request.getInvoiceDate()));
+    }
+
+    /** bkz. GÖREV bölüm 5.B (madde 48) - "Hazirlaniyor/Taslak (OPEN) -> duzenlenebilir/silinebilir"
+     * kurali; hard delete degil, is_deleted (SalesInvoiceController.delete() ile ayni desen). */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        DeliveryNote deliveryNote = deliveryNoteRepository
+                .findById(id)
+                .filter(dn -> companyId.equals(dn.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Irsaliye bulunamadi: id=" + id));
+        if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
+            throw new BusinessRuleViolationException(
+                    "Sadece Taslak/Hazirlaniyor (OPEN) durumundaki irsaliyeler silinebilir: id=" + id);
+        }
+        deliveryNote.setIsDeleted(true);
+        deliveryNoteRepository.save(deliveryNote);
+        return ResponseEntity.noContent().build();
     }
 }

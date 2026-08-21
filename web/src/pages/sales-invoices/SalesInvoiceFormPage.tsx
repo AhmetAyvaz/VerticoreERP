@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice, InvoiceItem, PartyAddress, Product } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -58,8 +58,15 @@ function computeLineTotals(item: FormItem) {
 export function SalesInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const editId = searchParams.get('editId')
+  // bkz. GÖREV bölüm 3 (madde 48) - "📄 Faturalaştır": İrsaliye Listesi'nden kullanıcı bu forma
+  // ÖNCEDEN DOLDURULMUŞ ama HENÜZ KAYDEDİLMEMİŞ bir taslak ile yönlendirilir (bkz.
+  // DeliveryNoteListPage.tsx `navigate(..., { state: { prefillInvoice } })`); kullanıcı formu
+  // gözden geçirip/değiştirip normal "Fatura Oluştur" akışıyla kaydeder - hiçbir sunucu
+  // çağrısı burada YAPILMAZ, yalnızca React state önceden doldurulur.
+  const prefill = (location.state as { prefillInvoice?: Invoice } | null)?.prefillInvoice
 
   const { items: vatRateItems } = useMasterData('VAT_RATE')
   const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
@@ -78,11 +85,37 @@ export function SalesInvoiceFormPage() {
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
   const [waybillNumber, setWaybillNumber] = useState('')
+  const [waybillDate, setWaybillDate] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
   const [error, setError] = useState<string | null>(null)
+  // bkz. GÖREV bölüm 4 (madde 48) - "[ ] İrsaliye Bilgisi Ekle" toggle'ı: kapalıyken Irsaliye
+  // No/Tarihi alanları gizlenir. Faturalaştır akışından geldiyse (bkz. sourceDeliveryNoteIds)
+  // OTOMATİK açılır ve alanlar salt-okunur/geri-linkli gösterilir (bkz. render altında).
+  const [showWaybillInfo, setShowWaybillInfo] = useState(false)
+  const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
+
+  useEffect(() => {
+    if (!prefill) return
+    setCustomerId(prefill.customerId ?? '')
+    setPaymentType(prefill.paymentType ?? 'CREDIT')
+    setInvoiceDate(prefill.invoiceDate || todayLocalDate())
+    setInvoiceProfile(prefill.invoiceProfile ?? '')
+    setInvoiceType(prefill.invoiceType ?? '')
+    setWaybillNumber(prefill.waybillNumber ?? '')
+    setWaybillDate(prefill.waybillDate ?? '')
+    setCurrency(prefill.currency ?? 'TRY')
+    setShowWaybillInfo(true)
+    setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
+    setItems(
+      prefill.items.length
+        ? prefill.items.map((it) => ({ ...emptyItem, ...it, discountMode: 'percent' as const }))
+        : [{ ...emptyItem }],
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
@@ -104,6 +137,9 @@ export function SalesInvoiceFormPage() {
       setInvoiceProfile(inv.invoiceProfile ?? '')
       setInvoiceType(inv.invoiceType ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
+      setWaybillDate(inv.waybillDate ?? '')
+      setShowWaybillInfo(!!inv.waybillNumber || !!inv.linkedDeliveryNoteId)
+      if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
       setNotes(inv.notes ?? '')
@@ -243,10 +279,12 @@ export function SalesInvoiceFormPage() {
         source: 'STANDARD',
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
-        waybillNumber: waybillActive ? waybillNumber || undefined : undefined,
+        waybillNumber: showWaybillInfo ? waybillNumber || undefined : undefined,
+        waybillDate: showWaybillInfo ? waybillDate || undefined : undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
+        sourceDeliveryNoteIds,
         items: items.filter((it) => it.productId).map(({ discountMode: _discountMode, ...rest }) => rest),
       }
       if (editId) {
@@ -257,8 +295,16 @@ export function SalesInvoiceFormPage() {
       await apiClient.post('/api/sales/invoices', payload)
       setItems([{ ...emptyItem }])
       setWaybillNumber('')
+      setWaybillDate('')
       setOrderNumber('')
       setNotes('')
+      // bkz. GÖREV bölüm 3 (madde 48) - bulunan gerçek hata (canlı Chrome testinde): bu iki state
+      // resetlenmezse, "Faturalaştır" akışından gelinip başarıyla kaydedildikten SONRA formda
+      // KALINIP ikinci bir fatura daha oluşturulursa, `sourceDeliveryNoteIds` sessizce TAŞINIR ve
+      // backend zaten INVOICED olan AYNI İrsaliye'yi tekrar bağlamaya çalışır (409/410 hatası verir
+      // ya da - daha kötüsü - yanlış bir İrsaliye'ye referans kalırsa sessizce yanlış davranır).
+      setShowWaybillInfo(false)
+      setSourceDeliveryNoteIds(undefined)
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
     }
@@ -373,9 +419,40 @@ export function SalesInvoiceFormPage() {
               </label>
             )}
             {waybillActive && (
+              <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
+                <input
+                  type="checkbox"
+                  checked={showWaybillInfo}
+                  disabled={!!sourceDeliveryNoteIds?.length}
+                  onChange={(e) => setShowWaybillInfo(e.target.checked)}
+                />
+                İrsaliye Bilgisi Ekle
+                {!!sourceDeliveryNoteIds?.length && (
+                  <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>
+                    (Bu fatura bir İrsaliye'den Faturalaştırıldı -{' '}
+                    <a href="/sales/delivery-notes" onClick={(e) => { e.preventDefault(); navigate('/sales/delivery-notes') }}>
+                      İrsaliye Listesine Git
+                    </a>
+                    )
+                  </span>
+                )}
+              </label>
+            )}
+            {waybillActive && showWaybillInfo && (
               <label>
-                Irsaliye No
-                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} />
+                İrsaliye No
+                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} readOnly={!!sourceDeliveryNoteIds?.length} />
+              </label>
+            )}
+            {waybillActive && showWaybillInfo && (
+              <label>
+                İrsaliye Tarihi
+                <input
+                  type="date"
+                  value={waybillDate}
+                  onChange={(e) => setWaybillDate(e.target.value)}
+                  readOnly={!!sourceDeliveryNoteIds?.length}
+                />
               </label>
             )}
             {orderNumberActive && (

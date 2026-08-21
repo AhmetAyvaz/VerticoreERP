@@ -52,6 +52,11 @@ public class JournalEntry {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. GÖREV bölüm 5.C (madde 48) - bu fiş BAŞKA bir fişin Ters Kaydı (Storno) ise o fişin
+     * id'sini tutar; çift-storno'yu engellemek ve Detay ekranında ilişkiyi göstermek içindir. */
+    @Column(name = "reversal_of_entry_id")
+    private Long reversalOfEntryId;
+
     @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<JournalEntryLine> lines = new ArrayList<>();
 

@@ -26,6 +26,7 @@ public class DeliveryNoteMapper {
         dto.setActualShipDate(deliveryNote.getActualShipDate());
         dto.setVehiclePlate(deliveryNote.getVehiclePlate());
         dto.setCarrierTaxNumber(deliveryNote.getCarrierTaxNumber());
+        dto.setDriverName(deliveryNote.getDriverName());
         dto.setStatus(deliveryNote.getStatus().name());
         dto.setSource(deliveryNote.getSource().name());
         List<DeliveryNoteItemDto> items = new ArrayList<>();

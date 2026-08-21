@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { PurchaseInvoice, Supplier } from '../../api/types'
-import { FileText } from 'lucide-react'
-import { ActionsMenu } from '../../components/ActionsMenu'
+import { Copy, Eye, FileText, Pencil, Printer, RotateCcw, Trash2, Wallet, XCircle, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 
 /** bkz. PROGRESS.md madde 39 - "Fatura Listesi" (Satin Alma), InvoiceListPage.tsx (Satis) ile
- * ayni desende ama GiB/e-Fatura adimlari YOK (satin alma faturasi alici degil, ODEYEN taraf). */
+ * ayni desende ama GiB/e-Fatura adimlari YOK (satin alma faturasi alici degil, ODEYEN taraf).
+ * bkz. GÖREV bölüm 4/5 (madde 48) - InvoiceListPage.tsx ile AYNI icon+tooltip aksiyon deseni
+ * (dropdown ActionsMenu kaldırıldı), Düzenle/Sil yalnızca Taslak (DRAFT) durumda görünür. */
 export function PurchaseInvoiceListPage() {
   const navigate = useNavigate()
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
@@ -141,7 +142,7 @@ export function PurchaseInvoiceListPage() {
         columns={columns}
         getRowId={(i) => i.id!}
         searchPlaceholder="Fatura ara..."
-        actionsWidth="200px"
+        actionsWidth="240px"
         selectable
         renderRowActions={(invoice) => {
           // bkz. GÖREV bölüm 7 (madde 46) - bkz. InvoiceListPage.tsx'teki AYNI aciklama.
@@ -149,44 +150,70 @@ export function PurchaseInvoiceListPage() {
           const isApproved = invoice.status === 'APPROVED'
           const isConfirmed = invoice.efaturaStatus === 'CONFIRMED'
           return (
-            <ActionsMenu
-              primaryAction={isDraft ? { label: "Onayla & GİB'e Gönder", onClick: () => onApprove(invoice) } : undefined}
-              items={[
-                { key: 'view', label: 'Goruntule / Detay', onClick: () => openDetail(invoice) },
-                { key: 'print', label: 'Yazdir / Indir (PDF)', onClick: () => onPrint(invoice) },
-                { key: 'copy', label: 'Kopyala / Yinele', onClick: () => onDuplicate(invoice) },
-                { key: 'edit', label: 'Duzenle', onClick: () => navigate(`/purchases/invoices/form?editId=${invoice.id}`), hidden: !isDraft },
-                { key: 'delete', label: 'Sil', danger: true, onClick: () => onDelete(invoice), hidden: !isDraft },
-                {
-                  key: 'return',
-                  label: 'Iade Et',
-                  onClick: () => navigate(`/purchases/returns/form?originalInvoiceId=${invoice.id}`),
-                  hidden: !isApproved,
-                },
-                {
-                  key: 'payment',
-                  label: 'Odeme Ekle',
-                  onClick: () =>
+            <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+              <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                <Eye size={16} />
+              </button>
+              <button type="button" title="Yazdır / PDF" onClick={() => onPrint(invoice)}>
+                <Printer size={16} />
+              </button>
+              <button type="button" title="Kopyala / Yinele" onClick={() => onDuplicate(invoice)}>
+                <Copy size={16} />
+              </button>
+              {isDraft && (
+                <button type="button" title="Onayla" onClick={() => onApprove(invoice)}>
+                  <Zap size={16} />
+                </button>
+              )}
+              {isDraft && (
+                <button type="button" title="Düzenle" onClick={() => navigate(`/purchases/invoices/form?editId=${invoice.id}`)}>
+                  <Pencil size={16} />
+                </button>
+              )}
+              {isDraft && (
+                <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
+                  <Trash2 size={16} />
+                </button>
+              )}
+              {isApproved && (
+                <button
+                  type="button"
+                  title="İade Et"
+                  onClick={() => navigate(`/purchases/returns/form?originalInvoiceId=${invoice.id}`)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              )}
+              {isApproved && (
+                <button
+                  type="button"
+                  title="Ödeme Ekle"
+                  onClick={() =>
                     navigate(
                       `/finance/transactions/form?partyType=SUPPLIER&partyId=${invoice.supplierId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`,
-                    ),
-                  hidden: !isApproved,
-                },
-                {
-                  key: 'cancel',
-                  label: 'Iptal Et',
-                  danger: true,
-                  onClick: () => onCancel(invoice),
-                  hidden: !isApproved || !isConfirmed,
-                },
-              ]}
-            />
+                    )
+                  }
+                >
+                  <Wallet size={16} />
+                </button>
+              )}
+              {isApproved && isConfirmed && (
+                <button type="button" title="İptal Et" onClick={() => onCancel(invoice)}>
+                  <XCircle size={16} />
+                </button>
+              )}
+            </div>
           )
         }}
       />
       {detail && (
         <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPrint(detail)}>
+                <Printer size={14} /> Yazdır / PDF
+              </button>
+            </div>
             <div className="form-grid-2">
               <div>
                 <strong>Cari:</strong> {supplierName(detail.supplierId)}
@@ -204,26 +231,55 @@ export function PurchaseInvoiceListPage() {
                 <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail.status)}`}>{statusLabel(detail.status)}</span>
               </div>
               <div>
+                <strong>GİB ETTN:</strong> {detail.gibEttn ?? '-'}
+              </div>
+              <div>
+                <strong>Tedarikçi VKN/TCKN:</strong> {detail.supplierTaxNumber ?? '-'}
+              </div>
+              <div>
+                <strong>Vergi Dairesi:</strong> {detail.supplierTaxOffice ?? '-'}
+              </div>
+              <div>
                 <strong>Para Birimi:</strong> {detail.currency ?? 'TRY'}
               </div>
+              {detail.linkedDeliveryNoteNumber && (
+                <div>
+                  <strong>Kaynak İrsaliye:</strong>{' '}
+                  <a
+                    href="/purchases/delivery-notes"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      navigate('/purchases/delivery-notes')
+                    }}
+                  >
+                    {detail.linkedDeliveryNoteNumber}
+                  </a>
+                </div>
+              )}
             </div>
             <table className="items-table" style={{ marginTop: '1rem' }}>
               <thead>
                 <tr>
-                  <th>Urun</th>
+                  <th>Stok Kodu</th>
+                  <th>Ürün Adı</th>
                   <th>Miktar</th>
+                  <th>Birim</th>
                   <th>Birim Fiyat</th>
                   <th>KDV %</th>
+                  <th>KDV Tutarı</th>
                   <th>Tutar</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.items.map((item, idx) => (
                   <tr key={idx}>
-                    <td>#{item.productId}</td>
+                    <td>{item.stockCode ?? '-'}</td>
+                    <td>{item.productName ?? `#${item.productId}`}</td>
                     <td>{item.quantity}</td>
+                    <td>{item.unit ?? '-'}</td>
                     <td>{money(item.unitPrice)}</td>
                     <td>{item.vatRate}</td>
+                    <td>{money(item.vatAmount)}</td>
                     <td>{money(item.lineTotal)}</td>
                   </tr>
                 ))}

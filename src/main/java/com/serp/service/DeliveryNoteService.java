@@ -91,6 +91,7 @@ public class DeliveryNoteService {
         existing.setActualShipDate(updated.getActualShipDate());
         existing.setVehiclePlate(updated.getVehiclePlate());
         existing.setCarrierTaxNumber(updated.getCarrierTaxNumber());
+        existing.setDriverName(updated.getDriverName());
         existing.getItems().clear();
         for (DeliveryNoteItem item : updated.getItems()) {
             item.setDeliveryNote(existing);
