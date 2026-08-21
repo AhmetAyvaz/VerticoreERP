@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CheckNote, Customer, Supplier } from '../../api/types'
+import { FileSignature } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
 
 const STATUS_LABELS: Record<string, string> = {
   PORTFOYDE: 'Portfoyde',
@@ -81,10 +83,16 @@ export function CheckNoteListPage() {
 
   return (
     <div>
-      <h2>Cek/Senet Hareketleri</h2>
-      <p>
-        <Link to="/finance/checks/form">+ Yeni Cek/Senet</Link>
-      </p>
+      <PageHeader
+        breadcrumb={['Finans Yonetimi', 'Islemler', 'Cek/Senet Hareketleri']}
+        title="Cek/Senet Hareketleri"
+        badge={{ icon: FileSignature, text: `Toplam: ${checks.length} Kayit` }}
+        actions={
+          <Link to="/finance/checks/form" className="btn btn-primary">
+            + Yeni Cek/Senet
+          </Link>
+        }
+      />
       <DataTable
         rows={checks}
         columns={columns}

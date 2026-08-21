@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer } from '../../api/types'
+import { Users } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 import { CustomerForm } from './CustomerForm'
 
 /**
@@ -142,12 +144,16 @@ export function CustomerListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Musteriler</h2>
-        <button type="button" className="btn btn-primary" onClick={openNew}>
-          + Ekle
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Satis Yonetimi', 'Islemler', 'Musteri Listesi']}
+        title="Musteriler"
+        badge={{ icon: Users, text: `Toplam: ${customers.length} Kayit` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            + Ekle
+          </button>
+        }
+      />
       <DataTable
         rows={customers}
         columns={columns}
@@ -155,6 +161,7 @@ export function CustomerListPage() {
         storageKey="table_cust_v1"
         onEdit={openEdit}
         onDelete={onDelete}
+        selectable
         defaultPinnedKeys={['customerCode', 'companyName']}
         defaultHiddenKeys={[
           'taxOffice',

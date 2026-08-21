@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, StockMovement, Warehouse } from '../../api/types'
+import { Repeat } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
 
 /** bkz. serp-spec.md SS3.4 (Stok Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
 export function InventoryTransactionsPage() {
@@ -34,7 +36,11 @@ export function InventoryTransactionsPage() {
 
   return (
     <div>
-      <h2>Stok Hareketleri</h2>
+      <PageHeader
+        breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok Hareketleri']}
+        title="Stok Hareketleri"
+        badge={{ icon: Repeat, text: `Toplam: ${movements.length} Hareket` }}
+      />
       <DataTable rows={movements} columns={columns} getRowId={(m) => m.id!} searchPlaceholder="Hareket ara..." />
     </div>
   )

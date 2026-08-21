@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Supplier } from '../../api/types'
+import { Factory } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 import { SupplierForm } from './SupplierForm'
 
 /**
@@ -141,12 +143,16 @@ export function SupplierListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Tedarikciler</h2>
-        <button type="button" className="btn btn-primary" onClick={openNew}>
-          + Ekle
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Satin Alma Yonetimi', 'Islemler', 'Tedarikci Listesi']}
+        title="Tedarikciler"
+        badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayit` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            + Ekle
+          </button>
+        }
+      />
       <DataTable
         rows={suppliers}
         columns={columns}
@@ -154,6 +160,7 @@ export function SupplierListPage() {
         storageKey="table_supp_v1"
         onEdit={openEdit}
         onDelete={onDelete}
+        selectable
         defaultPinnedKeys={['supplierCode', 'companyName']}
         defaultHiddenKeys={[
           'taxOffice',

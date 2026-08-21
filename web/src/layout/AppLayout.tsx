@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   Calculator,
+  ChevronRight,
   CreditCard,
   FileInput,
   FileSignature,
@@ -11,6 +12,7 @@ import {
   FolderCog,
   Landmark,
   Link2,
+  ListChecks,
   NotebookPen,
   Package,
   PackageSearch,
@@ -18,6 +20,7 @@ import {
   Settings,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
   Truck,
   UserCog,
   Users,
@@ -28,7 +31,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import type { MenuItem } from '../api/types'
 import { AppSelectionProvider } from './AppSelectionContext'
@@ -103,11 +106,14 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
 // digerleri menude gorunur ama "yakinda" yer tutucusuna gider (bkz. SS15
 // ek gorev 16 - buyuk kapsamli tam ekran seti ayri bir calisma).
 // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Sicak/
-// Hizli Satis (POS) ve Gun Sonu Arac Mutabakati route'lari (sayfalari dahil)
-// TAMAMEN kaldirildi (kullaniciyla teyit edildi). Iade Olusturma route'lari
-// (sales/returns/form, purchases/returns/form) KALDI - Fatura Listesi'ndeki
-// Akilli Islemler menusu hala bunlara yonlendiriyor, yalnizca sidebar
-// menu kaydi kaldirildi (bkz. MenuService.java).
+// Hizli Satis (POS - van sales) ve Gun Sonu Arac Mutabakati route'lari
+// (sayfalari dahil) TAMAMEN kaldirildi (kullaniciyla teyit edildi). Bu ayri
+// bir ekrandir - "Hizli Satis (POS)" (/sales/pos, PosPage.tsx) HIC
+// silinmedi, arac altyapisina bagimli degildir, menude kalmaya devam eder
+// (bkz. PROGRESS.md madde 42). Iade Olusturma route'lari (sales/returns/form,
+// purchases/returns/form) KALDI - Fatura Listesi'ndeki Akilli Islemler
+// menusu hala bunlara yonlendiriyor, yalnizca sidebar menu kaydi kaldirildi
+// (bkz. MenuService.java).
 const IMPLEMENTED_ROUTES = new Set([
   '/sales/customers',
   '/sales/customers/form',
@@ -158,10 +164,49 @@ const IMPLEMENTED_ROUTES = new Set([
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
+const SIDEBAR_OPEN_GROUPS_KEY = 'sidebar_open_subgroups'
+
+type SubCategory = 'OPERATIONS' | 'REPORTS' | 'SETUP'
+
+const SUBCATEGORY_LABELS: Record<SubCategory, string> = {
+  OPERATIONS: 'Islemler',
+  REPORTS: 'Raporlar',
+  SETUP: 'Kurulum',
+}
+const SUBCATEGORY_ICONS: Record<SubCategory, LucideIcon> = {
+  OPERATIONS: ListChecks,
+  REPORTS: BarChart3,
+  SETUP: SlidersHorizontal,
+}
+const SUBCATEGORY_ORDER: SubCategory[] = ['OPERATIONS', 'REPORTS', 'SETUP']
+
+// bkz. GÖREV bölüm 1.2 (Modul Ici Hiyerarsik Yapilandirma) - her modul
+// Islemler/Raporlar/Kurulum alt kategorilerine ayrilir. Yalnizca birden
+// fazla is-alani iceren islemsel moduller (SATIS/SATIN ALMA/STOK/FINANS/
+// MUHASEBE) icin uygulanir; SYSTEM/MASTER_DATA zaten homojen (tamami
+// kurulum-turu) oldugundan bolme yapay bir bosluk yaratir, duz listelenir.
+const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING'])
+
+function categorize(route: string): SubCategory {
+  if (route.includes('/reports')) return 'REPORTS'
+  if (route.includes('/settings') || route.includes('chart-of-accounts') || route.includes('posting-rules')) {
+    return 'SETUP'
+  }
+  return 'OPERATIONS'
+}
 
 export function AppLayout() {
   const [menu, setMenu] = useState<MenuItem[]>([])
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
+  const [manuallyOpenGroups, setManuallyOpenGroups] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(SIDEBAR_OPEN_GROUPS_KEY)
+      return raw ? new Set(JSON.parse(raw)) : new Set()
+    } catch {
+      return new Set()
+    }
+  })
+  const location = useLocation()
 
   useEffect(() => {
     apiClient.get<MenuItem[]>('/api/config/menu').then((res) => setMenu(res.data))
@@ -170,6 +215,19 @@ export function AppLayout() {
   useEffect(() => {
     localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0')
   }, [collapsed])
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_OPEN_GROUPS_KEY, JSON.stringify([...manuallyOpenGroups]))
+  }, [manuallyOpenGroups])
+
+  const toggleGroup = (key: string) => {
+    setManuallyOpenGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   const grouped = menu
     .filter((item) => item.enabled)
@@ -196,6 +254,25 @@ export function AppLayout() {
           <nav>
             {Object.entries(grouped).map(([module, items]) => {
               const ModuleIcon = MODULE_ICONS[module] ?? FolderCog
+              const useSubcategories = MODULES_WITH_SUBCATEGORIES.has(module) && !collapsed
+
+              const renderLink = (item: MenuItem) => {
+                const Icon = ROUTE_ICONS[item.route] ?? FolderCog
+                return (
+                  <NavLink
+                    key={item.route}
+                    to={IMPLEMENTED_ROUTES.has(item.route) ? item.route : `/soon${item.route}`}
+                    className={({ isActive }) => (isActive ? 'active' : undefined)}
+                    title={collapsed ? item.label : undefined}
+                  >
+                    <span className="sidebar-link-icon">
+                      <Icon size={16} strokeWidth={2} />
+                    </span>
+                    {!collapsed && <span className="sidebar-link-text">{item.label}</span>}
+                  </NavLink>
+                )
+              }
+
               return (
                 <div className="sidebar-group" key={module}>
                   <div className="sidebar-group-title" title={MODULE_LABELS[module] ?? module}>
@@ -207,22 +284,34 @@ export function AppLayout() {
                       MODULE_LABELS[module] ?? module
                     )}
                   </div>
-                  {items.map((item) => {
-                    const Icon = ROUTE_ICONS[item.route] ?? FolderCog
-                    return (
-                      <NavLink
-                        key={item.route}
-                        to={IMPLEMENTED_ROUTES.has(item.route) ? item.route : `/soon${item.route}`}
-                        className={({ isActive }) => (isActive ? 'active' : undefined)}
-                        title={collapsed ? item.label : undefined}
-                      >
-                        <span className="sidebar-link-icon">
-                          <Icon size={16} strokeWidth={2} />
-                        </span>
-                        {!collapsed && <span className="sidebar-link-text">{item.label}</span>}
-                      </NavLink>
-                    )
-                  })}
+                  {useSubcategories
+                    ? (() => {
+                        const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [] }
+                        for (const item of items) bySub[categorize(item.route)].push(item)
+                        return SUBCATEGORY_ORDER.filter((sub) => bySub[sub].length > 0).map((sub) => {
+                          const groupKey = `${module}::${sub}`
+                          const hasActiveRoute = bySub[sub].some(
+                            (item) => location.pathname === item.route || location.pathname === `/soon${item.route}`,
+                          )
+                          const isOpen = manuallyOpenGroups.has(groupKey) || hasActiveRoute
+                          const SubIcon = SUBCATEGORY_ICONS[sub]
+                          return (
+                            <div className="sidebar-subgroup" key={groupKey}>
+                              <button
+                                type="button"
+                                className={`sidebar-subgroup-title${isOpen ? ' sidebar-subgroup-title-open' : ''}`}
+                                onClick={() => toggleGroup(groupKey)}
+                              >
+                                <SubIcon size={13} strokeWidth={2} className="sidebar-subgroup-icon" />
+                                <span>{SUBCATEGORY_LABELS[sub]}</span>
+                                <ChevronRight size={13} strokeWidth={2} className="sidebar-subgroup-chevron" />
+                              </button>
+                              {isOpen && <div className="sidebar-subgroup-items">{bySub[sub].map(renderLink)}</div>}
+                            </div>
+                          )
+                        })
+                      })()
+                    : items.map(renderLink)}
                 </div>
               )
             })}

@@ -1,8 +1,10 @@
+import { Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 import { WarehouseForm } from './WarehouseForm'
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
@@ -84,18 +86,23 @@ export function WarehouseListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Depo Listesi</h2>
-        <button type="button" className="btn btn-primary" onClick={openNew}>
-          + Yeni Depo Ekle
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Stok Yonetimi', 'Islemler', 'Depo Listesi']}
+        title="Depo Listesi"
+        badge={{ icon: WarehouseIcon, text: `Toplam: ${warehouses.length} Depo` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            + Yeni Depo Ekle
+          </button>
+        }
+      />
       <DataTable
         rows={warehouses}
         columns={columns}
         getRowId={(w) => w.id!}
         onEdit={openEdit}
         onDelete={onDelete}
+        selectable
         searchPlaceholder="Depo ara..."
         storageKey="table_warehouse_v1"
         defaultPinnedKeys={['warehouseCode', 'warehouseName']}

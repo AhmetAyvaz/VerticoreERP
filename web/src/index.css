@@ -323,6 +323,14 @@ select:disabled {
   overflow-y: auto;
   position: relative;
   z-index: 50;
+  /* bkz. GÖREV bölüm 2.2 - varsayilan tarayici scrollbar'i (gri kaydirma
+   * cubugu) gizlenir, kaydirma islevi KORUNUR (overflow-y:auto degismedi) -
+   * yalnizca gorsel gostergesi kaldirilir, koyu/mor temayla bütünlesik. */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* eski Edge/IE */
+}
+.sidebar::-webkit-scrollbar {
+  display: none; /* Chrome/Safari/Edge (Chromium) */
 }
 .sidebar-collapsed {
   width: 64px;
@@ -392,6 +400,52 @@ select:disabled {
 .sidebar-group-icon {
   display: inline-flex;
   opacity: 0.85;
+}
+/* bkz. GÖREV bölüm 1.2 (Modul Ici Hiyerarsik Yapilandirma) - Islemler/
+ * Raporlar/Kurulum accordion alt-kategorileri. Aktif rota iceren kategori
+ * (bkz. AppLayout.tsx `hasActiveRoute`) otomatik acik baslar; kullanicinin
+ * elle actigi/kapattigi kategoriler localStorage'da kalicidir. */
+.sidebar-subgroup {
+  margin-bottom: 0.15rem;
+}
+.sidebar-subgroup-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 1rem;
+  border: none;
+  background: none;
+  color: #a5abd6;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.sidebar-subgroup-title:hover {
+  color: #f1f5f9;
+}
+.sidebar-subgroup-icon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+.sidebar-subgroup-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+  opacity: 0.7;
+}
+.sidebar-subgroup-title-open .sidebar-subgroup-chevron {
+  transform: rotate(90deg);
+}
+.sidebar-subgroup-items {
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-subgroup-items a {
+  padding-left: 2.05rem;
 }
 .sidebar a {
   display: flex;
@@ -794,6 +848,59 @@ select:disabled {
   flex-shrink: 0;
 }
 
+/* bkz. GÖREV bölüm 4 (PageHeader) - eski ham "<h2>Basliklar</h2> + Ekle"
+ * satirinin yerini alir. Solda soluk breadcrumb + kurumsal baslik, sagda
+ * ozet rozeti + sayfa aksiyonlari (orn. "+ Ekle"). */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 0.9rem 0.25rem 1rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+  background: rgba(248, 250, 252, 0.4);
+  gap: 1rem;
+}
+.page-header-left {
+  min-width: 0;
+}
+.page-header-breadcrumb {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  letter-spacing: 0.01em;
+  margin-bottom: 0.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.page-header-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1e293b;
+  letter-spacing: -0.01em;
+}
+.page-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+.page-header-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--color-primary-bg-soft);
+  color: #6d28d9;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
 /* Tables & forms */
 table {
   border-collapse: collapse;
@@ -1008,11 +1115,22 @@ tbody tr:last-child td {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
   margin: 0.75rem 0;
 }
 .data-table-search {
   padding: 0.5rem 0.75rem;
   width: 260px;
+}
+/* bkz. GÖREV bölüm 5.5 - coklu secim gostergesi ("3 kayit secildi"). */
+.data-table-selected-count {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-bg-soft);
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 .data-table-container {
   background: var(--color-surface);
@@ -1057,6 +1175,40 @@ tbody tr:last-child td {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   overflow: hidden;
+  position: relative;
+}
+/* bkz. GÖREV bölüm 5.5 - en soldaki checkbox kolonu (dar, ortalanmis, her
+ * zaman gorunur - pin/gizleme mantiginin disinda). */
+.data-table-th-checkbox,
+.data-table-td-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--color-surface);
+}
+.data-table-th-checkbox {
+  background: #f1f5f9;
+  z-index: 3;
+}
+.data-table-row:hover .data-table-td-checkbox {
+  background: #f8fafc;
+}
+/* bkz. GÖREV bölüm 5.3 - kolon ayracindan surukleyerek boyutlandirma
+ * (mousedown ile baslatilir, cift tiklama auto-fit yapar). */
+.data-table-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 4;
+}
+.data-table-resize-handle:hover {
+  background: rgba(99, 102, 241, 0.35);
 }
 .data-table-th-row {
   display: flex;
@@ -1104,6 +1256,18 @@ tbody tr:last-child td {
 }
 .data-table-gear-btn:hover {
   color: var(--color-primary);
+}
+/* bkz. GÖREV bölüm 5.2 - Islemler kolon basligi artik bos degil, gorunur
+ * "Islemler" metni + carh ikonu birlikte, compact genislikte (bkz.
+ * DEFAULT_ACTIONS_COLUMN_WIDTH). */
+.data-table-th-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.data-table-actions-label {
+  white-space: nowrap;
 }
 /* bkz. PROGRESS.md madde 40 - sola sabitlenen (pinned) kolonlar; sagdaki
  * Islemler sutunu HER ZAMAN sabit (bkz. .data-table-th-pinned-right). */

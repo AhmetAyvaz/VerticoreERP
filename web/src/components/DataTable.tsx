@@ -17,7 +17,9 @@ export interface ColumnDef<T> {
   /** CSS Grid track genisligi (varsayilan: '1fr'). Sabit genislik icin orn. '140px'.
    * bkz. PROGRESS.md madde 40 - sabitlenen (pinned) kolonlarda kumulatif `left`
    * ofseti bu degerden hesaplanir, bu yuzden pinlenebilir kolonlarda sabit bir
-   * piksel genisligi (orn. '140px') vermek onerilir. */
+   * piksel genisligi (orn. '140px') vermek onerilir. Kullanici surukleyerek
+   * boyutlandirirsa/auto-fit yaparsa bu deger localStorage'daki `columnWidths`
+   * ile GECERSIZ KILINIR (bkz. madde 42). */
   width?: string
 }
 
@@ -30,10 +32,17 @@ type FilterValue = string | NumberRangeFilter | undefined
 
 const DEFAULT_PINNED_WIDTH_PX = 160
 const MAX_PINNED_COLUMNS = 3
+const CHECKBOX_COLUMN_WIDTH_PX = 40
+const MIN_COLUMN_WIDTH_PX = 50
+const MAX_COLUMN_WIDTH_PX = 560
 
 interface StoredTableState {
   visibility: Record<string, boolean>
   pinned: string[]
+  /** bkz. GÖREV bölüm 5.4 - surukle-birak kolon sirasi (tum kolon key'leri, goruntuleme sirasiyla). */
+  order: string[]
+  /** bkz. GÖREV bölüm 5.3 - kullanicinin elle boyutlandirdigi/auto-fit yaptigi kolon genislikleri (px). */
+  widths: Record<string, number>
 }
 
 interface DataTableProps<T> {
@@ -49,7 +58,7 @@ interface DataTableProps<T> {
    * edilir. Hicbir aksiyon (onEdit/onDelete/renderRowActions) verilmezse
    * aksiyon sutunu hic gosterilmez (salt-okunur Hareketler ekranlari icin). */
   renderRowActions?: (row: T) => ReactNode
-  /** Aksiyon sutunu genisligi (varsayilan: ikonlar icin 84px, ozel aksiyon varsa 220px). */
+  /** Aksiyon sutunu genisligi (varsayilan: ikonlar icin 110px, ozel aksiyon varsa 220px). */
   actionsWidth?: string
   pageSize?: number
   searchPlaceholder?: string
@@ -62,10 +71,33 @@ interface DataTableProps<T> {
   defaultPinnedKeys?: string[]
   /** Ilk acilista (kayitli durum yoksa) gizli baslayacak kolonlar (verilmezse tumu gorunur baslar). */
   defaultHiddenKeys?: string[]
+  /** bkz. GÖREV bölüm 5.5 - verilirse en solda checkbox kolonu render edilir;
+   * secili satir ID'leri sayfalama/filtreleme boyunca korunur. */
+  selectable?: boolean
+  /** Bir satirin secilebilir olup olmadigini belirler (varsayilan: hepsi secilebilir - orn.
+   * yalnizca OPEN irsaliyeler secilebilir gibi kisitlar icin kullanilir). */
+  isRowSelectable?: (row: T) => boolean
+  /** Secim degistiginde (satir/tumu toggle) cagrilir - secili ID kumesini tasir. */
+  onSelectionChange?: (selectedIds: Set<string | number>) => void
 }
 
-const DEFAULT_ACTIONS_COLUMN_WIDTH = '84px'
+const DEFAULT_ACTIONS_COLUMN_WIDTH = '110px'
 const CUSTOM_ACTIONS_COLUMN_WIDTH = '220px'
+
+let measureCanvasCtx: CanvasRenderingContext2D | null = null
+/** bkz. GÖREV bölüm 5.3 - cift tiklamayla auto-fit icin performansli genislik
+ * olcumu: gercek DOM node'lari layout'a sokmak yerine tek bir <canvas>
+ * baglaminin `measureText`'i kullanilir (donma riski olmadan yuzlerce
+ * hucreyi anlik olcebilir). */
+function measureTextWidth(text: string, font: string): number {
+  if (!measureCanvasCtx) {
+    const canvas = document.createElement('canvas')
+    measureCanvasCtx = canvas.getContext('2d')
+  }
+  if (!measureCanvasCtx) return text.length * 7
+  measureCanvasCtx.font = font
+  return measureCanvasCtx.measureText(text).width
+}
 
 /**
  * bkz. docs/ui-patterns.md SS3/SS4 (Standart Liste Sayfasi Sablonu +
@@ -73,31 +105,24 @@ const CUSTOM_ACTIONS_COLUMN_WIDTH = '220px'
  * siralama, sayfalama, sutun bazli filtre ve sanallastirma burada bir
  * kere yazilir.
  *
+ * bkz. PROGRESS.md madde 42 - GÖREV bölüm 5 (Tablo/Grid UX Refactoring):
+ * en solda opsiyonel checkbox kolonu (sayfalama-korumali coklu secim),
+ * kolon ayracindan surukleyerek boyutlandirma + cift-tikla auto-fit
+ * (canvas text measurement ile performansli), surukle-birak kolon
+ * sirasi (localStorage kalici) eklendi. Islemler kolonuna gorunur
+ * "Islemler" metni + compact genislik verildi (bkz. madde 42).
+ *
  * bkz. PROGRESS.md madde 40 - Dinamik Kolon Sabitleme (Pinning) + Carh
  * (Gear) ikonuyla Kolon Gorunurlugu buraya (TEK, paylasilan bilesen) eklendi
- * - boylece bu bileseni kullanan TUM liste ekranlarina (Musteri/Tedarikci
- * dahil, eskiden ayri AdvancedDataGrid.tsx kullaniyordu - bkz. madde 40
- * "tablo mimarisi birlestirme" karari) otomatik yayilir, ekran basina tekrar
- * yazilmaz. Islemler kolonu HER ZAMAN sagda sabit (sticky right); digerleri
- * kullanicinin basliktaki pin ikonuna tiklamasiyla sola sabitlenir (en fazla
- * 3 - mizanpaj emniyeti). Carh (gear) ikonu Islemler basligi icine
- * yerlestirilir (aksiyon sutunu yoksa bile gorunurluk kontrolu icin kucuk
- * bir sticky-right "araclar" sutunu render edilir).
+ * - boylece bu bileseni kullanan TUM liste ekranlarina otomatik yayilir,
+ * ekran basina tekrar yazilmaz. Islemler kolonu HER ZAMAN sagda sabit
+ * (sticky right); digerleri kullanicinin basliktaki pin ikonuna
+ * tiklamasiyla sola sabitlenir (en fazla 3 - mizanpaj emniyeti).
  *
  * Onemli: header ve govde satirlari native HTML <table> DEGIL, CSS Grid
  * ile hizalanir ve TEK bir `gridTemplateColumns` degerini paylasir (bkz.
- * asagidaki `gridTemplateColumns` degiskeni). Once <table>/<tbody> ile
- * denenmisti; sanallastirma icin her satira ayri ayri `display: table`
- * verilince her satir kendi basina izole bir mini-tabloya donusuyor ve
- * sutun genisliklerini yalnizca kendi hucrelerine gore hesapliyordu -
- * bu da header'in genislikleriyle (ve satirlarin birbiriyle) hizasinin
- * bozulmasina yol aciyordu, ozellikle bir sutunun filtre kutusu acilip
- * header hucresinin icerigi/yuksekligi degisince. CSS Grid'de tum
- * satirlar (header dahil) ayni `gridTemplateColumns` string'ini
- * kullandigi icin bu sinif hatasi yapisal olarak imkansiz hale gelir.
- * (bkz. madde 39 - table-layout:fixed + overflow:visible sticky notu -
- * CSS Grid'de bu Chrome kisitlamalari GECERLI DEGIL, `position: sticky`
- * dogrudan grid item'larda sorunsuz calisir.)
+ * asagidaki `gridTemplateColumns` degiskeni) - CSS Grid'de `position:
+ * sticky` dogrudan grid item'larda sorunsuz calisir (bkz. madde 39).
  */
 export function DataTable<T>({
   rows,
@@ -112,6 +137,9 @@ export function DataTable<T>({
   storageKey,
   defaultPinnedKeys,
   defaultHiddenKeys,
+  selectable,
+  isRowSelectable,
+  onSelectionChange,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null)
@@ -120,8 +148,11 @@ export function DataTable<T>({
   const [page, setPage] = useState(0)
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const menuRef = useRef<HTMLDivElement>(null)
   const gearBtnRef = useRef<HTMLButtonElement>(null)
+  const onSelectionChangeRef = useRef(onSelectionChange)
+  onSelectionChangeRef.current = onSelectionChange
 
   const allKeys = useMemo(() => columns.map((c) => c.key), [columns])
 
@@ -129,15 +160,26 @@ export function DataTable<T>({
     const defaultState: StoredTableState = {
       visibility: Object.fromEntries(allKeys.map((k) => [k, !defaultHiddenKeys?.includes(k)])),
       pinned: (defaultPinnedKeys ?? []).filter((k) => allKeys.includes(k)).slice(0, MAX_PINNED_COLUMNS),
+      order: allKeys,
+      widths: {},
     }
     if (!storageKey) return defaultState
     try {
       const raw = localStorage.getItem(storageKey)
       if (raw) {
-        const parsed = JSON.parse(raw) as StoredTableState
+        const parsed = JSON.parse(raw) as Partial<StoredTableState>
         const sameSet = Object.keys(parsed.visibility ?? {}).length === allKeys.length
           && allKeys.every((k) => Object.prototype.hasOwnProperty.call(parsed.visibility ?? {}, k))
-        if (sameSet) return parsed
+        if (sameSet) {
+          const parsedOrder = parsed.order?.filter((k) => allKeys.includes(k)) ?? []
+          const missingFromOrder = allKeys.filter((k) => !parsedOrder.includes(k))
+          return {
+            visibility: parsed.visibility!,
+            pinned: parsed.pinned ?? [],
+            order: [...parsedOrder, ...missingFromOrder],
+            widths: parsed.widths ?? {},
+          }
+        }
       }
     } catch {
       // bozuk/eski JSON - varsayilana dus
@@ -147,18 +189,25 @@ export function DataTable<T>({
 
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => loadStoredState().visibility)
   const [pinned, setPinned] = useState<string[]>(() => loadStoredState().pinned)
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => loadStoredState().order)
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => loadStoredState().widths)
+  const dragColumnKeyRef = useRef<string | null>(null)
+  const resizingRef = useRef<{ key: string; startX: number; startWidth: number } | null>(null)
+  const thRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   useEffect(() => {
     const stored = loadStoredState()
     setVisibility(stored.visibility)
     setPinned(stored.pinned)
+    setColumnOrder(stored.order)
+    setColumnWidths(stored.widths)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey, allKeys.join(',')])
 
   useEffect(() => {
     if (!storageKey) return
-    localStorage.setItem(storageKey, JSON.stringify({ visibility, pinned }))
-  }, [storageKey, visibility, pinned])
+    localStorage.setItem(storageKey, JSON.stringify({ visibility, pinned, order: columnOrder, widths: columnWidths }))
+  }, [storageKey, visibility, pinned, columnOrder, columnWidths])
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
@@ -169,6 +218,48 @@ export function DataTable<T>({
     document.addEventListener('mousedown', onClickOutside)
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
+
+  // bkz. GÖREV bölüm 5.3 - surukle-tut boyutlandirma: mouseup/mousemove
+  // document seviyesinde dinlenir (fare hizli hareket edip handle'dan
+  // cikabilir).
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      const r = resizingRef.current
+      if (!r) return
+      const delta = e.clientX - r.startX
+      const newWidth = Math.min(MAX_COLUMN_WIDTH_PX, Math.max(MIN_COLUMN_WIDTH_PX, Math.round(r.startWidth + delta)))
+      setColumnWidths((prev) => ({ ...prev, [r.key]: newWidth }))
+    }
+    const onMouseUp = () => {
+      resizingRef.current = null
+    }
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+    return () => {
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+    }
+  }, [])
+
+  const startResize = (key: string, e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const rect = thRefs.current[key]?.getBoundingClientRect()
+    resizingRef.current = { key, startX: e.clientX, startWidth: rect?.width ?? 140 }
+  }
+
+  const autoFitColumn = (col: ColumnDef<T>) => {
+    const headerFont = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    const cellFont = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+    let maxWidth = measureTextWidth(col.header, headerFont)
+    for (const row of pageRows) {
+      const text = String(col.accessor(row) ?? '-')
+      const w = measureTextWidth(text, cellFont)
+      if (w > maxWidth) maxWidth = w
+    }
+    const finalWidth = Math.min(MAX_COLUMN_WIDTH_PX, Math.max(MIN_COLUMN_WIDTH_PX, Math.ceil(maxWidth) + 44))
+    setColumnWidths((prev) => ({ ...prev, [col.key]: finalWidth }))
+  }
 
   const togglePin = (key: string) => {
     setPinned((prev) => {
@@ -182,9 +273,14 @@ export function DataTable<T>({
   const resolvedActionsWidth = actionsWidth ?? (renderRowActions ? CUSTOM_ACTIONS_COLUMN_WIDTH : DEFAULT_ACTIONS_COLUMN_WIDTH)
   // bkz. yorum yukarida - aksiyon yoksa bile carh (gorunurluk) icin dar bir sutun.
   const showActionsColumn = hasActions || columns.length > 0
-  const actionsColumnWidth = hasActions ? resolvedActionsWidth : '44px'
+  const actionsColumnWidth = hasActions ? resolvedActionsWidth : '60px'
 
-  const visibleColumns = useMemo(() => columns.filter((c) => visibility[c.key] !== false), [columns, visibility])
+  const orderedAllColumns = useMemo(() => {
+    const byKey = new Map(columns.map((c) => [c.key, c]))
+    return columnOrder.map((k) => byKey.get(k)).filter((c): c is ColumnDef<T> => !!c)
+  }, [columns, columnOrder])
+
+  const visibleColumns = useMemo(() => orderedAllColumns.filter((c) => visibility[c.key] !== false), [orderedAllColumns, visibility])
   const pinnedColumns = useMemo(
     () => visibleColumns.filter((c) => pinned.includes(c.key)),
     [visibleColumns, pinned],
@@ -195,21 +291,28 @@ export function DataTable<T>({
   )
   const orderedColumns = useMemo(() => [...pinnedColumns, ...scrollableColumns], [pinnedColumns, scrollableColumns])
 
+  const widthFor = (col: ColumnDef<T>): string => (columnWidths[col.key] != null ? `${columnWidths[col.key]}px` : col.width ?? '1fr')
+
   const pinnedLeftOffsets = useMemo(() => {
-    let cumulative = 0
+    let cumulative = selectable ? CHECKBOX_COLUMN_WIDTH_PX : 0
     const offsets = new Map<string, number>()
     for (const c of pinnedColumns) {
       offsets.set(c.key, cumulative)
-      const widthPx = c.width ? Number.parseInt(c.width, 10) : NaN
+      const widthPx = columnWidths[c.key] ?? (c.width ? Number.parseInt(c.width, 10) : NaN)
       cumulative += Number.isFinite(widthPx) ? widthPx : DEFAULT_PINNED_WIDTH_PX
     }
     return offsets
-  }, [pinnedColumns])
+  }, [pinnedColumns, columnWidths, selectable])
 
   const gridTemplateColumns = useMemo(
     () =>
-      [...orderedColumns.map((c) => c.width ?? '1fr'), ...(showActionsColumn ? [actionsColumnWidth] : [])].join(' '),
-    [orderedColumns, showActionsColumn, actionsColumnWidth],
+      [
+        ...(selectable ? [`${CHECKBOX_COLUMN_WIDTH_PX}px`] : []),
+        ...orderedColumns.map((c) => widthFor(c)),
+        ...(showActionsColumn ? [actionsColumnWidth] : []),
+      ].join(' '),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderedColumns, showActionsColumn, actionsColumnWidth, columnWidths, selectable],
   )
 
   const isFilterActive = (value: FilterValue): boolean => {
@@ -305,6 +408,44 @@ export function DataTable<T>({
   const tdStyle = (key: string): CSSProperties | undefined =>
     pinned.includes(key) ? { left: pinnedLeftOffsets.get(key) } : undefined
 
+  // bkz. GÖREV bölüm 5.5 (Coklu Secim Checkbox Entegrasyonu) - secim
+  // sayfalama BOYUNCA (ID bazli) korunur; header checkbox yalnizca MEVCUT
+  // sayfadaki secilebilir satirlari kontrol eder.
+  const selectablePageRows = useMemo(
+    () => pageRows.filter((r) => !isRowSelectable || isRowSelectable(r)),
+    [pageRows, isRowSelectable],
+  )
+  const allPageSelected = selectablePageRows.length > 0 && selectablePageRows.every((r) => selectedIds.has(getRowId(r)))
+  const somePageSelected = selectablePageRows.some((r) => selectedIds.has(getRowId(r)))
+  const headerCheckboxRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (headerCheckboxRef.current) headerCheckboxRef.current.indeterminate = !allPageSelected && somePageSelected
+  }, [allPageSelected, somePageSelected])
+
+  const toggleSelectAllPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allPageSelected) {
+        for (const r of selectablePageRows) next.delete(getRowId(r))
+      } else {
+        for (const r of selectablePageRows) next.add(getRowId(r))
+      }
+      onSelectionChangeRef.current?.(next)
+      return next
+    })
+  }
+
+  const toggleRowSelected = (row: T) => {
+    const id = getRowId(row)
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      onSelectionChangeRef.current?.(next)
+      return next
+    })
+  }
+
   return (
     <div className="data-table" role="table">
       <div className="data-table-toolbar">
@@ -317,21 +458,49 @@ export function DataTable<T>({
             setPage(0)
           }}
         />
+        {selectable && selectedIds.size > 0 && <span className="data-table-selected-count">{selectedIds.size} kayit secildi</span>}
       </div>
 
       <div className="data-table-container">
       <div className="data-table-header-row" role="row" style={rowGridStyle}>
+        {selectable && (
+          <div role="columnheader" className="data-table-th data-table-th-checkbox">
+            <input ref={headerCheckboxRef} type="checkbox" checked={allPageSelected} onChange={toggleSelectAllPage} />
+          </div>
+        )}
         {orderedColumns.map((col) => (
           <div
             key={col.key}
+            ref={(el) => {
+              thRefs.current[col.key] = el
+            }}
             role="columnheader"
             className={thClass(col.key)}
             style={thStyle(col.key)}
             onMouseEnter={() => setHoveredKey(col.key)}
             onMouseLeave={() => setHoveredKey((k) => (k === col.key ? null : k))}
+            draggable
+            onDragStart={() => {
+              dragColumnKeyRef.current = col.key
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => {
+              const dragKey = dragColumnKeyRef.current
+              dragColumnKeyRef.current = null
+              if (!dragKey || dragKey === col.key) return
+              setColumnOrder((prev) => {
+                const next = [...prev]
+                const fromIdx = next.indexOf(dragKey)
+                const toIdx = next.indexOf(col.key)
+                if (fromIdx === -1 || toIdx === -1) return prev
+                next.splice(fromIdx, 1)
+                next.splice(toIdx, 0, dragKey)
+                return next
+              })
+            }}
           >
             <div className="data-table-th-row">
-              <div className="data-table-th-label" onClick={() => toggleSort(col.key)}>
+              <div className="data-table-th-label" onClick={() => toggleSort(col.key)} title="Surukleyerek sirala, tiklayarak sirala">
                 {col.header}
                 {sort?.key === col.key && <span>{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>}
               </div>
@@ -403,10 +572,22 @@ export function DataTable<T>({
                 )}
               </div>
             )}
+            {/* bkz. GÖREV bölüm 5.3 - surukleyerek boyutlandirma ayraci; cift
+             * tiklama icerige gore otomatik sigdirir (canvas text measurement). */}
+            <div
+              className="data-table-resize-handle"
+              onMouseDown={(e) => startResize(col.key, e)}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                autoFitColumn(col)
+              }}
+              title="Suruklyerek boyutlandir, cift tiklayarak sigdir"
+            />
           </div>
         ))}
         {showActionsColumn && (
           <div role="columnheader" className="data-table-th data-table-th-actions data-table-th-pinned-right">
+            <span className="data-table-actions-label">Islemler</span>
             <div ref={menuRef} style={{ position: 'relative', display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 ref={gearBtnRef}
@@ -448,9 +629,11 @@ export function DataTable<T>({
         <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const row = pageRows[virtualRow.index]
+            const rowId = getRowId(row)
+            const rowSelectable = !isRowSelectable || isRowSelectable(row)
             return (
               <div
-                key={getRowId(row)}
+                key={rowId}
                 role="row"
                 className="data-table-row"
                 style={{
@@ -463,6 +646,13 @@ export function DataTable<T>({
                   transform: `translateY(${virtualRow.start}px)`,
                 }}
               >
+                {selectable && (
+                  <div role="cell" className="data-table-td data-table-td-checkbox">
+                    {rowSelectable && (
+                      <input type="checkbox" checked={selectedIds.has(rowId)} onChange={() => toggleRowSelected(row)} />
+                    )}
+                  </div>
+                )}
                 {orderedColumns.map((col) => (
                   <div key={col.key} role="cell" className={tdClass(col.key)} style={tdStyle(col.key)}>
                     {col.render ? col.render(row) : String(col.accessor(row) ?? '-')}

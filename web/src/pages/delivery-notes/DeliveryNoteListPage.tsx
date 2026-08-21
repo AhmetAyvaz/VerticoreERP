@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Supplier } from '../../api/types'
+import { Truck } from 'lucide-react'
 import { ActionsMenu } from '../../components/ActionsMenu'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * bkz. serp-spec.md SS1.8 (Satis) / SS2.7 (Satin Alma) - Irsaliye Listesi, PROGRESS.md
@@ -19,7 +21,10 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
   const [notes, setNotes] = useState<DeliveryNote[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  // bkz. GÖREV bölüm 5.5 (Coklu Secim Checkbox Entegrasyonu) - artik ozel bir
+  // "select" kolonu degil, DataTable'in ortak `selectable`/`isRowSelectable`/
+  // `onSelectionChange` API'si kullanilir (bkz. asagidaki DataTable cagrisi).
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
 
@@ -79,15 +84,6 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
     }
   }, [detail, printMode])
 
-  const toggleSelected = (id: number) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
   const openNotes = notes.filter((n) => n.status === 'OPEN')
   const selectedNotes = openNotes.filter((n) => n.id != null && selectedIds.has(n.id))
   // bkz. yorum yukarida - coklu birlestirme yalnizca AYNI cariye ait secimlerde anlamlidir
@@ -106,17 +102,6 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
 
   const columns: ColumnDef<DeliveryNote>[] = useMemo(
     () => [
-      {
-        key: 'select',
-        header: '',
-        accessor: () => '',
-        width: '40px',
-        searchable: false,
-        render: (n) =>
-          n.status === 'OPEN' && n.id != null ? (
-            <input type="checkbox" checked={selectedIds.has(n.id)} onChange={() => toggleSelected(n.id!)} />
-          ) : null,
-      },
       { key: 'deliveryNoteNumber', header: 'Irsaliye No', accessor: (n) => n.deliveryNoteNumber, filterType: 'text' },
       { key: 'party', header: 'Cari', accessor: (n) => partyName(n.partyId), filterType: 'text' },
       { key: 'deliveryDate', header: 'Tarih', accessor: (n) => n.deliveryDate, filterType: 'text' },
@@ -138,24 +123,28 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedIds, parties],
+    [parties],
   )
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Irsaliye Listesi {direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}</h2>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {canMerge && (
-            <button type="button" className="btn btn-secondary" onClick={mergeSelected}>
-              Secilenleri Birlestirerek Faturalastir ({selectedNotes.length})
+      <PageHeader
+        breadcrumb={[direction === 'SALES' ? 'Satis Yonetimi' : 'Satin Alma Yonetimi', 'Islemler', 'Irsaliye Listesi']}
+        title={`Irsaliye Listesi ${direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}`}
+        badge={{ icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Acik / ${notes.length} Toplam` }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {canMerge && (
+              <button type="button" className="btn btn-secondary" onClick={mergeSelected}>
+                Secilenleri Birlestirerek Faturalastir ({selectedNotes.length})
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
+              + Irsaliye Olustur
             </button>
-          )}
-          <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
-            + Irsaliye Olustur
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
       {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={notes}
@@ -163,6 +152,9 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
         getRowId={(n) => n.id!}
         searchPlaceholder="Irsaliye ara..."
         actionsWidth="200px"
+        selectable
+        isRowSelectable={(n) => n.status === 'OPEN'}
+        onSelectionChange={setSelectedIds}
         renderRowActions={(n) => {
           const isOpen = n.status === 'OPEN'
           return (

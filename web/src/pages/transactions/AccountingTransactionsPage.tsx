@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
+import { Repeat } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Row {
   id: number
@@ -44,7 +46,11 @@ export function AccountingTransactionsPage() {
 
   return (
     <div>
-      <h2>Muhasebe Hareketleri</h2>
+      <PageHeader
+        breadcrumb={['Muhasebe Yonetimi', 'Islemler', 'Muhasebe Hareketleri']}
+        title="Muhasebe Hareketleri"
+        badge={{ icon: Repeat, text: `Toplam: ${rows.length} Hareket` }}
+      />
       <DataTable rows={rows} columns={columns} getRowId={(r) => r.entryNumber || r.id} searchPlaceholder="Hareket ara..." />
     </div>
   )

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { PurchaseInvoice, Supplier } from '../../api/types'
+import { FileText } from 'lucide-react'
 import { ActionsMenu } from '../../components/ActionsMenu'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 
 /** bkz. PROGRESS.md madde 39 - "Fatura Listesi" (Satin Alma), InvoiceListPage.tsx (Satis) ile
  * ayni desende ama GiB/e-Fatura adimlari YOK (satin alma faturasi alici degil, ODEYEN taraf). */
@@ -120,12 +122,19 @@ export function PurchaseInvoiceListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Fatura Listesi (Satin Alma)</h2>
-        <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
-          + Fatura Olustur
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Satin Alma Yonetimi', 'Islemler', 'Fatura Listesi']}
+        title="Fatura Listesi (Satin Alma)"
+        badge={{
+          icon: FileText,
+          text: `${invoices.filter((i) => i.status === 'DRAFT').length} Taslak / ${invoices.filter((i) => i.status === 'APPROVED').length} Onayli`,
+        }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
+            + Fatura Olustur
+          </button>
+        }
+      />
       {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={invoices}
@@ -133,6 +142,7 @@ export function PurchaseInvoiceListPage() {
         getRowId={(i) => i.id!}
         searchPlaceholder="Fatura ara..."
         actionsWidth="200px"
+        selectable
         renderRowActions={(invoice) => {
           const isDraft = invoice.status === 'DRAFT'
           const isApproved = invoice.status === 'APPROVED'

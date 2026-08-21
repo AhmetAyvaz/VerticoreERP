@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CreditNote, Customer, DeliveryNote, Invoice } from '../../api/types'
+import { Repeat } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Row {
   type: string
@@ -84,7 +86,11 @@ export function SalesTransactionsPage() {
 
   return (
     <div>
-      <h2>Satis Hareketleri</h2>
+      <PageHeader
+        breadcrumb={['Satis Yonetimi', 'Islemler', 'Satis Hareketleri']}
+        title="Satis Hareketleri"
+        badge={{ icon: Repeat, text: `Toplam: ${rows.length} Hareket` }}
+      />
       {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={rows}

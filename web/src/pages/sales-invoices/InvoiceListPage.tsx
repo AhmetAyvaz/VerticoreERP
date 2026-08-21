@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice } from '../../api/types'
+import { FileText } from 'lucide-react'
 import { ActionsMenu } from '../../components/ActionsMenu'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * bkz. PROGRESS.md madde 39 - "Fatura Listesi" (Sistem geneli Sidebar Menu
@@ -131,12 +133,19 @@ export function InvoiceListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Fatura Listesi</h2>
-        <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
-          + Fatura Olustur
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Satis Yonetimi', 'Islemler', 'Fatura Listesi']}
+        title="Fatura Listesi"
+        badge={{
+          icon: FileText,
+          text: `${invoices.filter((i) => i.status === 'DRAFT').length} Taslak / ${invoices.filter((i) => i.status === 'APPROVED').length} Onayli`,
+        }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
+            + Fatura Olustur
+          </button>
+        }
+      />
       {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={invoices}
@@ -144,6 +153,7 @@ export function InvoiceListPage() {
         getRowId={(i) => i.id!}
         searchPlaceholder="Fatura ara..."
         actionsWidth="240px"
+        selectable
         renderRowActions={(invoice) => {
           const isDraft = invoice.status === 'DRAFT'
           const isApproved = invoice.status === 'APPROVED'

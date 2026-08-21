@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
+import { Package } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 import { ProductForm } from './ProductForm'
 
 /**
@@ -71,18 +73,23 @@ export function ProductListPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Urunler</h2>
-        <button type="button" className="btn btn-primary" onClick={openNew}>
-          + Ekle
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok/Urun Listesi']}
+        title="Urunler"
+        badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            + Ekle
+          </button>
+        }
+      />
       <DataTable
         rows={products}
         columns={columns}
         getRowId={(p) => p.id!}
         onEdit={openEdit}
         onDelete={onDelete}
+        selectable
         searchPlaceholder="Urun ara..."
         storageKey="table_product_v1"
         defaultPinnedKeys={['stockCode', 'productName']}
