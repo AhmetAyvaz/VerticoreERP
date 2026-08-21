@@ -44,6 +44,9 @@ import { FinanceTransactionsPage } from './pages/transactions/FinanceTransaction
 import { InventoryTransactionsPage } from './pages/transactions/InventoryTransactionsPage'
 import { PurchaseTransactionsPage } from './pages/transactions/PurchaseTransactionsPage'
 import { SalesTransactionsPage } from './pages/transactions/SalesTransactionsPage'
+import { EInvoiceInboxPage } from './pages/efatura/EInvoiceInboxPage'
+import { EInvoiceOutboxPage } from './pages/efatura/EInvoiceOutboxPage'
+import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 
 /**
@@ -76,6 +79,8 @@ function App() {
           <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
           <Route path="inventory/products/form" element={<Navigate to="/inventory/products/new" replace />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
+          <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
+          <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
           <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
@@ -119,6 +124,8 @@ function App() {
           <Route path="settings/finance-parameters" element={<FinanceParametersPage />} />
           <Route path="settings/invoicing-parameters" element={<InvoicingParametersPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
+          <Route path="efatura/outbox" element={<EInvoiceOutboxPage />} />
+          <Route path="efatura/inbox" element={<EInvoiceInboxPage />} />
           <Route path="sales/pos" element={<PosPage />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />

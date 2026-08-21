@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.EfaturaStatus;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.purchase.PurchaseInvoice;
@@ -19,8 +20,28 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Satin alma faturasi onay akisi (bkz. serp-spec.md SS2.3, SS2.9 ve SS15
- * madde 3): irsaliyeden gelmiyorsa ve PURCH_INV_AUTO_STOCK_ENTRY aciksa stok
- * artisi, otomatik yevmiye kaydi ve (aciksa) urun alis fiyati guncellemesi.
+ * madde 3) ve Gelen e-Fatura GİB simülasyon durum makinesi (bkz. GÖREV
+ * bölüm 7, madde 46).
+ *
+ * <p>bkz. GÖREV bölüm 7.B.3 (madde 46) - Satış tarafından (bkz.
+ * {@link SalesInvoiceService}) KASITLI OLARAK FARKLI bir zamanlama: PRD
+ * Gelen e-Fatura için stok artışını da "otomatik ürün giriş irsaliyesi
+ * oluşturularak" AÇIKÇA "Onaylandı olduğu AN"a bağlıyor (satış tarafı için
+ * PRD stok zamanlamasını değiştirmiyor, yalnızca Yevmiye zamanlamasını
+ * değiştiriyor). Bu nedenle burada hem stok artışı HEM Yevmiye Fişi
+ * {@link #confirmEfatura}'ya (GİB onay simülasyonu) ertelenir; {@link #approve}
+ * ("Onayla &amp; GİB'e Gönder") yalnızca tedarikçi cari bakiyesini (satın alma
+ * borcu - fiziksel teslimattan BAĞIMSIZ bir muhasebe kavramı) günceller ve
+ * efaturaStatus'u PENDING'e taşır. "Hedef Depo" seçimi (PRD'nin GİB
+ * listesinde "kullanıcının satırda seçeceği" ifadesi) {@link #confirmEfatura}
+ * çağrısında parametre olarak alınır; fatura henüz bir depoya bağlı değilse
+ * zorunludur. Kapsam kararı: ayrı, gerçek bir "otomatik irsaliye" DOKÜMANI
+ * (DeliveryNote kaydı) OLUŞTURULMAZ - mevcut {@code StockMovementService}
+ * çağrısı zaten aynı işlevi (deponun stoğunun artması, denetlenebilir bir
+ * stock_movements satırı) görür; ayrı bir DeliveryNote+onay-kademesi
+ * fabrikasyonu (mevcut irsaliye mimarisiyle çakışan, gereksiz karmaşıklık ve
+ * regresyon riski taşıyan) bilinçli olarak yapılmadı (bkz. PROGRESS.md madde
+ * 46.G).
  */
 @Service
 public class PurchaseInvoiceService {
@@ -50,6 +71,9 @@ public class PurchaseInvoiceService {
         this.supplierRepository = supplierRepository;
     }
 
+    /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - yalnızca tedarikçi cari bakiyesi
+     * (satın alma borcu) burada işlenir; stok artışı VE Yevmiye Fişi {@link #confirmEfatura}'ya
+     * ertelenir (bkz. sınıf yorumu - satış tarafından KASITLI OLARAK farklı). */
     @Transactional
     public PurchaseInvoice approve(Long purchaseInvoiceId, Long approvedByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
@@ -57,6 +81,51 @@ public class PurchaseInvoiceService {
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
         if (invoice.getStatus() != DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
+        }
+
+        invoice.setStatus(DocumentStatus.APPROVED);
+        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        purchaseInvoiceRepository.save(invoice);
+
+        // bkz. PROGRESS.md madde 39 - Supplier.balance daha once hicbir yerde guncellenmiyordu
+        // (SalesInvoiceService.approve() ile ayni denetimde bulundu); onayda ARTIRILMASI, iptalde
+        // "cari borc dusmeli" gereksiniminin dogru calismasi icin gereklidir.
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                supplier.setBalance(nz(supplier.getBalance()).add(invoice.getGrandTotal()));
+                supplierRepository.save(supplier);
+            }
+        }
+
+        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
+        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /**
+     * bkz. GÖREV bölüm 7.B.3 (madde 46) - "Gelen e-Fatura Onaylandığı AN": stok artışı VE
+     * Yevmiye Fişi BURADA (GİB onay simülasyonunda) işlenir; efaturaStatus PENDING -&gt;
+     * CONFIRMED. {@code targetWarehouseId} - PRD'nin "kullanıcının satırda seçeceği Hedef
+     * Depo"su; fatura henüz bir depoya bağlı değilse ZORUNLUDUR (aksi halde stok hangi depoya
+     * girecek belli olmaz), zaten bağlıysa (orn. Taslak formunda seçilmişse) yok sayılır.
+     */
+    @Transactional
+    public PurchaseInvoice confirmEfatura(Long purchaseInvoiceId, Long confirmedByUserId, Long targetWarehouseId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura GİB'de onaylanabilir: id=" + purchaseInvoiceId);
+        }
+        if (invoice.getWarehouseId() == null) {
+            if (targetWarehouseId == null) {
+                throw new BusinessRuleViolationException(
+                        "Bu fatura henüz bir depoya bağlı değil - GİB onayı için Hedef Depo seçilmelidir.");
+            }
+            invoice.setWarehouseId(targetWarehouseId);
         }
 
         boolean fromDeliveryNote =
@@ -73,25 +142,11 @@ public class PurchaseInvoiceService {
                         invoice.getWarehouseId(),
                         StockMovementType.FATURA_GIRIS,
                         invoice.getId(),
-                        item.getQuantity(),
+                        baseUnitQuantity(item),
                         item.getUnitPrice());
                 if (updateBuyPrice) {
                     updateProductBuyPrice(item);
                 }
-            }
-        }
-
-        invoice.setStatus(DocumentStatus.APPROVED);
-        purchaseInvoiceRepository.save(invoice);
-
-        // bkz. PROGRESS.md madde 39 - Supplier.balance daha once hicbir yerde guncellenmiyordu
-        // (SalesInvoiceService.approve() ile ayni denetimde bulundu); onayda ARTIRILMASI, iptalde
-        // "cari borc dusmeli" gereksiniminin dogru calismasi icin gereklidir.
-        if (invoice.getSupplierId() != null) {
-            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-            if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).add(invoice.getGrandTotal()));
-                supplierRepository.save(supplier);
             }
         }
 
@@ -103,13 +158,41 @@ public class PurchaseInvoiceService {
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
                 .entryDate(invoice.getInvoiceDate())
-                .createdBy(approvedByUserId)
+                .createdBy(confirmedByUserId)
                 .description("Satin Alma Faturasi No: " + invoice.getInvoiceNumber())
                 .build();
         journalPostingService.post(context);
 
-        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
-        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
+        purchaseInvoiceRepository.save(invoice);
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": stok/Yevmiye hiç
+     * işlenmemişti (bkz. sınıf yorumu), yalnızca tedarikçi cari bakiyesi ters kayıtla geri
+     * alınır; fatura DRAFT'a (Taslak) döner. */
+    @Transactional
+    public PurchaseInvoice rejectEfatura(Long purchaseInvoiceId, Long rejectedByUserId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + purchaseInvoiceId);
+        }
+
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplierRepository.save(supplier);
+            }
+        }
+
+        invoice.setStatus(DocumentStatus.DRAFT);
+        invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
+        purchaseInvoiceRepository.save(invoice);
         Hibernate.initialize(invoice.getItems());
         return invoice;
     }
@@ -118,6 +201,8 @@ public class PurchaseInvoiceService {
      * bkz. PROGRESS.md madde 39 - Onaylanmis satin alma faturasinin iptali: stok ters kayitla
      * (FATURA_IPTAL) geri dusurulur, tedarikci cari bakiyesi dusurulur, orijinal yevmiye kaydinin
      * tersi (PURCHASE_INVOICE_CANCELLED posting_rule'i, bkz. V18) islenir.
+     * bkz. GÖREV bölüm 7.B.3 (madde 46) - artik yalnizca CONFIRMED (GİB onaylanmis, stok/Yevmiye
+     * gercekten islenmis) faturalar icin izinlidir - PENDING bir fatura REJECT akisindan gecer.
      */
     @Transactional
     public PurchaseInvoice cancelApproved(Long purchaseInvoiceId, Long cancelledByUserId) {
@@ -126,6 +211,10 @@ public class PurchaseInvoiceService {
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + purchaseInvoiceId);
+        }
+        if (invoice.getEfaturaStatus() != EfaturaStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                    "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + purchaseInvoiceId);
         }
 
         boolean fromDeliveryNote =
@@ -139,7 +228,7 @@ public class PurchaseInvoiceService {
                         invoice.getWarehouseId(),
                         StockMovementType.FATURA_IPTAL,
                         invoice.getId(),
-                        item.getQuantity(),
+                        baseUnitQuantity(item),
                         item.getUnitPrice());
             }
         }
@@ -178,6 +267,12 @@ public class PurchaseInvoiceService {
                 .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
         product.setPurchasePrice(item.getUnitPrice());
         productRepository.save(product);
+    }
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */
+    private static BigDecimal baseUnitQuantity(PurchaseInvoiceItem item) {
+        BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+        return item.getQuantity().multiply(multiplier);
     }
 
     private static BigDecimal nz(BigDecimal value) {

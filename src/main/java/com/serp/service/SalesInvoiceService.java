@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.EfaturaStatus;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.finance.FinancePaymentType;
 import com.serp.domain.finance.Payment;
@@ -29,8 +30,24 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Satis faturasi onay akisi (bkz. serp-spec.md SS1.3 ve SS15 madde 3): stok
- * dususu (irsaliyeden gelmemisse), otomatik yevmiye kaydi ve pesin
- * faturalarda tahsilat kaydi.
+ * dususu (irsaliyeden gelmemisse), tahsilat kaydi (pesin faturalarda) ve
+ * E-Fatura/GİB simülasyon durum makinesi (bkz. GÖREV bölüm 7, madde 46).
+ *
+ * <p>bkz. GÖREV bölüm 7 (madde 46) - Yevmiye Fişi kesme ANI, {@link #approve}
+ * ("Onayla &amp; GİB'e Gönder" - iş onayı: stok/cari/tahsilat) ile
+ * {@link #confirmEfatura} ("GİB: Onaylandı" simülasyonu) arasında AYRILDI:
+ * {@code approve()} artık Yevmiye Fişi KESMEZ, yalnızca {@code efaturaStatus}'u
+ * PENDING'e taşır; gerçek Yevmiye Fişi ancak GİB onayı simüle edildiğinde
+ * ({@link #confirmEfatura}) kesilir - PRD'nin "Fatura Onaylandığı AN Yevmiye
+ * Fişi oluşturulur" gereksinimiyle birebir uyumlu. {@link #rejectEfatura}
+ * ("GİB: Reddedildi") ise iş onayının stok/cari/tahsilat etkisini ters
+ * kayıtla geri alıp faturayı DRAFT'a (Taslak) döndürür - hiç Yevmiye Fişi
+ * kesilmediğinden ters kayda (storno) gerek yoktur. {@link #cancelApproved}
+ * ("İptal Et") ise yalnızca CONFIRMED (GİB onaylanmış, gerçek bir Yevmiye
+ * Fişi kesilmiş) faturalar için kullanılabilir - PRD'nin "Onaylandı
+ * durumundaki bir fatura iptal edilirse... Storno Yevmiye Fişi kesilir"
+ * gereksinimiyle uyumlu (bu metod ZATEN vardı, davranışı değişmedi - yalnızca
+ * artık PENDING değil CONFIRMED şartına bağlandı).
  */
 @Service
 public class SalesInvoiceService {
@@ -69,6 +86,8 @@ public class SalesInvoiceService {
         this.systemParameterService = systemParameterService;
     }
 
+    /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - iş onayı (stok/cari/tahsilat)
+     * burada uygulanır; efaturaStatus PENDING'e geçer, Yevmiye Fişi HENÜZ kesilmez. */
     @Transactional
     public Invoice approve(Long invoiceId, Long approvedByUserId) {
         Invoice invoice = invoiceRepository
@@ -95,10 +114,10 @@ public class SalesInvoiceService {
                     Product product = productRepository
                             .findById(item.getProductId())
                             .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
-                    if (product.getCurrentStock().compareTo(item.getQuantity()) < 0) {
+                    if (product.getCurrentStock().compareTo(baseUnitQuantity(item)) < 0) {
                         throw new BusinessRuleViolationException(
                                 product.getProductName() + " icin stok yetersiz (mevcut: " + product.getCurrentStock()
-                                        + ", istenen: " + item.getQuantity() + "). Fatura onaylanamadi.");
+                                        + ", istenen: " + baseUnitQuantity(item) + "). Fatura onaylanamadi.");
                     }
                 }
             }
@@ -109,12 +128,15 @@ public class SalesInvoiceService {
                         invoice.getWarehouseId(),
                         StockMovementType.FATURA_CIKIS,
                         invoice.getId(),
-                        item.getQuantity(),
+                        baseUnitQuantity(item),
                         item.getUnitPrice());
             }
         }
 
         invoice.setStatus(DocumentStatus.APPROVED);
+        // bkz. GÖREV bölüm 7.B.1 (madde 46) - Yevmiye Fişi ARTIK burada değil, yalnızca GİB
+        // "Onaylandı" simülasyonunda (bkz. confirmEfatura) kesilir.
+        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
         invoiceRepository.save(invoice);
 
         // bkz. PROGRESS.md madde 39 - musteri cari bakiyesi (Customer.balance) daha once HICBIR
@@ -126,6 +148,28 @@ public class SalesInvoiceService {
                 customer.setBalance(nz(customer.getBalance()).add(invoice.getGrandTotal()));
                 customerRepository.save(customer);
             }
+        }
+
+        if (invoice.getPaymentType() == PaymentType.CASH) {
+            recordCashCollection(invoice, approvedByUserId);
+        }
+
+        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
+        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Onaylandı' Olduğu AN": Yevmiye Fişi
+     * BURADA (GİB onay simülasyonunda) kesilir; efaturaStatus PENDING -&gt; CONFIRMED. */
+    @Transactional
+    public Invoice confirmEfatura(Long invoiceId, Long confirmedByUserId) {
+        Invoice invoice = invoiceRepository
+                .findById(invoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura GİB'de onaylanabilir: id=" + invoiceId);
         }
 
         Map<String, Object> extraFields = new HashMap<>();
@@ -141,18 +185,38 @@ public class SalesInvoiceService {
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
                 .entryDate(invoice.getInvoiceDate())
-                .createdBy(approvedByUserId)
+                .createdBy(confirmedByUserId)
                 .description("Satis Faturasi No: " + invoice.getInvoiceNumber())
                 .extraFields(extraFields)
                 .build();
         journalPostingService.post(context);
 
-        if (invoice.getPaymentType() == PaymentType.CASH) {
-            recordCashCollection(invoice, approvedByUserId);
+        invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
+        invoiceRepository.save(invoice);
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": Yevmiye Fişi
+     * kesilmez (hiç kesilmemişti); iş onayının stok/cari/tahsilat etkisi ters kayıtla geri
+     * alınır ve fatura DRAFT'a (Taslak) döner - bu sayede mevcut "yalnızca DRAFT
+     * düzenlenebilir/silinebilir" guard'ı (bkz. SalesInvoiceController) otomatik olarak
+     * doğru davranışı verir, ayrı bir guard eklemeye gerek YOKTUR. */
+    @Transactional
+    public Invoice rejectEfatura(Long invoiceId, Long rejectedByUserId) {
+        Invoice invoice = invoiceRepository
+                .findById(invoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + invoiceId);
         }
 
-        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
-        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        reverseBusinessEffects(invoice);
+
+        invoice.setStatus(DocumentStatus.DRAFT);
+        invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
+        invoiceRepository.save(invoice);
         Hibernate.initialize(invoice.getItems());
         return invoice;
     }
@@ -184,6 +248,8 @@ public class SalesInvoiceService {
      * bakiyesi dusurulur ve orijinal yevmiye kaydinin BIREBIR tersi (SALES_INVOICE_CANCELLED
      * posting_rule'i, bkz. V18) islenir - DeliveryNoteService.cancel() ile ayni "otomatik ters
      * kayit, manuel duzeltme gerekmez" desenini izler (serp-spec.md ilke #10).
+     * bkz. GÖREV bölüm 7.B.3 (madde 46) - artik yalnizca CONFIRMED (GİB onaylanmis, gercek bir
+     * Yevmiye Fisi kesilmis) faturalar icin izinlidir - PENDING bir fatura REJECT akisindan gecer.
      */
     @Transactional
     public Invoice cancelApproved(Long invoiceId, Long cancelledByUserId) {
@@ -193,35 +259,12 @@ public class SalesInvoiceService {
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
-
-        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
-        if (!fromDeliveryNote) {
-            for (InvoiceItem item : invoice.getItems()) {
-                stockMovementService.recordIn(
-                        invoice.getCompanyId(),
-                        item.getProductId(),
-                        invoice.getWarehouseId(),
-                        StockMovementType.FATURA_IPTAL,
-                        invoice.getId(),
-                        item.getQuantity(),
-                        item.getUnitPrice());
-            }
+        if (invoice.getEfaturaStatus() != EfaturaStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                    "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
 
-        if (invoice.getCustomerId() != null) {
-            Customer customer = customerRepository.findById(invoice.getCustomerId()).orElse(null);
-            if (customer != null) {
-                customer.setBalance(nz(customer.getBalance()).subtract(invoice.getGrandTotal()));
-                customerRepository.save(customer);
-            }
-        }
-
-        if (invoice.getPaymentType() == PaymentType.CASH) {
-            CashBankAccount account =
-                    cashBankAccountResolverService.resolveSalesCashAccount(invoice.getCompanyId(), invoice.getSource());
-            account.setCurrentBalance(account.getCurrentBalance().subtract(invoice.getGrandTotal()));
-            cashBankAccountRepository.save(account);
-        }
+        reverseBusinessEffects(invoice);
 
         invoice.setStatus(DocumentStatus.CANCELLED);
         invoiceRepository.save(invoice);
@@ -247,6 +290,47 @@ public class SalesInvoiceService {
 
         Hibernate.initialize(invoice.getItems());
         return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 7 (madde 46) - {@link #rejectEfatura} ve {@link #cancelApproved}'in
+     * PAYLAŞTIĞI iş-onayı geri alma mantığı (stok + cari bakiye + nakit tahsilat ters kaydı) -
+     * ikisi de AYNI etkiyi geri alır, yalnızca Yevmiye Fişi ile ilgili adım (storno postalama)
+     * farklıdır (reject hiç kesilmemiş bir fişi geri almaz, cancel gerçek bir stornoyu postalar). */
+    private void reverseBusinessEffects(Invoice invoice) {
+        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId()).isEmpty();
+        if (!fromDeliveryNote) {
+            for (InvoiceItem item : invoice.getItems()) {
+                stockMovementService.recordIn(
+                        invoice.getCompanyId(),
+                        item.getProductId(),
+                        invoice.getWarehouseId(),
+                        StockMovementType.FATURA_IPTAL,
+                        invoice.getId(),
+                        baseUnitQuantity(item),
+                        item.getUnitPrice());
+            }
+        }
+
+        if (invoice.getCustomerId() != null) {
+            Customer customer = customerRepository.findById(invoice.getCustomerId()).orElse(null);
+            if (customer != null) {
+                customer.setBalance(nz(customer.getBalance()).subtract(invoice.getGrandTotal()));
+                customerRepository.save(customer);
+            }
+        }
+
+        if (invoice.getPaymentType() == PaymentType.CASH) {
+            CashBankAccount account =
+                    cashBankAccountResolverService.resolveSalesCashAccount(invoice.getCompanyId(), invoice.getSource());
+            account.setCurrentBalance(account.getCurrentBalance().subtract(invoice.getGrandTotal()));
+            cashBankAccountRepository.save(account);
+        }
+    }
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */
+    private static BigDecimal baseUnitQuantity(InvoiceItem item) {
+        BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+        return item.getQuantity().multiply(multiplier);
     }
 
     private static BigDecimal nz(BigDecimal value) {

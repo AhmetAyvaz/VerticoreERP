@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -9,10 +10,13 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
-const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20 }
+const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20, unitMultiplier: 1, isSecondaryUnit: false }
 
+/** bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
+ * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür. */
 function computeLineTotals(item: PurchaseInvoiceItem) {
-  const gross = (item.quantity || 0) * (item.unitPrice || 0)
+  const multiplier = item.unitMultiplier || 1
+  const gross = (item.quantity || 0) * (item.unitPrice || 0) * multiplier
   const net = Math.round(gross * 100) / 100
   const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
   return { net, vat, grand: net + vat }
@@ -99,6 +103,15 @@ export function PurchaseInvoiceFormPage() {
       productId,
       unitPrice: product?.purchasePrice ?? 0,
       vatRate: product?.purchaseVatRate ?? 20,
+      unitMultiplier: 1,
+      isSecondaryUnit: false,
+    })
+  }
+  /** bkz. GÖREV bölüm 4 (madde 46) - bkz. SalesInvoiceFormPage'teki AYNI mantık. */
+  const onUnitModeChange = (index: number, product: Product | undefined, useSecondary: boolean) => {
+    updateItem(index, {
+      isSecondaryUnit: useSecondary,
+      unitMultiplier: useSecondary ? Number(product?.secondaryUnitMultiplier ?? 1) : 1,
     })
   }
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
@@ -156,7 +169,13 @@ export function PurchaseInvoiceFormPage() {
 
   return (
     <div>
-      <h2>{editId ? 'Satin Alma Faturasi Duzenle' : 'Satin Alma Faturasi'}</h2>
+      {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
+        <button type="button" className="form-page-back" onClick={() => navigate('/purchases/invoices')}>
+          <ArrowLeft size={16} /> Listeye Don
+        </button>
+        <h2 style={{ margin: 0 }}>{editId ? 'Satin Alma Faturasi Duzenle' : 'Satin Alma Faturasi'}</h2>
+      </div>
       <div className="card">
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
@@ -271,10 +290,25 @@ export function PurchaseInvoiceFormPage() {
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
                           placeholder="Urun ara..."
+                          tableCell
                         />
                       </td>
                     )}
-                    <td>{product?.unit ?? '-'}</td>
+                    <td>
+                      {product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
+                        <select
+                          value={item.isSecondaryUnit ? 'secondary' : 'primary'}
+                          onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}
+                        >
+                          <option value="primary">{product.unit}</option>
+                          <option value="secondary">
+                            {product.secondaryUnit} (×{product.secondaryUnitMultiplier})
+                          </option>
+                        </select>
+                      ) : (
+                        product?.unit ?? '-'
+                      )}
+                    </td>
                     {quantityActive && (
                       <td>
                         <input

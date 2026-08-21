@@ -18,4 +18,7 @@ public class InvoiceItemDto {
     private BigDecimal vatRate;
     private BigDecimal withholdingRate;
     private BigDecimal lineTotal;
+    /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
+    private BigDecimal unitMultiplier;
+    private Boolean isSecondaryUnit;
 }

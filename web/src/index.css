@@ -863,7 +863,10 @@ select:disabled {
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  padding: 0.9rem 0.25rem 1rem;
+  /* bkz. GÖREV bölüm 6 (UI/UX Hataları) - ust/alt dolgu (once 0.9rem/1rem, asimetrik)
+   * esitlendi: breadcrumb ile ust kenar arasindaki bosluk, baslik ile alt kenar
+   * arasindaki boslukla artik AYNI (py-4 esdegeri). */
+  padding: 1rem 0.25rem;
   margin-bottom: 1.5rem;
   border-bottom: 1px solid var(--color-border);
   background: rgba(248, 250, 252, 0.4);
@@ -1346,7 +1349,13 @@ tbody tr:last-child td {
   gap: 0.3rem;
   overflow-x: auto;
 }
-.data-table-actions button {
+/* bkz. GÖREV bölüm 5 (madde 46) - gercek bir hata, Chrome'da bulundu: bu sifirlama
+ * yalnizca varsayilan (sinifsiz) Duzenle/Sil ikon butonlari ICIN dusunulmustu, ama
+ * `renderRowActions` ile eklenen `.btn`/`ActionsMenu` (`.actions-menu-trigger` dahil)
+ * butonlerini de KAPSAYIP kendi arka plan/kenarligini GORUNMEZ hale getiriyordu
+ * (orn. EInvoiceOutboxPage/InboxPage'deki "Onaylandi"/"Reddedildi" butonlari beyaz/
+ * seffaf gorunuyordu) - `:not(.btn):not(.actions-menu-trigger)` ile kapsam daraltildi. */
+.data-table-actions button:not(.btn):not(.actions-menu-trigger) {
   border: none;
   background: none;
   cursor: pointer;
@@ -1404,18 +1413,41 @@ tbody tr:last-child td {
 .grid-columns-menu-item:hover {
   background: var(--color-bg);
 }
+/* bkz. GÖREV bölüm 5 (UI/UX Hataları) - "..." tetikleyici butonu artik belirgin
+ * (dolgun arka plan + kenarlık) - eskiden .btn-secondary (beyaz) kullanildigindan
+ * tablo arka planiyla neredeyse ayni renkte gorunup "seffaf" izlenimi veriyordu. */
+.actions-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.actions-menu-trigger:hover {
+  background: var(--color-border);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
 /* bkz. PROGRESS.md madde 39 - ActionsMenu.tsx (3 kademeli Akilli Islemler menusu):
- * Fatura/Irsaliye listelerinde "..." ile acilan dropdown. */
+ * Fatura/Irsaliye listelerinde "..." ile acilan dropdown. bkz. GÖREV bölüm 5 -
+ * position:fixed (bilesenin kendi hesapladigi ekran koordinatlariyla) kullanilir,
+ * DataTable govdesinin/satirin `overflow`sundan bagimsizdir (kirpilmaz). */
 .actions-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 0.35rem);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
   padding: 0.35rem;
-  z-index: 20;
+  z-index: 9999;
   min-width: 200px;
   display: flex;
   flex-direction: column;
@@ -1549,8 +1581,18 @@ tbody tr:last-child td {
   cursor: pointer;
   font-size: 0.875rem;
 }
-.searchable-select-option:hover {
+.searchable-select-option:hover,
+.searchable-select-option-highlighted {
   background: var(--color-primary-bg-soft);
+}
+/* bkz. GÖREV bölüm 2 (UI/UX Hataları) - tablo hücresi (Fatura/Irsaliye Urun Secimi)
+ * içinde kullanılan SearchableSelect: menü artık position:fixed (bkz. bileşenin kendi
+ * `menuPos` hesaplaması) olduğundan `.items-table`nin `overflow-x:auto`sundan bağımsız,
+ * yüksek z-index'te (9999) açılır - satır yüksekliğine hapsolup altı kesilmez.
+ */
+.searchable-select-table-cell .searchable-select-menu {
+  z-index: 9999;
+  right: auto;
 }
 .searchable-select-empty {
   padding: var(--space-2) var(--space-3);

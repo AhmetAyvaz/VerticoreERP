@@ -130,13 +130,16 @@ public class PurchaseInvoiceController {
                             "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
+            BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();
             LineTotals totals = PricingCalculator.computeLine(
-                    itemDto.getQuantity(), itemDto.getUnitPrice(), null, null, itemDto.getVatRate());
+                    itemDto.getQuantity(), itemDto.getUnitPrice(), null, null, null, itemDto.getVatRate(), unitMultiplier);
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitPrice(itemDto.getUnitPrice());
             item.setVatRate(itemDto.getVatRate());
+            item.setUnitMultiplier(unitMultiplier);
+            item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             item.setPurchaseInvoice(invoice);
             invoice.getItems().add(item);
@@ -150,13 +153,36 @@ public class PurchaseInvoiceController {
         return invoice;
     }
 
+    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT -> APPROVED,
+     * efaturaStatus NONE -> PENDING (stok artışı VE Yevmiye Fişi HENÜZ islenmez, bkz.
+     * confirmEfatura - satış tarafından KASITLI OLARAK farklı zamanlama). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id) {
         PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
     }
 
-    /** bkz. PROGRESS.md madde 39 - yalnizca APPROVED fatura icin, ters kayitla. */
+    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Gelen e-Faturalar listesindeki "Onaylandı"
+     * entegratör simülasyon butonu: efaturaStatus PENDING -> CONFIRMED, stok artar (fatura
+     * henüz bir depoya bağlı değilse `targetWarehouseId` - "Hedef Depo" - ZORUNLUDUR) ve
+     * Yevmiye Fişi kesilir. */
+    @PostMapping("/{id}/efatura/confirm")
+    public ResponseEntity<PurchaseInvoiceDto> confirmEfatura(@PathVariable Long id, @RequestBody(required = false) Map<String, Long> request) {
+        Long targetWarehouseId = request == null ? null : request.get("targetWarehouseId");
+        PurchaseInvoice confirmed = purchaseInvoiceService.confirmEfatura(id, CurrentUser.get().userId(), targetWarehouseId);
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(confirmed));
+    }
+
+    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - "Reddedildi" simülasyon butonu: efaturaStatus
+     * PENDING -> REJECTED, tedarikci cari bakiyesi ters kayitla geri alinir, fatura DRAFT'a
+     * (Taslak) doner - stok/Yevmiye hic islenmedigi icin geri alinacak bir sey yoktur. */
+    @PostMapping("/{id}/efatura/reject")
+    public ResponseEntity<PurchaseInvoiceDto> rejectEfatura(@PathVariable Long id) {
+        PurchaseInvoice rejected = purchaseInvoiceService.rejectEfatura(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(rejected));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - yalnizca APPROVED+CONFIRMED fatura icin, ters kayitla. */
     @PostMapping("/{id}/cancel")
     public ResponseEntity<PurchaseInvoiceDto> cancel(@PathVariable Long id) {
         PurchaseInvoice cancelled = purchaseInvoiceService.cancelApproved(id, CurrentUser.get().userId());

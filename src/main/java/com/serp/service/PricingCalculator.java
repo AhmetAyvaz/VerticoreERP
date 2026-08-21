@@ -31,7 +31,25 @@ public final class PricingCalculator {
             BigDecimal discount2,
             BigDecimal discountAmount,
             BigDecimal vatRate) {
-        BigDecimal gross = quantity.multiply(unitPrice);
+        return computeLine(quantity, unitPrice, discount1, discount2, discountAmount, vatRate, BigDecimal.ONE);
+    }
+
+    /**
+     * bkz. GÖREV bölüm 4 (madde 46) - İkincil Birim Çarpanı. `unitPrice` HER ZAMAN Ana Birim
+     * (en küçük birim) fiyatı olarak yorumlanır; İkincil Birim (orn. KOLİ) seçilince
+     * `unitMultiplier` (orn. 12) satır brüt tutarına da uygulanır - "Miktar × Birim Fiyat ×
+     * Çarpan" (PRD'nin bire bir istediği formül). Ana Birim seçiliyken `unitMultiplier=1`
+     * olduğundan formül eski davranışla TAM GERİYE UYUMLUDUR.
+     */
+    public static LineTotals computeLine(
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal discount1,
+            BigDecimal discount2,
+            BigDecimal discountAmount,
+            BigDecimal vatRate,
+            BigDecimal unitMultiplier) {
+        BigDecimal gross = quantity.multiply(unitPrice).multiply(nz1(unitMultiplier));
         BigDecimal afterDiscount1 = applyDiscount(gross, discount1);
         BigDecimal afterDiscount2 = applyDiscount(afterDiscount1, discount2);
         BigDecimal net = afterDiscount2.subtract(nz(discountAmount)).setScale(2, RoundingMode.HALF_UP);
@@ -51,5 +69,9 @@ public final class PricingCalculator {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static BigDecimal nz1(BigDecimal value) {
+        return value == null ? BigDecimal.ONE : value;
     }
 }

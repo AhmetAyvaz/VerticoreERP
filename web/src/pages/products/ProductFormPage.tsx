@@ -13,6 +13,12 @@ import { useCategories } from '../../hooks/useCategories'
 
 const SCREEN_KEY = 'inventory.products.form'
 
+/** bkz. GÖREV bölüm 4 (madde 46) - PRD'nin ornek listesi (KOLİ/PAKET/ÇUVAL); "Ana Birim"in
+ * `field_definitions` uzerinden yapilandirilabilir dropdown'unun aksine burasi sabit tutuldu
+ * (Ikincil Birim, kutu/koli/palet gibi AMBALAJ birimleridir - Ana Birim'in tersine bir Kurulum
+ * parametresi gerektirecek kadar cesitlenmez). */
+const SECONDARY_UNIT_OPTIONS = ['KOLI', 'PAKET', 'CUVAL', 'KUTU', 'PALET', 'DUZINE', 'TORBA']
+
 /**
  * bkz. GÖREV bölüm 1-3 (madde 44) - Tam Sayfa Form Donusumu: eski Modal +
  * Sekme (Tabs) yapisi TAMAMEN kaldirildi. Rotalar: `/inventory/products/new`
@@ -427,15 +433,28 @@ export function ProductFormPage() {
                 ))}
               <label>
                 Ikincil Birim
-                <input value={secondaryUnit} onChange={(e) => setSecondaryUnit(e.target.value)} placeholder="orn. KOLI" />
+                {/* bkz. GÖREV bölüm 4 (madde 46) - serbest metin yerine gercek bir dropdown;
+                    Fatura/Irsaliye satirlarindaki birim secimiyle tutarli sabit bir liste. */}
+                <select value={secondaryUnit} onChange={(e) => setSecondaryUnit(e.target.value)}>
+                  <option value="">(secilmedi)</option>
+                  {SECONDARY_UNIT_OPTIONS.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
-                Ikincil Birim Carpani
+                Ikincil Birim Carpani{secondaryUnit && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <input
                   type="number"
+                  min={0}
+                  step="0.0001"
                   value={secondaryUnitMultiplier}
                   onChange={(e) => setSecondaryUnitMultiplier(e.target.value)}
+                  required={!!secondaryUnit}
                   placeholder="orn. 1 KOLI = 12 ADET icin 12"
+                  title={`1 ${secondaryUnit || 'Ikincil Birim'} = kac Ana Birim (${unit})?`}
                 />
               </label>
             </div>

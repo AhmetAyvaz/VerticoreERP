@@ -1,11 +1,10 @@
 import { Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { WarehouseForm } from './WarehouseForm'
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
@@ -15,34 +14,19 @@ const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   CONSIGNMENT: 'Konsinye Deposu',
 }
 
-/** bkz. serp-spec.md SS3.3 (Depo Listesi) ve GÖREV bölüm 4 (Depo Modülü Refactoring) -
- * satir ici ekleme formu kaldirildi, yerine sag ustte "+ Yeni Depo Ekle" + modal (Musteri/
- * Tedarikci/Urun ile ayni Tek Form Kaynagi deseni). */
+/** bkz. serp-spec.md SS3.3 (Depo Listesi) ve GÖREV bölüm 1 (madde 46) - eski Modal
+ * (`WarehouseForm.tsx`) TAMAMEN kaldırıldı, yerine Müşteri/Tedarikçi/Ürün Kartı ile AYNI
+ * (bkz. madde 44) tam sayfa, rotalanmış form (`WarehouseFormPage.tsx`,
+ * `/inventory/warehouses/new` | `/:id/edit`) kondu. */
 export function WarehouseListPage() {
+  const navigate = useNavigate()
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [editingId, setEditingId] = useState<number | undefined>(undefined)
-  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
   }
 
   useEffect(load, [])
-
-  const openNew = () => {
-    setEditingId(undefined)
-    setModalOpen(true)
-  }
-
-  const openEdit = (warehouse: Warehouse) => {
-    setEditingId(warehouse.id)
-    setModalOpen(true)
-  }
-
-  const onSaved = () => {
-    setModalOpen(false)
-    load()
-  }
 
   const onDelete = async (warehouse: Warehouse) => {
     const ok = await deleteWithConfirm((force) => apiClient.delete(`/api/inventory/warehouses/${warehouse.id}`, { params: { force } }))
@@ -91,7 +75,7 @@ export function WarehouseListPage() {
         title="Depo Listesi"
         badge={{ icon: WarehouseIcon, text: `Toplam: ${warehouses.length} Depo` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/warehouses/new')}>
             + Yeni Depo Ekle
           </button>
         }
@@ -100,18 +84,13 @@ export function WarehouseListPage() {
         rows={warehouses}
         columns={columns}
         getRowId={(w) => w.id!}
-        onEdit={openEdit}
+        onEdit={(w) => navigate(`/inventory/warehouses/${w.id}/edit`)}
         onDelete={onDelete}
         selectable
         searchPlaceholder="Depo ara..."
         storageKey="table_warehouse_v1"
         defaultPinnedKeys={['warehouseCode', 'warehouseName']}
       />
-      {modalOpen && (
-        <Modal title={editingId ? 'Depo Duzenle' : 'Yeni Depo'} onClose={() => setModalOpen(false)}>
-          <WarehouseForm id={editingId} onSaved={onSaved} />
-        </Modal>
-      )}
     </div>
   )
 }

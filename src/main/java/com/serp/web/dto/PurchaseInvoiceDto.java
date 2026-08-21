@@ -20,6 +20,8 @@ public class PurchaseInvoiceDto {
     private LocalDate invoiceDate;
     private LocalDate dueDate;
     private String status;
+    /** bkz. GÖREV bölüm 7 (madde 46) - {@link com.serp.domain.common.EfaturaStatus}. */
+    private String efaturaStatus;
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;

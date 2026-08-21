@@ -144,11 +144,13 @@ export function PurchaseInvoiceListPage() {
         actionsWidth="200px"
         selectable
         renderRowActions={(invoice) => {
+          // bkz. GÖREV bölüm 7 (madde 46) - bkz. InvoiceListPage.tsx'teki AYNI aciklama.
           const isDraft = invoice.status === 'DRAFT'
           const isApproved = invoice.status === 'APPROVED'
+          const isConfirmed = invoice.efaturaStatus === 'CONFIRMED'
           return (
             <ActionsMenu
-              primaryAction={isDraft ? { label: 'Onayla', onClick: () => onApprove(invoice) } : undefined}
+              primaryAction={isDraft ? { label: "Onayla & GİB'e Gönder", onClick: () => onApprove(invoice) } : undefined}
               items={[
                 { key: 'view', label: 'Goruntule / Detay', onClick: () => openDetail(invoice) },
                 { key: 'print', label: 'Yazdir / Indir (PDF)', onClick: () => onPrint(invoice) },
@@ -170,7 +172,13 @@ export function PurchaseInvoiceListPage() {
                     ),
                   hidden: !isApproved,
                 },
-                { key: 'cancel', label: 'Iptal Et', danger: true, onClick: () => onCancel(invoice), hidden: !isApproved },
+                {
+                  key: 'cancel',
+                  label: 'Iptal Et',
+                  danger: true,
+                  onClick: () => onCancel(invoice),
+                  hidden: !isApproved || !isConfirmed,
+                },
               ]}
             />
           )

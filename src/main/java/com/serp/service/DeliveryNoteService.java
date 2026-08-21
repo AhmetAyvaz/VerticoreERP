@@ -5,6 +5,7 @@ import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.inventory.StockMovementType;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,11 +109,11 @@ public class DeliveryNoteService {
             if (saved.getDirection() == Direction.SALES) {
                 stockMovementService.recordOut(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
-                        item.getQuantity(), item.getUnitPrice());
+                        baseUnitQuantity(item), item.getUnitPrice());
             } else {
                 stockMovementService.recordIn(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
-                        item.getQuantity(), item.getUnitPrice());
+                        baseUnitQuantity(item), item.getUnitPrice());
             }
         }
     }
@@ -123,12 +124,19 @@ public class DeliveryNoteService {
             if (deliveryNote.getDirection() == Direction.SALES) {
                 stockMovementService.recordIn(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
-                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), item.getQuantity(), item.getUnitPrice());
+                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
             } else {
                 stockMovementService.recordOut(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
-                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), item.getQuantity(), item.getUnitPrice());
+                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
             }
         }
+    }
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder; İkincil
+     * Birim (orn. KOLİ) seçilen bir satırda gerçek stok etkisi Miktar × Çarpan kadardır. */
+    private BigDecimal baseUnitQuantity(DeliveryNoteItem item) {
+        BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+        return item.getQuantity().multiply(multiplier);
     }
 }

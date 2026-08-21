@@ -22,6 +22,7 @@ public class PurchaseInvoiceMapper {
         dto.setInvoiceDate(invoice.getInvoiceDate());
         dto.setDueDate(invoice.getDueDate());
         dto.setStatus(invoice.getStatus().name());
+        dto.setEfaturaStatus(invoice.getEfaturaStatus() == null ? null : invoice.getEfaturaStatus().name());
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
@@ -40,6 +41,8 @@ public class PurchaseInvoiceMapper {
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setVatRate(item.getVatRate());
             itemDto.setLineTotal(item.getLineTotal());
+            itemDto.setUnitMultiplier(item.getUnitMultiplier());
+            itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             items.add(itemDto);
         }
         dto.setItems(items);

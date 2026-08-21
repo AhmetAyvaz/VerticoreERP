@@ -2,6 +2,7 @@ package com.serp.domain.sales;
 
 import com.serp.domain.common.DocumentSource;
 import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.EfaturaStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -102,8 +103,11 @@ public class Invoice {
     @Column(name = "efatura_provider", length = 30)
     private String efaturaProvider;
 
+    /** bkz. GÖREV bölüm 7 (madde 46) - {@link EfaturaStatus}. Onceden String idi, hicbir akis
+     * kullanmiyordu (tum satirlar 'NONE'); bu gorev gercek bir yasam dongusune baglar. */
+    @Enumerated(EnumType.STRING)
     @Column(name = "efatura_status", length = 20)
-    private String efaturaStatus = "NONE";
+    private EfaturaStatus efaturaStatus = EfaturaStatus.NONE;
 
     @Column(name = "efatura_uuid", length = 100)
     private String efaturaUuid;

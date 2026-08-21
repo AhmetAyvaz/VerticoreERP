@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -11,6 +12,13 @@ interface Line {
   quantity: string
   unitPrice: string
   notes: string
+  /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince Ana Birim'e cevirme carpani. */
+  unitMultiplier: number
+  isSecondaryUnit: boolean
+}
+
+function emptyLine(): Line {
+  return { productId: '', quantity: '1', unitPrice: '0', notes: '', unitMultiplier: 1, isSecondaryUnit: false }
 }
 
 /** bkz. serp-spec.md SS1.7 (Satis) / SS2.6 (Satin Alma) - Irsaliye Olusturma, docs/ui-patterns.md SS5.
@@ -36,7 +44,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [actualShipDate, setActualShipDate] = useState('')
   const [vehiclePlate, setVehiclePlate] = useState('')
   const [carrierTaxNumber, setCarrierTaxNumber] = useState('')
-  const [lines, setLines] = useState<Line[]>([{ productId: '', quantity: '1', unitPrice: '0', notes: '' }])
+  const [lines, setLines] = useState<Line[]>([emptyLine()])
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
@@ -88,6 +96,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           quantity: String(it.quantity),
           unitPrice: String(it.unitPrice ?? 0),
           notes: it.notes ?? '',
+          unitMultiplier: it.unitMultiplier ?? 1,
+          isSecondaryUnit: it.isSecondaryUnit ?? false,
         })),
       )
     })
@@ -110,8 +120,18 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const updateLine = (index: number, patch: Partial<Line>) => {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)))
   }
-  const addLine = () => setLines((prev) => [...prev, { productId: '', quantity: '1', unitPrice: '0', notes: '' }])
+  const addLine = () => setLines((prev) => [...prev, emptyLine()])
   const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index))
+  const onLineProductChange = (index: number, productId: number) => {
+    // bkz. GÖREV bölüm 4 (madde 46) - urun degisince birim secimi Ana Birim'e sifirlanir.
+    updateLine(index, { productId: String(productId), unitMultiplier: 1, isSecondaryUnit: false })
+  }
+  const onLineUnitModeChange = (index: number, product: Product | undefined, useSecondary: boolean) => {
+    updateLine(index, {
+      isSecondaryUnit: useSecondary,
+      unitMultiplier: useSecondary ? Number(product?.secondaryUnitMultiplier ?? 1) : 1,
+    })
+  }
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -135,6 +155,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             quantity: quantityActive ? Number(l.quantity) : undefined,
             unitPrice: unitPriceActive && l.unitPrice ? Number(l.unitPrice) : undefined,
             notes: itemNotesActive ? l.notes || undefined : undefined,
+            unitMultiplier: l.unitMultiplier,
+            isSecondaryUnit: l.isSecondaryUnit,
           })),
       }
       if (editId) {
@@ -144,7 +166,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       }
       await apiClient.post('/api/delivery-notes', payload)
       setSuccess(true)
-      setLines([{ productId: '', quantity: '1', unitPrice: '0', notes: '' }])
+      setLines([emptyLine()])
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Irsaliye kaydedilemedi')
     }
@@ -152,7 +174,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
 
   return (
     <div>
-      <h2>{editId ? `${title} - Duzenle` : title}</h2>
+      {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
+        <button
+          type="button"
+          className="form-page-back"
+          onClick={() => navigate(direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')}
+        >
+          <ArrowLeft size={16} /> Listeye Don
+        </button>
+        <h2 style={{ margin: 0 }}>{editId ? `${title} - Duzenle` : title}</h2>
+      </div>
       <div className="card">
         {error && <p className="form-error">{error}</p>}
         {success && <p className="saved-hint">Irsaliye kaydedildi, stok guncellendi</p>}
@@ -237,6 +269,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <thead>
               <tr>
                 {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'} (Opsiyonel)</th>}
                 {itemNotesActive && <th>Aciklama / Not</th>}
@@ -244,7 +277,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </tr>
             </thead>
             <tbody>
-              {lines.map((line, index) => (
+              {lines.map((line, index) => {
+                const lineProduct = products.find((p) => p.id === Number(line.productId))
+                return (
                 <tr key={index}>
                   {productIdActive && (
                     <td>
@@ -255,12 +290,30 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                           `${p.productName} (${p.unit ?? '-'})${p.categoryPathLabel ? ` - ${p.categoryPathLabel}` : ''}`
                         }
                         value={line.productId ? Number(line.productId) : ''}
-                        onChange={(id) => updateLine(index, { productId: String(id) })}
+                        onChange={(id) => onLineProductChange(index, id)}
                         required={productIdRequired}
                         placeholder="Urun ara..."
+                        tableCell
                       />
                     </td>
                   )}
+                  <td>
+                    {/* bkz. GÖREV bölüm 4 (madde 46) - stok, Ikincil Birim secildiginde Miktar ×
+                        Çarpan kadar Ana Birim olarak hareket eder (bkz. DeliveryNoteService). */}
+                    {lineProduct?.secondaryUnit && lineProduct?.secondaryUnitMultiplier ? (
+                      <select
+                        value={line.isSecondaryUnit ? 'secondary' : 'primary'}
+                        onChange={(e) => onLineUnitModeChange(index, lineProduct, e.target.value === 'secondary')}
+                      >
+                        <option value="primary">{lineProduct.unit}</option>
+                        <option value="secondary">
+                          {lineProduct.secondaryUnit} (×{lineProduct.secondaryUnitMultiplier})
+                        </option>
+                      </select>
+                    ) : (
+                      lineProduct?.unit ?? '-'
+                    )}
+                  </td>
                   {quantityActive && (
                     <td>
                       <input
@@ -292,7 +345,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                     </button>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
           <div className="card-actions">

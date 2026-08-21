@@ -1,25 +1,44 @@
 package com.serp.web;
 
 import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.WarehouseRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.NumeratorService;
 import com.serp.service.WarehouseService;
 import com.serp.web.dto.WarehouseDto;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS3.3 (Depo Listesi) ve GÖREV bölüm 4 (Depo Modülü Refactoring). */
+/** bkz. serp-spec.md SS3.3 (Depo Listesi) ve GÖREV bölüm 1 (madde 46) - Depo Modülü Tam Sayfa
+ * Refactoring ve Numaratör Entegrasyonu. */
 @RestController
 @RequestMapping("/api/inventory/warehouses")
 public class WarehouseController {
 
     private final WarehouseRepository warehouseRepository;
     private final WarehouseService warehouseService;
+    private final NumeratorService numeratorService;
 
-    public WarehouseController(WarehouseRepository warehouseRepository, WarehouseService warehouseService) {
+    public WarehouseController(WarehouseRepository warehouseRepository, WarehouseService warehouseService, NumeratorService numeratorService) {
         this.warehouseRepository = warehouseRepository;
         this.warehouseService = warehouseService;
+        this.numeratorService = numeratorService;
+    }
+
+    /** bkz. GÖREV bölüm 1 (madde 46) - Depo Kodu artık manuel girilmez, Numaratör
+     * Yönetimi'ndeki WAREHOUSE_CODE şablonundan asenkron üretilir (bkz.
+     * WarehouseFormPage.tsx - ürün Sistem Barkodu üretimindeki (madde 45) AYNI
+     * "salt sayaç tüketen, henüz hiçbir kayda YAZILMAYAN" desen - gerçek satır
+     * ancak Kaydet'e basılınca `warehouseService.create()` ile yazılır). Kategori
+     * gibi bir bağımlılığı olmadığından `categoryId=null` geçilir. */
+    @PostMapping("/generate-code")
+    public Map<String, String> generateCode() {
+        Long companyId = CurrentUser.get().companyId();
+        String code = numeratorService.generate(companyId, NumeratorObjectType.WAREHOUSE_CODE, null);
+        return Map.of("warehouseCode", code);
     }
 
     @GetMapping

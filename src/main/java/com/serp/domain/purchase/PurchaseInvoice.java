@@ -1,6 +1,7 @@
 package com.serp.domain.purchase;
 
 import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.EfaturaStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -43,6 +44,12 @@ public class PurchaseInvoice {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DocumentStatus status = DocumentStatus.DRAFT;
+
+    /** bkz. GÖREV bölüm 7 (madde 46) - Gelen e-Fatura GİB simülasyon durumu (V24'te eklendi,
+     * satış tarafındaki {@code Invoice.efaturaStatus} ile SİMETRİK). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "efatura_status", length = 20)
+    private EfaturaStatus efaturaStatus = EfaturaStatus.NONE;
 
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal;

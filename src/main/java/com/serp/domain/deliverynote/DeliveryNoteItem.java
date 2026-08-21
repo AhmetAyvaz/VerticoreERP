@@ -33,4 +33,12 @@ public class DeliveryNoteItem {
     /** bkz. PROGRESS.md madde 39 (V18) - field_definitions: sales/purchases.delivery_notes.form / item_notes. */
     @Column(length = 255)
     private String notes;
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI ilke; irsaliyede
+     * fiyat hesabı yoktur, yalnızca stok hareketinin Ana Birim'e çevrilmesinde kullanılır. */
+    @Column(name = "unit_multiplier", precision = 18, scale = 4)
+    private BigDecimal unitMultiplier = BigDecimal.ONE;
+
+    @Column(name = "is_secondary_unit")
+    private Boolean isSecondaryUnit = false;
 }

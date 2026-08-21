@@ -49,4 +49,15 @@ public class InvoiceItem {
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - satır oluşturulduğu ANDAKİ İkincil Birim çarpanının
+     * snapshot'ı (Product.secondaryUnitMultiplier sonradan değişse dahi bu satır etkilenmez -
+     * unitPrice/vatRate ile AYNI ilke). Ana Birim seçiliyken her zaman 1. */
+    @Column(name = "unit_multiplier", precision = 18, scale = 4)
+    private BigDecimal unitMultiplier = BigDecimal.ONE;
+
+    /** bkz. GÖREV bölüm 4 - yalnızca GÖRÜNÜM içindir (hangi birimin seçildiğini hatırlar);
+     * gerçek hesap/stok dönüşümü DAİMA {@link #unitMultiplier} ile yapılır. */
+    @Column(name = "is_secondary_unit")
+    private Boolean isSecondaryUnit = false;
 }

@@ -2,8 +2,8 @@ package com.serp.domain.parameter;
 
 /**
  * bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi'nin "Modül / Nesne"
- * seçimi. Yalnızca {@link #PRODUCT_STOCK_CODE} ve {@link #PRODUCT_BARCODE}
- * bu görevde gerçek üretim akışlarına (ProductController/`NumeratorService`)
+ * seçimi. {@link #PRODUCT_STOCK_CODE}, {@link #PRODUCT_BARCODE} (madde 45) ve
+ * {@link #WAREHOUSE_CODE} (madde 46) bu görevlerde gerçek üretim akışlarına
  * BAĞLANDI; kalanlar PRD'nin "Fatura, Sipariş, İrsaliye vb." örnekleriyle
  * tutarlı olarak ekranda TANIMLANABİLİR (admin bir numaratör oluşturup
  * canlı önizlemeyi görebilir) ama mevcut Fatura/İrsaliye/Yevmiye oluşturma
@@ -22,5 +22,7 @@ public enum NumeratorObjectType {
     PURCHASE_DELIVERY_NOTE,
     JOURNAL_ENTRY,
     CUSTOMER_CODE,
-    SUPPLIER_CODE
+    SUPPLIER_CODE,
+    /** bkz. GÖREV bölüm 1 (madde 46) - Depo Kodu, `WarehouseService.create()`'te asenkron üretilir. */
+    WAREHOUSE_CODE
 }

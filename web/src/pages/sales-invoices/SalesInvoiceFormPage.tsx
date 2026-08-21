@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -14,7 +15,15 @@ interface FormItem extends InvoiceItem {
   discountMode: 'percent' | 'amount'
 }
 
-const emptyItem: FormItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20, discountMode: 'percent' }
+const emptyItem: FormItem = {
+  productId: 0,
+  quantity: 1,
+  unitPrice: 0,
+  vatRate: 20,
+  discountMode: 'percent',
+  unitMultiplier: 1,
+  isSecondaryUnit: false,
+}
 
 function daysAgoIso(days: number): string {
   const d = new Date()
@@ -23,9 +32,12 @@ function daysAgoIso(days: number): string {
 }
 
 /** Backend PricingCalculator.computeLine ile birebir ayni hesap - dip toplamlarin
- * kaydetmeden ONCE anlik gosterilebilmesi icin (bkz. PROGRESS.md madde 39). */
+ * kaydetmeden ONCE anlik gosterilebilmesi icin (bkz. PROGRESS.md madde 39).
+ * bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
+ * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür ("Miktar × Birim Fiyat × Çarpan"). */
 function computeLineTotals(item: FormItem) {
-  const gross = (item.quantity || 0) * (item.unitPrice || 0)
+  const multiplier = item.unitMultiplier || 1
+  const gross = (item.quantity || 0) * (item.unitPrice || 0) * multiplier
   const afterD1 = gross * (100 - (item.discount1 || 0)) / 100
   const afterD2 = afterD1 * (100 - (item.discount2 || 0)) / 100
   let net = afterD2 - (item.discountAmount || 0)
@@ -164,10 +176,22 @@ export function SalesInvoiceFormPage() {
 
   const onProductChange = (index: number, productId: number) => {
     const product = products.find((p) => p.id === productId)
+    // bkz. GÖREV bölüm 4 (madde 46) - urun degisince birim secimi DAIMA Ana Birim'e sifirlanir
+    // (bir onceki urunun Ikincil Birim carpani yeni urune tasinirsa hesap sessizce yanlis cikar).
     updateItem(index, {
       productId,
       unitPrice: product?.salesPrice ?? 0,
       vatRate: product?.salesVatRate ?? 20,
+      unitMultiplier: 1,
+      isSecondaryUnit: false,
+    })
+  }
+
+  /** bkz. GÖREV bölüm 4 (madde 46) - Ana/Ikincil Birim secimi degisince ilgili carpan uygulanir. */
+  const onUnitModeChange = (index: number, product: Product | undefined, useSecondary: boolean) => {
+    updateItem(index, {
+      isSecondaryUnit: useSecondary,
+      unitMultiplier: useSecondary ? Number(product?.secondaryUnitMultiplier ?? 1) : 1,
     })
   }
 
@@ -242,7 +266,13 @@ export function SalesInvoiceFormPage() {
 
   return (
     <div>
-      <h2>{editId ? 'Satis Faturasi Duzenle' : 'Satis Faturasi'}</h2>
+      {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
+        <button type="button" className="form-page-back" onClick={() => navigate('/sales/invoices')}>
+          <ArrowLeft size={16} /> Listeye Don
+        </button>
+        <h2 style={{ margin: 0 }}>{editId ? 'Satis Faturasi Duzenle' : 'Satis Faturasi'}</h2>
+      </div>
       <div className="card">
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
@@ -395,10 +425,27 @@ export function SalesInvoiceFormPage() {
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
                           placeholder="Urun ara..."
+                          tableCell
                         />
                       </td>
                     )}
-                    <td>{product?.unit ?? '-'}</td>
+                    <td>
+                      {/* bkz. GÖREV bölüm 4 (madde 46) - urun bir Ikincil Birim/Carpan tanimliyorsa
+                          gercek bir secim sunulur; yoksa eskisi gibi salt-okunur Ana Birim gosterilir. */}
+                      {product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
+                        <select
+                          value={item.isSecondaryUnit ? 'secondary' : 'primary'}
+                          onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}
+                        >
+                          <option value="primary">{product.unit}</option>
+                          <option value="secondary">
+                            {product.secondaryUnit} (×{product.secondaryUnitMultiplier})
+                          </option>
+                        </select>
+                      ) : (
+                        product?.unit ?? '-'
+                      )}
+                    </td>
                     {quantityActive && (
                       <td>
                         <input

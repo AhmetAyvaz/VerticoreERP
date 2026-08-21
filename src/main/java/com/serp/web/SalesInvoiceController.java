@@ -186,9 +186,10 @@ public class SalesInvoiceController {
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
             salesRuleValidationService.validateMaxDiscount(companyId, itemDto.getDiscount1(), itemDto.getDiscount2());
+            BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
-                    itemDto.getDiscountAmount(), itemDto.getVatRate());
+                    itemDto.getDiscountAmount(), itemDto.getVatRate(), unitMultiplier);
             InvoiceItem item = new InvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
@@ -198,6 +199,8 @@ public class SalesInvoiceController {
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
             item.setWithholdingRate(itemDto.getWithholdingRate());
+            item.setUnitMultiplier(unitMultiplier);
+            item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             item.setInvoice(invoice);
             invoice.getItems().add(item);
@@ -214,13 +217,33 @@ public class SalesInvoiceController {
         return invoice;
     }
 
+    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT -> APPROVED,
+     * efaturaStatus NONE -> PENDING (Yevmiye Fişi HENÜZ kesilmez, bkz. confirmEfatura). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<InvoiceDto> approve(@PathVariable Long id) {
         Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(approved));
     }
 
-    /** bkz. PROGRESS.md madde 39 - "GiB Iptal/Itiraz Isle": yalnizca APPROVED fatura icin, ters kayitla. */
+    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Giden e-Faturalar listesindeki "Onaylandı"
+     * entegratör simülasyon butonu: efaturaStatus PENDING -> CONFIRMED, Yevmiye Fişi kesilir. */
+    @PostMapping("/{id}/efatura/confirm")
+    public ResponseEntity<InvoiceDto> confirmEfatura(@PathVariable Long id) {
+        Invoice confirmed = salesInvoiceService.confirmEfatura(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(invoiceMapper.toDto(confirmed));
+    }
+
+    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - "Reddedildi" simülasyon butonu: efaturaStatus
+     * PENDING -> REJECTED, is onayinin stok/cari/tahsilat etkisi ters kayitla geri alinir,
+     * fatura DRAFT'a (Taslak) doner - Yevmiye Fisi hic kesilmedigi icin storno GEREKMEZ. */
+    @PostMapping("/{id}/efatura/reject")
+    public ResponseEntity<InvoiceDto> rejectEfatura(@PathVariable Long id) {
+        Invoice rejected = salesInvoiceService.rejectEfatura(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(invoiceMapper.toDto(rejected));
+    }
+
+    /** bkz. PROGRESS.md madde 39 - "GiB Iptal/Itiraz Isle": yalnizca APPROVED+CONFIRMED fatura
+     * icin, ters kayitla (storno Yevmiye Fisi, bkz. GÖREV bölüm 7.B.3). */
     @PostMapping("/{id}/cancel")
     public ResponseEntity<InvoiceDto> cancel(@PathVariable Long id) {
         Invoice cancelled = salesInvoiceService.cancelApproved(id, CurrentUser.get().userId());

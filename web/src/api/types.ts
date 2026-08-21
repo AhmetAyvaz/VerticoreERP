@@ -195,6 +195,9 @@ export interface InvoiceItem {
   vatRate: number
   withholdingRate?: number
   lineTotal?: number
+  /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
+  unitMultiplier?: number
+  isSecondaryUnit?: boolean
 }
 
 export interface SystemParameter {
@@ -301,6 +304,9 @@ export interface DeliveryNoteItem {
   quantity: number
   unitPrice: number
   notes?: string
+  /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
+  unitMultiplier?: number
+  isSecondaryUnit?: boolean
 }
 
 export interface DeliveryNote {
@@ -434,6 +440,8 @@ export interface Invoice {
   dueDate?: string
   paymentType?: 'CASH' | 'CREDIT'
   status?: string
+  /** bkz. GÖREV bölüm 7 (madde 46) - 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED'. */
+  efaturaStatus?: string
   netTotal?: number
   vatTotal?: number
   grandTotal?: number
@@ -463,6 +471,9 @@ export interface PurchaseInvoiceItem {
   unitPrice: number
   vatRate: number
   lineTotal?: number
+  /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
+  unitMultiplier?: number
+  isSecondaryUnit?: boolean
 }
 
 export interface PurchaseInvoice {
@@ -474,6 +485,8 @@ export interface PurchaseInvoice {
   invoiceDate: string
   dueDate?: string
   status?: string
+  /** bkz. GÖREV bölüm 7 (madde 46) - 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED'. */
+  efaturaStatus?: string
   netTotal?: number
   vatTotal?: number
   grandTotal?: number

@@ -101,7 +101,16 @@ public class MenuService {
             // /settings/crm-parameters) ekrani KALDIRILDI; yerini SATIS/SATIN ALMA > Kurulum
             // altindaki hiyerarsik Musteri/Tedarikci Grup Listesi ekranlari aldi (yukarida).
             MenuEntryDefinition.always("/settings/finance-parameters", "Finans & Vergi Tanimlari", "MASTER_DATA"),
-            MenuEntryDefinition.always("/settings/invoicing-parameters", "Fatura & Satis Tanimlari", "MASTER_DATA"));
+            MenuEntryDefinition.always("/settings/invoicing-parameters", "Fatura & Satis Tanimlari", "MASTER_DATA"),
+
+            // E-DONUSUM / E-FATURA YONETIMI (bkz. GÖREV bölüm 7, madde 46) - kendi basina, bagimsiz
+            // bir modul (SALES/PURCHASE'in alt kategorisi DEGIL - PRD'nin "Sol menuye ... altinda
+            // iki yeni sayfa" ifadesi ayri bir bolum olarak yorumlandi). Normal SALES/PURCHASE modul
+            // RBAC'ine tabidir (uc noktalar /api/sales/invoices/**, /api/purchases/invoices/** altinda
+            // kaldigindan RbacGuardInterceptor zaten dogru moduli cozer - ayri bir RBAC katmani
+            // GEREKMEZ, bkz. SalesInvoiceController/PurchaseInvoiceController).
+            MenuEntryDefinition.always("/efatura/outbox", "Giden e-Faturalar", "EFATURA"),
+            MenuEntryDefinition.always("/efatura/inbox", "Gelen e-Faturalar", "EFATURA"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

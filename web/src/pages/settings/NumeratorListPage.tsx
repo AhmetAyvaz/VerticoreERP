@@ -27,6 +27,7 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
   JOURNAL_ENTRY: 'Yevmiye Fişi',
   CUSTOMER_CODE: 'Müşteri Kodu',
   SUPPLIER_CODE: 'Tedarikçi Kodu',
+  WAREHOUSE_CODE: 'Depo Kodu',
 }
 
 const ALL_OBJECT_TYPES = Object.keys(OBJECT_TYPE_LABELS)

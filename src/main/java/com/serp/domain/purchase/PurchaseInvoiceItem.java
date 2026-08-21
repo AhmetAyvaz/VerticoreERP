@@ -35,4 +35,11 @@ public class PurchaseInvoiceItem {
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
+
+    /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI ilke. */
+    @Column(name = "unit_multiplier", precision = 18, scale = 4)
+    private BigDecimal unitMultiplier = BigDecimal.ONE;
+
+    @Column(name = "is_secondary_unit")
+    private Boolean isSecondaryUnit = false;
 }

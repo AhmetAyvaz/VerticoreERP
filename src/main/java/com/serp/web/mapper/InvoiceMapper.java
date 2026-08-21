@@ -23,6 +23,7 @@ public class InvoiceMapper {
         dto.setDueDate(invoice.getDueDate());
         dto.setPaymentType(invoice.getPaymentType() == null ? null : invoice.getPaymentType().name());
         dto.setStatus(invoice.getStatus().name());
+        dto.setEfaturaStatus(invoice.getEfaturaStatus() == null ? null : invoice.getEfaturaStatus().name());
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
@@ -50,6 +51,8 @@ public class InvoiceMapper {
             itemDto.setVatRate(item.getVatRate());
             itemDto.setWithholdingRate(item.getWithholdingRate());
             itemDto.setLineTotal(item.getLineTotal());
+            itemDto.setUnitMultiplier(item.getUnitMultiplier());
+            itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             items.add(itemDto);
         }
         dto.setItems(items);

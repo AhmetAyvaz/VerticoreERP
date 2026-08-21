@@ -155,11 +155,15 @@ export function InvoiceListPage() {
         actionsWidth="240px"
         selectable
         renderRowActions={(invoice) => {
+          // bkz. GÖREV bölüm 7 (madde 46) - "Düzenle"/"Sil" artık `isDraft`in yanı sıra otomatik
+          // olarak doğru davranır: efaturaStatus REJECTED -> status DRAFT (yeniden düzenlenebilir),
+          // PENDING/CONFIRMED -> status APPROVED (kilitli) - bkz. SalesInvoiceService.
           const isDraft = invoice.status === 'DRAFT'
           const isApproved = invoice.status === 'APPROVED'
+          const isConfirmed = invoice.efaturaStatus === 'CONFIRMED'
           return (
             <ActionsMenu
-              primaryAction={isDraft ? { label: "GiB'e Gonder", onClick: () => onSendToGib(invoice) } : undefined}
+              primaryAction={isDraft ? { label: "Onayla & GİB'e Gönder", onClick: () => onSendToGib(invoice) } : undefined}
               items={[
                 { key: 'view', label: 'Goruntule / Detay', onClick: () => openDetail(invoice) },
                 { key: 'print', label: 'Yazdir / Indir (PDF)', onClick: () => onPrint(invoice) },
@@ -181,7 +185,16 @@ export function InvoiceListPage() {
                     ),
                   hidden: !isApproved,
                 },
-                { key: 'cancel', label: 'GiB Iptal/Itiraz Isle', danger: true, onClick: () => onCancel(invoice), hidden: !isApproved },
+                {
+                  key: 'cancel',
+                  label: 'GiB Iptal/Itiraz Isle',
+                  danger: true,
+                  onClick: () => onCancel(invoice),
+                  // bkz. GÖREV bölüm 7.B.3 - yalnizca GİB Onaylandi (CONFIRMED, gercek bir Yevmiye
+                  // Fisi kesilmis) faturalar icin izinlidir; PENDING olanlar Giden e-Faturalar
+                  // ekranindan (bkz. EInvoiceOutboxPage.tsx) Reddedildi ile geri alinir.
+                  hidden: !isApproved || !isConfirmed,
+                },
               ]}
             />
           )

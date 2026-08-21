@@ -10,6 +10,7 @@ import {
   FileSignature,
   FileText,
   FolderCog,
+  Inbox,
   Landmark,
   Link2,
   ListChecks,
@@ -18,6 +19,7 @@ import {
   Package,
   PackageSearch,
   Repeat,
+  Send,
   Settings,
   ShoppingBag,
   ShoppingCart,
@@ -47,6 +49,10 @@ const MODULE_LABELS: Record<string, string> = {
   SYSTEM: 'Sistem',
   // bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu.
   MASTER_DATA: 'Sistem Tanimlamalari',
+  // bkz. GÖREV bölüm 7 (madde 46) - E-Dönüşüm / E-Fatura Yönetimi (yeni, bagimsiz bir modul -
+  // Giden/Gelen e-Fatura listeleri Satis/Satin Alma'nin ALT kategorisi degil, kendi basina bir
+  // bolum olarak istendi).
+  EFATURA: 'E-Donusum / E-Fatura Yonetimi',
 }
 
 // bkz. PROGRESS.md madde 41 - GÖREV bölüm 2 (Ikon Standartlastirmasi): emoji/
@@ -93,6 +99,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/settings/preset-wizard': Wand2,
   '/settings/finance-parameters': Banknote,
   '/settings/invoicing-parameters': FileText,
+  '/settings/numerators': ListTree,
+  '/efatura/outbox': Send,
+  '/efatura/inbox': Inbox,
 }
 
 const MODULE_ICONS: Record<string, LucideIcon> = {
@@ -103,6 +112,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   ACCOUNTING: Calculator,
   SYSTEM: Settings,
   MASTER_DATA: FolderCog,
+  EFATURA: Send,
 }
 
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;
@@ -169,6 +179,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/settings/categories',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
+  // bkz. GÖREV bölüm 7 (madde 46).
+  '/efatura/outbox',
+  '/efatura/inbox',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
