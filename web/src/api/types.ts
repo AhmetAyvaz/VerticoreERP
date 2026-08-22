@@ -686,12 +686,37 @@ export interface IncomeStatementResponse {
   netResult: number
 }
 
+/** PHASE 7 (Muhasebe Altyapısı) - bkz. GÖREV bölümü (Muavin Defter). Eski sürüm yalnızca
+ * entryNumber/entryDate/description/debit/credit taşıyordu (tarih aralığı/devir bakiyesi/
+ * running balance/karşı hesap YOKTU). */
 export interface LedgerLine {
   entryNumber: string
   entryDate: string
+  entryType?: string
   description?: string
+  documentType?: string
+  documentNumber?: string
   debit: number
   credit: number
+  counterAccount?: string
+  balanceDebit: number
+  balanceCredit: number
+}
+
+export interface LedgerResponse {
+  accountCode: string
+  accountName: string
+  /** 'DEBIT' | 'CREDIT'. */
+  normalBalance?: string
+  startDate: string
+  endDate: string
+  openingDebit: number
+  openingCredit: number
+  lines: LedgerLine[]
+  totalDebit: number
+  totalCredit: number
+  closingDebit: number
+  closingCredit: number
 }
 
 export interface InventoryValuationRow {

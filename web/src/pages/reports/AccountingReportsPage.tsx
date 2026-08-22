@@ -2,7 +2,7 @@ import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { BalanceSheetResponse, IncomeStatementResponse, LedgerLine, TrialBalanceResponse } from '../../api/types'
+import type { BalanceSheetResponse, IncomeStatementResponse, LedgerResponse, TrialBalanceResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 
@@ -26,16 +26,18 @@ const LEVEL_LABELS: Record<string, string> = { GRUP: 'Grup', SINIF: 'Sınıf', A
  * yazıldı: waterfall satırları (Brüt Satışlar→Net Satışlar→Brüt Satış Kârı→Faaliyet Kârı→
  * Olağan Kâr→Dönem Kârı→Dönem Net Kârı), ara toplam satırları KALIN, Mizan'ın Başlangıç/
  * Bitiş Tarihi filtresiyle PAYLAŞILIR (Gelir Tablosu da bir DÖNEM raporu - ayrı bir tarih
- * seçici EKLEMEK yerine bilinçli olarak Mizan'ınkiyle birleştirildi, UI sadeliği). Muavin
- * BİLİNÇLİ olarak DEĞİŞTİRİLMEDİ - PHASE 7'de kendi dedike mantığıyla yeniden yazılacak
- * (bkz. PROGRESS.md madde 52/53/54 kapsam sınırı).
+ * seçici EKLEMEK yerine bilinçli olarak Mizan'ınkiyle birleştirildi, UI sadeliği).
+ *
+ * PHASE 7 (Muhasebe Altyapısı) - Muavin Defter bölümü TAM yeniden yazıldı: devir bakiyesi
+ * satırı, her satırdan sonra running balance (Bakiye Borç/Alacak), karşı hesap sütunu; Mizan/
+ * Gelir Tablosu ile AYNI paylaşılan Başlangıç/Bitiş Tarihi filtresini kullanır.
  */
 export function AccountingReportsPage() {
   const [trialBalance, setTrialBalance] = useState<TrialBalanceResponse | null>(null)
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheetResponse | null>(null)
   const [incomeStatement, setIncomeStatement] = useState<IncomeStatementResponse | null>(null)
   const [ledgerAccountCode, setLedgerAccountCode] = useState('')
-  const [ledgerLines, setLedgerLines] = useState<LedgerLine[]>([])
+  const [ledger, setLedger] = useState<LedgerResponse | null>(null)
 
   const [startDate, setStartDate] = useState(() => `${new Date().getFullYear()}-01-01`)
   const [endDate, setEndDate] = useState(() => todayLocalDate())
@@ -76,8 +78,8 @@ export function AccountingReportsPage() {
   const loadLedger = () => {
     if (!ledgerAccountCode) return
     apiClient
-      .get<LedgerLine[]>('/api/accounting/reports/ledger', { params: { accountCode: ledgerAccountCode } })
-      .then((res) => setLedgerLines(res.data))
+      .get<LedgerResponse>('/api/accounting/reports/ledger', { params: { accountCode: ledgerAccountCode, startDate, endDate } })
+      .then((res) => setLedger(res.data))
   }
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -375,35 +377,91 @@ export function AccountingReportsPage() {
 
       <div className="card" style={{ marginTop: '1rem' }}>
         <h3>Muavin Defter (Hesap Bazlı Döküm)</h3>
-        <p className="form-hint">Bilinçli kapsam sınırı: PHASE 7'de running balance/devir bakiyesi/karşı hesap ile yeniden yazılacak.</p>
+        <p className="form-hint">Yukarıdaki Mizan tarih aralığı kullanılır.</p>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
           <input placeholder="Hesap Kodu (örn. 120.01)" value={ledgerAccountCode} onChange={(e) => setLedgerAccountCode(e.target.value)} />
           <button type="button" className="btn btn-secondary" onClick={loadLedger}>
             Getir
           </button>
         </div>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Fiş No</th>
-              <th>Tarih</th>
-              <th>Açıklama</th>
-              <th>Borç</th>
-              <th>Alacak</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ledgerLines.map((line, i) => (
-              <tr key={i}>
-                <td>{line.entryNumber}</td>
-                <td>{line.entryDate}</td>
-                <td>{line.description ?? '-'}</td>
-                <td>{money(line.debit)}</td>
-                <td>{money(line.credit)}</td>
+        {ledger && (
+          <p className="form-hint">
+            {ledger.accountCode} — {ledger.accountName} ({ledger.startDate} — {ledger.endDate})
+          </p>
+        )}
+        <div style={{ overflowX: 'auto' }}>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Fiş No</th>
+                <th>Tarih</th>
+                <th>Tip</th>
+                <th>Açıklama</th>
+                <th>Karşı Hesap</th>
+                <th>Borç</th>
+                <th>Alacak</th>
+                <th>Bakiye Borç</th>
+                <th>Bakiye Alacak</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {ledger && (
+                <tr style={{ fontWeight: 700, background: 'var(--color-surface-alt, #f5f5f5)' }}>
+                  <td colSpan={7} style={{ textAlign: 'right' }}>
+                    Devir Bakiyesi
+                  </td>
+                  <td>{money(ledger.openingDebit)}</td>
+                  <td>{money(ledger.openingCredit)}</td>
+                </tr>
+              )}
+              {(ledger?.lines ?? []).map((line, i) => (
+                <tr key={i}>
+                  <td>{line.entryNumber}</td>
+                  <td>{line.entryDate}</td>
+                  <td>{line.entryType ?? '-'}</td>
+                  <td>{line.description ?? '-'}</td>
+                  <td>{line.counterAccount ?? '-'}</td>
+                  <td>{money(line.debit)}</td>
+                  <td>{money(line.credit)}</td>
+                  <td>
+                    <strong>{money(line.balanceDebit)}</strong>
+                  </td>
+                  <td>
+                    <strong>{money(line.balanceCredit)}</strong>
+                  </td>
+                </tr>
+              ))}
+              {(!ledger || ledger.lines.length === 0) && (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                    {ledger ? 'Bu dönemde hareket yok.' : 'Bir hesap kodu girip Getir\'e basın.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {ledger && (
+              <tfoot>
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'right', fontWeight: 700 }}>
+                    Dönem Toplamı / Kapanış Bakiyesi
+                  </td>
+                  <td>
+                    <strong>{money(ledger.totalDebit)}</strong>
+                  </td>
+                  <td>
+                    <strong>{money(ledger.totalCredit)}</strong>
+                  </td>
+                  <td>
+                    <strong>{money(ledger.closingDebit)}</strong>
+                  </td>
+                  <td>
+                    <strong>{money(ledger.closingCredit)}</strong>
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
       </div>
     </div>
   )

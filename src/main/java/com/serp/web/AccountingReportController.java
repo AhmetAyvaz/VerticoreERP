@@ -20,6 +20,7 @@ import com.serp.web.dto.report.BalanceSheetSectionDto;
 import com.serp.web.dto.report.IncomeStatementLineDto;
 import com.serp.web.dto.report.IncomeStatementResponseDto;
 import com.serp.web.dto.report.LedgerLineDto;
+import com.serp.web.dto.report.LedgerResponseDto;
 import com.serp.web.dto.report.TrialBalanceResponseDto;
 import com.serp.web.dto.report.TrialBalanceRowDto;
 import java.math.BigDecimal;
@@ -61,6 +62,10 @@ import org.springframework.web.bind.annotation.RestController;
  * AYNI {@link #computeProfitLossAccountNetSums} yardımcısını kullanır - bu, iki raporun
  * Dönem Net Kârı/Zararı rakamının HER ZAMAN tutarlı olmasını garanti eder (bkz. PROGRESS.md
  * madde 54 doğrulama bölümü).
+ *
+ * <p>PHASE 7 (Muhasebe Altyapısı) - `/ledger` (Muavin Defter) artık tarih aralığı, PHASE 4 ile
+ * TUTARLI devir bakiyesi, her satırdan sonra running balance ve karşı hesap gösterimi ile
+ * GERÇEK bir hesap dökümü döner (bkz. {@link #ledger}).
  */
 @RestController
 @RequestMapping("/api/accounting/reports")
@@ -603,20 +608,126 @@ public class AccountingReportController {
 
     private static final Set<String> INCOME_STATEMENT_EXPENSE_BUCKETS = Set.of("61", "62", "63", "65", "66", "68");
 
+    /**
+     * bkz. GÖREV bölümü (Muavin Defter / General Ledger). PHASE 7 (Muhasebe Altyapısı) - eski
+     * sürüm yalnızca `accountCode` filtresiyle ham bir satır listesi döndürüyordu (tarih
+     * aralığı, devir bakiyesi, running balance, karşı hesap gösterimi YOKTU) - TAM yeniden
+     * yazıldı: `startDate`/`endDate` verilmezse Mizan/Gelir Tablosu ile TUTARLI olarak cari
+     * takvim yılı başı/bugün varsayılır; devir bakiyesi PHASE 4'ün açılış/dönem ayrık
+     * bölümleme mantığıyla AYNI (`entryDate < startDate` = devir); her satırdan SONRA
+     * kümülatif running balance (`balanceDebit`/`balanceCredit`) hesaplanır; karşı hesap -
+     * fiş tam 2 satırlıysa DİĞER satırın hesabı, 2'den fazla satırlıysa "Muhtelif" (GÖREV'in
+     * standart Muavin sunumu).
+     */
     @GetMapping("/ledger")
     @Transactional(readOnly = true)
-    public List<LedgerLineDto> ledger(@RequestParam String accountCode) {
+    public LedgerResponseDto ledger(
+            @RequestParam String accountCode,
+            @RequestParam(required = false) LocalDate startDate,
+            @RequestParam(required = false) LocalDate endDate) {
         Long companyId = CurrentUser.get().companyId();
-        return journalEntryRepository.findAll().stream()
+        LocalDate effectiveEnd = endDate == null ? LocalDate.now() : endDate;
+        LocalDate effectiveStart = startDate == null ? LocalDate.of(effectiveEnd.getYear(), 1, 1) : startDate;
+
+        Map<String, ChartOfAccount> accountsByCode = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .collect(java.util.stream.Collectors.toMap(ChartOfAccount::getAccountCode, a -> a, (a, b) -> a));
+        ChartOfAccount account = accountsByCode.get(accountCode);
+
+        record MatchedLine(JournalEntry entry, JournalEntryLine line) {}
+        List<MatchedLine> matched = journalEntryRepository.findAll().stream()
                 .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
                 // bkz. PHASE 1 (Muhasebe Altyapısı) - GÖREV §9: raporlar YALNIZCA POSTED
                 // fişleri içerir; DRAFT/CANCELLED hariç tutulur.
                 .filter(e -> e.getStatus() == JournalStatus.POSTED)
                 .flatMap(e -> e.getLines().stream()
                         .filter(l -> accountCode.equals(l.getAccountCode()))
-                        .map(l -> new LedgerLineDto(e.getEntryNumber(), e.getEntryDate(), e.getDescription(), l.getDebit(), l.getCredit())))
-                .sorted(Comparator.comparing(LedgerLineDto::getEntryDate))
+                        .map(l -> new MatchedLine(e, l)))
                 .toList();
+
+        BigDecimal openingDebit = BigDecimal.ZERO;
+        BigDecimal openingCredit = BigDecimal.ZERO;
+        for (MatchedLine m : matched) {
+            if (m.entry().getEntryDate().isBefore(effectiveStart)) {
+                openingDebit = openingDebit.add(nz(m.line().getDebit()));
+                openingCredit = openingCredit.add(nz(m.line().getCredit()));
+            }
+        }
+
+        List<MatchedLine> periodMatches = matched.stream()
+                .filter(m -> !m.entry().getEntryDate().isBefore(effectiveStart) && !m.entry().getEntryDate().isAfter(effectiveEnd))
+                .sorted(Comparator.<MatchedLine, LocalDate>comparing(m -> m.entry().getEntryDate())
+                        .thenComparing(m -> m.entry().getEntryNumber()))
+                .toList();
+
+        BigDecimal running = openingDebit.subtract(openingCredit);
+        BigDecimal totalDebit = BigDecimal.ZERO;
+        BigDecimal totalCredit = BigDecimal.ZERO;
+        List<LedgerLineDto> lines = new ArrayList<>();
+        for (MatchedLine m : periodMatches) {
+            JournalEntry entry = m.entry();
+            JournalEntryLine line = m.line();
+            running = running.add(nz(line.getDebit())).subtract(nz(line.getCredit()));
+            totalDebit = totalDebit.add(nz(line.getDebit()));
+            totalCredit = totalCredit.add(nz(line.getCredit()));
+
+            LedgerLineDto dto = new LedgerLineDto();
+            dto.setEntryNumber(entry.getEntryNumber());
+            dto.setEntryDate(entry.getEntryDate());
+            dto.setEntryType(entry.getEntryType() == null ? null : entry.getEntryType().name());
+            dto.setDescription(entry.getDescription());
+            dto.setDocumentType(line.getDocumentType() == null ? null : line.getDocumentType().name());
+            dto.setDocumentNumber(line.getDocumentNumber());
+            dto.setDebit(nz(line.getDebit()));
+            dto.setCredit(nz(line.getCredit()));
+            dto.setCounterAccount(counterAccountLabel(entry, line, accountsByCode));
+            if (running.signum() >= 0) {
+                dto.setBalanceDebit(running);
+                dto.setBalanceCredit(BigDecimal.ZERO);
+            } else {
+                dto.setBalanceDebit(BigDecimal.ZERO);
+                dto.setBalanceCredit(running.negate());
+            }
+            lines.add(dto);
+        }
+
+        LedgerResponseDto response = new LedgerResponseDto();
+        response.setAccountCode(accountCode);
+        response.setAccountName(account == null ? accountCode : account.getAccountName());
+        response.setNormalBalance(account == null || account.getNormalBalance() == null ? null : account.getNormalBalance().name());
+        response.setStartDate(effectiveStart);
+        response.setEndDate(effectiveEnd);
+        if (openingDebit.subtract(openingCredit).signum() >= 0) {
+            response.setOpeningDebit(openingDebit.subtract(openingCredit));
+            response.setOpeningCredit(BigDecimal.ZERO);
+        } else {
+            response.setOpeningDebit(BigDecimal.ZERO);
+            response.setOpeningCredit(openingCredit.subtract(openingDebit));
+        }
+        response.setLines(lines);
+        response.setTotalDebit(totalDebit);
+        response.setTotalCredit(totalCredit);
+        if (running.signum() >= 0) {
+            response.setClosingDebit(running);
+            response.setClosingCredit(BigDecimal.ZERO);
+        } else {
+            response.setClosingDebit(BigDecimal.ZERO);
+            response.setClosingCredit(running.negate());
+        }
+        return response;
+    }
+
+    /** bkz. ledger() - GÖREV'in "karşı hesap" gösterimi: fiş TAM 2 satırlıysa (en yaygın,
+     * basit fiş biçimi) DİĞER satırın hesap kodu+adı doğrudan gösterilir; 2'den fazla
+     * satırlı (çok kalemli/karma) bir fişte tek bir "karşı hesap" belirsiz olduğundan
+     * muhasebe geleneğindeki standart "Muhtelif" etiketi kullanılır. */
+    private String counterAccountLabel(JournalEntry entry, JournalEntryLine currentLine, Map<String, ChartOfAccount> accountsByCode) {
+        List<JournalEntryLine> others = entry.getLines().stream().filter(l -> l != currentLine).toList();
+        if (entry.getLines().size() != 2 || others.size() != 1) {
+            return "Muhtelif";
+        }
+        JournalEntryLine other = others.get(0);
+        ChartOfAccount otherAccount = accountsByCode.get(other.getAccountCode());
+        return other.getAccountCode() + (otherAccount == null ? "" : " - " + otherAccount.getAccountName());
     }
 
     private static BigDecimal nz(BigDecimal value) {
