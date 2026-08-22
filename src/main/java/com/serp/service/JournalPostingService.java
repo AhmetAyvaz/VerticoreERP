@@ -21,14 +21,17 @@ public class JournalPostingService {
     private final PostingRuleEngine postingRuleEngine;
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
+    private final DocumentSequenceService documentSequenceService;
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
             JournalEntryRepository journalEntryRepository,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            DocumentSequenceService documentSequenceService) {
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
+        this.documentSequenceService = documentSequenceService;
     }
 
     @Transactional
@@ -68,8 +71,10 @@ public class JournalPostingService {
         return journalEntryRepository.save(journalEntry);
     }
 
+    /** bkz. PHASE 3 (Muhasebe Altyapısı) - eskiden `countByCompanyId()+1` (yarış durumu, bkz.
+     * DocumentSequenceService javadoc); artık atomik sayaç kullanılır. */
     private String nextEntryNumber(PostingContext context) {
-        long sequence = journalEntryRepository.countByCompanyId(context.getCompanyId()) + 1;
+        long sequence = documentSequenceService.next(context.getCompanyId(), "ACCT_JOURNAL");
         return documentNumberingService.generate(context.getCompanyId(), "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
     }
 }

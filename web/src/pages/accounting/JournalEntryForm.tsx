@@ -64,6 +64,12 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  // bkz. PHASE 3 (Muhasebe Altyapısı) - GÖREV bölüm 14: fişte yalnızca Alt Hesap (isSelectable)
+  // seçilebilir; backend artık AYNI kısıtı ZORUNLU kılıyor (bkz. JournalEntryController.
+  // validateLines()) - burada filtrelenmezse kullanıcı GRUP/SINIF/ANA_HESAP seçip submit
+  // anında şaşırtıcı bir 400 hatasıyla karşılaşırdı.
+  const selectableAccounts = accounts.filter((a) => a.isSelectable)
+
   useEffect(() => {
     apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data))
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
@@ -200,7 +206,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                 <tr key={line._key}>
                   <td>
                     <SearchableSelect
-                      options={accounts}
+                      options={selectableAccounts}
                       getId={(a) => a.id!}
                       getLabel={(a) => `${a.accountCode} - ${a.accountName}`}
                       value={accounts.find((a) => a.accountCode === line.accountCode)?.id ?? ''}

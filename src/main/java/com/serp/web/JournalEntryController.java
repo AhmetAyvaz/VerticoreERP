@@ -21,6 +21,7 @@ import com.serp.repository.UserRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.DocumentSequenceService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.SystemParameterService;
 import java.math.BigDecimal;
@@ -55,6 +56,7 @@ public class JournalEntryController {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final FiscalYearRepository fiscalYearRepository;
     private final SystemParameterService systemParameterService;
+    private final DocumentSequenceService documentSequenceService;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -65,7 +67,8 @@ public class JournalEntryController {
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             FiscalYearRepository fiscalYearRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            DocumentSequenceService documentSequenceService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -75,6 +78,7 @@ public class JournalEntryController {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.fiscalYearRepository = fiscalYearRepository;
         this.systemParameterService = systemParameterService;
+        this.documentSequenceService = documentSequenceService;
     }
 
     @GetMapping
@@ -105,6 +109,7 @@ public class JournalEntryController {
      * GEÇERLİ satır (hesap kodu dolu VE borç veya alacaktan biri sıfırdan büyük).
      */
     @PostMapping
+    @Transactional
     public JournalEntryDto create(@RequestBody JournalEntryDto request) {
         Long companyId = CurrentUser.get().companyId();
         JournalEntryType entryType =
@@ -123,7 +128,8 @@ public class JournalEntryController {
                 request.getEntryNumber() != null && !request.getEntryNumber().isBlank()
                         ? request.getEntryNumber()
                         : documentNumberingService.generate(
-                                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
+                                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV",
+                                documentSequenceService.next(companyId, "ACCT_JOURNAL")));
         entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
         entry.setEntryType(entryType);
         entry.setDescription(request.getDescription());
@@ -157,7 +163,11 @@ public class JournalEntryController {
         }
         BigDecimal totalDebit = entry.getLines().stream().map(l -> nz(l.getDebit())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalCredit = entry.getLines().stream().map(l -> nz(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (totalDebit.compareTo(totalCredit) != 0 || totalDebit.signum() <= 0) {
+        // bkz. GÖREV bölüm 24/26 - validateLines() ile AYNI ACCT_ALLOW_UNBALANCED_JOURNAL
+        // parametresi (savunmanın ikinci katmanı - postalama anında da tekrar kontrol edilir).
+        boolean allowUnbalanced = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_UNBALANCED_JOURNAL", false);
+        if ((!allowUnbalanced && totalDebit.compareTo(totalCredit) != 0)
+                || (totalDebit.signum() <= 0 && totalCredit.signum() <= 0)) {
             throw new BusinessRuleViolationException("Fiş dengesiz veya toplam sıfır - postalanamaz: id=" + id);
         }
         assertNotLocked(companyId, entry.getEntryDate());
@@ -269,6 +279,14 @@ public class JournalEntryController {
                 Map.of(
                         "entry_date", request.getEntryDate() == null ? "" : request.getEntryDate(),
                         "description", request.getDescription() == null ? "" : request.getDescription()));
+        // bkz. PHASE 3 (Muhasebe Altyapısı) - GÖREV bölüm 14: "Normal durumda muhasebe
+        // fişlerinde yalnızca is_selectable=true olan hesaplar kullanılabilir. Üst hesaplara
+        // fiş kesilmesi: ACCT_ALLOW_NON_LEAF_ACCOUNT_ENTRY = FALSE ise yasaktır." Kod
+        // incelemesinde bulunan GERÇEK bir eksiklik: bu şart daha önce HİÇ kontrol
+        // edilmiyordu (herhangi bir accountCode - GRUP/SINIF/ANA_HESAP dahil - kabul
+        // ediliyordu). §70 test listesindeki "[ ] Parent account cannot receive journal
+        // entry" / "[ ] Leaf account can receive journal entry" bu guard'ı doğrular.
+        boolean allowNonLeaf = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_NON_LEAF_ACCOUNT_ENTRY", false);
         for (JournalEntryLineDto lineDto : validLines) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -278,13 +296,28 @@ public class JournalEntryController {
                             "line_description", lineDto.getDescription() == null ? "" : lineDto.getDescription(),
                             "debit", lineDto.getDebit() == null ? "" : lineDto.getDebit(),
                             "credit", lineDto.getCredit() == null ? "" : lineDto.getCredit()));
+            if (!allowNonLeaf) {
+                ChartOfAccount account = chartOfAccountRepository
+                        .findByCompanyIdAndAccountCode(companyId, lineDto.getAccountCode())
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST, "Hesap tanımlı değil: " + lineDto.getAccountCode()));
+                if (!Boolean.TRUE.equals(account.getIsSelectable())) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Hesap '" + lineDto.getAccountCode() + "' bir Alt Hesap değil (" + account.getAccountLevel()
+                                    + ") - yalnızca Alt Hesaplar fişte kullanılabilir.");
+                }
+            }
         }
         BigDecimal totalDebit = validLines.stream().map(l -> nz(l.getDebit())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalCredit = validLines.stream().map(l -> nz(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (totalDebit.compareTo(totalCredit) != 0) {
+        // bkz. GÖREV bölüm 24 - varsayılan (parametre tanımsızsa) davranış DEĞİŞMEDİ (denklik
+        // ZORUNLU); yalnızca ACCT_ALLOW_UNBALANCED_JOURNAL AÇIKÇA true ise gevşetilir.
+        boolean allowUnbalanced = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_UNBALANCED_JOURNAL", false);
+        if (!allowUnbalanced && totalDebit.compareTo(totalCredit) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Borc ve alacak toplamlari esit degil");
         }
-        if (totalDebit.signum() <= 0) {
+        if (totalDebit.signum() <= 0 && totalCredit.signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Toplam tutar sifirdan buyuk olmalidir");
         }
         return validLines;
@@ -359,7 +392,8 @@ public class JournalEntryController {
         reversal.setCompanyId(companyId);
         reversal.setStatus(JournalStatus.POSTED);
         reversal.setEntryNumber(documentNumberingService.generate(
-                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
+                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV",
+                documentSequenceService.next(companyId, "ACCT_JOURNAL")));
         reversal.setEntryDate(java.time.LocalDate.now());
         reversal.setEntryType(original.getEntryType());
         reversal.setDescription("Ters Kayıt (Storno) - " + original.getEntryNumber()
