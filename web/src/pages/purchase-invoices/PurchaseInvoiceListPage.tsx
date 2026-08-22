@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { PurchaseInvoice, Supplier } from '../../api/types'
 import { Copy, Eye, FileText, Pencil, Printer, RotateCcw, Trash2, Wallet, XCircle, Zap } from 'lucide-react'
@@ -13,6 +13,8 @@ import { PageHeader } from '../../components/PageHeader'
  * (dropdown ActionsMenu kaldırıldı), Düzenle/Sil yalnızca Taslak (DRAFT) durumda görünür. */
 export function PurchaseInvoiceListPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const invoiceNoFilter = searchParams.get('invoice_no')
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -119,7 +121,31 @@ export function PurchaseInvoiceListPage() {
       enumOptions: ['DRAFT', 'APPROVED', 'CANCELLED'],
       render: (i) => <span className={`status-badge ${statusBadgeClass(i.status)}`}>{statusLabel(i.status)}</span>,
     },
+    {
+      key: 'linkedDeliveryNote',
+      header: 'Bağlı İrsaliye',
+      accessor: (i) => i.linkedDeliveryNoteNumber ?? '',
+      filterType: 'text',
+      render: (i) =>
+        i.linkedDeliveryNoteNumber ? (
+          <a
+            href={`/purchases/delivery-notes?despatch_no=${encodeURIComponent(i.linkedDeliveryNoteNumber)}`}
+            style={{ color: 'var(--color-primary)' }}
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(i.linkedDeliveryNoteNumber!)}`)
+            }}
+          >
+            {i.linkedDeliveryNoteNumber}
+          </a>
+        ) : (
+          <span style={{ color: 'var(--color-text-secondary)' }}>Bağlı İrsaliye Yok</span>
+        ),
+    },
   ]
+
+  // bkz. InvoiceListPage.tsx'teki AYNI Strict Directional Filtering açıklaması.
+  const visibleInvoices = invoiceNoFilter ? invoices.filter((i) => i.invoiceNumber === invoiceNoFilter) : invoices
 
   return (
     <div>
@@ -137,8 +163,23 @@ export function PurchaseInvoiceListPage() {
         }
       />
       {error && <p className="form-error">{error}</p>}
+      {invoiceNoFilter && (
+        <p className="form-hint">
+          "{invoiceNoFilter}" ile filtreleniyor.{' '}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              searchParams.delete('invoice_no')
+              setSearchParams(searchParams)
+            }}
+          >
+            Filtreyi Kaldır
+          </button>
+        </p>
+      )}
       <DataTable
-        rows={invoices}
+        rows={visibleInvoices}
         columns={columns}
         getRowId={(i) => i.id!}
         searchPlaceholder="Fatura ara..."
@@ -246,10 +287,10 @@ export function PurchaseInvoiceListPage() {
                 <div>
                   <strong>Kaynak İrsaliye:</strong>{' '}
                   <a
-                    href="/purchases/delivery-notes"
+                    href={`/purchases/delivery-notes?despatch_no=${encodeURIComponent(detail.linkedDeliveryNoteNumber)}`}
                     onClick={(e) => {
                       e.preventDefault()
-                      navigate('/purchases/delivery-notes')
+                      navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(detail.linkedDeliveryNoteNumber!)}`)
                     }}
                   >
                     {detail.linkedDeliveryNoteNumber}

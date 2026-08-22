@@ -2,25 +2,53 @@ package com.serp.web;
 
 import com.serp.domain.common.Direction;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.domain.purchase.Supplier;
 import com.serp.domain.returns.CreditNote;
 import com.serp.domain.returns.CreditNoteItem;
+import com.serp.domain.sales.Customer;
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.InvoiceItem;
 import com.serp.repository.CreditNoteRepository;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
+import com.serp.service.NumeratorService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.ReturnService;
 import com.serp.web.dto.CreditNoteDto;
 import com.serp.web.dto.CreditNoteItemDto;
+import com.serp.web.dto.ReturnPrefillDto;
+import com.serp.web.dto.ReturnPrefillItemDto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS1.13 (Satis Iadesi) ve SS2.8 (Satin Alma Iadesi), SS15 madde 4d. */
+/**
+ * bkz. serp-spec.md SS1.13 (Satis Iadesi) ve SS2.8 (Satin Alma Iadesi), SS15 madde 4d.
+ *
+ * <p>"ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 4) - YENİ `GET /prefill`
+ * (İade Oluşturma ekranının Otomatik Veri Yükleme'si için) ve `create()`e eklenen: (a)
+ * Numaratör-tabanlı numaralandırma ({@link NumeratorService}, tanımlı değilse eski
+ * {@link DocumentNumberingService}e GRACEFUL düşer), (b) Çift Katmanlı Miktar
+ * Validasyonu'nun BACKEND katmanı (veritabanındaki GÜNCEL iade geçmişini tekrar kontrol
+ * eder, aşım varsa 400 döner - bkz. {@link #assertNotOverReturned}).
+ */
 @RestController
 @RequestMapping("/api/returns")
 public class ReturnController {
@@ -28,12 +56,32 @@ public class ReturnController {
     private final CreditNoteRepository creditNoteRepository;
     private final ReturnService returnService;
     private final DocumentNumberingService documentNumberingService;
+    private final NumeratorService numeratorService;
+    private final InvoiceRepository invoiceRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
+    private final ProductRepository productRepository;
 
     public ReturnController(
-            CreditNoteRepository creditNoteRepository, ReturnService returnService, DocumentNumberingService documentNumberingService) {
+            CreditNoteRepository creditNoteRepository,
+            ReturnService returnService,
+            DocumentNumberingService documentNumberingService,
+            NumeratorService numeratorService,
+            InvoiceRepository invoiceRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository,
+            ProductRepository productRepository) {
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
         this.documentNumberingService = documentNumberingService;
+        this.numeratorService = numeratorService;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
+        this.productRepository = productRepository;
     }
 
     @GetMapping
@@ -53,18 +101,116 @@ public class ReturnController {
         return creditNoteRepository.findById(id).map(cn -> ResponseEntity.ok(toDto(cn))).orElse(ResponseEntity.notFound().build());
     }
 
+    /**
+     * bkz. sınıf yorumu - İade Oluşturma ekranının Otomatik Veri Yükleme'si (master prompt
+     * bölüm 4.B): orijinal fatura başlığı + Cari bilgisi + her kalem için Satılan Miktar/
+     * Önceki İade (bu faturaya karşı BUGÜNE KADAR oluşturulmuş TÜM iade kalemlerinin, DRAFT
+     * dahil, toplamı)/Birim Fiyat (DEĞİŞTİRİLEMEZ)/KDV % (DEĞİŞTİRİLEMEZ) TEK istekte döner.
+     */
+    @GetMapping("/prefill")
+    @Transactional(readOnly = true)
+    public ReturnPrefillDto prefill(@RequestParam String direction, @RequestParam Long originalInvoiceId) {
+        Long companyId = CurrentUser.get().companyId();
+        Map<Long, BigDecimal> alreadyReturnedByProduct = alreadyReturnedByProduct(companyId, originalInvoiceId);
+
+        ReturnPrefillDto dto = new ReturnPrefillDto();
+        dto.setOriginalInvoiceId(originalInvoiceId);
+
+        if ("SALES".equals(direction)) {
+            Invoice invoice = invoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Orijinal fatura bulunamadı: id=" + originalInvoiceId));
+            dto.setInvoiceNumber(invoice.getInvoiceNumber());
+            dto.setInvoiceDate(invoice.getInvoiceDate());
+            dto.setPartyId(invoice.getCustomerId());
+            dto.setWarehouseId(invoice.getWarehouseId());
+            if (invoice.getCustomerId() != null) {
+                customerRepository.findById(invoice.getCustomerId()).ifPresent(c -> {
+                    dto.setPartyName(c.getCompanyName());
+                    dto.setPartyTaxNumber(c.getTaxNumber());
+                });
+            } else {
+                dto.setPartyName("Nihai Tüketici");
+            }
+            for (InvoiceItem item : invoice.getItems()) {
+                ReturnPrefillItemDto itemDto = new ReturnPrefillItemDto();
+                itemDto.setProductId(item.getProductId());
+                itemDto.setSoldQuantity(item.getQuantity());
+                itemDto.setPreviouslyReturnedQuantity(alreadyReturnedByProduct.getOrDefault(item.getProductId(), BigDecimal.ZERO));
+                itemDto.setUnitPrice(item.getUnitPrice());
+                itemDto.setVatRate(item.getVatRate());
+                fillProductInfo(itemDto, item.getProductId());
+                dto.getItems().add(itemDto);
+            }
+        } else if ("PURCHASE".equals(direction)) {
+            PurchaseInvoice invoice = purchaseInvoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Orijinal fatura bulunamadı: id=" + originalInvoiceId));
+            dto.setInvoiceNumber(invoice.getInvoiceNumber());
+            dto.setInvoiceDate(invoice.getInvoiceDate());
+            dto.setPartyId(invoice.getSupplierId());
+            dto.setWarehouseId(invoice.getWarehouseId());
+            supplierRepository.findById(invoice.getSupplierId()).ifPresent(s -> {
+                dto.setPartyName(s.getCompanyName());
+                dto.setPartyTaxNumber(s.getTaxNumber());
+            });
+            for (PurchaseInvoiceItem item : invoice.getItems()) {
+                ReturnPrefillItemDto itemDto = new ReturnPrefillItemDto();
+                itemDto.setProductId(item.getProductId());
+                itemDto.setSoldQuantity(item.getQuantity());
+                itemDto.setPreviouslyReturnedQuantity(alreadyReturnedByProduct.getOrDefault(item.getProductId(), BigDecimal.ZERO));
+                itemDto.setUnitPrice(item.getUnitPrice());
+                itemDto.setVatRate(item.getVatRate());
+                fillProductInfo(itemDto, item.getProductId());
+                dto.getItems().add(itemDto);
+            }
+        } else {
+            throw new BusinessRuleViolationException("Gecersiz yon: " + direction + " (SALES ya da PURCHASE olmali)");
+        }
+        return dto;
+    }
+
+    private void fillProductInfo(ReturnPrefillItemDto itemDto, Long productId) {
+        if (productId == null) return;
+        productRepository.findById(productId).ifPresent(p -> {
+            itemDto.setProductName(p.getProductName());
+            itemDto.setUnit(p.getUnit());
+        });
+    }
+
+    /** bkz. sınıf yorumu - `originalInvoiceId`ye karşı DRAFT dahil TÜM (silinmemiş) iade
+     * kalemlerinin ürün bazında TOPLAMI ("bugüne kadarki iade geçmişi"). */
+    private Map<Long, BigDecimal> alreadyReturnedByProduct(Long companyId, Long originalInvoiceId) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (CreditNote cn : creditNoteRepository.findByCompanyIdAndOriginalInvoiceIdAndIsDeletedFalse(companyId, originalInvoiceId)) {
+            for (CreditNoteItem item : cn.getItems()) {
+                result.merge(item.getProductId(), item.getQuantity(), BigDecimal::add);
+            }
+        }
+        return result;
+    }
+
     @PostMapping
+    @Transactional
     public CreditNoteDto create(@RequestBody CreditNoteDto request) {
         Long companyId = CurrentUser.get().companyId();
         Direction direction = Direction.valueOf(request.getDirection());
+
+        // bkz. sınıf yorumu (b) - Çift Katmanlı Miktar Validasyonu'nun BACKEND katmanı:
+        // UI anlık kontrol eder ama iki kullanıcı AYNI ANDA aynı faturaya iade girerse UI'nin
+        // gördüğü "önceki iade" değeri BAYATLAMIŞ olabilir - kayıt anında veritabanındaki
+        // GÜNCEL durum TEKRAR okunup kontrol edilir (bkz. GÖREV §"Concurrency Guard").
+        if (request.getOriginalInvoiceId() != null) {
+            assertNotOverReturned(companyId, direction, request.getOriginalInvoiceId(), request.getItems());
+        }
+
         CreditNote creditNote = new CreditNote();
         creditNote.setCompanyId(companyId);
         creditNote.setDirection(direction);
         creditNote.setOriginalInvoiceId(request.getOriginalInvoiceId());
-        creditNote.setCreditNoteNumber(
-                request.getCreditNoteNumber() != null
-                        ? request.getCreditNoteNumber()
-                        : documentNumberingService.next("IADE", java.time.LocalDate.now().getYear(), creditNoteRepository.count() + 1));
+        creditNote.setCreditNoteNumber(request.getCreditNoteNumber() != null ? request.getCreditNoteNumber() : nextCreditNoteNumber(companyId, direction));
         creditNote.setPartyType(PartyType.valueOf(request.getPartyType()));
         creditNote.setPartyId(request.getPartyId());
         creditNote.setWarehouseId(request.getWarehouseId());
@@ -93,6 +239,53 @@ public class ReturnController {
         creditNote.setGrandTotal(net.add(vat));
 
         return toDto(creditNoteRepository.save(creditNote));
+    }
+
+    /** bkz. sınıf yorumu (b). `(mevcutIadeToplami + yeniIstenenMiktar) > satılanMiktar` olan
+     * HERHANGİ bir kalem varsa GÖREV'in EXPLICIT "HTTP 400" şartı gereği
+     * {@code IllegalArgumentException} fırlatılır ({@link com.serp.web.GlobalExceptionHandler}
+     * bunu BAD_REQUEST'e çevirir - projenin AYRIK {@code BusinessRuleViolationException}i
+     * CONFLICT/409'a eşlendiğinden burada BİLİNÇLİ olarak KULLANILMADI). */
+    private void assertNotOverReturned(Long companyId, Direction direction, Long originalInvoiceId, List<CreditNoteItemDto> requestedItems) {
+        Map<Long, BigDecimal> soldByProduct = new HashMap<>();
+        if (direction == Direction.SALES) {
+            invoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .ifPresent(inv -> inv.getItems().forEach(it -> soldByProduct.merge(it.getProductId(), it.getQuantity(), BigDecimal::add)));
+        } else {
+            purchaseInvoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .ifPresent(inv -> inv.getItems().forEach(it -> soldByProduct.merge(it.getProductId(), it.getQuantity(), BigDecimal::add)));
+        }
+        Map<Long, BigDecimal> alreadyReturned = alreadyReturnedByProduct(companyId, originalInvoiceId);
+        Map<Long, BigDecimal> requestedByProduct = new HashMap<>();
+        for (CreditNoteItemDto itemDto : requestedItems) {
+            requestedByProduct.merge(itemDto.getProductId(), itemDto.getQuantity(), BigDecimal::add);
+        }
+        for (Map.Entry<Long, BigDecimal> entry : requestedByProduct.entrySet()) {
+            BigDecimal sold = soldByProduct.getOrDefault(entry.getKey(), BigDecimal.ZERO);
+            BigDecimal already = alreadyReturned.getOrDefault(entry.getKey(), BigDecimal.ZERO);
+            BigDecimal totalAfter = already.add(entry.getValue());
+            if (totalAfter.compareTo(sold) > 0) {
+                throw new IllegalArgumentException(
+                        "Urun id=" + entry.getKey() + " icin satilan miktardan (" + sold + ") fazla iade edilemez "
+                                + "(onceki iade: " + already + ", bu istekteki: " + entry.getValue() + ").");
+            }
+        }
+    }
+
+    /** bkz. sınıf yorumu (a). */
+    private String nextCreditNoteNumber(Long companyId, Direction direction) {
+        NumeratorObjectType objectType = direction == Direction.SALES ? NumeratorObjectType.SALES_RETURN : NumeratorObjectType.PURCHASE_RETURN;
+        try {
+            return numeratorService.generate(companyId, objectType, null);
+        } catch (IllegalStateException notConfigured) {
+            // bkz. sınıf yorumu - Numaratör (henuz) tanımlı değilse GRACEFUL fallback (eski
+            // sistem, madde 45'teki diğer belge türleriyle AYNI son çare).
+            return documentNumberingService.next("IADE", java.time.LocalDate.now().getYear(), creditNoteRepository.count() + 1);
+        }
     }
 
     @PostMapping("/{id}/approve")

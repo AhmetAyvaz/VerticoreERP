@@ -24,5 +24,11 @@ public enum NumeratorObjectType {
     CUSTOMER_CODE,
     SUPPLIER_CODE,
     /** bkz. GÖREV bölüm 1 (madde 46) - Depo Kodu, `WarehouseService.create()`'te asenkron üretilir. */
-    WAREHOUSE_CODE
+    WAREHOUSE_CODE,
+    /** bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 4.A) - diğer
+     * SALES_INVOICE/PURCHASE_INVOICE değerlerinden FARKLI olarak (bkz. sınıf yorumu - onlar
+     * hâlâ eski sisteme bağlı), bu ikisi GERÇEKTEN `ReturnController.create()`te TÜKETİLİR
+     * (numaratör tanımlı değilse eski `DocumentNumberingService`e GRACEFUL olarak düşer). */
+    SALES_RETURN,
+    PURCHASE_RETURN
 }

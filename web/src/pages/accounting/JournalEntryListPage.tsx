@@ -1,10 +1,11 @@
-import { BookOpen, CheckCircle2, Eye, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { BookOpen, Eye, Link2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryForm } from './JournalEntryForm'
 import { JournalEntryTraceability } from './JournalEntryTraceability'
@@ -48,15 +49,26 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
  * (DRAFT/POSTED/CANCELLED) taşır: DRAFT düzenlenebilir/silinebilir/postalanabilir (bkz.
  * onPost), POSTED yalnızca Ters Kayıt (Storno) ile düzeltilebilir - raporlara (Mizan/Bilanço/
  * Gelir Tablosu/Muavin) YALNIZCA POSTED fişler dahil edilir (bkz. AccountingReportController).
+ *
+ * bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 1) - Aksiyon Rolü
+ * Ayrımı: Fiş No linki (bkz. `quickView`) YALNIZCA hafif, salt-okunur bir önizleme açar
+ * (üst bilgiler + Borç/Alacak tablosu - fatura/irsaliye/aksiyon YOK); 👁️ Detay ikonu artık
+ * `JournalEntryDetailPage.tsx`nin (`/accounting/journal-entries/:id/edit`) ana düzenleme/
+ * inceleme sayfasına YÖNLENDİRİR (eskiden bu sayfada inline bir modal açardı); YENİ 🔗
+ * "Bağlı Belgeler" ikonu (bkz. `traceEntry`) İzlenebilirlik Drawer'ını (bkz.
+ * `JournalEntryTraceability.tsx`) açar. Üç aksiyon üç FARKLI amaca hizmet eder, BİLİNÇLİ
+ * olarak birbirine KARIŞTIRILMAZ.
  */
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editEntry, setEditEntry] = useState<JournalEntry | null>(null)
-  const [detail, setDetail] = useState<JournalEntry | null>(null)
+  /** bkz. sınıf yorumu - Fiş No linkinin açtığı hafif, salt-okunur önizleme (Modal). */
+  const [quickView, setQuickView] = useState<JournalEntry | null>(null)
+  /** bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı İzlenebilirlik Drawer'ı. */
+  const [traceEntry, setTraceEntry] = useState<JournalEntry | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [printMode, setPrintMode] = useState(false)
 
   const load = () => {
     apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
@@ -72,65 +84,14 @@ export function JournalEntryListPage() {
     load()
   }
 
-  const openDetail = async (entry: JournalEntry) => {
+  const openQuickView = async (entry: JournalEntry) => {
     const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
-    setDetail(full)
+    setQuickView(full)
   }
 
-  const onPrint = async (entry: JournalEntry) => {
-    await openDetail(entry)
-    setPrintMode(true)
-  }
-  useEffect(() => {
-    if (detail && printMode) {
-      const timer = setTimeout(() => {
-        window.print()
-        setPrintMode(false)
-      }, 200)
-      return () => clearTimeout(timer)
-    }
-  }, [detail, printMode])
-
-  const onEdit = (entry: JournalEntry) => {
-    setDetail(null)
-    setEditEntry(entry)
-    setDrawerOpen(true)
-  }
-
-  const onDelete = (entry: JournalEntry) => {
-    if (!window.confirm(`${entry.entryNumber} numaralı yevmiye fişi silinsin mi?`)) return
-    setError(null)
-    apiClient
-      .delete(`/api/accounting/journal-entries/${entry.id}`)
-      .then(() => {
-        setDetail(null)
-        load()
-      })
-      .catch((err) => setError(err.response?.data?.message ?? 'Yevmiye fişi silinemedi'))
-  }
-
-  const onPost = (entry: JournalEntry) => {
-    if (!window.confirm(`${entry.entryNumber} numaralı fiş POSTALANSIN mı? Postalandıktan sonra doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt (Storno) ile düzeltilebilir.`)) return
-    setError(null)
-    apiClient
-      .post(`/api/accounting/journal-entries/${entry.id}/post`)
-      .then(() => {
-        setDetail(null)
-        load()
-      })
-      .catch((err) => setError(err.response?.data?.message ?? 'Fiş postalanamadı'))
-  }
-
-  const onReverse = (entry: JournalEntry) => {
-    if (!window.confirm(`${entry.entryNumber} numaralı fişin Ters Kaydı (Storno) oluşturulsun mu?`)) return
-    setError(null)
-    apiClient
-      .post(`/api/accounting/journal-entries/${entry.id}/reverse`)
-      .then(() => {
-        setDetail(null)
-        load()
-      })
-      .catch((err) => setError(err.response?.data?.message ?? 'Ters kayıt (Storno) oluşturulamadı'))
+  const openTraceability = async (entry: JournalEntry) => {
+    const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
+    setTraceEntry(full)
   }
 
   /** bkz. GÖREV bölüm 1 - "BELGE NO / KAYNAK": kaynak fatura numarasına tıklanınca ilgili
@@ -139,7 +100,24 @@ export function JournalEntryListPage() {
     entry.sourceEvent?.startsWith('SALES_') ? '/sales/invoices' : entry.sourceEvent?.startsWith('PURCHASE_') ? '/purchases/invoices' : null
 
   const columns: ColumnDef<JournalEntry>[] = [
-    { key: 'entryNumber', header: 'Fiş No', accessor: (e) => e.entryNumber ?? '-', filterType: 'text' },
+    {
+      key: 'entryNumber',
+      header: 'Fiş No',
+      accessor: (e) => e.entryNumber ?? '-',
+      filterType: 'text',
+      render: (e) => (
+        <a
+          href="#"
+          style={{ color: 'var(--color-primary)' }}
+          onClick={(ev) => {
+            ev.preventDefault()
+            openQuickView(e)
+          }}
+        >
+          {e.entryNumber ?? '-'}
+        </a>
+      ),
+    },
     { key: 'entryDate', header: 'Tarih', accessor: (e) => e.entryDate, filterType: 'text' },
     {
       key: 'entryType',
@@ -241,9 +219,14 @@ export function JournalEntryListPage() {
         actionsWidth="70px"
         storageKey="table_journal_entries_v2"
         renderRowActions={(entry) => (
-          <button type="button" title="Detay" onClick={() => openDetail(entry)}>
-            <Eye size={16} />
-          </button>
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+            <button type="button" title="Detay / Düzenle" onClick={() => navigate(`/accounting/journal-entries/${entry.id}/edit`)}>
+              <Eye size={16} />
+            </button>
+            <button type="button" title="Bağlı Belgeler" onClick={() => openTraceability(entry)}>
+              <Link2 size={16} />
+            </button>
+          </div>
         )}
       />
       {drawerOpen && (
@@ -251,32 +234,23 @@ export function JournalEntryListPage() {
           <JournalEntryForm onSaved={onSaved} editEntry={editEntry ?? undefined} />
         </Drawer>
       )}
-      {detail && (
-        <Drawer
-          width="700px"
-          title={`Yevmiye Fişi Detayı - ${detail.entryNumber}`}
-          onClose={() => setDetail(null)}
-          headerActions={
-            <button type="button" className="icon-btn" title="Yazdır / PDF" onClick={() => onPrint(detail)}>
-              <Printer size={16} />
-            </button>
-          }
-        >
-          <div>
-            {/* B. Traceability Flow (İzlenebilirlik Ağacı Barı) */}
-            <JournalEntryTraceability entry={detail} />
 
-            {/* (a) Başlık / Meta Bilgi */}
+      {/* bkz. sınıf yorumu - Fiş No linkinin açtığı HAFİF, SALT-OKUNUR önizleme: yalnızca
+          üst bilgiler + Borç/Alacak tablosu. Fatura/İrsaliye gibi harici ticari doküman
+          bilgileri BİLİNÇLİ olarak buraya GÖMÜLMEZ (bkz. 🔗 Bağlı Belgeler), aksiyon YOKTUR. */}
+      {quickView && (
+        <Modal title={`Yevmiye Fişi Detayı - ${quickView.entryNumber}`} onClose={() => setQuickView(null)} wide>
+          <div>
             <div className="form-grid-2">
               <div>
-                <strong>Fiş No:</strong> {detail.entryNumber}
+                <strong>Fiş No:</strong> {quickView.entryNumber}
               </div>
               <div>
-                <strong>Tarih:</strong> {detail.entryDate}
+                <strong>Tarih:</strong> {quickView.entryDate}
               </div>
               <div>
-                <strong>Tür:</strong> {fisTipiLabel(detail.entryType)}
-                {detail.entryType === 'OTOMATIK' && (
+                <strong>Tür:</strong> {fisTipiLabel(quickView.entryType)}
+                {quickView.entryType === 'OTOMATIK' && (
                   <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>
                     [Sistem]
                   </span>
@@ -284,26 +258,14 @@ export function JournalEntryListPage() {
               </div>
               <div>
                 <strong>Durum:</strong>{' '}
-                <span className={`status-badge ${STATUS_BADGE_CLASS[detail.status ?? ''] ?? 'status-default'}`}>
-                  {STATUS_LABELS[detail.status ?? ''] ?? detail.status}
+                <span className={`status-badge ${STATUS_BADGE_CLASS[quickView.status ?? ''] ?? 'status-default'}`}>
+                  {STATUS_LABELS[quickView.status ?? ''] ?? quickView.status}
                 </span>
               </div>
               <div className="form-col-span-2">
-                <strong>Genel Açıklama:</strong> {detail.description ?? '-'}
+                <strong>Genel Açıklama:</strong> {quickView.description ?? '-'}
               </div>
-              {detail.reversalOfEntryNumber && (
-                <div className="form-col-span-2">
-                  <strong>Ters Kaydı Olduğu Fiş:</strong> {detail.reversalOfEntryNumber}
-                </div>
-              )}
-              {detail.isReversed && (
-                <div className="form-col-span-2">
-                  <span className="status-badge status-cancelled">Bu fişin Ters Kaydı (Storno) oluşturulmuştur</span>
-                </div>
-              )}
             </div>
-
-            {/* (b) Kalemler Grid */}
             <div className="table-scroll-x" style={{ marginTop: '1rem' }}>
               <table className="items-table">
                 <thead>
@@ -317,7 +279,7 @@ export function JournalEntryListPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.lines.map((line, idx) => (
+                  {quickView.lines.map((line, idx) => (
                     <tr key={idx}>
                       <td>{idx + 1}</td>
                       <td>{line.accountCode}</td>
@@ -330,11 +292,9 @@ export function JournalEntryListPage() {
                 </tbody>
               </table>
             </div>
-
-            {/* (c) Toplamlar / Bakiye Kartı */}
             {(() => {
-              const totalDebit = detail.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
-              const totalCredit = detail.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
+              const totalDebit = quickView.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
+              const totalCredit = quickView.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
               const balanced = Math.round((totalDebit - totalCredit) * 100) / 100 === 0
               return (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem' }}>
@@ -348,83 +308,20 @@ export function JournalEntryListPage() {
                 </div>
               )
             })()}
-
-            {/* (d) Denetim İzi */}
-            <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-              <div>Oluşturan: {detail.createdByName ?? '-'}</div>
-              <div>Oluşturma Tarihi/Saati: {detail.createdAt ? new Date(detail.createdAt).toLocaleString('tr-TR') : '-'}</div>
-              {/* bkz. GÖREV bölüm 2.4 - bilinçli kapsam sınırı: bu şemada ayrı bir
-                  updated_by/updated_at alanı yok (yalnızca created_by/created_at izlenir,
-                  manuel fişler zaten serbestçe düzenlenebildiği için PRD'nin istediği "Son
-                  Güncelleyen" alanı gösterilecek veri kaynağına sahip değil - bkz.
-                  PROGRESS.md madde 48 "Bilinçli Kapsam Sınırları"). */}
-              <div>Son Güncelleyen: -</div>
+            <div className="card-actions" style={{ marginTop: '1rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setQuickView(null)}>
+                ✖ Kapat
+              </button>
             </div>
-
-            {/* (e) Aksiyonlar - PHASE 1: OTOMATIK guard (madde 48) KORUNDU, YENİ olarak
-                Düzenle/Sil artık status==DRAFT da şart koşar; POSTED manuel fişler yalnızca
-                Ters Kayıt (Storno) ile düzeltilebilir; DRAFT fişler için yeni "Postala" aksiyonu. */}
-            {(() => {
-              const isOtomatik = detail.entryType === 'OTOMATIK'
-              const isDraft = detail.status === 'DRAFT'
-              const isPosted = detail.status === 'POSTED'
-              const editableOrDeletable = !isOtomatik && isDraft
-              return (
-                <div className="card-actions" style={{ marginTop: '1rem' }}>
-                  {!isOtomatik && isDraft && (
-                    <button type="button" className="btn btn-primary" onClick={() => onPost(detail)}>
-                      <CheckCircle2 size={14} /> Postala
-                    </button>
-                  )}
-                  {editableOrDeletable ? (
-                    <button type="button" className="btn btn-secondary" onClick={() => onEdit(detail)}>
-                      <Pencil size={14} /> Düzenle
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled
-                      title={
-                        isOtomatik
-                          ? REQUIRED_OTOMATIK_WARNING
-                          : 'Yalnızca Taslak (DRAFT) durumundaki fişler düzenlenebilir; kesinleşmiş (POSTED) bir fişi düzeltmek için Ters Kayıt (Storno) kullanın.'
-                      }
-                    >
-                      <Pencil size={14} /> Düzenle
-                    </button>
-                  )}
-                  {editableOrDeletable && (
-                    <button type="button" className="btn btn-danger" onClick={() => onDelete(detail)}>
-                      <Trash2 size={14} /> Sil
-                    </button>
-                  )}
-                  {!isOtomatik && isDraft ? null : (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={isOtomatik || !isPosted || !!detail.isReversed}
-                      title={
-                        isOtomatik
-                          ? REQUIRED_OTOMATIK_WARNING
-                          : detail.isReversed
-                            ? 'Bu fişin ters kaydı (storno) zaten oluşturulmuş.'
-                            : !isPosted
-                              ? 'Ters Kayıt (Storno) yalnızca kesinleşmiş (POSTED) fişler için yapılabilir.'
-                              : undefined
-                      }
-                      onClick={() => onReverse(detail)}
-                    >
-                      <RotateCcw size={14} /> Ters Kayıt (Storno)
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>
-                    ✖ Kapat
-                  </button>
-                </div>
-              )
-            })()}
           </div>
+        </Modal>
+      )}
+
+      {/* bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı 700px İzlenebilirlik
+          Drawer'ı (bkz. JournalEntryTraceability.tsx). */}
+      {traceEntry && (
+        <Drawer width="700px" title={`Bağlı Belgeler - ${traceEntry.entryNumber}`} onClose={() => setTraceEntry(null)}>
+          <JournalEntryTraceability entry={traceEntry} />
         </Drawer>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
 import { Eye, FileOutput, Pencil, Printer, Trash2, Truck, XCircle } from 'lucide-react'
@@ -31,6 +31,8 @@ import { todayLocalDate } from '../../utils/date'
  */
 export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const despatchNoFilter = searchParams.get('despatch_no')
   const [notes, setNotes] = useState<DeliveryNote[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -186,8 +188,23 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
         }
       />
       {error && <p className="form-error">{error}</p>}
+      {despatchNoFilter && (
+        <p className="form-hint">
+          "{despatchNoFilter}" ile filtreleniyor.{' '}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              searchParams.delete('despatch_no')
+              setSearchParams(searchParams)
+            }}
+          >
+            Filtreyi Kaldır
+          </button>
+        </p>
+      )}
       <DataTable
-        rows={notes}
+        rows={despatchNoFilter ? notes.filter((n) => n.deliveryNoteNumber === despatchNoFilter) : notes}
         columns={columns}
         getRowId={(n) => n.id!}
         searchPlaceholder="Irsaliye ara..."

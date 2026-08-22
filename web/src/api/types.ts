@@ -714,6 +714,29 @@ export interface LedgerLine {
 /** PHASE 8 (Muhasebe Altyapısı) - bkz. GÖREV bölümü (Yevmiye Defteri / Journal Book). Mevcut
  * `/accounting/transactions` (Muhasebe Hareketleri) İLE KARIŞTIRILMASIN - bu, yalnızca POSTED
  * fişlerin, KESİN tarih+fiş no sıralı, SATIR bazında yasal Yevmiye Defteri dökümüdür. */
+/** bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 4.B) -
+ * `GET /api/returns/prefill` yanıtı. */
+export interface ReturnPrefillItem {
+  productId: number
+  productName?: string
+  unit?: string
+  soldQuantity: number
+  previouslyReturnedQuantity: number
+  unitPrice: number
+  vatRate: number
+}
+
+export interface ReturnPrefill {
+  originalInvoiceId: number
+  invoiceNumber?: string
+  invoiceDate?: string
+  partyId?: number
+  partyName?: string
+  partyTaxNumber?: string
+  warehouseId?: number
+  items: ReturnPrefillItem[]
+}
+
 export interface JournalBookLine {
   sequenceNo: number
   entryNumber: string

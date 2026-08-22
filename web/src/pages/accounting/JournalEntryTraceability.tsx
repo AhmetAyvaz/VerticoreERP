@@ -1,8 +1,7 @@
-import { ExternalLink, FileText, NotebookPen, Truck } from 'lucide-react'
+import { CornerDownRight, ExternalLink, FileText, NotebookPen, Truck, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
-import type { DeliveryNote, Invoice, JournalEntry, PurchaseInvoice } from '../../api/types'
-import { Accordion } from '../../components/Accordion'
+import type { CreditNote, DeliveryNote, Invoice, JournalEntry, PurchaseInvoice } from '../../api/types'
 
 type InvoiceKind = 'SALES' | 'PURCHASE'
 
@@ -11,14 +10,12 @@ interface ResolvedInvoice {
   invoice: Invoice | PurchaseInvoice
   partyName: string
   deliveryNotes: DeliveryNote[]
+  /** bkz. sınıf yorumu B - İade Senaryo Guard. */
+  returnEntry: { creditNoteNumber: string; journalEntryNumber?: string } | null
 }
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** bkz. sourceEvent -> hangi API grubundan (Satış/Satın Alma) çözüleceği. `SALES_*` /
- * `PURCHASE_*` önekleri PostingEventType enum'unun TÜM değerlerini kapsar (bkz.
- * com.serp.domain.accounting.PostingEventType) - FISCAL_YEAR_CLOSED gibi diğer değerler
- * hiçbir öneke uymadığından döngü dışında kalır (Manuel Kayıt bar'ına düşer, bkz. aşağı). */
 function invoiceKindFor(sourceEvent?: string): InvoiceKind | null {
   if (!sourceEvent) return null
   if (sourceEvent.startsWith('SALES_')) return 'SALES'
@@ -27,18 +24,29 @@ function invoiceKindFor(sourceEvent?: string): InvoiceKind | null {
 }
 
 /**
- * bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 3) - Yevmiye Fişi Detayı
- * QuickDetailDrawer'ının İzlenebilirlik Ağacı Barı + Fatura Master / İrsaliye Nested akordiyon
- * yapısı. `entry` OTOMATIK değilse VEYA `sourceDocumentId` yoksa (manuel/sistem fişleri, örn.
- * elle girilen MAHSUP fişleri ya da Fiscal Year kapanışının ürettiği KAPANIŞ fişi) bar yalnızca
- * "[ 📑 {FIS_NO} (Manuel Kayıt) ]" olarak render edilir - GÖREV'in "Manuel Fiş Koruması" kuralı.
+ * bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 2) - Traceability Drawer
+ * (Bağlı Belgeler Paneli): Üst Stepper Akışı + İçerik Kartları (Fatura/İrsaliye). Önceki
+ * ("ERP Frontend UI/UX İyileştirmeleri") master prompt'un akordiyon tabanlı sürümünün YERİNE
+ * geçer - bu sürüm kartları HER ZAMAN açık/statik gösterir (akordiyon/aç-kapa YOK, daha basit
+ * bir sunum istendi).
  *
- * <p>Bilinçli mimari uyarlaması: master prompt Fatura/İrsaliye kartlarının `/sales/invoices/:id`
- * gibi TEKİL kayıt route'larına yönlendirmesini istiyor - ama bu projede öyle bir route YOK
- * (Fatura/İrsaliye detayları kendi Liste ekranlarının İÇİNDE bir modal/drawer olarak açılır,
- * ayrı bir `:id` route'u hiç var olmadı - bkz. App.tsx). Var olmayan bir route'a bağlanmak
- * kırık bir link üretirdi; bunun yerine mevcut, GERÇEK liste route'larına (yeni sekmede,
- * spesifikasyonun "yeni sekmede aç" isteğiyle TUTARLI) yönlendirilir.
+ * <p>A. Üst Stepper Akışı + İade Senaryo Guard: `entry` OTOMATIK değilse VEYA
+ * `sourceDocumentId` yoksa (manuel/sistem kaynaklı fişler) bar yalnızca
+ * "[ 📑 {FIS_NO} (Manuel Kayıt) ]" gösterir. Orijinal faturaya bağlı ONAYLANMIŞ bir İade
+ * (CreditNote) varsa, Fatura düğümünden dikey kırılan bir alt şube ile
+ * "[ ↩️ İade Faturası ] ──► [ 📑 İade Yevmiyesi ]" eklenir (mevcut `/api/returns` +
+ * `/api/accounting/journal-entries` uç noktaları client-side birleştirilerek çözülür - YENİ
+ * bir backend uç noktası GEREKMEDİ).
+ *
+ * <p>B. İçerik Kartları: Fatura Kartı (mavi sol kenar çizgili) + altında dikey kesikli
+ * çizgiyle bağlı İrsaliye Kartı/Kartları (yeşil sol kenar çizgili) - bkz. `.doc-card-invoice`/
+ * `.doc-card-delivery`/`.doc-card-connector` (index.css).
+ *
+ * <p>Bilinçli mimari uyarlaması (DEĞİŞMEDİ): GÖREV'in `/sales/invoices/:id` gibi TEKİL kayıt
+ * route'larına yönlendirme isteği bu projede KARŞILIĞI OLMAYAN bir route'a atıfta bulunuyordu
+ * - bunun yerine mevcut, GERÇEK liste route'larına `invoice_no`/`despatch_no` sorgu
+ * parametreleriyle (bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt bölüm 3),
+ * yeni sekmede yönlendirilir.
  */
 export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
   const [invoices, setInvoices] = useState<ResolvedInvoice[]>([])
@@ -56,12 +64,13 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
     setLoading(true)
     const invoiceBase = kind === 'SALES' ? '/api/sales/invoices' : '/api/purchases/invoices'
     const partyBase = kind === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
+    const returnEventType = kind === 'SALES' ? 'SALES_RETURN_APPROVED' : 'PURCHASE_RETURN_APPROVED'
     apiClient
       .get<Invoice | PurchaseInvoice>(`${invoiceBase}/${entry.sourceDocumentId}`)
       .then(async (invRes) => {
         const invoice = invRes.data
         const partyId = kind === 'SALES' ? (invoice as Invoice).customerId : (invoice as PurchaseInvoice).supplierId
-        const [partyRes, deliveryNotes] = await Promise.all([
+        const [partyRes, deliveryNotes, creditNotes, journalEntries] = await Promise.all([
           partyId ? apiClient.get<{ companyName: string }>(`${partyBase}/${partyId}`).catch(() => null) : Promise.resolve(null),
           Promise.all(
             (invoice.linkedDeliveryNoteIds ?? []).map((id) =>
@@ -71,14 +80,31 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
                 .catch(() => null),
             ),
           ),
+          apiClient
+            .get<CreditNote[]>('/api/returns', { params: { direction: kind } })
+            .then((r) => r.data)
+            .catch(() => [] as CreditNote[]),
+          apiClient
+            .get<JournalEntry[]>('/api/accounting/journal-entries')
+            .then((r) => r.data)
+            .catch(() => [] as JournalEntry[]),
         ])
         if (cancelled) return
+
+        const linkedReturn = creditNotes.find((cn) => cn.originalInvoiceId === invoice.id && cn.status === 'APPROVED')
+        let returnEntry: ResolvedInvoice['returnEntry'] = null
+        if (linkedReturn) {
+          const returnJournalEntry = journalEntries.find((je) => je.sourceEvent === returnEventType && je.sourceDocumentId === linkedReturn.id)
+          returnEntry = { creditNoteNumber: linkedReturn.creditNoteNumber ?? '-', journalEntryNumber: returnJournalEntry?.entryNumber }
+        }
+
         setInvoices([
           {
             kind: kind as InvoiceKind,
             invoice,
             partyName: partyRes?.data?.companyName ?? '-',
             deliveryNotes: deliveryNotes.filter((d): d is DeliveryNote => d != null),
+            returnEntry,
           },
         ])
       })
@@ -95,10 +121,12 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
   }, [entry.id])
 
   const openInNewTab = (route: string) => window.open(route, '_blank', 'noopener')
+  const invoiceListRoute = (k: InvoiceKind) => (k === 'SALES' ? '/sales/invoices' : '/purchases/invoices')
+  const deliveryListRoute = (k: InvoiceKind) => (k === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')
 
   return (
     <div>
-      {/* B. Traceability Flow (İzlenebilirlik Ağacı Barı) */}
+      {/* A. Üst Stepper Akışı */}
       <div className="trace-flow">
         {isManual ? (
           <span className="trace-flow-node trace-flow-node-active">
@@ -106,16 +134,24 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
           </span>
         ) : (
           invoices.map((ri) => (
-            <div key={ri.invoice.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div key={ri.invoice.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
               {ri.deliveryNotes.map((dn) => (
                 <span key={dn.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <button type="button" className="trace-flow-node trace-flow-node-link" onClick={() => openInNewTab(ri.kind === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')}>
+                  <button
+                    type="button"
+                    className="trace-flow-node trace-flow-node-link"
+                    onClick={() => openInNewTab(`${deliveryListRoute(ri.kind)}?despatch_no=${encodeURIComponent(dn.deliveryNoteNumber ?? '')}`)}
+                  >
                     <Truck size={13} /> {dn.deliveryNoteNumber}
                   </button>
                   <span className="trace-flow-arrow">──►</span>
                 </span>
               ))}
-              <button type="button" className="trace-flow-node trace-flow-node-link" onClick={() => openInNewTab(ri.kind === 'SALES' ? '/sales/invoices' : '/purchases/invoices')}>
+              <button
+                type="button"
+                className="trace-flow-node trace-flow-node-link"
+                onClick={() => openInNewTab(`${invoiceListRoute(ri.kind)}?invoice_no=${encodeURIComponent(ri.invoice.invoiceNumber ?? '')}`)}
+              >
                 <FileText size={13} /> {ri.invoice.invoiceNumber}
               </button>
               <span className="trace-flow-arrow">──►</span>
@@ -129,149 +165,152 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
         )}
       </div>
 
-      {/* C/D. Fatura Master Akordiyon + İrsaliye Nested Akordiyon */}
+      {/* A. İade Senaryo Guard - Fatura düğümünden dikey kırılan alt şube. */}
+      {!isManual &&
+        invoices.map(
+          (ri) =>
+            ri.returnEntry && (
+              <div key={`return-${ri.invoice.id}`} className="trace-flow-subbranch">
+                <CornerDownRight size={14} className="trace-flow-subbranch-icon" />
+                <span className="trace-flow-node trace-flow-node-link" style={{ background: '#fef2f2', borderColor: '#fecaca' }}>
+                  <Undo2 size={13} /> {ri.returnEntry.creditNoteNumber}
+                </span>
+                {ri.returnEntry.journalEntryNumber && (
+                  <>
+                    <span className="trace-flow-arrow">──►</span>
+                    <span className="trace-flow-node trace-flow-node-active" style={{ background: '#b91c1c', borderColor: '#b91c1c' }}>
+                      <NotebookPen size={13} /> {ri.returnEntry.journalEntryNumber}
+                    </span>
+                  </>
+                )}
+              </div>
+            ),
+        )}
+
+      {/* B. İçerik Kartları */}
       {loading && <p className="form-hint">Bağlı belgeler yükleniyor...</p>}
       {!loading &&
-        invoices.map((ri, idx) => (
-          <Accordion
-            key={ri.invoice.id}
-            defaultOpen={idx === 0}
-            title={
+        invoices.map((ri) => (
+          <div key={ri.invoice.id}>
+            <div className="doc-card doc-card-invoice">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <div>
+                  <FileText size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
                   <strong>{ri.invoice.invoiceNumber}</strong> <span className="form-hint">{ri.partyName}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <span>{money(ri.invoice.grandTotal)}</span>
-                  {ri.deliveryNotes.length > 0 && (
-                    <span className="status-badge status-default" style={{ fontSize: '0.7rem' }}>
-                      {ri.deliveryNotes.length} İrsaliye Bağlı
-                    </span>
-                  )}
                   <button
                     type="button"
                     className="icon-btn"
                     title="Fatura Listesine Git (yeni sekme)"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      openInNewTab(ri.kind === 'SALES' ? '/sales/invoices' : '/purchases/invoices')
-                    }}
+                    onClick={() => openInNewTab(`${invoiceListRoute(ri.kind)}?invoice_no=${encodeURIComponent(ri.invoice.invoiceNumber ?? '')}`)}
                   >
                     <ExternalLink size={14} />
                   </button>
                 </div>
               </div>
-            }
-          >
-            <div className="form-grid-2" style={{ marginBottom: '0.75rem' }}>
-              <div>
-                <strong>Fatura Tarihi:</strong> {ri.invoice.invoiceDate}
+              <div className="form-grid-2" style={{ marginTop: '0.6rem' }}>
+                <div>
+                  <strong>Fatura Tarihi:</strong> {ri.invoice.invoiceDate}
+                </div>
+                <div>
+                  <strong>Net Tutar:</strong> {money(ri.invoice.netTotal)}
+                </div>
+                <div>
+                  <strong>KDV Tutarı:</strong> {money(ri.invoice.vatTotal)}
+                </div>
+                <div>
+                  <strong>Genel Toplam:</strong> {money(ri.invoice.grandTotal)}
+                </div>
               </div>
-              <div>
-                <strong>Net Tutar:</strong> {money(ri.invoice.netTotal)}
-              </div>
-              <div>
-                <strong>KDV Tutarı:</strong> {money(ri.invoice.vatTotal)}
-              </div>
-              <div>
-                <strong>Genel Toplam:</strong> {money(ri.invoice.grandTotal)}
-              </div>
-            </div>
-            <div className="table-scroll-x">
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>Ürün</th>
-                    <th>Miktar</th>
-                    <th>Birim Fiyat</th>
-                    <th>KDV %</th>
-                    <th>Tutar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ri.invoice.items.map((item, i) => (
-                    <tr key={i}>
-                      <td>{item.productName ?? item.productId}</td>
-                      <td>
-                        {item.quantity} {item.unit ?? ''}
-                      </td>
-                      <td>{money(item.unitPrice)}</td>
-                      <td>{item.vatRate}%</td>
-                      <td>{money(item.lineTotal)}</td>
+              <div className="table-scroll-x" style={{ marginTop: '0.6rem' }}>
+                <table className="items-table">
+                  <thead>
+                    <tr>
+                      <th>Ürün</th>
+                      <th>Miktar</th>
+                      <th>Birim Fiyat</th>
+                      <th>KDV %</th>
+                      <th>Tutar</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {ri.invoice.items.map((item, i) => (
+                      <tr key={i}>
+                        <td>{item.productName ?? item.productId}</td>
+                        <td>
+                          {item.quantity} {item.unit ?? ''}
+                        </td>
+                        <td>{money(item.unitPrice)}</td>
+                        <td>{item.vatRate}%</td>
+                        <td>{money(item.lineTotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
-            {/* D. İrsaliye Nested (İç) Akordiyon Listesi */}
-            {ri.deliveryNotes.length > 0 && (
-              <div className="accordion-nested" style={{ marginTop: '0.75rem' }}>
-                {ri.deliveryNotes.map((dn) => (
-                  <Accordion
-                    key={dn.id}
-                    title={
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
-                        <div>
-                          <Truck size={13} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
-                          <strong>{dn.deliveryNoteNumber}</strong> <span className="form-hint">{dn.deliveryDate}</span>
-                          {dn.vehiclePlate && <span className="form-hint"> · Plaka: {dn.vehiclePlate}</span>}
-                        </div>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="İrsaliye Listesine Git (yeni sekme)"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openInNewTab(ri.kind === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')
-                          }}
-                        >
-                          <ExternalLink size={14} />
-                        </button>
-                      </div>
-                    }
-                  >
-                    <div className="form-grid-2" style={{ marginBottom: '0.75rem' }}>
-                      <div>
-                        <strong>Sevkiyat Adresi:</strong> {dn.shippingAddressText ?? '-'}
-                      </div>
-                      <div>
-                        <strong>Şoför:</strong> {dn.driverName ?? '-'}
-                      </div>
-                      <div>
-                        <strong>Taşıyıcı VKN:</strong> {dn.carrierTaxNumber ?? '-'}
-                      </div>
-                      <div>
-                        <strong>Fiili Sevk Tarihi:</strong> {dn.actualShipDate ? new Date(dn.actualShipDate).toLocaleString('tr-TR') : '-'}
-                      </div>
+            {ri.deliveryNotes.map((dn) => (
+              <div key={dn.id}>
+                <div className="doc-card-connector" />
+                <div className="doc-card doc-card-delivery">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <div>
+                      <Truck size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
+                      <strong>{dn.deliveryNoteNumber}</strong> <span className="form-hint">{dn.deliveryDate}</span>
+                      {dn.vehiclePlate && <span className="form-hint"> · Plaka: {dn.vehiclePlate}</span>}
                     </div>
-                    <div className="table-scroll-x">
-                      <table className="items-table">
-                        <thead>
-                          <tr>
-                            <th>Ürün</th>
-                            <th>Miktar</th>
-                            <th>Not</th>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="İrsaliye Listesine Git (yeni sekme)"
+                      onClick={() => openInNewTab(`${deliveryListRoute(ri.kind)}?despatch_no=${encodeURIComponent(dn.deliveryNoteNumber ?? '')}`)}
+                    >
+                      <ExternalLink size={14} />
+                    </button>
+                  </div>
+                  <div className="form-grid-2" style={{ marginTop: '0.6rem' }}>
+                    <div>
+                      <strong>Sevkiyat Adresi:</strong> {dn.shippingAddressText ?? '-'}
+                    </div>
+                    <div>
+                      <strong>Şoför:</strong> {dn.driverName ?? '-'}
+                    </div>
+                    <div>
+                      <strong>Taşıyıcı VKN:</strong> {dn.carrierTaxNumber ?? '-'}
+                    </div>
+                    <div>
+                      <strong>Fiili Sevk Tarihi:</strong> {dn.actualShipDate ? new Date(dn.actualShipDate).toLocaleString('tr-TR') : '-'}
+                    </div>
+                  </div>
+                  <div className="table-scroll-x" style={{ marginTop: '0.6rem' }}>
+                    <table className="items-table">
+                      <thead>
+                        <tr>
+                          <th>Ürün</th>
+                          <th>Miktar</th>
+                          <th>Not</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dn.items.map((item, i) => (
+                          <tr key={i}>
+                            <td>{item.productName ?? item.productId}</td>
+                            <td>
+                              {item.quantity} {item.unit ?? ''}
+                            </td>
+                            <td>{item.notes ?? '-'}</td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {dn.items.map((item, i) => (
-                            <tr key={i}>
-                              <td>{item.productName ?? item.productId}</td>
-                              <td>
-                                {item.quantity} {item.unit ?? ''}
-                              </td>
-                              <td>{item.notes ?? '-'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Accordion>
-                ))}
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
-            )}
-          </Accordion>
+            ))}
+          </div>
         ))}
     </div>
   )
