@@ -634,6 +634,41 @@ export interface TrialBalanceResponse {
   balanced: boolean
 }
 
+/** PHASE 5 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 34-41 (Bilanço). */
+export interface BalanceSheetRow {
+  accountCode: string
+  accountName: string
+  /** 'SINIF' | 'ANA_HESAP' (bkz. detailLevel). */
+  accountLevel?: string
+  amount: number
+  /** true ise gerçek bir hesaba değil, dinamik enjekte edilen 590/591 satırına karşılık gelir. */
+  synthetic?: boolean
+}
+
+export interface BalanceSheetSection {
+  /** FinancialStatementClass adı: 'DONEN_VARLIK' | 'DURAN_VARLIK' | 'KV_YABANCI_KAYNAK' |
+   * 'UV_YABANCI_KAYNAK' | 'OZKAYNAK'. */
+  classCode: string
+  title: string
+  rows: BalanceSheetRow[]
+  subtotal: number
+}
+
+export interface BalanceSheetResponse {
+  asOfDate: string
+  /** 'OZET' | 'DETAYLI'. */
+  detailLevel: string
+  aktifSections: BalanceSheetSection[]
+  pasifSections: BalanceSheetSection[]
+  totalAktif: number
+  totalPasif: number
+  balanced: boolean
+  difference: number
+  /** 'CLOSING_ENTRY' | 'DYNAMIC_INJECTED' | 'NONE'. */
+  netResultSource: string
+  netResultAmount?: number
+}
+
 export interface LedgerLine {
   entryNumber: string
   entryDate: string

@@ -2,13 +2,21 @@ package com.serp.web;
 
 import com.serp.domain.accounting.AccountLevel;
 import com.serp.domain.accounting.ChartOfAccount;
+import com.serp.domain.accounting.FinancialStatementClass;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
+import com.serp.domain.accounting.JournalEntryType;
 import com.serp.domain.accounting.JournalStatus;
 import com.serp.domain.accounting.PostingSide;
+import com.serp.domain.company.FiscalYear;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.SystemParameterService;
+import com.serp.web.dto.report.BalanceSheetResponseDto;
+import com.serp.web.dto.report.BalanceSheetRowDto;
+import com.serp.web.dto.report.BalanceSheetSectionDto;
 import com.serp.web.dto.report.LedgerLineDto;
 import com.serp.web.dto.report.TrialBalanceResponseDto;
 import com.serp.web.dto.report.TrialBalanceRowDto;
@@ -17,9 +25,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,13 +43,18 @@ import org.springframework.web.bind.annotation.RestController;
  * kronolojik fis dokumunu veriyor.
  *
  * <p>PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33: `/trial-balance` artık tarih
- * aralığı/açılış-dönem ayrımlı GERÇEK bir Mizan hesaplar (bkz. {@link #trialBalance}). `/
- * balance-sheet` ve `/income-statement` BİLİNÇLİ olarak eski (tüm-zamanlar toplamı, PHASE
- * 5/6'da TAM yeniden yazılacak) basit hesaplamayı KULLANMAYA DEVAM EDER (bkz.
- * {@link #computeLegacyAllTimeBalances} - `trialBalance()`in YENİ satır yapısından FARKLI,
- * eski `Map&lt;String, TrialBalanceRowDto&gt;` şeklini korur) - bu ikisini bu fazda BOZMADAN
- * bırakmak, PHASE 5/6'nın kendi doğru waterfall/hiyerarşi mantığıyla YENİDEN yazacağı
- * yerlere şimdiden yarım-doğru bir mantık fabrikalaştırmaktan (GÖREV §76) daha güvenlidir.
+ * aralığı/açılış-dönem ayrımlı GERÇEK bir Mizan hesaplar (bkz. {@link #trialBalance}).
+ *
+ * <p>PHASE 5 (Muhasebe Altyapısı) - bkz. GÖREV §34-41: `/balance-sheet` artık
+ * {@code financial_statement_class} (PHASE 1) bazlı GERÇEK bir Bilanço hesaplar (bkz.
+ * {@link #balanceSheet}) - Dönen/Duran Varlık, KV/UV Yabancı Kaynak, Özkaynak hiyerarşisi,
+ * 590/591 dinamik Dönem Net Kâr/Zarar enjeksiyonu (`ACCT_AUTO_PROFIT_LOSS_TRANSFER`), Aktif=
+ * Pasif denklik kontrolü. `/income-statement` BİLİNÇLİ olarak eski (tüm-zamanlar toplamı,
+ * PHASE 6'da TAM yeniden yazılacak) basit hesaplamayı KULLANMAYA DEVAM EDER (bkz.
+ * {@link #computeLegacyAllTimeBalances} - `trialBalance()`/`balanceSheet()`in YENİ satır
+ * yapısından FARKLI, eski `Map&lt;String, TrialBalanceRowDto&gt;` şeklini korur) - bunu bu
+ * fazda BOZMADAN bırakmak, PHASE 6'nın kendi doğru waterfall mantığıyla YENİDEN yazacağı
+ * yere şimdiden yarım-doğru bir mantık fabrikalaştırmaktan (GÖREV §76) daha güvenlidir.
  */
 @RestController
 @RequestMapping("/api/accounting/reports")
@@ -47,11 +62,18 @@ public class AccountingReportController {
 
     private final JournalEntryRepository journalEntryRepository;
     private final ChartOfAccountRepository chartOfAccountRepository;
+    private final FiscalYearRepository fiscalYearRepository;
+    private final SystemParameterService systemParameterService;
 
     public AccountingReportController(
-            JournalEntryRepository journalEntryRepository, ChartOfAccountRepository chartOfAccountRepository) {
+            JournalEntryRepository journalEntryRepository,
+            ChartOfAccountRepository chartOfAccountRepository,
+            FiscalYearRepository fiscalYearRepository,
+            SystemParameterService systemParameterService) {
         this.journalEntryRepository = journalEntryRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
+        this.fiscalYearRepository = fiscalYearRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     /**
@@ -227,15 +249,203 @@ public class AccountingReportController {
         return result;
     }
 
+    private static final BigDecimal[] ZERO_PAIR = {BigDecimal.ZERO, BigDecimal.ZERO};
+
+    /**
+     * bkz. GÖREV §34-41 (Bilanço). {@code asOfDate} verilmezse bugün; Mizan'ın aksine Bilanço
+     * bir ARALIK değil TEK BİR TARİH itibarıyla ("kümülatif, tarihin başından o güne kadar")
+     * anlık görüntüdür (bkz. GÖREV §34 "belirli tarih itibarıyla"). {@code detailLevel}:
+     * 'OZET' (varsayılan, SINIF seviyesi satırlar - örn. "Hazır Değerler") | 'DETAYLI'
+     * (ANA_HESAP seviyesi - örn. "Kasa", "Bankalar") - bkz. GÖREV §34 "Özet/Detaylı" filtresi;
+     * ALT_HESAP seviyesi Bilanço'da GÖSTERİLMEZ, o Mizan/Muavin'in işidir (bilinçli tasarım
+     * kararı, bkz. PROGRESS.md madde 53).
+     */
     @GetMapping("/balance-sheet")
     @Transactional(readOnly = true)
-    public Map<String, BigDecimal> balanceSheet() {
-        return computeLegacyAllTimeBalances().values().stream()
-                .filter(row -> "AKTIF".equals(row.getAccountType()) || "PASIF".equals(row.getAccountType()))
-                .collect(java.util.stream.Collectors.groupingBy(
-                        LegacyRow::getAccountType,
-                        LinkedHashMap::new,
-                        java.util.stream.Collectors.reducing(BigDecimal.ZERO, LegacyRow::getBalance, BigDecimal::add)));
+    public BalanceSheetResponseDto balanceSheet(
+            @RequestParam(required = false) LocalDate asOfDate, @RequestParam(defaultValue = "OZET") String detailLevel) {
+        Long companyId = CurrentUser.get().companyId();
+        LocalDate effectiveAsOf = asOfDate == null ? LocalDate.now() : asOfDate;
+        AccountLevel targetLevel = "DETAYLI".equalsIgnoreCase(detailLevel) ? AccountLevel.ANA_HESAP : AccountLevel.SINIF;
+
+        List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
+                .toList();
+        Map<String, List<ChartOfAccount>> childrenByParent = new HashMap<>();
+        accounts.forEach(a -> {
+            if (a.getParentCode() != null) {
+                childrenByParent.computeIfAbsent(a.getParentCode(), k -> new ArrayList<>()).add(a);
+            }
+        });
+
+        List<JournalEntry> companyEntries = journalEntryRepository.findAll().stream()
+                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted())
+                        && e.getStatus() == JournalStatus.POSTED)
+                .toList();
+
+        // bkz. GÖREV §34 - Bilanço, seçilen tarihe kadarki (dahil) TÜM POSTED hareketlerin
+        // kümülatif bakiyesidir (Mizan'ın açılış/dönem ayrımının aksine tek bir kümülatif
+        // hesap yeterlidir).
+        Map<String, BigDecimal[]> direct = new HashMap<>();
+        for (JournalEntry entry : companyEntries) {
+            if (entry.getEntryDate().isAfter(effectiveAsOf)) {
+                continue;
+            }
+            for (JournalEntryLine line : entry.getLines()) {
+                BigDecimal[] acc = direct.computeIfAbsent(line.getAccountCode(), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+                acc[0] = acc[0].add(nz(line.getDebit()));
+                acc[1] = acc[1].add(nz(line.getCredit()));
+            }
+        }
+        Map<String, BigDecimal[]> rolled = new HashMap<>();
+        for (ChartOfAccount account : accounts) {
+            rollUp(account.getAccountCode(), childrenByParent, direct, rolled, new HashSet<>());
+        }
+
+        // bkz. GÖREV §37-40 - 590/591 KESİN KURAL: gerçek bir POSTED KAPANIS fişi (Dönem Net
+        // Kâr/Zarar aktarımı) VARSA o esas alınır (zaten `rolled`/OZKAYNAK bölümü içinde
+        // doğal olarak görünür, TEKRAR eklenmez - DOUBLE COUNT YASAK). YOKSA ve
+        // ACCT_AUTO_PROFIT_LOSS_TRANSFER açıksa, Gelir Tablosu net sonucu DİNAMİK olarak
+        // (gerçek bir fiş OLUŞTURMADAN, yalnızca rapor satırı olarak) enjekte edilir.
+        boolean hasClosingProfitLossEntry = companyEntries.stream()
+                .anyMatch(e -> e.getEntryType() == JournalEntryType.KAPANIS
+                        && !e.getEntryDate().isAfter(effectiveAsOf)
+                        && e.getLines().stream().anyMatch(l -> "590".equals(l.getAccountCode()) || "591".equals(l.getAccountCode())));
+        boolean autoTransferEnabled = systemParameterService.getBoolean(companyId, "ACCT_AUTO_PROFIT_LOSS_TRANSFER", true);
+
+        BigDecimal dynamicNetResult = null;
+        String netResultSource = "NONE";
+        if (hasClosingProfitLossEntry) {
+            netResultSource = "CLOSING_ENTRY";
+        } else if (autoTransferEnabled) {
+            LocalDate fiscalStart = fiscalYearRepository
+                    .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, effectiveAsOf, effectiveAsOf)
+                    .map(FiscalYear::getStartDate)
+                    .orElse(LocalDate.of(effectiveAsOf.getYear(), 1, 1));
+            dynamicNetResult = computeDynamicNetResult(companyEntries, accounts, fiscalStart, effectiveAsOf);
+            netResultSource = "DYNAMIC_INJECTED";
+        }
+
+        BalanceSheetResponseDto response = new BalanceSheetResponseDto();
+        response.setAsOfDate(effectiveAsOf);
+        response.setDetailLevel(targetLevel == AccountLevel.ANA_HESAP ? "DETAYLI" : "OZET");
+
+        List<BalanceSheetSectionDto> aktifSections = new ArrayList<>();
+        BigDecimal totalAktif = BigDecimal.ZERO;
+        for (var entry : List.of(
+                Map.entry(FinancialStatementClass.DONEN_VARLIK, "I. Dönen Varlıklar"),
+                Map.entry(FinancialStatementClass.DURAN_VARLIK, "II. Duran Varlıklar"))) {
+            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, true);
+            aktifSections.add(section);
+            totalAktif = totalAktif.add(section.getSubtotal());
+        }
+
+        List<BalanceSheetSectionDto> pasifSections = new ArrayList<>();
+        BigDecimal totalPasif = BigDecimal.ZERO;
+        for (var entry : List.of(
+                Map.entry(FinancialStatementClass.KV_YABANCI_KAYNAK, "III. Kısa Vadeli Yabancı Kaynaklar"),
+                Map.entry(FinancialStatementClass.UV_YABANCI_KAYNAK, "IV. Uzun Vadeli Yabancı Kaynaklar"))) {
+            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, false);
+            pasifSections.add(section);
+            totalPasif = totalPasif.add(section.getSubtotal());
+        }
+        BalanceSheetSectionDto ozkaynakSection =
+                buildBalanceSheetSection(FinancialStatementClass.OZKAYNAK, "V. Özkaynaklar", accounts, rolled, targetLevel, false);
+        if ("DYNAMIC_INJECTED".equals(netResultSource) && dynamicNetResult != null && dynamicNetResult.signum() != 0) {
+            BalanceSheetRowDto syntheticRow = new BalanceSheetRowDto();
+            boolean profit = dynamicNetResult.signum() >= 0;
+            syntheticRow.setAccountCode(profit ? "590" : "591");
+            syntheticRow.setAccountName(profit ? "Dönem Net Kârı (Dinamik)" : "Dönem Net Zararı (Dinamik)");
+            syntheticRow.setAccountLevel(targetLevel.name());
+            syntheticRow.setAmount(dynamicNetResult);
+            syntheticRow.setSynthetic(true);
+            ozkaynakSection.getRows().add(syntheticRow);
+            ozkaynakSection.setSubtotal(ozkaynakSection.getSubtotal().add(dynamicNetResult));
+        }
+        pasifSections.add(ozkaynakSection);
+        totalPasif = totalPasif.add(ozkaynakSection.getSubtotal());
+
+        response.setAktifSections(aktifSections);
+        response.setPasifSections(pasifSections);
+        response.setTotalAktif(totalAktif);
+        response.setTotalPasif(totalPasif);
+        response.setBalanced(totalAktif.compareTo(totalPasif) == 0);
+        response.setDifference(totalAktif.subtract(totalPasif));
+        response.setNetResultSource(netResultSource);
+        response.setNetResultAmount(dynamicNetResult);
+        return response;
+    }
+
+    /** bkz. balanceSheet() - bir {@link FinancialStatementClass} için TEK bir Bilanço
+     * bölümü kurar. `isAktif` true ise satır tutarı Borç-Alacak, false ise Alacak-Borç ile
+     * hesaplanır (GÖREV §36) - bu TEK işaret kuralı, düzenleyici/contra hesapların (örn. 610
+     * Satıştan İadeler - GELİR tipinde ama borç bakiyeli) özel bir istisna KODU YAZMADAN
+     * otomatik olarak NEGATİF görünmesini sağlar (kendi ters bakiyesi zaten negatif katkı
+     * üretir). Sıfır bakiyeli satırlar (hesap tanımlı ama hiç hareket görmemiş) GÖSTERİLMEZ.
+     */
+    private BalanceSheetSectionDto buildBalanceSheetSection(
+            FinancialStatementClass financialStatementClass,
+            String title,
+            List<ChartOfAccount> accounts,
+            Map<String, BigDecimal[]> rolled,
+            AccountLevel targetLevel,
+            boolean isAktif) {
+        BalanceSheetSectionDto section = new BalanceSheetSectionDto();
+        section.setClassCode(financialStatementClass.name());
+        section.setTitle(title);
+        List<BalanceSheetRowDto> rows = new ArrayList<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (ChartOfAccount account : accounts) {
+            if (account.getFinancialStatementClass() != financialStatementClass || account.getAccountLevel() != targetLevel) {
+                continue;
+            }
+            BigDecimal[] sums = rolled.getOrDefault(account.getAccountCode(), ZERO_PAIR);
+            BigDecimal amount = isAktif ? sums[0].subtract(sums[1]) : sums[1].subtract(sums[0]);
+            if (amount.signum() == 0) {
+                continue;
+            }
+            BalanceSheetRowDto row = new BalanceSheetRowDto();
+            row.setAccountCode(account.getAccountCode());
+            row.setAccountName(account.getAccountName());
+            row.setAccountLevel(account.getAccountLevel().name());
+            row.setAmount(amount);
+            rows.add(row);
+            subtotal = subtotal.add(amount);
+        }
+        rows.sort(Comparator.comparing(BalanceSheetRowDto::getAccountCode));
+        section.setRows(rows);
+        section.setSubtotal(subtotal);
+        return section;
+    }
+
+    /** bkz. balanceSheet() `netResultSource=DYNAMIC_INJECTED` dalı - GELİR (§ Alacak-Borç) ve
+     * GİDER (§ Alacak-Borç, yani gider hesabının doğal borç bakiyesi otomatik olarak NEGATİF
+     * katkı üretir) tipi hesapların {@code [periodStart, asOfDate]} aralığındaki POSTED
+     * hareketlerini TEK bir formülle (Alacak-Borç) toplar - bkz. sınıf içi not: gelir ve
+     * gider hesapları için AYNI işaret kuralı, "geçici hesapların Gelir Özeti'ne kapatılması"
+     * muhasebe geleneğiyle birebir örtüşür. Fiş satırları YALNIZCA ALT_HESAP (yaprak)
+     * hesaplara yazılabildiğinden (PHASE 3 seçilebilirlik guard'ı) hiyerarşik roll-up'a
+     * GEREK YOKTUR, doğrudan toplam yeterlidir. */
+    private BigDecimal computeDynamicNetResult(
+            List<JournalEntry> companyEntries, List<ChartOfAccount> accounts, LocalDate periodStart, LocalDate periodEnd) {
+        Set<String> profitLossAccountCodes = accounts.stream()
+                .filter(a -> "GELIR".equals(a.getAccountType()) || "GIDER".equals(a.getAccountType()))
+                .map(ChartOfAccount::getAccountCode)
+                .collect(java.util.stream.Collectors.toSet());
+        BigDecimal net = BigDecimal.ZERO;
+        for (JournalEntry entry : companyEntries) {
+            LocalDate d = entry.getEntryDate();
+            if (d.isBefore(periodStart) || d.isAfter(periodEnd)) {
+                continue;
+            }
+            for (JournalEntryLine line : entry.getLines()) {
+                if (!profitLossAccountCodes.contains(line.getAccountCode())) {
+                    continue;
+                }
+                net = net.add(nz(line.getCredit())).subtract(nz(line.getDebit()));
+            }
+        }
+        return net;
     }
 
     @GetMapping("/income-statement")
