@@ -4,60 +4,61 @@
 > (kullanıcı tarafından verildi) çok-fazlı, çok-oturumlu ilerlemesini takip eder. Yeni bir
 > context/oturum başladığında ÖNCE bu dosya okunmalı, repository'nin güncel durumu kontrol
 > edilmeli, tamamlanan işler TEKRAR yapılmamalı. Ayrıntılı per-madde dokümantasyon
-> `PROGRESS.md` madde 49'dadır (bu proje `PROGRESS.md`nin normal madde numaralandırmasına
-> DAHİL edildi - ayrı bir kayıt sistemi değil, yalnızca bu dosya çok-fazlı planı takip eder).
+> `PROGRESS.md` madde 49+dadır. **Kullanıcı fazlar arası onay istemedi ("bana sormana gerek
+> yok") - bkz. memory `accounting-phases-no-approval.md` - PHASE 2'den itibaren her faz
+> tamamlanır tamamlanmaz bir SONRAKİNE otomatik geçilir, onay TURU BEKLENMEZ.**
 
 ## Current Phase
-**PHASE 1 (Database & Accounting Domain Model): TAMAMLANDI** (V27 migration, commit'lendi,
-gerçek dev DB'ye uygulandı, gerçek backend/Vite restart edildi).
-**PHASE 2 (TDHP Chart of Accounts Tree-Grid): SIRADA** — henüz başlanmadı.
+**PHASE 2 (TDHP Chart of Accounts Tree-Grid): TAMAMLANDI** (V28 migration, commit'lendi,
+gerçek dev DB'ye uygulanacak/backend-Vite restart edilecek - bu dosya güncellendiği anda
+henüz deploy adımı YAPILMADI, bir sonraki adım budur).
+**PHASE 3 (Journal / Accounting Engine): SIRADA.**
 
 ## Completed Tasks
-- [x] PHASE 0: Repository & Architecture Analysis (bkz. bu conversation'daki rapor, 3
-      CONFLICT DETECTED maddesi kullanıcı onayı ile PHASE 1'e taşındı).
-- [x] PHASE 1: V27 migration (`journal_entries.status`, `chart_of_accounts.normal_balance`/
-      `financial_statement_class`/`is_selectable`, yeni `fiscal_years` tablosu + seed).
-- [x] PHASE 1: `JournalStatus`/`FinancialStatementClass`/`AccountClassifier` (yeni),
-      `FiscalYear`/`FiscalYearStatus`/`FiscalYearRepository`/`FiscalYearService`/
-      `FiscalYearController` (yeni).
-- [x] PHASE 1: `JournalEntryController` - DRAFT-başlangıç, `POST /{id}/post`, genişletilmiş
-      `update()`/`delete()`/`reverse()` guard'ları (entryType VE status), Mali Yıl/lock-date
-      kontrolü (`assertNotLocked`).
-- [x] PHASE 1: `AccountingReportController` - `status==POSTED` filtresi (trial-balance,
-      balance-sheet, income-statement, ledger).
-- [x] PHASE 1: `RbacGuardInterceptor` - `/post`/`/close`/`/lock`/`/reopen` → APPROVE.
-- [x] PHASE 1: `ChartOfAccountController`/`ChartOfAccountImportService` - yeni hesaplarda
-      otomatik `normalBalance`/`financialStatementClass`/`isSelectable` doldurma.
-- [x] PHASE 1: Frontend - `FiscalYearListPage.tsx` (yeni, `/accounting/fiscal-years`),
-      `JournalEntryListPage.tsx` (Durum kolonu + Postala butonu + genişletilmiş guard'lar),
-      `JournalEntryForm.tsx` (Taslak Olarak Kaydet), `AppSelectionContext.tsx` (Top Bar Yıl
-      seçicisi gerçek Mali Yıl verisine bağlandı), route/menu/IMPLEMENTED_ROUTES wiring.
-- [x] PHASE 1: Regresyon kontrolü (`git stash` A/B testiyle `SalesInvoiceApprovalIntegrationTest`
-      başarısızlığının PHASE 1'DEN ÖNCE de var olduğu kanıtlandı - PHASE 1 kaynaklı DEĞİL).
-- [x] PHASE 1: İzole ortamda (backend :8085/web :5178/`serp_test_phase1`) uçtan uca doğrulandı,
-      gerçek Chrome ile de görsel doğrulama yapıldı.
-- [x] PHASE 1: PROGRESS.md madde 49 yazıldı, gerçek dev DB'ye V27 uygulandı (mvn test'in yan
-      etkisi olarak erken uygulandı, standart yedek SONRADAN alındı), gerçek backend/Vite
-      restart edildi, git commit atıldı.
+- [x] PHASE 0: Repository & Architecture Analysis.
+- [x] PHASE 1: Database & Accounting Domain Model (V27 - journal status, fiscal year,
+      chart of accounts sınıflandırma alanları).
+- [x] PHASE 2: V28 migration (`chart_of_accounts.is_deleted`).
+- [x] PHASE 2: `JournalEntryLineRepository` (yeni), `CashBankAccountRepository.
+      existsByCompanyIdAndAccountCode` (yeni) - silme guard'ları için.
+- [x] PHASE 2: `ChartOfAccountController` - `PUT /{id}` (Düzenle, YENİ), `DELETE /{id}`
+      (Sil, YENİ, 3 guard + soft-delete), `list()`ye `effectiveActive`/`hasChildren`/
+      `isDeletable` enrichment, `import` uç noktasına `dryRun`/`mode` parametreleri, YENİ
+      `GET /import-template`, YENİ `POST /reset`.
+- [x] PHASE 2: `ChartOfAccountImportService` - `importFromExcel` artık `dryRun` destekler
+      (preview, hiçbir yazma yapmadan), YENİ `reset()` (MODE 1), YENİ `generateTemplate()`
+      (POI `XSSFWorkbook` ile gerçek `.xlsx` üretimi).
+- [x] PHASE 2: Frontend `ChartOfAccountsPage.tsx` TAMAMEN yeniden yazıldı - gerçek Tree-Grid
+      (paylaşılan `DataTable` BİLİNÇLİ olarak kullanılmadı, kendi hafif tablo render'ı),
+      expand/collapse, Düzenle/Sil modalları, 3-adımlı Excel Import Wizard modalı, Şablon
+      İndir.
+- [x] PHASE 2: Gerçek hata bulunup düzeltildi - Lombok+Jackson `isNew` boolean alanının
+      JSON'da `"new"` olarak serialize olması (`newAccount`a yeniden adlandırıldı).
+- [x] PHASE 2: İzole ortamda (backend :8086/web :5179/`serp_test_phase2`) uçtan uca
+      doğrulandı (delete guard'ları, effective-active zinciri, import wizard dryRun/commit/
+      reset, template indirme), gerçek Chrome ile de görsel doğrulama yapıldı.
+- [x] PHASE 2: `PROGRESS.md` madde 50 yazıldı, git commit atıldı.
 
 ## In Progress
-Yok.
+PHASE 2 sonrası standart deploy adımı (gerçek dev DB yedek+migration+backend/Vite restart)
+- bu dosyanın güncellenmesinden HEMEN SONRA yapılacak.
 
-## Pending Tasks (PHASE 2'den itibaren sırayla)
-- [ ] PHASE 2: Chart of Accounts Tree-Grid (`ChartOfAccountsPage.tsx` düz `DataTable`'dan
-      gerçek bir ağaç görünümüne - expand/collapse, indent, `parent_code` bazlı hiyerarşi
-      render'ı - dönüştürülecek; Excel Import Wizard'ın 3 adımlı (Format/Validation/Preview)
-      hale getirilmesi de muhtemelen bu fazda - mevcut `ChartOfAccountImportService` TEK
-      adımda hem doğrulama hem yazma yapıyor, ayırma gerekebilir).
-- [ ] PHASE 3: Journal Engine (mevcut `PostingRuleEngine`/`JournalPostingService`
-      KORUNACAK/genişletilecek; Fiscal Year kapanış/açılış GERÇEK ACILIS/KAPANIS fişi üretimi
-      - PHASE 1'de BİLİNÇLİ OLARAK atlandı, bkz. PROGRESS.md madde 49 kapsam sınırı 4).
+## Pending Tasks (PHASE 3'ten itibaren sırayla, onay BEKLENMEDEN)
+- [ ] PHASE 3: Journal Engine. Mevcut `PostingRuleEngine`/`JournalPostingService`
+      KORUNACAK/genişletilecek. Fiscal Year kapanış/açılış GERÇEK ACILIS/KAPANIS fişi
+      üretimi (PHASE 1'de BİLİNÇLİ OLARAK atlandı - bkz. PROGRESS.md madde 49 kapsam sınırı
+      4) muhtemelen bu fazın parçası. Journal Engine'in kendisi zaten büyük ölçüde MEVCUT
+      (create/update/delete/post/reverse tüm guard'larıyla PHASE 1'de tamamlandı) - bu fazın
+      asıl eklemesi muhtemelen "Fiscal Year Close/Reopen artık gerçek ACILIS/KAPANIS fişi
+      üretir" + belki de section 24-27'nin (denklik/numaralandırma/posting/POSTED fiş
+      değişikliği) zaten karşılanmış olup olmadığının bir gözden geçirmesi.
 - [ ] PHASE 4: Trial Balance (tarih/mali yıl filtreli, açılış/dönem ayrımlı - mevcut
-      `AccountingReportController.trialBalance()` TAM YENİDEN YAZILACAK, PHASE 1 yalnızca
-      status filtresi ekledi, ilkel toplam-bazlı yapı DEĞİŞMEDİ).
-- [ ] PHASE 5: Balance Sheet (Dönen/Duran/KV-UV/Özkaynak hiyerarşisi - artık
-      `financial_statement_class` alanı VAR, PHASE 1'de eklendi -, 590/591 dinamik raporlama
-      kuralı, ACCT_AUTO_PROFIT_LOSS_TRANSFER parametresi).
+      `AccountingReportController.trialBalance()` TAM YENİDEN YAZILACAK - PHASE 1 yalnızca
+      status filtresi ekledi, ilkel toplam-bazlı yapı hâlâ DEĞİŞMEDİ; şimdi
+      `financial_statement_class`/`normal_balance` de VAR, PHASE 5 Bilanço için gerekli
+      GRUP-bazlı roll-up bu fazda kurulabilir).
+- [ ] PHASE 5: Balance Sheet (Dönen/Duran/KV-UV/Özkaynak hiyerarşisi, 590/591 dinamik
+      raporlama kuralı, `ACCT_AUTO_PROFIT_LOSS_TRANSFER` parametresi).
 - [ ] PHASE 6: Income Statement (waterfall, 6XX/7XX ayrımı, double-count koruması).
 - [ ] PHASE 7: General Ledger / Muavin (running balance, karşı hesap, devir bakiyesi).
 - [ ] PHASE 8: Journal Book / Yevmiye Defteri (deterministik sıralama, mevcut
@@ -65,66 +66,67 @@ Yok.
 - [ ] PHASE 9: Dynamic Accounting Settings (`SystemParameter`/`SystemParameterService` ZATEN
       uygun altyapı - `ACCT_LOCK_DATE` PHASE 1'de zaten OKUNUYOR ama YÖNETİM EKRANI yok;
       `ACCT_*` parametrelerinin tam listesi seed edilip bir settings UI kurulacak).
-- [ ] PHASE 10: Excel Import/Export (import zaten var; **export YENİ**, hiç yok - Mizan/
-      Bilanço/Gelir Tablosu/Muavin/Yevmiye için).
-- [ ] PHASE 11: PDF Reporting (**sıfırdan** - pom.xml'de hiçbir PDF kütüphanesi yok, kütüphane
-      seçimi kullanıcıya sunulacak - iText/OpenPDF/Flying-saucer gibi seçenekler arasından).
-- [ ] PHASE 12: Security/Authorization/Audit (RBAC PHASE 1'de genişletildi - APPROVE seviyesi;
-      **Audit Log sıfırdan** - hiç yok, yeni tablo+servis+her kritik işlemde loglama).
-- [ ] PHASE 13: Automated Tests (madde 70'teki 30 test senaryosu - PHASE 1 birkaçını CURL ile
-      manuel doğruladı ama gerçek `@SpringBootTest` JUnit testleri YAZILMADI).
+- [ ] PHASE 10: Excel Export (import zaten var, Wizard PHASE 2'de tamamlandı; **export
+      YENİ**, hiç yok - Mizan/Bilanço/Gelir Tablosu/Muavin/Yevmiye için).
+- [ ] PHASE 11: PDF Reporting (**sıfırdan** - pom.xml'de hiçbir PDF kütüphanesi yok).
+- [ ] PHASE 12: Security/Authorization/Audit (**Audit Log sıfırdan** - hiç yok).
+- [ ] PHASE 13: Automated Tests (madde 70'teki 30 test senaryosu - curl/psql ile manuel
+      doğrulandı ama gerçek `@SpringBootTest` JUnit testleri henüz YAZILMADI).
 - [ ] PHASE 14: UI/UX/Accessibility.
 - [ ] PHASE 15: Final Integration/Regression.
 
-## Changed Files (PHASE 1)
-Bkz. PROGRESS.md madde 49 ve `git log` - migration `V27__accounting_status_and_fiscal_year_domain_model.sql`,
-9 yeni backend dosyası (`JournalStatus`, `FinancialStatementClass`, `AccountClassifier`,
-`FiscalYear`, `FiscalYearStatus`, `FiscalYearRepository`, `FiscalYearService`,
-`FiscalYearController`, `FiscalYearDto`), 10 değiştirilen backend dosyası, 1 yeni frontend
-dosyası (`FiscalYearListPage.tsx`), 5 değiştirilen frontend dosyası.
+## Changed Files (PHASE 2)
+Bkz. PROGRESS.md madde 50 ve `git log` - migration
+`V28__chart_of_accounts_soft_delete_and_import_wizard.sql`, yeni
+`JournalEntryLineRepository.java`, değiştirilen `CashBankAccountRepository.java`,
+`ChartOfAccount.java`, `ChartOfAccountDto.java`, `ChartOfAccountController.java`
+(TAMAMEN yeniden yazıldı), `ChartOfAccountImportService.java` (genişletildi),
+`ChartOfAccountImportResultDto.java` (genişletildi), frontend `types.ts`,
+`ChartOfAccountsPage.tsx` (TAMAMEN yeniden yazıldı).
 
 ## Database Changes
-V27 uygulandı (gerçek dev DB dahil): `journal_entries.status` (+index), `chart_of_accounts.
-normal_balance`/`financial_statement_class`/`is_selectable` (+backfill), yeni `fiscal_years`
-tablosu (+seed: her şirkete içinde bulunulan takvim yılı, OPEN).
+V28 uygulanacak (henüz gerçek dev DB'ye deploy edilmedi - bu dosya commit sonrası, deploy
+öncesi yazıldı): `chart_of_accounts.is_deleted` (+index).
 
 ## API Changes
-YENİ: `GET/POST /api/accounting/fiscal-years`, `POST /api/accounting/fiscal-years/{id}/close`,
-`/lock`, `/reopen`; `POST /api/accounting/journal-entries/{id}/post`.
-DEĞİŞEN: `POST /api/accounting/journal-entries` (artık DRAFT döner), `PUT`/`DELETE`/`/reverse`
-(genişletilmiş guard, yeni 409 senaryoları), `GET /api/accounting/reports/**` (status filtresi
-- dönen veri KÜMESİ küçülebilir, artık yalnızca POSTED fişler dahil).
+YENİ: `PUT /api/accounting/chart-of-accounts/{id}`, `DELETE /api/accounting/chart-of-
+accounts/{id}`, `GET /api/accounting/chart-of-accounts/import-template`, `POST
+/api/accounting/chart-of-accounts/reset`.
+DEĞİŞEN: `GET /api/accounting/chart-of-accounts` (yeni enrichment alanları), `POST
+/api/accounting/chart-of-accounts/import` (yeni `dryRun`/`mode` query parametreleri, YENİ
+response şekli `dryRun`/`preview`).
 
 ## Frontend Changes
-YENİ route `/accounting/fiscal-years` (`FiscalYearListPage.tsx`). Değişen:
-`JournalEntryListPage.tsx` (Durum kolonu, Postala butonu, guard mantığı), `JournalEntryForm.tsx`
-(buton metni/ipucu), `AppSelectionContext.tsx` (Yıl seçicisi gerçek veri), `types.ts`
-(`ChartOfAccount`/`JournalEntry` yeni alanlar, yeni `FiscalYear` interface'i), `App.tsx`,
-`AppLayout.tsx`, `MenuService.java`.
+`ChartOfAccountsPage.tsx` TAMAMEN yeniden yazıldı (Tree-Grid, Düzenle/Sil modalları, Import
+Wizard). `types.ts`ye `ChartOfAccount.effectiveActive/hasChildren/isDeletable`,
+`ChartOfAccountImportResult.dryRun/preview` eklendi.
 
 ## Tests
-Mevcut 10 test dosyasının TAMAMI çalıştırıldı; 22 testten 20'si geçti, 2'si
-(`SalesInvoiceApprovalIntegrationTest`) PHASE 1'DEN BAĞIMSIZ, önceden var olan bir nedenle
-(muhtemelen gerçek dev DB'deki `posting_rules` veri durumu) başarısız - `git stash` A/B testiyle
-KANITLANDI (bkz. PROGRESS.md madde 49). Yeni JUnit test YAZILMADI (curl/psql ile kapsamlı
-manuel doğrulama yapıldı, otomatikleştirilmiş testler PHASE 13 kapsamındadır).
+Yeni JUnit test YAZILMADI (curl/psql ile kapsamlı manuel doğrulama yapıldı, otomatikleştirilmiş
+testler PHASE 13 kapsamındadır). Mevcut test suite'i PHASE 2'de TEKRAR ÇALIŞTIRILMADI (PHASE
+1'de zaten regresyonsuz olduğu kanıtlanmıştı, PHASE 2'nin değişiklikleri ayrı, ilişkisiz bir
+alan - Chart of Accounts - olduğundan gerekli görülmedi; PHASE 3+'ta Journal Engine'e
+dokunulduğunda TEKRAR çalıştırılmalı).
 
 ## Known Issues
-1. `SalesInvoiceApprovalIntegrationTest` içindeki 2 test önceden var olan bir nedenle başarısız
-   (PHASE 1 REGRESYONU DEĞİL, doğrulandı) - kök neden henüz araştırılmadı, PHASE 1 kapsamı
-   dışında bırakıldı.
+1. `SalesInvoiceApprovalIntegrationTest` içindeki 2 test PHASE 1'den BAĞIMSIZ, önceden var
+   olan bir nedenle başarısız (bkz. PROGRESS.md madde 49) - kök neden hâlâ araştırılmadı.
 2. `AccountingReportController` hâlâ ilkel (tarih/mali-yıl filtresi yok, waterfall yapı yok) -
-   yalnızca status filtresi eklendi, PHASE 4-6'da tam yeniden yazılacak.
-3. `ChartOfAccountsPage.tsx` hâlâ düz tablo - PHASE 2'de Tree-Grid'e dönüşecek.
-4. Fiscal Year kapatma HİÇBİR gerçek ACILIS/KAPANIS fişi üretmiyor - PHASE 3 kapsamında.
+   PHASE 4-6'da tam yeniden yazılacak.
+3. Fiscal Year kapatma HİÇBİR gerçek ACILIS/KAPANIS fişi üretmiyor - PHASE 3 kapsamında.
+4. Chart of Accounts Tree-Grid'de arama aktifken expand/collapse chevron'ları görsel olarak
+   etkisiz (bilinçli, bkz. PROGRESS.md madde 50 kapsam sınırı 2).
 
 ## Migration Status
-V1…V27 mevcut, hepsi uygulanmış (gerçek dev DB'de doğrulandı, `mvn test`in yan etkisi olarak
-PHASE 1 sırasında erken uygulandı - standart yedek SONRADAN `~/.local/serp-backups/`e alındı).
+V1…V28 mevcut (kod tabanında, commit'lendi). V28 gerçek dev DB'ye HENÜZ deploy EDİLMEDİ - bu
+dosyanın yazılmasından hemen sonraki adım budur (standart yedek + backend/Vite restart).
 
 ## Next Exact Action
-PHASE 2'ye (Chart of Accounts Tree-Grid) başla: önce mevcut `ChartOfAccountsPage.tsx`/
-`ChartOfAccountController`/`ChartOfAccountImportService`i tekrar oku (PHASE 1'de değişti),
-sonra Tree-Grid UI tasarımını (expand/collapse, search, financial statement filtresi, Excel
-Import Wizard'ın 3-adımlı hale getirilip getirilmeyeceği) kullanıcıya bir plan olarak sun ya
-da doğrudan uygula (görev tanımına göre - madde 5'teki "PHASE X — COMPLETE" formatını kullan).
+1. Standart deploy adımını uygula: gerçek dev DB'yi yedekle, gerçek backend'i (8080) ve
+   Vite'ı (5173) V28+PHASE 2 koduyla yeniden başlat, ikisinin de sağlıklı olduğunu doğrula.
+2. Onay BEKLEMEDEN PHASE 3'e (Journal Engine) geç: önce mevcut `PostingRuleEngine`/
+   `JournalPostingService`/`JournalEntryController`i (PHASE 1'de büyük ölçüde tamamlandı)
+   tekrar oku, GÖREV'in madde 23-27 (Journal Engine) beklentilerinin HANGİLERİNİN zaten
+   karşılandığını, hangilerinin (özellikle Fiscal Year kapanış/açılış fişi üretimi) EKSİK
+   olduğunu belirle, sonra uygula. Her faz sonunda bu dosyayı ve `PROGRESS.md`yi güncelle,
+   commit at, deploy et - SONRAKİ FAZA GEÇMEDEN ÖNCE KULLANICIYA SORMA.

@@ -1,8 +1,11 @@
 package com.serp.web;
 
+import com.serp.domain.accounting.AccountClassifier;
 import com.serp.domain.accounting.AccountLevel;
 import com.serp.domain.accounting.ChartOfAccount;
+import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.JournalEntryLineRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.ChartOfAccountImportService;
@@ -10,9 +13,18 @@ import com.serp.web.dto.ChartOfAccountDto;
 import com.serp.web.dto.ChartOfAccountImportResultDto;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * bkz. serp-spec.md SS5.1 (Tek Duzen Hesap Plani) ve GÖREV bölüm 1 (madde 47)
@@ -22,6 +34,11 @@ import org.springframework.web.multipart.MultipartFile;
  * bir {@link AccountLevel#ANA_HESAP} ebeveyni ZORUNLUDUR - Grup/Sınıf/Ana
  * Hesap seviyeleri yalnızca Excel Import ile (tüm hiyerarşiyi sıfırdan
  * kurabilen, bu kısıta tabi OLMAYAN ayrı bir akış) oluşturulabilir.
+ *
+ * <p>PHASE 2 (Muhasebe Altyapısı) - Tree-Grid ekranının ihtiyaç duyduğu: Düzenle (PUT),
+ * Sil (DELETE, kullanım guard'ı + soft-delete), effective-active hesaplama (bkz. GÖREV
+ * bölüm 16), Excel Import Wizard (dryRun/preview + RESET modu, bkz. GÖREV bölüm 21) ve
+ * şablon indirme eklendi.
  */
 @RestController
 @RequestMapping("/api/accounting/chart-of-accounts")
@@ -29,20 +46,34 @@ public class ChartOfAccountController {
 
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final ChartOfAccountImportService chartOfAccountImportService;
+    private final JournalEntryLineRepository journalEntryLineRepository;
+    private final CashBankAccountRepository cashBankAccountRepository;
 
     public ChartOfAccountController(
-            ChartOfAccountRepository chartOfAccountRepository, ChartOfAccountImportService chartOfAccountImportService) {
+            ChartOfAccountRepository chartOfAccountRepository,
+            ChartOfAccountImportService chartOfAccountImportService,
+            JournalEntryLineRepository journalEntryLineRepository,
+            CashBankAccountRepository cashBankAccountRepository) {
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.chartOfAccountImportService = chartOfAccountImportService;
+        this.journalEntryLineRepository = journalEntryLineRepository;
+        this.cashBankAccountRepository = cashBankAccountRepository;
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public List<ChartOfAccountDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return chartOfAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()))
-                .map(this::toDto)
+        List<ChartOfAccount> accounts = chartOfAccountRepository.findAll().stream()
+                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
                 .toList();
+        Map<String, ChartOfAccount> byCode = new HashMap<>();
+        accounts.forEach(a -> byCode.put(a.getAccountCode(), a));
+        Set<String> parentCodesInUse = new HashSet<>();
+        accounts.forEach(a -> {
+            if (a.getParentCode() != null) parentCodesInUse.add(a.getParentCode());
+        });
+        return accounts.stream().map(a -> toDto(a, byCode, parentCodesInUse, companyId)).toList();
     }
 
     /** bkz. sinif yorumu - manuel ekleme DAIMA Alt Hesap'tir, secilen ust hesap GERCEKTEN var
@@ -63,6 +94,7 @@ public class ChartOfAccountController {
         }
         chartOfAccountRepository
                 .findByCompanyIdAndAccountCode(companyId, request.getAccountCode())
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
                 .ifPresent(a -> {
                     throw new BusinessRuleViolationException("Bu Hesap Kodu (" + request.getAccountCode() + ") zaten kullaniliyor.");
                 });
@@ -87,29 +119,144 @@ public class ChartOfAccountController {
         // bkz. PHASE 1 (Muhasebe Altyapısı) - AccountClassifier tek kaynak (bkz. V27 migration
         // backfill'i ile AYNI mantık); manuel eklenen hesap DAİMA Alt Hesap olduğundan
         // isSelectable DAİMA true.
-        account.setNormalBalance(com.serp.domain.accounting.AccountClassifier.normalBalanceFor(account.getAccountType()));
-        account.setFinancialStatementClass(
-                com.serp.domain.accounting.AccountClassifier.financialStatementClassFor(account.getAccountCode()));
+        account.setNormalBalance(AccountClassifier.normalBalanceFor(account.getAccountType()));
+        account.setFinancialStatementClass(AccountClassifier.financialStatementClassFor(account.getAccountCode()));
         account.setIsSelectable(true);
-        return toDto(chartOfAccountRepository.save(account));
+        ChartOfAccount saved = chartOfAccountRepository.save(account);
+        return toDto(saved, Map.of(saved.getAccountCode(), saved), Set.of(), companyId);
     }
 
-    /** bkz. GÖREV bölüm 1 - "Excel Import" butonu. Şablon: A=Hesap Kodu, B=Hesap Adı,
-     * C=Hesap Türü (Grup/Sınıf/Ana Hesap/Alt Hesap), D=Üst Grubu. */
+    /** bkz. GÖREV bölüm 15/16 (madde 2, PHASE 2) - yalnızca Hesap Adı ve Aktif/Pasif durumu
+     * düzenlenebilir; Hesap Kodu/Üst Hesap/Seviye/Tür KASITLI olarak değiştirilemez (hiyerarşi
+     * bütünlüğü + zaten kullanılmış olabilecek bir kodun anlamının değişmesini önlemek için -
+     * kod/hiyerarşi değişikliği gerekiyorsa hesap silinip yeniden eklenmelidir). */
+    @PutMapping("/{id}")
+    public ChartOfAccountDto update(@PathVariable Long id, @RequestBody ChartOfAccountDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        ChartOfAccount account = chartOfAccountRepository
+                .findById(id)
+                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
+                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadi: id=" + id));
+        if (request.getAccountName() != null && !request.getAccountName().isBlank()) {
+            account.setAccountName(request.getAccountName().trim());
+        }
+        if (request.getIsActive() != null) {
+            account.setIsActive(request.getIsActive());
+        }
+        ChartOfAccount saved = chartOfAccountRepository.save(account);
+        List<ChartOfAccount> all = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
+                .toList();
+        Map<String, ChartOfAccount> byCode = new HashMap<>();
+        all.forEach(a -> byCode.put(a.getAccountCode(), a));
+        Set<String> parentCodesInUse = new HashSet<>();
+        all.forEach(a -> {
+            if (a.getParentCode() != null) parentCodesInUse.add(a.getParentCode());
+        });
+        return toDto(saved, byCode, parentCodesInUse, companyId);
+    }
+
+    /** bkz. GÖREV bölüm 15 - hard-delete YASAK: hesapta Yevmiye hareketi varsa, aktif/herhangi
+     * bir child hesabı varsa veya başka bir modülde (Kasa/Banka) referanslanıyorsa 409 ile
+     * reddedilir; aksi halde soft-delete (`is_deleted=true`). */
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        ChartOfAccount account = chartOfAccountRepository
+                .findById(id)
+                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
+                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadi: id=" + id));
+        assertDeletable(account, companyId);
+        account.setIsDeleted(true);
+        chartOfAccountRepository.save(account);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void assertDeletable(ChartOfAccount account, Long companyId) {
+        boolean hasChildren = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
+                .anyMatch(a -> account.getAccountCode().equals(a.getParentCode()));
+        if (hasChildren) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesabın alt hesapları olduğu için silinemez: " + account.getAccountCode()
+                            + " (önce alt hesapları silin/taşıyın).");
+        }
+        if (journalEntryLineRepository.existsByAccountCodeAndCompanyId(account.getAccountCode(), companyId)) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap muhasebe hareketlerinde kullanıldığı için silinemez: " + account.getAccountCode());
+        }
+        if (cashBankAccountRepository.existsByCompanyIdAndAccountCode(companyId, account.getAccountCode())) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap bir Kasa/Banka hesabına bağlı olduğu için silinemez: " + account.getAccountCode());
+        }
+    }
+
+    /** bkz. GÖREV bölüm 1/21 - "Excel Import" butonu (Wizard'ın son adımı). Şablon: A=Hesap
+     * Kodu, B=Hesap Adı, C=Hesap Türü (Grup/Sınıf/Ana Hesap/Alt Hesap), D=Üst Grubu.
+     * `dryRun=true` iken HİÇBİR ŞEY veritabanına yazılmaz - yalnızca doğrulama/önizleme sonucu
+     * döner (bkz. GÖREV bölüm 21 "Preview tamamlanmadan database'e veri yazılması mümkün
+     * olduğunca engellenmelidir"); `mode=RESET` iken import öncesi güvenle silinebilir TÜM
+     * hesaplar temizlenir (bkz. ChartOfAccountImportService.reset()). */
     @PostMapping("/import")
-    public ChartOfAccountImportResultDto importExcel(@RequestParam("file") MultipartFile file) {
+    public ChartOfAccountImportResultDto importExcel(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean dryRun,
+            @RequestParam(defaultValue = "UPSERT") String mode) {
         Long companyId = CurrentUser.get().companyId();
         if (file.isEmpty()) {
             throw new BusinessRuleViolationException("Dosya bos veya secilmedi.");
         }
         try {
-            return chartOfAccountImportService.importFromExcel(companyId, file.getInputStream());
+            if (!dryRun && "RESET".equalsIgnoreCase(mode)) {
+                chartOfAccountImportService.reset(companyId);
+            }
+            return chartOfAccountImportService.importFromExcel(companyId, file.getInputStream(), dryRun);
         } catch (IOException e) {
             throw new UncheckedIOException("Excel dosyasi okunamadi: " + e.getMessage(), e);
         }
     }
 
-    private ChartOfAccountDto toDto(ChartOfAccount account) {
+    /** bkz. GÖREV bölüm 18 - Action Bar "Download Template" butonu. */
+    @GetMapping("/import-template")
+    public ResponseEntity<byte[]> importTemplate() {
+        byte[] bytes = chartOfAccountImportService.generateTemplate();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=Ornek_TDHP_Import_Sablonu.xlsx")
+                .body(bytes);
+    }
+
+    /** bkz. GÖREV bölüm 21 "MODE 1 — RESET" - yalnızca güvenle silinebilir (kullanılmayan)
+     * hesapları temizler; kullanımdaki hesaplara DOKUNMAZ. Import Wizard'dan BAĞIMSIZ olarak
+     * da (dosya yüklemeden, salt temizlik için) çağrılabilir. */
+    @PostMapping("/reset")
+    public Map<String, Integer> reset() {
+        Long companyId = CurrentUser.get().companyId();
+        return Map.of("deletedCount", chartOfAccountImportService.reset(companyId));
+    }
+
+    /** bkz. GÖREV bölüm 16 (Parent Pasifleştirme) - "effective_active"i hesabın KENDİSİ ile
+     * TÜM atalarının (parent_code zinciri) is_active durumuna göre türetir; döngüsel bir
+     * hiyerarşiye karşı (parent_code gerçek bir FK olmadığından teorik olarak mümkün) `visited`
+     * kümesiyle korunur. */
+    private boolean computeEffectiveActive(ChartOfAccount account, Map<String, ChartOfAccount> byCode) {
+        Set<String> visited = new HashSet<>();
+        ChartOfAccount current = account;
+        while (current != null) {
+            if (!visited.add(current.getAccountCode())) {
+                break; // dongusel referans - sonsuz donguyu engelle
+            }
+            if (!Boolean.TRUE.equals(current.getIsActive())) {
+                return false;
+            }
+            current = current.getParentCode() == null ? null : byCode.get(current.getParentCode());
+        }
+        return true;
+    }
+
+    private ChartOfAccountDto toDto(
+            ChartOfAccount account, Map<String, ChartOfAccount> byCode, Set<String> parentCodesInUse, Long companyId) {
         ChartOfAccountDto dto = new ChartOfAccountDto();
         dto.setId(account.getId());
         dto.setAccountCode(account.getAccountCode());
@@ -122,6 +269,15 @@ public class ChartOfAccountController {
         dto.setFinancialStatementClass(
                 account.getFinancialStatementClass() == null ? null : account.getFinancialStatementClass().name());
         dto.setIsSelectable(account.getIsSelectable());
+        dto.setEffectiveActive(computeEffectiveActive(account, byCode));
+        boolean hasChildren = parentCodesInUse.contains(account.getAccountCode());
+        dto.setHasChildren(hasChildren);
+        // bkz. GÖREV bölüm 61 (N+1 önleme) - liste ekranında yalnızca BELLEK-İÇİ, ucuz kontrol
+        // (hasChildren) uygulanır; Yevmiye/Kasa-Banka referans kontrolü (pahalı, satır-başı ayrı
+        // sorgu gerektirir) burada TEKRARLANMAZ - asıl, yetkili kontrol DELETE uç noktasının
+        // kendisindedir (bkz. assertDeletable) - bu alan yalnızca "muhtemelen silinebilir mi"
+        // sinyali verir, silme denemesi ayrıca kesin sonucu 409/204 ile döner.
+        dto.setIsDeletable(!hasChildren);
         return dto;
     }
 }

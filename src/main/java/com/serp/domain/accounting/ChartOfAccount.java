@@ -57,4 +57,10 @@ public class ChartOfAccount {
      * bir kolon (V27 ile backfill'lendi: account_level=ALT_HESAP -> true). */
     @Column(name = "is_selectable", nullable = false)
     private Boolean isSelectable = false;
+
+    /** bkz. PHASE 2 (Muhasebe Altyapısı) - {@code is_active} (aktif/pasif GÖRÜNTÜLEME durumu)
+     * ile KARIŞTIRILMASIN; bu, hard-delete yerine kullanılan soft-delete bayrağıdır (bkz.
+     * ChartOfAccountController.delete()). */
+    @Column(name = "is_deleted", nullable = false)
+    private Boolean isDeleted = false;
 }

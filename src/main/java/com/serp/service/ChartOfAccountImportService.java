@@ -3,22 +3,29 @@ package com.serp.service;
 import com.serp.domain.accounting.AccountClassifier;
 import com.serp.domain.accounting.AccountLevel;
 import com.serp.domain.accounting.ChartOfAccount;
+import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.JournalEntryLineRepository;
 import com.serp.web.dto.ChartOfAccountImportResultDto;
+import com.serp.web.dto.ChartOfAccountImportResultDto.PreviewRow;
 import com.serp.web.dto.ChartOfAccountImportResultDto.RowError;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,15 +54,26 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChartOfAccountImportService {
 
     private final ChartOfAccountRepository chartOfAccountRepository;
+    private final JournalEntryLineRepository journalEntryLineRepository;
+    private final CashBankAccountRepository cashBankAccountRepository;
 
-    public ChartOfAccountImportService(ChartOfAccountRepository chartOfAccountRepository) {
+    public ChartOfAccountImportService(
+            ChartOfAccountRepository chartOfAccountRepository,
+            JournalEntryLineRepository journalEntryLineRepository,
+            CashBankAccountRepository cashBankAccountRepository) {
         this.chartOfAccountRepository = chartOfAccountRepository;
+        this.journalEntryLineRepository = journalEntryLineRepository;
+        this.cashBankAccountRepository = cashBankAccountRepository;
     }
 
     private record ParsedRow(int rowNumber, String code, String name, AccountLevel level, String parentCode) {}
 
+    /** bkz. GÖREV bölüm 21 (PHASE 2, Excel Import Wizard) - `dryRun=true` iken TÜM doğrulama
+     * AYNI şekilde çalışır ama {@code chartOfAccountRepository.save()} HİÇ çağrılmaz; bunun
+     * yerine `result.preview` doldurulur. Bu, `@Transactional` olsa bile dryRun modunda hiçbir
+     * yazma işlemi yapılmadığından ayrıca bir rollback'e gerek bırakmaz - tek metod, iki mod. */
     @Transactional
-    public ChartOfAccountImportResultDto importFromExcel(Long companyId, InputStream inputStream) {
+    public ChartOfAccountImportResultDto importFromExcel(Long companyId, InputStream inputStream, boolean dryRun) {
         ChartOfAccountImportResultDto result = new ChartOfAccountImportResultDto();
         List<ParsedRow> parsedRows = new ArrayList<>();
 
@@ -132,15 +150,21 @@ public class ChartOfAccountImportService {
             return result;
         }
 
+        result.setDryRun(dryRun);
         for (ParsedRow pr : validRows) {
-            ChartOfAccount account = chartOfAccountRepository
-                    .findByCompanyIdAndAccountCode(companyId, pr.code())
-                    .orElseGet(ChartOfAccount::new);
+            ChartOfAccount existing = chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, pr.code()).orElse(null);
+            if (dryRun) {
+                result.getPreview()
+                        .add(new PreviewRow(pr.code(), pr.name(), pr.level().name(), pr.parentCode(), existing == null));
+                continue;
+            }
+            ChartOfAccount account = existing == null ? new ChartOfAccount() : existing;
             account.setCompanyId(companyId);
             account.setAccountCode(pr.code());
             account.setAccountName(pr.name());
             account.setParentCode(pr.parentCode());
             account.setAccountLevel(pr.level());
+            account.setIsDeleted(false);
             if (account.getAccountType() == null) {
                 account.setAccountType(defaultAccountTypeFor(pr.code()));
             }
@@ -155,6 +179,68 @@ public class ChartOfAccountImportService {
         }
         result.setImportedCount(validRows.size());
         return result;
+    }
+
+    /** bkz. GÖREV bölüm 21 "MODE 1 — RESET" - yalnızca hareketsiz/referanssız (Yevmiye
+     * satırında kullanılmayan, çocuğu olmayan, Kasa/Banka'ya bağlı olmayan) hesapları
+     * soft-delete eder; hareketli/referanslı hesaplara DOKUNMAZ (GÖREV'in kendi ifadesiyle
+     * "Hareketli/referanslı hesapları silme"). Silinen sayıyı döner. */
+    @Transactional
+    public int reset(Long companyId) {
+        List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
+                .toList();
+        Set<String> parentCodesInUse = new HashSet<>();
+        accounts.forEach(a -> {
+            if (a.getParentCode() != null) parentCodesInUse.add(a.getParentCode());
+        });
+        int deletedCount = 0;
+        for (ChartOfAccount account : accounts) {
+            if (parentCodesInUse.contains(account.getAccountCode())) {
+                continue; // cocugu var - guvenle silinemez
+            }
+            if (journalEntryLineRepository.existsByAccountCodeAndCompanyId(account.getAccountCode(), companyId)) {
+                continue; // Yevmiye hareketi var - guvenle silinemez
+            }
+            if (cashBankAccountRepository.existsByCompanyIdAndAccountCode(companyId, account.getAccountCode())) {
+                continue; // Kasa/Banka'ya bagli - guvenle silinemez
+            }
+            account.setIsDeleted(true);
+            chartOfAccountRepository.save(account);
+            deletedCount++;
+        }
+        return deletedCount;
+    }
+
+    /** bkz. GÖREV bölüm 18 - Action Bar "Download Template" butonu; Excel Import'ın kendi
+     * beklediği (A=Hesap Kodu, B=Hesap Adı, C=Hesap Türü, D=Üst Grubu) şablonuyla BİREBİR
+     * uyumlu, başlık satırı + standart TDHP'den örnek 3 satırla dolu bir .xlsx üretir. */
+    public byte[] generateTemplate() {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("Hesap Plani");
+            String[] header = {"Hesap Kodu", "Hesap Adi", "Hesap Turu", "Ust Grubu"};
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < header.length; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(header[i]);
+            }
+            Object[][] sample = {
+                {"1", "DONEN VARLIKLAR", "Grup", ""},
+                {"10", "Hazir Degerler", "Sinif", "1"},
+                {"100", "Kasa", "Ana Hesap", "10"},
+                {"100.01", "Merkez Kasa", "Alt Hesap", "100"},
+            };
+            for (int r = 0; r < sample.length; r++) {
+                Row row = sheet.createRow(r + 1);
+                for (int c = 0; c < sample[r].length; c++) {
+                    row.createCell(c).setCellValue(String.valueOf(sample[r][c]));
+                }
+            }
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Sablon Excel dosyasi uretilemedi: " + e.getMessage(), e);
+        }
     }
 
     /** bkz. GÖREV bölüm 1 - "Grup, Sınıf, Ana Hesap, Alt Hesap" Türkçe metinlerini, boşluk/tire/

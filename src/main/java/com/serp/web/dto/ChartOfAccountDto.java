@@ -23,4 +23,15 @@ public class ChartOfAccountDto {
      * "UV_YABANCI_KAYNAK" | "OZKAYNAK" | null (Gelir Tablosu hesabı). */
     private String financialStatementClass;
     private Boolean isSelectable;
+
+    /** bkz. PHASE 2 (Muhasebe Altyapısı) - GÖREV bölüm 16: salt-okunur, sunucu tarafında
+     * hesabın KENDİSİ VE TÜM ATALARININ (parent_code zinciri) is_active olup olmadığına göre
+     * hesaplanır. `isActive` (bkz. yukarı) HER ZAMAN yalnızca bu hesabın KENDİ değerini
+     * taşır ve parent yeniden aktif edildiğinde geri getirilebilmesi için ASLA otomatik
+     * değiştirilmez - bkz. GÖREV bölüm 16 "Parent tekrar aktif edilirse child'ların önceki
+     * durumları korunmalıdır". */
+    private Boolean effectiveActive;
+    /** bkz. GÖREV bölüm 15 - silme guard'ının nedenini frontend'de açıklamak için, salt-okunur. */
+    private Boolean hasChildren;
+    private Boolean isDeletable;
 }

@@ -438,6 +438,11 @@ export interface ChartOfAccount {
    * 'OZKAYNAK' | undefined (Gelir Tablosu hesabı, bilanço dışı). */
   financialStatementClass?: string
   isSelectable?: boolean
+
+  /** PHASE 2 (Muhasebe Altyapısı) - salt-okunur, sunucu tarafında hesaplanır. */
+  effectiveActive?: boolean
+  hasChildren?: boolean
+  isDeletable?: boolean
 }
 
 /** PHASE 1 (Muhasebe Altyapısı) - bkz. PHASE 0 raporu §7. */
@@ -453,6 +458,9 @@ export interface FiscalYear {
 export interface ChartOfAccountImportResult {
   importedCount: number
   errors: { row: number; message: string }[]
+  /** PHASE 2 (Muhasebe Altyapısı) - Import Wizard "Preview" adımı. */
+  dryRun?: boolean
+  preview?: { accountCode: string; accountName: string; accountLevel: string; parentCode?: string; newAccount: boolean }[]
 }
 
 export interface JournalEntryLine {
