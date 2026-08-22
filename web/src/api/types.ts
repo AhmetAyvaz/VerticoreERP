@@ -604,13 +604,34 @@ export interface PurchaseInvoice {
   linkedDeliveryNoteNumber?: string
 }
 
+/** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/
+ * `totalCredit`/`balance` (tek sütun) yapısı YERİNE Açılış/Dönem/Bakiye 6 sütunu. */
 export interface TrialBalanceRow {
   accountCode: string
   accountName: string
   accountType?: string
-  totalDebit: number
-  totalCredit: number
-  balance: number
+  /** 'GRUP' | 'SINIF' | 'ANA_HESAP' | 'ALT_HESAP'. */
+  accountLevel?: string
+  /** 'DEBIT' | 'CREDIT'. */
+  normalBalance?: string
+  openingDebit: number
+  openingCredit: number
+  periodDebit: number
+  periodCredit: number
+  balanceDebit: number
+  balanceCredit: number
+  reverseBalanceWarning?: boolean
+}
+
+export interface TrialBalanceResponse {
+  rows: TrialBalanceRow[]
+  totalOpeningDebit: number
+  totalOpeningCredit: number
+  totalPeriodDebit: number
+  totalPeriodCredit: number
+  totalBalanceDebit: number
+  totalBalanceCredit: number
+  balanced: boolean
 }
 
 export interface LedgerLine {
