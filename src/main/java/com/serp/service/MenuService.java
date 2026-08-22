@@ -91,7 +91,16 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
             // bkz. PHASE 1 (Muhasebe Altyapısı) - Mali Yıl (Fiscal Year) yönetimi.
             MenuEntryDefinition.always("/accounting/fiscal-years", "Mali Yıl", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/reports", "Muhasebe Raporlari", "ACCOUNTING"),
+            // bkz. AGENT_PROGRESS.md "Raporlarin Ayri Sayfalara Bolunmesi" (kullanici talebi) -
+            // eskiden tek bir birlesik "Muhasebe Raporlari" (/accounting/reports) sayfasiydi;
+            // artik her rapor kendi sayfasinda, hepsi "route.includes('/reports')" sayesinde
+            // (bkz. AppLayout.tsx categorize()) otomatik olarak Muhasebe > Raporlar alt
+            // kategorisinde gruplanir - digerleriyle (Satis/Satin Alma/Stok/Finans Raporlari)
+            // AYNI mekanizma.
+            MenuEntryDefinition.always("/accounting/reports/trial-balance", "Mizan", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/reports/balance-sheet", "Bilanço", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/reports/income-statement", "Gelir Tablosu", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/reports/ledger", "Muavin Defter", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
 
             // SISTEM (SS10)

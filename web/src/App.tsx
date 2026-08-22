@@ -21,11 +21,14 @@ import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { StockOpeningFormPage } from './pages/products/StockOpeningFormPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
-import { AccountingReportsPage } from './pages/reports/AccountingReportsPage'
+import { BalanceSheetPage } from './pages/reports/BalanceSheetPage'
 import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
+import { GeneralLedgerPage } from './pages/reports/GeneralLedgerPage'
+import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
 import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
 import { SalesReportsPage } from './pages/reports/SalesReportsPage'
+import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
@@ -104,7 +107,10 @@ function App() {
           <Route path="purchases/reports" element={<PurchaseReportsPage />} />
           <Route path="inventory/reports" element={<InventoryReportsPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
-          <Route path="accounting/reports" element={<AccountingReportsPage />} />
+          <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
+          <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />
+          <Route path="accounting/reports/income-statement" element={<IncomeStatementPage />} />
+          <Route path="accounting/reports/ledger" element={<GeneralLedgerPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
           <Route path="accounting/journal-entries" element={<JournalEntryListPage />} />
           <Route path="accounting/fiscal-years" element={<FiscalYearListPage />} />
