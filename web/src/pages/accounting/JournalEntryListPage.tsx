@@ -68,7 +68,6 @@ export function JournalEntryListPage() {
   const [quickView, setQuickView] = useState<JournalEntry | null>(null)
   /** bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı İzlenebilirlik Drawer'ı. */
   const [traceEntry, setTraceEntry] = useState<JournalEntry | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   const load = () => {
     apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
@@ -210,7 +209,6 @@ export function JournalEntryListPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={entries}
         columns={columns}
