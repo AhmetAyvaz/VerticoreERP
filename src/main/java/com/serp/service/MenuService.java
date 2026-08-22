@@ -101,6 +101,10 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/reports/balance-sheet", "Bilanço", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/reports/income-statement", "Gelir Tablosu", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/reports/ledger", "Muavin Defter", "ACCOUNTING"),
+            // bkz. PHASE 8 (Muhasebe Altyapısı) - GÖREV'in yasal anlamdaki Yevmiye Defteri'i;
+            // mevcut "Muhasebe Hareketleri" (/accounting/transactions) İLE KARIŞTIRILMASIN -
+            // bkz. AccountingReportController sınıf yorumu (iki ekranın FARKLI amaçları).
+            MenuEntryDefinition.always("/accounting/reports/journal-book", "Yevmiye Defteri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
 
             // SISTEM (SS10)

@@ -20,6 +20,8 @@ import com.serp.web.dto.report.BalanceSheetRowDto;
 import com.serp.web.dto.report.BalanceSheetSectionDto;
 import com.serp.web.dto.report.IncomeStatementLineDto;
 import com.serp.web.dto.report.IncomeStatementResponseDto;
+import com.serp.web.dto.report.JournalBookLineDto;
+import com.serp.web.dto.report.JournalBookResponseDto;
 import com.serp.web.dto.report.LedgerLineDto;
 import com.serp.web.dto.report.LedgerResponseDto;
 import com.serp.web.dto.report.TrialBalanceResponseDto;
@@ -67,6 +69,16 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>PHASE 7 (Muhasebe Altyapısı) - `/ledger` (Muavin Defter) artık tarih aralığı, PHASE 4 ile
  * TUTARLI devir bakiyesi, her satırdan sonra running balance ve karşı hesap gösterimi ile
  * GERÇEK bir hesap dökümü döner (bkz. {@link #ledger}).
+ *
+ * <p>PHASE 8 (Muhasebe Altyapısı) - YENİ `/journal-book` (Yevmiye Defteri) - bkz.
+ * {@link #journalBook}. Mevcut `/accounting/transactions` (`AccountingTransactionsPage.tsx`,
+ * `JournalEntryController.list()`e dayanır) ile İLİŞKİSİ: o ekran DURUM'dan (DRAFT/POSTED/
+ * CANCELLED) BAĞIMSIZ, sıralaması GARANTİ EDİLMEYEN, fiş-BAZINDA (satır detayı YOK) bir
+ * OPERASYONEL çalışma listesidir - günlük iş akışında "tüm fişlere hızlı bakış" için
+ * kullanılır, DEĞİŞTİRİLMEDİ. `/journal-book` ise GÖREV'in kastettiği YASAL anlamdaki Yevmiye
+ * Defteri'dir: YALNIZCA POSTED fişler, KESİN tarih+fiş no sıralaması, SATIR bazında (fiş
+ * bazında değil) döküm, ardışık bir "Yevmiye Sıra No" ile - bu ikisi FARKLI amaçlara hizmet
+ * eden, BİLİNÇLİ olarak AYRI tutulan iki ekrandır.
  */
 @RestController
 @RequestMapping("/api/accounting/reports")
@@ -598,6 +610,70 @@ public class AccountingReportController {
      * fiş tam 2 satırlıysa DİĞER satırın hesabı, 2'den fazla satırlıysa "Muhtelif" (GÖREV'in
      * standart Muavin sunumu).
      */
+    /**
+     * bkz. GÖREV bölümü (Yevmiye Defteri / Journal Book) ve sınıf yorumu (PHASE 8 -
+     * `/accounting/transactions` ile ilişki notu). `startDate`/`endDate` verilmezse Mizan/
+     * Gelir Tablosu ile TUTARLI olarak cari takvim yılı başı/bugün varsayılır. Yalnızca
+     * POSTED fişler dahil edilir (GÖREV §9 - raporlar YALNIZCA kesinleşmiş kayıtları
+     * içerir). Sıralama {@code entryDate} sonra {@code entryNumber} (fiş içinde satır EKLENİŞ
+     * sırası korunur, {@code JournalEntry.lines} JPA tarafından sıralı bir liste olarak
+     * yönetilir) - bu, `entryNumber`in `YEV-YYYY-NNNNNN` (sıfır dolgulu 6 haneli) formatı
+     * sayesinde AYNI yıl içinde LEKSİKOGRAFİK sıralamanın SAYISAL sıralamayla ÖRTÜŞTÜĞÜ
+     * varsayımına dayanır (bkz. `DocumentNumberingService`) - farklı bir format
+     * parametresiyle DEĞİŞTİRİLİRSE bu varsayım YENİDEN GÖZDEN GEÇİRİLMELİDİR.
+     */
+    @GetMapping("/journal-book")
+    @Transactional(readOnly = true)
+    public JournalBookResponseDto journalBook(
+            @RequestParam(required = false) LocalDate startDate, @RequestParam(required = false) LocalDate endDate) {
+        Long companyId = CurrentUser.get().companyId();
+        LocalDate effectiveEnd = endDate == null ? LocalDate.now() : endDate;
+        LocalDate effectiveStart = startDate == null ? LocalDate.of(effectiveEnd.getYear(), 1, 1) : startDate;
+
+        Map<String, ChartOfAccount> accountsByCode = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .collect(java.util.stream.Collectors.toMap(ChartOfAccount::getAccountCode, a -> a, (a, b) -> a));
+
+        List<JournalEntry> entries = journalEntryRepository.findAll().stream()
+                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
+                .filter(e -> e.getStatus() == JournalStatus.POSTED)
+                .filter(e -> !e.getEntryDate().isBefore(effectiveStart) && !e.getEntryDate().isAfter(effectiveEnd))
+                .sorted(Comparator.comparing(JournalEntry::getEntryDate).thenComparing(JournalEntry::getEntryNumber))
+                .toList();
+
+        List<JournalBookLineDto> lines = new ArrayList<>();
+        BigDecimal totalDebit = BigDecimal.ZERO;
+        BigDecimal totalCredit = BigDecimal.ZERO;
+        long sequenceNo = 0;
+        for (JournalEntry entry : entries) {
+            for (JournalEntryLine line : entry.getLines()) {
+                sequenceNo++;
+                ChartOfAccount account = accountsByCode.get(line.getAccountCode());
+                JournalBookLineDto dto = new JournalBookLineDto();
+                dto.setSequenceNo(sequenceNo);
+                dto.setEntryNumber(entry.getEntryNumber());
+                dto.setEntryDate(entry.getEntryDate());
+                dto.setEntryType(entry.getEntryType() == null ? null : entry.getEntryType().name());
+                dto.setDescription(entry.getDescription());
+                dto.setAccountCode(line.getAccountCode());
+                dto.setAccountName(account == null ? line.getAccountCode() : account.getAccountName());
+                dto.setDebit(nz(line.getDebit()));
+                dto.setCredit(nz(line.getCredit()));
+                lines.add(dto);
+                totalDebit = totalDebit.add(nz(line.getDebit()));
+                totalCredit = totalCredit.add(nz(line.getCredit()));
+            }
+        }
+
+        JournalBookResponseDto response = new JournalBookResponseDto();
+        response.setStartDate(effectiveStart);
+        response.setEndDate(effectiveEnd);
+        response.setLines(lines);
+        response.setTotalDebit(totalDebit);
+        response.setTotalCredit(totalCredit);
+        response.setBalanced(totalDebit.compareTo(totalCredit) == 0);
+        return response;
+    }
+
     @GetMapping("/ledger")
     @Transactional(readOnly = true)
     public LedgerResponseDto ledger(

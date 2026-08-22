@@ -707,6 +707,30 @@ export interface LedgerLine {
   balanceCredit: number
 }
 
+/** PHASE 8 (Muhasebe Altyapısı) - bkz. GÖREV bölümü (Yevmiye Defteri / Journal Book). Mevcut
+ * `/accounting/transactions` (Muhasebe Hareketleri) İLE KARIŞTIRILMASIN - bu, yalnızca POSTED
+ * fişlerin, KESİN tarih+fiş no sıralı, SATIR bazında yasal Yevmiye Defteri dökümüdür. */
+export interface JournalBookLine {
+  sequenceNo: number
+  entryNumber: string
+  entryDate: string
+  entryType?: string
+  description?: string
+  accountCode: string
+  accountName: string
+  debit: number
+  credit: number
+}
+
+export interface JournalBookResponse {
+  startDate: string
+  endDate: string
+  lines: JournalBookLine[]
+  totalDebit: number
+  totalCredit: number
+  balanced: boolean
+}
+
 export interface LedgerResponse {
   accountCode: string
   accountName: string

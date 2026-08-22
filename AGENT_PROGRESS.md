@@ -9,9 +9,9 @@
 > SONRAKİNE otomatik geçilir, onay TURU BEKLENMEZ.**
 
 ## Current Phase
-**Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi): TAMAMLANDI** (migration yok,
-commit'lenecek, gerçek dev backend/Vite'a deploy edilecek - bu dosya güncellendiği anda henüz
-deploy adımı YAPILMADI). **SIRADA: PHASE 8 (Journal Book / Yevmiye Defteri).**
+**PHASE 8 (Journal Book / Yevmiye Defteri): TAMAMLANDI** (migration yok, commit'lenecek,
+gerçek dev backend/Vite'a deploy edilecek - bu dosya güncellendiği anda henüz deploy adımı
+YAPILMADI). **SIRADA: PHASE 9 (Dynamic Accounting Settings).**
 
 ## Completed Tasks
 - [x] PHASE 0: Repository & Architecture Analysis.
@@ -22,34 +22,27 @@ deploy adımı YAPILMADI). **SIRADA: PHASE 8 (Journal Book / Yevmiye Defteri).**
 - [x] PHASE 5: Bilanço (Balance Sheet). Bkz. PROGRESS.md madde 53.
 - [x] PHASE 6: Gelir Tablosu (Income Statement). Bkz. PROGRESS.md madde 54.
 - [x] PHASE 7: Muavin Defter (General Ledger). Bkz. PROGRESS.md madde 55.
-- [x] Fiscal Year Kapanışına Gerçek ACILIS/KAPANIS Fişi Üretimi (PHASE 3'te ertelenmişti) -
-      yeni `ProfitLossCalculationService`/`FiscalYearClosingService`, 590/591 hesap
-      hiyerarşisi otomatik kurulumu, idempotent+atomik kapanış fişi üretimi. Bkz.
-      PROGRESS.md madde 56.
-- [x] **Raporların Ayrı Sayfalara Bölünmesi** (kullanıcının açık talebi): `AccountingReportsPage.tsx`
-      (tek birleşik sayfa) 4 bağımsız sayfaya bölündü - `TrialBalancePage.tsx`
-      (`/accounting/reports/trial-balance`), `BalanceSheetPage.tsx` (`/accounting/reports/
-      balance-sheet`), `IncomeStatementPage.tsx` (`/accounting/reports/income-statement`),
-      `GeneralLedgerPage.tsx` (`/accounting/reports/ledger`). `AppLayout.tsx`nin ZATEN var
-      olan `categorize()` mekanizması (`route.includes('/reports')`) bunları OTOMATİK olarak
-      "Muhasebe > Raporlar" alt kategorisinde gruplar - Satış/Satın Alma/Stok/Finans
-      Raporları ile AYNI desen. `MenuService.java`/`App.tsx`/`AppLayout.tsx` (ROUTE_ICONS +
-      IMPLEMENTED_ROUTES) güncellendi. Eski birleşik sayfa `AccountingReportsPage.tsx`
-      TAMAMEN SİLİNDİ (kullanıcının açık talebiyle). Backend API'leri (`/api/accounting/
-      reports/*`) HİÇ DEĞİŞMEDİ. İzole ortamda (backend :8093/web :5186/
-      `serp_test_reportsplit`) curl (menü API'si 4 yeni girdiyi doğru döndürdü) + gerçek
-      Chrome ile (4 sayfanın sidebar'da doğru gruplandığı, her birinin bağımsız render
-      edildiği, eski route'un artık hiçbir şeye eşleşmediği) doğrulandı. Bkz. PROGRESS.md
-      madde 57.
+- [x] Fiscal Year Kapanışına Gerçek ACILIS/KAPANIS Fişi Üretimi. Bkz. PROGRESS.md madde 56.
+- [x] Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi) - Mizan/Bilanço/Gelir Tablosu/
+      Muavin Defter artık `/accounting/reports/*` altında 4 ayrı sayfa; eski birleşik
+      `AccountingReportsPage.tsx` SİLİNDİ. Bkz. PROGRESS.md madde 57.
+- [x] PHASE 8: Yevmiye Defteri (Journal Book) - YENİ `GET /api/accounting/reports/journal-
+      book` (`JournalBookLineDto`/`JournalBookResponseDto`) - yalnızca POSTED fişler, kesin
+      tarih+fiş no sıralaması, satır bazında döküm, ardışık "Yevmiye Sıra No". Mevcut
+      "Muhasebe Hareketleri" (`/accounting/transactions`) BİLİNÇLİ olarak DEĞİŞTİRİLMEDİ -
+      farklı bir amaca (operasyonel, durum-bağımsız çalışma listesi) hizmet ettiği kod
+      yorumuyla AÇIKÇA belgelendi. Yeni `JournalBookPage.tsx`, diğer 4 rapor sayfasıyla AYNI
+      desende, `/accounting/reports/journal-book` route'unda - artık Muhasebe > Raporlar
+      altında 5. kalem. İzole ortamda (backend :8094/web :5187/`serp_test_phase8`) curl (Mizan
+      ile 36,00=36,00 çapraz doğrulaması dahil) + gerçek Chrome ile uçtan uca doğrulandı.
+      Bkz. PROGRESS.md madde 58.
 
 ## In Progress
 Bu dosyanın commit'lenmesi + standart deploy adımı (gerçek dev DB yedek + backend/Vite
 restart - migration yok ama kod değişti, backend'in restart edilmesi gerekiyor) - HEMEN
 SONRA yapılacak.
 
-## Pending Tasks (PHASE 8'den itibaren sırayla, onay BEKLENMEDEN)
-- [ ] PHASE 8: Journal Book / Yevmiye Defteri (deterministik sıralama, mevcut
-      `/accounting/transactions` ile ilişki netleştirilecek).
+## Pending Tasks (PHASE 9'dan itibaren sırayla, onay BEKLENMEDEN)
 - [ ] PHASE 9: Dynamic Accounting Settings (`SystemParameter` ZATEN uygun altyapı;
       `ACCT_LOCK_DATE`/`ACCT_ALLOW_NON_LEAF_ACCOUNT_ENTRY`/`ACCT_ALLOW_UNBALANCED_JOURNAL`/
       `ACCT_AUTO_PROFIT_LOSS_TRANSFER` PHASE 1/3/5'te zaten OKUNUYOR ama YÖNETİM EKRANI yok;
@@ -64,29 +57,28 @@ SONRA yapılacak.
 - [ ] PHASE 14: UI/UX/Accessibility.
 - [ ] PHASE 15: Final Integration/Regression.
 
-## Changed Files (Raporların Ayrı Sayfalara Bölünmesi işi)
-Bkz. PROGRESS.md madde 57 ve `git log` - SİLİNDİ: `web/src/pages/reports/AccountingReportsPage.tsx`.
-YENİ: `web/src/pages/reports/TrialBalancePage.tsx`, `BalanceSheetPage.tsx`,
-`IncomeStatementPage.tsx`, `GeneralLedgerPage.tsx`. DEĞİŞTİ: `web/src/App.tsx` (route'lar),
-`web/src/layout/AppLayout.tsx` (ROUTE_ICONS/IMPLEMENTED_ROUTES + yeni ikon import'ları),
-`src/main/java/com/serp/service/MenuService.java` (menü kayıtları).
+## Changed Files (PHASE 8)
+Bkz. PROGRESS.md madde 58 ve `git log` - yeni `JournalBookLineDto.java`/
+`JournalBookResponseDto.java`, `AccountingReportController.java` (yeni `journalBook()`
+endpoint'i + sınıf yorumu güncellendi), `MenuService.java` (+1 menü kaydı), frontend yeni
+`JournalBookPage.tsx`, `types.ts` (+`JournalBookLine`/`JournalBookResponse`), `App.tsx`
+(+route), `AppLayout.tsx` (+ROUTE_ICONS/IMPLEMENTED_ROUTES girdisi, ScrollText ikonu).
 
 ## Database Changes
 Yok.
 
 ## API Changes
-Yok (backend `/api/accounting/reports/*` uç noktaları HİÇ DEĞİŞMEDİ - yalnızca frontend
-routing/sayfa yapısı değişti).
+YENİ (breaking DEĞİL, additive): `GET /api/accounting/reports/journal-book`. DEĞİŞMEDİ:
+`/trial-balance`, `/balance-sheet`, `/income-statement`, `/ledger`, `/accounting/journal-
+entries` (list), `/accounting/transactions` frontend ekranının dayandığı endpoint.
 
 ## Frontend Changes
-`AccountingReportsPage.tsx` 4 bağımsız sayfaya bölündü ve silindi (yukarı bkz. Changed
-Files). Her yeni sayfa kendi bağımsız Başlangıç/Bitiş Tarihi filtresine sahip (eskiden
-Mizan/Gelir Tablosu/Muavin arasında PAYLAŞILAN filtre, ayrı sayfalara bölünmenin doğal bir
-sonucu olarak artık YOK - bilinçli, dokümante edilmiş davranış değişikliği).
+Yeni `JournalBookPage.tsx` (`/accounting/reports/journal-book`), Muhasebe > Raporlar alt
+kategorisinde 5. kalem olarak eklendi.
 
 ## Tests
-Yeni JUnit/frontend testi YAZILMADI (curl + gerçek Chrome ile kapsamlı manuel doğrulama
-yapıldı; PHASE 13 kapsamında otomatikleştirilecek).
+Yeni JUnit test YAZILMADI (curl + gerçek Chrome ile kapsamlı manuel doğrulama yapıldı; PHASE
+13 kapsamında otomatikleştirilecek).
 
 ## Known Issues
 1. `SalesInvoiceApprovalIntegrationTest` içindeki 2 test PHASE 1'den BAĞIMSIZ, önceden var
@@ -101,19 +93,24 @@ yapıldı; PHASE 13 kapsamında otomatikleştirilecek).
    bilinçli).
 7. Reopen sonrası yeniden kapatma eski kapanış fişini KORUR, yeni hareketi YANSITMAZ
    (bilinçli kapsam sınırı).
+8. Yevmiye Defteri'nin yasal/basılı formatının gerektirdiği "sayfa numarası"/"defter tasdik
+   beyanı" gibi FİZİKSEL BASKI ögeleri MODELLENMEDİ (PDF/basılı çıktı PHASE 11 kapsamı).
 
 ## Migration Status
-V1…V29 mevcut (bu iş migration eklemedi). Kod değişikliği gerçek dev backend/Vite'a HENÜZ
+V1…V29 mevcut (PHASE 8 migration eklemedi). Kod değişikliği gerçek dev backend/Vite'a HENÜZ
 deploy EDİLMEDİ - bu dosyanın yazılmasından hemen sonraki adım budur.
 
 ## Next Exact Action
-1. `git add`/`git commit` (Raporların Ayrı Sayfalara Bölünmesi işinin dosyaları - SİLİNEN
-   `AccountingReportsPage.tsx` dahil).
+1. `git add`/`git commit` (PHASE 8 dosyaları).
 2. Standart deploy adımını uygula: gerçek dev DB'yi yedekle (migration olmasa da tutarlılık
-   için standart adım korunur), gerçek backend'i (8080) ve Vite'ı (5173) yeni koduyla
+   için standart adım korunur), gerçek backend'i (8080) ve Vite'ı (5173) PHASE 8 koduyla
    yeniden başlat, ikisinin de sağlıklı olduğunu doğrula.
-3. Onay BEKLEMEDEN PHASE 8'e (Journal Book / Yevmiye Defteri) geç: deterministik sıralama
-   kur, mevcut `/accounting/transactions` (JournalEntryController.list) ile ilişkiyi
-   netleştir (aynı ekran mı yeterli, yoksa ayrı bir "Yevmiye Defteri" raporu mu gerekiyor -
-   GÖREV'in tam metnine bakarak karar ver). Her adım sonunda bu dosyayı ve `PROGRESS.md`yi
-   güncelle, commit at, deploy et - SONRAKİ ADIMA GEÇMEDEN ÖNCE KULLANICIYA SORMA.
+3. Onay BEKLEMEDEN PHASE 9'a (Dynamic Accounting Settings) geç: `SystemParameter`
+   altyapısını (zaten var) kullanan bir yönetim ekranı kur - `ACCT_LOCK_DATE`/
+   `ACCT_ALLOW_NON_LEAF_ACCOUNT_ENTRY`/`ACCT_ALLOW_UNBALANCED_JOURNAL`/
+   `ACCT_AUTO_PROFIT_LOSS_TRANSFER` gibi parametreler ŞU AN yalnızca `psql` ile elle
+   değiştirilebiliyor - bunlar için `/accounting/settings` altında (zaten route/menü kaydı
+   var, mevcut sayfanın içeriğini kontrol et) bir form/liste ekranı kur. "Mizan Türü" AYLIK/
+   GENEL_GEÇICI/KESIN seçicisi de bu fazda netleştirilebilir. Her adım sonunda bu dosyayı ve
+   `PROGRESS.md`yi güncelle, commit at, deploy et - SONRAKİ ADIMA GEÇMEDEN ÖNCE KULLANICIYA
+   SORMA.
