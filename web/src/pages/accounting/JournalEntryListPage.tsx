@@ -5,9 +5,9 @@ import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryForm } from './JournalEntryForm'
+import { JournalEntryTraceability } from './JournalEntryTraceability'
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
  * (faturadan üretilmiş) fişler kendi "türü" yerine en yakın yasal karşılığıyla (Mahsup Fişi -
@@ -252,8 +252,20 @@ export function JournalEntryListPage() {
         </Drawer>
       )}
       {detail && (
-        <Modal title={`Yevmiye Fişi Detayı - ${detail.entryNumber}`} onClose={() => setDetail(null)} wide>
+        <Drawer
+          width="700px"
+          title={`Yevmiye Fişi Detayı - ${detail.entryNumber}`}
+          onClose={() => setDetail(null)}
+          headerActions={
+            <button type="button" className="icon-btn" title="Yazdır / PDF" onClick={() => onPrint(detail)}>
+              <Printer size={16} />
+            </button>
+          }
+        >
           <div>
+            {/* B. Traceability Flow (İzlenebilirlik Ağacı Barı) */}
+            <JournalEntryTraceability entry={detail} />
+
             {/* (a) Başlık / Meta Bilgi */}
             <div className="form-grid-2">
               <div>
@@ -276,27 +288,6 @@ export function JournalEntryListPage() {
                   {STATUS_LABELS[detail.status ?? ''] ?? detail.status}
                 </span>
               </div>
-              <div>
-                <strong>Kaynak Belge:</strong>{' '}
-                {detail.sourceDocumentNumber ? (
-                  <a
-                    href={sourceRoute(detail) ?? '#'}
-                    style={{ color: 'var(--color-primary)' }}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      const route = sourceRoute(detail)
-                      if (route) {
-                        setDetail(null)
-                        navigate(route)
-                      }
-                    }}
-                  >
-                    {detail.sourceDocumentNumber}
-                  </a>
-                ) : (
-                  '-'
-                )}
-              </div>
               <div className="form-col-span-2">
                 <strong>Genel Açıklama:</strong> {detail.description ?? '-'}
               </div>
@@ -313,30 +304,32 @@ export function JournalEntryListPage() {
             </div>
 
             {/* (b) Kalemler Grid */}
-            <table className="items-table" style={{ marginTop: '1rem' }}>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Hesap Kodu</th>
-                  <th>Hesap Adı</th>
-                  <th>Satır Açıklaması</th>
-                  <th>Borç</th>
-                  <th>Alacak</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.lines.map((line, idx) => (
-                  <tr key={idx}>
-                    <td>{idx + 1}</td>
-                    <td>{line.accountCode}</td>
-                    <td>{line.accountName ?? '-'}</td>
-                    <td>{line.description ?? '-'}</td>
-                    <td>{money(Number(line.debit) || 0)}</td>
-                    <td>{money(Number(line.credit) || 0)}</td>
+            <div className="table-scroll-x" style={{ marginTop: '1rem' }}>
+              <table className="items-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Hesap Kodu</th>
+                    <th>Hesap Adı</th>
+                    <th>Satır Açıklaması</th>
+                    <th>Borç</th>
+                    <th>Alacak</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {detail.lines.map((line, idx) => (
+                    <tr key={idx}>
+                      <td>{idx + 1}</td>
+                      <td>{line.accountCode}</td>
+                      <td>{line.accountName ?? '-'}</td>
+                      <td>{line.description ?? '-'}</td>
+                      <td>{money(Number(line.debit) || 0)}</td>
+                      <td>{money(Number(line.credit) || 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             {/* (c) Toplamlar / Bakiye Kartı */}
             {(() => {
@@ -378,9 +371,6 @@ export function JournalEntryListPage() {
               const editableOrDeletable = !isOtomatik && isDraft
               return (
                 <div className="card-actions" style={{ marginTop: '1rem' }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => onPrint(detail)}>
-                    <Printer size={14} /> Yazdır / PDF
-                  </button>
                   {!isOtomatik && isDraft && (
                     <button type="button" className="btn btn-primary" onClick={() => onPost(detail)}>
                       <CheckCircle2 size={14} /> Postala
@@ -435,7 +425,7 @@ export function JournalEntryListPage() {
               )
             })()}
           </div>
-        </Modal>
+        </Drawer>
       )}
     </div>
   )

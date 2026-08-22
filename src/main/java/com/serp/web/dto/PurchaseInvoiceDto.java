@@ -47,4 +47,7 @@ public class PurchaseInvoiceDto {
     private String supplierTaxOffice;
     private Long linkedDeliveryNoteId;
     private String linkedDeliveryNoteNumber;
+    /** bkz. InvoiceDto.linkedDeliveryNoteIds ile AYNI amaç ("ERP Frontend UI/UX
+     * İyileştirmeleri" master prompt bölüm 3.D) - TÜM bağlı İrsaliye id'leri. */
+    private List<Long> linkedDeliveryNoteIds;
 }

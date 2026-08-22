@@ -57,19 +57,25 @@ const MODULE_LABELS: Record<string, string> = {
   MASTER_DATA: 'Sistem Tanimlamalari',
   // bkz. GÖREV bölüm 7 (madde 46) - E-Dönüşüm / E-Fatura Yönetimi (yeni, bagimsiz bir modul -
   // Giden/Gelen e-Fatura listeleri Satis/Satin Alma'nin ALT kategorisi degil, kendi basina bir
-  // bolum olarak istendi). bkz. GÖREV bölüm 4 (madde 47) - modul basligi PRD'nin istedigi
-  // agacla birebir: "E-DÖNÜŞÜM MODÜLÜ" (alt-baslik "E-Fatura Yönetimi" - bkz.
-  // MODULE_STATIC_SUBGROUP_LABEL).
-  EFATURA: 'E-Donusum Modulu',
+  // bolum olarak istendi). bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 2) -
+  // modul basligi "E-Dönüşüm" olarak sadelestirildi (eskiden "E-Donusum Modulu"), alt-baslik
+  // "Fatura Yönetimi" (eskiden "E-Fatura Yönetimi") artik AÇILIR/KAPANIR bir akordiyon grubu
+  // (bkz. MODULE_STATIC_SUBGROUP_LABEL ve asagidaki render - useSubcategories dalindaki AYNI
+  // toggleGroup/isOpen mekanizmasini kullanir).
+  EFATURA: 'E-Dönüşüm',
 }
 
-// bkz. GÖREV bölüm 4 (madde 47) - "E-Dönüşüm Modülü > E-Fatura Yönetimi > {Gelen/Giden
-// Faturalar}" agacinin ORTA katmani: `MODULES_WITH_SUBCATEGORIES`teki 3 sabit kategori
-// (İşlemler/Raporlar/Kurulum) mekanizmasindan FARKLI olarak, burada modulun TEK ve DAİMA-AÇIK
-// bir alt-baslik grubu vardir (aç/kapa gerekmez, ictindeki 2 oge her zaman gorunur) - ayri,
-// hafif bir mekanizma (bkz. asagida render).
+// bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 2) - "E-Dönüşüm > Fatura
+// Yönetimi > {Gelen/Giden Faturalar}" agacinin ORTA katmani: `MODULES_WITH_SUBCATEGORIES`teki
+// 3 sabit kategori (İşlemler/Raporlar/Kurulum) mekanizmasindan FARKLI olarak, burada modulun
+// TEK bir isimli alt-baslik grubu vardir - ama ARTIK İşlemler/Raporlar/Kurulum ile AYNI
+// akordiyon (aç/kapa, toggleGroup+manuallyOpenGroups) davranisini kullanir (eskiden
+// DAIMA-AÇIK sabit bir baslikti - bkz. bu satirin eski hali için git geçmişi).
 const MODULE_STATIC_SUBGROUP_LABEL: Record<string, string> = {
-  EFATURA: 'E-Fatura Yönetimi',
+  EFATURA: 'Fatura Yönetimi',
+}
+const MODULE_STATIC_SUBGROUP_ICON: Record<string, LucideIcon> = {
+  EFATURA: FileText,
 }
 
 // bkz. PROGRESS.md madde 41 - GÖREV bölüm 2 (Ikon Standartlastirmasi): emoji/
@@ -333,12 +339,26 @@ export function AppLayout() {
                     )}
                   </div>
                   {MODULE_STATIC_SUBGROUP_LABEL[module] && !collapsed ? (
-                    <div className="sidebar-subgroup">
-                      <div className="sidebar-subgroup-title sidebar-subgroup-title-static">
-                        <span>{MODULE_STATIC_SUBGROUP_LABEL[module]}</span>
-                      </div>
-                      <div className="sidebar-subgroup-items">{items.map(renderLink)}</div>
-                    </div>
+                    (() => {
+                      const groupKey = `${module}::STATIC`
+                      const hasActiveRoute = items.some((item) => location.pathname === item.route || location.pathname === `/soon${item.route}`)
+                      const isOpen = manuallyOpenGroups.has(groupKey) || hasActiveRoute
+                      const StaticIcon = MODULE_STATIC_SUBGROUP_ICON[module] ?? FolderCog
+                      return (
+                        <div className="sidebar-subgroup" key={groupKey}>
+                          <button
+                            type="button"
+                            className={`sidebar-subgroup-title${isOpen ? ' sidebar-subgroup-title-open' : ''}`}
+                            onClick={() => toggleGroup(groupKey)}
+                          >
+                            <StaticIcon size={13} strokeWidth={2} className="sidebar-subgroup-icon" />
+                            <span>{MODULE_STATIC_SUBGROUP_LABEL[module]}</span>
+                            <ChevronRight size={13} strokeWidth={2} className="sidebar-subgroup-chevron" />
+                          </button>
+                          {isOpen && <div className="sidebar-subgroup-items">{items.map(renderLink)}</div>}
+                        </div>
+                      )
+                    })()
                   ) : useSubcategories
                     ? (() => {
                         const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [] }

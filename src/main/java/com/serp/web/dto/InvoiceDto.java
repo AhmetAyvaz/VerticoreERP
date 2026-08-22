@@ -57,4 +57,11 @@ public class InvoiceDto {
     private String billingAddressText;
     private Long linkedDeliveryNoteId;
     private String linkedDeliveryNoteNumber;
+    /** bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 3.D) - Yevmiye Fişi
+     * Detayı QuickDetailDrawer'ının İrsaliye Nested Akordiyonu için: `linkedDeliveryNoteId`
+     * (tekil, `findFirst()` ile çözülür) TEK bir İrsaliye gösterirdi - oysa `invoice_delivery_
+     * notes` GERÇEKTEN çoktan-çoğa (bir fatura BİRDEN FAZLA İrsaliye'den "Faturalaştır" ile
+     * oluşabilir, bkz. DeliveryNoteToInvoiceService). Bu alan TÜM bağlı İrsaliye id'lerini
+     * taşır - eski tekil alanlar GERİYE DÖNÜK UYUMLULUK için DOKUNULMADI. */
+    private List<Long> linkedDeliveryNoteIds;
 }

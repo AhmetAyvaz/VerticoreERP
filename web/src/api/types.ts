@@ -553,6 +553,9 @@ export interface Invoice {
   billingAddressText?: string
   linkedDeliveryNoteId?: number
   linkedDeliveryNoteNumber?: string
+  /** bkz. Yevmiye Fişi Detayı QuickDetailDrawer'ı - TÜM bağlı İrsaliye id'leri (bir fatura
+   * birden fazla İrsaliye'den "Faturalaştır" ile oluşabilir). */
+  linkedDeliveryNoteIds?: number[]
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -606,6 +609,7 @@ export interface PurchaseInvoice {
   supplierTaxOffice?: string
   linkedDeliveryNoteId?: number
   linkedDeliveryNoteNumber?: string
+  linkedDeliveryNoteIds?: number[]
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/

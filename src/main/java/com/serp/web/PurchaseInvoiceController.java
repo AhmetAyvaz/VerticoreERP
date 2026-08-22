@@ -85,14 +85,15 @@ public class PurchaseInvoiceController {
                 dto.setSupplierTaxOffice(s.getTaxOffice());
             });
         }
-        purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(dto.getId()).stream()
-                .findFirst()
-                .ifPresent(link -> {
-                    dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
-                    deliveryNoteRepository
-                            .findById(link.getId().getDeliveryNoteId())
-                            .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
-                });
+        java.util.List<com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote> deliveryLinks =
+                purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(dto.getId());
+        dto.setLinkedDeliveryNoteIds(deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList());
+        deliveryLinks.stream().findFirst().ifPresent(link -> {
+            dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
+            deliveryNoteRepository
+                    .findById(link.getId().getDeliveryNoteId())
+                    .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
+        });
         for (PurchaseInvoiceItemDto item : dto.getItems()) {
             if (item.getProductId() == null) continue;
             productRepository.findById(item.getProductId()).ifPresent(p -> {

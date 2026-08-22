@@ -138,14 +138,15 @@ public class SalesInvoiceController {
         if (dto.getBillingAddressId() != null) {
             partyAddressRepository.findById(dto.getBillingAddressId()).ifPresent(a -> dto.setBillingAddressText(a.getFullAddress()));
         }
-        invoiceDeliveryNoteRepository.findByIdInvoiceId(dto.getId()).stream()
-                .findFirst()
-                .ifPresent(link -> {
-                    dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
-                    deliveryNoteRepository
-                            .findById(link.getId().getDeliveryNoteId())
-                            .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
-                });
+        java.util.List<com.serp.domain.deliverynote.InvoiceDeliveryNote> deliveryLinks =
+                invoiceDeliveryNoteRepository.findByIdInvoiceId(dto.getId());
+        dto.setLinkedDeliveryNoteIds(deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList());
+        deliveryLinks.stream().findFirst().ifPresent(link -> {
+            dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
+            deliveryNoteRepository
+                    .findById(link.getId().getDeliveryNoteId())
+                    .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
+        });
         for (InvoiceItemDto item : dto.getItems()) {
             if (item.getProductId() == null) continue;
             productRepository.findById(item.getProductId()).ifPresent(p -> {
