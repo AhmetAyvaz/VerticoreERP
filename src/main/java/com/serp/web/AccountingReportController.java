@@ -17,6 +17,8 @@ import com.serp.service.SystemParameterService;
 import com.serp.web.dto.report.BalanceSheetResponseDto;
 import com.serp.web.dto.report.BalanceSheetRowDto;
 import com.serp.web.dto.report.BalanceSheetSectionDto;
+import com.serp.web.dto.report.IncomeStatementLineDto;
+import com.serp.web.dto.report.IncomeStatementResponseDto;
 import com.serp.web.dto.report.LedgerLineDto;
 import com.serp.web.dto.report.TrialBalanceResponseDto;
 import com.serp.web.dto.report.TrialBalanceRowDto;
@@ -49,12 +51,16 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code financial_statement_class} (PHASE 1) bazlı GERÇEK bir Bilanço hesaplar (bkz.
  * {@link #balanceSheet}) - Dönen/Duran Varlık, KV/UV Yabancı Kaynak, Özkaynak hiyerarşisi,
  * 590/591 dinamik Dönem Net Kâr/Zarar enjeksiyonu (`ACCT_AUTO_PROFIT_LOSS_TRANSFER`), Aktif=
- * Pasif denklik kontrolü. `/income-statement` BİLİNÇLİ olarak eski (tüm-zamanlar toplamı,
- * PHASE 6'da TAM yeniden yazılacak) basit hesaplamayı KULLANMAYA DEVAM EDER (bkz.
- * {@link #computeLegacyAllTimeBalances} - `trialBalance()`/`balanceSheet()`in YENİ satır
- * yapısından FARKLI, eski `Map&lt;String, TrialBalanceRowDto&gt;` şeklini korur) - bunu bu
- * fazda BOZMADAN bırakmak, PHASE 6'nın kendi doğru waterfall mantığıyla YENİDEN yazacağı
- * yere şimdiden yarım-doğru bir mantık fabrikalaştırmaktan (GÖREV §76) daha güvenlidir.
+ * Pasif denklik kontrolü.
+ *
+ * <p>PHASE 6 (Muhasebe Altyapısı) - bkz. GÖREV §42-45: `/income-statement` artık GERÇEK bir
+ * waterfall Gelir Tablosu hesaplar (bkz. {@link #incomeStatement}) - Brüt Satışlar→Net
+ * Satışlar→Brüt Satış Kârı→Faaliyet Kârı→Olağan Kâr→Dönem Kârı→Dönem Net Kârı, TDHP standart
+ * 60-68 SINIF kovaları, sınıflandırılamayan kalemler için artık-kalem koruması (hiçbir tutar
+ * sessizce kaybolmaz). Hem bu metod hem {@link #balanceSheet}in 590/591 dinamik enjeksiyonu
+ * AYNI {@link #computeProfitLossAccountNetSums} yardımcısını kullanır - bu, iki raporun
+ * Dönem Net Kârı/Zararı rakamının HER ZAMAN tutarlı olmasını garanti eder (bkz. PROGRESS.md
+ * madde 54 doğrulama bölümü).
  */
 @RestController
 @RequestMapping("/api/accounting/reports")
@@ -322,7 +328,8 @@ public class AccountingReportController {
                     .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, effectiveAsOf, effectiveAsOf)
                     .map(FiscalYear::getStartDate)
                     .orElse(LocalDate.of(effectiveAsOf.getYear(), 1, 1));
-            dynamicNetResult = computeDynamicNetResult(companyEntries, accounts, fiscalStart, effectiveAsOf);
+            dynamicNetResult = computeProfitLossAccountNetSums(companyEntries, accounts, fiscalStart, effectiveAsOf).values().stream()
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             netResultSource = "DYNAMIC_INJECTED";
         }
 
@@ -418,21 +425,24 @@ public class AccountingReportController {
         return section;
     }
 
-    /** bkz. balanceSheet() `netResultSource=DYNAMIC_INJECTED` dalı - GELİR (§ Alacak-Borç) ve
-     * GİDER (§ Alacak-Borç, yani gider hesabının doğal borç bakiyesi otomatik olarak NEGATİF
-     * katkı üretir) tipi hesapların {@code [periodStart, asOfDate]} aralığındaki POSTED
-     * hareketlerini TEK bir formülle (Alacak-Borç) toplar - bkz. sınıf içi not: gelir ve
-     * gider hesapları için AYNI işaret kuralı, "geçici hesapların Gelir Özeti'ne kapatılması"
-     * muhasebe geleneğiyle birebir örtüşür. Fiş satırları YALNIZCA ALT_HESAP (yaprak)
+    /** bkz. balanceSheet() `netResultSource=DYNAMIC_INJECTED` dalı VE incomeStatement() - GELİR/
+     * GİDER tipi hesapların {@code [periodStart, periodEnd]} aralığındaki POSTED hareketlerini
+     * HESAP BAZINDA (accountCode -> net) TEK bir formülle (Alacak-Borç) toplar - gelir ve gider
+     * hesapları için AYNI işaret kuralı, "geçici hesapların Gelir Özeti'ne kapatılması"
+     * muhasebe geleneğiyle birebir örtüşür (bir gider hesabının doğal borç bakiyesi bu
+     * formülle OTOMATİK olarak NEGATİF katkı üretir). Fiş satırları YALNIZCA ALT_HESAP (yaprak)
      * hesaplara yazılabildiğinden (PHASE 3 seçilebilirlik guard'ı) hiyerarşik roll-up'a
-     * GEREK YOKTUR, doğrudan toplam yeterlidir. */
-    private BigDecimal computeDynamicNetResult(
+     * GEREK YOKTUR, doğrudan toplam yeterlidir. PHASE 6 (Muhasebe Altyapısı) - bu metod PHASE
+     * 5'in Bilanço 590/591 dinamik enjeksiyonu İLE incomeStatement()'ın waterfall'ının AYNI
+     * temel veriyi kullanmasını (ve dolayısıyla iki raporun DAİMA TUTARLI olmasını) garanti
+     * eden TEK KAYNAK. */
+    private Map<String, BigDecimal> computeProfitLossAccountNetSums(
             List<JournalEntry> companyEntries, List<ChartOfAccount> accounts, LocalDate periodStart, LocalDate periodEnd) {
         Set<String> profitLossAccountCodes = accounts.stream()
                 .filter(a -> "GELIR".equals(a.getAccountType()) || "GIDER".equals(a.getAccountType()))
                 .map(ChartOfAccount::getAccountCode)
                 .collect(java.util.stream.Collectors.toSet());
-        BigDecimal net = BigDecimal.ZERO;
+        Map<String, BigDecimal> net = new HashMap<>();
         for (JournalEntry entry : companyEntries) {
             LocalDate d = entry.getEntryDate();
             if (d.isBefore(periodStart) || d.isAfter(periodEnd)) {
@@ -442,22 +452,156 @@ public class AccountingReportController {
                 if (!profitLossAccountCodes.contains(line.getAccountCode())) {
                     continue;
                 }
-                net = net.add(nz(line.getCredit())).subtract(nz(line.getDebit()));
+                net.merge(line.getAccountCode(), nz(line.getCredit()).subtract(nz(line.getDebit())), BigDecimal::add);
             }
         }
         return net;
     }
 
+    /** bkz. GÖREV §42-45 (İSTATİK Gelir Tablosu waterfall). PHASE 4/5'in aksine bu her zaman
+     * bir ARALIK raporudur (Bilanço'nun aksine "belirli tarih itibarıyla" değil - Gelir
+     * Tablosu doğası gereği bir DÖNEMİN faaliyet sonucudur); `startDate`/`endDate`
+     * verilmezse Mizan ile TUTARLI olarak cari takvim yılı başı/bugün varsayılır.
+     *
+     * <p>Satır kalemleri, hesabın KENDİ account_code'unun TDHP standart 2 haneli SINIF
+     * önekine göre (örn. "600.01" → "60") sabit bir waterfall kovasına atanır -
+     * {@link com.serp.domain.accounting.ChartOfAccount#getParentCode} hiyerarşisine
+     * BAKILMAZ (bilinçli tasarım: mevcut geliştirme verisinde 610 "Satıştan İadeler" hesabı
+     * 61 yerine 60 SINIF'ının altına tanımlı - hiyerarşiye güvenmek yanlış kovaya düşürürdü;
+     * kodun KENDİSİ TDHP standardını doğrudan uygular, veri kalitesinden BAĞIMSIZDIR - bkz.
+     * PROGRESS.md madde 54 kapsam notu). Tanınmayan bir önek (örn. Grup 7 - bu projenin
+     * `defaultAccountTypeFor()`ta sadeleştirilmiş "Giderler" grubu, gerçek TDHP 7/A maliyet
+     * hesaplarından FARKLI) ile GRUP 6'nın bilinen 60-68 dışındaki (örn. 69) herhangi bir
+     * hesabı "Diğer Gelir/Gider Kalemleri (Sınıflandırılmamış)" artık-kalemine düşer -
+     * HİÇBİR tutar sessizce KAYBOLMAZ (GÖREV §76).
+     */
     @GetMapping("/income-statement")
     @Transactional(readOnly = true)
-    public Map<String, BigDecimal> incomeStatement() {
-        return computeLegacyAllTimeBalances().values().stream()
-                .filter(row -> "GELIR".equals(row.getAccountType()) || "GIDER".equals(row.getAccountType()))
-                .collect(java.util.stream.Collectors.groupingBy(
-                        LegacyRow::getAccountType,
-                        LinkedHashMap::new,
-                        java.util.stream.Collectors.reducing(BigDecimal.ZERO, LegacyRow::getBalance, BigDecimal::add)));
+    public IncomeStatementResponseDto incomeStatement(
+            @RequestParam(required = false) LocalDate startDate,
+            @RequestParam(required = false) LocalDate endDate,
+            @RequestParam(defaultValue = "true") boolean hideZero) {
+        Long companyId = CurrentUser.get().companyId();
+        LocalDate effectiveEnd = endDate == null ? LocalDate.now() : endDate;
+        LocalDate effectiveStart = startDate == null ? LocalDate.of(effectiveEnd.getYear(), 1, 1) : startDate;
+
+        List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
+                .toList();
+        List<JournalEntry> companyEntries = journalEntryRepository.findAll().stream()
+                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted())
+                        && e.getStatus() == JournalStatus.POSTED)
+                .toList();
+        Map<String, BigDecimal> accountNet = computeProfitLossAccountNetSums(companyEntries, accounts, effectiveStart, effectiveEnd);
+
+        Map<String, BigDecimal> bucketNet = new LinkedHashMap<>();
+        for (String bucketCode : INCOME_STATEMENT_BUCKET_LABELS.keySet()) {
+            bucketNet.put(bucketCode, BigDecimal.ZERO);
+        }
+        BigDecimal grandTotal = BigDecimal.ZERO;
+        BigDecimal classifiedTotal = BigDecimal.ZERO;
+        for (Map.Entry<String, BigDecimal> e : accountNet.entrySet()) {
+            grandTotal = grandTotal.add(e.getValue());
+            String bucket = e.getKey().startsWith("7")
+                    ? "7"
+                    : (e.getKey().length() >= 2 ? e.getKey().substring(0, 2) : e.getKey());
+            if (bucketNet.containsKey(bucket)) {
+                bucketNet.merge(bucket, e.getValue(), BigDecimal::add);
+                classifiedTotal = classifiedTotal.add(e.getValue());
+            }
+        }
+        BigDecimal residual = grandTotal.subtract(classifiedTotal);
+
+        List<IncomeStatementLineDto> lines = new ArrayList<>();
+        BigDecimal running = BigDecimal.ZERO;
+        for (String bucketCode : List.of("60", "61", "62")) {
+            running = appendBucketLine(lines, bucketCode, bucketNet, hideZero, running);
+        }
+        running = appendSubtotal(lines, "Brüt Satış Kârı veya Zararı", running);
+        running = appendBucketLine(lines, "63", bucketNet, hideZero, running);
+        BigDecimal grup7 = bucketNet.getOrDefault("7", BigDecimal.ZERO);
+        if (!hideZero || grup7.signum() != 0) {
+            IncomeStatementLineDto row = new IncomeStatementLineDto();
+            row.setCode("7");
+            row.setLabel("Diğer Giderler (Grup 7)");
+            row.setAmount(grup7.negate());
+            lines.add(row);
+        }
+        running = running.add(grup7);
+        running = appendSubtotal(lines, "Faaliyet Kârı veya Zararı", running);
+        for (String bucketCode : List.of("64", "65", "66")) {
+            running = appendBucketLine(lines, bucketCode, bucketNet, hideZero, running);
+        }
+        running = appendSubtotal(lines, "Olağan Kâr veya Zarar", running);
+        for (String bucketCode : List.of("67", "68")) {
+            running = appendBucketLine(lines, bucketCode, bucketNet, hideZero, running);
+        }
+        running = appendSubtotal(lines, "Dönem Kârı veya Zararı", running);
+        if (!hideZero || residual.signum() != 0) {
+            IncomeStatementLineDto row = new IncomeStatementLineDto();
+            row.setCode(null);
+            row.setLabel("Diğer Gelir/Gider Kalemleri (Sınıflandırılmamış)");
+            row.setAmount(residual);
+            lines.add(row);
+            running = running.add(residual);
+        }
+        // bkz. sınıf yorumu - bu projede henüz vergi karşılığı (691) hesaplaması YOK, bu
+        // yüzden Dönem Net Kârı = Dönem Kârı (+ artık kalemi) ile AYNIDIR (bilinçli kapsam
+        // sınırı, bkz. PROGRESS.md madde 54).
+        appendSubtotal(lines, "Dönem Net Kârı veya Zararı", running);
+
+        IncomeStatementResponseDto response = new IncomeStatementResponseDto();
+        response.setStartDate(effectiveStart);
+        response.setEndDate(effectiveEnd);
+        response.setLines(lines);
+        response.setNetResult(running);
+        return response;
     }
+
+    private static final Map<String, String> INCOME_STATEMENT_BUCKET_LABELS = new LinkedHashMap<>();
+
+    static {
+        INCOME_STATEMENT_BUCKET_LABELS.put("60", "Brüt Satışlar");
+        INCOME_STATEMENT_BUCKET_LABELS.put("61", "Satış İndirimleri (-)");
+        INCOME_STATEMENT_BUCKET_LABELS.put("62", "Satışların Maliyeti (-)");
+        INCOME_STATEMENT_BUCKET_LABELS.put("63", "Faaliyet Giderleri (-)");
+        INCOME_STATEMENT_BUCKET_LABELS.put("64", "Diğer Faaliyetlerden Olağan Gelir ve Kârlar");
+        INCOME_STATEMENT_BUCKET_LABELS.put("65", "Diğer Faaliyetlerden Olağan Gider ve Zararlar (-)");
+        INCOME_STATEMENT_BUCKET_LABELS.put("66", "Finansman Giderleri (-)");
+        INCOME_STATEMENT_BUCKET_LABELS.put("67", "Olağandışı Gelir ve Kârlar");
+        INCOME_STATEMENT_BUCKET_LABELS.put("68", "Olağandışı Gider ve Zararlar (-)");
+    }
+
+    /** bkz. incomeStatement() - GÖREV'in standart TDHP kovalarından (60-68) BİRİNİ satıra
+     * ekler. Gelir-nitelikli kovalar (60/64/67) OLDUĞU GİBİ (Alacak-Borç net'i, pozitif=gelir)
+     * eklenir/toplanır; gider-nitelikli kovalar (61/62/63/65/66/68) EKRANDA pozitif büyüklük
+     * olarak (negate) gösterilir ama running toplamdan DÜŞÜLÜR (gerçek matbu Gelir Tablosu
+     * formatı - "(-)" etiketli satırlar pozitif görünür, formül onları çıkarır). */
+    private BigDecimal appendBucketLine(
+            List<IncomeStatementLineDto> lines, String code, Map<String, BigDecimal> bucketNet, boolean hideZero, BigDecimal running) {
+        BigDecimal net = bucketNet.getOrDefault(code, BigDecimal.ZERO);
+        boolean isExpenseBucket = INCOME_STATEMENT_EXPENSE_BUCKETS.contains(code);
+        if (hideZero && net.signum() == 0) {
+            return running;
+        }
+        IncomeStatementLineDto row = new IncomeStatementLineDto();
+        row.setCode(code);
+        row.setLabel(INCOME_STATEMENT_BUCKET_LABELS.get(code));
+        row.setAmount(isExpenseBucket ? net.negate() : net);
+        lines.add(row);
+        return running.add(net);
+    }
+
+    private BigDecimal appendSubtotal(List<IncomeStatementLineDto> lines, String label, BigDecimal running) {
+        IncomeStatementLineDto row = new IncomeStatementLineDto();
+        row.setLabel(label);
+        row.setAmount(running);
+        row.setSubtotal(true);
+        lines.add(row);
+        return running;
+    }
+
+    private static final Set<String> INCOME_STATEMENT_EXPENSE_BUCKETS = Set.of("61", "62", "63", "65", "66", "68");
 
     @GetMapping("/ledger")
     @Transactional(readOnly = true)
@@ -473,53 +617,6 @@ public class AccountingReportController {
                         .map(l -> new LedgerLineDto(e.getEntryNumber(), e.getEntryDate(), e.getDescription(), l.getDebit(), l.getCredit())))
                 .sorted(Comparator.comparing(LedgerLineDto::getEntryDate))
                 .toList();
-    }
-
-    private record LegacyRow(String accountCode, String accountName, String accountType, BigDecimal balance) {
-        BigDecimal getBalance() {
-            return balance;
-        }
-
-        String getAccountType() {
-            return accountType;
-        }
-    }
-
-    /** bkz. sınıf yorumu - `/balance-sheet` ve `/income-statement`in PHASE 5/6'ya kadar
-     * KULLANMAYA DEVAM ETTİĞİ, tüm-zamanlar toplamına dayanan ESKİ (madde 46/49 dönemi)
-     * hesaplama - `trialBalance()`in YENİ tarih-aralıklı yapısıyla KARIŞTIRILMASIN. */
-    private Map<String, LegacyRow> computeLegacyAllTimeBalances() {
-        Long companyId = CurrentUser.get().companyId();
-        Map<String, ChartOfAccount> accountsByCode = chartOfAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()))
-                .collect(java.util.stream.Collectors.toMap(ChartOfAccount::getAccountCode, a -> a, (a, b) -> a));
-
-        Map<String, BigDecimal[]> sums = new HashMap<>();
-        for (JournalEntry entry : journalEntryRepository.findAll()) {
-            if (!companyId.equals(entry.getCompanyId()) || Boolean.TRUE.equals(entry.getIsDeleted())) {
-                continue;
-            }
-            if (entry.getStatus() != JournalStatus.POSTED) {
-                continue;
-            }
-            for (JournalEntryLine line : entry.getLines()) {
-                BigDecimal[] acc = sums.computeIfAbsent(line.getAccountCode(), k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
-                acc[0] = acc[0].add(nz(line.getDebit()));
-                acc[1] = acc[1].add(nz(line.getCredit()));
-            }
-        }
-        Map<String, LegacyRow> result = new LinkedHashMap<>();
-        sums.forEach((code, arr) -> {
-            ChartOfAccount account = accountsByCode.get(code);
-            result.put(
-                    code,
-                    new LegacyRow(
-                            code,
-                            account == null ? code : account.getAccountName(),
-                            account == null ? null : account.getAccountType(),
-                            arr[0].subtract(arr[1])));
-        });
-        return result;
     }
 
     private static BigDecimal nz(BigDecimal value) {

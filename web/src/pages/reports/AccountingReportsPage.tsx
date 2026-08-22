@@ -2,7 +2,7 @@ import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { BalanceSheetResponse, LedgerLine, TrialBalanceResponse } from '../../api/types'
+import type { BalanceSheetResponse, IncomeStatementResponse, LedgerLine, TrialBalanceResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 
@@ -20,14 +20,20 @@ const LEVEL_LABELS: Record<string, string> = { GRUP: 'Grup', SINIF: 'Sınıf', A
  * PHASE 5 (Muhasebe Altyapısı) - Bilanço bölümü GÖREV §34-41'e göre TAM yeniden yazıldı:
  * Tarih (asOfDate)/Özet-Detaylı filtreleri, Aktif (Dönen+Duran Varlık) / Pasif (KV+UV Yabancı
  * Kaynak+Özkaynak) iki kolonlu düzen, 590/591 dinamik Dönem Net Kâr/Zarar satırı (rozet ile
- * işaretli), KIRMIZI "Bilanço Denk Değil" + Fark Tutarı banner'ı (GÖREV §41). Gelir Tablosu/
- * Muavin BİLİNÇLİ olarak DEĞİŞTİRİLMEDİ - PHASE 6/7'de kendi dedike mantıklarıyla yeniden
- * yazılacak (bkz. PROGRESS.md madde 52/53 kapsam sınırı).
+ * işaretli), KIRMIZI "Bilanço Denk Değil" + Fark Tutarı banner'ı (GÖREV §41).
+ *
+ * PHASE 6 (Muhasebe Altyapısı) - Gelir Tablosu bölümü GÖREV §42-45'e göre TAM yeniden
+ * yazıldı: waterfall satırları (Brüt Satışlar→Net Satışlar→Brüt Satış Kârı→Faaliyet Kârı→
+ * Olağan Kâr→Dönem Kârı→Dönem Net Kârı), ara toplam satırları KALIN, Mizan'ın Başlangıç/
+ * Bitiş Tarihi filtresiyle PAYLAŞILIR (Gelir Tablosu da bir DÖNEM raporu - ayrı bir tarih
+ * seçici EKLEMEK yerine bilinçli olarak Mizan'ınkiyle birleştirildi, UI sadeliği). Muavin
+ * BİLİNÇLİ olarak DEĞİŞTİRİLMEDİ - PHASE 7'de kendi dedike mantığıyla yeniden yazılacak
+ * (bkz. PROGRESS.md madde 52/53/54 kapsam sınırı).
  */
 export function AccountingReportsPage() {
   const [trialBalance, setTrialBalance] = useState<TrialBalanceResponse | null>(null)
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheetResponse | null>(null)
-  const [incomeStatement, setIncomeStatement] = useState<Record<string, number>>({})
+  const [incomeStatement, setIncomeStatement] = useState<IncomeStatementResponse | null>(null)
   const [ledgerAccountCode, setLedgerAccountCode] = useState('')
   const [ledgerLines, setLedgerLines] = useState<LedgerLine[]>([])
 
@@ -54,10 +60,16 @@ export function AccountingReportsPage() {
       .then((res) => setBalanceSheet(res.data))
   }
 
+  const loadIncomeStatement = () => {
+    apiClient
+      .get<IncomeStatementResponse>('/api/accounting/reports/income-statement', { params: { startDate, endDate, hideZero } })
+      .then((res) => setIncomeStatement(res.data))
+  }
+
   useEffect(() => {
     loadTrialBalance()
     loadBalanceSheet()
-    apiClient.get<Record<string, number>>('/api/accounting/reports/income-statement').then((res) => setIncomeStatement(res.data))
+    loadIncomeStatement()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -107,10 +119,18 @@ export function AccountingReportsPage() {
             <input type="checkbox" checked={hideZero} onChange={(e) => setHideZero(e.target.checked)} />
             Sıfır Bakiyeleri Gizle
           </label>
-          <button type="button" className="btn btn-primary" onClick={loadTrialBalance}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              loadTrialBalance()
+              loadIncomeStatement()
+            }}
+          >
             Getir
           </button>
         </div>
+        <p className="form-hint">Bu tarih aralığı aşağıdaki Gelir Tablosu için de kullanılır.</p>
 
         {trialBalance && !trialBalance.balanced && (
           <p className="form-error">
@@ -319,22 +339,38 @@ export function AccountingReportsPage() {
       </div>
 
       <div className="card" style={{ marginTop: '1rem' }}>
-        <h3>Gelir Tablosu (Özet)</h3>
-        <p className="form-hint">Bilinçli kapsam sınırı: PHASE 6'da Brüt Satış→...→Dönem Net Kârı waterfall yapısıyla yeniden yazılacak.</p>
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Gelir</th>
-              <th>Gider</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>{money(incomeStatement.GELIR)}</td>
-              <td>{money(incomeStatement.GIDER)}</td>
-            </tr>
-          </tbody>
-        </table>
+        <h3>Gelir Tablosu</h3>
+        <p className="form-hint">
+          {incomeStatement ? `${incomeStatement.startDate} — ${incomeStatement.endDate} dönemi (yukarıdaki Mizan tarih aralığı ile aynı).` : ''}
+        </p>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Kalem</th>
+                <th>Tutar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(incomeStatement?.lines ?? []).map((line, i) => (
+                <tr key={i} style={line.subtotal ? { fontWeight: 700, background: 'var(--color-surface-alt, #f5f5f5)' } : undefined}>
+                  <td>
+                    {line.code && <span className="form-hint">({line.code}) </span>}
+                    {line.label}
+                  </td>
+                  <td>{money(line.amount)}</td>
+                </tr>
+              ))}
+              {(!incomeStatement || incomeStatement.lines.length === 0) && (
+                <tr>
+                  <td colSpan={2} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                    Kayıt bulunamadı.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="card" style={{ marginTop: '1rem' }}>

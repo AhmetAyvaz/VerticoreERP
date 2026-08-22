@@ -669,6 +669,23 @@ export interface BalanceSheetResponse {
   netResultAmount?: number
 }
 
+/** PHASE 6 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 42-45 (Gelir Tablosu waterfall). */
+export interface IncomeStatementLine {
+  /** TDHP 2 haneli SINIF önekiı (örn. '60') ya da ara toplam satırlarında undefined. */
+  code?: string
+  label: string
+  amount: number
+  subtotal?: boolean
+}
+
+export interface IncomeStatementResponse {
+  startDate: string
+  endDate: string
+  lines: IncomeStatementLine[]
+  /** Dönem Net Kârı/Zararı - Bilanço'nun `netResultAmount`ı ile (AYNI periyot için) TUTARLI olmalıdır. */
+  netResult: number
+}
+
 export interface LedgerLine {
   entryNumber: string
   entryDate: string
