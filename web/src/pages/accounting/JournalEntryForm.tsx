@@ -328,8 +328,11 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
 
       <div className="card-actions">
         <button type="submit" className="btn btn-primary" disabled={!canSave || saving}>
-          Kaydet
+          {editEntry ? 'Kaydet' : 'Taslak Olarak Kaydet'}
         </button>
+        {/* bkz. PHASE 1 (Muhasebe Altyapısı) - CONFLICT #1: yeni fişler artık DRAFT (Taslak)
+            başlar, listeden "Postala" ile kesinleştirilir (bkz. JournalEntryListPage.tsx). */}
+        {!editEntry && <span className="form-hint">Fiş Taslak (DRAFT) olarak kaydedilecek; raporlara dahil olması için listeden Postalanmalıdır.</span>}
         {!canSave && (
           <span className="form-hint">
             Kaydet icin: Borc = Alacak, toplam &gt; 0 ve en az 2 gecerli satir gerekir.

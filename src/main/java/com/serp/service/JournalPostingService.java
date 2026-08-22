@@ -3,6 +3,7 @@ package com.serp.service;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.JournalEntryType;
+import com.serp.domain.accounting.JournalStatus;
 import com.serp.engine.PostingContext;
 import com.serp.engine.PostingRuleEngine;
 import com.serp.engine.ResolvedPosting;
@@ -47,6 +48,11 @@ public class JournalPostingService {
         journalEntry.setSourceDocumentId(context.getSourceDocumentId());
         journalEntry.setDescription(context.getDescription());
         journalEntry.setCreatedBy(context.getCreatedBy());
+        journalEntry.setCreatedAt(java.time.LocalDateTime.now());
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - varsayılan değerle ZATEN aynı ('POSTED'), ama
+        // OTOMATIK fişlerin DAİMA doğrudan kesinleşmiş olarak üretilmesi niyetini kodda açıkça
+        // belgelemek için burada da bilinçli olarak set edilir (bkz. JournalStatus javadoc).
+        journalEntry.setStatus(JournalStatus.POSTED);
 
         resolvedPosting.lines().forEach(resolvedLine -> {
             JournalEntryLine line = new JournalEntryLine();

@@ -431,6 +431,23 @@ export interface ChartOfAccount {
   /** bkz. GÖREV bölüm 1 (madde 47) - 'GRUP' | 'SINIF' | 'ANA_HESAP' | 'ALT_HESAP'. */
   accountLevel?: string
   isActive?: boolean
+
+  /** PHASE 1 (Muhasebe Altyapısı) - 'DEBIT' | 'CREDIT'. */
+  normalBalance?: string
+  /** PHASE 1 - 'DONEN_VARLIK' | 'DURAN_VARLIK' | 'KV_YABANCI_KAYNAK' | 'UV_YABANCI_KAYNAK' |
+   * 'OZKAYNAK' | undefined (Gelir Tablosu hesabı, bilanço dışı). */
+  financialStatementClass?: string
+  isSelectable?: boolean
+}
+
+/** PHASE 1 (Muhasebe Altyapısı) - bkz. PHASE 0 raporu §7. */
+export interface FiscalYear {
+  id?: number
+  startDate: string
+  endDate: string
+  /** 'OPEN' | 'CLOSED' | 'LOCKED'. */
+  status?: string
+  createdAt?: string
 }
 
 export interface ChartOfAccountImportResult {
@@ -460,6 +477,8 @@ export interface JournalEntry {
   entryDate: string
   /** bkz. GÖREV bölüm 3.A (madde 47) - 'ACILIS' | 'TAHSIL' | 'TEDIYE' | 'MAHSUP' | 'KAPANIS' | 'OTOMATIK'. */
   entryType?: string
+  /** PHASE 1 (Muhasebe Altyapısı) - 'DRAFT' | 'POSTED' | 'CANCELLED'. */
+  status?: string
   description?: string
   lines: JournalEntryLine[]
 

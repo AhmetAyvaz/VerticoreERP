@@ -89,6 +89,8 @@ public class MenuService {
             MenuEntryDefinition.always(
                     "/accounting/posting-rules", "Otomatik Yevmiye Entegrasyon Kurallari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
+            // bkz. PHASE 1 (Muhasebe Altyapısı) - Mali Yıl (Fiscal Year) yönetimi.
+            MenuEntryDefinition.always("/accounting/fiscal-years", "Mali Yıl", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/reports", "Muhasebe Raporlari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
 

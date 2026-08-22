@@ -57,6 +57,12 @@ public class JournalEntry {
     @Column(name = "reversal_of_entry_id")
     private Long reversalOfEntryId;
 
+    /** bkz. PHASE 1 (Muhasebe Altyapısı) - {@link JournalStatus}. V27 ile eklendi, mevcut
+     * kayıtlar DEFAULT 'POSTED' ile geriye dönük tutarlı kaldı. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private JournalStatus status = JournalStatus.POSTED;
+
     @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<JournalEntryLine> lines = new ArrayList<>();
 

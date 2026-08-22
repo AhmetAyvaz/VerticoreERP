@@ -84,6 +84,13 @@ public class ChartOfAccountController {
         account.setAccountType(request.getAccountType() != null ? request.getAccountType() : parent.getAccountType());
         account.setAccountLevel(AccountLevel.ALT_HESAP);
         account.setIsActive(true);
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - AccountClassifier tek kaynak (bkz. V27 migration
+        // backfill'i ile AYNI mantık); manuel eklenen hesap DAİMA Alt Hesap olduğundan
+        // isSelectable DAİMA true.
+        account.setNormalBalance(com.serp.domain.accounting.AccountClassifier.normalBalanceFor(account.getAccountType()));
+        account.setFinancialStatementClass(
+                com.serp.domain.accounting.AccountClassifier.financialStatementClassFor(account.getAccountCode()));
+        account.setIsSelectable(true);
         return toDto(chartOfAccountRepository.save(account));
     }
 
@@ -111,6 +118,10 @@ public class ChartOfAccountController {
         dto.setAccountType(account.getAccountType());
         dto.setAccountLevel(account.getAccountLevel() == null ? null : account.getAccountLevel().name());
         dto.setIsActive(account.getIsActive());
+        dto.setNormalBalance(account.getNormalBalance() == null ? null : account.getNormalBalance().name());
+        dto.setFinancialStatementClass(
+                account.getFinancialStatementClass() == null ? null : account.getFinancialStatementClass().name());
+        dto.setIsSelectable(account.getIsSelectable());
         return dto;
     }
 }

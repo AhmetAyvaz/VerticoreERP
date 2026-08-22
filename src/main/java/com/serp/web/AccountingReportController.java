@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.accounting.ChartOfAccount;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
+import com.serp.domain.accounting.JournalStatus;
 import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.security.CurrentUser;
@@ -79,6 +80,9 @@ public class AccountingReportController {
         Long companyId = CurrentUser.get().companyId();
         return journalEntryRepository.findAll().stream()
                 .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
+                // bkz. PHASE 1 (Muhasebe Altyapısı) - GÖREV §9: raporlar YALNIZCA POSTED
+                // fişleri içerir; DRAFT/CANCELLED hariç tutulur.
+                .filter(e -> e.getStatus() == JournalStatus.POSTED)
                 .flatMap(e -> e.getLines().stream()
                         .filter(l -> accountCode.equals(l.getAccountCode()))
                         .map(l -> new LedgerLineDto(e.getEntryNumber(), e.getEntryDate(), e.getDescription(), l.getDebit(), l.getCredit())))
@@ -95,6 +99,14 @@ public class AccountingReportController {
         Map<String, TrialBalanceRowDto> result = new LinkedHashMap<>();
         for (JournalEntry entry : journalEntryRepository.findAll()) {
             if (!companyId.equals(entry.getCompanyId()) || Boolean.TRUE.equals(entry.getIsDeleted())) {
+                continue;
+            }
+            // bkz. PHASE 1 (Muhasebe Altyapısı) - GÖREV §9: raporlar YALNIZCA POSTED fişleri
+            // içerir; DRAFT/CANCELLED hariç tutulur (bu ilkel/toplam-bazlı hesaplama PHASE 4-6'da
+            // tarih/mali-yıl filtreli, waterfall yapıya sahip gerçek Mizan/Bilanço/Gelir
+            // Tablosu ile YENİDEN YAZILACAK - bkz. AGENT_PROGRESS.md - ama status filtresi
+            // muhasebe doğruluğu önceliği gereği burada, o yeniden yazım BEKLENMEDEN uygulanır).
+            if (entry.getStatus() != JournalStatus.POSTED) {
                 continue;
             }
             for (JournalEntryLine line : entry.getLines()) {

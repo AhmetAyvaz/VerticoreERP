@@ -1,4 +1,4 @@
-import { BookOpen, Eye, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { BookOpen, CheckCircle2, Eye, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -29,6 +29,10 @@ const REQUIRED_OTOMATIK_WARNING =
   'Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. ' +
   'Hata durumunda Fatura İptal/Storno süreci işletilmelidir.'
 
+/** PHASE 1 (Muhasebe Altyapısı) - bkz. JournalStatus.java. */
+const STATUS_LABELS: Record<string, string> = { DRAFT: 'Taslak', POSTED: 'Kesinleşti', CANCELLED: 'İptal' }
+const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POSTED: 'status-approved', CANCELLED: 'status-cancelled' }
+
 /**
  * bkz. GÖREV bölüm 1-2/5.C (madde 47-48) - "Yevmiye Fiş Listesi" entegre mimarisi:
  * eski bağımsız `/accounting/journal-entries/form` oluşturma sayfası KALDIRILDI
@@ -38,12 +42,12 @@ const REQUIRED_OTOMATIK_WARNING =
  * zaten AYNI `journal_entries` tablosuna yazıldığından, bu liste onları da
  * OTOMATİK olarak (küçük "[Sistem]" rozetiyle) gösterir.
  *
- * bkz. GÖREV bölüm 5.C (madde 48) - "Statü Kısıt Mimarisi": bu şemada ayrı bir
- * Taslak/Kesinleşti alanı YOK - `entryType` bizzat bu ayrımı taşır: `OTOMATIK`
- * fişler DAİMA kilitlidir (yalnızca Ters Kayıt/Storno), MANUEL girilen tüm
- * türler DAİMA düzenlenebilir/silinebilir (bilinçli kapsam kararı - bu sistemde
- * manuel fişler için ayrı bir "kesinleştir/e-Defter mühürle" iş akışı henüz yok,
- * bkz. JournalEntryController.java, PROGRESS.md madde 48).
+ * bkz. GÖREV bölüm 5.C (madde 48) + PHASE 1 (Muhasebe Altyapısı) - "Statü Kısıt Mimarisi"
+ * artık İKİ katmanlı: `entryType==OTOMATIK` fişler DAİMA kilitlidir (yalnızca Ters Kayıt/
+ * Storno) - madde 48'den DEĞİŞMEDİ. YENİ olarak, manuel fişler artık gerçek bir `status`
+ * (DRAFT/POSTED/CANCELLED) taşır: DRAFT düzenlenebilir/silinebilir/postalanabilir (bkz.
+ * onPost), POSTED yalnızca Ters Kayıt (Storno) ile düzeltilebilir - raporlara (Mizan/Bilanço/
+ * Gelir Tablosu/Muavin) YALNIZCA POSTED fişler dahil edilir (bkz. AccountingReportController).
  */
 export function JournalEntryListPage() {
   const navigate = useNavigate()
@@ -103,6 +107,18 @@ export function JournalEntryListPage() {
         load()
       })
       .catch((err) => setError(err.response?.data?.message ?? 'Yevmiye fişi silinemedi'))
+  }
+
+  const onPost = (entry: JournalEntry) => {
+    if (!window.confirm(`${entry.entryNumber} numaralı fiş POSTALANSIN mı? Postalandıktan sonra doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt (Storno) ile düzeltilebilir.`)) return
+    setError(null)
+    apiClient
+      .post(`/api/accounting/journal-entries/${entry.id}/post`)
+      .then(() => {
+        setDetail(null)
+        load()
+      })
+      .catch((err) => setError(err.response?.data?.message ?? 'Fiş postalanamadı'))
   }
 
   const onReverse = (entry: JournalEntry) => {
@@ -187,6 +203,14 @@ export function JournalEntryListPage() {
       filterType: 'numberRange',
       render: (e) => <strong>{money(e.totalAmount)}</strong>,
     },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (e) => e.status ?? '-',
+      filterType: 'enum',
+      enumOptions: ['DRAFT', 'POSTED', 'CANCELLED'],
+      render: (e) => <span className={`status-badge ${STATUS_BADGE_CLASS[e.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[e.status ?? ''] ?? e.status}</span>,
+    },
   ]
 
   return (
@@ -245,6 +269,12 @@ export function JournalEntryListPage() {
                     [Sistem]
                   </span>
                 )}
+              </div>
+              <div>
+                <strong>Durum:</strong>{' '}
+                <span className={`status-badge ${STATUS_BADGE_CLASS[detail.status ?? ''] ?? 'status-default'}`}>
+                  {STATUS_LABELS[detail.status ?? ''] ?? detail.status}
+                </span>
               </div>
               <div>
                 <strong>Kaynak Belge:</strong>{' '}
@@ -338,44 +368,72 @@ export function JournalEntryListPage() {
               <div>Son Güncelleyen: -</div>
             </div>
 
-            {/* (e) Aksiyonlar */}
-            <div className="card-actions" style={{ marginTop: '1rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => onPrint(detail)}>
-                <Printer size={14} /> Yazdır / PDF
-              </button>
-              {detail.entryType !== 'OTOMATIK' ? (
-                <button type="button" className="btn btn-secondary" onClick={() => onEdit(detail)}>
-                  <Pencil size={14} /> Düzenle
-                </button>
-              ) : (
-                <button type="button" className="btn btn-secondary" disabled title={REQUIRED_OTOMATIK_WARNING}>
-                  <Pencil size={14} /> Düzenle
-                </button>
-              )}
-              {detail.entryType !== 'OTOMATIK' && (
-                <button type="button" className="btn btn-danger" onClick={() => onDelete(detail)}>
-                  <Trash2 size={14} /> Sil
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={detail.entryType === 'OTOMATIK' || !!detail.isReversed}
-                title={
-                  detail.entryType === 'OTOMATIK'
-                    ? REQUIRED_OTOMATIK_WARNING
-                    : detail.isReversed
-                      ? 'Bu fişin ters kaydı (storno) zaten oluşturulmuş.'
-                      : undefined
-                }
-                onClick={() => onReverse(detail)}
-              >
-                <RotateCcw size={14} /> Ters Kayıt (Storno)
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>
-                ✖ Kapat
-              </button>
-            </div>
+            {/* (e) Aksiyonlar - PHASE 1: OTOMATIK guard (madde 48) KORUNDU, YENİ olarak
+                Düzenle/Sil artık status==DRAFT da şart koşar; POSTED manuel fişler yalnızca
+                Ters Kayıt (Storno) ile düzeltilebilir; DRAFT fişler için yeni "Postala" aksiyonu. */}
+            {(() => {
+              const isOtomatik = detail.entryType === 'OTOMATIK'
+              const isDraft = detail.status === 'DRAFT'
+              const isPosted = detail.status === 'POSTED'
+              const editableOrDeletable = !isOtomatik && isDraft
+              return (
+                <div className="card-actions" style={{ marginTop: '1rem' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => onPrint(detail)}>
+                    <Printer size={14} /> Yazdır / PDF
+                  </button>
+                  {!isOtomatik && isDraft && (
+                    <button type="button" className="btn btn-primary" onClick={() => onPost(detail)}>
+                      <CheckCircle2 size={14} /> Postala
+                    </button>
+                  )}
+                  {editableOrDeletable ? (
+                    <button type="button" className="btn btn-secondary" onClick={() => onEdit(detail)}>
+                      <Pencil size={14} /> Düzenle
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled
+                      title={
+                        isOtomatik
+                          ? REQUIRED_OTOMATIK_WARNING
+                          : 'Yalnızca Taslak (DRAFT) durumundaki fişler düzenlenebilir; kesinleşmiş (POSTED) bir fişi düzeltmek için Ters Kayıt (Storno) kullanın.'
+                      }
+                    >
+                      <Pencil size={14} /> Düzenle
+                    </button>
+                  )}
+                  {editableOrDeletable && (
+                    <button type="button" className="btn btn-danger" onClick={() => onDelete(detail)}>
+                      <Trash2 size={14} /> Sil
+                    </button>
+                  )}
+                  {!isOtomatik && isDraft ? null : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={isOtomatik || !isPosted || !!detail.isReversed}
+                      title={
+                        isOtomatik
+                          ? REQUIRED_OTOMATIK_WARNING
+                          : detail.isReversed
+                            ? 'Bu fişin ters kaydı (storno) zaten oluşturulmuş.'
+                            : !isPosted
+                              ? 'Ters Kayıt (Storno) yalnızca kesinleşmiş (POSTED) fişler için yapılabilir.'
+                              : undefined
+                      }
+                      onClick={() => onReverse(detail)}
+                    >
+                      <RotateCcw size={14} /> Ters Kayıt (Storno)
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>
+                    ✖ Kapat
+                  </button>
+                </div>
+              )
+            })()}
           </div>
         </Modal>
       )}

@@ -15,6 +15,8 @@ public class JournalEntryDto {
     private String entryNumber;
     private LocalDate entryDate;
     private String entryType;
+    /** bkz. PHASE 1 (Muhasebe Altyapısı) - 'DRAFT' | 'POSTED' | 'CANCELLED'. */
+    private String status;
     private String description;
     private List<JournalEntryLineDto> lines;
 

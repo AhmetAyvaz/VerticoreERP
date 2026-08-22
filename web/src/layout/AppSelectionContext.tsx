@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { apiClient } from '../api/client'
-import type { Warehouse } from '../api/types'
+import type { FiscalYear, Warehouse } from '../api/types'
 
 const WAREHOUSE_KEY = 'app_active_warehouse_id'
 const YEAR_KEY = 'app_active_year'
@@ -26,6 +26,13 @@ const AppSelectionContext = createContext<AppSelectionValue | null>(null)
  * bir veri kumesi donduruyor, depo/yil bazli filtreleme parametresi yok) -
  * bu Context, ekranlarin ILERIDE bu secime abone olabilmesi icin dogru,
  * calisan, kalici bir global durum sağlar (bkz. PROGRESS.md ilgili madde).
+ *
+ * PHASE 1 (Muhasebe Altyapısı) güncellemesi: "Yıl" artık GERÇEK Mali Yıl
+ * kayıtlarından (bkz. FiscalYearListPage.tsx, `/api/accounting/fiscal-years`)
+ * türetilir - önceden saf `[yıl-1, yıl, yıl+1]` sentetik diziydi. Şirkette
+ * HENÜZ hiç Mali Yıl tanımlanmamışsa (V27 seed'i normalde her şirkete
+ * içinde bulunulan takvim yılını ekler, ama teorik olarak boş olabilir)
+ * geriye dönük uyumluluk için eski sentetik diziye düşülür.
  */
 export function AppSelectionProvider({ children }: { children: ReactNode }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -34,7 +41,7 @@ export function AppSelectionProvider({ children }: { children: ReactNode }) {
     return stored ? Number(stored) : null
   })
   const currentYear = new Date().getFullYear()
-  const years = useMemo(() => [currentYear - 1, currentYear, currentYear + 1], [currentYear])
+  const [years, setYears] = useState<number[]>([currentYear - 1, currentYear, currentYear + 1])
   const [activeYear, setActiveYearState] = useState<number>(() => {
     const stored = localStorage.getItem(YEAR_KEY)
     return stored ? Number(stored) : currentYear
@@ -47,6 +54,10 @@ export function AppSelectionProvider({ children }: { children: ReactNode }) {
         const def = res.data.find((w) => w.isDefault) ?? res.data[0]
         if (def.id != null) setActiveWarehouseIdState(def.id)
       }
+    })
+    apiClient.get<FiscalYear[]>('/api/accounting/fiscal-years').then((res) => {
+      const fiscalYears = [...new Set(res.data.map((fy) => Number(fy.startDate.slice(0, 4))))].sort((a, b) => a - b)
+      if (fiscalYears.length > 0) setYears(fiscalYears)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

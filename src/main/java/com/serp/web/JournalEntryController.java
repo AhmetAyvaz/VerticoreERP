@@ -4,12 +4,16 @@ import com.serp.domain.accounting.ChartOfAccount;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.JournalEntryType;
+import com.serp.domain.accounting.JournalStatus;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.company.FiscalYear;
+import com.serp.domain.company.FiscalYearStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.user.User;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.InvoiceRepository;
@@ -18,7 +22,9 @@ import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.service.SystemParameterService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +53,8 @@ public class JournalEntryController {
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final FiscalYearRepository fiscalYearRepository;
+    private final SystemParameterService systemParameterService;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -55,7 +63,9 @@ public class JournalEntryController {
             ChartOfAccountRepository chartOfAccountRepository,
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
-            PurchaseInvoiceRepository purchaseInvoiceRepository) {
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            FiscalYearRepository fiscalYearRepository,
+            SystemParameterService systemParameterService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -63,6 +73,8 @@ public class JournalEntryController {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.fiscalYearRepository = fiscalYearRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -95,6 +107,14 @@ public class JournalEntryController {
     @PostMapping
     public JournalEntryDto create(@RequestBody JournalEntryDto request) {
         Long companyId = CurrentUser.get().companyId();
+        JournalEntryType entryType =
+                request.getEntryType() == null ? JournalEntryType.MAHSUP : JournalEntryType.valueOf(request.getEntryType());
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - savunma: OTOMATIK yalnızca JournalPostingService
+        // (fatura onayı vb. sistem olayları) tarafından üretilir, bu uç noktadan MANUEL asla
+        // gönderilemez (aksi halde DRAFT-başlangıç kuralı sessizce atlanmış olurdu).
+        if (entryType == JournalEntryType.OTOMATIK) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'OTOMATIK' fiş türü yalnızca sistem tarafından üretilir, manuel oluşturulamaz.");
+        }
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
 
         JournalEntry entry = new JournalEntry();
@@ -105,12 +125,66 @@ public class JournalEntryController {
                         : documentNumberingService.generate(
                                 companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
         entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
-        entry.setEntryType(request.getEntryType() == null ? JournalEntryType.MAHSUP : JournalEntryType.valueOf(request.getEntryType()));
+        entry.setEntryType(entryType);
         entry.setDescription(request.getDescription());
         entry.setCreatedBy(CurrentUser.get().userId());
         entry.setCreatedAt(LocalDateTime.now());
+        // bkz. PHASE 1 - CONFLICT #1 (onaylandı): manuel fişler artık DRAFT başlar, `POST
+        // /{id}/post` ile kesinleşir (bkz. post()). Raporlara (Mizan/Bilanço/Gelir Tablosu/
+        // Muavin) yalnızca POSTED fişler dahil edilir.
+        entry.setStatus(JournalStatus.DRAFT);
         applyLines(entry, validLines);
         return toDto(journalEntryRepository.save(entry), companyId);
+    }
+
+    /**
+     * bkz. PHASE 1 (Muhasebe Altyapısı) - Taslak (DRAFT) bir fişi kesinleştirir (POSTED).
+     * Mali Yıl OPEN değilse (CLOSED/LOCKED) veya fiş tarihi ACCT_LOCK_DATE'den önceyse
+     * reddedilir (bkz. GÖREV §27/§7). Mali Yıl bu tarih için hiç TANIMLI değilse (henüz
+     * kurulmamışsa) kısıtlama UYGULANMAZ - geriye dönük uyumluluk (bkz. FiscalYearRepository
+     * javadoc).
+     */
+    @PostMapping("/{id}/post")
+    @Transactional
+    public JournalEntryDto post(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        JournalEntry entry = journalEntryRepository
+                .findById(id)
+                .filter(e -> companyId.equals(e.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+        if (entry.getStatus() != JournalStatus.DRAFT) {
+            throw new BusinessRuleViolationException("Yalnızca Taslak (DRAFT) durumundaki bir fiş postalanabilir: id=" + id);
+        }
+        BigDecimal totalDebit = entry.getLines().stream().map(l -> nz(l.getDebit())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalCredit = entry.getLines().stream().map(l -> nz(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (totalDebit.compareTo(totalCredit) != 0 || totalDebit.signum() <= 0) {
+            throw new BusinessRuleViolationException("Fiş dengesiz veya toplam sıfır - postalanamaz: id=" + id);
+        }
+        assertNotLocked(companyId, entry.getEntryDate());
+        entry.setStatus(JournalStatus.POSTED);
+        return toDto(journalEntryRepository.save(entry), companyId);
+    }
+
+    /** bkz. post()/update()/delete() - GÖREV §7 (Mali Yıl) ve §27 (ACCT_LOCK_DATE, bkz.
+     * GÖREV §51 - PHASE 9'da yönetim ekranı gelecek, parametre bugünden itibaren OKUNABİLİR). */
+    private void assertNotLocked(Long companyId, LocalDate entryDate) {
+        fiscalYearRepository
+                .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, entryDate, entryDate)
+                .ifPresent(fiscalYear -> {
+                    if (fiscalYear.getStatus() != FiscalYearStatus.OPEN) {
+                        throw new BusinessRuleViolationException(
+                                "Fiş tarihinin (" + entryDate + ") ait olduğu Mali Yıl " + fiscalYear.getStatus()
+                                        + " durumunda - postalama/değişiklik yapılamaz.");
+                    }
+                });
+        String lockDateStr = systemParameterService.getString(companyId, "ACCT_LOCK_DATE", null);
+        if (lockDateStr != null && !lockDateStr.isBlank()) {
+            LocalDate lockDate = LocalDate.parse(lockDateStr);
+            if (!entryDate.isAfter(lockDate)) {
+                throw new BusinessRuleViolationException(
+                        "Fiş tarihi (" + entryDate + ") muhasebe kilit tarihinin (" + lockDate + ") üzerinde/öncesinde - işlem yapılamaz.");
+            }
+        }
     }
 
     /**
@@ -130,11 +204,7 @@ public class JournalEntryController {
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
-        if (entry.getEntryType() == JournalEntryType.OTOMATIK) {
-            throw new BusinessRuleViolationException(
-                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
-                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
-        }
+        assertEditableOrDeletable(entry);
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
         entry.setEntryDate(request.getEntryDate() == null ? entry.getEntryDate() : request.getEntryDate());
         entry.setEntryType(request.getEntryType() == null ? entry.getEntryType() : JournalEntryType.valueOf(request.getEntryType()));
@@ -142,6 +212,23 @@ public class JournalEntryController {
         entry.getLines().clear();
         applyLines(entry, validLines);
         return toDto(journalEntryRepository.save(entry), companyId);
+    }
+
+    /** bkz. update()/delete() - PHASE 1 (CONFLICT #1) ile genişletilen "Statü Kısıt Mimarisi"
+     * (madde 48'in orijinal OTOMATIK guard'ı KORUNDU, YENİ olarak status==DRAFT şartı eklendi -
+     * artık POSTED bir manuel fiş de doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt/Storno
+     * ile düzeltilir). */
+    private void assertEditableOrDeletable(JournalEntry entry) {
+        if (entry.getEntryType() == JournalEntryType.OTOMATIK) {
+            throw new BusinessRuleViolationException(
+                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
+                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
+        }
+        if (entry.getStatus() != JournalStatus.DRAFT) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca Taslak (DRAFT) durumundaki fişler düzenlenebilir/silinebilir; kesinleşmiş (POSTED) bir fişi "
+                            + "düzeltmek için Ters Kayıt (Storno) kullanın: id=" + entry.getId());
+        }
     }
 
     /** bkz. update() ile AYNI statü kısıtı - yalnızca manuel (OTOMATIK olmayan) fişler silinebilir. */
@@ -153,11 +240,7 @@ public class JournalEntryController {
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
-        if (entry.getEntryType() == JournalEntryType.OTOMATIK) {
-            throw new BusinessRuleViolationException(
-                    "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
-                            + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
-        }
+        assertEditableOrDeletable(entry);
         entry.setIsDeleted(true);
         journalEntryRepository.save(entry);
         return org.springframework.http.ResponseEntity.noContent().build();
@@ -259,12 +342,22 @@ public class JournalEntryController {
                     "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "
                             + "Hata durumunda Fatura İptal/Storno süreci işletilmelidir.");
         }
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - Ters Kayıt (Storno) yalnızca KESİNLEŞMİŞ
+        // (POSTED) fişler için anlamlıdır; bir Taslak (DRAFT) zaten doğrudan silinebilir/
+        // düzenlenebilir, storno'ya gerek yoktur.
+        if (original.getStatus() != JournalStatus.POSTED) {
+            throw new BusinessRuleViolationException(
+                    "Ters Kayıt (Storno) yalnızca kesinleşmiş (POSTED) fişler için yapılabilir; bir Taslak (DRAFT) fiş "
+                            + "doğrudan silinebilir: id=" + id);
+        }
         if (journalEntryRepository.existsByCompanyIdAndReversalOfEntryId(companyId, id)) {
             throw new BusinessRuleViolationException("Bu fişin ters kaydı (storno) zaten daha önce oluşturulmuş.");
         }
+        assertNotLocked(companyId, LocalDate.now());
 
         JournalEntry reversal = new JournalEntry();
         reversal.setCompanyId(companyId);
+        reversal.setStatus(JournalStatus.POSTED);
         reversal.setEntryNumber(documentNumberingService.generate(
                 companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", journalEntryRepository.countByCompanyId(companyId) + 1));
         reversal.setEntryDate(java.time.LocalDate.now());
@@ -297,6 +390,7 @@ public class JournalEntryController {
         dto.setEntryNumber(entry.getEntryNumber());
         dto.setEntryDate(entry.getEntryDate());
         dto.setEntryType(entry.getEntryType() == null ? null : entry.getEntryType().name());
+        dto.setStatus(entry.getStatus() == null ? null : entry.getStatus().name());
         dto.setDescription(entry.getDescription());
         dto.setLines(entry.getLines().stream().map(line -> toLineDto(line, companyId)).toList());
 

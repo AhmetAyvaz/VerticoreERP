@@ -80,7 +80,15 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
     }
 
     private PermissionLevel resolveLevel(String method, String uri) {
-        if (uri.endsWith("/approve")) {
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - CONFLICT #3 çözümü: Yevmiye Fişi postalama
+        // (/post) ve Mali Yıl kapatma/kilitleme/yeniden açma (/close, /lock, /reopen) da
+        // "/approve" ile AYNI kritiklikte, mevcut üç-seviyeli (VIEW/EDIT/APPROVE) modele yeni
+        // bir permission tablosu YAZMADAN eklendi.
+        if (uri.endsWith("/approve")
+                || uri.endsWith("/post")
+                || uri.endsWith("/close")
+                || uri.endsWith("/lock")
+                || uri.endsWith("/reopen")) {
             return PermissionLevel.APPROVE;
         }
         if ("GET".equalsIgnoreCase(method)) {

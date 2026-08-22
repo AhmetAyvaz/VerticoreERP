@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.accounting.AccountClassifier;
 import com.serp.domain.accounting.AccountLevel;
 import com.serp.domain.accounting.ChartOfAccount;
 import com.serp.repository.ChartOfAccountRepository;
@@ -144,6 +145,12 @@ public class ChartOfAccountImportService {
                 account.setAccountType(defaultAccountTypeFor(pr.code()));
             }
             account.setIsActive(true);
+            // bkz. PHASE 1 (Muhasebe Altyapısı) - AccountClassifier tek kaynak (ChartOfAccountController.
+            // create() ile AYNI mantık); Excel Import Grup/Sınıf/Ana Hesap/Alt Hesap TÜMÜNÜ
+            // ekleyebildiğinden isSelectable yalnızca ALT_HESAP için true'dur.
+            account.setNormalBalance(AccountClassifier.normalBalanceFor(account.getAccountType()));
+            account.setFinancialStatementClass(AccountClassifier.financialStatementClassFor(account.getAccountCode()));
+            account.setIsSelectable(account.getAccountLevel() == AccountLevel.ALT_HESAP);
             chartOfAccountRepository.save(account);
         }
         result.setImportedCount(validRows.size());

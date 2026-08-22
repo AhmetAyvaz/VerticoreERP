@@ -39,4 +39,22 @@ public class ChartOfAccount {
 
     @Column(name = "is_active")
     private Boolean isActive = true;
+
+    /** bkz. PHASE 1 (Muhasebe Altyapısı) - {@link AccountClassifier#normalBalanceFor}. V27 ile
+     * eklendi, backfill'lendi. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "normal_balance", length = 10)
+    private PostingSide normalBalance;
+
+    /** bkz. PHASE 1 - {@link AccountClassifier#financialStatementClassFor}. Yalnızca Bilanço
+     * hesaplarında (1-5 grubu) dolu; Gelir Tablosu hesaplarında (6/7) null. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "financial_statement_class", length = 30)
+    private FinancialStatementClass financialStatementClass;
+
+    /** bkz. PHASE 1 - bugüne kadar örtük kural (yalnızca ALT_HESAP fişte kullanılabilir,
+     * ChartOfAccountController/JournalEntryController'da HARD-CODE edilmişti); artık gerçek
+     * bir kolon (V27 ile backfill'lendi: account_level=ALT_HESAP -> true). */
+    @Column(name = "is_selectable", nullable = false)
+    private Boolean isSelectable = false;
 }
