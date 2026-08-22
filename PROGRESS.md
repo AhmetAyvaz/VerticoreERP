@@ -469,6 +469,33 @@ olarak takip edilir (bkz. denetim: 2026-08-19).
   - **Doğrulama (izole ortam, backend :8095/`serp_test_phase9` DB, web :5188, test sonunda üçü de temizlendi):** Flyway'in V30'u temiz uyguladığı (`Successfully applied 1 migration... now at version v30`) doğrulandı; `curl` ile 6 ACCT_* parametrenin (2 eski + 4 yeni) `GET /api/settings/parameters?module=ACCOUNTING` üzerinden doğru göründüğü, PUT ile düzenlenebildiği VE gerçekten iş kuralını etkilediği (yukarı bkz. B) doğrulandı. Frontend gerçek Chrome + `claude-in-chrome` ile: "Muhasebe Kurulumu > Genel Ayarlar"da 4 yeni parametrenin listelendiği, `ACCT_AUTO_PROFIT_LOSS_TRANSFER`in Düzenle modalının OTOMATİK bir true/false dropdown'u (mevcut genel Kurulum mekanizması sayesinde, EKSTRA KOD YAZILMADAN) gösterdiği, Mizan sayfasındaki yeni "Mizan Türü" dropdown'unun doğru çalıştığı doğrulandı.
   - **Bilinçli kapsam sınırları:** (1) 4 yeni parametrenin hiçbiri şirket-bazlı (multi-tenant) SEED edilmedi - V6 ile TUTARLI olarak yalnızca `company_id=1` (Faz 1'in tek-şirket kapsamı). (2) `ACCT_LOCK_DATE`in DATE tipi (takvim seçici) yerine STRING (serbest metin `YYYY-AA-GG`) olarak kalması BİLİNÇLİ - `ParameterDataType` enum'unda henüz bir DATE tipi YOK, bu genel bir DTA-katmanı genişletmesi gerektirir, bu faz kapsamında YAPILMADI (kullanıcı `YYYY-AA-GG` formatını elle girer, `LocalDate.parse()` ile ayrıştırılır - format hatası çalışma zamanında `DateTimeParseException` fırlatır, kullanıcı dostu bir doğrulama mesajı YOK).
 
+### Enterprise Muhasebe & Finansal Raporlama Altyapısı — Kalan Fazlar (eskiden AGENT_PROGRESS.md'de takip ediliyordu, kullanıcı talebiyle bu dosyaya taşındı ve o dosya silindi)
+
+Kullanıcı bu çok-fazlı projede fazlar arası onay istemiyor ("bana sormana gerek yok" - bkz.
+memory `accounting-phases-no-approval.md`) - PHASE 10-15 sırayla, her biri kendi checklist
+maddesiyle, tamamlandıkça işaretlenerek, onay BEKLENMEDEN yürütülür (aksi kullanıcı tarafından
+belirtilmedikçe). Standart iş akışı (migration+backend+frontend+izole ortam testi+PROGRESS.md
+güncelleme+commit+deploy) her fazda uygulanır.
+
+- [ ] PHASE 10: Excel Export (import zaten var - `ChartOfAccountImportService.generateTemplate()`
+      Apache POI ile `.xlsx` üretiyor, AYNI kütüphane/desen temel alınabilir; export YENİ, hiç
+      yok). Mizan/Bilanço/Gelir Tablosu/Muavin/Yevmiye Defteri için gerçek `.xlsx` export'u.
+      Bilanço'nun "denk değilse resmi export'u BLOK et" kuralı (GÖREV §41) burada UYGULANMALI.
+- [ ] PHASE 11: PDF Reporting (sıfırdan - pom.xml'de henüz PDF kütüphanesi YOK, seçim
+      gerekecek).
+- [ ] PHASE 12: Security/Authorization/Audit (Audit Log sıfırdan).
+- [ ] PHASE 13: Automated Tests (gerçek `@SpringBootTest` JUnit testleri henüz YAZILMADI - bu
+      faza kadar yalnızca curl/psql/gerçek Chrome ile manuel doğrulama yapıldı).
+- [ ] PHASE 14: UI/UX/Accessibility.
+- [ ] PHASE 15: Final Integration/Regression.
+
+Bilinen, henüz kapatılmamış konular: `SalesInvoiceApprovalIntegrationTest`teki 2 test PHASE
+1'den bağımsız, önceden var olan bir nedenle başarısız (madde 49); 691 vergi karşılığı yok
+(madde 54); Muavin GRUP/SINIF/ANA_HESAP roll-up yapmaz (madde 55); Fiscal Year kapanışı
+690/691/692 ara hesapları olmadan basitleştirilmiş tek-adımlı (madde 56); reopen sonrası
+yeniden kapatma eski kapanış fişini korur (madde 56.E); Yevmiye Defteri'nin basılı/yasal
+format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv gerçek API entegrasyonu
