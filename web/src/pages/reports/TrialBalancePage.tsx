@@ -7,20 +7,64 @@ import { todayLocalDate } from '../../utils/date'
 
 const LEVEL_LABELS: Record<string, string> = { GRUP: 'Grup', SINIF: 'Sınıf', ANA_HESAP: 'Ana Hesap', ALT_HESAP: 'Alt Hesap' }
 
+type MizanTuru = 'SERBEST' | 'AYLIK' | 'GENEL_GECICI' | 'KESIN'
+
+const MIZAN_TURU_LABELS: Record<MizanTuru, string> = {
+  SERBEST: 'Serbest (özel tarih aralığı)',
+  AYLIK: 'Aylık (cari ay başı — bugün)',
+  GENEL_GECICI: 'Geçici (yıl başı — bugün)',
+  KESIN: 'Kesin (tam mali yıl)',
+}
+
+/** bkz. PHASE 9 (Muhasebe Altyapısı) kapsam notu - GÖREV'in "Mizan Türü" (AYLIK/GENEL_GEÇİCİ/
+ * KESİN) beklentisi backend'de AYRI bir kavram olarak MODELLENMEDİ (Mizan zaten serbest
+ * `startDate`/`endDate` kabul ediyor - bu üçü de aynı parametrelerin farklı ÖN-AYARLARIdır,
+ * ayrı bir sunucu-taraflı "tür" alanı GEREKTİRMEZ); bunun yerine burada, seçildiğinde tarih
+ * alanlarını otomatik dolduran SAF bir frontend kısayolu olarak eklendi. */
+function presetRange(turu: MizanTuru): { startDate: string; endDate: string } | null {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() // 0-11
+  const pad = (n: number) => String(n).padStart(2, '0')
+  switch (turu) {
+    case 'AYLIK':
+      return { startDate: `${year}-${pad(month + 1)}-01`, endDate: todayLocalDate() }
+    case 'GENEL_GECICI':
+      return { startDate: `${year}-01-01`, endDate: todayLocalDate() }
+    case 'KESIN':
+      return { startDate: `${year}-01-01`, endDate: `${year}-12-31` }
+    default:
+      return null
+  }
+}
+
 /**
  * Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi, bkz. AGENT_PROGRESS.md) - önceden
  * `AccountingReportsPage.tsx`nin Mizan bölümüydü (PHASE 4, GÖREV §28-33), artık kendi
  * bağımsız sayfası/route'u (`/accounting/reports/trial-balance`). Diğer raporlarla
  * PAYLAŞILAN tarih filtresi artık YOK - her rapor sayfası kendi bağımsız filtresine sahip
  * (ayrı sayfalara bölünmenin doğal bir sonucu).
+ *
+ * PHASE 9 (Muhasebe Altyapısı) - "Mizan Türü" (Aylık/Geçici/Kesin) hızlı-seçim dropdown'u
+ * eklendi (bkz. yukarı `presetRange()` yorumu - saf frontend kısayolu).
  */
 export function TrialBalancePage() {
   const [trialBalance, setTrialBalance] = useState<TrialBalanceResponse | null>(null)
+  const [mizanTuru, setMizanTuru] = useState<MizanTuru>('GENEL_GECICI')
   const [startDate, setStartDate] = useState(() => `${new Date().getFullYear()}-01-01`)
   const [endDate, setEndDate] = useState(() => todayLocalDate())
   const [levelFilter, setLevelFilter] = useState('')
   const [hideInactive, setHideInactive] = useState(false)
   const [hideZero, setHideZero] = useState(true)
+
+  const onMizanTuruChange = (turu: MizanTuru) => {
+    setMizanTuru(turu)
+    const range = presetRange(turu)
+    if (range) {
+      setStartDate(range.startDate)
+      setEndDate(range.endDate)
+    }
+  }
 
   const load = () => {
     apiClient
@@ -40,6 +84,16 @@ export function TrialBalancePage() {
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
+          <label>
+            Mizan Türü
+            <select value={mizanTuru} onChange={(e) => onMizanTuruChange(e.target.value as MizanTuru)}>
+              {Object.entries(MIZAN_TURU_LABELS).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label>
             Başlangıç Tarihi
             <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
