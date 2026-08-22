@@ -13,6 +13,7 @@ import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.ProfitLossCalculationService;
 import com.serp.service.SystemParameterService;
 import com.serp.web.dto.report.BalanceSheetResponseDto;
 import com.serp.web.dto.report.BalanceSheetRowDto;
@@ -59,9 +60,9 @@ import org.springframework.web.bind.annotation.RestController;
  * Satışlar→Brüt Satış Kârı→Faaliyet Kârı→Olağan Kâr→Dönem Kârı→Dönem Net Kârı, TDHP standart
  * 60-68 SINIF kovaları, sınıflandırılamayan kalemler için artık-kalem koruması (hiçbir tutar
  * sessizce kaybolmaz). Hem bu metod hem {@link #balanceSheet}in 590/591 dinamik enjeksiyonu
- * AYNI {@link #computeProfitLossAccountNetSums} yardımcısını kullanır - bu, iki raporun
- * Dönem Net Kârı/Zararı rakamının HER ZAMAN tutarlı olmasını garanti eder (bkz. PROGRESS.md
- * madde 54 doğrulama bölümü).
+ * AYNI {@link ProfitLossCalculationService}i kullanır - bu, iki raporun Dönem Net Kârı/
+ * Zararı rakamının HER ZAMAN tutarlı olmasını garanti eder (bkz. PROGRESS.md madde 54
+ * doğrulama bölümü).
  *
  * <p>PHASE 7 (Muhasebe Altyapısı) - `/ledger` (Muavin Defter) artık tarih aralığı, PHASE 4 ile
  * TUTARLI devir bakiyesi, her satırdan sonra running balance ve karşı hesap gösterimi ile
@@ -75,12 +76,15 @@ public class AccountingReportController {
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final FiscalYearRepository fiscalYearRepository;
     private final SystemParameterService systemParameterService;
+    private final ProfitLossCalculationService profitLossCalculationService;
 
     public AccountingReportController(
             JournalEntryRepository journalEntryRepository,
             ChartOfAccountRepository chartOfAccountRepository,
             FiscalYearRepository fiscalYearRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            ProfitLossCalculationService profitLossCalculationService) {
+        this.profitLossCalculationService = profitLossCalculationService;
         this.journalEntryRepository = journalEntryRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.fiscalYearRepository = fiscalYearRepository;
@@ -318,10 +322,14 @@ public class AccountingReportController {
         // doğal olarak görünür, TEKRAR eklenmez - DOUBLE COUNT YASAK). YOKSA ve
         // ACCT_AUTO_PROFIT_LOSS_TRANSFER açıksa, Gelir Tablosu net sonucu DİNAMİK olarak
         // (gerçek bir fiş OLUŞTURMADAN, yalnızca rapor satırı olarak) enjekte edilir.
+        // bkz. FiscalYearClosingService (Fiscal Year kapanışı) - gerçek kapanış postaları
+        // yaprak hesap "590.01"/"591.01"e yazılır (yalnızca ALT_HESAP seçilebilir, PHASE 3),
+        // bu yüzden burada `startsWith` kullanılır - `equals("590")` gerçek bir kapanışı ASLA
+        // YAKALAYAMAZDI (bulundu ve düzeltildi, bkz. PROGRESS.md madde 56).
         boolean hasClosingProfitLossEntry = companyEntries.stream()
                 .anyMatch(e -> e.getEntryType() == JournalEntryType.KAPANIS
                         && !e.getEntryDate().isAfter(effectiveAsOf)
-                        && e.getLines().stream().anyMatch(l -> "590".equals(l.getAccountCode()) || "591".equals(l.getAccountCode())));
+                        && e.getLines().stream().anyMatch(l -> l.getAccountCode().startsWith("590") || l.getAccountCode().startsWith("591")));
         boolean autoTransferEnabled = systemParameterService.getBoolean(companyId, "ACCT_AUTO_PROFIT_LOSS_TRANSFER", true);
 
         BigDecimal dynamicNetResult = null;
@@ -333,8 +341,7 @@ public class AccountingReportController {
                     .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, effectiveAsOf, effectiveAsOf)
                     .map(FiscalYear::getStartDate)
                     .orElse(LocalDate.of(effectiveAsOf.getYear(), 1, 1));
-            dynamicNetResult = computeProfitLossAccountNetSums(companyEntries, accounts, fiscalStart, effectiveAsOf).values().stream()
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            dynamicNetResult = profitLossCalculationService.computeNetResult(companyId, fiscalStart, effectiveAsOf);
             netResultSource = "DYNAMIC_INJECTED";
         }
 
@@ -435,35 +442,14 @@ public class AccountingReportController {
      * HESAP BAZINDA (accountCode -> net) TEK bir formülle (Alacak-Borç) toplar - gelir ve gider
      * hesapları için AYNI işaret kuralı, "geçici hesapların Gelir Özeti'ne kapatılması"
      * muhasebe geleneğiyle birebir örtüşür (bir gider hesabının doğal borç bakiyesi bu
-     * formülle OTOMATİK olarak NEGATİF katkı üretir). Fiş satırları YALNIZCA ALT_HESAP (yaprak)
-     * hesaplara yazılabildiğinden (PHASE 3 seçilebilirlik guard'ı) hiyerarşik roll-up'a
-     * GEREK YOKTUR, doğrudan toplam yeterlidir. PHASE 6 (Muhasebe Altyapısı) - bu metod PHASE
-     * 5'in Bilanço 590/591 dinamik enjeksiyonu İLE incomeStatement()'ın waterfall'ının AYNI
-     * temel veriyi kullanmasını (ve dolayısıyla iki raporun DAİMA TUTARLI olmasını) garanti
-     * eden TEK KAYNAK. */
-    private Map<String, BigDecimal> computeProfitLossAccountNetSums(
-            List<JournalEntry> companyEntries, List<ChartOfAccount> accounts, LocalDate periodStart, LocalDate periodEnd) {
-        Set<String> profitLossAccountCodes = accounts.stream()
-                .filter(a -> "GELIR".equals(a.getAccountType()) || "GIDER".equals(a.getAccountType()))
-                .map(ChartOfAccount::getAccountCode)
-                .collect(java.util.stream.Collectors.toSet());
-        Map<String, BigDecimal> net = new HashMap<>();
-        for (JournalEntry entry : companyEntries) {
-            LocalDate d = entry.getEntryDate();
-            if (d.isBefore(periodStart) || d.isAfter(periodEnd)) {
-                continue;
-            }
-            for (JournalEntryLine line : entry.getLines()) {
-                if (!profitLossAccountCodes.contains(line.getAccountCode())) {
-                    continue;
-                }
-                net.merge(line.getAccountCode(), nz(line.getCredit()).subtract(nz(line.getDebit())), BigDecimal::add);
-            }
-        }
-        return net;
-    }
-
-    /** bkz. GÖREV §42-45 (İSTATİK Gelir Tablosu waterfall). PHASE 4/5'in aksine bu her zaman
+     * formülle OTOMATİK olarak NEGATİF katkı üretir). PHASE 6 (Muhasebe Altyapısı) - bu
+     * hesaplama PHASE 5'in Bilanço 590/591 dinamik enjeksiyonu İLE incomeStatement()'ın
+     * waterfall'ının AYNI temel veriyi kullanmasını garanti eden TEK KAYNAK olduğundan
+     * (ve daha sonra Fiscal Year kapanışının da AYNI hesaplamaya ihtiyaç duyması üzerine)
+     * bağımsız bir servise ({@link com.serp.service.ProfitLossCalculationService}) taşındı -
+     * bkz. o sınıfın javadoc'u (KAPANIS fişlerinin bu hesaplamaya NEDEN dahil edilmediği dahil).
+     *
+     * <p>bkz. GÖREV §42-45 (Gelir Tablosu waterfall). PHASE 4/5'in aksine bu her zaman
      * bir ARALIK raporudur (Bilanço'nun aksine "belirli tarih itibarıyla" değil - Gelir
      * Tablosu doğası gereği bir DÖNEMİN faaliyet sonucudur); `startDate`/`endDate`
      * verilmezse Mizan ile TUTARLI olarak cari takvim yılı başı/bugün varsayılır.
@@ -490,14 +476,7 @@ public class AccountingReportController {
         LocalDate effectiveEnd = endDate == null ? LocalDate.now() : endDate;
         LocalDate effectiveStart = startDate == null ? LocalDate.of(effectiveEnd.getYear(), 1, 1) : startDate;
 
-        List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
-                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
-                .toList();
-        List<JournalEntry> companyEntries = journalEntryRepository.findAll().stream()
-                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted())
-                        && e.getStatus() == JournalStatus.POSTED)
-                .toList();
-        Map<String, BigDecimal> accountNet = computeProfitLossAccountNetSums(companyEntries, accounts, effectiveStart, effectiveEnd);
+        Map<String, BigDecimal> accountNet = profitLossCalculationService.computeAccountNetSums(companyId, effectiveStart, effectiveEnd);
 
         Map<String, BigDecimal> bucketNet = new LinkedHashMap<>();
         for (String bucketCode : INCOME_STATEMENT_BUCKET_LABELS.keySet()) {

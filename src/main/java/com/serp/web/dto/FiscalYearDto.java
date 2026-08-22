@@ -16,4 +16,11 @@ public class FiscalYearDto {
     /** 'OPEN' | 'CLOSED' | 'LOCKED'. */
     private String status;
     private LocalDateTime createdAt;
+
+    /** bkz. {@link com.serp.service.FiscalYearClosingService} - yalnızca `close()` yanıtında
+     * dolu; kapanışta gerçekten bir KAPANIŞ fişi üretildiyse fiş numarası ve Dönem Net Kârı/
+     * Zararı tutarı burada döner (üretilmediyse - net sonuç sıfırsa - null kalır). */
+    private String closingEntryNumber;
+
+    private java.math.BigDecimal closingNetResult;
 }

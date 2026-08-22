@@ -11,14 +11,17 @@ const STATUS_BADGE_CLASS: Record<string, string> = { OPEN: 'status-approved', CL
 
 /**
  * PHASE 1 (Muhasebe Altyapısı) — bkz. PHASE 0 raporu §7 (Mali Yıl) ve AGENT_PROGRESS.md.
- * Mali Yıl'ın kendisi hiçbir muhasebe hesaplaması yapmaz (kapanış/açılış fişi üretimi PHASE 3
- * — Journal Engine — kapsamındadır); burası yalnızca OPEN/CLOSED/LOCKED durum makinesini
- * yönetir. Top Bar'daki "Yıl" seçicisi (bkz. AppSelectionContext.tsx) artık bu ekranda
- * oluşturulan GERÇEK kayıtları listeler (önceden saf localStorage/sentetik dizi idi).
+ * Top Bar'daki "Yıl" seçicisi (bkz. AppSelectionContext.tsx) artık bu ekranda oluşturulan
+ * GERÇEK kayıtları listeler (önceden saf localStorage/sentetik dizi idi).
+ *
+ * <p>Fiscal Year kapanışına gerçek ACILIS/KAPANIS fişi üretimi (bkz. `FiscalYearClosingService`)
+ * eklendikten sonra `/close` yanıtı artık üretilen kapanış fişinin numarasını ve Dönem Net
+ * Kârı/Zararı tutarını da döner - `onClose()` bunu kullanıcıya bir uyarı olarak gösterir.
  */
 export function FiscalYearListPage() {
   const [years, setYears] = useState<FiscalYear[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -31,6 +34,7 @@ export function FiscalYearListPage() {
 
   const withError = async (action: () => Promise<void>, fallback: string) => {
     setError(null)
+    setSuccessMessage(null)
     try {
       await action()
       load()
@@ -39,10 +43,23 @@ export function FiscalYearListPage() {
     }
   }
 
+  const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
   const onClose = (fy: FiscalYear) => {
     if (!window.confirm(`${fy.startDate} - ${fy.endDate} Mali Yılı kapatılsın mı? Normal kullanıcılar bu tarih aralığında değişiklik yapamayacak.`)) return
     withError(async () => {
-      await apiClient.post(`/api/accounting/fiscal-years/${fy.id}/close`)
+      const res = await apiClient.post<FiscalYear>(`/api/accounting/fiscal-years/${fy.id}/close`)
+      if (res.data.closingEntryNumber) {
+        setSuccessMessage(
+          `Mali Yıl kapatıldı. Kapanış fişi oluşturuldu: ${res.data.closingEntryNumber} (Dönem Net ${
+            (res.data.closingNetResult ?? 0) >= 0 ? 'Kârı' : 'Zararı'
+          }: ${money(Math.abs(res.data.closingNetResult ?? 0))}).`,
+        )
+      } else {
+        setSuccessMessage(
+          'Mali Yıl kapatıldı. Bir kapanış fişi OLUŞTURULMADI - ya bu dönemde Gelir/Gider hareketi yoktu, ya da bu Mali Yıl için (yeniden açılmadan önce) zaten bir kapanış fişi mevcuttu.',
+        )
+      }
     }, 'Mali Yıl kapatılamadı')
   }
   const onLock = (fy: FiscalYear) => {
@@ -94,6 +111,7 @@ export function FiscalYearListPage() {
         }
       />
       {error && <p className="form-error">{error}</p>}
+      {successMessage && <p className="saved-hint">{successMessage}</p>}
       <DataTable
         rows={years}
         columns={columns}

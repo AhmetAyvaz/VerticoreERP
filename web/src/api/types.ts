@@ -453,6 +453,10 @@ export interface FiscalYear {
   /** 'OPEN' | 'CLOSED' | 'LOCKED'. */
   status?: string
   createdAt?: string
+  /** `/close` yanıtında dolu - bkz. FiscalYearClosingService. Gerçek bir KAPANIŞ fişi
+   * üretildiyse fiş numarası; net sonuç sıfırsa (kapatılacak P&L hareketi yoksa) undefined. */
+  closingEntryNumber?: string
+  closingNetResult?: number
 }
 
 export interface ChartOfAccountImportResult {
