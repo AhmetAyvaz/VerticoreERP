@@ -54,6 +54,9 @@ public class CheckNote {
     @Column(length = 20)
     private CheckStatus status = CheckStatus.PORTFOYDE;
 
+    /** Girisde opsiyonel; TAHSIL_EDILDI'ye gecerken "Tahsilat Bankasi" olarak ZORUNLU hale
+     * gelir (bkz. GOREV bolum 3 - "Dynamic Virman"), paranin girdigi/ciktigi kasa/banka
+     * kartidir. */
     @Column(name = "cash_bank_account_id")
     private Long cashBankAccountId;
 
@@ -65,4 +68,12 @@ public class CheckNote {
 
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
+
+    /** Idempotency-Key (bkz. GOREV bolum 6). */
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    /** TAHSIL_EDILDI virman fisinin id'si (izlenebilirlik). */
+    @Column(name = "journal_entry_id")
+    private Long journalEntryId;
 }

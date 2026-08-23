@@ -381,6 +381,20 @@ export interface Payment {
   amount: number
   paymentDate: string
   matchedInvoiceId?: number
+  status?: 'ACTIVE' | 'CANCELLED'
+  reversalOfPaymentId?: number
+  journalEntryId?: number
+  journalEntryNumber?: string
+  // bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 2 - Kredi Karti/Sanal POS
+  // ve masrafli Havale/EFT'nin sunucu-tarafi HESAPLADIGI (salt-okunur) kirilim alanlari.
+  grossAmount?: number
+  commissionAmount?: number
+  commissionVatAmount?: number
+  bankFeeAmount?: number
+  bankFeeVatAmount?: number
+  bankFeeVatRate?: number
+  referenceNo?: string
+  counterpartyIban?: string
 }
 
 export interface StockMovement {
@@ -399,12 +413,22 @@ export interface CashBankAccount {
   id?: number
   companyId?: number
   accountName: string
-  accountType?: 'KASA' | 'BANKA'
+  accountType?: 'KASA' | 'BANKA' | 'POS'
   currency?: string
   bankName?: string
+  branchNo?: string
+  accountNo?: string
   iban?: string
   accountCode?: string
   currentBalance?: number
+  // POS'a ozgu alanlar (bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 1)
+  linkedBankAccountId?: number
+  linkedBankAccountName?: string
+  commissionRate?: number
+  commissionVatRate?: number
+  valorDays?: number
+  commissionExpenseAccountCode?: string
+  commissionVatAccountCode?: string
 }
 
 export interface CheckNote {
@@ -420,6 +444,8 @@ export interface CheckNote {
   amount: number
   status?: string
   cashBankAccountId?: number
+  journalEntryId?: number
+  journalEntryNumber?: string
 }
 
 export interface ChartOfAccount {

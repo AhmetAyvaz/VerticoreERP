@@ -11,5 +11,14 @@ public enum PostingEventType {
      * üretilen KAPANIS fişinin `source_event`i; `source_document_id` o Mali Yıl'ın id'sidir -
      * bu ikisi birlikte "bu Mali Yıl için zaten bir kapanış fişi üretildi mi" sorusunu
      * idempotent şekilde yanıtlamak için kullanılır (bkz. o servisin javadoc'u). */
-    FISCAL_YEAR_CLOSED
+    FISCAL_YEAR_CLOSED,
+    /** bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 4 -
+     * {@link com.serp.service.FinanceJournalPostingService}'in Tahsilat/Odeme Girisi'nden
+     * urettigi otomatik fisler (Nakit/Havale-EFT/Kredi Karti-POS, komisyonlu/masrafli veya
+     * duz); {@code sourceDocumentId} ilgili {@code payments.id}'dir. */
+    FINANCE_PAYMENT_POSTED,
+    /** bkz. ayni GOREV bolum 3 - Cek/Senet'in TAHSIL_EDILDI'ye gecisinde uretilen otomatik
+     * virman fisi ([Secilen Kasa/Banka] BORC / 101 Alinan Cekler ALACAK);
+     * {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
+    CHECK_NOTE_COLLECTED
 }

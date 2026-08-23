@@ -22,4 +22,6 @@ public class CheckNoteDto {
     private BigDecimal amount;
     private String status;
     private Long cashBankAccountId;
+    private Long journalEntryId;
+    private String journalEntryNumber;
 }

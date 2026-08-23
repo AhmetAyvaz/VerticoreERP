@@ -6,6 +6,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 1 - Kasa/Banka/POS Kart
+ * Tanimlama. {@link AccountType}'a gore hangi alanlarin anlamli oldugu degisir (Kasa:
+ * yalnizca accountName/currency/accountCode; Banka: +bankName/branchNo/accountNo/iban;
+ * POS: +linkedBankAccountId/commissionRate/commissionVatRate/valorDays/
+ * commissionExpenseAccountCode/commissionVatAccountCode) - bu ayrim UI'da dinamik
+ * form ile, backend'de {@code CashBankAccountController}'in tip-bazli dogrulamasiyla
+ * uygulanir (entity seviyesinde hepsi nullable tutulur, kisit yoktur).
+ */
 @Entity
 @Table(name = "cash_bank_accounts")
 @Getter
@@ -33,13 +42,51 @@ public class CashBankAccount {
     @Column(name = "bank_name")
     private String bankName;
 
+    /** Banka icin Sube No. */
+    @Column(name = "branch_no", length = 20)
+    private String branchNo;
+
+    /** Banka icin Hesap No. */
+    @Column(name = "account_no", length = 30)
+    private String accountNo;
+
     @Column(length = 34)
     private String iban;
 
-    /** chart_of_accounts.account_code'a mantiksal referans (Orn: 100.01.001) */
+    /** chart_of_accounts.account_code'a mantiksal referans - Kasa icin 100.01.XXX, Banka
+     * icin 102.01.XXX, POS icin "POS TDHP Kodu" olarak 108.01.XXX. */
     @Column(name = "account_code", length = 20)
     private String accountCode;
 
     @Column(name = "current_balance", precision = 18, scale = 2)
     private BigDecimal currentBalance = BigDecimal.ZERO;
+
+    // ----- POS'a ozgu alanlar (bkz. sinif yorumu) -----
+
+    /** POS'un tahsilatlarinin nihayetinde yatacagi Banka karti (Bagli Banka). */
+    @Column(name = "linked_bank_account_id")
+    private Long linkedBankAccountId;
+
+    /** Komisyon Orani (%). */
+    @Column(name = "commission_rate", precision = 7, scale = 4)
+    private BigDecimal commissionRate;
+
+    /** Komisyon KDV Orani (%) - varsayilan %20. */
+    @Column(name = "commission_vat_rate", precision = 7, scale = 4)
+    private BigDecimal commissionVatRate = new BigDecimal("20");
+
+    /** Valor Gun Sayisi. */
+    @Column(name = "valor_days")
+    private Integer valorDays;
+
+    /** Komisyon Gider Kodu (orn. 653.01.XXX). */
+    @Column(name = "commission_expense_account_code", length = 20)
+    private String commissionExpenseAccountCode;
+
+    /** Komisyon KDV Kodu (orn. 191.20.XXX - oran neyse ona uygun ALT_HESAP). */
+    @Column(name = "commission_vat_account_code", length = 20)
+    private String commissionVatAccountCode;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
 }

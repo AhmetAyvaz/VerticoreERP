@@ -4,6 +4,7 @@ import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.CashBankAccountDto;
 import java.math.BigDecimal;
@@ -12,7 +13,17 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13. */
+/**
+ * bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13.
+ *
+ * <p>bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 1 - Hesap Tipi'ne (KASA/
+ * BANKA/POS) gore hangi alanlarin ZORUNLU oldugu burada, backend katmaninda da TEKRAR
+ * zorlanir (UI'da alani gizlemek tek basina yeterli degildir - bkz.
+ * FieldDefinitionValidationService sinif yorumu, ayni ilke): Kasa -> yalnizca accountName/
+ * currency/accountCode; Banka -> +bankName/iban; POS -> +linkedBankAccountId/
+ * commissionRate/commissionVatRate/accountCode(POS TDHP)/commissionExpenseAccountCode/
+ * commissionVatAccountCode.
+ */
 @RestController
 @RequestMapping("/api/finance/accounts")
 public class CashBankAccountController {
@@ -32,7 +43,7 @@ public class CashBankAccountController {
     public List<CashBankAccountDto> list() {
         Long companyId = CurrentUser.get().companyId();
         return cashBankAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()))
+                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
                 .map(this::toDto)
                 .toList();
     }
@@ -45,27 +56,129 @@ public class CashBankAccountController {
     @PostMapping
     public CashBankAccountDto create(@RequestBody CashBankAccountDto request) {
         Long companyId = CurrentUser.get().companyId();
+        AccountType accountType = validateAndResolveType(request);
+
+        CashBankAccount account = new CashBankAccount();
+        account.setCompanyId(companyId);
+        account.setCurrentBalance(BigDecimal.ZERO);
+        applyRequest(account, request, accountType);
+        return toDto(cashBankAccountRepository.save(account));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<CashBankAccountDto> update(@PathVariable Long id, @RequestBody CashBankAccountDto request) {
+        AccountType accountType = validateAndResolveType(request);
+        return cashBankAccountRepository
+                .findById(id)
+                .map(account -> {
+                    applyRequest(account, request, accountType);
+                    return ResponseEntity.ok(toDto(cashBankAccountRepository.save(account)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        return cashBankAccountRepository
+                .findById(id)
+                .map(account -> {
+                    account.setIsDeleted(true);
+                    cashBankAccountRepository.save(account);
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. sinif yorumu - Hesap Tipi'ne gore dinamik zorunluluk. */
+    private AccountType validateAndResolveType(CashBankAccountDto request) {
+        Long companyId = CurrentUser.get().companyId();
         fieldDefinitionValidationService.validateCreate(
                 companyId,
                 SCREEN_KEY,
                 Map.of(
                         "account_name", request.getAccountName() == null ? "" : request.getAccountName(),
                         "account_type", request.getAccountType() == null ? "" : request.getAccountType(),
-                        "bank_name", request.getBankName() == null ? "" : request.getBankName(),
-                        "iban", request.getIban() == null ? "" : request.getIban(),
-                        "account_code", request.getAccountCode() == null ? "" : request.getAccountCode(),
                         "currency", request.getCurrency() == null ? "" : request.getCurrency()));
 
-        CashBankAccount account = new CashBankAccount();
-        account.setCompanyId(companyId);
+        if (request.getAccountType() == null) {
+            throw new BusinessRuleViolationException("Hesap Tipi secilmelidir (Kasa/Banka/POS)");
+        }
+        AccountType accountType = AccountType.valueOf(request.getAccountType());
+
+        if (accountType == AccountType.BANKA) {
+            if (blank(request.getBankName()) || blank(request.getIban())) {
+                throw new BusinessRuleViolationException("Banka icin Banka Adi ve IBAN zorunludur");
+            }
+        } else if (accountType == AccountType.POS) {
+            if (request.getLinkedBankAccountId() == null) {
+                throw new BusinessRuleViolationException("POS icin Bagli Banka secilmelidir");
+            }
+            if (request.getCommissionRate() == null) {
+                throw new BusinessRuleViolationException("POS icin Komisyon Orani (%) zorunludur");
+            }
+            if (request.getCommissionVatRate() == null) {
+                throw new BusinessRuleViolationException("POS icin Komisyon KDV Orani (%) zorunludur");
+            }
+            if (blank(request.getAccountCode())) {
+                throw new BusinessRuleViolationException("POS icin POS TDHP Kodu zorunludur");
+            }
+            if (blank(request.getCommissionExpenseAccountCode())) {
+                throw new BusinessRuleViolationException("POS icin Komisyon Gider Kodu zorunludur");
+            }
+            if (blank(request.getCommissionVatAccountCode())) {
+                throw new BusinessRuleViolationException("POS icin Komisyon KDV Kodu zorunludur");
+            }
+        }
+        return accountType;
+    }
+
+    private void applyRequest(CashBankAccount account, CashBankAccountDto request, AccountType accountType) {
         account.setAccountName(request.getAccountName());
-        account.setAccountType(AccountType.valueOf(request.getAccountType()));
+        account.setAccountType(accountType);
         account.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
-        account.setBankName(request.getBankName());
-        account.setIban(request.getIban());
         account.setAccountCode(request.getAccountCode());
-        account.setCurrentBalance(BigDecimal.ZERO);
-        return toDto(cashBankAccountRepository.save(account));
+
+        // bkz. sinif yorumu - Kasa'da Banka/POS alanlari ANLAMSIZ; girilmis olsa bile
+        // KAYDEDILMEZ (tip degisince eski deger "hayalet" olarak kalmasin).
+        if (accountType == AccountType.BANKA) {
+            account.setBankName(request.getBankName());
+            account.setBranchNo(request.getBranchNo());
+            account.setAccountNo(request.getAccountNo());
+            account.setIban(request.getIban());
+            account.setLinkedBankAccountId(null);
+            account.setCommissionRate(null);
+            account.setCommissionVatRate(null);
+            account.setValorDays(null);
+            account.setCommissionExpenseAccountCode(null);
+            account.setCommissionVatAccountCode(null);
+        } else if (accountType == AccountType.POS) {
+            account.setLinkedBankAccountId(request.getLinkedBankAccountId());
+            account.setCommissionRate(request.getCommissionRate());
+            account.setCommissionVatRate(request.getCommissionVatRate() == null ? new BigDecimal("20") : request.getCommissionVatRate());
+            account.setValorDays(request.getValorDays());
+            account.setCommissionExpenseAccountCode(request.getCommissionExpenseAccountCode());
+            account.setCommissionVatAccountCode(request.getCommissionVatAccountCode());
+            account.setBankName(null);
+            account.setBranchNo(null);
+            account.setAccountNo(null);
+            account.setIban(null);
+        } else {
+            // KASA
+            account.setBankName(null);
+            account.setBranchNo(null);
+            account.setAccountNo(null);
+            account.setIban(null);
+            account.setLinkedBankAccountId(null);
+            account.setCommissionRate(null);
+            account.setCommissionVatRate(null);
+            account.setValorDays(null);
+            account.setCommissionExpenseAccountCode(null);
+            account.setCommissionVatAccountCode(null);
+        }
+    }
+
+    private boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     private CashBankAccountDto toDto(CashBankAccount account) {
@@ -76,9 +189,20 @@ public class CashBankAccountController {
         dto.setAccountType(account.getAccountType() == null ? null : account.getAccountType().name());
         dto.setCurrency(account.getCurrency());
         dto.setBankName(account.getBankName());
+        dto.setBranchNo(account.getBranchNo());
+        dto.setAccountNo(account.getAccountNo());
         dto.setIban(account.getIban());
         dto.setAccountCode(account.getAccountCode());
         dto.setCurrentBalance(account.getCurrentBalance());
+        dto.setLinkedBankAccountId(account.getLinkedBankAccountId());
+        if (account.getLinkedBankAccountId() != null) {
+            cashBankAccountRepository.findById(account.getLinkedBankAccountId()).ifPresent(bank -> dto.setLinkedBankAccountName(bank.getAccountName()));
+        }
+        dto.setCommissionRate(account.getCommissionRate());
+        dto.setCommissionVatRate(account.getCommissionVatRate());
+        dto.setValorDays(account.getValorDays());
+        dto.setCommissionExpenseAccountCode(account.getCommissionExpenseAccountCode());
+        dto.setCommissionVatAccountCode(account.getCommissionVatAccountCode());
         return dto;
     }
 }

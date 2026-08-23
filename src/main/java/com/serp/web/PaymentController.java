@@ -1,23 +1,45 @@
 package com.serp.web;
 
+import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.finance.AccountType;
+import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.finance.FinancePaymentType;
 import com.serp.domain.finance.Payment;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.PaymentRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AuditLogService;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.FieldDefinitionValidationService;
+import com.serp.service.FinanceJournalPostingService;
+import com.serp.service.FinanceJournalPostingService.Line;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris) ve SS4.3 (Finans Hareketleri), SS0.1/SS1/SS4/SS13. */
+/**
+ * bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris) ve SS4.3 (Finans Hareketleri), SS0.1/SS1/SS4/SS13.
+ *
+ * <p>bkz. "SERP Finans, Kasa/Banka, POS ve Tahsilat/Odeme Modulu..." master prompt - TAM
+ * yeniden yazildi. Yeni sorumluluklar: (a) Odeme Yontemi'ne (NAKIT/HAVALE_EFT/KREDI_KARTI)
+ * gore ANLIK, sunucu-tarafi hesaplanan komisyon/masraf kirilimlarinin dogrulanmasi (istemci
+ * NET tutari GONDEREMEZ - bkz. {@link #computeAmounts} "Strict Math Guard"), (b) Kasa
+ * Yetersiz Bakiye Guard'i (yalnizca NAKIT+ODEME icin - bkz. bolum 5), (c) 2/3/4 satirli
+ * dengeli Yevmiye Fisi'nin {@link FinanceJournalPostingService} ile otomatik uretilmesi,
+ * (d) Idempotency-Key destegi (bolum 6), (e) Iptal/Ters Kayit (bolum 5 "Istisna Guard").
+ */
 @RestController
 @RequestMapping("/api/finance/payments")
 public class PaymentController {
@@ -29,18 +51,27 @@ public class PaymentController {
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
+    private final JournalEntryRepository journalEntryRepository;
+    private final FinanceJournalPostingService financeJournalPostingService;
+    private final AuditLogService auditLogService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
             CashBankAccountRepository cashBankAccountRepository,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             CustomerRepository customerRepository,
-            SupplierRepository supplierRepository) {
+            SupplierRepository supplierRepository,
+            JournalEntryRepository journalEntryRepository,
+            FinanceJournalPostingService financeJournalPostingService,
+            AuditLogService auditLogService) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
+        this.journalEntryRepository = journalEntryRepository;
+        this.financeJournalPostingService = financeJournalPostingService;
+        this.auditLogService = auditLogService;
     }
 
     @GetMapping
@@ -54,8 +85,19 @@ public class PaymentController {
 
     @PostMapping
     @Transactional
-    public PaymentDto create(@RequestBody PaymentDto request) {
+    public PaymentDto create(@RequestBody PaymentDto request, @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         Long companyId = CurrentUser.get().companyId();
+
+        // bkz. sinif yorumu (d) - ayni Idempotency-Key ile daha once basariyla olusturulmus
+        // bir kayit varsa, YENI bir kayit ACILMAZ; mevcut kayit AYNEN geri donulur (agdaki
+        // gecikme/timeout nedenli mukerrer POST'lar zararsiz hale gelir).
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            Optional<Payment> existing = paymentRepository.findByCompanyIdAndIdempotencyKey(companyId, idempotencyKey);
+            if (existing.isPresent()) {
+                return toDto(existing.get());
+            }
+        }
+
         fieldDefinitionValidationService.validateCreate(
                 companyId,
                 SCREEN_KEY,
@@ -68,53 +110,300 @@ public class PaymentController {
                         "payment_date", request.getPaymentDate() == null ? "" : request.getPaymentDate(),
                         "payment_method", request.getPaymentMethod() == null ? "" : request.getPaymentMethod()));
 
+        FinancePaymentType paymentType = FinancePaymentType.valueOf(request.getPaymentType());
+        PartyType partyType = PartyType.valueOf(request.getPartyType());
+        CashBankAccount account = request.getCashBankAccountId() == null
+                ? null
+                : cashBankAccountRepository
+                        .findById(request.getCashBankAccountId())
+                        .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka/POS hesabi bulunamadi"));
+
+        ComputedAmounts computed = computeAmounts(request, paymentType, account);
+
+        // bkz. GOREV bolum 5 - "Kasa Yetersiz Bakiye Guard'i": YALNIZCA yeni NAKIT
+        // odemelerde (kasadan para CIKISI) uygulanir; tahsilat veya banka/POS islemleri bu
+        // kisitin DISINDADIR.
+        if (account != null
+                && account.getAccountType() == AccountType.KASA
+                && paymentType == FinancePaymentType.ODEME
+                && computed.cashDelta.compareTo(BigDecimal.ZERO) < 0
+                && account.getCurrentBalance().add(computed.cashDelta).compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessRuleViolationException(
+                    "Yetersiz Kasa Bakiyesi: kasa bakiyesi (" + account.getCurrentBalance() + ") odeme tutarindan (" + computed.cashDelta.abs()
+                            + ") kucuk");
+        }
+
         Payment payment = new Payment();
         payment.setCompanyId(companyId);
-        payment.setPaymentType(FinancePaymentType.valueOf(request.getPaymentType()));
+        payment.setPaymentType(paymentType);
         payment.setPaymentMethod(request.getPaymentMethod());
-        payment.setPartyType(PartyType.valueOf(request.getPartyType()));
+        payment.setPartyType(partyType);
         payment.setPartyId(request.getPartyId());
         payment.setCashBankAccountId(request.getCashBankAccountId());
-        payment.setAmount(request.getAmount());
+        payment.setAmount(computed.partyAmount);
+        payment.setGrossAmount(computed.grossAmount);
+        payment.setCommissionAmount(computed.commissionAmount);
+        payment.setCommissionVatAmount(computed.commissionVatAmount);
+        payment.setBankFeeAmount(computed.bankFeeAmount);
+        payment.setBankFeeVatAmount(computed.bankFeeVatAmount);
+        payment.setBankFeeVatRate(computed.bankFeeVatRate);
+        payment.setReferenceNo(request.getReferenceNo());
+        payment.setCounterpartyIban(request.getCounterpartyIban());
         payment.setPaymentDate(request.getPaymentDate());
         payment.setMatchedInvoiceId(request.getMatchedInvoiceId());
         payment.setCreatedBy(CurrentUser.get().userId());
         payment.setCreatedAt(LocalDateTime.now());
+        payment.setStatus("ACTIVE");
+        payment.setIdempotencyKey(idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey);
         Payment saved = paymentRepository.save(payment);
 
-        if (request.getCashBankAccountId() != null) {
-            cashBankAccountRepository.findById(request.getCashBankAccountId()).ifPresent(account -> {
-                BigDecimal delta = payment.getPaymentType() == FinancePaymentType.TAHSILAT
-                        ? payment.getAmount()
-                        : payment.getAmount().negate();
-                account.setCurrentBalance(account.getCurrentBalance().add(delta));
-                cashBankAccountRepository.save(account);
+        // bkz. sinif yorumu (c) - fis satirlari yontem/yon'e gore degisir (bkz.
+        // #buildLines); her durumda SUM(Debit)==SUM(Credit) FinanceJournalPostingService
+        // tarafindan ZORLANIR (bkz. o sinifin bolum 6/ACID notlari).
+        List<Line> lines = buildLines(paymentType, request.getPaymentMethod(), account, partyType, request.getPartyId(), computed);
+        if (!lines.isEmpty()) {
+            JournalEntry entry = financeJournalPostingService.post(
+                    companyId,
+                    request.getPaymentDate(),
+                    PostingEventType.FINANCE_PAYMENT_POSTED,
+                    saved.getId(),
+                    describePayment(paymentType, request.getPaymentMethod(), saved),
+                    CurrentUser.get().userId(),
+                    lines);
+            saved.setJournalEntryId(entry.getId());
+            saved = paymentRepository.save(saved);
+        }
+
+        if (account != null) {
+            account.setCurrentBalance(account.getCurrentBalance().add(computed.cashDelta));
+            cashBankAccountRepository.save(account);
+        }
+
+        // bkz. PROGRESS.md madde 39 - cari bakiye fatura ONAYINDA artirilir, bu odemenin
+        // KARSILIGI olarak burada dusurulur (mevcut, DEGISTIRILMEYEN davranis).
+        applyPartyBalanceDelta(partyType, saved.getPartyId(), computed.partyAmount.negate());
+
+        return toDto(saved);
+    }
+
+    /** bkz. GOREV bolum 5 - "Iptal/Reversal Istisnasi Guard": bakiye ENGELI YOKTUR (negatife
+     * dusebilir), ama dusuyorsa Audit Gunlugu'ne KRITIK oncelikli bir kayit birakilir. */
+    @PostMapping("/{id}/cancel")
+    @Transactional
+    public PaymentDto cancel(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        Payment original = paymentRepository
+                .findById(id)
+                .filter(p -> companyId.equals(p.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Odeme bulunamadi: id=" + id));
+        if (!"ACTIVE".equals(original.getStatus())) {
+            throw new BusinessRuleViolationException("Bu odeme zaten iptal edilmis: id=" + id);
+        }
+
+        original.setStatus("CANCELLED");
+        paymentRepository.save(original);
+
+        if (original.getJournalEntryId() != null) {
+            journalEntryRepository.findById(original.getJournalEntryId()).ifPresent(originalEntry -> {
+                List<Line> reversedLines = originalEntry.getLines().stream()
+                        .map(l -> l.getDebit() != null && l.getDebit().compareTo(BigDecimal.ZERO) > 0
+                                ? Line.credit(l.getAccountCode(), l.getDebit())
+                                : Line.debit(l.getAccountCode(), l.getCredit()))
+                        .toList();
+                financeJournalPostingService.post(
+                        companyId,
+                        java.time.LocalDate.now(),
+                        PostingEventType.FINANCE_PAYMENT_POSTED,
+                        original.getId(),
+                        "Iptal/Ters Kayit - " + originalEntry.getEntryNumber(),
+                        CurrentUser.get().userId(),
+                        reversedLines);
             });
         }
 
-        // bkz. PROGRESS.md madde 39 - Musteri/Tedarikci cari bakiyesi fatura ONAYINDA
-        // ARTIRILIYOR (bkz. SalesInvoiceService/PurchaseInvoiceService); bu odemenin
-        // (Tahsilat/Odeme) KARSILIGI olarak burada DUSURULMEZSE bakiye hicbir zaman geri
-        // inmez - "InvoiceListPage > Tahsilat Ekle" / "PurchaseInvoiceListPage > Odeme
-        // Ekle" akislarinin dogru calismasi icin gereklidir.
-        if (payment.getPartyId() != null) {
-            if (payment.getPartyType() == PartyType.CUSTOMER) {
-                customerRepository.findById(payment.getPartyId()).ifPresent(customer -> {
-                    customer.setBalance(nz(customer.getBalance()).subtract(payment.getAmount()));
-                    customerRepository.save(customer);
-                });
-            } else if (payment.getPartyType() == PartyType.SUPPLIER) {
-                supplierRepository.findById(payment.getPartyId()).ifPresent(supplier -> {
-                    supplier.setBalance(nz(supplier.getBalance()).subtract(payment.getAmount()));
-                    supplierRepository.save(supplier);
-                });
+        CashBankAccount account = original.getCashBankAccountId() == null ? null : cashBankAccountRepository.findById(original.getCashBankAccountId()).orElse(null);
+        if (account != null) {
+            BigDecimal cashDelta = resolveCashDelta(original);
+            // ters kayit -> orijinal delta'nin TERSI uygulanir. Istisna: bakiye engeli
+            // KONTROL EDILMEZ (bkz. GOREV bolum 5), yalnizca sonuc negatifse loglanir.
+            account.setCurrentBalance(account.getCurrentBalance().subtract(cashDelta));
+            cashBankAccountRepository.save(account);
+            if (account.getCurrentBalance().compareTo(BigDecimal.ZERO) < 0) {
+                auditLogService.critical(
+                        companyId,
+                        "NEGATIVE_CASH_BALANCE",
+                        "Negatif Kasa Bakiyesi Mutabakat Ihtiyaci: hesap '" + account.getAccountName() + "' (id=" + account.getId()
+                                + ") iptal/ters kayit sonrasi bakiyesi " + account.getCurrentBalance() + " oldu (odeme id=" + original.getId() + ").",
+                        "CashBankAccount",
+                        account.getId(),
+                        CurrentUser.get().userId());
             }
         }
-        return toDto(saved);
+
+        applyPartyBalanceDelta(original.getPartyType(), original.getPartyId(), original.getAmount());
+
+        return toDto(original);
+    }
+
+    // ------------------------------------------------------------------------------
+    // Hesaplama ve fis satiri uretimi
+    // ------------------------------------------------------------------------------
+
+    private record ComputedAmounts(
+            BigDecimal partyAmount,
+            BigDecimal cashDelta,
+            BigDecimal grossAmount,
+            BigDecimal commissionAmount,
+            BigDecimal commissionVatAmount,
+            BigDecimal bankFeeAmount,
+            BigDecimal bankFeeVatAmount,
+            BigDecimal bankFeeVatRate) {}
+
+    /** bkz. GOREV bolum 2 "Strict Math Guard": istemcinin gonderdigi Net/Komisyon degerleri
+     * GUVENILMEZ, sunucu POS kartinin KENDI oranlarindan (ya da HAVALE'nin masraf/KDV
+     * alanlarindan) TUM tutarlari SIFIRDAN yeniden hesaplar. `Brut = Net + Komisyon +
+     * KomisyonKDV` esitligi boylece MATEMATIKSEL olarak GARANTI edilir (hesaplama zaten bu
+     * esitlikten TURETILIR, ayrica dogrulanmasina gerek yoktur). */
+    private ComputedAmounts computeAmounts(PaymentDto request, FinancePaymentType paymentType, CashBankAccount account) {
+        String method = request.getPaymentMethod();
+        BigDecimal sign = paymentType == FinancePaymentType.ODEME ? BigDecimal.valueOf(-1) : BigDecimal.ONE;
+
+        if ("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) {
+            if (account == null || account.getAccountType() != AccountType.POS) {
+                throw new BusinessRuleViolationException("Kredi Karti/Sanal POS icin bir POS karti secilmelidir");
+            }
+            BigDecimal gross = nz(request.getGrossAmount());
+            if (gross.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleViolationException("Brut Tutar sifirdan buyuk olmalidir");
+            }
+            BigDecimal commissionRate = nz(account.getCommissionRate());
+            BigDecimal commissionVatRate = nz(account.getCommissionVatRate());
+            BigDecimal commission = round2(gross.multiply(commissionRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
+            BigDecimal commissionVat = round2(commission.multiply(commissionVatRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
+            BigDecimal net = gross.subtract(commission).subtract(commissionVat);
+            // parti (cari) daima BRUT tutar kadar hareket eder (ALACAK 120.01 Brut Tutar).
+            return new ComputedAmounts(gross, net, gross, commission, commissionVat, null, null, null);
+        }
+
+        if ("HAVALE_EFT".equals(method)) {
+            BigDecimal amount = nz(request.getAmount());
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalidir");
+            }
+            BigDecimal fee = nz(request.getBankFeeAmount());
+            if (fee.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal feeVatRate = request.getBankFeeVatRate() == null ? new BigDecimal("20") : request.getBankFeeVatRate();
+                BigDecimal feeVat = round2(fee.multiply(feeVatRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
+                // ODEME: banka hesabindan (islem tutari + masraf + masraf KDV) CIKAR.
+                // TAHSILAT (simetrik/opsiyonel): bankaya (tutar - masraf - masraf KDV) GIRER.
+                BigDecimal cashDelta = paymentType == FinancePaymentType.ODEME
+                        ? amount.add(fee).add(feeVat).negate()
+                        : amount.subtract(fee).subtract(feeVat);
+                return new ComputedAmounts(amount, cashDelta, amount, null, null, fee, feeVat, feeVatRate);
+            }
+            return new ComputedAmounts(amount, amount.multiply(sign), amount, null, null, null, null, null);
+        }
+
+        // NAKIT (veya tanimsiz/varsayilan) - dogrudan tutar kadar hareket.
+        BigDecimal amount = nz(request.getAmount());
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalidir");
+        }
+        return new ComputedAmounts(amount, amount.multiply(sign), null, null, null, null, null, null);
+    }
+
+    private List<Line> buildLines(
+            FinancePaymentType paymentType, String method, CashBankAccount account, PartyType partyType, Long partyId, ComputedAmounts c) {
+        if (account == null) {
+            // Hesap secilmemis (opsiyonel alan aciklikta birakilmis eski kayitlar/CEK_SENET
+            // yontemi gibi bu ekrandan degil Cek/Senet ekranindan yonetilen akislar) - fis
+            // KESILMEZ, yalnizca cari hareket + (varsa) manuel mutabakat beklenir.
+            return List.of();
+        }
+        String partyAccountCode = partyType == PartyType.CUSTOMER ? "120.01" : "320.01";
+
+        if (("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) && account.getAccountType() == AccountType.POS) {
+            // bkz. GOREV bolum 4 - "Komisyonlu Sanal POS Tahsilati (4 Ayakli Dengeli Fis)".
+            return List.of(
+                    Line.debit(account.getAccountCode(), c.cashDelta),
+                    Line.debit(account.getCommissionExpenseAccountCode(), c.commissionAmount),
+                    Line.debit(account.getCommissionVatAccountCode(), c.commissionVatAmount),
+                    Line.creditParty(partyAccountCode, c.grossAmount, partyType, partyId));
+        }
+
+        if ("HAVALE_EFT".equals(method) && c.bankFeeAmount != null && c.bankFeeAmount.compareTo(BigDecimal.ZERO) > 0) {
+            if (paymentType == FinancePaymentType.ODEME) {
+                // bkz. GOREV bolum 4 - "Masrafli Banka Havale/EFT Odemesi".
+                return List.of(
+                        Line.debitParty(partyAccountCode, c.partyAmount, partyType, partyId),
+                        Line.debit("770.03", c.bankFeeAmount),
+                        Line.debit("191." + vatRateSuffix(c.bankFeeVatRate), c.bankFeeVatAmount),
+                        Line.credit(account.getAccountCode(), c.partyAmount.add(c.bankFeeAmount).add(c.bankFeeVatAmount)));
+            }
+            // Simetrik (bilinclia genisletme): masrafli TAHSILAT.
+            return List.of(
+                    Line.debit(account.getAccountCode(), c.partyAmount.subtract(c.bankFeeAmount).subtract(c.bankFeeVatAmount)),
+                    Line.debit("770.03", c.bankFeeAmount),
+                    Line.debit("191." + vatRateSuffix(c.bankFeeVatRate), c.bankFeeVatAmount),
+                    Line.creditParty(partyAccountCode, c.partyAmount, partyType, partyId));
+        }
+
+        // Duz (masrafsiz) Nakit/Havale - 2 satirli basit hareket.
+        if (paymentType == FinancePaymentType.ODEME) {
+            return List.of(Line.debitParty(partyAccountCode, c.partyAmount, partyType, partyId), Line.credit(account.getAccountCode(), c.partyAmount));
+        }
+        return List.of(Line.debit(account.getAccountCode(), c.partyAmount), Line.creditParty(partyAccountCode, c.partyAmount, partyType, partyId));
+    }
+
+    /** bkz. GOREV bolum 5 - KDV oran-bazli ALT_HESAP kodlamasi (191.01=%1, 191.10=%10,
+     * 191.20=%20 - bkz. PROGRESS.md madde 61 "391/191 celiskisi" notuyla AYNI oran-kodlama
+     * kuralinin burada da uygulanmasi). */
+    private String vatRateSuffix(BigDecimal ratePercent) {
+        int rate = ratePercent == null ? 20 : ratePercent.setScale(0, RoundingMode.HALF_UP).intValue();
+        return String.format("%02d", rate);
+    }
+
+    private BigDecimal resolveCashDelta(Payment payment) {
+        // Orijinal islemde uygulanmis GERCEK delta'yi geri turetir (cashDelta ayri
+        // saklanmadigindan, ayni hesaplama mantigi burada TERSINDEN uygulanir).
+        if (payment.getGrossAmount() != null && payment.getCommissionAmount() != null) {
+            return payment.getGrossAmount().subtract(nz(payment.getCommissionAmount())).subtract(nz(payment.getCommissionVatAmount()));
+        }
+        if (payment.getBankFeeAmount() != null && payment.getBankFeeAmount().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal totalFee = nz(payment.getBankFeeAmount()).add(nz(payment.getBankFeeVatAmount()));
+            return payment.getPaymentType() == FinancePaymentType.ODEME
+                    ? payment.getAmount().add(totalFee).negate()
+                    : payment.getAmount().subtract(totalFee);
+        }
+        return payment.getPaymentType() == FinancePaymentType.ODEME ? payment.getAmount().negate() : payment.getAmount();
+    }
+
+    private void applyPartyBalanceDelta(PartyType partyType, Long partyId, BigDecimal delta) {
+        if (partyId == null) return;
+        if (partyType == PartyType.CUSTOMER) {
+            customerRepository.findById(partyId).ifPresent(customer -> {
+                customer.setBalance(nz(customer.getBalance()).add(delta));
+                customerRepository.save(customer);
+            });
+        } else if (partyType == PartyType.SUPPLIER) {
+            supplierRepository.findById(partyId).ifPresent(supplier -> {
+                supplier.setBalance(nz(supplier.getBalance()).add(delta));
+                supplierRepository.save(supplier);
+            });
+        }
+    }
+
+    private String describePayment(FinancePaymentType paymentType, String method, Payment payment) {
+        String typeLabel = paymentType == FinancePaymentType.TAHSILAT ? "Tahsilat" : "Odeme";
+        return typeLabel + " (" + (method == null ? "-" : method) + ") - odeme id=" + payment.getId();
     }
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static BigDecimal round2(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     private PaymentDto toDto(Payment payment) {
@@ -128,6 +417,20 @@ public class PaymentController {
         dto.setAmount(payment.getAmount());
         dto.setPaymentDate(payment.getPaymentDate());
         dto.setMatchedInvoiceId(payment.getMatchedInvoiceId());
+        dto.setStatus(payment.getStatus());
+        dto.setReversalOfPaymentId(payment.getReversalOfPaymentId());
+        dto.setJournalEntryId(payment.getJournalEntryId());
+        dto.setGrossAmount(payment.getGrossAmount());
+        dto.setCommissionAmount(payment.getCommissionAmount());
+        dto.setCommissionVatAmount(payment.getCommissionVatAmount());
+        dto.setBankFeeAmount(payment.getBankFeeAmount());
+        dto.setBankFeeVatAmount(payment.getBankFeeVatAmount());
+        dto.setBankFeeVatRate(payment.getBankFeeVatRate());
+        dto.setReferenceNo(payment.getReferenceNo());
+        dto.setCounterpartyIban(payment.getCounterpartyIban());
+        if (payment.getJournalEntryId() != null) {
+            journalEntryRepository.findById(payment.getJournalEntryId()).ifPresent(je -> dto.setJournalEntryNumber(je.getEntryNumber()));
+        }
         return dto;
     }
 }

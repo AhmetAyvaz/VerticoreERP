@@ -15,7 +15,18 @@ public class CashBankAccountDto {
     private String accountType;
     private String currency;
     private String bankName;
+    private String branchNo;
+    private String accountNo;
     private String iban;
     private String accountCode;
     private BigDecimal currentBalance;
+
+    // POS'a ozgu alanlar - bkz. CashBankAccount sinif yorumu.
+    private Long linkedBankAccountId;
+    private String linkedBankAccountName;
+    private BigDecimal commissionRate;
+    private BigDecimal commissionVatRate;
+    private Integer valorDays;
+    private String commissionExpenseAccountCode;
+    private String commissionVatAccountCode;
 }

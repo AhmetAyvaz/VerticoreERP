@@ -41,6 +41,9 @@ public class Payment {
     @Column(name = "cash_bank_account_id")
     private Long cashBankAccountId;
 
+    /** Nakit tahsilat/odemede ve HAVALE komisyonsuz senaryoda Brut == amount; Kredi
+     * Karti/POS ve masrafli Havale/EFT'de bu alan NET (hesaba geçen/hesaptan cikan)
+     * tutardir - bkz. GOREV bolum 2 "Strict Math Guard". */
     @Column(precision = 18, scale = 2, nullable = false)
     private BigDecimal amount;
 
@@ -55,4 +58,44 @@ public class Payment {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    /** ACTIVE / CANCELLED - bkz. GOREV bolum 5 "Iptal/Reversal Istisnasi Guard". */
+    @Column(length = 20)
+    private String status = "ACTIVE";
+
+    /** Bu kayit BASKA bir odemenin Iptal/Ters Kaydi ise o odemenin id'si. */
+    @Column(name = "reversal_of_payment_id")
+    private Long reversalOfPaymentId;
+
+    /** Bu odemenin urettigi otomatik Yevmiye Fisi (izlenebilirlik icin). */
+    @Column(name = "journal_entry_id")
+    private Long journalEntryId;
+
+    @Column(name = "gross_amount", precision = 18, scale = 2)
+    private BigDecimal grossAmount;
+
+    @Column(name = "commission_amount", precision = 18, scale = 2)
+    private BigDecimal commissionAmount;
+
+    @Column(name = "commission_vat_amount", precision = 18, scale = 2)
+    private BigDecimal commissionVatAmount;
+
+    @Column(name = "bank_fee_amount", precision = 18, scale = 2)
+    private BigDecimal bankFeeAmount;
+
+    @Column(name = "bank_fee_vat_amount", precision = 18, scale = 2)
+    private BigDecimal bankFeeVatAmount;
+
+    @Column(name = "bank_fee_vat_rate", precision = 7, scale = 4)
+    private BigDecimal bankFeeVatRate;
+
+    @Column(name = "reference_no", length = 50)
+    private String referenceNo;
+
+    @Column(name = "counterparty_iban", length = 34)
+    private String counterpartyIban;
+
+    /** bkz. GOREV bolum 6 - "Idempotency-Key dogrulamasi zorunlu". */
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
 }

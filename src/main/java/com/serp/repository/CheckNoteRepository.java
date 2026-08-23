@@ -4,10 +4,13 @@ import com.serp.domain.finance.CheckNote;
 import com.serp.domain.finance.CheckStatus;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CheckNoteRepository extends JpaRepository<CheckNote, Long> {
+    Optional<CheckNote> findByCompanyIdAndIdempotencyKey(Long companyId, String idempotencyKey);
 
-    List<CheckNote> findByCompanyIdAndStatusAndDueDateBetween(
-            Long companyId, CheckStatus status, LocalDate fromInclusive, LocalDate toInclusive);
+    List<CheckNote> findByCompanyIdAndIsDeletedFalse(Long companyId);
+
+    List<CheckNote> findByCompanyIdAndStatusAndDueDateBetween(Long companyId, CheckStatus status, LocalDate start, LocalDate end);
 }
