@@ -210,7 +210,7 @@ public class PaymentController {
                                 ? Line.credit(l.getAccountCode(), l.getDebit())
                                 : Line.debit(l.getAccountCode(), l.getCredit()))
                         .toList();
-                financeJournalPostingService.post(
+                JournalEntry reversalEntry = financeJournalPostingService.post(
                         companyId,
                         java.time.LocalDate.now(),
                         PostingEventType.FINANCE_PAYMENT_POSTED,
@@ -218,6 +218,9 @@ public class PaymentController {
                         "Iptal/Ters Kayit - " + originalEntry.getEntryNumber(),
                         CurrentUser.get().userId(),
                         reversedLines);
+                // bkz. SalesInvoiceService#cancelApproved AYNI yorum - master prompt bölüm 8/9.
+                reversalEntry.setReversalOfEntryId(originalEntry.getId());
+                journalEntryRepository.save(reversalEntry);
             });
         }
 

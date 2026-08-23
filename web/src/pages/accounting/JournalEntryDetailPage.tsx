@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Lock, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -112,6 +112,31 @@ export function JournalEntryDetailPage() {
               <RotateCcw size={14} /> Ters Kayıt (Storno)
             </button>
           )}
+          {/* bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
+              master prompt bölüm 8/9 - Otomatik (sistem kaynaklı) fişlerde Storno MANUEL
+              tetiklemeye KAPALIDIR (salt-okunur, disabled buton); storno YALNIZCA bağlı ticari
+              belge (Fatura/Ödeme vb.) kendi modülünden İPTAL edildiğinde arka plan servisleri
+              tarafından otomatik üretilir (bkz. SalesInvoiceService#cancelApproved,
+              PurchaseInvoiceService#cancelApproved, PaymentController#cancel). Zaten storno
+              edilmişse (Single Reversal Guard - bölüm 9) buton yerine storno fişine giden bir
+              bağlantı gösterilir; "İptal Edildi" belgeler zaten kendi state machine'lerinde
+              tekrar iptal edilemediğinden mükerrer storno üretimi YAPISAL olarak engellenir. */}
+          {isOtomatik &&
+            isPosted &&
+            (entry.isReversed ? (
+              <button type="button" className="btn btn-secondary" onClick={() => navigate(`/accounting/journal-entries/view/${entry.reversalEntryId}`)}>
+                <RotateCcw size={14} /> Storno Fişi: {entry.reversalEntryNumber}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled
+                title="Bu fiş sistem tarafından otomatik oluşturulmuştur. Storno, YALNIZCA bağlı ticari belge (fatura/ödeme vb.) kendi modülünden İptal Edildiğinde arka planda otomatik üretilir."
+              >
+                <Lock size={14} /> Storno Oluştur
+              </button>
+            ))}
         </div>
       </div>
 
@@ -121,7 +146,7 @@ export function JournalEntryDetailPage() {
         {editable ? (
           <JournalEntryForm onSaved={onSaved} editEntry={entry} />
         ) : (
-          <div className="card">
+          <div className="card" style={{ maxWidth: '960px', margin: '0 auto' }}>
             <div className="form-grid-2">
               <div>
                 <strong>Fiş No:</strong> {entry.entryNumber}

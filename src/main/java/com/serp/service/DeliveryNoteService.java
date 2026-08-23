@@ -1,12 +1,16 @@
 package com.serp.service;
 
+import com.serp.domain.common.DocumentStatus;
 import com.serp.domain.common.Direction;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import com.serp.domain.deliverynote.DespatchEfaturaStatus;
 import com.serp.domain.inventory.StockMovementType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -140,4 +144,152 @@ public class DeliveryNoteService {
         BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
         return item.getQuantity().multiply(multiplier);
     }
+
+    // =========================================================================================
+    // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+    // prompt bölüm 12/13 - e-İrsaliye Statü ve Lojistik Yönetimi State Machine.
+    // =========================================================================================
+
+    private DeliveryNote get(Long id) {
+        return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
+    }
+
+    /** bkz. sınıf yorumu - "Taslak" -&gt; "Onay Bekliyor" (dahili onay akışı; bkz.
+     * SalesInvoiceService#submitForApproval AYNI ilke - HİÇBİR stok/GİB etkisi yoktur).
+     * <b>Bilinçli kapsam sınırı:</b> yeni irsaliyeler mevcut, DEĞİŞTİRİLMEMİŞ create()
+     * akışında {@code approvalStatus=APPROVED} olarak (stokla BİRLİKTE, anında) doğar - bu
+     * ekran/endpoint'ler var ve DOĞRU çalışır ama irsaliye oluşturma formu bilinçli olarak
+     * "Taslak başlat" seçeneği SUNMAZ (stok hareketinin zamanlamasını değiştirmek - Taslak'ta
+     * stok düşmemeli - bu görevin kapsamının çok ötesinde bir mimari değişiklik gerektirirdi,
+     * bkz. PROGRESS.md). */
+    @Transactional
+    public DeliveryNote submitForApproval(Long id) {
+        DeliveryNote dn = get(id);
+        if (dn.getApprovalStatus() != DocumentStatus.DRAFT) {
+            throw new BusinessRuleViolationException("Yalnızca Taslak durumundaki irsaliye onaya gönderilebilir: id=" + id);
+        }
+        dn.setApprovalStatus(DocumentStatus.PENDING_APPROVAL);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    @Transactional
+    public DeliveryNote approveInternal(Long id) {
+        DeliveryNote dn = get(id);
+        if (dn.getApprovalStatus() != DocumentStatus.DRAFT && dn.getApprovalStatus() != DocumentStatus.PENDING_APPROVAL) {
+            throw new BusinessRuleViolationException("Yalnızca Taslak veya Onay Bekliyor durumundaki irsaliye onaylanabilir: id=" + id);
+        }
+        dn.setApprovalStatus(DocumentStatus.APPROVED);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    @Transactional
+    public DeliveryNote rejectApprovalInternal(Long id, String reason) {
+        DeliveryNote dn = get(id);
+        if (dn.getApprovalStatus() != DocumentStatus.PENDING_APPROVAL) {
+            throw new BusinessRuleViolationException("Yalnızca Onay Bekliyor durumundaki irsaliye reddedilebilir: id=" + id);
+        }
+        dn.setApprovalStatus(DocumentStatus.DRAFT);
+        dn.setApprovalRejectionReason(reason);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** "Onaylandı" -&gt; "GİB'e Gönderiliyor"/"GİB Onayı Bekleniyor" (Invoice.efaturaStatus ile
+     * AYNI PENDING mekanizması - bu simüle sistemde gönderim VE onay-bekleme tek bir
+     * `PENDING` durumuna karşılık gelir, bkz. DeliveryNoteListPage.tsx sınıf yorumu). */
+    @Transactional
+    public DeliveryNote sendToGib(Long id) {
+        DeliveryNote dn = get(id);
+        if (dn.getApprovalStatus() != DocumentStatus.APPROVED || dn.getEdespatchStatus() != DespatchEfaturaStatus.NONE) {
+            throw new BusinessRuleViolationException("Yalnızca Onaylanmış ve GİB'e henüz gönderilmemiş irsaliye gönderilebilir: id=" + id);
+        }
+        dn.setEdespatchStatus(DespatchEfaturaStatus.PENDING);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        // bkz. izole ortamda bulunup düzeltilen gerçek hata (SalesInvoiceService#cancelBeforeGibSend
+        // ile AYNI kalıp) - bu metod items'i initialize ETMİYORDU, controller'ın (transaction
+        // dışındaki) toDto() çağrısı LazyInitializationException ile patlıyordu.
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** bkz. sınıf yorumu bölüm 12 - "Alıcı Onayı" simülasyonu: Tam Kabul. */
+    @Transactional
+    public DeliveryNote respondAccepted(Long id) {
+        DeliveryNote dn = requirePending(id);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.ACCEPTED);
+        for (DeliveryNoteItem item : dn.getItems()) {
+            item.setAcceptedQuantity(item.getQuantity());
+            item.setRejectedQuantity(BigDecimal.ZERO);
+        }
+        return deliveryNoteRepository.save(dn);
+    }
+
+    /** bkz. sınıf yorumu bölüm 12 - "Alıcı Onayı" simülasyonu: Tam Red - "Mal Geri Dönüyor".
+     * Çıkışı yapılmış stok SATILABİLİR stoğa değil Karantina'ya (bkz. StockMovementService#
+     * recordToQuarantine) döner; SATIN ALMA (Direction.PURCHASE) yönünde ise (biz GÖNDEREN
+     * değil ALAN taraf olduğumuzdan) ilgili mantık simetriktir ama bu görevde yalnızca SATIŞ
+     * (mal bize geri dönüyor) senaryosu somut olarak ele alınmıştır (Satın Alma tarafında
+     * "iade" zaten ayrı, mevcut İade modülüyle - bkz. madde 61 - yönetilir). */
+    @Transactional
+    public DeliveryNote respondRejected(Long id) {
+        DeliveryNote dn = requirePending(id);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.REJECTED);
+        if (dn.getDirection() == Direction.SALES) {
+            for (DeliveryNoteItem item : dn.getItems()) {
+                item.setRejectedQuantity(item.getQuantity());
+                item.setAcceptedQuantity(BigDecimal.ZERO);
+                stockMovementService.recordToQuarantine(
+                        dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
+                        StockMovementType.IRSALIYE_RED_KARANTINA, dn.getId(), baseUnitQuantity(item), item.getUnitPrice());
+            }
+        }
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        // bkz. SALES olmayan (PURCHASE) yönde yukarıdaki döngü hiç çalışmadığından items proxy'si
+        // dokunulmamış kalır - burada AÇIKÇA initialize edilir (bkz. sendToGib'te bulunan hata).
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** bkz. sınıf yorumu bölüm 12/13 - "Alıcı Onayı" simülasyonu: Kısmi Kabul - satır bazında
+     * kabul edilen/reddedilen miktarlar kaydedilir, fark Karantina'ya yazılır. */
+    @Transactional
+    public DeliveryNote respondPartiallyAccepted(Long id, Map<Long, PartialAcceptLine> linesByItemId) {
+        DeliveryNote dn = requirePending(id);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.PARTIALLY_ACCEPTED);
+        for (DeliveryNoteItem item : dn.getItems()) {
+            PartialAcceptLine line = linesByItemId.get(item.getId());
+            BigDecimal accepted = line != null && line.acceptedQuantity() != null ? line.acceptedQuantity() : item.getQuantity();
+            if (accepted.compareTo(item.getQuantity()) > 0) {
+                throw new BusinessRuleViolationException("Kabul edilen miktar (" + accepted + ") giden miktardan (" + item.getQuantity() + ") fazla olamaz: kalem id=" + item.getId());
+            }
+            BigDecimal rejected = item.getQuantity().subtract(accepted);
+            item.setAcceptedQuantity(accepted);
+            item.setRejectedQuantity(rejected);
+            item.setRejectionReason(line != null ? line.reason() : null);
+            if (dn.getDirection() == Direction.SALES && rejected.signum() > 0) {
+                stockMovementService.recordToQuarantine(
+                        dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
+                        StockMovementType.KISMI_KABUL_KARANTINA, dn.getId(), rejected.multiply(item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier()),
+                        item.getUnitPrice());
+            }
+        }
+        return deliveryNoteRepository.save(dn);
+    }
+
+    private DeliveryNote requirePending(Long id) {
+        DeliveryNote dn = get(id);
+        if (dn.getEdespatchStatus() != DespatchEfaturaStatus.PENDING) {
+            throw new BusinessRuleViolationException("Yalnızca GİB Onayı Bekleniyor durumundaki irsaliye için alıcı yanıtı işlenebilir: id=" + id);
+        }
+        return dn;
+    }
+
+    /** bkz. bölüm 13 - Kısmi Kabul yanıtı isteğinin bir satırı (kalem id -&gt; kabul edilen
+     * miktar + red gerekçesi). */
+    public record PartialAcceptLine(BigDecimal acceptedQuantity, String reason) {}
 }

@@ -2,11 +2,64 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { Eye, FileOutput, Pencil, Printer, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, FileOutput, ListChecks, Pencil, Plus, Printer, QrCode, Search, Send, SplitSquareHorizontal, Trash2, Truck, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+
+/** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+ * prompt bölüm 12/13 - e-İrsaliye Statü ve Lojistik Yönetimi State Machine. `status`
+ * (OPEN/INVOICED/CANCELLED, "faturalaştırıldı mı" ekseni) İLE KARIŞTIRILMASIN;
+ * `approvalStatus`/`edespatchStatus` YENİ, ORTOGONAL eksenlerdir (bkz. DeliveryNote.java
+ * sınıf yorumu). "GİB'e Gönderiliyor" ve "Yolda/Alıcı Onayı Bekliyor" bu simüle sistemde
+ * TEK bir `edespatchStatus=PENDING` durumuna karşılık gelir (gerçek zaman-uzamış bir ara
+ * durum simülasyonun doğası gereği yoktur - bkz. InvoiceListPage.tsx'teki AYNI kapsam notu).
+ */
+type DespatchUiState = 'TASLAK' | 'ONAY_BEKLIYOR' | 'GONDERIME_HAZIR' | 'GIB_BEKLENIYOR' | 'TAMAMLANDI' | 'KISMI_KABUL' | 'REDDEDILDI' | 'FATURALASTIRILDI' | 'IPTAL'
+
+function classifyDespatch(note: DeliveryNote): DespatchUiState {
+  if (note.status === 'CANCELLED') return 'IPTAL'
+  if (note.status === 'INVOICED') return 'FATURALASTIRILDI'
+  if (note.approvalStatus === 'DRAFT') return 'TASLAK'
+  if (note.approvalStatus === 'PENDING_APPROVAL') return 'ONAY_BEKLIYOR'
+  switch (note.edespatchStatus) {
+    case 'PENDING':
+      return 'GIB_BEKLENIYOR'
+    case 'ACCEPTED':
+      return 'TAMAMLANDI'
+    case 'PARTIALLY_ACCEPTED':
+      return 'KISMI_KABUL'
+    case 'REJECTED':
+      return 'REDDEDILDI'
+    default:
+      return 'GONDERIME_HAZIR'
+  }
+}
+
+const DESPATCH_STATE_LABELS: Record<DespatchUiState, string> = {
+  TASLAK: 'Taslak',
+  ONAY_BEKLIYOR: 'Onay Bekliyor',
+  GONDERIME_HAZIR: 'Gönderime Hazır',
+  GIB_BEKLENIYOR: 'Yolda / Alıcı Onayı Bekliyor',
+  TAMAMLANDI: 'Başarıyla Tamamlandı',
+  KISMI_KABUL: 'Kısmi Kabul Edildi',
+  REDDEDILDI: 'Reddedildi / Mal Geri Dönüyor',
+  FATURALASTIRILDI: 'Faturalaştırıldı',
+  IPTAL: 'İptal Edildi',
+}
+const DESPATCH_STATE_BADGE_CLASS: Record<DespatchUiState, string> = {
+  TASLAK: 'status-draft',
+  ONAY_BEKLIYOR: 'status-default',
+  GONDERIME_HAZIR: 'status-default',
+  GIB_BEKLENIYOR: 'status-default',
+  TAMAMLANDI: 'status-approved',
+  KISMI_KABUL: 'status-draft',
+  REDDEDILDI: 'status-cancelled',
+  FATURALASTIRILDI: 'status-approved',
+  IPTAL: 'status-cancelled',
+}
 
 /**
  * bkz. serp-spec.md SS1.8 (Satis) / SS2.7 (Satin Alma) - Irsaliye Listesi, PROGRESS.md
@@ -29,7 +82,12 @@ import { todayLocalDate } from '../../utils/date'
  * iptal edilebilir), INVOICED/CANCELLED = kilitli katmana karşılık gelir (bkz.
  * PROGRESS.md madde 48 "Bilinçli Kapsam Sınırları").
  */
-export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURCHASE' }) {
+/** bkz. GÖREV bölüm 14 (madde 63) - "İrsaliye listesinden GİB'e gönderilen belgeler; Satış ise
+ * Giden İrsaliyeler, Satın Alma ise Gelen İrsaliyeler listesinde de gösterilmeye devam
+ * etmelidir" - `mode="sent"` bu AYNI bileşeni (tüm state machine/aksiyonlarıyla BİRLİKTE,
+ * KOD TEKRARI OLMADAN) yalnızca GİB'e fiilen gönderilmiş (edespatchStatus != NONE) kayıtlara
+ * daraltılmış bir görünüm olarak sunar - bkz. EDespatchInboxPage.tsx/EDespatchOutboxPage.tsx. */
+export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: 'SALES' | 'PURCHASE'; mode?: 'all' | 'sent' }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const despatchNoFilter = searchParams.get('despatch_no')
@@ -42,6 +100,12 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
+  // bkz. bölüm 12 - "Alıcı Onayı" simülasyon modalı (Sorgula).
+  const [respondingNote, setRespondingNote] = useState<DeliveryNote | null>(null)
+  const [partialMode, setPartialMode] = useState(false)
+  const [partialLines, setPartialLines] = useState<Record<number, { acceptedQuantity: string; reason: string }>>({})
+  // bkz. bölüm 13 - "Hatalı/Eksik Listesi" Drawer'ı (700px).
+  const [discrepancyNote, setDiscrepancyNote] = useState<DeliveryNote | null>(null)
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const formRoute = direction === 'SALES' ? '/sales/delivery-notes/form' : '/purchases/delivery-notes/form'
@@ -86,6 +150,79 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
     }, 'Irsaliye silinemedi')
   }
 
+  // bkz. bölüm 12 - Taslak/Onay Bekliyor/GİB gönderim aksiyonları.
+  const onSubmitForApproval = (note: DeliveryNote) =>
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${note.id}/submit-for-approval`)
+    }, 'İrsaliye onaya gönderilemedi')
+
+  const onApproveInternal = (note: DeliveryNote) =>
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${note.id}/approve`)
+    }, 'İrsaliye onaylanamadı')
+
+  const onRejectApprovalInternal = (note: DeliveryNote) => {
+    const reason = window.prompt(`${note.deliveryNoteNumber} numaralı irsaliye reddediliyor. Gerekçe giriniz:`)
+    if (!reason) return
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${note.id}/reject-approval`, { reason })
+    }, 'İrsaliye reddedilemedi')
+  }
+
+  const onSendToGib = (note: DeliveryNote) =>
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${note.id}/send-to-gib`)
+    }, "İrsaliye GİB'e gönderilemedi")
+
+  // bkz. bölüm 12 - "Sorgula": Alıcı Onayı yanıtı simülasyonu (Kabul/Kısmi Kabul/Red).
+  const openRespond = (note: DeliveryNote) => {
+    setRespondingNote(note)
+    setPartialMode(false)
+    const lines: Record<number, { acceptedQuantity: string; reason: string }> = {}
+    note.items.forEach((it) => {
+      if (it.id != null) lines[it.id] = { acceptedQuantity: String(it.quantity), reason: '' }
+    })
+    setPartialLines(lines)
+  }
+
+  const respondAccepted = () => {
+    if (!respondingNote) return
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'ACCEPTED' })
+      setRespondingNote(null)
+    }, 'Yanıt işlenemedi')
+  }
+
+  const respondRejected = () => {
+    if (!respondingNote) return
+    if (!window.confirm('Mal geri dönüyor - çıkışı yapılmış stok Karantina stoğuna aktarılacaktır. Onaylıyor musunuz?')) return
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'REJECTED' })
+      setRespondingNote(null)
+    }, 'Yanıt işlenemedi')
+  }
+
+  const respondPartiallyAccepted = () => {
+    if (!respondingNote) return
+    const lines = respondingNote.items
+      .filter((it) => it.id != null)
+      .map((it) => ({
+        itemId: it.id,
+        acceptedQuantity: Number(partialLines[it.id!]?.acceptedQuantity ?? it.quantity),
+        reason: partialLines[it.id!]?.reason || undefined,
+      }))
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'PARTIALLY_ACCEPTED', lines })
+      setRespondingNote(null)
+    }, 'Yanıt işlenemedi')
+  }
+
+  // bkz. bölüm 12 - "Reddedildi/Mal Geri Dönüyor" -> "Yeni İrsaliye Oluştur". Bilinçli kapsam
+  // sınırı: alan-bazlı prefill (Fatura/Faturalaştır'daki `location.state` deseninin AYNISI)
+  // bu görevde eklenmedi - kullanıcı boş bir forma yönlendirilir (irsaliye formu zaten Cari/
+  // Depo/Ürün alanlarını hızlıca doldurmaya uygun tek sayfalık kısa bir formdur).
+  const onNewFromRejected = () => navigate(formRoute)
+
   /** bkz. GÖREV bölüm 3 (madde 48) - "📄 Faturalaştır": client-side pre-fill akışı (üstteki dosya
    * yorumuna bkz.) - AYNI cari/depo/kalemlerle önceden doldurulmuş bir Fatura formuna yönlendirir. */
   const onFaturalastir = (note: DeliveryNote) => {
@@ -99,9 +236,12 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
       waybillNumber: note.deliveryNoteNumber,
       waybillDate: note.deliveryDate,
       sourceDeliveryNoteIds: [note.id!],
+      // bkz. bölüm 12 "Miktar Geçiş Kuralı" - Kısmi Kabul edilmiş bir irsaliyede satır miktarı
+      // "Giden Miktar - Eksik Miktar" (acceptedQuantity) olarak otomatik netleştirilir; Tam
+      // Kabul/normal akışta acceptedQuantity boş olduğundan orijinal miktar KORUNUR.
       items: note.items.map((it) => ({
         productId: it.productId,
-        quantity: it.quantity,
+        quantity: it.acceptedQuantity ?? it.quantity,
         unitPrice: it.unitPrice ?? 0,
         vatRate: 20,
         unitMultiplier: it.unitMultiplier ?? 1,
@@ -152,39 +292,48 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
       {
         key: 'status',
         header: 'Durum',
-        accessor: (n) => n.status,
+        accessor: (n) => DESPATCH_STATE_LABELS[classifyDespatch(n)],
         filterType: 'enum',
-        enumOptions: ['OPEN', 'INVOICED', 'CANCELLED'],
-        render: (n) => (
-          <span
-            className={`status-badge ${n.status === 'INVOICED' ? 'status-approved' : n.status === 'CANCELLED' ? 'status-cancelled' : 'status-open'}`}
-          >
-            {n.status === 'INVOICED' ? 'Faturalastirildi' : n.status === 'CANCELLED' ? 'Iptal' : 'Acik'}
-          </span>
-        ),
+        enumOptions: Object.values(DESPATCH_STATE_LABELS),
+        render: (n) => <span className={`status-badge ${DESPATCH_STATE_BADGE_CLASS[classifyDespatch(n)]}`}>{DESPATCH_STATE_LABELS[classifyDespatch(n)]}</span>,
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [parties],
   )
 
+  // bkz. sınıf yorumu - "sent" modu yalnızca GİB'e fiilen gönderilmiş (edespatchStatus != NONE)
+  // kayıtları gösterir (bkz. EInvoiceOutboxPage.tsx'teki AYNI `!= 'NONE'` filtresi).
+  const sentNotes = notes.filter((n) => n.edespatchStatus && n.edespatchStatus !== 'NONE')
+  const baseRows = mode === 'sent' ? sentNotes : notes
+
   return (
     <div>
       <PageHeader
-        breadcrumb={[direction === 'SALES' ? 'Satis Yonetimi' : 'Satin Alma Yonetimi', 'Islemler', 'Irsaliye Listesi']}
-        title={`Irsaliye Listesi ${direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}`}
-        badge={{ icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Acik / ${notes.length} Toplam` }}
+        breadcrumb={
+          mode === 'sent'
+            ? ['E-Dönüşüm', 'e-İrsaliye', direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler']
+            : [direction === 'SALES' ? 'Satis Yonetimi' : 'Satin Alma Yonetimi', 'Islemler', 'Irsaliye Listesi']
+        }
+        title={mode === 'sent' ? (direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler') : `Irsaliye Listesi ${direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}`}
+        badge={
+          mode === 'sent'
+            ? { icon: Truck, text: `${sentNotes.filter((n) => n.edespatchStatus === 'PARTIALLY_ACCEPTED').length} Kısmi Onaylı / ${sentNotes.length} Toplam` }
+            : { icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Acik / ${notes.length} Toplam` }
+        }
         actions={
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            {canMerge && (
-              <button type="button" className="btn btn-secondary" onClick={mergeSelected}>
-                Secilenleri Birlestirerek Faturalastir ({selectedNotes.length})
+          mode === 'sent' ? undefined : (
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              {canMerge && (
+                <button type="button" className="btn btn-secondary" onClick={mergeSelected}>
+                  Secilenleri Birlestirerek Faturalastir ({selectedNotes.length})
+                </button>
+              )}
+              <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
+                + Irsaliye Olustur
               </button>
-            )}
-            <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
-              + Irsaliye Olustur
-            </button>
-          </div>
+            </div>
+          )
         }
       />
       {error && <p className="form-error">{error}</p>}
@@ -204,12 +353,12 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
         </p>
       )}
       <DataTable
-        rows={despatchNoFilter ? notes.filter((n) => n.deliveryNoteNumber === despatchNoFilter) : notes}
+        rows={despatchNoFilter ? baseRows.filter((n) => n.deliveryNoteNumber === despatchNoFilter) : baseRows}
         columns={columns}
         getRowId={(n) => n.id!}
         searchPlaceholder="Irsaliye ara..."
         actionsWidth="230px"
-        selectable
+        selectable={mode !== 'sent'}
         isRowSelectable={(n) => n.status === 'OPEN'}
         onSelectionChange={setSelectedIds}
         renderRowActions={(n) => {
@@ -217,7 +366,11 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
           // yerine icon+tooltip dogrudan butonlar geldi; Duzenle/Sil/Iptal yalnizca OPEN
           // (Hazırlanıyor/Taslak) durumunda GÖRÜNÜR - "UI/UX Gösterim Kuralı" (bkz. GÖREV
           // bölüm 5, "tamamen gizli VEYA disabled+tooltip" ikisinden GİZLEME seçildi).
+          // bkz. GÖREV bölüm 12 (madde 63) - bu mevcut belge-seviyesi (OPEN/INVOICED/CANCELLED)
+          // davranış DEĞİŞTİRİLMEDİ; e-İrsaliye alt-akışının YENİ butonları `classifyDespatch`e
+          // göre AYRICA eklenir (ikisi ORTOGONAL eksenlerdir, bkz. sınıf yorumu).
           const isOpen = n.status === 'OPEN'
+          const state = classifyDespatch(n)
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
               <button type="button" title="Detay" onClick={() => openDetail(n)}>
@@ -226,9 +379,44 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
               <button type="button" title="Yazdır / PDF" onClick={() => onPrint(n)}>
                 <Printer size={16} />
               </button>
-              {isOpen && (
-                <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
+              {state === 'TASLAK' && (
+                <button type="button" title="Onaya Gönder" onClick={() => onSubmitForApproval(n)}>
+                  <Send size={16} />
+                </button>
+              )}
+              {state === 'ONAY_BEKLIYOR' && (
+                <>
+                  <button type="button" title="Onayla / Kesinleştir" onClick={() => onApproveInternal(n)}>
+                    <CheckCircle2 size={16} />
+                  </button>
+                  <button type="button" title="Reddet" onClick={() => onRejectApprovalInternal(n)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
+              )}
+              {state === 'GONDERIME_HAZIR' && (
+                <button type="button" title="GİB'e Gönder (Yolu Başlat)" onClick={() => onSendToGib(n)}>
+                  <QrCode size={16} />
+                </button>
+              )}
+              {state === 'GIB_BEKLENIYOR' && (
+                <button type="button" title="Sorgula" onClick={() => openRespond(n)}>
+                  <Search size={16} />
+                </button>
+              )}
+              {(state === 'TAMAMLANDI' || state === 'KISMI_KABUL') && (
+                <button type="button" title={state === 'KISMI_KABUL' ? 'Faturalaştır (Kabul Edilenler)' : 'Faturalaştır'} onClick={() => onFaturalastir(n)}>
                   <FileOutput size={16} />
+                </button>
+              )}
+              {state === 'KISMI_KABUL' && (
+                <button type="button" title="Hatalı/Eksik Listesini Gör" onClick={() => setDiscrepancyNote(n)}>
+                  <ListChecks size={16} />
+                </button>
+              )}
+              {state === 'REDDEDILDI' && (
+                <button type="button" title="Yeni İrsaliye Oluştur" onClick={onNewFromRejected}>
+                  <Plus size={16} />
                 </button>
               )}
               {isOpen && (
@@ -334,6 +522,114 @@ export function DeliveryNoteListPage({ direction }: { direction: 'SALES' | 'PURC
             </table>
           </div>
         </Modal>
+      )}
+
+      {/* bkz. GÖREV bölüm 12 - "Sorgula": Alıcı Onayı yanıtı simülasyonu. */}
+      {respondingNote && (
+        <Modal title={`Alıcı Onayı - ${respondingNote.deliveryNoteNumber}`} onClose={() => setRespondingNote(null)}>
+          {!partialMode ? (
+            <div>
+              <p className="form-hint">Alıcının bu irsaliyeye verdiği yanıtı simüle edin.</p>
+              <div className="card-actions" style={{ flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary" onClick={respondAccepted}>
+                  <CheckCircle2 size={14} /> Tam Kabul
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setPartialMode(true)}>
+                  <SplitSquareHorizontal size={14} /> Kısmi Kabul
+                </button>
+                <button type="button" className="btn btn-danger" onClick={respondRejected}>
+                  <XCircle size={14} /> Red (Mal Geri Dönüyor)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p className="form-hint">Her satır için alıcının GERÇEKTEN kabul ettiği miktarı girin; kalan otomatik olarak eksik/hasarlı sayılır.</p>
+              <table className="items-table">
+                <thead>
+                  <tr>
+                    <th>Ürün</th>
+                    <th>Giden Miktar</th>
+                    <th>Kabul Edilen Miktar</th>
+                    <th>Eksik Gerekçesi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {respondingNote.items.map((it) =>
+                    it.id == null ? null : (
+                      <tr key={it.id}>
+                        <td>{it.productName ?? `#${it.productId}`}</td>
+                        <td>{it.quantity}</td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            max={it.quantity}
+                            step="0.001"
+                            value={partialLines[it.id]?.acceptedQuantity ?? String(it.quantity)}
+                            onChange={(e) => setPartialLines((prev) => ({ ...prev, [it.id!]: { ...prev[it.id!], acceptedQuantity: e.target.value } }))}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            value={partialLines[it.id]?.reason ?? ''}
+                            placeholder="örn. kırık/eksik"
+                            onChange={(e) => setPartialLines((prev) => ({ ...prev, [it.id!]: { ...prev[it.id!], reason: e.target.value } }))}
+                          />
+                        </td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+              <div className="card-actions">
+                <button type="button" className="btn btn-primary" onClick={respondPartiallyAccepted}>
+                  Kısmi Kabulü Onayla
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => setPartialMode(false)}>
+                  Geri
+                </button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {/* bkz. GÖREV bölüm 13 - "Hatalı/Eksik Listesi" - sağdan açılan 700px Drawer. */}
+      {discrepancyNote && (
+        <Drawer width="700px" title={`Hatalı/Eksik Listesi - ${discrepancyNote.deliveryNoteNumber}`} onClose={() => setDiscrepancyNote(null)}>
+          <p className="form-hint">
+            <AlertTriangle size={14} style={{ verticalAlign: 'text-bottom' }} /> Teslim alınmayan, kırık veya eksik ürünler ve alıcının girdiği açıklama nedenleri.
+          </p>
+          <div className="table-scroll-x">
+            <table className="items-table">
+              <thead>
+                <tr>
+                  <th>Stok Kodu</th>
+                  <th>Ürün Adı</th>
+                  <th>Giden Miktar</th>
+                  <th>Kabul Edilen</th>
+                  <th>Eksik/Kırık Miktar</th>
+                  <th>Açıklama / Neden</th>
+                </tr>
+              </thead>
+              <tbody>
+                {discrepancyNote.items
+                  .filter((it) => (it.rejectedQuantity ?? 0) > 0)
+                  .map((it, idx) => (
+                    <tr key={idx}>
+                      <td>{it.stockCode ?? '-'}</td>
+                      <td>{it.productName ?? `#${it.productId}`}</td>
+                      <td>{it.quantity}</td>
+                      <td>{it.acceptedQuantity ?? '-'}</td>
+                      <td style={{ color: 'var(--color-danger)', fontWeight: 700 }}>{it.rejectedQuantity}</td>
+                      <td>{it.rejectionReason ?? '-'}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </Drawer>
       )}
     </div>
   )

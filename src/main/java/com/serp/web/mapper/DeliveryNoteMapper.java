@@ -28,16 +28,23 @@ public class DeliveryNoteMapper {
         dto.setCarrierTaxNumber(deliveryNote.getCarrierTaxNumber());
         dto.setDriverName(deliveryNote.getDriverName());
         dto.setStatus(deliveryNote.getStatus().name());
+        dto.setApprovalStatus(deliveryNote.getApprovalStatus() == null ? null : deliveryNote.getApprovalStatus().name());
+        dto.setApprovalRejectionReason(deliveryNote.getApprovalRejectionReason());
+        dto.setEdespatchStatus(deliveryNote.getEdespatchStatus() == null ? null : deliveryNote.getEdespatchStatus().name());
         dto.setSource(deliveryNote.getSource().name());
         List<DeliveryNoteItemDto> items = new ArrayList<>();
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
             DeliveryNoteItemDto itemDto = new DeliveryNoteItemDto();
+            itemDto.setId(item.getId());
             itemDto.setProductId(item.getProductId());
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setNotes(item.getNotes());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
+            itemDto.setAcceptedQuantity(item.getAcceptedQuantity());
+            itemDto.setRejectedQuantity(item.getRejectedQuantity());
+            itemDto.setRejectionReason(item.getRejectionReason());
             items.add(itemDto);
         }
         dto.setItems(items);

@@ -66,6 +66,20 @@ public class StockMovementService {
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost);
     }
 
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12 - Reddedilen/Kısmi Kabul'de eksik çıkan e-İrsaliye miktarlarını
+     * SATILABİLİR {@code currentStock}a DEĞİL {@code product.quarantineStock}a ekler; ayrı bir
+     * stok hareketi (SATILABİLİR stok etkilenmez) olarak kaydedilir - {@link #recordIn}/
+     * {@link #recordOut}dan BİLİNÇLİ olarak AYRIDIR (o ikisi yalnızca currentStock'u yönetir). */
+    @Transactional
+    public StockMovement recordToQuarantine(
+            Long companyId, Long productId, Long warehouseId, StockMovementType movementType, Long sourceDocumentId, BigDecimal quantity, BigDecimal unitCost) {
+        Product product = productRepository.findById(productId).orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + productId));
+        product.setQuarantineStock((product.getQuarantineStock() == null ? BigDecimal.ZERO : product.getQuarantineStock()).add(quantity));
+        productRepository.save(product);
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
+    }
+
     /** INV_ALLOW_NEGATIVE_STOCK: ALLOW, WARN_AND_ALLOW, BLOCK (bkz. serp-spec.md SS3.6). bkz.
      * GÖREV bölüm 4.3 - sistem genelinde eksi stoğa izin verilse dahi Hurda/Zayi (SCRAP) veya
      * Transit/Sevk (TRANSIT) depodan eksiye düşerek çıkış KESİNLİKLE engellenir (parametreden

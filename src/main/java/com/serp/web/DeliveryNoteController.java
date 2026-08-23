@@ -270,6 +270,65 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(cancelled), cancelled, null));
     }
 
+    // =====================================================================================
+    // bkz. GÖREV bölüm 12/13 (madde 63) - e-İrsaliye Statü ve Lojistik Yönetimi State Machine.
+    // =====================================================================================
+
+    @PostMapping("/{id}/submit-for-approval")
+    public ResponseEntity<DeliveryNoteDto> submitForApproval(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.submitForApproval(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<DeliveryNoteDto> approve(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.approveInternal(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    @PostMapping("/{id}/reject-approval")
+    public ResponseEntity<DeliveryNoteDto> rejectApproval(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessRuleViolationException("Red gerekçesi zorunludur");
+        }
+        DeliveryNote dn = deliveryNoteService.rejectApprovalInternal(id, reason);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    @PostMapping("/{id}/send-to-gib")
+    public ResponseEntity<DeliveryNoteDto> sendToGib(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.sendToGib(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    /** bkz. bölüm 12 - "Alıcı Onayı" simülasyonu. {@code result}: ACCEPTED | PARTIALLY_ACCEPTED |
+     * REJECTED. Kısmi Kabul'de {@code lines}: [{itemId, acceptedQuantity, reason}]. */
+    @PostMapping("/{id}/respond")
+    @Transactional
+    public ResponseEntity<DeliveryNoteDto> respond(@PathVariable Long id, @RequestBody RespondRequest request) {
+        DeliveryNote dn =
+                switch (request.result()) {
+                    case "ACCEPTED" -> deliveryNoteService.respondAccepted(id);
+                    case "REJECTED" -> deliveryNoteService.respondRejected(id);
+                    case "PARTIALLY_ACCEPTED" -> {
+                        Map<Long, DeliveryNoteService.PartialAcceptLine> byItemId = new HashMap<>();
+                        if (request.lines() != null) {
+                            for (RespondLine line : request.lines()) {
+                                byItemId.put(line.itemId(), new DeliveryNoteService.PartialAcceptLine(line.acceptedQuantity(), line.reason()));
+                            }
+                        }
+                        yield deliveryNoteService.respondPartiallyAccepted(id, byItemId);
+                    }
+                    default -> throw new BusinessRuleViolationException("Gecersiz yanit sonucu: " + request.result());
+                };
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    public record RespondLine(Long itemId, java.math.BigDecimal acceptedQuantity, String reason) {}
+
+    public record RespondRequest(String result, List<RespondLine> lines) {}
+
     @PostMapping("/convert-to-sales-invoice")
     public InvoiceDto convertToSalesInvoice(@RequestBody ConvertDeliveryNotesRequest request) {
         return invoiceMapper.toDto(

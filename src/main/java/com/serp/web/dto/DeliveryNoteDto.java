@@ -27,6 +27,11 @@ public class DeliveryNoteDto {
     /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı/Soyadı. */
     private String driverName;
     private String status;
+    /** bkz. GÖREV bölüm 12 (madde 63) - dahili onay akışı (Taslak/Onay Bekliyor/Onaylandı). */
+    private String approvalStatus;
+    private String approvalRejectionReason;
+    /** bkz. aynı bölüm - GİB+alıcı yanıtı simülasyonu (NONE/PENDING/ACCEPTED/PARTIALLY_ACCEPTED/REJECTED). */
+    private String edespatchStatus;
     private String source;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();
 

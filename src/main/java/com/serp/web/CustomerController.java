@@ -15,6 +15,7 @@ import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
 import com.serp.service.PartyContactUpsertService;
+import com.serp.service.PartyTaxNumberUniquenessService;
 import com.serp.web.dto.CustomerDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -43,6 +44,7 @@ public class CustomerController {
     private final PartyAddressRepository partyAddressRepository;
     private final PartyGroupRepository partyGroupRepository;
     private final PartyContactUpsertService partyContactUpsertService;
+    private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
 
     public CustomerController(
             CustomerRepository customerRepository,
@@ -54,7 +56,9 @@ public class CustomerController {
             PartyAddressUpsertService partyAddressUpsertService,
             PartyAddressRepository partyAddressRepository,
             PartyGroupRepository partyGroupRepository,
-            PartyContactUpsertService partyContactUpsertService) {
+            PartyContactUpsertService partyContactUpsertService,
+            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService) {
+        this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
         this.invoiceRepository = invoiceRepository;
@@ -115,6 +119,7 @@ public class CustomerController {
                 ? request.getCustomerCode()
                 : documentNumberingService.generate(companyId, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", customerRepository.count() + 1);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
+        partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
 
         Customer customer = new Customer();
         customer.setCompanyId(companyId);
@@ -157,6 +162,7 @@ public class CustomerController {
                 .map(customer -> {
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, customer.getCustomerCode()));
+                    partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), id);
                     customer.setCompanyName(request.getCompanyName());
                     customer.setTaxNumber(request.getTaxNumber());
                     customer.setTaxOffice(request.getTaxOffice());

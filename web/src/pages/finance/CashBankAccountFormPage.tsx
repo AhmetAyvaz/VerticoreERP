@@ -1,20 +1,15 @@
-import { Wallet } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
-import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { PageHeader } from '../../components/PageHeader'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const SCREEN_KEY = 'finance.accounts.form'
-
-const ACCOUNT_TYPE_LABELS: Record<string, string> = { KASA: 'Kasa', BANKA: 'Banka', POS: 'POS' }
-
-const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const BACK_ROUTE = '/finance/accounts'
 
 const emptyForm = {
-  id: undefined as number | undefined,
   accountName: '',
   accountType: 'KASA' as 'KASA' | 'BANKA' | 'POS',
   currency: 'TRY',
@@ -32,15 +27,15 @@ const emptyForm = {
 }
 
 /**
- * bkz. serp-spec.md SS4.1 (Kasa/Banka Kart Tanimlama), SS0.1/SS1/SS4/SS13.
- *
- * <p>bkz. "SERP Finans, Kasa/Banka, POS ve Tahsilat/Odeme Modulu..." master prompt bolum 1
- * - Hesap Tipi secimine gore TAM dinamik form (Kasa: yalnizca Hesap Adi/Para Birimi/TDHP
- * Kodu; Banka: +Banka Adi/Sube No/Hesap No/IBAN; POS: +Bagli Banka/Komisyon Orani/Komisyon
- * KDV Orani/Valor Gun Sayisi/POS TDHP Kodu/Komisyon Gider Kodu/Komisyon KDV Kodu). Tablo
- * artik `DataTable` (Tipine gore filtrelenebilir enum sutunu + reaktif Bakiye) kullanir.
+ * bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+ * prompt bölüm 2 - Kasa/Banka/POS kart ekleme/düzenleme artık `CashBankAccountListPage.tsx`
+ * gömülü DEĞİL, ayrı bir tam sayfa form (Stok Ekleme ekranı mimarisi - `FormPageHeader`, sol
+ * üstte "← Kasa/Banka Listesine Dön"). Düzenleme, `?id=` query param'ıyla AYNI forma gelinir.
  */
 export function CashBankAccountFormPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editId = searchParams.get('id')
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const { items: currencyItems } = useMasterData('CURRENCY')
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
@@ -52,38 +47,41 @@ export function CashBankAccountFormPage() {
   const accountTypeActive = isFieldActive(fields, 'account_type')
   const currencyActive = isFieldActive(fields, 'currency')
 
-  const load = () => {
+  useEffect(() => {
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((res) => setAccounts(res.data))
-  }
+  }, [])
 
-  useEffect(load, [])
+  useEffect(() => {
+    if (!editId) {
+      setForm(emptyForm)
+      return
+    }
+    apiClient.get<CashBankAccount>(`/api/finance/accounts/${editId}`).then((res) => {
+      const a = res.data
+      setForm({
+        accountName: a.accountName,
+        accountType: (a.accountType as 'KASA' | 'BANKA' | 'POS') ?? 'KASA',
+        currency: a.currency ?? 'TRY',
+        bankName: a.bankName ?? '',
+        branchNo: a.branchNo ?? '',
+        accountNo: a.accountNo ?? '',
+        iban: a.iban ?? '',
+        accountCode: a.accountCode ?? '',
+        linkedBankAccountId: a.linkedBankAccountId ? String(a.linkedBankAccountId) : '',
+        commissionRate: a.commissionRate != null ? String(a.commissionRate) : '',
+        commissionVatRate: a.commissionVatRate != null ? String(a.commissionVatRate) : '20',
+        valorDays: a.valorDays != null ? String(a.valorDays) : '',
+        commissionExpenseAccountCode: a.commissionExpenseAccountCode ?? '',
+        commissionVatAccountCode: a.commissionVatAccountCode ?? '',
+      })
+    })
+  }, [editId])
 
-  const bankAccounts = accounts.filter((a) => a.accountType === 'BANKA')
+  const bankAccounts = accounts.filter((a) => a.accountType === 'BANKA' && String(a.id) !== editId)
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  const startEdit = (a: CashBankAccount) => {
-    setForm({
-      id: a.id,
-      accountName: a.accountName,
-      accountType: (a.accountType as 'KASA' | 'BANKA' | 'POS') ?? 'KASA',
-      currency: a.currency ?? 'TRY',
-      bankName: a.bankName ?? '',
-      branchNo: a.branchNo ?? '',
-      accountNo: a.accountNo ?? '',
-      iban: a.iban ?? '',
-      accountCode: a.accountCode ?? '',
-      linkedBankAccountId: a.linkedBankAccountId ? String(a.linkedBankAccountId) : '',
-      commissionRate: a.commissionRate != null ? String(a.commissionRate) : '',
-      commissionVatRate: a.commissionVatRate != null ? String(a.commissionVatRate) : '20',
-      valorDays: a.valorDays != null ? String(a.valorDays) : '',
-      commissionExpenseAccountCode: a.commissionExpenseAccountCode ?? '',
-      commissionVatAccountCode: a.commissionVatAccountCode ?? '',
-    })
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setSaving(true)
@@ -104,45 +102,30 @@ export function CashBankAccountFormPage() {
         commissionExpenseAccountCode: form.accountType === 'POS' ? form.commissionExpenseAccountCode || undefined : undefined,
         commissionVatAccountCode: form.accountType === 'POS' ? form.commissionVatAccountCode || undefined : undefined,
       }
-      if (form.id) {
-        await apiClient.put(`/api/finance/accounts/${form.id}`, payload)
+      if (editId) {
+        await apiClient.put(`/api/finance/accounts/${editId}`, payload)
       } else {
         await apiClient.post('/api/finance/accounts', payload)
       }
-      setForm(emptyForm)
-      load()
+      navigate(BACK_ROUTE)
     } catch (err: any) {
       setError(err.response?.data?.message ?? 'Hesap kaydedilemedi')
-    } finally {
       setSaving(false)
     }
   }
 
-  const columns: ColumnDef<CashBankAccount>[] = [
-    { key: 'accountName', header: 'Hesap Adi', accessor: (a) => a.accountName, filterType: 'text' },
-    {
-      key: 'accountType',
-      header: 'Tip',
-      accessor: (a) => ACCOUNT_TYPE_LABELS[a.accountType ?? ''] ?? a.accountType ?? '-',
-      filterType: 'enum',
-      enumOptions: ['KASA', 'BANKA', 'POS'],
-      render: (a) => <span className={`status-badge ${a.accountType === 'POS' ? 'status-default' : a.accountType === 'BANKA' ? 'status-approved' : 'status-draft'}`}>{ACCOUNT_TYPE_LABELS[a.accountType ?? ''] ?? a.accountType}</span>,
-    },
-    { key: 'bankName', header: 'Banka', accessor: (a) => (a.accountType === 'POS' ? (bankAccounts.find((b) => b.id === a.linkedBankAccountId)?.accountName ?? '-') : (a.bankName ?? '-')), filterType: 'text' },
-    { key: 'iban', header: 'IBAN', accessor: (a) => a.iban ?? '-', filterType: 'text' },
-    { key: 'accountCode', header: 'TDHP Kodu', accessor: (a) => a.accountCode ?? '-', filterType: 'text' },
-    { key: 'currency', header: 'Para Birimi', accessor: (a) => a.currency ?? '-', filterType: 'text' },
-    { key: 'currentBalance', header: 'Bakiye', accessor: (a) => a.currentBalance ?? 0, render: (a) => money(a.currentBalance), filterType: 'numberRange' },
-  ]
-
   return (
-    <div>
-      <PageHeader breadcrumb={['Finans Yonetimi', 'Kurulum', 'Kasa/Banka/POS Kart Tanimlama']} title="Kasa / Banka / POS Hesaplari" badge={{ icon: Wallet, text: `Toplam: ${accounts.length} Kart` }} />
-
-      <div className="card" style={{ marginBottom: '1rem' }}>
-        <h3 style={{ marginTop: 0 }}>{form.id ? 'Karti Duzenle' : 'Yeni Kart Ekle'}</h3>
+    <div className="form-page">
+      <FormPageHeader
+        backRoute={BACK_ROUTE}
+        backLabel="Kasa/Banka Listesine Dön"
+        title={editId ? 'Kasa/Banka/POS Kartını Düzenle' : 'Yeni Kasa/Banka/POS Kartı Ekle'}
+        formId="cash-bank-account-form"
+        saving={saving}
+      />
+      <div className="form-page-body">
         {error && <p className="form-error">{error}</p>}
-        <form onSubmit={onSubmit}>
+        <form id="cash-bank-account-form" onSubmit={onSubmit}>
           <div className="card-field-grid">
             {accountTypeActive && (
               <label>
@@ -156,7 +139,7 @@ export function CashBankAccountFormPage() {
             )}
             {accountNameActive && (
               <label>
-                Hesap Adi
+                Hesap Adı
                 <input value={form.accountName} onChange={(e) => set('accountName', e.target.value)} required />
               </label>
             )}
@@ -177,19 +160,18 @@ export function CashBankAccountFormPage() {
               <input
                 value={form.accountCode}
                 onChange={(e) => set('accountCode', e.target.value)}
-                placeholder={form.accountType === 'KASA' ? 'orn. 100.01.001' : form.accountType === 'BANKA' ? 'orn. 102.01.001' : 'orn. 108.01.001'}
+                placeholder={form.accountType === 'KASA' ? 'örn. 100.01.001' : form.accountType === 'BANKA' ? 'örn. 102.01.001' : 'örn. 108.01.001'}
               />
             </label>
 
-            {/* bkz. GOREV bolum 1 - "Banka Secildiginde" yalnizca bu alanlar. */}
             {form.accountType === 'BANKA' && (
               <>
                 <label>
-                  Banka Adi
+                  Banka Adı
                   <input value={form.bankName} onChange={(e) => set('bankName', e.target.value)} required />
                 </label>
                 <label>
-                  Sube No
+                  Şube No
                   <input value={form.branchNo} onChange={(e) => set('branchNo', e.target.value)} />
                 </label>
                 <label>
@@ -203,13 +185,12 @@ export function CashBankAccountFormPage() {
               </>
             )}
 
-            {/* bkz. GOREV bolum 1 - "POS Secildiginde" komisyon/valor/TDHP kod alanlari. */}
             {form.accountType === 'POS' && (
               <>
                 <label>
-                  Bagli Banka
+                  Bağlı Banka
                   <select value={form.linkedBankAccountId} onChange={(e) => set('linkedBankAccountId', e.target.value)} required>
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {bankAccounts.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.accountName}
@@ -218,58 +199,35 @@ export function CashBankAccountFormPage() {
                   </select>
                 </label>
                 <label>
-                  Komisyon Orani (%)
+                  Komisyon Oranı (%)
                   <input type="number" step="0.01" value={form.commissionRate} onChange={(e) => set('commissionRate', e.target.value)} required />
                 </label>
                 <label>
-                  Komisyon KDV Orani (%)
+                  Komisyon KDV Oranı (%)
                   <input type="number" step="0.01" value={form.commissionVatRate} onChange={(e) => set('commissionVatRate', e.target.value)} required />
                 </label>
                 <label>
-                  Valor Gun Sayisi
+                  Valör Gün Sayısı
                   <input type="number" value={form.valorDays} onChange={(e) => set('valorDays', e.target.value)} />
                 </label>
                 <label>
                   Komisyon Gider Kodu
-                  <input value={form.commissionExpenseAccountCode} onChange={(e) => set('commissionExpenseAccountCode', e.target.value)} placeholder="orn. 653.01.001" required />
+                  <input value={form.commissionExpenseAccountCode} onChange={(e) => set('commissionExpenseAccountCode', e.target.value)} placeholder="örn. 653.01.001" required />
                 </label>
                 <label>
                   Komisyon KDV Kodu
                   <input
                     value={form.commissionVatAccountCode}
                     onChange={(e) => set('commissionVatAccountCode', e.target.value)}
-                    placeholder={`orn. 191.${String(Math.round(Number(form.commissionVatRate) || 20)).padStart(2, '0')}.001`}
+                    placeholder={`örn. 191.${String(Math.round(Number(form.commissionVatRate) || 20)).padStart(2, '0')}.001`}
                     required
                   />
                 </label>
               </>
             )}
           </div>
-          <div className="card-actions">
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Kaydediliyor...' : form.id ? 'Guncelle' : 'Ekle'}
-            </button>
-            {form.id && (
-              <button type="button" className="btn btn-secondary" onClick={() => setForm(emptyForm)}>
-                Vazgec
-              </button>
-            )}
-          </div>
         </form>
       </div>
-
-      <DataTable
-        rows={accounts}
-        columns={columns}
-        getRowId={(a) => a.id!}
-        searchPlaceholder="Kart ara..."
-        actionsWidth="90px"
-        renderRowActions={(a) => (
-          <button className="icon-btn" title="Duzenle" onClick={() => startEdit(a)}>
-            Duzenle
-          </button>
-        )}
-      />
     </div>
   )
 }

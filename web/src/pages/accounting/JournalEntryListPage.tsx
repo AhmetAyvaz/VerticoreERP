@@ -7,7 +7,6 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { JournalEntryForm } from './JournalEntryForm'
 import { JournalEntryTraceability } from './JournalEntryTraceability'
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
@@ -62,8 +61,6 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [editEntry, setEditEntry] = useState<JournalEntry | null>(null)
   /** bkz. sınıf yorumu - Fiş No linkinin açtığı hafif, salt-okunur önizleme (Modal). */
   const [quickView, setQuickView] = useState<JournalEntry | null>(null)
   /** bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı İzlenebilirlik Drawer'ı. */
@@ -76,12 +73,6 @@ export function JournalEntryListPage() {
   useEffect(load, [])
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-  const onSaved = () => {
-    setDrawerOpen(false)
-    setEditEntry(null)
-    load()
-  }
 
   const openQuickView = async (entry: JournalEntry) => {
     const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
@@ -197,14 +188,7 @@ export function JournalEntryListPage() {
         title="Yevmiye Fiş Listesi"
         badge={{ icon: BookOpen, text: `Toplam: ${entries.length} Fiş` }}
         actions={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setEditEntry(null)
-              setDrawerOpen(true)
-            }}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/journal-entries/create')}>
             + Yeni Yevmiye Fişi
           </button>
         }
@@ -218,7 +202,7 @@ export function JournalEntryListPage() {
         storageKey="table_journal_entries_v2"
         renderRowActions={(entry) => (
           <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-            <button type="button" title="Detay / Düzenle" onClick={() => navigate(`/accounting/journal-entries/${entry.id}/edit`)}>
+            <button type="button" title="Detay / Düzenle" onClick={() => navigate(`/accounting/journal-entries/view/${entry.id}`)}>
               <Eye size={16} />
             </button>
             <button type="button" title="Bağlı Belgeler" onClick={() => openTraceability(entry)}>
@@ -227,12 +211,6 @@ export function JournalEntryListPage() {
           </div>
         )}
       />
-      {drawerOpen && (
-        <Drawer title={editEntry ? `Yevmiye Fişini Düzenle - ${editEntry.entryNumber}` : 'Yeni Yevmiye Fişi'} onClose={() => setDrawerOpen(false)}>
-          <JournalEntryForm onSaved={onSaved} editEntry={editEntry ?? undefined} />
-        </Drawer>
-      )}
-
       {/* bkz. sınıf yorumu - Fiş No linkinin açtığı HAFİF, SALT-OKUNUR önizleme: yalnızca
           üst bilgiler + Borç/Alacak tablosu. Fatura/İrsaliye gibi harici ticari doküman
           bilgileri BİLİNÇLİ olarak buraya GÖMÜLMEZ (bkz. 🔗 Bağlı Belgeler), aksiyon YOKTUR. */}

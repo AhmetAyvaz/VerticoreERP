@@ -57,9 +57,14 @@ export function ProductListPage() {
         title="Urunler"
         badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Ekle
-          </button>
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/stock-opening')}>
+              Stok Açılış Fişi Ekle
+            </button>
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Stok Ekle
+            </button>
+          </>
         }
       />
       <DataTable

@@ -60,7 +60,6 @@ public class MenuService {
             // uzerinden yapilir (Musteri/Tedarikci listesindeki desenle ayni).
             MenuEntryDefinition.always("/inventory/products", "Stok/Urun Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/stock-opening", "Stok Acilis Fisi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports", "Stok Raporlari", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
@@ -69,14 +68,15 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/settings", "Stok Kurulumu", "INVENTORY"),
 
             // FINANS (SS8)
-            MenuEntryDefinition.always("/finance/accounts/form", "Kasa/Banka Kart Tanimlama", "FINANCE"),
-            MenuEntryDefinition.always("/finance/transactions/form", "Tahsilat/Odeme Girisi", "FINANCE"),
-            MenuEntryDefinition.always("/finance/transactions", "Finans Hareketleri", "FINANCE"),
+            // bkz. GÖREV bölüm 2/3/4 (madde 63) - Liste/Form ayrımı: "/form" uç noktaları
+            // artık menüde AYRI birer madde DEĞİL (yalnızca ilgili listedeki "+ Yeni ... Ekle"
+            // butonuyla erişilir, Stok Ekleme mimarisiyle AYNI ilke - bkz. IMPLEMENTED_ROUTES
+            // içindeki "form" rotalarının menüde görünmediği önceki madde 60/61 kararları).
+            MenuEntryDefinition.always("/finance/accounts", "Kasa/Banka Listesi", "FINANCE"),
+            MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Odeme Giris Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/reports", "Finans Raporlari", "FINANCE"),
             MenuEntryDefinition.booleanGated(
-                    "/finance/checks/form", "Cek/Senet Kayit", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
-            MenuEntryDefinition.booleanGated(
-                    "/finance/checks", "Cek/Senet Hareketleri", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
+                    "/finance/checks", "Cek/Senet Listesi", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
             MenuEntryDefinition.always("/finance/settings", "Finans Kurulumu", "FINANCE"),
 
             // MUHASEBE (SS9)
@@ -133,7 +133,12 @@ public class MenuService {
             // (bkz. AppLayout.tsx MODULE_STATIC_SUBGROUP_LABEL - "E-Fatura Yönetimi" statik
             // alt-baslik olarak render edilir). Sira PRD'deki agacla AYNI (Gelen ONCE).
             MenuEntryDefinition.always("/efatura/inbox", "Gelen Faturalar", "EFATURA"),
-            MenuEntryDefinition.always("/efatura/outbox", "Giden Faturalar", "EFATURA"));
+            MenuEntryDefinition.always("/efatura/outbox", "Giden Faturalar", "EFATURA"),
+            // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
+            // master prompt bölüm 14 - "e-İrsaliye" YENİ, AYRI akordiyon grubu (bkz.
+            // AppLayout.tsx EFATURA_STATIC_SUBGROUPS - rota ön eki "/edespatch/" ile ayrışır).
+            MenuEntryDefinition.always("/edespatch/inbox", "Gelen İrsaliyeler", "EFATURA"),
+            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

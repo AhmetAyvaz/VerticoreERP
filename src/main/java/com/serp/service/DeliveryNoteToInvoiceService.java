@@ -83,6 +83,17 @@ public class DeliveryNoteToInvoiceService {
         return fallback == null ? BigDecimal.ZERO : fallback;
     }
 
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12 - "Miktar Geçiş Kuralı": Kısmi Kabul edilmiş bir irsaliye
+     * faturalaştırılırken satır miktarı "Giden Miktar - Eksik Miktar" olarak otomatik
+     * netleştirilir (fark zaten {@link DeliveryNoteService#respondPartiallyAccepted}'te
+     * Karantina stoğuna yazılmıştı - burada yalnızca FATURA tutarının doğru netleşmesi
+     * sağlanır). {@code acceptedQuantity} doldurulmamışsa (normal/Tam Kabul akışı) satırın
+     * kendi miktarı DEĞİŞMEDEN kullanılır. */
+    private BigDecimal effectiveQuantity(DeliveryNoteItem item) {
+        return item.getAcceptedQuantity() != null ? item.getAcceptedQuantity() : item.getQuantity();
+    }
+
     @Transactional
     public Invoice convertToSalesInvoice(List<Long> deliveryNoteIds, LocalDate invoiceDate) {
         List<DeliveryNote> deliveryNotes = loadOpenDeliveryNotes(deliveryNoteIds);
@@ -104,10 +115,10 @@ public class DeliveryNoteToInvoiceService {
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
                 BigDecimal unitPrice = resolveUnitPrice(dnItem, true);
-                LineTotals totals = PricingCalculator.computeLine(dnItem.getQuantity(), unitPrice, null, null, DEFAULT_VAT_RATE);
+                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, DEFAULT_VAT_RATE);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
-                invoiceItem.setQuantity(dnItem.getQuantity());
+                invoiceItem.setQuantity(effectiveQuantity(dnItem));
                 invoiceItem.setUnitPrice(unitPrice);
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
@@ -150,10 +161,10 @@ public class DeliveryNoteToInvoiceService {
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
                 BigDecimal unitPrice = resolveUnitPrice(dnItem, false);
-                LineTotals totals = PricingCalculator.computeLine(dnItem.getQuantity(), unitPrice, null, null, DEFAULT_VAT_RATE);
+                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, DEFAULT_VAT_RATE);
                 PurchaseInvoiceItem invoiceItem = new PurchaseInvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
-                invoiceItem.setQuantity(dnItem.getQuantity());
+                invoiceItem.setQuantity(effectiveQuantity(dnItem));
                 invoiceItem.setUnitPrice(unitPrice);
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());

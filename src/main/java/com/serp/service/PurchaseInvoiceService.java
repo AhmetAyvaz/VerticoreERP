@@ -54,6 +54,8 @@ public class PurchaseInvoiceService {
     private final ProductRepository productRepository;
     private final SupplierRepository supplierRepository;
 
+    private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
@@ -61,7 +63,8 @@ public class PurchaseInvoiceService {
             JournalPostingService journalPostingService,
             SystemParameterService systemParameterService,
             ProductRepository productRepository,
-            SupplierRepository supplierRepository) {
+            SupplierRepository supplierRepository,
+            com.serp.repository.JournalEntryRepository journalEntryRepository) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -69,6 +72,7 @@ public class PurchaseInvoiceService {
         this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
         this.supplierRepository = supplierRepository;
+        this.journalEntryRepository = journalEntryRepository;
     }
 
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - yalnızca tedarikçi cari bakiyesi
@@ -79,12 +83,15 @@ public class PurchaseInvoiceService {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getStatus() != DocumentStatus.DRAFT) {
-            throw new IllegalStateException("Sadece DRAFT durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
+        // bkz. GÖREV bölüm 11 (madde 63) - AYNI DRAFT/PENDING_APPROVAL kabulü (bkz.
+        // SalesInvoiceService#approve AYNI yorum).
+        if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
+            throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
         }
 
         invoice.setStatus(DocumentStatus.APPROVED);
-        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        // bkz. GÖREV bölüm 11 (madde 63) - "Onayla"/"GİB'e Gönder" ayrımı (bkz.
+        // SalesInvoiceService#approve AYNI yorum) - efaturaStatus burada ARTIK DEĞİŞTİRİLMEZ.
         purchaseInvoiceRepository.save(invoice);
 
         // bkz. PROGRESS.md madde 39 - Supplier.balance daha once hicbir yerde guncellenmiyordu
@@ -102,6 +109,23 @@ public class PurchaseInvoiceService {
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
         Hibernate.initialize(invoice.getItems());
         return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - AYNI "Onayla"/"GİB'e Gönder" ayrımı (bkz.
+     * SalesInvoiceService#sendToGib AYNI yorum). */
+    @Transactional
+    public PurchaseInvoice sendToGib(Long purchaseInvoiceId, Long sentByUserId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
+            throw new IllegalStateException(
+                    "Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + purchaseInvoiceId);
+        }
+        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        Hibernate.initialize(saved.getItems());
+        return saved;
     }
 
     /**
@@ -197,6 +221,33 @@ public class PurchaseInvoiceService {
         return invoice;
     }
 
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" (APPROVED + efaturaStatus
+     * NONE) durumundaki bir satın alma faturasının "İptal Et" aksiyonu - {@link #rejectEfatura}
+     * ile AYNI (stok/Yevmiye henüz hiç işlenmemiş, yalnızca tedarikçi cari bakiyesi geri alınır),
+     * yalnızca hedef statü DRAFT değil CANCELLED'dır. */
+    @Transactional
+    public PurchaseInvoice cancelBeforeGibSend(Long purchaseInvoiceId, Long cancelledByUserId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
+            throw new IllegalStateException(
+                    "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + purchaseInvoiceId);
+        }
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplierRepository.save(supplier);
+            }
+        }
+        invoice.setStatus(DocumentStatus.CANCELLED);
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        // bkz. SalesInvoiceService#cancelBeforeGibSend AYNI düzeltme.
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
     /**
      * bkz. PROGRESS.md madde 39 - Onaylanmis satin alma faturasinin iptali: stok ters kayitla
      * (FATURA_IPTAL) geri dusurulur, tedarikci cari bakiyesi dusurulur, orijinal yevmiye kaydinin
@@ -255,7 +306,16 @@ public class PurchaseInvoiceService {
                 .createdBy(cancelledByUserId)
                 .description("Satin Alma Faturasi Iptali No: " + invoice.getInvoiceNumber())
                 .build();
-        journalPostingService.post(context);
+        com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
+
+        // bkz. SalesInvoiceService#cancelApproved AYNI yorum - master prompt bölüm 8/9.
+        journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                        invoice.getCompanyId(), PostingEventType.PURCHASE_INVOICE_APPROVED, invoice.getId())
+                .ifPresent(original -> {
+                    reversalEntry.setReversalOfEntryId(original.getId());
+                    journalEntryRepository.save(reversalEntry);
+                });
 
         Hibernate.initialize(invoice.getItems());
         return invoice;

@@ -45,6 +45,10 @@ public class PurchaseInvoice {
     @Column(length = 20)
     private DocumentStatus status = DocumentStatus.DRAFT;
 
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Reddet" (Onay Bekliyor -&gt; Taslak) gerekçesi. */
+    @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
+    private String approvalRejectionReason;
+
     /** bkz. GÖREV bölüm 7 (madde 46) - Gelen e-Fatura GİB simülasyon durumu (V24'te eklendi,
      * satış tarafındaki {@code Invoice.efaturaStatus} ile SİMETRİK). */
     @Enumerated(EnumType.STRING)

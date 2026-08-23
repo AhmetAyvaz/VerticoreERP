@@ -217,13 +217,61 @@ public class PurchaseInvoiceController {
         return invoice;
     }
 
-    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT -> APPROVED,
-     * efaturaStatus NONE -> PENDING (stok artışı VE Yevmiye Fişi HENÜZ islenmez, bkz.
+    /** bkz. GÖREV bölüm 11 (madde 63) - AYNI iki-adımlı iç onay akışı (bkz.
+     * SalesInvoiceController#submitForApproval AYNI yorum). */
+    @PostMapping("/{id}/submit-for-approval")
+    @Transactional
+    public ResponseEntity<PurchaseInvoiceDto> submitForApproval(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return purchaseInvoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .map(invoice -> {
+                    if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+                        throw new com.serp.service.BusinessRuleViolationException("Yalnızca Taslak durumundaki fatura onaya gönderilebilir: id=" + id);
+                    }
+                    invoice.setStatus(com.serp.domain.common.DocumentStatus.PENDING_APPROVAL);
+                    return ResponseEntity.ok(purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.save(invoice)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/reject-approval")
+    @Transactional
+    public ResponseEntity<PurchaseInvoiceDto> rejectApproval(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Long companyId = CurrentUser.get().companyId();
+        String reason = body == null ? null : body.get("reason");
+        if (reason == null || reason.isBlank()) {
+            throw new com.serp.service.BusinessRuleViolationException("Red gerekçesi zorunludur");
+        }
+        return purchaseInvoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .map(invoice -> {
+                    if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.PENDING_APPROVAL) {
+                        throw new com.serp.service.BusinessRuleViolationException("Yalnızca Onay Bekliyor durumundaki fatura reddedilebilir: id=" + id);
+                    }
+                    invoice.setStatus(com.serp.domain.common.DocumentStatus.DRAFT);
+                    invoice.setApprovalRejectionReason(reason);
+                    return ResponseEntity.ok(purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.save(invoice)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT/PENDING_APPROVAL
+     * -> APPROVED, efaturaStatus NONE -> PENDING (stok artışı VE Yevmiye Fişi HENÜZ islenmez, bkz.
      * confirmEfatura - satış tarafından KASITLI OLARAK farklı zamanlama). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id) {
         PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" -&gt; "GİB Onayı Bekleniyor". */
+    @PostMapping("/{id}/send-to-gib")
+    public ResponseEntity<PurchaseInvoiceDto> sendToGib(@PathVariable Long id) {
+        PurchaseInvoice sent = purchaseInvoiceService.sendToGib(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(sent));
     }
 
     /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Gelen e-Faturalar listesindeki "Onaylandı"
@@ -250,6 +298,13 @@ public class PurchaseInvoiceController {
     @PostMapping("/{id}/cancel")
     public ResponseEntity<PurchaseInvoiceDto> cancel(@PathVariable Long id) {
         PurchaseInvoice cancelled = purchaseInvoiceService.cancelApproved(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(cancelled));
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" (GİB'e HENÜZ gönderilmemiş). */
+    @PostMapping("/{id}/cancel-before-gib")
+    public ResponseEntity<PurchaseInvoiceDto> cancelBeforeGibSend(@PathVariable Long id) {
+        PurchaseInvoice cancelled = purchaseInvoiceService.cancelBeforeGibSend(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(cancelled));
     }
 

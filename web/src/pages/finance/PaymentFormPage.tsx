@@ -1,13 +1,14 @@
-import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CashBankAccount, CheckNote, Customer, Payment, Supplier } from '../../api/types'
+import type { CashBankAccount, Customer, Supplier } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'finance.transactions.form'
+const BACK_ROUTE = '/finance/transactions'
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -16,15 +17,12 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${M
 /**
  * bkz. serp-spec.md SS4.2 (Tahsilat/Odeme Giris Sayfasi), SS0.1/SS1/SS4/SS13.
  *
- * <p>bkz. "SERP Finans, Kasa/Banka, POS ve Tahsilat/Odeme Modulu..." master prompt bolum 2
- * - TAM yeniden yazildi: (A) Cari secilince Borc/Alacak Bakiyesi + VKN/TCKN + Kayitli IBAN
- * bilgi karti; (B) Odeme Yontemi'ne gore reaktif alanlar (NAKIT -&gt; yalnizca Kasa; HAVALE/
- * EFT -&gt; Banka + Karsi Taraf IBAN (cari secilince auto-fill) + Dekont No + opsiyonel
- * Banka Masrafi/KDV'si; KREDI KARTI/SANAL POS -&gt; POS cihazi + Brut Tutar girilince ANLIK
- * hesaplanan, KESINLIKLE salt-okunur Komisyon/KomisyonKDV/Net alanlari - Net ASLA elle
- * girilmez, `Brut = Net + Komisyon + KomisyonKDV` istemci tarafinda da BIREBIR ayni
- * formulle turetilir, backend'in kendi hesaplamasiyla TUTARLI kalir - bkz.
- * PaymentController#computeAmounts); (C) sol ustte "Finans Hareketlerine Don".
+ * <p>bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+ * prompt bölüm 3 - Liste ekranından (`PaymentListPage.tsx`) AYRILDI, artık Stok Ekleme
+ * mimarisinde (`FormPageHeader`, sol üstte "← Tahsilat/Ödeme Giriş Listesine Dön") tam sayfa
+ * bir form. (A) Cari seçilince Bakiye/VKN-TCKN/IBAN bilgi kartı; (B) Ödeme Yöntemi'ne göre
+ * reaktif alanlar; KREDİ KARTI/SANAL POS'ta Brüt girilince ANLIK hesaplanan, KESİNLİKLE
+ * salt-okunur Komisyon/Komisyon KDV/Net alanları (`Brüt = Net + Komisyon + KomisyonKDV`).
  */
 export function PaymentFormPage() {
   const navigate = useNavigate()
@@ -50,11 +48,9 @@ export function PaymentFormPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [checkNotes, setCheckNotes] = useState<CheckNote[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [idempotencyKey, setIdempotencyKey] = useState(() => uuid())
+  const [idempotencyKey] = useState(() => uuid())
 
   const paymentTypeActive = isFieldActive(fields, 'payment_type')
   const partyTypeActive = isFieldActive(fields, 'party_type')
@@ -66,23 +62,15 @@ export function PaymentFormPage() {
   const paymentDateActive = isFieldActive(fields, 'payment_date')
   const paymentDateRequired = isFieldRequired(fields, 'payment_date')
 
-  const load = () => {
-    apiClient.get<Payment[]>('/api/finance/payments').then((res) => setPayments(res.data))
-  }
-
   useEffect(() => {
-    load()
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((res) => setAccounts(res.data))
-    apiClient.get<CheckNote[]>('/api/finance/checks').then((res) => setCheckNotes(res.data))
   }, [])
 
   const parties = partyType === 'CUSTOMER' ? customers : suppliers
-  const partyName = (id: number) => [...customers, ...suppliers].find((p) => p.id === id)?.companyName ?? `#${id}`
   const selectedParty = parties.find((p) => String(p.id) === partyId)
 
-  // bkz. bolum A - Cari Auto-Fill: Borc/Alacak Bakiyesi + VKN/TCKN + Kayitli IBAN.
   useEffect(() => {
     if (selectedParty?.iban && !counterpartyIban) setCounterpartyIban(selectedParty.iban)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,9 +81,6 @@ export function PaymentFormPage() {
   const posAccounts = accounts.filter((a) => a.accountType === 'POS')
   const selectedAccount = accounts.find((a) => String(a.id) === cashBankAccountId)
 
-  // bkz. bolum B "Strict Math Guard" - istemci ONIZLEMESI, backend'in KENDI hesapladigiyla
-  // (PaymentController#computeAmounts) BIREBIR ayni formulle turetilir; Net alani BU YUZDEN
-  // hicbir zaman inputa BAGLANMAZ, yalnizca bu turetilmis degerler GOSTERILIR.
   const posCalc = useMemo(() => {
     if (paymentMethod !== 'KREDI_KARTI' || !selectedAccount) return null
     const gross = Number(grossAmount) || 0
@@ -114,21 +99,19 @@ export function PaymentFormPage() {
     return { fee, feeVat }
   }, [paymentMethod, bankFeeAmount, bankFeeVatRate])
 
-  const resetIdempotencyKey = () => setIdempotencyKey(uuid())
-
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     if (partyIdActive && partyIdRequired && !partyId) {
-      setError('Cari seciniz')
+      setError('Cari seçiniz')
       return
     }
     if (!cashBankAccountId) {
-      setError('Kasa/Banka/POS hesabi seciniz')
+      setError('Kasa/Banka/POS hesabı seçiniz')
       return
     }
     if (paymentMethod === 'KREDI_KARTI' && (!posCalc || posCalc.gross <= 0)) {
-      setError('Brut Tutar giriniz')
+      setError('Brüt Tutar giriniz')
       return
     }
     if (amountActive && amountConstraints.max != null && Number(amount) > amountConstraints.max) {
@@ -156,58 +139,31 @@ export function PaymentFormPage() {
         },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
-      setPartyId('')
-      setAmount('0')
-      setGrossAmount('0')
-      setBankFeeAmount('')
-      setReferenceNo('')
-      resetIdempotencyKey()
-      load()
+      navigate(BACK_ROUTE)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kayit olusturulamadi')
-    } finally {
+      setError(err.response?.data?.message ?? 'Kayıt oluşturulamadı')
       setSaving(false)
     }
   }
 
-  const onCancelPayment = async (id?: number) => {
-    if (!id || !window.confirm('Bu odeme iptal edilsin mi? Ters kayit atilacak.')) return
-    try {
-      await apiClient.post(`/api/finance/payments/${id}/cancel`)
-      load()
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Odeme iptal edilemedi')
-    }
-  }
-
-  const accountName = (id?: number) => accounts.find((a) => a.id === id)?.accountName ?? '-'
-
   return (
     <div className="form-page">
-      <div className="form-page-header">
-        <div className="form-page-header-left">
-          <button type="button" className="form-page-back" onClick={() => navigate('/finance/transactions')}>
-            <ArrowLeft size={16} /> Finans Hareketlerine Don
-          </button>
-          <h2 className="form-page-title">Tahsilat / Odeme Girisi</h2>
-        </div>
-      </div>
-
+      <FormPageHeader backRoute={BACK_ROUTE} backLabel="Tahsilat/Ödeme Giriş Listesine Dön" title="Yeni Tahsilat/Ödeme Ekle" formId="payment-form" saving={saving} />
       <div className="form-page-body">
         {error && <p className="form-error">{error}</p>}
-        <form onSubmit={onSubmit}>
+        <form id="payment-form" onSubmit={onSubmit}>
           <div className="card-field-grid">
             {paymentTypeActive && (
               <label>
-                Islem Tipi
+                İşlem Tipi
                 <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'TAHSILAT' | 'ODEME')}>
                   <option value="TAHSILAT">Tahsilat</option>
-                  <option value="ODEME">Odeme</option>
+                  <option value="ODEME">Ödeme</option>
                 </select>
               </label>
             )}
             <label>
-              Odeme Yontemi
+              Ödeme Yöntemi
               <select
                 value={paymentMethod}
                 onChange={(e) => {
@@ -217,7 +173,7 @@ export function PaymentFormPage() {
               >
                 <option value="NAKIT">Nakit</option>
                 <option value="HAVALE_EFT">Havale / EFT</option>
-                <option value="KREDI_KARTI">Kredi Karti / Sanal POS</option>
+                <option value="KREDI_KARTI">Kredi Kartı / Sanal POS</option>
                 {withPreservedValue(paymentTypeItems, paymentMethod)
                   .filter((it) => !['NAKIT', 'HAVALE_EFT', 'KREDI_KARTI'].includes(masterDataValue(it)))
                   .map((it) => (
@@ -238,8 +194,8 @@ export function PaymentFormPage() {
                     setCounterpartyIban('')
                   }}
                 >
-                  <option value="CUSTOMER">Musteri</option>
-                  <option value="SUPPLIER">Tedarikci</option>
+                  <option value="CUSTOMER">Müşteri</option>
+                  <option value="SUPPLIER">Tedarikçi</option>
                 </select>
               </label>
             )}
@@ -254,7 +210,7 @@ export function PaymentFormPage() {
                   }}
                   required={partyIdRequired}
                 >
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {parties.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.companyName}
@@ -271,30 +227,29 @@ export function PaymentFormPage() {
             )}
           </div>
 
-          {/* bkz. bolum A - Cari Auto-Fill bilgi karti. */}
           {selectedParty && (
             <div style={{ background: 'var(--color-surface-alt, #f8fafc)', padding: '0.9rem', borderRadius: 'var(--radius)', margin: '0.75rem 0' }}>
               <div className="form-grid-2">
                 <div>
-                  <strong>Bakiye:</strong> {money(selectedParty.balance)} {selectedParty.balance != null && selectedParty.balance > 0 ? '(Borclu)' : selectedParty.balance != null && selectedParty.balance < 0 ? '(Alacakli)' : ''}
+                  <strong>Bakiye:</strong> {money(selectedParty.balance)}{' '}
+                  {selectedParty.balance != null && selectedParty.balance > 0 ? '(Borçlu)' : selectedParty.balance != null && selectedParty.balance < 0 ? '(Alacaklı)' : ''}
                 </div>
                 <div>
                   <strong>VKN/TCKN:</strong> {selectedParty.taxNumber ?? '-'}
                 </div>
                 <div className="form-col-span-2">
-                  <strong>Kayitli IBAN:</strong> {selectedParty.iban ?? '-'}
+                  <strong>Kayıtlı IBAN:</strong> {selectedParty.iban ?? '-'}
                 </div>
               </div>
             </div>
           )}
 
-          {/* bkz. bolum B - Odeme Yontemi Reaktif Alanlari. */}
           {paymentMethod === 'NAKIT' && (
             <div className="card-field-grid">
               <label>
                 Kasa{cashBankAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {kasaAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.accountName} ({money(a.currentBalance)} {a.currency})
@@ -314,9 +269,9 @@ export function PaymentFormPage() {
           {paymentMethod === 'HAVALE_EFT' && (
             <div className="card-field-grid">
               <label>
-                Bizim Banka Hesabimiz
+                Bizim Banka Hesabımız
                 <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {bankaAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.accountName} ({money(a.currentBalance)} {a.currency})
@@ -331,7 +286,7 @@ export function PaymentFormPage() {
                 </label>
               )}
               <label>
-                Karsi Taraf IBAN
+                Karşı Taraf IBAN
                 <input value={counterpartyIban} onChange={(e) => setCounterpartyIban(e.target.value)} />
               </label>
               <label>
@@ -339,16 +294,16 @@ export function PaymentFormPage() {
                 <input value={referenceNo} onChange={(e) => setReferenceNo(e.target.value)} />
               </label>
               <label>
-                Banka Masrafi (opsiyonel)
+                Banka Masrafı (opsiyonel)
                 <input type="number" step="0.01" value={bankFeeAmount} onChange={(e) => setBankFeeAmount(e.target.value)} />
               </label>
               <label>
-                Masraf KDV Orani (%)
+                Masraf KDV Oranı (%)
                 <input type="number" step="0.01" value={bankFeeVatRate} onChange={(e) => setBankFeeVatRate(e.target.value)} disabled={!bankFeeAmount} />
               </label>
               {havaleFeeCalc && (
                 <div className="form-col-span-2" style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>
-                  Masraf KDV Tutari: {money(havaleFeeCalc.feeVat)} - Toplam Etki: {money(havaleFeeCalc.fee + havaleFeeCalc.feeVat)}
+                  Masraf KDV Tutarı: {money(havaleFeeCalc.feeVat)} - Toplam Etki: {money(havaleFeeCalc.fee + havaleFeeCalc.feeVat)}
                 </div>
               )}
             </div>
@@ -357,9 +312,9 @@ export function PaymentFormPage() {
           {paymentMethod === 'KREDI_KARTI' && (
             <div className="card-field-grid">
               <label>
-                POS Cihazi
+                POS Cihazı
                 <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {posAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.accountName} (%{a.commissionRate ?? 0} komisyon)
@@ -368,74 +323,25 @@ export function PaymentFormPage() {
                 </select>
               </label>
               <label>
-                Brut Tahsilat Tutari
+                Brüt Tahsilat Tutarı
                 <input type="number" step="0.01" value={grossAmount} onChange={(e) => setGrossAmount(e.target.value)} required />
               </label>
-              {/* bkz. bolum B "Strict Math Guard" - AS AGIDAKI 3 ALAN KESINLIKLE salt-okunur. */}
+              {/* bkz. bölüm 3 "Strict POS Formülü & Read-Only Guard" - AŞAĞIDAKİ 3 ALAN KESİNLİKLE salt-okunur. */}
               <label>
-                Banka Komisyon Tutari
-                <input value={money(posCalc?.commission)} disabled title="Otomatik hesaplanir, degistirilemez" />
+                Banka Komisyon Tutarı
+                <input value={money(posCalc?.commission)} disabled title="Otomatik hesaplanır, değiştirilemez" />
               </label>
               <label>
-                Komisyon KDV Tutari
-                <input value={money(posCalc?.commissionVat)} disabled title="Otomatik hesaplanir, degistirilemez" />
+                Komisyon KDV Tutarı
+                <input value={money(posCalc?.commissionVat)} disabled title="Otomatik hesaplanır, değiştirilemez" />
               </label>
               <label>
-                Net Hesaba Gececek Tutar
-                <input value={money(posCalc?.net)} disabled title="Brut - Komisyon - Komisyon KDV; elle girilemez" style={{ fontWeight: 700 }} />
+                Net Hesaba Geçecek Tutar
+                <input value={money(posCalc?.net)} disabled title="Brüt - Komisyon - Komisyon KDV; elle girilemez" style={{ fontWeight: 700 }} />
               </label>
             </div>
           )}
-
-          <div className="card-actions" style={{ marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Kaydediliyor...' : 'Kaydet'}
-            </button>
-          </div>
         </form>
-
-        <h3 style={{ marginTop: '2rem' }}>Son Tahsilat/Odemeler</h3>
-        <div className="table-scroll-x">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Tip</th>
-                <th>Yontem</th>
-                <th>Cari</th>
-                <th>Hesap</th>
-                <th>Tutar</th>
-                <th>Tarih</th>
-                <th>Durum</th>
-                <th>Fis No</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.map((p) => (
-                <tr key={p.id} style={p.status === 'CANCELLED' ? { opacity: 0.5, textDecoration: 'line-through' } : undefined}>
-                  <td>{p.paymentType === 'ODEME' ? 'Odeme' : 'Tahsilat'}</td>
-                  <td>{p.paymentMethod ?? '-'}</td>
-                  <td>{partyName(p.partyId)}</td>
-                  <td>{accountName(p.cashBankAccountId)}</td>
-                  <td>{money(p.grossAmount ?? p.amount)}</td>
-                  <td>{p.paymentDate}</td>
-                  <td>
-                    <span className={`status-badge ${p.status === 'CANCELLED' ? 'status-cancelled' : 'status-approved'}`}>{p.status === 'CANCELLED' ? 'Iptal' : 'Aktif'}</span>
-                  </td>
-                  <td>{p.journalEntryNumber ?? '-'}</td>
-                  <td>
-                    {p.status !== 'CANCELLED' && (
-                      <button className="icon-btn" onClick={() => onCancelPayment(p.id)} title="Iptal Et / Ters Kayit">
-                        Iptal Et
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {checkNotes.length > 0 && <p className="form-hint">Cek/Senet islemleri icin bkz. Cek/Senet Hareketleri ekrani.</p>}
       </div>
     </div>
   )

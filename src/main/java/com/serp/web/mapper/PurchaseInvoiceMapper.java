@@ -23,6 +23,7 @@ public class PurchaseInvoiceMapper {
         dto.setDueDate(invoice.getDueDate());
         dto.setStatus(invoice.getStatus().name());
         dto.setEfaturaStatus(invoice.getEfaturaStatus() == null ? null : invoice.getEfaturaStatus().name());
+        dto.setApprovalRejectionReason(invoice.getApprovalRejectionReason());
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());

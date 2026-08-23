@@ -69,6 +69,25 @@ public class DeliveryNote {
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;
 
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12 - dahili onay akışı (Taslak/Onay Bekliyor/Onaylandı); mevcut
+     * {@link #status}'tan (OPEN/INVOICED/CANCELLED, "faturalaştırıldı mı" ekseni) KASITLI
+     * OLARAK AYRI, ORTOGONAL bir alandır - {@link com.serp.domain.common.DocumentStatus}
+     * yeniden kullanılır (Invoice'daki AYNI PENDING_APPROVAL akışı). Mevcut kayıtlar geriye
+     * dönük uyumluluk için varsayılan olarak APPROVED (zaten onaylanmış) kabul edilir.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", length = 20)
+    private com.serp.domain.common.DocumentStatus approvalStatus = com.serp.domain.common.DocumentStatus.APPROVED;
+
+    @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
+    private String approvalRejectionReason;
+
+    /** bkz. sınıf yorumu - GİB+alıcı yanıtı simülasyonu (Invoice.efaturaStatus ile AYNI ilke). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "edespatch_status", length = 20)
+    private DespatchEfaturaStatus edespatchStatus = DespatchEfaturaStatus.NONE;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DocumentSource source = DocumentSource.STANDARD;

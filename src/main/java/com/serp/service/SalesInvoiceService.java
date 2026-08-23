@@ -62,6 +62,7 @@ public class SalesInvoiceService {
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
     private final SystemParameterService systemParameterService;
+    private final com.serp.repository.JournalEntryRepository journalEntryRepository;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -73,7 +74,8 @@ public class SalesInvoiceService {
             PaymentRepository paymentRepository,
             ProductRepository productRepository,
             CustomerRepository customerRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.JournalEntryRepository journalEntryRepository) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -84,6 +86,7 @@ public class SalesInvoiceService {
         this.productRepository = productRepository;
         this.customerRepository = customerRepository;
         this.systemParameterService = systemParameterService;
+        this.journalEntryRepository = journalEntryRepository;
     }
 
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - iş onayı (stok/cari/tahsilat)
@@ -93,8 +96,11 @@ public class SalesInvoiceService {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
-        if (invoice.getStatus() != DocumentStatus.DRAFT) {
-            throw new IllegalStateException("Sadece DRAFT durumundaki fatura onaylanabilir: id=" + invoiceId);
+        // bkz. GÖREV bölüm 11 (madde 63) - DRAFT (eski, tek adımlı çağrı - geriye dönük
+        // uyumluluk) VEYA PENDING_APPROVAL'dan (yeni "Onaya Gönder" -> "Onayla" iki adımlı akış)
+        // onaylanabilir; ikisi de AYNI iş-onayı etkisini (stok/cari/tahsilat) tetikler.
+        if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
+            throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + invoiceId);
         }
 
         // Irsaliyeden uretilen faturalar stok hareketi tekrar olusturmaz (bkz. SS1.3).
@@ -134,9 +140,11 @@ public class SalesInvoiceService {
         }
 
         invoice.setStatus(DocumentStatus.APPROVED);
-        // bkz. GÖREV bölüm 7.B.1 (madde 46) - Yevmiye Fişi ARTIK burada değil, yalnızca GİB
-        // "Onaylandı" simülasyonunda (bkz. confirmEfatura) kesilir.
-        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        // bkz. GÖREV bölüm 11 (madde 63) - "Onayla" ve "GİB'e Gönder" ARTIK İKİ AYRI aksiyon
+        // (eskiden `approve()` ikisini TEK ADIMDA yapıyordu - efaturaStatus burada ARTIK
+        // DEĞİŞTİRİLMEZ, NONE'da kalır); "Onaylandı / Gönderime Hazır" (APPROVED+NONE) durumu
+        // GİB'e Gönder butonuna basılana kadar SÜRER - bkz. {@link #sendToGib}. Yevmiye Fişi
+        // hâlâ yalnızca GİB "Onaylandı" simülasyonunda (bkz. confirmEfatura) kesilir.
         invoiceRepository.save(invoice);
 
         // bkz. PROGRESS.md madde 39 - musteri cari bakiyesi (Customer.balance) daha once HICBIR
@@ -158,6 +166,23 @@ public class SalesInvoiceService {
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
         Hibernate.initialize(invoice.getItems());
         return invoice;
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" (APPROVED+NONE) bir
+     * faturayı GİB'e gönderir (efaturaStatus NONE -&gt; PENDING); {@link #approve}'dan AYRILAN
+     * ikinci adım - HİÇBİR ek iş/stok/cari etkisi YOKTUR, yalnızca statü geçişidir. */
+    @Transactional
+    public Invoice sendToGib(Long invoiceId, Long sentByUserId) {
+        Invoice invoice = invoiceRepository
+                .findById(invoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
+            throw new IllegalStateException("Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + invoiceId);
+        }
+        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        Invoice saved = invoiceRepository.save(invoice);
+        Hibernate.initialize(saved.getItems());
+        return saved;
     }
 
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Onaylandı' Olduğu AN": Yevmiye Fişi
@@ -242,6 +267,31 @@ public class SalesInvoiceService {
         cashBankAccountRepository.save(account);
     }
 
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" durumundaki (APPROVED +
+     * efaturaStatus NONE, GİB'e HENÜZ hiç gönderilmemiş) bir faturanın "İptal Et" aksiyonu:
+     * henüz kesilmiş bir Yevmiye Fişi OLMADIĞINDAN storno GEREKMEZ - {@link #rejectEfatura} ile
+     * AYNI iş-onayı geri alma mantığını ({@link #reverseBusinessEffects}) kullanır, yalnızca
+     * hedef statü DRAFT değil CANCELLED'dır (fatura tamamen iptal edilir, yeniden düzenlenemez -
+     * "Reddet" ile KARIŞTIRILMASIN, o Taslak'a DÖNER). */
+    @Transactional
+    public Invoice cancelBeforeGibSend(Long invoiceId, Long cancelledByUserId) {
+        Invoice invoice = invoiceRepository
+                .findById(invoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
+            throw new IllegalStateException(
+                    "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + invoiceId);
+        }
+        reverseBusinessEffects(invoice);
+        invoice.setStatus(DocumentStatus.CANCELLED);
+        Invoice saved = invoiceRepository.save(invoice);
+        // bkz. izole ortamda bulunup düzeltilen gerçek hata - cancelApproved()'ın AKSİNE bu
+        // metod items'i initialize ETMİYORDU, controller'ın (transaction dışındaki) toDto()
+        // çağrısı LazyInitializationException ile patlıyordu.
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
     /**
      * bkz. PROGRESS.md madde 39 - Onaylanmis (resmi) bir faturanin GiB Iptal/Itiraz akisi:
      * stok otomatik olarak ters kayitla (FATURA_IPTAL) geri deponaya eklenir, musteri cari
@@ -286,7 +336,20 @@ public class SalesInvoiceService {
                 .description("Fatura Iptali No: " + invoice.getInvoiceNumber())
                 .extraFields(extraFields)
                 .build();
-        journalPostingService.post(context);
+        com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
+
+        // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
+        // master prompt bölüm 8/9 - Storno fişini ORİJİNAL onay fişine bağlar (reversalOfEntryId)
+        // ki Yevmiye Fişi Detay ekranındaki "Storno Oluştur" (bkz. JournalEntryDetailPage.tsx)
+        // hem "zaten storno edildi mi" (tekrar-storno guard'ı, mevcut isReversed mekanizması,
+        // BİREBİR aynı) hem de "storno fişi hangisi" bilgisini gösterebilsin.
+        journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                        invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
+                .ifPresent(original -> {
+                    reversalEntry.setReversalOfEntryId(original.getId());
+                    journalEntryRepository.save(reversalEntry);
+                });
 
         Hibernate.initialize(invoice.getItems());
         return invoice;

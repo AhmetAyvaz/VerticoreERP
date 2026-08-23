@@ -15,5 +15,12 @@ public enum StockMovementType {
     IADE_GIRIS,
     IADE_CIKIS,
     FATURA_IPTAL,
-    ACILIS
+    ACILIS,
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12 - Reddedilen (mal geri dönüyor) bir e-İrsaliye'nin çıkışı yapılmış
+     * ürünlerinin `product.quarantineStock`a (SATILABİLİR stoğa DEĞİL) geri eklenmesi. */
+    IRSALIYE_RED_KARANTINA,
+    /** bkz. aynı bölüm - Kısmi Kabul'de "Giden Miktar - Kabul Edilen Miktar" farkının
+     * `product.quarantineStock`a yazılması. */
+    KISMI_KABUL_KARANTINA
 }

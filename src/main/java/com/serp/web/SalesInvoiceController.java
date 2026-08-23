@@ -299,12 +299,63 @@ public class SalesInvoiceController {
         return invoice;
     }
 
-    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT -> APPROVED,
-     * efaturaStatus NONE -> PENDING (Yevmiye Fişi HENÜZ kesilmez, bkz. confirmEfatura). */
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Taslak" durumundaki bir faturayı "Onay Bekliyor"a
+     * taşır; HİÇBİR iş/stok/cari etkisi yoktur (yalnızca statü geçişi). */
+    @PostMapping("/{id}/submit-for-approval")
+    @Transactional
+    public ResponseEntity<InvoiceDto> submitForApproval(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return invoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .map(invoice -> {
+                    if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
+                        throw new BusinessRuleViolationException("Yalnızca Taslak durumundaki fatura onaya gönderilebilir: id=" + id);
+                    }
+                    invoice.setStatus(com.serp.domain.common.DocumentStatus.PENDING_APPROVAL);
+                    return ResponseEntity.ok(invoiceMapper.toDto(invoiceRepository.save(invoice)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. GÖREV bölüm 11 - "Onay Bekliyor" durumundaki bir faturayı gerekçeyle Taslak'a
+     * geri döndürür (henüz hiçbir iş/stok/cari etkisi işlenmediğinden geri alınacak bir şey
+     * yoktur - {@code approve()}'un tersine bu YALNIZCA bir statü geçişidir). */
+    @PostMapping("/{id}/reject-approval")
+    @Transactional
+    public ResponseEntity<InvoiceDto> rejectApproval(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Long companyId = CurrentUser.get().companyId();
+        String reason = body == null ? null : body.get("reason");
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessRuleViolationException("Red gerekçesi zorunludur");
+        }
+        return invoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .map(invoice -> {
+                    if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.PENDING_APPROVAL) {
+                        throw new BusinessRuleViolationException("Yalnızca Onay Bekliyor durumundaki fatura reddedilebilir: id=" + id);
+                    }
+                    invoice.setStatus(com.serp.domain.common.DocumentStatus.DRAFT);
+                    invoice.setApprovalRejectionReason(reason);
+                    return ResponseEntity.ok(invoiceMapper.toDto(invoiceRepository.save(invoice)));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT/PENDING_APPROVAL
+     * -> APPROVED, efaturaStatus NONE -> PENDING (Yevmiye Fişi HENÜZ kesilmez, bkz. confirmEfatura). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<InvoiceDto> approve(@PathVariable Long id) {
         Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(approved));
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" -&gt; "GİB Onayı Bekleniyor". */
+    @PostMapping("/{id}/send-to-gib")
+    public ResponseEntity<InvoiceDto> sendToGib(@PathVariable Long id) {
+        Invoice sent = salesInvoiceService.sendToGib(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(invoiceMapper.toDto(sent));
     }
 
     /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Giden e-Faturalar listesindeki "Onaylandı"
@@ -329,6 +380,14 @@ public class SalesInvoiceController {
     @PostMapping("/{id}/cancel")
     public ResponseEntity<InvoiceDto> cancel(@PathVariable Long id) {
         Invoice cancelled = salesInvoiceService.cancelApproved(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(invoiceMapper.toDto(cancelled));
+    }
+
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" durumundaki (GİB'e HENÜZ
+     * gönderilmemiş) bir faturanın doğrudan iptali. */
+    @PostMapping("/{id}/cancel-before-gib")
+    public ResponseEntity<InvoiceDto> cancelBeforeGibSend(@PathVariable Long id) {
+        Invoice cancelled = salesInvoiceService.cancelBeforeGibSend(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(cancelled));
     }
 

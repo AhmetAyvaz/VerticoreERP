@@ -281,19 +281,34 @@ public class AccountingReportController {
     /**
      * bkz. GÖREV §34-41 (Bilanço). {@code asOfDate} verilmezse bugün; Mizan'ın aksine Bilanço
      * bir ARALIK değil TEK BİR TARİH itibarıyla ("kümülatif, tarihin başından o güne kadar")
-     * anlık görüntüdür (bkz. GÖREV §34 "belirli tarih itibarıyla"). {@code detailLevel}:
-     * 'OZET' (varsayılan, SINIF seviyesi satırlar - örn. "Hazır Değerler") | 'DETAYLI'
-     * (ANA_HESAP seviyesi - örn. "Kasa", "Bankalar") - bkz. GÖREV §34 "Özet/Detaylı" filtresi;
-     * ALT_HESAP seviyesi Bilanço'da GÖSTERİLMEZ, o Mizan/Muavin'in işidir (bilinçli tasarım
-     * kararı, bkz. PROGRESS.md madde 53).
+     * anlık görüntüdür (bkz. GÖREV §34 "belirli tarih itibarıyla").
+     *
+     * <p>bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
+     * master prompt bölüm 15 - "Bilanço Hesap Görünürlük Filtresi": {@code detailLevel} artık
+     * DÖRT değer alır - 'OZET' (SINIF seviyesi, örn. "Hazır Değerler"), 'ANA_HESAP' (Sadece
+     * Ana Hesaplar, örn. "Kasa"), 'ALT_HESAP' (Sadece Detay Hesaplar, örn. "100.01.001"),
+     * 'TUMU' (VARSAYILAN - Ana Hesap satırları + her birinin ALT_HESAP çocukları TEK bir
+     * ağaç/accordion yapısında; bkz. {@link BalanceSheetRowDto#getChildren()}). Eski
+     * 'DETAYLI' değeri geriye dönük uyumluluk için 'ANA_HESAP' ile eşdeğer kabul edilir.
+     * Eski "ALT_HESAP Bilanço'da hiç gösterilmez" kararı (bkz. PROGRESS.md madde 53) bu
+     * görevle BİLİNÇLİ olarak GEÇERSİZ kılındı - kullanıcı artık dilerse detay hesapları da
+     * görebilir.
      */
     @GetMapping("/balance-sheet")
     @Transactional(readOnly = true)
     public BalanceSheetResponseDto balanceSheet(
-            @RequestParam(required = false) LocalDate asOfDate, @RequestParam(defaultValue = "OZET") String detailLevel) {
+            @RequestParam(required = false) LocalDate asOfDate, @RequestParam(defaultValue = "TUMU") String detailLevel) {
         Long companyId = CurrentUser.get().companyId();
         LocalDate effectiveAsOf = asOfDate == null ? LocalDate.now() : asOfDate;
-        AccountLevel targetLevel = "DETAYLI".equalsIgnoreCase(detailLevel) ? AccountLevel.ANA_HESAP : AccountLevel.SINIF;
+        String normalizedLevel = "DETAYLI".equalsIgnoreCase(detailLevel) ? "ANA_HESAP" : detailLevel.toUpperCase();
+        AccountLevel targetLevel =
+                switch (normalizedLevel) {
+                    case "ANA_HESAP" -> AccountLevel.ANA_HESAP;
+                    case "ALT_HESAP" -> AccountLevel.ALT_HESAP;
+                    case "TUMU" -> AccountLevel.ANA_HESAP; // TUMU: Ana Hesap + kendi ALT_HESAP çocukları (bkz. buildBalanceSheetSection).
+                    default -> AccountLevel.SINIF;
+                };
+        boolean withChildren = "TUMU".equals(normalizedLevel);
 
         List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
                 .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
@@ -359,14 +374,14 @@ public class AccountingReportController {
 
         BalanceSheetResponseDto response = new BalanceSheetResponseDto();
         response.setAsOfDate(effectiveAsOf);
-        response.setDetailLevel(targetLevel == AccountLevel.ANA_HESAP ? "DETAYLI" : "OZET");
+        response.setDetailLevel(normalizedLevel);
 
         List<BalanceSheetSectionDto> aktifSections = new ArrayList<>();
         BigDecimal totalAktif = BigDecimal.ZERO;
         for (var entry : List.of(
                 Map.entry(FinancialStatementClass.DONEN_VARLIK, "I. Dönen Varlıklar"),
                 Map.entry(FinancialStatementClass.DURAN_VARLIK, "II. Duran Varlıklar"))) {
-            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, true);
+            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, true, withChildren, childrenByParent);
             aktifSections.add(section);
             totalAktif = totalAktif.add(section.getSubtotal());
         }
@@ -376,12 +391,12 @@ public class AccountingReportController {
         for (var entry : List.of(
                 Map.entry(FinancialStatementClass.KV_YABANCI_KAYNAK, "III. Kısa Vadeli Yabancı Kaynaklar"),
                 Map.entry(FinancialStatementClass.UV_YABANCI_KAYNAK, "IV. Uzun Vadeli Yabancı Kaynaklar"))) {
-            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, false);
+            BalanceSheetSectionDto section = buildBalanceSheetSection(entry.getKey(), entry.getValue(), accounts, rolled, targetLevel, false, withChildren, childrenByParent);
             pasifSections.add(section);
             totalPasif = totalPasif.add(section.getSubtotal());
         }
         BalanceSheetSectionDto ozkaynakSection =
-                buildBalanceSheetSection(FinancialStatementClass.OZKAYNAK, "V. Özkaynaklar", accounts, rolled, targetLevel, false);
+                buildBalanceSheetSection(FinancialStatementClass.OZKAYNAK, "V. Özkaynaklar", accounts, rolled, targetLevel, false, withChildren, childrenByParent);
         if ("DYNAMIC_INJECTED".equals(netResultSource) && dynamicNetResult != null && dynamicNetResult.signum() != 0) {
             BalanceSheetRowDto syntheticRow = new BalanceSheetRowDto();
             boolean profit = dynamicNetResult.signum() >= 0;
@@ -420,7 +435,9 @@ public class AccountingReportController {
             List<ChartOfAccount> accounts,
             Map<String, BigDecimal[]> rolled,
             AccountLevel targetLevel,
-            boolean isAktif) {
+            boolean isAktif,
+            boolean withChildren,
+            Map<String, List<ChartOfAccount>> childrenByParent) {
         BalanceSheetSectionDto section = new BalanceSheetSectionDto();
         section.setClassCode(financialStatementClass.name());
         section.setTitle(title);
@@ -430,9 +447,21 @@ public class AccountingReportController {
             if (account.getFinancialStatementClass() != financialStatementClass || account.getAccountLevel() != targetLevel) {
                 continue;
             }
-            BigDecimal[] sums = rolled.getOrDefault(account.getAccountCode(), ZERO_PAIR);
-            BigDecimal amount = isAktif ? sums[0].subtract(sums[1]) : sums[1].subtract(sums[0]);
-            if (amount.signum() == 0) {
+            List<BalanceSheetRowDto> children = List.of();
+            BigDecimal amount;
+            if (withChildren) {
+                // bkz. GÖREV bölüm 15 "Rounding Rule" - Ana Hesap toplamı, kendi rolled
+                // bakiyesinden DEĞİL, ALT_HESAP çocuklarının YUVARLANMIŞ (2 ondalık) tutarlarının
+                // toplamından TÜRETİLİR - böylece ekranda görünen Ana Hesap satırı HER ZAMAN
+                // altındaki detay satırlarıyla BİREBİR toplanır (Mizan/Bilanço denkliği korunur).
+                children = buildAltHesapChildren(account.getAccountCode(), childrenByParent, rolled, isAktif);
+                amount = children.stream().map(BalanceSheetRowDto::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            } else {
+                BigDecimal[] sums = rolled.getOrDefault(account.getAccountCode(), ZERO_PAIR);
+                amount = isAktif ? sums[0].subtract(sums[1]) : sums[1].subtract(sums[0]);
+                amount = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+            }
+            if (amount.signum() == 0 && children.isEmpty()) {
                 continue;
             }
             BalanceSheetRowDto row = new BalanceSheetRowDto();
@@ -440,6 +469,7 @@ public class AccountingReportController {
             row.setAccountName(account.getAccountName());
             row.setAccountLevel(account.getAccountLevel().name());
             row.setAmount(amount);
+            row.setChildren(children);
             rows.add(row);
             subtotal = subtotal.add(amount);
         }
@@ -447,6 +477,34 @@ public class AccountingReportController {
         section.setRows(rows);
         section.setSubtotal(subtotal);
         return section;
+    }
+
+    /** bkz. buildBalanceSheetSection - "TUMU" (Ana + Alt Hesap ağaç) modunda bir Ana Hesap'ın
+     * ALT_HESAP çocuklarını, her biri KENDİ (2 ondalığa yuvarlanmış) tutarıyla döner; sıfır
+     * bakiyeli çocuklar (o alt hesap hiç hareket görmemiş) GÖSTERİLMEZ - bkz.
+     * buildBalanceSheetSection'daki AYNI "sıfır satır gösterilmez" ilkesi. */
+    private List<BalanceSheetRowDto> buildAltHesapChildren(
+            String parentCode, Map<String, List<ChartOfAccount>> childrenByParent, Map<String, BigDecimal[]> rolled, boolean isAktif) {
+        List<ChartOfAccount> children = childrenByParent.getOrDefault(parentCode, List.of());
+        List<BalanceSheetRowDto> rows = new ArrayList<>();
+        for (ChartOfAccount child : children) {
+            if (child.getAccountLevel() != AccountLevel.ALT_HESAP) {
+                continue;
+            }
+            BigDecimal[] sums = rolled.getOrDefault(child.getAccountCode(), ZERO_PAIR);
+            BigDecimal amount = (isAktif ? sums[0].subtract(sums[1]) : sums[1].subtract(sums[0])).setScale(2, java.math.RoundingMode.HALF_UP);
+            if (amount.signum() == 0) {
+                continue;
+            }
+            BalanceSheetRowDto row = new BalanceSheetRowDto();
+            row.setAccountCode(child.getAccountCode());
+            row.setAccountName(child.getAccountName());
+            row.setAccountLevel(AccountLevel.ALT_HESAP.name());
+            row.setAmount(amount);
+            rows.add(row);
+        }
+        rows.sort(Comparator.comparing(BalanceSheetRowDto::getAccountCode));
+        return rows;
     }
 
     /** bkz. balanceSheet() `netResultSource=DYNAMIC_INJECTED` dalı VE incomeStatement() - GELİR/

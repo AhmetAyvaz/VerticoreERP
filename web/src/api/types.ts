@@ -305,6 +305,8 @@ export interface Vehicle {
 }
 
 export interface DeliveryNoteItem {
+  /** bkz. GÖREV bölüm 12/13 (madde 63) - Kısmi Kabul yanıtı gönderiminde satırı tanımlamak için. */
+  id?: number
   productId: number
   quantity: number
   unitPrice: number
@@ -316,6 +318,10 @@ export interface DeliveryNoteItem {
   stockCode?: string
   productName?: string
   unit?: string
+  /** bkz. GÖREV bölüm 12/13 - Kısmi Kabul/Red yanıtı sonrası dolan alanlar. */
+  acceptedQuantity?: number
+  rejectedQuantity?: number
+  rejectionReason?: string
 }
 
 export interface DeliveryNote {
@@ -335,6 +341,11 @@ export interface DeliveryNote {
   /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı Soyadı. */
   driverName?: string
   status?: string
+  /** bkz. GÖREV bölüm 12 (madde 63) - dahili onay akışı: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED'. */
+  approvalStatus?: string
+  approvalRejectionReason?: string
+  /** bkz. aynı bölüm - GİB+alıcı yanıtı: 'NONE' | 'PENDING' | 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED'. */
+  edespatchStatus?: string
   source?: string
   items: DeliveryNoteItem[]
 
@@ -534,6 +545,10 @@ export interface JournalEntry {
   reversalOfEntryId?: number
   reversalOfEntryNumber?: string
   isReversed?: boolean
+  /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+   * prompt bölüm 8/9 - `isReversed=true` iken BU fişi storno eden fişin kendi no/id'si. */
+  reversalEntryNumber?: string
+  reversalEntryId?: number
 }
 
 export interface Invoice {
@@ -548,6 +563,8 @@ export interface Invoice {
   status?: string
   /** bkz. GÖREV bölüm 7 (madde 46) - 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED'. */
   efaturaStatus?: string
+  /** bkz. GÖREV bölüm 11 (madde 63) - "Reddet" gerekçesi. */
+  approvalRejectionReason?: string
   netTotal?: number
   vatTotal?: number
   grandTotal?: number
@@ -613,6 +630,8 @@ export interface PurchaseInvoice {
   status?: string
   /** bkz. GÖREV bölüm 7 (madde 46) - 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED'. */
   efaturaStatus?: string
+  /** bkz. GÖREV bölüm 11 (madde 63) - "Reddet" gerekçesi. */
+  approvalRejectionReason?: string
   netTotal?: number
   vatTotal?: number
   grandTotal?: number
@@ -672,11 +691,14 @@ export interface TrialBalanceResponse {
 export interface BalanceSheetRow {
   accountCode: string
   accountName: string
-  /** 'SINIF' | 'ANA_HESAP' (bkz. detailLevel). */
+  /** 'SINIF' | 'ANA_HESAP' | 'ALT_HESAP' (bkz. detailLevel). */
   accountLevel?: string
   amount: number
   /** true ise gerçek bir hesaba değil, dinamik enjekte edilen 590/591 satırına karşılık gelir. */
   synthetic?: boolean
+  /** bkz. GÖREV bölüm 15 (madde 63) - detailLevel='TUMU' iken bu Ana Hesap satırının
+   * ALT_HESAP çocukları (ağaç/accordion görünümü). */
+  children?: BalanceSheetRow[]
 }
 
 export interface BalanceSheetSection {

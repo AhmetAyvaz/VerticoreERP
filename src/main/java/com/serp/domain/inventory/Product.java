@@ -70,6 +70,14 @@ public class Product {
     @Column(name = "current_stock", precision = 18, scale = 3)
     private BigDecimal currentStock = BigDecimal.ZERO;
 
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12 - Reddedilen/Kısmi Kabul'de eksik çıkan e-İrsaliye miktarları
+     * SATILABİLİR {@link #currentStock}a değil buraya yazılır (bilinçli kapsam sınırı: bu
+     * projede henüz depo-bazlı gerçek stok yok - bkz. PROGRESS.md Faz 2 - literal "Karantina
+     * Deposu" yerine bu şirket-geneli sayaç kullanılır). */
+    @Column(name = "quarantine_stock", precision = 18, scale = 3)
+    private BigDecimal quarantineStock = BigDecimal.ZERO;
+
     /** field_definitions: inventory.products.form / raf_lokasyon_kodu. */
     @Column(name = "shelf_location_code", length = 50)
     private String shelfLocationCode;

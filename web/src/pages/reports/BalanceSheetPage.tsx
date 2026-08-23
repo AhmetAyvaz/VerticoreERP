@@ -1,19 +1,31 @@
-import { Columns2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
-import type { BalanceSheetResponse } from '../../api/types'
+import type { BalanceSheetResponse, BalanceSheetRow } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+
+type DetailLevel = 'TUMU' | 'OZET' | 'ANA_HESAP' | 'ALT_HESAP'
+
+const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /**
  * Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi, bkz. AGENT_PROGRESS.md) - önceden
  * `AccountingReportsPage.tsx`nin Bilanço bölümüydü (PHASE 5, GÖREV §34-41), artık kendi
  * bağımsız sayfası/route'u (`/accounting/reports/balance-sheet`).
+ *
+ * <p>bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+ * prompt bölüm 15 - "Bilanço Hesap Görünürlük Filtresi": varsayılan görünüm artık 'TUMU' (Ana
+ * Hesap + Alt Hesap TEK bir ağaç/accordion yapısında birlikte); kullanıcı dilerse "Sadece Ana
+ * Hesaplar" veya "Sadece Detay Hesaplar"a daraltabilir. Ana Hesap satırının tutarı backend'de
+ * `SUM(ROUND(alt_hesap, 2))` olarak türetilir (Rounding Rule) - ekranda görünen Ana Hesap
+ * toplamı HER ZAMAN altındaki detay satırlarıyla birebir toplanır.
  */
 export function BalanceSheetPage() {
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheetResponse | null>(null)
   const [asOfDate, setAsOfDate] = useState(() => todayLocalDate())
-  const [detailLevel, setDetailLevel] = useState<'OZET' | 'DETAYLI'>('OZET')
+  const [detailLevel, setDetailLevel] = useState<DetailLevel>('TUMU')
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
   const load = () => {
     apiClient
@@ -23,7 +35,50 @@ export function BalanceSheetPage() {
 
   useEffect(load, [])
 
-  const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const toggleExpanded = (code: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(code)) next.delete(code)
+      else next.add(code)
+      return next
+    })
+
+  const renderRow = (row: BalanceSheetRow) => {
+    const hasChildren = !!row.children && row.children.length > 0
+    const isOpen = expanded.has(row.accountCode)
+    return (
+      <>
+        <tr key={row.accountCode}>
+          <td>
+            {hasChildren ? (
+              <button type="button" className="icon-btn" onClick={() => toggleExpanded(row.accountCode)} style={{ marginRight: '0.3rem' }}>
+                {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              </button>
+            ) : (
+              <span style={{ display: 'inline-block', width: '1.1rem' }} />
+            )}
+            {row.accountName} <span className="form-hint">({row.accountCode})</span>
+            {row.synthetic && (
+              <span className="status-badge status-draft" style={{ marginLeft: '0.35rem', fontSize: '0.7rem' }} title="Gerçek bir fişe karşılık gelmez, dinamik hesaplanmıştır.">
+                Dinamik
+              </span>
+            )}
+          </td>
+          <td style={{ textAlign: 'right' }}>{money(row.amount)}</td>
+        </tr>
+        {hasChildren &&
+          isOpen &&
+          row.children!.map((child) => (
+            <tr key={child.accountCode} style={{ color: 'var(--color-text-secondary)' }}>
+              <td style={{ paddingLeft: '2.2rem' }}>
+                {child.accountName} <span className="form-hint">({child.accountCode})</span>
+              </td>
+              <td style={{ textAlign: 'right' }}>{money(child.amount)}</td>
+            </tr>
+          ))}
+      </>
+    )
+  }
 
   return (
     <div>
@@ -37,9 +92,11 @@ export function BalanceSheetPage() {
           </label>
           <label>
             Görünüm
-            <select value={detailLevel} onChange={(e) => setDetailLevel(e.target.value as 'OZET' | 'DETAYLI')}>
+            <select value={detailLevel} onChange={(e) => setDetailLevel(e.target.value as DetailLevel)}>
+              <option value="TUMU">Tümü (Ana + Detay Hesaplar)</option>
+              <option value="ANA_HESAP">Sadece Ana Hesaplar</option>
+              <option value="ALT_HESAP">Sadece Detay Hesaplar</option>
               <option value="OZET">Özet (Sınıf)</option>
-              <option value="DETAYLI">Detaylı (Ana Hesap)</option>
             </select>
           </label>
           <button type="button" className="btn btn-primary" onClick={load}>
@@ -73,14 +130,7 @@ export function BalanceSheetPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {section.rows.map((row) => (
-                      <tr key={row.accountCode}>
-                        <td>
-                          {row.accountName} <span className="form-hint">({row.accountCode})</span>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>{money(row.amount)}</td>
-                      </tr>
-                    ))}
+                    {section.rows.map(renderRow)}
                     {section.rows.length === 0 && (
                       <tr>
                         <td colSpan={2} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
@@ -112,19 +162,7 @@ export function BalanceSheetPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {section.rows.map((row) => (
-                      <tr key={row.accountCode}>
-                        <td>
-                          {row.accountName} <span className="form-hint">({row.accountCode})</span>
-                          {row.synthetic && (
-                            <span className="status-badge status-draft" style={{ marginLeft: '0.35rem', fontSize: '0.7rem' }} title="Gerçek bir fişe karşılık gelmez, dinamik hesaplanmıştır.">
-                              Dinamik
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>{money(row.amount)}</td>
-                      </tr>
-                    ))}
+                    {section.rows.map(renderRow)}
                     {section.rows.length === 0 && (
                       <tr>
                         <td colSpan={2} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>

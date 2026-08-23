@@ -2,10 +2,49 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Invoice } from '../../api/types'
-import { Copy, Eye, FileText, Pencil, Printer, RotateCcw, Trash2, Wallet, XCircle, Zap } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+
+/** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+ * prompt bölüm 11 - Fatura Statü ve Buton Yönetimi State Machine. Mevcut `DocumentStatus`
+ * (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED) ve `EfaturaStatus` (NONE/PENDING/CONFIRMED/
+ * REJECTED) alanlarının BİRLEŞİMİNDEN 7 farklı UI durumu türetilir (8. durum "GİB'e
+ * Gönderiliyor" bu projenin SENKRON/anlık GİB simülasyonunda "GİB Onayı Bekleniyor" ile
+ * PRATİKTE AYNIDIR - ikisi de tek bir `efaturaStatus=PENDING` durumuna karşılık gelir,
+ * gerçek bir zaman-uzamış "gönderiliyor" ara durumu simülasyonun doğası gereği yoktur - bkz.
+ * PROGRESS.md kapsam notu). */
+type InvoiceUiState = 'TASLAK' | 'ONAY_BEKLIYOR' | 'ONAYLANDI' | 'GIB_BEKLENIYOR' | 'TAMAMLANDI' | 'HATA' | 'IPTAL'
+
+function classify(invoice: Invoice): InvoiceUiState {
+  if (invoice.status === 'CANCELLED') return 'IPTAL'
+  if (invoice.status === 'PENDING_APPROVAL') return 'ONAY_BEKLIYOR'
+  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA' : 'TASLAK'
+  // APPROVED
+  if (invoice.efaturaStatus === 'CONFIRMED') return 'TAMAMLANDI'
+  if (invoice.efaturaStatus === 'PENDING') return 'GIB_BEKLENIYOR'
+  return 'ONAYLANDI'
+}
+
+const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
+  TASLAK: 'Taslak',
+  ONAY_BEKLIYOR: 'Onay Bekliyor',
+  ONAYLANDI: 'Onaylandı / Gönderime Hazır',
+  GIB_BEKLENIYOR: 'GİB Onayı Bekleniyor',
+  TAMAMLANDI: 'Başarıyla Tamamlandı',
+  HATA: 'Hata Aldı / Reddedildi',
+  IPTAL: 'İptal Edildi',
+}
+const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
+  TASLAK: 'status-draft',
+  ONAY_BEKLIYOR: 'status-default',
+  ONAYLANDI: 'status-approved',
+  GIB_BEKLENIYOR: 'status-default',
+  TAMAMLANDI: 'status-approved',
+  HATA: 'status-cancelled',
+  IPTAL: 'status-cancelled',
+}
 
 /**
  * bkz. PROGRESS.md madde 39 - "Fatura Listesi" (Sistem geneli Sidebar Menu
@@ -45,9 +84,8 @@ export function InvoiceListPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  const statusBadgeClass = (status?: string) =>
-    status === 'APPROVED' ? 'status-approved' : status === 'CANCELLED' ? 'status-cancelled' : 'status-draft'
-  const statusLabel = (status?: string) => (status === 'APPROVED' ? 'Onayli' : status === 'CANCELLED' ? 'Iptal' : 'Taslak')
+  const statusBadgeClass = (invoice: Invoice) => UI_STATE_BADGE_CLASS[classify(invoice)]
+  const statusLabel = (invoice: Invoice) => UI_STATE_LABELS[classify(invoice)]
 
   const withError = async (action: () => Promise<void>, fallback: string) => {
     setError(null)
@@ -59,10 +97,32 @@ export function InvoiceListPage() {
     }
   }
 
-  const onSendToGib = (invoice: Invoice) =>
+  // bkz. GÖREV bölüm 11 - "Taslak" -[Onaya Gönder]-> "Onay Bekliyor" -[Onayla]-> "Onaylandı" -[GİB'e
+  // Gönder]-> "GİB Onayı Bekleniyor" (dört AYRI aksiyon, dördü de kendi statüsünde tek adımlık).
+  const onSubmitForApproval = (invoice: Invoice) =>
+    withError(async () => {
+      await apiClient.post(`/api/sales/invoices/${invoice.id}/submit-for-approval`)
+    }, 'Fatura onaya gönderilemedi')
+
+  const onApprove = (invoice: Invoice) =>
     withError(async () => {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/approve`)
-    }, 'Fatura onaylanamadi / GiB\'e gonderilemedi')
+    }, 'Fatura onaylanamadı')
+
+  const onRejectApproval = (invoice: Invoice) => {
+    const reason = window.prompt(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
+    if (!reason) return
+    withError(async () => {
+      await apiClient.post(`/api/sales/invoices/${invoice.id}/reject-approval`, { reason })
+    }, 'Fatura reddedilemedi')
+  }
+
+  const onSendToGib = (invoice: Invoice) =>
+    withError(async () => {
+      await apiClient.post(`/api/sales/invoices/${invoice.id}/send-to-gib`)
+    }, "Fatura GİB'e gönderilemedi")
+
+  const onSorgula = () => navigate('/efatura/outbox')
 
   const onCancel = (invoice: Invoice) => {
     if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
@@ -70,6 +130,15 @@ export function InvoiceListPage() {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/cancel`)
     }, 'Fatura iptal edilemedi')
   }
+
+  const onCancelBeforeGib = (invoice: Invoice) => {
+    if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
+    withError(async () => {
+      await apiClient.post(`/api/sales/invoices/${invoice.id}/cancel-before-gib`)
+    }, 'Fatura iptal edilemedi')
+  }
+
+  const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
   const onDelete = (invoice: Invoice) => {
     if (!window.confirm(`${invoice.invoiceNumber} numarali taslak fatura silinsin mi?`)) return
@@ -131,10 +200,10 @@ export function InvoiceListPage() {
     {
       key: 'status',
       header: 'Durum',
-      accessor: (i) => i.status ?? '-',
+      accessor: (i) => statusLabel(i),
       filterType: 'enum',
-      enumOptions: ['DRAFT', 'APPROVED', 'CANCELLED'],
-      render: (i) => <span className={`status-badge ${statusBadgeClass(i.status)}`}>{statusLabel(i.status)}</span>,
+      enumOptions: Object.values(UI_STATE_LABELS),
+      render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
     },
     {
       key: 'linkedDeliveryNote',
@@ -172,7 +241,7 @@ export function InvoiceListPage() {
         title="Fatura Listesi"
         badge={{
           icon: FileText,
-          text: `${invoices.filter((i) => i.status === 'DRAFT').length} Taslak / ${invoices.filter((i) => i.status === 'APPROVED').length} Onayli`,
+          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'TAMAMLANDI').length} Tamamlandı`,
         }}
         actions={
           <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
@@ -204,66 +273,110 @@ export function InvoiceListPage() {
         actionsWidth="260px"
         selectable
         renderRowActions={(invoice) => {
-          // bkz. GÖREV bölüm 7 (madde 46) - "Düzenle"/"Sil" artık `isDraft`in yanı sıra otomatik
-          // olarak doğru davranır: efaturaStatus REJECTED -> status DRAFT (yeniden düzenlenebilir),
-          // PENDING/CONFIRMED -> status APPROVED (kilitli) - bkz. SalesInvoiceService.
-          const isDraft = invoice.status === 'DRAFT'
-          const isApproved = invoice.status === 'APPROVED'
-          const isConfirmed = invoice.efaturaStatus === 'CONFIRMED'
+          // bkz. GÖREV bölüm 11 (madde 63) - "Fatura Statü ve Buton Yönetimi State Machine":
+          // her durumda görünecek buton kümesi TABLODAKİ gibi KESİN olarak kilitlenir.
+          const state = classify(invoice)
+          const tahsilatEkleButton = (
+            <button
+              type="button"
+              title="Tahsilat Ekle"
+              onClick={() =>
+                navigate(`/finance/transactions/form?partyType=CUSTOMER&partyId=${invoice.customerId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`)
+              }
+            >
+              <Wallet size={16} />
+            </button>
+          )
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-              <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                <Eye size={16} />
-              </button>
-              <button type="button" title="Yazdır / PDF" onClick={() => onPrint(invoice)}>
-                <Printer size={16} />
-              </button>
-              <button type="button" title="Kopyala / Yinele" onClick={() => onDuplicate(invoice)}>
-                <Copy size={16} />
-              </button>
-              {isDraft && (
-                <button type="button" title="Onayla & GİB'e Gönder" onClick={() => onSendToGib(invoice)}>
-                  <Zap size={16} />
+              {state === 'TASLAK' && (
+                <>
+                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                  <button type="button" title="Onaya Gönder" onClick={() => onSubmitForApproval(invoice)}>
+                    <Send size={16} />
+                  </button>
+                  <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
+                    <Copy size={16} />
+                  </button>
+                  <button type="button" title="Düzenle" onClick={() => navigate(`/sales/invoices/form?editId=${invoice.id}`)}>
+                    <Pencil size={16} />
+                  </button>
+                  <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
+                    <Trash2 size={16} />
+                  </button>
+                </>
+              )}
+              {state === 'ONAY_BEKLIYOR' && (
+                <>
+                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                  <button type="button" title="Onayla" onClick={() => onApprove(invoice)}>
+                    <CheckCircle2 size={16} />
+                  </button>
+                  <button type="button" title="Reddet" onClick={() => onRejectApproval(invoice)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
+              )}
+              {state === 'ONAYLANDI' && (
+                <>
+                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                  <button type="button" title="GİB'e Gönder" onClick={() => onSendToGib(invoice)}>
+                    <Send size={16} />
+                  </button>
+                  {tahsilatEkleButton}
+                  <button type="button" title="İptal Et" onClick={() => onCancelBeforeGib(invoice)}>
+                    <Ban size={16} />
+                  </button>
+                </>
+              )}
+              {state === 'GIB_BEKLENIYOR' && (
+                <button type="button" title="Sorgula" onClick={onSorgula}>
+                  <Search size={16} />
                 </button>
               )}
-              {isDraft && (
-                <button type="button" title="Düzenle" onClick={() => navigate(`/sales/invoices/form?editId=${invoice.id}`)}>
-                  <Pencil size={16} />
-                </button>
+              {state === 'TAMAMLANDI' && (
+                <>
+                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                  <button type="button" title="PDF / XML İndir" onClick={() => onPrint(invoice)}>
+                    <Download size={16} />
+                  </button>
+                  <button type="button" title="Mail Gönder" onClick={onMailSend}>
+                    <Mail size={16} />
+                  </button>
+                  {tahsilatEkleButton}
+                  {/* bkz. madde 61 - İade Et bu tablonun literal listesinde YOK ama önceki
+                      görevde inşa edilmiş, çalışan bir özellik; kaldırmak bilinçsiz bir
+                      regresyon olurdu - yalnızca gerçekten TAMAMLANMIŞ (resmi, GİB onaylı)
+                      faturalarda anlamlı olduğundan burada KORUNDU (bkz. PROGRESS.md). */}
+                  <button type="button" title="İade Et" onClick={() => navigate(`/sales/returns/form?originalInvoiceId=${invoice.id}`)}>
+                    <RotateCcw size={16} />
+                  </button>
+                  <button type="button" title="GiB İptal / İtiraz İşle" onClick={() => onCancel(invoice)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
               )}
-              {isDraft && (
-                <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
-                  <Trash2 size={16} />
-                </button>
+              {state === 'HATA' && (
+                <>
+                  <button type="button" title="Hata Detayı" onClick={() => openDetail(invoice)}>
+                    <AlertTriangle size={16} />
+                  </button>
+                  <button type="button" title="Kopyala / Yeni Taslak" onClick={() => onDuplicate(invoice)}>
+                    <Copy size={16} />
+                  </button>
+                </>
               )}
-              {isApproved && (
-                <button
-                  type="button"
-                  title="İade Et"
-                  onClick={() => navigate(`/sales/returns/form?originalInvoiceId=${invoice.id}`)}
-                >
-                  <RotateCcw size={16} />
-                </button>
-              )}
-              {isApproved && (
-                <button
-                  type="button"
-                  title="Tahsilat Ekle"
-                  onClick={() =>
-                    navigate(
-                      `/finance/transactions/form?partyType=CUSTOMER&partyId=${invoice.customerId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`,
-                    )
-                  }
-                >
-                  <Wallet size={16} />
-                </button>
-              )}
-              {/* bkz. GÖREV bölüm 7.B.3 - yalnizca GİB Onaylandi (CONFIRMED, gercek bir Yevmiye
-                  Fisi kesilmis) faturalar icin izinlidir; PENDING olanlar Giden e-Faturalar
-                  ekranindan (bkz. EInvoiceOutboxPage.tsx) Reddedildi ile geri alinir. */}
-              {isApproved && isConfirmed && (
-                <button type="button" title="GiB İptal / İtiraz İşle" onClick={() => onCancel(invoice)}>
-                  <XCircle size={16} />
+              {state === 'IPTAL' && (
+                <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
+                  <Eye size={16} />
                 </button>
               )}
             </div>
@@ -292,8 +405,13 @@ export function InvoiceListPage() {
                 <strong>Fatura Senaryosu / Tipi:</strong> {detail.invoiceProfile ?? '-'} / {detail.invoiceType ?? '-'}
               </div>
               <div>
-                <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail.status)}`}>{statusLabel(detail.status)}</span>
+                <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail)}`}>{statusLabel(detail)}</span>
               </div>
+              {detail.approvalRejectionReason && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <strong>Red Gerekçesi:</strong> {detail.approvalRejectionReason}
+                </div>
+              )}
               <div>
                 <strong>GİB ETTN:</strong> {detail.gibEttn ?? '-'}
               </div>

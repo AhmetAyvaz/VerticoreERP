@@ -65,18 +65,16 @@ const MODULE_LABELS: Record<string, string> = {
   EFATURA: 'E-Dönüşüm',
 }
 
-// bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 2) - "E-Dönüşüm > Fatura
-// Yönetimi > {Gelen/Giden Faturalar}" agacinin ORTA katmani: `MODULES_WITH_SUBCATEGORIES`teki
-// 3 sabit kategori (İşlemler/Raporlar/Kurulum) mekanizmasindan FARKLI olarak, burada modulun
-// TEK bir isimli alt-baslik grubu vardir - ama ARTIK İşlemler/Raporlar/Kurulum ile AYNI
-// akordiyon (aç/kapa, toggleGroup+manuallyOpenGroups) davranisini kullanir (eskiden
-// DAIMA-AÇIK sabit bir baslikti - bkz. bu satirin eski hali için git geçmişi).
-const MODULE_STATIC_SUBGROUP_LABEL: Record<string, string> = {
-  EFATURA: 'Fatura Yönetimi',
-}
-const MODULE_STATIC_SUBGROUP_ICON: Record<string, LucideIcon> = {
-  EFATURA: FileText,
-}
+// bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+// prompt bölüm 14 - "E-Dönüşüm > {e-Fatura, e-İrsaliye}" iki AYRI akordiyon grubu (eskiden
+// EFATURA modülünün TEK bir "Fatura Yönetimi" statik alt-grubu vardı - bkz. bu satırların eski
+// hali için git geçmişi; artık rota ÖN EKİNE göre (route prefix) BİRDEN FAZLA statik alt-grup
+// türetilir, her biri İşlemler/Raporlar/Kurulum ile AYNI aç/kapa (toggleGroup+
+// manuallyOpenGroups) akordiyon davranışını kullanır).
+const EFATURA_STATIC_SUBGROUPS: { prefix: string; key: string; label: string; icon: LucideIcon }[] = [
+  { prefix: '/efatura/', key: 'EFATURA_INVOICE', label: 'e-Fatura', icon: FileText },
+  { prefix: '/edespatch/', key: 'EFATURA_DESPATCH', label: 'e-İrsaliye', icon: Truck },
+]
 
 // bkz. PROGRESS.md madde 41 - GÖREV bölüm 2 (Ikon Standartlastirmasi): emoji/
 // rengarenk ucuncu-taraf ikonlar kaldirildi, tek bir vektorel ikon
@@ -105,6 +103,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports': BarChart3,
   '/inventory/settings/categories': ListTree,
   '/inventory/settings': Settings,
+  '/finance/accounts': Landmark,
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
   '/finance/transactions': Repeat,
@@ -130,6 +129,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/settings/numerators': ListTree,
   '/efatura/outbox': Send,
   '/efatura/inbox': Inbox,
+  '/edespatch/outbox': Send,
+  '/edespatch/inbox': Inbox,
 }
 
 const MODULE_ICONS: Record<string, LucideIcon> = {
@@ -168,6 +169,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/purchases/suppliers/form',
   '/purchases/invoices/form',
   '/purchases/invoices',
+  '/finance/accounts',
   '/finance/accounts/form',
   '/finance/transactions/form',
   '/finance/checks/form',
@@ -215,6 +217,8 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. GÖREV bölüm 7 (madde 46).
   '/efatura/outbox',
   '/efatura/inbox',
+  '/edespatch/outbox',
+  '/edespatch/inbox',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
@@ -338,12 +342,14 @@ export function AppLayout() {
                       MODULE_LABELS[module] ?? module
                     )}
                   </div>
-                  {MODULE_STATIC_SUBGROUP_LABEL[module] && !collapsed ? (
-                    (() => {
-                      const groupKey = `${module}::STATIC`
-                      const hasActiveRoute = items.some((item) => location.pathname === item.route || location.pathname === `/soon${item.route}`)
+                  {module === 'EFATURA' && !collapsed ? (
+                    EFATURA_STATIC_SUBGROUPS.map((subgroup) => {
+                      const subItems = items.filter((item) => item.route.startsWith(subgroup.prefix))
+                      if (subItems.length === 0) return null
+                      const groupKey = `${module}::${subgroup.key}`
+                      const hasActiveRoute = subItems.some((item) => location.pathname === item.route || location.pathname === `/soon${item.route}`)
                       const isOpen = manuallyOpenGroups.has(groupKey) || hasActiveRoute
-                      const StaticIcon = MODULE_STATIC_SUBGROUP_ICON[module] ?? FolderCog
+                      const StaticIcon = subgroup.icon
                       return (
                         <div className="sidebar-subgroup" key={groupKey}>
                           <button
@@ -352,13 +358,13 @@ export function AppLayout() {
                             onClick={() => toggleGroup(groupKey)}
                           >
                             <StaticIcon size={13} strokeWidth={2} className="sidebar-subgroup-icon" />
-                            <span>{MODULE_STATIC_SUBGROUP_LABEL[module]}</span>
+                            <span>{subgroup.label}</span>
                             <ChevronRight size={13} strokeWidth={2} className="sidebar-subgroup-chevron" />
                           </button>
-                          {isOpen && <div className="sidebar-subgroup-items">{items.map(renderLink)}</div>}
+                          {isOpen && <div className="sidebar-subgroup-items">{subItems.map(renderLink)}</div>}
                         </div>
                       )
-                    })()
+                    })
                   ) : useSubcategories
                     ? (() => {
                         const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [] }

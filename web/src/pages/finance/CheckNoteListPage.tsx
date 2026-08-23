@@ -121,12 +121,12 @@ export function CheckNoteListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Finans Yonetimi', 'Islemler', 'Cek/Senet Hareketleri']}
-        title="Cek/Senet Hareketleri"
+        breadcrumb={['Finans Yönetimi', 'İşlemler', 'Çek/Senet Listesi']}
+        title="Çek/Senet Listesi"
         badge={{ icon: FileSignature, text: `Toplam: ${checks.length} Kayit` }}
         actions={
           <Link to="/finance/checks/form" className="btn btn-primary">
-            + Yeni Cek/Senet
+            + Yeni Çek/Senet Ekle
           </Link>
         }
       />

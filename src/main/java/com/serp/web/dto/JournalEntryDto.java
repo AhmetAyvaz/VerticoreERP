@@ -38,4 +38,10 @@ public class JournalEntryDto {
     private Long reversalOfEntryId;
     private String reversalOfEntryNumber;
     private Boolean isReversed;
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 8/9 - {@code isReversed=true} iken BU fişi storno eden fişin KENDİ numarası
+     * (UI'da "Storno Fişi: YEV-XXX" bağlantısı için; {@code reversalOfEntryNumber} TERS
+     * yöndür - "bu fiş HANGİ fişin stornosudur"). */
+    private String reversalEntryNumber;
+    private Long reversalEntryId;
 }

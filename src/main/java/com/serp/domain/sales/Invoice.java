@@ -50,6 +50,10 @@ public class Invoice {
     @Column(length = 20)
     private DocumentStatus status = DocumentStatus.DRAFT;
 
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Reddet" (Onay Bekliyor -&gt; Taslak) gerekçesi. */
+    @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
+    private String approvalRejectionReason;
+
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal;
 

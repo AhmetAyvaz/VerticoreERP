@@ -41,4 +41,19 @@ public class DeliveryNoteItem {
 
     @Column(name = "is_secondary_unit")
     private Boolean isSecondaryUnit = false;
+
+    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
+     * prompt bölüm 12/13 - Kısmi Kabul yanıtında alıcının GERÇEKTEN teslim aldığını kabul
+     * ettiği miktar (Ana Birim); Tam Kabul'de {@code quantity}yle eşittir, doldurulması
+     * ŞART DEĞİLDİR (yalnızca PARTIALLY_ACCEPTED/REJECTED yanıtında anlamlıdır). */
+    @Column(name = "accepted_quantity", precision = 18, scale = 3)
+    private BigDecimal acceptedQuantity;
+
+    /** bkz. sınıf yorumu - reddedilen/eksik/hasarlı net miktar (Ana Birim); "Hatalı/Eksik
+     * Listesi" Drawer'ında (bkz. bölüm 13) satır satır gösterilir. */
+    @Column(name = "rejected_quantity", precision = 18, scale = 3)
+    private BigDecimal rejectedQuantity;
+
+    @Column(name = "rejection_reason", length = 255)
+    private String rejectionReason;
 }

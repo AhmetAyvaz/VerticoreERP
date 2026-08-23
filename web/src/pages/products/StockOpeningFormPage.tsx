@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, Warehouse } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
 
 interface Line {
   productId: string
@@ -18,7 +18,6 @@ const emptyLine = (): Line => ({ productId: '', warehouseId: '', quantity: '', u
  * yeni StockMovementType.ACILIS). Hizmet tipi ürünler stok tutmadığından ürün seçim listesine
  * dahil edilmez. DeliveryNoteFormPage.tsx'teki kalem (satir) ekleme/silme deseni izlenir. */
 export function StockOpeningFormPage() {
-  const navigate = useNavigate()
   const [products, setProducts] = useState<Product[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [lines, setLines] = useState<Line[]>([emptyLine()])
@@ -59,15 +58,16 @@ export function StockOpeningFormPage() {
   }
 
   return (
-    <div>
-      <h2>Stok Acilis Fisi</h2>
-      <p className="form-hint">
-        Urun kartindan stok miktari elle degistirilemez; ilk stok girisi (devir) bu fisle yapilir. Kaydedilen her satir
-        ayri bir "ACILIS" tipi stok hareketi olusturur.
-      </p>
-      <form onSubmit={onSubmit} className="card">
-        {error && <p className="form-error">{error}</p>}
-        {success && <p style={{ color: 'var(--color-success)' }}>Stok acilis fisi kaydedildi.</p>}
+    <div className="form-page">
+      <FormPageHeader backRoute="/inventory/products" backLabel="Stok Listesine Dön" title="Stok Açılış Fişi" formId="stock-opening-form" />
+      <div className="form-page-body">
+        <p className="form-hint">
+          Ürün kartından stok miktarı elle değiştirilemez; ilk stok girişi (devir) bu fişle yapılır. Kaydedilen her satır
+          ayrı bir "AÇILIŞ" tipi stok hareketi oluşturur.
+        </p>
+        <form id="stock-opening-form" onSubmit={onSubmit} className="card">
+          {error && <p className="form-error">{error}</p>}
+          {success && <p style={{ color: 'var(--color-success)' }}>Stok açılış fişi kaydedildi.</p>}
         <table className="items-table">
           <thead>
             <tr>
@@ -123,20 +123,13 @@ export function StockOpeningFormPage() {
             ))}
           </tbody>
         </table>
-        <div className="card-actions">
-          <button type="button" className="btn btn-secondary" onClick={addLine}>
-            + Kalem Ekle
-          </button>
-        </div>
-        <div className="card-actions">
-          <button type="submit" className="btn btn-primary">
-            Kaydet
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/products')}>
-            Urun Listesine Don
-          </button>
-        </div>
-      </form>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={addLine}>
+              + Kalem Ekle
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

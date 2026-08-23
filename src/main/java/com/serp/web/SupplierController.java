@@ -15,6 +15,7 @@ import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
 import com.serp.service.PartyContactUpsertService;
+import com.serp.service.PartyTaxNumberUniquenessService;
 import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -43,6 +44,7 @@ public class SupplierController {
     private final PartyAddressRepository partyAddressRepository;
     private final PartyGroupRepository partyGroupRepository;
     private final PartyContactUpsertService partyContactUpsertService;
+    private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -54,7 +56,9 @@ public class SupplierController {
             PartyAddressUpsertService partyAddressUpsertService,
             PartyAddressRepository partyAddressRepository,
             PartyGroupRepository partyGroupRepository,
-            PartyContactUpsertService partyContactUpsertService) {
+            PartyContactUpsertService partyContactUpsertService,
+            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService) {
+        this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -105,6 +109,7 @@ public class SupplierController {
                 ? request.getSupplierCode()
                 : documentNumberingService.generate(companyId, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
+        partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
 
         Supplier supplier = new Supplier();
         supplier.setCompanyId(companyId);
@@ -148,6 +153,7 @@ public class SupplierController {
                 .map(supplier -> {
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, supplier.getSupplierCode()));
+                    partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), id);
                     supplier.setCompanyName(request.getCompanyName());
                     supplier.setTaxNumber(request.getTaxNumber());
                     supplier.setTaxOffice(request.getTaxOffice());

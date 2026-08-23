@@ -9,6 +9,10 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class DeliveryNoteItemDto {
+    /** bkz. GÖREV bölüm 12/13 (madde 63) - Kısmi Kabul yanıtı gönderiminde ("respond") satırı
+     * tanımlamak için gerekli; önceden bu DTO'da yoktu (satırlar yalnızca dizideki sırayla
+     * eşleniyordu). */
+    private Long id;
     private Long productId;
     private BigDecimal quantity;
     private BigDecimal unitPrice;
@@ -22,4 +26,9 @@ public class DeliveryNoteItemDto {
     private String stockCode;
     private String productName;
     private String unit;
+
+    /** bkz. GÖREV bölüm 12/13 - Kısmi Kabul/Red yanıtı sonrası dolan alanlar. */
+    private BigDecimal acceptedQuantity;
+    private BigDecimal rejectedQuantity;
+    private String rejectionReason;
 }

@@ -4,6 +4,7 @@ import { LoginPage } from './auth/LoginPage'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
+import { JournalEntryCreatePage } from './pages/accounting/JournalEntryCreatePage'
 import { JournalEntryDetailPage } from './pages/accounting/JournalEntryDetailPage'
 import { JournalEntryListPage } from './pages/accounting/JournalEntryListPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
@@ -13,9 +14,11 @@ import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
 import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
+import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage'
 import { CheckNoteFormPage } from './pages/finance/CheckNoteFormPage'
 import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
+import { PaymentListPage } from './pages/finance/PaymentListPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { PosPage } from './pages/pos/PosPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
@@ -46,10 +49,11 @@ import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
 import { AccountingTransactionsPage } from './pages/transactions/AccountingTransactionsPage'
-import { FinanceTransactionsPage } from './pages/transactions/FinanceTransactionsPage'
 import { InventoryTransactionsPage } from './pages/transactions/InventoryTransactionsPage'
 import { PurchaseTransactionsPage } from './pages/transactions/PurchaseTransactionsPage'
 import { SalesTransactionsPage } from './pages/transactions/SalesTransactionsPage'
+import { EDespatchInboxPage } from './pages/efatura/EDespatchInboxPage'
+import { EDespatchOutboxPage } from './pages/efatura/EDespatchOutboxPage'
 import { EInvoiceInboxPage } from './pages/efatura/EInvoiceInboxPage'
 import { EInvoiceOutboxPage } from './pages/efatura/EInvoiceOutboxPage'
 import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
@@ -96,6 +100,7 @@ function App() {
           <Route path="purchases/suppliers/form" element={<Navigate to="/purchases/suppliers/new" replace />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="purchases/invoices" element={<PurchaseInvoiceListPage />} />
+          <Route path="finance/accounts" element={<CashBankAccountListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />
           <Route path="finance/checks/form" element={<CheckNoteFormPage />} />
@@ -103,7 +108,7 @@ function App() {
           <Route path="sales/transactions" element={<SalesTransactionsPage />} />
           <Route path="purchases/transactions" element={<PurchaseTransactionsPage />} />
           <Route path="inventory/transactions" element={<InventoryTransactionsPage />} />
-          <Route path="finance/transactions" element={<FinanceTransactionsPage />} />
+          <Route path="finance/transactions" element={<PaymentListPage />} />
           <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
           <Route path="sales/reports" element={<SalesReportsPage />} />
           <Route path="purchases/reports" element={<PurchaseReportsPage />} />
@@ -116,7 +121,8 @@ function App() {
           <Route path="accounting/reports/journal-book" element={<JournalBookPage />} />
           <Route path="accounting/chart-of-accounts" element={<ChartOfAccountsPage />} />
           <Route path="accounting/journal-entries" element={<JournalEntryListPage />} />
-          <Route path="accounting/journal-entries/:id/edit" element={<JournalEntryDetailPage />} />
+          <Route path="accounting/journal-entries/create" element={<JournalEntryCreatePage />} />
+          <Route path="accounting/journal-entries/view/:id" element={<JournalEntryDetailPage />} />
           <Route path="accounting/fiscal-years" element={<FiscalYearListPage />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />
           <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
@@ -138,6 +144,8 @@ function App() {
           <Route path="settings/numerators" element={<NumeratorListPage />} />
           <Route path="efatura/outbox" element={<EInvoiceOutboxPage />} />
           <Route path="efatura/inbox" element={<EInvoiceInboxPage />} />
+          <Route path="edespatch/outbox" element={<EDespatchOutboxPage />} />
+          <Route path="edespatch/inbox" element={<EDespatchInboxPage />} />
           <Route path="sales/pos" element={<PosPage />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />

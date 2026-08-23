@@ -23,6 +23,8 @@ public class InvoiceDto {
     private String status;
     /** bkz. GÖREV bölüm 7 (madde 46) - {@link com.serp.domain.common.EfaturaStatus}. */
     private String efaturaStatus;
+    /** bkz. GÖREV bölüm 11 (madde 63) - "Reddet" gerekçesi. */
+    private String approvalRejectionReason;
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;

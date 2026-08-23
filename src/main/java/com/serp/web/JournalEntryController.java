@@ -20,6 +20,7 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.repository.UserRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.CariMovementService;
 import com.serp.service.DocumentNumberingService;
 import com.serp.service.DocumentSequenceService;
 import com.serp.service.FieldDefinitionValidationService;
@@ -57,6 +58,7 @@ public class JournalEntryController {
     private final FiscalYearRepository fiscalYearRepository;
     private final SystemParameterService systemParameterService;
     private final DocumentSequenceService documentSequenceService;
+    private final CariMovementService cariMovementService;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -68,7 +70,8 @@ public class JournalEntryController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             FiscalYearRepository fiscalYearRepository,
             SystemParameterService systemParameterService,
-            DocumentSequenceService documentSequenceService) {
+            DocumentSequenceService documentSequenceService,
+            CariMovementService cariMovementService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -79,6 +82,7 @@ public class JournalEntryController {
         this.fiscalYearRepository = fiscalYearRepository;
         this.systemParameterService = systemParameterService;
         this.documentSequenceService = documentSequenceService;
+        this.cariMovementService = cariMovementService;
     }
 
     @GetMapping
@@ -172,7 +176,14 @@ public class JournalEntryController {
         }
         assertNotLocked(companyId, entry.getEntryDate());
         entry.setStatus(JournalStatus.POSTED);
-        return toDto(journalEntryRepository.save(entry), companyId);
+        JournalEntry posted = journalEntryRepository.save(entry);
+        // bkz. GÖREV bölüm 10 (madde 63) - Manuel fiş POSTED'a geçtiği AN, 120/320 + Cari
+        // Kart içeren satırlar için cari_movements'a yazılır ve bakiye bu satırların NET
+        // etkisiyle güncellenir (bkz. CariMovementService). OTOMATIK fişler zaten burada asla
+        // DRAFT olarak bulunmaz (her zaman doğrudan POSTED üretilir), bu yüzden ek bir
+        // entryType kontrolüne gerek YOK - bu endpoint'e ulaşan her fiş zaten MANUELdir.
+        cariMovementService.recordForJournalEntry(posted);
+        return toDto(posted, companyId);
     }
 
     /** bkz. post()/update()/delete() - GÖREV §7 (Mali Yıl) ve §27 (ACCT_LOCK_DATE, bkz.
@@ -415,7 +426,12 @@ public class JournalEntryController {
             line.setPartyId(originalLine.getPartyId());
             reversal.addLine(line);
         }
-        return toDto(journalEntryRepository.save(reversal), companyId);
+        JournalEntry savedReversal = journalEntryRepository.save(reversal);
+        // bkz. GÖREV bölüm 10 - orijinal fişin cari etkisini de TERSİNE çevirir (satırlar
+        // BORÇ/ALACAK yer değiştirmiş halde kopyalandığından, aynı metod NET etkiyi doğru
+        // hesaplar - iki cari_movements satırı birbirini sıfırlar).
+        cariMovementService.recordForJournalEntry(savedReversal);
+        return toDto(savedReversal, companyId);
     }
 
     private JournalEntryDto toDto(JournalEntry entry, Long companyId) {
@@ -447,6 +463,12 @@ public class JournalEntryController {
                     .ifPresent(orig -> dto.setReversalOfEntryNumber(orig.getEntryNumber()));
         }
         dto.setIsReversed(journalEntryRepository.existsByCompanyIdAndReversalOfEntryId(companyId, entry.getId()));
+        journalEntryRepository
+                .findFirstByCompanyIdAndReversalOfEntryId(companyId, entry.getId())
+                .ifPresent(reversal -> {
+                    dto.setReversalEntryNumber(reversal.getEntryNumber());
+                    dto.setReversalEntryId(reversal.getId());
+                });
         return dto;
     }
 
