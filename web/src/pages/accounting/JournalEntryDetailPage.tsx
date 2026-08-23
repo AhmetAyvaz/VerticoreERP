@@ -156,11 +156,6 @@ export function JournalEntryDetailPage() {
               </div>
               <div>
                 <strong>Tür:</strong> {fisTipiLabel(entry.entryType)}
-                {isOtomatik && (
-                  <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>
-                    [Sistem]
-                  </span>
-                )}
               </div>
               <div>
                 <strong>Durum:</strong>{' '}

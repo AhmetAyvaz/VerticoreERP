@@ -302,6 +302,23 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
+    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - "GİB'e Gönderiliyor"
+     * durumunda [Sorgula]: GİB şema kontrolünü BAŞARIYLA geçti simülasyonu. */
+    @PostMapping("/{id}/confirm-gib-submission")
+    public ResponseEntity<DeliveryNoteDto> confirmGibSubmission(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.confirmGibSubmission(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    /** bkz. aynı bölüm - "GİB'e Gönderiliyor" durumunda [Sorgula]: GİB şema/format HATASI
+     * simülasyonu ("Hata Aldı"). */
+    @PostMapping("/{id}/reject-gib-submission")
+    public ResponseEntity<DeliveryNoteDto> rejectGibSubmission(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+        String message = body == null ? null : body.get("message");
+        DeliveryNote dn = deliveryNoteService.rejectGibSubmission(id, message);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
     /** bkz. bölüm 12 - "Alıcı Onayı" simülasyonu. {@code result}: ACCEPTED | PARTIALLY_ACCEPTED |
      * REJECTED. Kısmi Kabul'de {@code lines}: [{itemId, acceptedQuantity, reason}]. */
     @PostMapping("/{id}/respond")

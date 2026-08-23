@@ -210,12 +210,14 @@ public class PaymentController {
                                 ? Line.credit(l.getAccountCode(), l.getDebit())
                                 : Line.debit(l.getAccountCode(), l.getCredit()))
                         .toList();
+                // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı": otomatik ters kayıt
+                // açıklaması orijinal işlem türü etiketinin başına "İptal - " ön eki alır.
                 JournalEntry reversalEntry = financeJournalPostingService.post(
                         companyId,
                         java.time.LocalDate.now(),
                         PostingEventType.FINANCE_PAYMENT_POSTED,
                         original.getId(),
-                        "Iptal/Ters Kayit - " + originalEntry.getEntryNumber(),
+                        "İptal - " + describePayment(original.getPaymentType(), original.getPaymentMethod(), original),
                         CurrentUser.get().userId(),
                         reversedLines);
                 // bkz. SalesInvoiceService#cancelApproved AYNI yorum - master prompt bölüm 8/9.
@@ -396,9 +398,24 @@ public class PaymentController {
         }
     }
 
+    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü Başlık
+     * Standartları": Belge No zaten "Belge No / Kaynak" sütununda gösterildiği için açıklamada
+     * TEKRAR edilmez (eskiden "... - odeme id=X" ekleniyordu); yalnızca GÖREV'in verdiği
+     * standart Kasa/Banka işlem türü etiketi yazılır. Kredi Kartı/POS için GÖREV'in tablosunda
+     * literal bir etiket YOK - bilinçli bir uzatma olarak "Kredi Kartı Tahsilatı/Ödemesi"
+     * kullanılır (bkz. PROGRESS.md). */
     private String describePayment(FinancePaymentType paymentType, String method, Payment payment) {
-        String typeLabel = paymentType == FinancePaymentType.TAHSILAT ? "Tahsilat" : "Odeme";
-        return typeLabel + " (" + (method == null ? "-" : method) + ") - odeme id=" + payment.getId();
+        boolean isTahsilat = paymentType == FinancePaymentType.TAHSILAT;
+        if ("NAKIT".equals(method)) {
+            return isTahsilat ? "Nakit Tahsilat" : "Nakit Ödeme";
+        }
+        if ("HAVALE_EFT".equals(method)) {
+            return isTahsilat ? "Gelen Havale" : "Gönderilen EFT";
+        }
+        if ("KREDI_KARTI".equals(method)) {
+            return isTahsilat ? "Kredi Kartı Tahsilatı" : "Kredi Kartı Ödemesi";
+        }
+        return isTahsilat ? "Tahsilat" : "Ödeme";
     }
 
     private static BigDecimal nz(BigDecimal value) {

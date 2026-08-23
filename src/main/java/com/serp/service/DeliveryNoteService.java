@@ -199,22 +199,54 @@ public class DeliveryNoteService {
         return saved;
     }
 
-    /** "Onaylandı" -&gt; "GİB'e Gönderiliyor"/"GİB Onayı Bekleniyor" (Invoice.efaturaStatus ile
-     * AYNI PENDING mekanizması - bu simüle sistemde gönderim VE onay-bekleme tek bir
-     * `PENDING` durumuna karşılık gelir, bkz. DeliveryNoteListPage.tsx sınıf yorumu). */
+    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 (satır 3/4) - "Onaylandı"
+     * -&gt; "GİB'e Gönderiliyor": API tetiklenir, karekod üretilir; henüz alıcıya İLETİLMEMİŞTİR
+     * ({@link #confirmGibSubmission}/{@link #rejectGibSubmission} ile ilerler). */
     @Transactional
     public DeliveryNote sendToGib(Long id) {
         DeliveryNote dn = get(id);
         if (dn.getApprovalStatus() != DocumentStatus.APPROVED || dn.getEdespatchStatus() != DespatchEfaturaStatus.NONE) {
             throw new BusinessRuleViolationException("Yalnızca Onaylanmış ve GİB'e henüz gönderilmemiş irsaliye gönderilebilir: id=" + id);
         }
-        dn.setEdespatchStatus(DespatchEfaturaStatus.PENDING);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.SUBMITTING);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         // bkz. izole ortamda bulunup düzeltilen gerçek hata (SalesInvoiceService#cancelBeforeGibSend
         // ile AYNI kalıp) - bu metod items'i initialize ETMİYORDU, controller'ın (transaction
         // dışındaki) toDto() çağrısı LazyInitializationException ile patlıyordu.
         Hibernate.initialize(saved.getItems());
         return saved;
+    }
+
+    /** bkz. GÖREV bölüm 3 (satır 4) - "[Sorgula]" simülasyonu: GİB şema/format kontrolünü
+     * BAŞARIYLA geçti, irsaliye artık fiilen alıcıya iletiliyor ("Yolda/Alıcı Onayı Bekleniyor"). */
+    @Transactional
+    public DeliveryNote confirmGibSubmission(Long id) {
+        DeliveryNote dn = requireSubmitting(id);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.PENDING);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** bkz. GÖREV bölüm 3 (satır 9) - "[Sorgula]" simülasyonu: GİB şema/format hatasıyla
+     * REDDETTİ ("Hata Aldı") - irsaliye alıcıya hiç iletilmemiştir, {@code gibErrorMessage}
+     * [Hata Detayı] butonuyla gösterilir. */
+    @Transactional
+    public DeliveryNote rejectGibSubmission(Long id, String errorMessage) {
+        DeliveryNote dn = requireSubmitting(id);
+        dn.setEdespatchStatus(DespatchEfaturaStatus.ERROR);
+        dn.setGibErrorMessage(errorMessage == null || errorMessage.isBlank() ? "GİB şema/format hatası (simülasyon)" : errorMessage);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    private DeliveryNote requireSubmitting(Long id) {
+        DeliveryNote dn = get(id);
+        if (dn.getEdespatchStatus() != DespatchEfaturaStatus.SUBMITTING) {
+            throw new BusinessRuleViolationException("Yalnızca GİB'e Gönderiliyor durumundaki irsaliye için gönderim sorgusu işlenebilir: id=" + id);
+        }
+        return dn;
     }
 
     /** bkz. sınıf yorumu bölüm 12 - "Alıcı Onayı" simülasyonu: Tam Kabul. */

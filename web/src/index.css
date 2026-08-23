@@ -991,6 +991,21 @@ tbody tr:last-child td {
 .items-table input {
   padding: 0.4rem 0.5rem;
 }
+/* bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 1 - Yevmiye Fişi satır
+ * tablosu `table-layout: fixed` + yüzdesel `<th>` genişlikleriyle çalışır; hücre içindeki
+ * input/select/SearchableSelect'in KENDİSİ de o genişliği doldurmazsa sütun hizası bozulur -
+ * bu yüzden yalnızca BU tabloya özel (diğer `.items-table` kullanan ekranları etkilemeden)
+ * width:100% zorlanır. */
+.journal-entry-table {
+  table-layout: fixed;
+}
+.journal-entry-table input,
+.journal-entry-table select,
+.journal-entry-table .searchable-select,
+.journal-entry-table .searchable-select input {
+  width: 100%;
+  box-sizing: border-box;
+}
 .saved-hint {
   color: var(--color-success);
   font-size: 0.8rem;

@@ -344,8 +344,12 @@ export interface DeliveryNote {
   /** bkz. GÖREV bölüm 12 (madde 63) - dahili onay akışı: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED'. */
   approvalStatus?: string
   approvalRejectionReason?: string
-  /** bkz. aynı bölüm - GİB+alıcı yanıtı: 'NONE' | 'PENDING' | 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED'. */
+  /** bkz. aynı bölüm - GİB+alıcı yanıtı: 'NONE' | 'SUBMITTING' | 'PENDING' | 'ACCEPTED' |
+   * 'PARTIALLY_ACCEPTED' | 'REJECTED' | 'ERROR' (bkz. "SERP Yevmiye Fişi UI Revizyonu..."
+   * master prompt bölüm 3 - SUBMITTING/ERROR YENİ). */
   edespatchStatus?: string
+  /** bkz. aynı bölüm - yalnızca edespatchStatus==ERROR iken dolu. */
+  gibErrorMessage?: string
   source?: string
   items: DeliveryNoteItem[]
 

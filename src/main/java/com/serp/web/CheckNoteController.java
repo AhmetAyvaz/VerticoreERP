@@ -149,7 +149,9 @@ public class CheckNoteController {
                 java.time.LocalDate.now(),
                 PostingEventType.CHECK_NOTE_COLLECTED,
                 checkNote.getId(),
-                "Cek/Senet Tahsilati - " + (checkNote.getInstrumentNumber() == null ? "#" + checkNote.getId() : checkNote.getInstrumentNumber()),
+                // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - Belge No
+                // zaten "Belge No / Kaynak" sütununda gösterildiğinden açıklamada tekrarlanmaz.
+                "Çek/Senet Tahsilatı",
                 CurrentUser.get().userId(),
                 List.of(Line.debit(account.getAccountCode(), checkNote.getAmount()), Line.credit("101.01", checkNote.getAmount())));
 

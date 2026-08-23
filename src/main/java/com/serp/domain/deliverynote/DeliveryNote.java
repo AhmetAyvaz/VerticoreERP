@@ -88,6 +88,12 @@ public class DeliveryNote {
     @Column(name = "edespatch_status", length = 20)
     private DespatchEfaturaStatus edespatchStatus = DespatchEfaturaStatus.NONE;
 
+    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - "Hata Aldı" (ERROR)
+     * durumunda GİB'in simüle edilen şema/red gerekçesi; yalnızca edespatchStatus==ERROR
+     * iken dolu olur, [Hata Detayı] butonuyla gösterilir. */
+    @Column(name = "gib_error_message", columnDefinition = "TEXT")
+    private String gibErrorMessage;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DocumentSource source = DocumentSource.STANDARD;

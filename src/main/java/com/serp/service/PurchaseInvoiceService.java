@@ -183,7 +183,10 @@ public class PurchaseInvoiceService {
                 .grandTotal(invoice.getGrandTotal())
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(confirmedByUserId)
-                .description("Satin Alma Faturasi No: " + invoice.getInvoiceNumber())
+                // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü
+                // Başlık Standartları": Belge No zaten "Belge No / Kaynak" sütununda gösterildiği
+                // için açıklamada TEKRAR edilmez; yalnızca standart işlem türü etiketi yazılır.
+                .description("Alış Faturası")
                 .build();
         journalPostingService.post(context);
 
@@ -304,7 +307,8 @@ public class PurchaseInvoiceService {
                 .grandTotal(invoice.getGrandTotal())
                 .entryDate(java.time.LocalDate.now())
                 .createdBy(cancelledByUserId)
-                .description("Satin Alma Faturasi Iptali No: " + invoice.getInvoiceNumber())
+                // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı".
+                .description("İptal - Alış Faturası")
                 .build();
         com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
 

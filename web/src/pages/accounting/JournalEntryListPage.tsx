@@ -11,8 +11,10 @@ import { JournalEntryTraceability } from './JournalEntryTraceability'
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
  * (faturadan üretilmiş) fişler kendi "türü" yerine en yakın yasal karşılığıyla (Mahsup Fişi -
- * çift taraflı otomatik postalamalar mahiyeti gereği mahsup niteliğindedir) + küçük bir
- * "[Sistem]" rozetiyle gösterilir (bkz. render() - `isSystemGenerated`). */
+ * çift taraflı otomatik postalamalar mahiyeti gereği mahsup niteliğindedir) gösterilir.
+ * bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - eskiden bu satırın yanında
+ * küçük bir "[Sistem]" rozeti de gösteriliyordu; GÖREV'in açık isteğiyle TAMAMEN kaldırıldı
+ * (uyarı metni artık yalnızca `title` tooltip'inde kalır, satırda görsel gürültü üretmez). */
 const LEGAL_TYPE_LABELS: Record<string, string> = {
   ACILIS: 'Açılış Fişi',
   TAHSIL: 'Tahsil Fişi',
@@ -116,13 +118,8 @@ export function JournalEntryListPage() {
       filterType: 'enum',
       enumOptions: Object.values(LEGAL_TYPE_LABELS),
       render: (e) => (
-        <span>
+        <span title={e.entryType === 'OTOMATIK' ? REQUIRED_OTOMATIK_WARNING : undefined}>
           <span className="status-badge status-approved">{fisTipiLabel(e.entryType)}</span>
-          {e.entryType === 'OTOMATIK' && (
-            <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }} title={REQUIRED_OTOMATIK_WARNING}>
-              [Sistem]
-            </span>
-          )}
         </span>
       ),
     },
@@ -226,11 +223,6 @@ export function JournalEntryListPage() {
               </div>
               <div>
                 <strong>Tür:</strong> {fisTipiLabel(quickView.entryType)}
-                {quickView.entryType === 'OTOMATIK' && (
-                  <span className="status-badge status-default" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>
-                    [Sistem]
-                  </span>
-                )}
               </div>
               <div>
                 <strong>Durum:</strong>{' '}

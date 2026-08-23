@@ -30,8 +30,12 @@ public class DeliveryNoteDto {
     /** bkz. GÖREV bölüm 12 (madde 63) - dahili onay akışı (Taslak/Onay Bekliyor/Onaylandı). */
     private String approvalStatus;
     private String approvalRejectionReason;
-    /** bkz. aynı bölüm - GİB+alıcı yanıtı simülasyonu (NONE/PENDING/ACCEPTED/PARTIALLY_ACCEPTED/REJECTED). */
+    /** bkz. aynı bölüm - GİB+alıcı yanıtı simülasyonu (NONE/SUBMITTING/PENDING/ACCEPTED/
+     * PARTIALLY_ACCEPTED/REJECTED/ERROR). */
     private String edespatchStatus;
+    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - yalnızca
+     * edespatchStatus==ERROR iken dolu, [Hata Detayı] butonuyla gösterilir. */
+    private String gibErrorMessage;
     private String source;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();
 

@@ -3,30 +3,29 @@ import { useNavigate } from 'react-router-dom'
 import { JournalEntryForm } from './JournalEntryForm'
 
 /**
- * bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
- * prompt bölüm 6 - Yevmiye Fiş Listesi'ndeki "+ Yeni Fiş Ekle" butonunun açtığı yandan kayar
- * Drawer/Modal KALDIRILDI; işlem artık Fatura Ekleme ekranı mimarisinde tam sayfa bir form
- * (`/accounting/journal-entries/create`) - `JournalEntryDetailPage.tsx`nin DÜZENLEME modunda
- * `JournalEntryForm`ı AYNI `.form-page` kabuğuyla sardığı desenin BİREBİR aynısı (bkz. o
- * dosya), tutarlılık için tekrarlanır.
+ * bkz. "SERP Yevmiye Fişi UI Revizyonu, Otomatik Açıklama Temizliği, e-İrsaliye State Machine
+ * ve e-Dönüşüm Aksiyon Yönetimi Refactoring" master prompt bölüm 1 - "Yevmiye Ekle" formu
+ * artık Fatura Ekleme Formu'nun (bkz. SalesInvoiceFormPage.tsx) genişlik/padding/kart düzeni
+ * ile BİREBİR AYNI mimariyi kullanır: sabit `max-width:960px` + sticky header taşıyan eski
+ * `.form-page`/`.form-page-header` kabuğu (bkz. önceki sürüm, madde 63) TAMAMEN kaldırıldı -
+ * yerine Fatura'daki gibi düz bir üst "← Listeye Dön" satırı + `.card` sarmalayıcısı geldi
+ * (kart genişliği artık sayfanın geri kalanıyla AYNI, dar/sıkışmış görünüm ortadan kalkar).
+ * Gerçek `.card` sarmalayıcısı `JournalEntryForm.tsx`nin İÇİNE taşındı (bkz. o dosya) - böylece
+ * `JournalEntryDetailPage.tsx`nin DÜZENLEME modunda da AYNI kart görünümünü otomatik alır.
  */
 export function JournalEntryCreatePage() {
   const navigate = useNavigate()
   const onSaved = () => navigate('/accounting/journal-entries')
 
   return (
-    <div className="form-page">
-      <div className="form-page-header">
-        <div className="form-page-header-left">
-          <button type="button" className="form-page-back" onClick={() => navigate('/accounting/journal-entries')}>
-            <ArrowLeft size={16} /> Yevmiye Fiş Listesine Dön
-          </button>
-          <h2 className="form-page-title">Yeni Yevmiye Fişi</h2>
-        </div>
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
+        <button type="button" className="form-page-back" onClick={() => navigate('/accounting/journal-entries')}>
+          <ArrowLeft size={16} /> Yevmiye Fiş Listesine Dön
+        </button>
+        <h2 style={{ margin: 0 }}>Yeni Yevmiye Fişi</h2>
       </div>
-      <div className="form-page-body">
-        <JournalEntryForm onSaved={onSaved} />
-      </div>
+      <JournalEntryForm onSaved={onSaved} />
     </div>
   )
 }

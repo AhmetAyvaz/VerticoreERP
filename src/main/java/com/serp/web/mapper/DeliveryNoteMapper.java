@@ -31,6 +31,7 @@ public class DeliveryNoteMapper {
         dto.setApprovalStatus(deliveryNote.getApprovalStatus() == null ? null : deliveryNote.getApprovalStatus().name());
         dto.setApprovalRejectionReason(deliveryNote.getApprovalRejectionReason());
         dto.setEdespatchStatus(deliveryNote.getEdespatchStatus() == null ? null : deliveryNote.getEdespatchStatus().name());
+        dto.setGibErrorMessage(deliveryNote.getGibErrorMessage());
         dto.setSource(deliveryNote.getSource().name());
         List<DeliveryNoteItemDto> items = new ArrayList<>();
         for (DeliveryNoteItem item : deliveryNote.getItems()) {

@@ -40,14 +40,18 @@ function partyKindFor(accountCode: string): 'CUSTOMER' | 'SUPPLIER' | null {
 
 /**
  * bkz. GÖREV bölüm 2-3 (madde 47) - Yevmiye Fişi formu; eski standalone
- * `/accounting/journal-entries/form` sayfasının YERİNE geçer, artık
- * `JournalEntryListPage.tsx`'in "+ Yeni Yevmiye Fişi" butonuyla açtığı
- * `Drawer.tsx` içinde render edilir (bkz. GÖREV bölüm 2 - "Ultra Geniş
- * Slide-over Drawer", 9 sütunlu tablonun sıkışmasını önlemek için).
+ * `/accounting/journal-entries/form` sayfasının YERİNE geçer.
  * bkz. GÖREV bölüm 2/5.C (madde 48) - `editEntry` verilirse form DÜZENLEME modunda açılır
  * (PUT /{id}) - yalnızca manuel (OTOMATIK olmayan) fişler için JournalEntryListPage.tsx
  * tarafından ("✏️ Düzenle") çağrılır; backend zaten bu kısıtı tekrar doğrular
  * (bkz. JournalEntryController.update() - "Statü Kısıt Mimarisi").
+ * bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 1 - Fatura Ekleme Formu'yla
+ * (bkz. SalesInvoiceFormPage.tsx) BİREBİR aynı `.card`/`.card-field-grid` kart düzenini kendi
+ * İÇİNDE taşır (böylece `JournalEntryCreatePage.tsx` VE `JournalEntryDetailPage.tsx`
+ * DÜZENLEME modu AYNI görünümü otomatik alır); satır tablosu `table-layout: fixed` + yüzdesel
+ * sütun genişlikleriyle konteynerin İÇİNE kesin sığar (yatay scroll OLUŞTURMAZ) - "Satır
+ * Açıklaması" esnek/geniş, "Hesap Kodu"/"Borç"/"Alacak" minimal sabit genişlikte, "Belge
+ * Tarihi & No" küçük yazı tipiyle sıkıştırılmıştır.
  */
 export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; editEntry?: JournalEntry }) {
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
@@ -153,9 +157,10 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   return (
-    <form onSubmit={onSubmit}>
+    <div className="card">
+      <form onSubmit={onSubmit}>
       {error && <p className="form-error">{error}</p>}
-      <div className="form-grid-2">
+      <div className="card-field-grid">
         <label>
           Fiş Tipi <span style={{ color: 'var(--color-danger)' }}>*</span>
           <select value={entryType} onChange={(e) => setEntryType(e.target.value)} required>
@@ -178,25 +183,29 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
           Tarih <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
         </label>
-        <label className="form-col-span-2">
+        <label style={{ flex: '1 1 260px' }}>
           Fiş Açıklaması
           <input value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table className="items-table">
+      {/* bkz. sınıf yorumu - `table-layout: fixed` + yüzdesel genişlikler tablonun konteyner
+          içine KESİN sığmasını garanti eder (w-full overflow-x-hidden eşdeğeri, yatay scroll
+          OLUŞMAZ); "Satır Açıklaması" en büyük payı alır, "Hesap Kodu"/"Borç"/"Alacak" minimal
+          sabit genişlikte kalır. */}
+      <div style={{ width: '100%', overflowX: 'hidden' }}>
+        <table className="items-table journal-entry-table">
           <thead>
             <tr>
-              <th style={{ minWidth: '200px' }}>Hesap Kodu *</th>
-              <th style={{ minWidth: '160px' }}>Hesap Adı</th>
-              <th style={{ minWidth: '160px' }}>Satır Açıklaması</th>
-              <th style={{ minWidth: '120px' }}>Belge Tipi</th>
-              <th style={{ minWidth: '140px' }}>Belge Tarihi &amp; No</th>
-              <th style={{ minWidth: '180px' }}>Cari / VKN-TCKN</th>
-              <th style={{ minWidth: '110px' }}>Borç (TL)</th>
-              <th style={{ minWidth: '110px' }}>Alacak (TL)</th>
-              <th></th>
+              <th style={{ width: '15%' }}>Hesap Kodu *</th>
+              <th style={{ width: '11%' }}>Hesap Adı</th>
+              <th style={{ width: '21%' }}>Satır Açıklaması</th>
+              <th style={{ width: '9%' }}>Belge Tipi</th>
+              <th style={{ width: '11%' }}>Belge Tarihi &amp; No</th>
+              <th style={{ width: '14%' }}>Cari / VKN-TCKN</th>
+              <th style={{ width: '8%' }}>Borç (TL)</th>
+              <th style={{ width: '8%' }}>Alacak (TL)</th>
+              <th style={{ width: '3%' }}></th>
             </tr>
           </thead>
           <tbody>
@@ -238,18 +247,20 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                     </select>
                   </td>
                   <td>
+                    {/* bkz. sınıf yorumu - "Belge Tarihi & No" küçük yazı tipi/sıkıştırılmış
+                        input'larla (Fatura'daki İskonto hücresiyle AYNI kompaktlık ilkesi). */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                       <input
                         type="date"
                         value={line.documentDate ?? ''}
                         onChange={(e) => updateLine(line._key, { documentDate: e.target.value || undefined })}
-                        style={{ padding: '0.25rem' }}
+                        style={{ padding: '0.2rem 0.3rem', fontSize: '0.75rem' }}
                       />
                       <input
                         value={line.documentNumber ?? ''}
                         onChange={(e) => updateLine(line._key, { documentNumber: e.target.value || undefined })}
                         placeholder="Belge No"
-                        style={{ padding: '0.25rem' }}
+                        style={{ padding: '0.2rem 0.3rem', fontSize: '0.75rem' }}
                       />
                     </div>
                   </td>
@@ -299,8 +310,8 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                     />
                   </td>
                   <td>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line._key)}>
-                      Sil
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line._key)} title="Sil" style={{ padding: '0.35rem 0.5rem' }}>
+                      ✕
                     </button>
                   </td>
                 </tr>
@@ -315,21 +326,17 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
         </button>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-        <div style={{ minWidth: '260px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Toplam Borç</span>
-            <span>{money(totalDebit)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Toplam Alacak</span>
-            <span>{money(totalCredit)}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-            <span>Fark</span>
-            <span className={diff !== 0 ? 'form-error' : undefined}>{money(diff)}</span>
-          </div>
-        </div>
+      {/* bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 1 - "Strict Balance
+          Guard": canlı hesaplama rozetleri (Toplam Borç/Toplam Alacak/Fark). Fark sıfırdan
+          farklıysa VEYA toplamlar sıfıra eşitse (0=0 dahil) "Kaydet" düğmesi `canSave`
+          üzerinden ZATEN kilitli tutulur (bkz. aşağı) - bu rozetler yalnızca GÖRSEL geri
+          bildirimdir, asıl kilit mantığı `canSave` hesabındadır. */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
+        <span className="status-badge status-default">Toplam Borç: {money(totalDebit)}</span>
+        <span className="status-badge status-default">Toplam Alacak: {money(totalCredit)}</span>
+        <span className={`status-badge ${diff === 0 && totalDebit > 0 ? 'status-approved' : 'status-cancelled'}`}>
+          {diff === 0 && totalDebit > 0 ? `✓ DENGELİ - Fark: ${money(diff)}` : `✗ Fark: ${money(diff)}`}
+        </span>
       </div>
 
       <div className="card-actions">
@@ -345,6 +352,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
           </span>
         )}
       </div>
-    </form>
+      </form>
+    </div>
   )
 }
