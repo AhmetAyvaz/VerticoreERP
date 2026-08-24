@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -52,6 +52,12 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [carrierTitle, setCarrierTitle] = useState('')
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [lines, setLines] = useState<Line[]>([emptyLine()])
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // Durum Bazlı Yetkilendirme Kontrolü (State Guard): TASLAK olmayan bir kayıt bu forma
+  // `?editId=` ile geldiğinde SALT OKUNUR render edilir (JournalEntryDetailPage.tsx'teki
+  // `editable` mantığıyla AYNI ilke - ayrı bir Modal/sayfa DEĞİL, AYNI form disabled olur).
+  const [noteState, setNoteState] = useState<string | undefined>(undefined)
+  const [deliveryNoteNumber, setDeliveryNoteNumber] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
@@ -59,6 +65,12 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const partyType = direction === 'SALES' ? 'CUSTOMER' : 'SUPPLIER'
   const title = direction === 'SALES' ? 'Irsaliye Olustur (Satis)' : 'Gelen Irsaliye Kaydi (Satin Alma)'
   const partyLabel = direction === 'SALES' ? 'Musteri' : 'Tedarikci'
+  const listRoute = direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes'
+  // bkz. sınıf yorumu - TASLAK dışındaki her `state` Salt Okunur'dur (yükleniyorken - henüz
+  // `noteState` gelmediyse - varsayılan olarak DÜZENLENEBİLİR gösterilir, kısa an sonra
+  // TASLAK değilse disabled hale geçer; DeliveryNoteListPage'in `table-link` tıklama
+  // kuralıyla AYNI TASLAK tanımı).
+  const isReadOnly = !!editId && noteState !== undefined && noteState !== 'TASLAK'
 
   const partyIdActive = isFieldActive(fields, 'party_id')
   const partyIdRequired = isFieldRequired(fields, 'party_id')
@@ -101,6 +113,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       setDriverId(dn.driverId ? String(dn.driverId) : '')
       setDriverName(dn.driverName ?? '')
       setCarrierTitle(dn.carrierTitle ?? '')
+      setNoteState(dn.state)
+      setDeliveryNoteNumber(dn.deliveryNoteNumber ?? '')
       setLines(
         dn.items.map((it) => ({
           productId: String(it.productId),
@@ -173,6 +187,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (isReadOnly) return
     setError(null)
     setSuccess(false)
     if (vknGuardWarning) {
@@ -228,7 +243,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         >
           <ArrowLeft size={16} /> Listeye Don
         </button>
-        <h2 style={{ margin: 0 }}>{editId ? `${title} - Duzenle` : title}</h2>
+        <h2 style={{ margin: 0 }}>{editId ? `${title} - ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : title}</h2>
       </div>
       <div className="card">
         {error && <p className="form-error">{error}</p>}
@@ -239,7 +254,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               <label>
                 {partyLabel}
                 {partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={partyId} onChange={(e) => setPartyId(e.target.value)} required={partyIdRequired}>
+                <select value={partyId} onChange={(e) => setPartyId(e.target.value)} required={partyIdRequired} disabled={isReadOnly}>
                   <option value="">Seciniz</option>
                   {parties.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -252,7 +267,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {shippingAddressIdActive && partyId && (
               <label>
                 Sevkiyat Adresi
-                <select value={shippingAddressId} onChange={(e) => setShippingAddressId(e.target.value)}>
+                <select value={shippingAddressId} onChange={(e) => setShippingAddressId(e.target.value)} disabled={isReadOnly}>
                   <option value="">Seciniz</option>
                   {shippingAddresses.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -265,7 +280,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {warehouseIdActive && (
               <label>
                 Cikis Deposu{warehouseIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} required={warehouseIdRequired}>
+                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} required={warehouseIdRequired} disabled={isReadOnly}>
                   <option value="">Seciniz</option>
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -283,6 +298,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   value={deliveryDate}
                   onChange={(e) => setDeliveryDate(e.target.value)}
                   required={deliveryDateRequired}
+                  disabled={isReadOnly}
                 />
               </label>
             )}
@@ -294,13 +310,14 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   value={actualShipDate}
                   onChange={(e) => setActualShipDate(e.target.value)}
                   required={actualShipDateRequired}
+                  disabled={isReadOnly}
                 />
               </label>
             )}
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Sofor Sec
-                <select value={driverId} onChange={(e) => onDriverSelect(e.target.value)}>
+                <select value={driverId} onChange={(e) => onDriverSelect(e.target.value)} disabled={isReadOnly}>
                   <option value="">Manuel giris (sofor secilmedi)</option>
                   {drivers.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -314,25 +331,30 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Sofor Adi Soyadi
-                <input value={driverName} onChange={(e) => setDriverName(e.target.value)} />
+                <input value={driverName} onChange={(e) => setDriverName(e.target.value)} disabled={isReadOnly} />
               </label>
             )}
             {vehiclePlateActive && (
               <label>
                 Arac Plakasi
-                <input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder="34 ABC 123" />
+                <input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder="34 ABC 123" disabled={isReadOnly} />
               </label>
             )}
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Tasiyici Firma Ismi
-                <input value={carrierTitle} onChange={(e) => setCarrierTitle(e.target.value)} />
+                <input value={carrierTitle} onChange={(e) => setCarrierTitle(e.target.value)} disabled={isReadOnly} />
               </label>
             )}
             {carrierTaxNumberActive && (
               <label>
                 Tasiyici VKN/TCKN
-                <input value={carrierTaxNumber} onChange={(e) => setCarrierTaxNumber(e.target.value.replace(/\D/g, ''))} maxLength={11} />
+                <input
+                  value={carrierTaxNumber}
+                  onChange={(e) => setCarrierTaxNumber(e.target.value.replace(/\D/g, ''))}
+                  maxLength={11}
+                  disabled={isReadOnly}
+                />
                 {vknGuardWarning && <span className="form-hint" style={{ color: 'var(--color-danger)' }}>{vknGuardWarning}</span>}
               </label>
             )}
@@ -366,6 +388,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         required={productIdRequired}
                         placeholder="Urun ara..."
                         tableCell
+                        disabled={isReadOnly}
                       />
                     </td>
                   )}
@@ -376,6 +399,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       <select
                         value={line.isSecondaryUnit ? 'secondary' : 'primary'}
                         onChange={(e) => onLineUnitModeChange(index, lineProduct, e.target.value === 'secondary')}
+                        disabled={isReadOnly}
                       >
                         <option value="primary">{lineProduct.unit}</option>
                         <option value="secondary">
@@ -393,6 +417,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         required={quantityRequired}
                         value={line.quantity}
                         onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                        disabled={isReadOnly}
                       />
                     </td>
                   )}
@@ -403,33 +428,56 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         required={unitPriceRequired}
                         value={line.unitPrice}
                         onChange={(e) => updateLine(index, { unitPrice: e.target.value })}
+                        disabled={isReadOnly}
                       />
                     </td>
                   )}
                   {itemNotesActive && (
                     <td>
-                      <input value={line.notes} onChange={(e) => updateLine(index, { notes: e.target.value })} />
+                      <input value={line.notes} onChange={(e) => updateLine(index, { notes: e.target.value })} disabled={isReadOnly} />
                     </td>
                   )}
-                  <td>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
-                      Sil
-                    </button>
-                  </td>
+                  {!isReadOnly && (
+                    <td>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(index)}>
+                        Sil
+                      </button>
+                    </td>
+                  )}
                 </tr>
                 )
               })}
             </tbody>
           </table>
+          {/* bkz. sınıf yorumu - master prompt bölüm 1: Salt Okunur modda satır ekleme/silme
+           * aksiyonları TAMAMEN gizlenir, [Değişiklikleri Kaydet] yerine yalnızca
+           * [Yazdır / e-Belge] ve [Kapat / Geri Dön] gösterilir. */}
+          {!isReadOnly && (
+            <div className="card-actions">
+              <button type="button" className="btn btn-secondary" onClick={addLine}>
+                + Kalem Ekle
+              </button>
+            </div>
+          )}
           <div className="card-actions">
-            <button type="button" className="btn btn-secondary" onClick={addLine}>
-              + Kalem Ekle
-            </button>
-          </div>
-          <div className="card-actions">
-            <button type="submit" className="btn btn-primary">
-              {editId ? 'Degisiklikleri Kaydet' : 'Irsaliyeyi Kaydet'}
-            </button>
+            {isReadOnly ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => navigate(`${listRoute}?despatch_no=${encodeURIComponent(deliveryNoteNumber)}&open_ebelge=1`)}
+                >
+                  <Printer size={14} /> Yazdır / e-Belge
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => navigate(listRoute)}>
+                  Kapat / Geri Dön
+                </button>
+              </>
+            ) : (
+              <button type="submit" className="btn btn-primary">
+                {editId ? 'Degisiklikleri Kaydet' : 'Irsaliyeyi Kaydet'}
+              </button>
+            )}
           </div>
         </form>
       </div>

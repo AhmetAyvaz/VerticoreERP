@@ -64,6 +64,12 @@ public class Product {
     @Column(name = "sales_vat_rate", precision = 5, scale = 2)
     private BigDecimal salesVatRate = new BigDecimal("20");
 
+    /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+     * master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılan
+     * varsayılan iskonto oranı (%). */
+    @Column(name = "default_discount_rate", precision = 5, scale = 2)
+    private BigDecimal defaultDiscountRate = BigDecimal.ZERO;
+
     @Column(name = "critical_stock_level", precision = 18, scale = 3)
     private BigDecimal criticalStockLevel = BigDecimal.ZERO;
 

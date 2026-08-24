@@ -31,6 +31,7 @@ export function SearchableSelect<T>({
   placeholder,
   required,
   tableCell,
+  disabled,
 }: {
   options: T[]
   getId: (item: T) => number
@@ -41,6 +42,9 @@ export function SearchableSelect<T>({
   required?: boolean
   /** bkz. GÖREV bölüm 2 - tablo hücresi (satır yüksekliğine hapsolan) içinde kullanılıyorsa true. */
   tableCell?: boolean
+  /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+   * Salt Okunur (TASLAK olmayan belge) formlarında bu seçim de disabled olmalıdır. */
+  disabled?: boolean
 }) {
   const selected = options.find((o) => getId(o) === value)
   const [open, setOpen] = useState(false)
@@ -139,7 +143,8 @@ export function SearchableSelect<T>({
         value={open ? query : selected ? getLabel(selected) : ''}
         placeholder={placeholder ?? 'Ara...'}
         required={required && !selected}
-        onFocus={openMenu}
+        disabled={disabled}
+        onFocus={disabled ? undefined : openMenu}
         onChange={(e) => {
           setQuery(e.target.value)
           setHighlighted(0)

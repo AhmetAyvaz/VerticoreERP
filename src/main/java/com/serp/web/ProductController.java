@@ -214,6 +214,9 @@ public class ProductController {
         if (request.getSalesVatRate() != null) {
             product.setSalesVatRate(request.getSalesVatRate());
         }
+        if (request.getDefaultDiscountRate() != null) {
+            product.setDefaultDiscountRate(request.getDefaultDiscountRate());
+        }
         if (request.getCriticalStockLevel() != null) {
             product.setCriticalStockLevel(request.getCriticalStockLevel());
         }
@@ -278,6 +281,7 @@ public class ProductController {
         dto.setSalesPrice(product.getSalesPrice());
         dto.setPurchaseVatRate(product.getPurchaseVatRate());
         dto.setSalesVatRate(product.getSalesVatRate());
+        dto.setDefaultDiscountRate(product.getDefaultDiscountRate());
         dto.setCriticalStockLevel(product.getCriticalStockLevel());
         dto.setCurrentStock(product.getCurrentStock());
         dto.setShelfLocationCode(product.getShelfLocationCode());

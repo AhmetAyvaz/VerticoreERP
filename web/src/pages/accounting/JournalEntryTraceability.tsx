@@ -16,6 +16,35 @@ interface ResolvedInvoice {
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA VE
+ * ÇOKLU İRSALİYE BAĞLI BELGELER GÖRSELLEŞTİRMESİ" master prompt bölüm 3 - "Mevcut Hata":
+ * 2+ irsaliyenin birleştiği bir faturada eski görünüm irsaliyeleri BİRBİRİ ARDINA (doğrusal
+ * bir zincir: IRS-A──►IRS-B──►FAT──►YEV) gösteriyordu - bu, irsaliyelerin birbirine bağlı
+ * olduğu YANLIŞ algısını veriyordu. Bu SVG bileşeni, N adet bağımsız irsaliyenin TEK bir
+ * faturaya PARALEL/dallanan bir köşeli ayraçla (`┐`/`┘` biçiminde) beslendiğini gösterir -
+ * satır yüksekliği/boşluğu `.trace-branch-sources`teki CSS `gap`/düğüm yüksekliğiyle BİREBİR
+ * eşleşecek şekilde sabit `ROW_H`/`GAP` sabitleriyle hesaplanır. */
+function BranchConnector({ count }: { count: number }) {
+  const ROW_H = 30
+  const GAP = 8
+  const W = 28
+  const totalH = count * ROW_H + (count - 1) * GAP
+  const firstCenter = ROW_H / 2
+  const lastCenter = totalH - ROW_H / 2
+  const midY = (firstCenter + lastCenter) / 2
+  const stroke = { stroke: 'var(--color-border)' }
+  return (
+    <svg width={W} height={totalH} style={{ flexShrink: 0 }} aria-hidden="true">
+      {Array.from({ length: count }).map((_, i) => {
+        const y = i * (ROW_H + GAP) + ROW_H / 2
+        return <line key={i} x1={0} y1={y} x2={W / 2} y2={y} strokeWidth={2} style={stroke} />
+      })}
+      <line x1={W / 2} y1={firstCenter} x2={W / 2} y2={lastCenter} strokeWidth={2} style={stroke} />
+      <line x1={W / 2} y1={midY} x2={W} y2={midY} strokeWidth={2} style={stroke} />
+    </svg>
+  )
+}
+
 function invoiceKindFor(sourceEvent?: string): InvoiceKind | null {
   if (!sourceEvent) return null
   if (sourceEvent.startsWith('SALES_')) return 'SALES'
@@ -135,18 +164,38 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
         ) : (
           invoices.map((ri) => (
             <div key={ri.invoice.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-              {ri.deliveryNotes.map((dn) => (
-                <span key={dn.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <button
-                    type="button"
-                    className="trace-flow-node trace-flow-node-link"
-                    onClick={() => openInNewTab(`${deliveryListRoute(ri.kind)}?despatch_no=${encodeURIComponent(dn.deliveryNoteNumber ?? '')}`)}
-                  >
-                    <Truck size={13} /> {dn.deliveryNoteNumber}
-                  </button>
-                  <span className="trace-flow-arrow">──►</span>
-                </span>
-              ))}
+              {/* bkz. sınıf yorumu (bölüm 3) - 2+ irsaliye varsa DALLANMA (bracket) görseli;
+               * 0/1 irsaliye varsa eskisi gibi tek bir doğrusal ok yeterli/doğrudur. */}
+              {ri.deliveryNotes.length >= 2 ? (
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <div className="trace-branch-sources">
+                    {ri.deliveryNotes.map((dn) => (
+                      <button
+                        key={dn.id}
+                        type="button"
+                        className="trace-flow-node trace-flow-node-link"
+                        onClick={() => openInNewTab(`${deliveryListRoute(ri.kind)}?despatch_no=${encodeURIComponent(dn.deliveryNoteNumber ?? '')}`)}
+                      >
+                        <Truck size={13} /> {dn.deliveryNoteNumber}
+                      </button>
+                    ))}
+                  </div>
+                  <BranchConnector count={ri.deliveryNotes.length} />
+                </div>
+              ) : (
+                ri.deliveryNotes.map((dn) => (
+                  <span key={dn.id} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      className="trace-flow-node trace-flow-node-link"
+                      onClick={() => openInNewTab(`${deliveryListRoute(ri.kind)}?despatch_no=${encodeURIComponent(dn.deliveryNoteNumber ?? '')}`)}
+                    >
+                      <Truck size={13} /> {dn.deliveryNoteNumber}
+                    </button>
+                    <span className="trace-flow-arrow">──►</span>
+                  </span>
+                ))
+              )}
               <button
                 type="button"
                 className="trace-flow-node trace-flow-node-link"

@@ -169,6 +169,10 @@ export interface Product {
   salesPrice?: number
   purchaseVatRate?: number
   salesVatRate?: number
+  /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+   * master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılan
+   * varsayılan iskonto oranı (%). */
+  defaultDiscountRate?: number
   criticalStockLevel?: number
   currentStock?: number
   shelfLocationCode?: string

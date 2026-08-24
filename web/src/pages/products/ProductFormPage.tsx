@@ -50,6 +50,9 @@ export function ProductFormPage() {
   const [salesPrice, setSalesPrice] = useState('0')
   const [purchaseVatRate, setPurchaseVatRate] = useState('20')
   const [salesVatRate, setSalesVatRate] = useState('20')
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+  // master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılır.
+  const [defaultDiscountRate, setDefaultDiscountRate] = useState('0')
   const [currency, setCurrency] = useState('TRY')
   const [vatIncludedEntry, setVatIncludedEntry] = useState(false)
   const [criticalStockLevel, setCriticalStockLevel] = useState('0')
@@ -109,6 +112,7 @@ export function ProductFormPage() {
         setSalesPrice(String(p.salesPrice ?? 0))
         setPurchaseVatRate(String(p.purchaseVatRate ?? 20))
         setSalesVatRate(String(p.salesVatRate ?? 20))
+        setDefaultDiscountRate(String(p.defaultDiscountRate ?? 0))
         setCurrency(p.currency ?? 'TRY')
         setCriticalStockLevel(String(p.criticalStockLevel ?? 0))
         setMaxStockLevel(p.maxStockLevel != null ? String(p.maxStockLevel) : '')
@@ -212,6 +216,7 @@ export function ProductFormPage() {
       salesPrice: salesPriceActive ? toExclusive(salesPrice, salesVatRate) : undefined,
       purchaseVatRate: purchaseVatRateActive ? Number(purchaseVatRate) : undefined,
       salesVatRate: salesVatRateActive ? Number(salesVatRate) : undefined,
+      defaultDiscountRate: Number(defaultDiscountRate) || 0,
       currency,
       criticalStockLevel: !isService && criticalStockLevelActive ? Number(criticalStockLevel) : undefined,
       maxStockLevel: !isService && maxStockLevel.trim() ? Number(maxStockLevel) : undefined,
@@ -398,6 +403,18 @@ export function ProductFormPage() {
                   </select>
                 </label>
               )}
+              <label>
+                Varsayilan Iskonto Orani (%)
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={defaultDiscountRate}
+                  onChange={(e) => setDefaultDiscountRate(e.target.value)}
+                />
+                <span className="form-hint">Fatura kalemine bu urun secildiginde iskonto orani otomatik doldurulur.</span>
+              </label>
               <label>
                 Para Birimi
                 <select value={currency} onChange={(e) => setCurrency(e.target.value)}>

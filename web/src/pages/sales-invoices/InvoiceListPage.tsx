@@ -186,25 +186,34 @@ export function InvoiceListPage() {
     }
   }, [detail, printMode])
 
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // Salt Okunur fatura formundaki "[Yazdır / e-Belge]" butonu buraya `?invoice_no=...&
+  // open_print=1` ile döner; eşleşen fatura yüklenince mevcut Yazdır akışı OTOMATİK tetiklenir.
+  useEffect(() => {
+    if (searchParams.get('open_print') !== '1' || !invoiceNoFilter || invoices.length === 0) return
+    const match = invoices.find((i) => i.invoiceNumber === invoiceNoFilter)
+    if (match) onPrint(match)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoices, invoiceNoFilter])
+
   const columns: ColumnDef<Invoice>[] = [
     {
       key: 'invoiceNumber',
       header: 'Fatura No',
       accessor: (i) => i.invoiceNumber,
       filterType: 'text',
-      // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B: Fatura No'ya tıklayınca Taslak ise
-      // DÜZENLEME modunda, aksi halde mevcut Salt Okunur Detay modalı ile açılır.
+      // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+      // eskiden (madde 73) Taslak ise Düzenleme sayfasına, aksi halde AYRI bir Salt Okunur
+      // Detay modalına gidilirdi. Artık HER durumda AYNI forma (`?editId=`) gidilir - form
+      // sayfası kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. SalesInvoiceFormPage.tsx
+      // `isReadOnly`), JournalEntryDetailPage.tsx'teki desenle TUTARLI hale getirildi.
       render: (i) => (
         <a
           href="#"
           className="table-link"
           onClick={(e) => {
             e.preventDefault()
-            if (classify(i) === 'TASLAK') {
-              navigate(`/sales/invoices/form?editId=${i.id}`)
-            } else {
-              openDetail(i)
-            }
+            navigate(`/sales/invoices/form?editId=${i.id}`)
           }}
         >
           {i.invoiceNumber}

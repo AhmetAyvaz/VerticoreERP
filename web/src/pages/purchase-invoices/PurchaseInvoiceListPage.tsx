@@ -160,24 +160,33 @@ export function PurchaseInvoiceListPage() {
     }
   }, [detail, printMode])
 
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // Salt Okunur fatura formundaki "[Yazdır / e-Belge]" butonu buraya `?invoice_no=...&
+  // open_print=1` ile döner; eşleşen fatura yüklenince mevcut Yazdır akışı OTOMATİK tetiklenir.
+  useEffect(() => {
+    if (searchParams.get('open_print') !== '1' || !invoiceNoFilter || invoices.length === 0) return
+    const match = invoices.find((i) => i.invoiceNumber === invoiceNoFilter)
+    if (match) onPrint(match)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoices, invoiceNoFilter])
+
   const columns: ColumnDef<PurchaseInvoice>[] = [
     {
       key: 'invoiceNumber',
       header: 'Fatura No',
       accessor: (i) => i.invoiceNumber,
       filterType: 'text',
-      // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B (satın alma tarafında simetrik uygulama).
+      // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+      // eskiden (madde 73) Taslak ise Düzenleme sayfasına, aksi halde AYRI bir Salt Okunur
+      // Detay modalına gidilirdi. Artık HER durumda AYNI forma gidilir - form sayfası
+      // kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. PurchaseInvoiceFormPage.tsx `isReadOnly`).
       render: (i) => (
         <a
           href="#"
           className="table-link"
           onClick={(e) => {
             e.preventDefault()
-            if (classify(i) === 'TASLAK') {
-              navigate(`/purchases/invoices/form?editId=${i.id}`)
-            } else {
-              openDetail(i)
-            }
+            navigate(`/purchases/invoices/form?editId=${i.id}`)
           }}
         >
           {i.invoiceNumber}

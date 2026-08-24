@@ -1,11 +1,10 @@
-import { BookOpen, Eye, Link2 } from 'lucide-react'
+import { BookOpen, Link2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryTraceability } from './JournalEntryTraceability'
 
@@ -51,20 +50,18 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
  * onPost), POSTED yalnızca Ters Kayıt (Storno) ile düzeltilebilir - raporlara (Mizan/Bilanço/
  * Gelir Tablosu/Muavin) YALNIZCA POSTED fişler dahil edilir (bkz. AccountingReportController).
  *
- * bkz. "ERP Muhasebe, Fatura ve İade Yönetimi" master prompt (bölüm 1) - Aksiyon Rolü
- * Ayrımı: Fiş No linki (bkz. `quickView`) YALNIZCA hafif, salt-okunur bir önizleme açar
- * (üst bilgiler + Borç/Alacak tablosu - fatura/irsaliye/aksiyon YOK); 👁️ Detay ikonu artık
- * `JournalEntryDetailPage.tsx`nin (`/accounting/journal-entries/:id/edit`) ana düzenleme/
- * inceleme sayfasına YÖNLENDİRİR (eskiden bu sayfada inline bir modal açardı); YENİ 🔗
- * "Bağlı Belgeler" ikonu (bkz. `traceEntry`) İzlenebilirlik Drawer'ını (bkz.
- * `JournalEntryTraceability.tsx`) açar. Üç aksiyon üç FARKLI amaca hizmet eder, BİLİNÇLİ
- * olarak birbirine KARIŞTIRILMAZ.
+ * bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+ * eskiden Fiş No linki YALNIZCA hafif, salt-okunur bir önizleme Modalı açardı (👁️ Detay
+ * ikonu ayrı bir aksiyon olarak asıl düzenleme/inceleme sayfasına yönlendiriyordu). GÖREV'in
+ * "FİŞ NO'ya tıklanınca detay/düzenleme ekranına yönlendirilecektir" isteğiyle bu İKİ aksiyon
+ * BİRLEŞTİRİLDİ - Fiş No artık DOĞRUDAN `JournalEntryDetailPage.tsx`ye (zaten TASLAK/
+ * POSTED-OTOMATIK ayrımını tam olarak uygulayan sayfa, bkz. o dosyanın `editable` mantığı)
+ * gider; ayrı, dublicate bir önizleme Modalı (eski `quickView`) KALDIRILDI. 🔗 "Bağlı
+ * Belgeler" ikonu (bkz. `traceEntry`) ayrı bir amaca hizmet ettiğinden KORUNDU.
  */
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
-  /** bkz. sınıf yorumu - Fiş No linkinin açtığı hafif, salt-okunur önizleme (Modal). */
-  const [quickView, setQuickView] = useState<JournalEntry | null>(null)
   /** bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı İzlenebilirlik Drawer'ı. */
   const [traceEntry, setTraceEntry] = useState<JournalEntry | null>(null)
 
@@ -75,11 +72,6 @@ export function JournalEntryListPage() {
   useEffect(load, [])
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
-  const openQuickView = async (entry: JournalEntry) => {
-    const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
-    setQuickView(full)
-  }
 
   const openTraceability = async (entry: JournalEntry) => {
     const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
@@ -100,10 +92,10 @@ export function JournalEntryListPage() {
       render: (e) => (
         <a
           href="#"
-          style={{ color: 'var(--color-primary)' }}
+          className="table-link"
           onClick={(ev) => {
             ev.preventDefault()
-            openQuickView(e)
+            navigate(`/accounting/journal-entries/view/${e.id}`)
           }}
         >
           {e.entryNumber ?? '-'}
@@ -199,91 +191,12 @@ export function JournalEntryListPage() {
         storageKey="table_journal_entries_v2"
         renderRowActions={(entry) => (
           <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-            <button type="button" title="Detay / Düzenle" onClick={() => navigate(`/accounting/journal-entries/view/${entry.id}`)}>
-              <Eye size={16} />
-            </button>
             <button type="button" title="Bağlı Belgeler" onClick={() => openTraceability(entry)}>
               <Link2 size={16} />
             </button>
           </div>
         )}
       />
-      {/* bkz. sınıf yorumu - Fiş No linkinin açtığı HAFİF, SALT-OKUNUR önizleme: yalnızca
-          üst bilgiler + Borç/Alacak tablosu. Fatura/İrsaliye gibi harici ticari doküman
-          bilgileri BİLİNÇLİ olarak buraya GÖMÜLMEZ (bkz. 🔗 Bağlı Belgeler), aksiyon YOKTUR. */}
-      {quickView && (
-        <Modal title={`Yevmiye Fişi Detayı - ${quickView.entryNumber}`} onClose={() => setQuickView(null)} wide>
-          <div>
-            <div className="form-grid-2">
-              <div>
-                <strong>Fiş No:</strong> {quickView.entryNumber}
-              </div>
-              <div>
-                <strong>Tarih:</strong> {quickView.entryDate}
-              </div>
-              <div>
-                <strong>Tür:</strong> {fisTipiLabel(quickView.entryType)}
-              </div>
-              <div>
-                <strong>Durum:</strong>{' '}
-                <span className={`status-badge ${STATUS_BADGE_CLASS[quickView.status ?? ''] ?? 'status-default'}`}>
-                  {STATUS_LABELS[quickView.status ?? ''] ?? quickView.status}
-                </span>
-              </div>
-              <div className="form-col-span-2">
-                <strong>Genel Açıklama:</strong> {quickView.description ?? '-'}
-              </div>
-            </div>
-            <div className="table-scroll-x" style={{ marginTop: '1rem' }}>
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Hesap Kodu</th>
-                    <th>Hesap Adı</th>
-                    <th>Satır Açıklaması</th>
-                    <th>Borç</th>
-                    <th>Alacak</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {quickView.lines.map((line, idx) => (
-                    <tr key={idx}>
-                      <td>{idx + 1}</td>
-                      <td>{line.accountCode}</td>
-                      <td>{line.accountName ?? '-'}</td>
-                      <td>{line.description ?? '-'}</td>
-                      <td>{money(Number(line.debit) || 0)}</td>
-                      <td>{money(Number(line.credit) || 0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {(() => {
-              const totalDebit = quickView.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
-              const totalCredit = quickView.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
-              const balanced = Math.round((totalDebit - totalCredit) * 100) / 100 === 0
-              return (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem' }}>
-                  <div>
-                    <div>Toplam Borç: {money(totalDebit)}</div>
-                    <div>Toplam Alacak: {money(totalCredit)}</div>
-                  </div>
-                  <span className={`status-badge ${balanced ? 'status-approved' : 'status-cancelled'}`}>
-                    {balanced ? '✓ BORÇ / ALACAK EŞİT (DENGELİ)' : '✗ DENGESİZ'}
-                  </span>
-                </div>
-              )
-            })()}
-            <div className="card-actions" style={{ marginTop: '1rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setQuickView(null)}>
-                ✖ Kapat
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
 
       {/* bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı 700px İzlenebilirlik
           Drawer'ı (bkz. JournalEntryTraceability.tsx). */}

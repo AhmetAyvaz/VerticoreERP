@@ -252,6 +252,18 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   }
 
   const openDetail = (note: DeliveryNote) => setDetail(note)
+
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // Salt Okunur form sayfasındaki "[Yazdır / e-Belge]" butonu buraya `?despatch_no=...&
+  // open_ebelge=1` ile döner; eşleşen kayıt yüklenince e-Belge modalı OTOMATİK açılır
+  // (mevcut `despatch_no` cross-navigation filtresiyle AYNI parametre, yeni bir uç nokta/
+  // state GEREKMEDİ).
+  useEffect(() => {
+    if (searchParams.get('open_ebelge') !== '1' || !despatchNoFilter || notes.length === 0) return
+    const match = notes.find((n) => n.deliveryNoteNumber === despatchNoFilter)
+    if (match) openDetail(match)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, despatchNoFilter])
   const onPrint = (note: DeliveryNote) => {
     setDetail(note)
     setPrintMode(true)
@@ -327,19 +339,18 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         header: 'Irsaliye No',
         accessor: (n) => n.deliveryNoteNumber,
         filterType: 'text',
-        // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B (irsaliye tarafında da aynı davranış):
-        // Taslak ise Düzenleme moduna, aksi halde mevcut Salt Okunur Detay modalına gider.
+        // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+        // eskiden (madde 73) Taslak ise Düzenleme sayfasına, aksi halde AYRI bir Salt Okunur
+        // Detay modalına gidilirdi. Artık HER durumda AYNI forma (`?editId=`) gidilir - form
+        // sayfası kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. DeliveryNoteFormPage.tsx
+        // `isReadOnly`), JournalEntryDetailPage.tsx'teki desenle TUTARLI hale getirildi.
         render: (n) => (
           <a
             href="#"
             className="table-link"
             onClick={(e) => {
               e.preventDefault()
-              if (n.state === 'TASLAK') {
-                navigate(`${formRoute}?editId=${n.id}`)
-              } else {
-                openDetail(n)
-              }
+              navigate(`${formRoute}?editId=${n.id}`)
             }}
           >
             {n.deliveryNoteNumber}

@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -60,6 +60,10 @@ export function PurchaseInvoiceFormPage() {
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
   // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A (satın alma tarafında simetrik uygulama).
   const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // SalesInvoiceFormPage.tsx ile AYNI Salt Okunur ilkesi.
+  const [invoiceStatus, setInvoiceStatus] = useState<string | undefined>(undefined)
+  const [invoiceNumber, setInvoiceNumber] = useState('')
 
   useEffect(() => {
     if (!prefill) return
@@ -137,6 +141,8 @@ export function PurchaseInvoiceFormPage() {
       setContractNumber(inv.contractNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
       setNotes(inv.notes ?? '')
+      setInvoiceStatus(inv.status)
+      setInvoiceNumber(inv.invoiceNumber ?? '')
       setItems(inv.items)
     })
   }, [editId])
@@ -144,6 +150,11 @@ export function PurchaseInvoiceFormPage() {
   const updateItem = (index: number, patch: Partial<PurchaseInvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
   }
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+  // master prompt bölüm 2 - bilinçli kapsam notu: `PurchaseInvoiceItem`de (sınıf yorumunda
+  // ZATEN dokümante edildiği üzere, "iskonto burada YOK, satın alma faturasında ilgisiz")
+  // hiç iskonto alanı yok - ürünün `defaultDiscountRate`i bu yüzden yalnızca SalesInvoiceFormPage
+  // tarafında otomatik aktarılır, burada uygulanacak bir hedef alan YOKTUR.
   const onProductChange = (index: number, productId: number) => {
     const product = products.find((p) => p.id === productId)
     updateItem(index, {
@@ -172,9 +183,12 @@ export function PurchaseInvoiceFormPage() {
     { net: 0, vat: 0, grand: 0 },
   )
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const listRoute = '/purchases/invoices'
+  const isReadOnly = !!editId && invoiceStatus !== undefined && invoiceStatus !== 'DRAFT'
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (isReadOnly) return
     setError(null)
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
       setError('Fatura Senaryosu alani zorunludur')
@@ -227,10 +241,13 @@ export function PurchaseInvoiceFormPage() {
         <button type="button" className="form-page-back" onClick={() => navigate('/purchases/invoices')}>
           <ArrowLeft size={16} /> Listeye Don
         </button>
-        <h2 style={{ margin: 0 }}>{editId ? 'Satin Alma Faturasi Duzenle' : 'Satin Alma Faturasi'}</h2>
+        <h2 style={{ margin: 0 }}>{editId ? `Satin Alma Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satin Alma Faturasi'}</h2>
       </div>
       <div className="card">
         <form onSubmit={onSubmit}>
+          {/* bkz. SalesInvoiceFormPage.tsx ile AYNI - fieldset ile tüm form kontrolleri
+           * (nested SearchableSelect dahil) TEK noktadan Salt Okunur yapılır. */}
+          <fieldset disabled={isReadOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
           <div className="card-field-grid">
             {supplierIdActive && (
               <label>
@@ -499,12 +516,28 @@ export function PurchaseInvoiceFormPage() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
             </label>
           )}
+          </fieldset>
 
           {error && <p className="form-error">{error}</p>}
           <div className="card-actions">
-            <button type="submit" className="btn btn-primary">
-              {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
-            </button>
+            {isReadOnly ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => navigate(`${listRoute}?invoice_no=${encodeURIComponent(invoiceNumber)}&open_print=1`)}
+                >
+                  <Printer size={14} /> Yazdır / e-Belge
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => navigate(listRoute)}>
+                  Kapat / Geri Dön
+                </button>
+              </>
+            ) : (
+              <button type="submit" className="btn btn-primary">
+                {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
+              </button>
+            )}
           </div>
         </form>
       </div>

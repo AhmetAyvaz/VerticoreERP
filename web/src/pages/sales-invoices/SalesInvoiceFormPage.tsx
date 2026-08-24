@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -95,6 +95,12 @@ export function SalesInvoiceFormPage() {
   // No/Tarihi alanları gizlenir. Faturalaştır akışından geldiyse (bkz. sourceDeliveryNoteIds)
   // OTOMATİK açılır ve alanlar salt-okunur/geri-linkli gösterilir (bkz. render altında).
   const [showWaybillInfo, setShowWaybillInfo] = useState(false)
+  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
+  // Durum Bazlı Yetkilendirme Kontrolü: `status!=='DRAFT'` olan bir kayıt bu forma `?editId=`
+  // ile geldiğinde SALT OKUNUR render edilir (DeliveryNoteFormPage.tsx'teki `isReadOnly`
+  // ilkesiyle AYNI).
+  const [invoiceStatus, setInvoiceStatus] = useState<string | undefined>(undefined)
+  const [invoiceNumber, setInvoiceNumber] = useState('')
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
   // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A: "İrsaliye No" artık serbest metin değil,
   // seçili müşterinin AÇIK (status=OPEN) irsaliyelerinden seçilen bir dropdown'dır.
@@ -154,6 +160,8 @@ export function SalesInvoiceFormPage() {
       setOrderNumber(inv.orderNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
       setNotes(inv.notes ?? '')
+      setInvoiceStatus(inv.status)
+      setInvoiceNumber(inv.invoiceNumber ?? '')
       setItems(
         inv.items.map((it) => ({
           ...it,
@@ -243,12 +251,19 @@ export function SalesInvoiceFormPage() {
     const product = products.find((p) => p.id === productId)
     // bkz. GÖREV bölüm 4 (madde 46) - urun degisince birim secimi DAIMA Ana Birim'e sifirlanir
     // (bir onceki urunun Ikincil Birim carpani yeni urune tasinirsa hesap sessizce yanlis cikar).
+    // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+    // master prompt bölüm 2 - ürünün varsayılan iskonto oranı satırın (yüzde modundaki)
+    // `discount1` alanına otomatik yazılır; kullanıcı sonradan manuel değiştirebilir.
     updateItem(index, {
       productId,
       unitPrice: product?.salesPrice ?? 0,
       vatRate: product?.salesVatRate ?? 20,
       unitMultiplier: 1,
       isSecondaryUnit: false,
+      discountMode: 'percent',
+      discount1: product?.defaultDiscountRate ?? 0,
+      discount2: 0,
+      discountAmount: 0,
     })
   }
 
@@ -272,6 +287,10 @@ export function SalesInvoiceFormPage() {
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
 
   const minInvoiceDate = daysAgoIso(7)
+  const listRoute = '/sales/invoices'
+  // bkz. sınıf yorumu - InvoiceListPage.tsx'in `table-link` tıklama kuralıyla AYNI TASLAK
+  // (status==='DRAFT') tanımı.
+  const isReadOnly = !!editId && invoiceStatus !== undefined && invoiceStatus !== 'DRAFT'
 
   const totals = items.reduce(
     (acc, item) => {
@@ -284,6 +303,7 @@ export function SalesInvoiceFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (isReadOnly) return
     setError(null)
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
       setError('Fatura Senaryosu alani zorunludur')
@@ -346,10 +366,16 @@ export function SalesInvoiceFormPage() {
         <button type="button" className="form-page-back" onClick={() => navigate('/sales/invoices')}>
           <ArrowLeft size={16} /> Listeye Don
         </button>
-        <h2 style={{ margin: 0 }}>{editId ? 'Satis Faturasi Duzenle' : 'Satis Faturasi'}</h2>
+        <h2 style={{ margin: 0 }}>{editId ? `Satis Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satis Faturasi'}</h2>
       </div>
       <div className="card">
         <form onSubmit={onSubmit}>
+          {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
+           * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK
+           * bir noktadan devre dışı bırakmak için native `<fieldset disabled>` kullanılır
+           * (DeliveryNoteFormPage.tsx'te alan-alan `disabled={isReadOnly}` uygulanmıştı - bu
+           * formda kalem satırı başına daha fazla alan olduğundan fieldset daha az riskli). */}
+          <fieldset disabled={isReadOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
           <div className="card-field-grid">
             {customerIdActive && (
               <label>
@@ -705,12 +731,28 @@ export function SalesInvoiceFormPage() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
             </label>
           )}
+          </fieldset>
 
           {error && <p className="form-error">{error}</p>}
           <div className="card-actions">
-            <button type="submit" className="btn btn-primary">
-              {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
-            </button>
+            {isReadOnly ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => navigate(`${listRoute}?invoice_no=${encodeURIComponent(invoiceNumber)}&open_print=1`)}
+                >
+                  <Printer size={14} /> Yazdır / e-Belge
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => navigate(listRoute)}>
+                  Kapat / Geri Dön
+                </button>
+              </>
+            ) : (
+              <button type="submit" className="btn btn-primary">
+                {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
+              </button>
+            )}
           </div>
         </form>
       </div>

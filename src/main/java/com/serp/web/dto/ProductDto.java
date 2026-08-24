@@ -20,6 +20,9 @@ public class ProductDto {
     private BigDecimal salesPrice;
     private BigDecimal purchaseVatRate;
     private BigDecimal salesVatRate;
+    /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
+     * master prompt bölüm 2 (V43). */
+    private BigDecimal defaultDiscountRate;
     private BigDecimal criticalStockLevel;
     private BigDecimal currentStock;
     private String shelfLocationCode;
