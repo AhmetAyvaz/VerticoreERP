@@ -363,10 +363,22 @@ public class DeliveryNoteService {
             copiedItems.add(item);
         }
         copy.getItems().addAll(copiedItems);
-        // bkz. sınıf yorumu - TASLAK'ta stok hareketi OLUŞMAZ (create()'in aksine burada
-        // applyStock() BİLİNÇLİ OLARAK ÇAĞRILMAZ - bu yalnızca bir İÇERİK kopyası, henüz
-        // Onayla/GİB akışından geçmemiş bir taslaktır).
         DeliveryNote saved = deliveryNoteRepository.save(copy);
+        // bkz. gerçek backend'de (production DB) uçtan uca test sırasında BULUNAN gerçek hata:
+        // bu metod başlangıçta "TASLAK'ta stok hareketi olmamalı" ilkesiyle applyStock()'u
+        // BİLİNÇLİ OLARAK çağırmıyordu - ama bu projenin state machine'inde stok hareketini
+        // BAŞKA HİÇBİR aşama (submitForApproval/approveInternal/sendToGib) UYGULAMAZ; stok
+        // YALNIZCA {@link #create()}'te, oluşturma ANINDA uygulanır (mevcut, kasıtlı ama
+        // kusurlu mimari - "Taslakta stok düşmemeli" ilkesi normal create() akışında zaten
+        // ÇİĞNENİYOR, çünkü irsaliye formu hiçbir zaman gerçek bir "Taslak başlat" seçeneği
+        // sunmuyor - bkz. yukarı `create()` yorumu). Sonuç: bu kopya asla stok hareketi
+        // GÖRMÜYORDU, ama {@link #cancel()} HER OPEN irsaliyenin stoğunun ZATEN uygulanmış
+        // olduğunu varsayıp KOŞULSUZ ters kayıt (`reverseStock`) atıyordu - kopya bir Taslak
+        // İPTAL edildiğinde hiç düşürülmemiş stoğu HAYALİ olarak GERİ EKLİYORDU (gerçek stok
+        // tutarsızlığı). Düzeltme: `create()` ile AYNI mevcut (kusurlu ama TUTARLI) davranışı
+        // izleyip burada da AÇIKÇA `applyStock()` çağrılır - kopyalanan mal fiilen TEKRAR
+        // sevk edileceğinden stoğun gerçekten hareket etmesi doğru olan taraftır.
+        applyStock(saved);
         Hibernate.initialize(saved.getItems());
         return saved;
     }
