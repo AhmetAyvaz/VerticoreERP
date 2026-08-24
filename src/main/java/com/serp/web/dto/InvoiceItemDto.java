@@ -28,4 +28,12 @@ public class InvoiceItemDto {
     private String productName;
     private String unit;
     private BigDecimal vatAmount;
+
+    /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+     * prompt bölüm 4.2/4.3 - "GELDİĞİ İRSALİYE" sütunu: bu satırın çoklu irsaliye
+     * birleştirmesinde hangi kaynak irsaliyeden geldiği (bkz. InvoiceItem.sourceDespatchId).
+     * `sourceDespatchNumber` salt-okunur, sunucu tarafında çözülür (Product alanlarıyla AYNI
+     * ilke). Manuel oluşturulan (irsaliyesiz) faturalarda ikisi de null. */
+    private Long sourceDespatchId;
+    private String sourceDespatchNumber;
 }

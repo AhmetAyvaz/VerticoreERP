@@ -60,4 +60,12 @@ public class InvoiceItem {
      * gerçek hesap/stok dönüşümü DAİMA {@link #unitMultiplier} ile yapılır. */
     @Column(name = "is_secondary_unit")
     private Boolean isSecondaryUnit = false;
+
+    /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+     * prompt bölüm 4.2 - "Kalem / Satır Bazlı Kaynak İrsaliye İzlenebilirliği". Çoklu irsaliye
+     * birleştirilip faturaya dönüştürüldüğünde bu satırın HANGİ irsaliyeden geldiğini işaretler
+     * (bkz. DeliveryNoteToInvoiceService) - denormalizasyonu önlemek için yalnızca FK, irsaliye
+     * numarası TEKRAR saklanmaz. Manuel oluşturulan faturalarda (irsaliyeden gelmeyen) null kalır. */
+    @Column(name = "source_despatch_id")
+    private Long sourceDespatchId;
 }

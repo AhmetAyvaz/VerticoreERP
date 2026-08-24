@@ -3,9 +3,19 @@
  * Validation Execution Sequence: (1) boşluk/özel karakter temizliği, (2) TR IBAN için 26
  * karakter uzunluk kontrolü, (3) ülke kodu sona taşınıp harfler sayısal karşılıklarına
  * çevrildikten sonra `BigInt` tabanlı gerçek zamanlı MOD97 (ISO 7064) doğrulaması.
+ *
+ * <p>bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+ * prompt bölüm 3 - GEÇİCİ SÜREÇ KARARI: MOD97 doğrulaması (algoritma KORUNDU, kolayca geri
+ * açılabilsin diye SİLİNMEDİ) bu bayrakla devre dışı bırakıldı - {@link ibanValidationMessage}
+ * artık HER ZAMAN `null` döner, kullanıcı hiçbir metin/rakam girse de kayıt engellenmez.
+ * "Strict Data Sanitization" ise KALICI ve HER ZAMAN aktif: {@link sanitizeIban} artık yalnızca
+ * boşluk/tire değil, alfa-nümerik OLMAYAN TÜM karakterleri (`nokta, alt çizgi vb.`) temizler
+ * (`iban.replace(/[^A-Z0-9]/g, '')`), veritabanına kirli veri KAYDEDİLMEZ.
  */
+const IBAN_MOD97_VALIDATION_ENABLED = false
+
 export function sanitizeIban(raw: string): string {
-  return raw.replace(/[\s-]/g, '').toUpperCase()
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
 /** ISO 13616 MOD97-10 - harfler A=10..Z=35, sayı olarak ardışık yazılır, `BigInt % 97n === 1n`. */
@@ -33,6 +43,10 @@ export function isValidIbanMod97(rawIban: string): boolean {
 }
 
 export function ibanValidationMessage(rawIban: string): string | null {
+  // bkz. dosya üstü yorumu - "Geçici Süreç Kararı": MOD97/uzunluk kontrolü tamamen devre dışı.
+  if (!IBAN_MOD97_VALIDATION_ENABLED) {
+    return null
+  }
   const iban = sanitizeIban(rawIban)
   if (!iban) return null
   if (iban.startsWith('TR') && iban.length !== 26) {

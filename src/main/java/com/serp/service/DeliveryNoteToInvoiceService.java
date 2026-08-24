@@ -123,6 +123,11 @@ public class DeliveryNoteToInvoiceService {
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setInvoice(invoice);
+                // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing
+                // Architecture" master prompt bölüm 4.2 - Kalem Bazlı Kaynak İrsaliye
+                // İzlenebilirliği: aynı ürün olsa dahi bu satır ASLA başka bir irsaliyenin
+                // satırıyla EZİLMEZ, hangi irsaliyeden geldiği burada işaretlenir.
+                invoiceItem.setSourceDespatchId(deliveryNote.getId());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());
@@ -169,6 +174,7 @@ public class DeliveryNoteToInvoiceService {
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
+                invoiceItem.setSourceDespatchId(deliveryNote.getId());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());
@@ -200,15 +206,23 @@ public class DeliveryNoteToInvoiceService {
                 throw new IllegalStateException("Sadece OPEN durumundaki irsaliyeler faturaya donusturulebilir: id=" + dn.getId());
             }
         });
-        // bkz. PROGRESS.md madde 39 - "Coklu Irsaliye Birlestirme": birlestirilen tum
-        // irsaliyeler AYNI cariye ait olmak zorundadir, aksi halde uretilen tek fatura
-        // yanlis cariye (ilk irsaliyenin carisine) atfedilir. Frontend zaten yalnizca
-        // ayni cariye ait secimlere izin verir - burasi sinir/API seviyesinde ayni
-        // kontrolu tekrarlayan bir savunma katmanidir (bkz. FieldDefinitionValidationService
-        // ile ayni "frontend + backend ikisi de dogrular" ilkesi).
+        // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
+        // master prompt bölüm 4.1 - "Strict Invoice Validation Guard": birleştirilen TÜM
+        // irsaliyelerin customer_id (party) VE warehouse_id alanları BİREBİR AYNI olmalıdır -
+        // aksi halde üretilen TEK fatura yanlış cariye/depoya (ilk irsaliyeninkine) atfedilir
+        // (bkz. convertToSalesInvoice/convertToPurchaseInvoice - invoice.warehouseId TEK bir
+        // değer olarak `first.getWarehouseId()`'den atanıyor, bu yüzden depo uyuşmazlığı SESSİZCE
+        // yanlış sonuç üretirdi). `currency_code` ekseni BİLİNÇLİ OLARAK atlanır - {@link
+        // DeliveryNote} şemasında hiç bir döviz alanı YOK (irsaliye salt miktar belgesidir,
+        // döviz kavramı yalnızca faturada var - bkz. PROGRESS.md madde 70'teki AYNI kapsam
+        // notu), bu eksen yapısal olarak DAİMA tektir. Frontend zaten yalnızca uyumlu
+        // seçimlere izin verir (bkz. DeliveryNoteListPage.tsx) - burası sınır/API seviyesinde
+        // AYNI kontrolü tekrarlayan bir savunma katmanıdır.
         long distinctParties = deliveryNotes.stream().map(DeliveryNote::getPartyId).distinct().count();
-        if (distinctParties > 1) {
-            throw new IllegalArgumentException("Birlestirilen irsaliyelerin tumu ayni cariye ait olmalidir");
+        long distinctWarehouses = deliveryNotes.stream().map(DeliveryNote::getWarehouseId).distinct().count();
+        if (distinctParties > 1 || distinctWarehouses > 1) {
+            throw new IllegalArgumentException(
+                    "❌ Seçilen irsaliyelerin müşterileri, para birimleri veya depoları uyuşmamaktadır!");
         }
         return deliveryNotes;
     }

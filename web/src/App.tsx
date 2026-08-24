@@ -31,7 +31,6 @@ import { GeneralLedgerPage } from './pages/reports/GeneralLedgerPage'
 import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
 import { JournalBookPage } from './pages/reports/JournalBookPage'
-import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
 import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
 import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
@@ -121,10 +120,9 @@ function App() {
           <Route path="reports/b2b-sales-analysis" element={<B2bSalesAnalysisPage />} />
           <Route path="reports/aging-analysis" element={<AgingAnalysisPage />} />
           <Route path="reports/pos-sales-analysis" element={<PosSalesAnalysisPage />} />
-          <Route path="purchases/reports" element={<PurchaseReportsPage />} />
-          {/* bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE
-           * ANALYSIS)" master prompt bölüm 1 - Satın Alma > Raporlar akordiyonuna eklenen 2
-           * yeni rapor. */}
+          {/* bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
+           * master prompt bölüm 2 - eski "purchases/reports" (Satın Alma Raporları,
+           * PurchaseReportsPage.tsx) rotası TAMAMEN kaldırıldı. */}
           <Route path="purchases/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
           <Route path="purchases/reports/supplier-purchase-analysis" element={<SupplierPurchaseAnalysisPage />} />
           <Route path="inventory/reports" element={<InventoryReportsPage />} />

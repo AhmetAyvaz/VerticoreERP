@@ -23,4 +23,8 @@ public class PurchaseInvoiceItemDto {
     private String productName;
     private String unit;
     private BigDecimal vatAmount;
+
+    /** bkz. InvoiceItemDto.sourceDespatchId/Number ile AYNI (master prompt bölüm 4.2/4.3). */
+    private Long sourceDespatchId;
+    private String sourceDespatchNumber;
 }

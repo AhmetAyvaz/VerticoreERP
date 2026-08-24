@@ -66,4 +66,12 @@ public class InvoiceDto {
      * oluşabilir, bkz. DeliveryNoteToInvoiceService). Bu alan TÜM bağlı İrsaliye id'lerini
      * taşır - eski tekil alanlar GERİYE DÖNÜK UYUMLULUK için DOKUNULMADI. */
     private List<Long> linkedDeliveryNoteIds;
+    /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+     * prompt bölüm 4.1/4.3 - {@link #linkedDeliveryNoteNumber} (tekil, `findFirst()`) ile AYNI
+     * eksik: Fatura Listesi'ndeki "BAĞLI İRSALİYE" sütunu ve Fatura Detayı'ndaki "Bağlı
+     * İrsaliyeler" paneli TÜM bağlı irsaliye numaralarını (küçük rozetler halinde) göstermesi
+     * gerekirken yalnızca İLKİNİ görüyordu - bu alan `linkedDeliveryNoteIds`nin İNSAN-OKUR
+     * (numara) karşılığıdır, aynı sırada.
+     */
+    private List<String> linkedDeliveryNoteNumbers;
 }

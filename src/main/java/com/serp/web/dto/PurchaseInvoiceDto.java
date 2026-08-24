@@ -52,4 +52,6 @@ public class PurchaseInvoiceDto {
     /** bkz. InvoiceDto.linkedDeliveryNoteIds ile AYNI amaç ("ERP Frontend UI/UX
      * İyileştirmeleri" master prompt bölüm 3.D) - TÜM bağlı İrsaliye id'leri. */
     private List<Long> linkedDeliveryNoteIds;
+    /** bkz. InvoiceDto.linkedDeliveryNoteNumbers ile AYNI (master prompt bölüm 4.1/4.3). */
+    private List<String> linkedDeliveryNoteNumbers;
 }

@@ -181,22 +181,27 @@ export function PurchaseInvoiceListPage() {
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
     },
     {
+      // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
+      // master prompt bölüm 4.1/4.3 - InvoiceListPage.tsx ile SİMETRİK düzeltme.
       key: 'linkedDeliveryNote',
       header: 'Bağlı İrsaliye',
-      accessor: (i) => i.linkedDeliveryNoteNumber ?? '',
+      accessor: (i) => (i.linkedDeliveryNoteNumbers ?? []).join(', '),
       filterType: 'text',
       render: (i) =>
-        i.linkedDeliveryNoteNumber ? (
-          <a
-            href={`/purchases/delivery-notes?despatch_no=${encodeURIComponent(i.linkedDeliveryNoteNumber)}`}
-            style={{ color: 'var(--color-primary)' }}
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(i.linkedDeliveryNoteNumber!)}`)
-            }}
-          >
-            {i.linkedDeliveryNoteNumber}
-          </a>
+        i.linkedDeliveryNoteNumbers && i.linkedDeliveryNoteNumbers.length > 0 ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+            {i.linkedDeliveryNoteNumbers.map((number, idx) => (
+              <span
+                key={idx}
+                className="status-badge status-default"
+                style={{ cursor: 'pointer' }}
+                onClick={() => navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(number)}`)}
+                title={`${number} irsaliyesine git`}
+              >
+                {number}
+              </span>
+            ))}
+          </div>
         ) : (
           <span style={{ color: 'var(--color-text-secondary)' }}>Bağlı İrsaliye Yok</span>
         ),
@@ -391,18 +396,26 @@ export function PurchaseInvoiceListPage() {
               <div>
                 <strong>Para Birimi:</strong> {detail.currency ?? 'TRY'}
               </div>
-              {detail.linkedDeliveryNoteNumber && (
-                <div>
-                  <strong>Kaynak İrsaliye:</strong>{' '}
-                  <a
-                    href={`/purchases/delivery-notes?despatch_no=${encodeURIComponent(detail.linkedDeliveryNoteNumber)}`}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(detail.linkedDeliveryNoteNumber!)}`)
-                    }}
-                  >
-                    {detail.linkedDeliveryNoteNumber}
-                  </a>
+              {/* bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing
+               * Architecture" master prompt bölüm 4.3 - "Bağlı İrsaliyeler" (TÜMÜ). */}
+              {detail.linkedDeliveryNoteNumbers && detail.linkedDeliveryNoteNumbers.length > 0 && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <strong>Bağlı İrsaliyeler:</strong>{' '}
+                  {detail.linkedDeliveryNoteNumbers.map((number, idx) => (
+                    <span key={idx}>
+                      <a
+                        href={`/purchases/delivery-notes?despatch_no=${encodeURIComponent(number)}`}
+                        style={{ color: 'var(--color-primary)' }}
+                        onClick={(e) => {
+                          e.preventDefault()
+                          navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(number)}`)
+                        }}
+                      >
+                        {number}
+                      </a>
+                      {idx < detail.linkedDeliveryNoteNumbers!.length - 1 && ', '}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
@@ -417,6 +430,7 @@ export function PurchaseInvoiceListPage() {
                   <th>KDV %</th>
                   <th>KDV Tutarı</th>
                   <th>Tutar</th>
+                  <th>Geldiği İrsaliye</th>
                 </tr>
               </thead>
               <tbody>
@@ -430,6 +444,19 @@ export function PurchaseInvoiceListPage() {
                     <td>{item.vatRate}</td>
                     <td>{money(item.vatAmount)}</td>
                     <td>{money(item.lineTotal)}</td>
+                    <td>
+                      {item.sourceDespatchNumber ? (
+                        <span
+                          className="status-badge status-default"
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(item.sourceDespatchNumber!)}`)}
+                        >
+                          {item.sourceDespatchNumber}
+                        </span>
+                      ) : (
+                        '-'
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { B2bCustomerInvoiceRow, B2bSalesAnalysisResponse, B2bSalesRow, PartyGroup } from '../../api/types'
 import { Modal } from '../../components/Modal'
+import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
@@ -187,19 +188,11 @@ export function B2bSalesAnalysisPage() {
           {!groupsForbidden && (
             <label>
               Müşteri Grubu/Segmenti
-              <select
-                multiple
-                size={1}
-                value={selectedGroupIds.map(String)}
-                onChange={(e) => setSelectedGroupIds(Array.from(e.target.selectedOptions).map((o) => Number(o.value)))}
-                style={{ minWidth: 160 }}
-              >
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+              <MultiSelectDropdown
+                options={groups.map((g) => ({ value: g.id!, label: g.name }))}
+                value={selectedGroupIds}
+                onChange={setSelectedGroupIds}
+              />
             </label>
           )}
           <label>

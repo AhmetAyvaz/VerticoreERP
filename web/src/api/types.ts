@@ -230,6 +230,10 @@ export interface InvoiceItem {
   productName?: string
   unit?: string
   vatAmount?: number
+  /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+   * prompt bölüm 4.2/4.3 - "GELDİĞİ İRSALİYE" sütunu. */
+  sourceDespatchId?: number
+  sourceDespatchNumber?: string
 }
 
 export interface SystemParameter {
@@ -634,6 +638,9 @@ export interface Invoice {
   /** bkz. Yevmiye Fişi Detayı QuickDetailDrawer'ı - TÜM bağlı İrsaliye id'leri (bir fatura
    * birden fazla İrsaliye'den "Faturalaştır" ile oluşabilir). */
   linkedDeliveryNoteIds?: number[]
+  /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+   * prompt bölüm 4.1/4.3 - `linkedDeliveryNoteIds` ile AYNI sırada, insan-okur numaralar. */
+  linkedDeliveryNoteNumbers?: string[]
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -652,6 +659,9 @@ export interface PurchaseInvoiceItem {
   productName?: string
   unit?: string
   vatAmount?: number
+  /** bkz. InvoiceItem.sourceDespatchId/Number ile AYNI (master prompt bölüm 4.2/4.3). */
+  sourceDespatchId?: number
+  sourceDespatchNumber?: string
 }
 
 export interface PurchaseInvoice {
@@ -690,6 +700,7 @@ export interface PurchaseInvoice {
   linkedDeliveryNoteId?: number
   linkedDeliveryNoteNumber?: string
   linkedDeliveryNoteIds?: number[]
+  linkedDeliveryNoteNumbers?: string[]
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/

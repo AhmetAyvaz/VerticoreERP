@@ -42,4 +42,9 @@ public class PurchaseInvoiceItem {
 
     @Column(name = "is_secondary_unit")
     private Boolean isSecondaryUnit = false;
+
+    /** bkz. InvoiceItem.sourceDespatchId ile AYNI ilke (master prompt bölüm 4.2) - alım
+     * tarafının çoklu irsaliye birleştirme karşılığı. */
+    @Column(name = "source_despatch_id")
+    private Long sourceDespatchId;
 }

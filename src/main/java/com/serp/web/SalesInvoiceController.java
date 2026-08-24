@@ -141,22 +141,40 @@ public class SalesInvoiceController {
         if (dto.getBillingAddressId() != null) {
             partyAddressRepository.findById(dto.getBillingAddressId()).ifPresent(a -> dto.setBillingAddressText(a.getFullAddress()));
         }
+        // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
+        // master prompt bölüm 4.1/4.3 - eskiden yalnızca `findFirst()` ile TEK irsaliye
+        // çözülüyordu (çoklu irsaliye birleştirmesinde diğerleri SESSİZCE kayboluyordu); artık
+        // TÜMÜ tek bir toplu sorguyla (N+1 değil) çözülür.
         java.util.List<com.serp.domain.deliverynote.InvoiceDeliveryNote> deliveryLinks =
                 invoiceDeliveryNoteRepository.findByIdInvoiceId(dto.getId());
-        dto.setLinkedDeliveryNoteIds(deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList());
-        deliveryLinks.stream().findFirst().ifPresent(link -> {
-            dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
-            deliveryNoteRepository
-                    .findById(link.getId().getDeliveryNoteId())
-                    .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
-        });
+        java.util.List<Long> linkedIds = deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList();
+        dto.setLinkedDeliveryNoteIds(linkedIds);
+        java.util.Map<Long, com.serp.domain.deliverynote.DeliveryNote> deliveryNotesById = new java.util.HashMap<>();
+        for (com.serp.domain.deliverynote.DeliveryNote dn : deliveryNoteRepository.findAllById(linkedIds)) {
+            deliveryNotesById.put(dn.getId(), dn);
+        }
+        dto.setLinkedDeliveryNoteNumbers(
+                linkedIds.stream().map(id -> deliveryNotesById.containsKey(id) ? deliveryNotesById.get(id).getDeliveryNoteNumber() : null).toList());
+        if (!linkedIds.isEmpty()) {
+            Long firstId = linkedIds.get(0);
+            dto.setLinkedDeliveryNoteId(firstId);
+            if (deliveryNotesById.containsKey(firstId)) {
+                dto.setLinkedDeliveryNoteNumber(deliveryNotesById.get(firstId).getDeliveryNoteNumber());
+            }
+        }
         for (InvoiceItemDto item : dto.getItems()) {
-            if (item.getProductId() == null) continue;
-            productRepository.findById(item.getProductId()).ifPresent(p -> {
-                item.setStockCode(p.getStockCode());
-                item.setProductName(p.getProductName());
-                item.setUnit(p.getUnit());
-            });
+            if (item.getProductId() != null) {
+                productRepository.findById(item.getProductId()).ifPresent(p -> {
+                    item.setStockCode(p.getStockCode());
+                    item.setProductName(p.getProductName());
+                    item.setUnit(p.getUnit());
+                });
+            }
+            // bkz. master prompt bölüm 4.2/4.3 - "GELDİĞİ İRSALİYE" sütunu için, yukarıda ZATEN
+            // toplu çekilmiş `deliveryNotesById` haritası (yeni bir sorgu AÇILMAZ).
+            if (item.getSourceDespatchId() != null && deliveryNotesById.containsKey(item.getSourceDespatchId())) {
+                item.setSourceDespatchNumber(deliveryNotesById.get(item.getSourceDespatchId()).getDeliveryNoteNumber());
+            }
         }
         return dto;
     }

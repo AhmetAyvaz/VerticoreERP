@@ -88,22 +88,37 @@ public class PurchaseInvoiceController {
                 dto.setSupplierTaxOffice(s.getTaxOffice());
             });
         }
+        // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
+        // master prompt bölüm 4.1/4.3 - SalesInvoiceController.enrich() ile SİMETRİK düzeltme
+        // (eskiden yalnızca `findFirst()` ile TEK irsaliye çözülüyordu).
         java.util.List<com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote> deliveryLinks =
                 purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(dto.getId());
-        dto.setLinkedDeliveryNoteIds(deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList());
-        deliveryLinks.stream().findFirst().ifPresent(link -> {
-            dto.setLinkedDeliveryNoteId(link.getId().getDeliveryNoteId());
-            deliveryNoteRepository
-                    .findById(link.getId().getDeliveryNoteId())
-                    .ifPresent(dn -> dto.setLinkedDeliveryNoteNumber(dn.getDeliveryNoteNumber()));
-        });
+        java.util.List<Long> linkedIds = deliveryLinks.stream().map(l -> l.getId().getDeliveryNoteId()).toList();
+        dto.setLinkedDeliveryNoteIds(linkedIds);
+        java.util.Map<Long, com.serp.domain.deliverynote.DeliveryNote> deliveryNotesById = new java.util.HashMap<>();
+        for (com.serp.domain.deliverynote.DeliveryNote dn : deliveryNoteRepository.findAllById(linkedIds)) {
+            deliveryNotesById.put(dn.getId(), dn);
+        }
+        dto.setLinkedDeliveryNoteNumbers(
+                linkedIds.stream().map(id -> deliveryNotesById.containsKey(id) ? deliveryNotesById.get(id).getDeliveryNoteNumber() : null).toList());
+        if (!linkedIds.isEmpty()) {
+            Long firstId = linkedIds.get(0);
+            dto.setLinkedDeliveryNoteId(firstId);
+            if (deliveryNotesById.containsKey(firstId)) {
+                dto.setLinkedDeliveryNoteNumber(deliveryNotesById.get(firstId).getDeliveryNoteNumber());
+            }
+        }
         for (PurchaseInvoiceItemDto item : dto.getItems()) {
-            if (item.getProductId() == null) continue;
-            productRepository.findById(item.getProductId()).ifPresent(p -> {
-                item.setStockCode(p.getStockCode());
-                item.setProductName(p.getProductName());
-                item.setUnit(p.getUnit());
-            });
+            if (item.getProductId() != null) {
+                productRepository.findById(item.getProductId()).ifPresent(p -> {
+                    item.setStockCode(p.getStockCode());
+                    item.setProductName(p.getProductName());
+                    item.setUnit(p.getUnit());
+                });
+            }
+            if (item.getSourceDespatchId() != null && deliveryNotesById.containsKey(item.getSourceDespatchId())) {
+                item.setSourceDespatchNumber(deliveryNotesById.get(item.getSourceDespatchId()).getDeliveryNoteNumber());
+            }
         }
         return dto;
     }

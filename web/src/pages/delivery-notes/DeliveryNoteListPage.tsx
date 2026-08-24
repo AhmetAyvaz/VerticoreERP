@@ -263,18 +263,19 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   // Faturalandır seçeneği sunan Modal + Strict Combination Guard.
   const [invoicingModalOpen, setInvoicingModalOpen] = useState(false)
 
-  // Strict Combination Guard: customer_id VE currency_code birebir aynı olmalı. NOT: irsaliye
-  // (DeliveryNote) şemasında bir currency alanı YOK (bkz. serp-spec.md - tutar/döviz kavramı
-  // yalnızca faturada var, irsaliye salt miktar belgesidir) - bu yüzden döviz ekseni yapısal
-  // olarak DAİMA tektir (fatura her zaman şirketin varsayılan TRY'sinde kesilir); guard bu
-  // yüzden fiilen sadece cari (customer_id) eksenini kontrol eder, ama GÖREV'in istediği
-  // birebir kontrol noktası ve hata mesajı burada KORUNUR (gelecekte irsaliyeye döviz alanı
-  // eklenirse tek satır ekleyerek etkinleşir).
+  // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
+  // prompt bölüm 4.1 - Strict Invoice Validation Guard: customer_id VE warehouse_id birebir
+  // aynı olmalı (backend'deki AYNI kontrolün - bkz. DeliveryNoteToInvoiceService#
+  // loadOpenDeliveryNotes - istemci tarafı ön-kontrolü, kullanıcı hatayı sunucu round-trip'i
+  // beklemeden görür). `currency_code` ekseni BİLİNÇLİ OLARAK atlanır - irsaliye şemasında hiç
+  // bir döviz alanı YOK (bkz. serp-spec.md, döviz kavramı yalnızca faturada var), bu eksen
+  // yapısal olarak DAİMA tektir; GÖREV'in istediği birebir hata mesajı yine de KORUNUR.
   const combinationGuardError = (() => {
     if (selectedOpenNotes.length < 2) return null
     const distinctParties = new Set(selectedOpenNotes.map((n) => n.partyId)).size
-    if (distinctParties > 1) {
-      return '❌ Seçilen irsaliyeler farklı müşterilere veya farklı para birimlerine aittir, tek faturada birleştirilemez!'
+    const distinctWarehouses = new Set(selectedOpenNotes.map((n) => n.warehouseId)).size
+    if (distinctParties > 1 || distinctWarehouses > 1) {
+      return '❌ Seçilen irsaliyelerin müşterileri, para birimleri veya depoları uyuşmamaktadır!'
     }
     return null
   })()
