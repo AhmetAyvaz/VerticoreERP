@@ -41,6 +41,12 @@ public class CustomerDto {
     private List<PartyAddressDto> addresses;
     /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü, adreslerle AYNI upsert deseni. */
     private List<PartyContactDto> contacts;
+    /** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6 - statik tekli
+     * "Banka IBAN Numarası" alanının yerine geçen dinamik "Banka Bilgileri" listesi. */
+    private List<PartyBankAccountDto> bankAccounts;
+    /** bkz. aynı master prompt bölüm 7 - statik tekli E-Posta/Telefon alanlarının yerine
+     * geçen genel "İletişim" (departman/amaç bazlı) dinamik listesi. */
+    private List<PartyCommunicationChannelDto> communicationChannels;
     /** Yalnizca liste ekraninda salt-okunur goruntuleme icin - varsayilan adresin
      * il/ilce/ulke bilgisi (bkz. CustomerController.list(), madde 36). Kaydetmede kullanilmaz. */
     private String defaultCity;

@@ -17,4 +17,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
      * açık faturasından başlayarak FIFO havuzu olarak dağıtılır (bkz. AgingAnalysisService). */
     List<Payment> findByCompanyIdAndPartyTypeAndStatusOrderByPartyIdAscPaymentDateAsc(
             Long companyId, PartyType partyType, String status);
+
+    /** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 8 - Toplu Tahsilat
+     * Girişi'nde bir faturanın kalan açık bakiyesini hesaplamak için (bkz.
+     * BulkInvoiceActionsService). */
+    List<Payment> findByCompanyIdAndMatchedInvoiceIdAndStatus(Long companyId, Long matchedInvoiceId, String status);
 }

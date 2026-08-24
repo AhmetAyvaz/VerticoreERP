@@ -175,9 +175,39 @@ select:disabled {
   box-shadow: var(--shadow-sm);
 }
 .kpi-card-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   font-size: 0.78rem;
   color: var(--color-text-muted);
   margin-bottom: var(--space-2);
+}
+/* bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 1 - KPI kart ikon
+ * renkleri (Rapor 1: Brüt=mor, İskonto&İade=yeşil, Net Ciro=mavi, Fatura Adedi=sarı). */
+.kpi-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+.kpi-card-icon-purple {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+.kpi-card-icon-green {
+  background: var(--color-success-bg-soft);
+  color: var(--color-success);
+}
+.kpi-card-icon-blue {
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+}
+.kpi-card-icon-yellow {
+  background: #fef9c3;
+  color: #ca8a04;
 }
 .kpi-card-value {
   font-size: 1.4rem;
@@ -212,6 +242,43 @@ select:disabled {
   gap: var(--space-2);
   margin-left: auto;
 }
+/* bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 8 - Fatura/İrsaliye
+ * Listesi "Toplu İşlemler" açılır menüsü (bkz. BulkInvoiceActionsBar.tsx). */
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.dropdown-item:hover:not(:disabled) {
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+}
+.dropdown-item:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/* bkz. master prompt bölüm 1 - "Strict Layout": rapor tabloları `table-layout: fixed` +
+ * `scrollbar-gutter: stable` ile sütun kaymasını önler (bkz. B2bSalesAnalysisPage.tsx vb.). */
+.report-table-scroll {
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+.report-table-scroll table {
+  table-layout: fixed;
+  width: 100%;
+}
+
 .sortable-th {
   cursor: pointer;
   user-select: none;

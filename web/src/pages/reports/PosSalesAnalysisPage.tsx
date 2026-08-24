@@ -249,7 +249,7 @@ export function PosSalesAnalysisPage() {
         </div>
 
         {tab === 'A' && (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="report-table-scroll">
             <table className="items-table">
               <thead>
                 <tr>
@@ -291,7 +291,7 @@ export function PosSalesAnalysisPage() {
         )}
 
         {tab === 'B' && (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="report-table-scroll">
             <table className="items-table">
               <thead>
                 <tr>
@@ -361,7 +361,7 @@ export function PosSalesAnalysisPage() {
         )}
 
         {tab === 'C' && (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="report-table-scroll">
             <table className="items-table">
               <thead>
                 <tr>

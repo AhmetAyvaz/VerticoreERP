@@ -43,6 +43,9 @@ public class SupplierDto {
     private List<PartyAddressDto> addresses;
     /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü, adreslerle AYNI upsert deseni. */
     private List<PartyContactDto> contacts;
+    /** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7 - bkz. CustomerDto. */
+    private List<PartyBankAccountDto> bankAccounts;
+    private List<PartyCommunicationChannelDto> communicationChannels;
     /** Yalnizca liste ekraninda salt-okunur goruntuleme icin - bkz. CustomerDto. */
     private String defaultCity;
     private String defaultDistrict;

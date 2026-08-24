@@ -46,6 +46,15 @@ public class MenuService {
             // hemen 403 verecek bir linkin sidebar'da gorunmesini onler).
             MenuEntryDefinition.adminManagerOnly("/sales/settings/customer-groups", "Musteri Grup Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/settings", "Satis Kurulumu", "SALES"),
+            // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT & MODULE REFACTORING" master prompt
+            // bölüm 4 - madde 69'da bağımsız bir "RAPORLAR" üst modülü olarak eklenen 3 rapor
+            // artık SATIŞ modülünün "Raporlar" alt kategorisine (module="SALES", route
+            // "/reports/..." içerdiğinden AppLayout.tsx'teki categorize() otomatik olarak
+            // buraya yerleştirir - diğer Satış Raporları'yla AYNI mekanizma) taşındı; eski
+            // bağımsız "RAPORLAR" üst modülü bloğu TAMAMEN kaldırıldı.
+            MenuEntryDefinition.always("/reports/b2b-sales-analysis", "Müşteri Bazlı Satış Analizi", "SALES"),
+            MenuEntryDefinition.always("/reports/aging-analysis", "Müşteri Alacak ve Yaşlandırma Raporu", "SALES"),
+            MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "SALES"),
 
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikci Listesi", "PURCHASE"),
@@ -141,16 +150,7 @@ public class MenuService {
             // master prompt bölüm 14 - "e-İrsaliye" YENİ, AYRI akordiyon grubu (bkz.
             // AppLayout.tsx EFATURA_STATIC_SUBGROUPS - rota ön eki "/edespatch/" ile ayrışır).
             MenuEntryDefinition.always("/edespatch/inbox", "Gelen İrsaliyeler", "EFATURA"),
-            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"),
-
-            // RAPORLAR (bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ
-            // RAPOR EKRANININ EKLENMESİ", madde 69) - kendi başına, bağımsız bir modül (EFATURA
-            // ile aynı ilke: SALES/PURCHASE/INVENTORY/FINANCE'in "Raporlar" alt kategorisi
-            // DEĞİL - bu 3 rapor birden fazla modülün verisini bir arada gösterdiğinden (Satış +
-            // Cari + Kasa) tek bir iş-alanına ait değil).
-            MenuEntryDefinition.always("/reports/b2b-sales-analysis", "Müşteri Bazlı Satış Analizi", "REPORTS"),
-            MenuEntryDefinition.always("/reports/aging-analysis", "Müşteri Alacak ve Yaşlandırma Raporu", "REPORTS"),
-            MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "REPORTS"));
+            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

@@ -6,6 +6,7 @@ import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, 
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
 
 /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
  * prompt bölüm 11 - Fatura Statü ve Buton Yönetimi State Machine. Mevcut `DocumentStatus`
@@ -70,6 +71,7 @@ export function InvoiceListPage() {
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
 
   const load = () => {
     apiClient.get<Invoice[]>('/api/sales/invoices').then((res) => setInvoices(res.data))
@@ -244,9 +246,12 @@ export function InvoiceListPage() {
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'TAMAMLANDI').length} Tamamlandı`,
         }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
-            + Fatura Olustur
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <BulkInvoiceActionsBar selectedIds={selectedIds} invoices={invoices} onDone={load} />
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
+              + Fatura Olustur
+            </button>
+          </div>
         }
       />
       {error && <p className="form-error">{error}</p>}
@@ -272,6 +277,7 @@ export function InvoiceListPage() {
         searchPlaceholder="Fatura ara..."
         actionsWidth="260px"
         selectable
+        onSelectionChange={setSelectedIds}
         renderRowActions={(invoice) => {
           // bkz. GÖREV bölüm 11 (madde 63) - "Fatura Statü ve Buton Yönetimi State Machine":
           // her durumda görünecek buton kümesi TABLODAKİ gibi KESİN olarak kilitlenir.

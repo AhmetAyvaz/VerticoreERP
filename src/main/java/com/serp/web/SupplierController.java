@@ -14,6 +14,8 @@ import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
+import com.serp.service.PartyBankAccountUpsertService;
+import com.serp.service.PartyCommunicationChannelUpsertService;
 import com.serp.service.PartyContactUpsertService;
 import com.serp.service.PartyTaxNumberUniquenessService;
 import com.serp.web.dto.SupplierDto;
@@ -45,6 +47,8 @@ public class SupplierController {
     private final PartyGroupRepository partyGroupRepository;
     private final PartyContactUpsertService partyContactUpsertService;
     private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
+    private final PartyBankAccountUpsertService partyBankAccountUpsertService;
+    private final PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -57,7 +61,9 @@ public class SupplierController {
             PartyAddressRepository partyAddressRepository,
             PartyGroupRepository partyGroupRepository,
             PartyContactUpsertService partyContactUpsertService,
-            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService) {
+            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService,
+            PartyBankAccountUpsertService partyBankAccountUpsertService,
+            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.supplierRepository = supplierRepository;
         this.documentNumberingService = documentNumberingService;
@@ -69,6 +75,8 @@ public class SupplierController {
         this.partyAddressRepository = partyAddressRepository;
         this.partyGroupRepository = partyGroupRepository;
         this.partyContactUpsertService = partyContactUpsertService;
+        this.partyBankAccountUpsertService = partyBankAccountUpsertService;
+        this.partyCommunicationChannelUpsertService = partyCommunicationChannelUpsertService;
     }
 
     @GetMapping
@@ -140,6 +148,14 @@ public class SupplierController {
         // parcasi (addresses[]) - tedarikci ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
         partyContactUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getContacts());
+        partyBankAccountUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getBankAccounts());
+        var defaultChannel = partyCommunicationChannelUpsertService.upsert(
+                companyId, PartyType.SUPPLIER, saved.getId(), request.getCommunicationChannels());
+        if (defaultChannel.email() != null || defaultChannel.phone() != null) {
+            saved.setEmail(defaultChannel.email());
+            saved.setPhone(defaultChannel.phone());
+            supplierRepository.save(saved);
+        }
 
         return toDto(saved, null, null, groupNameMap(companyId));
     }
@@ -175,6 +191,14 @@ public class SupplierController {
                     Supplier saved = supplierRepository.save(supplier);
                     partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
                     partyContactUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getContacts());
+                    partyBankAccountUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getBankAccounts());
+                    var defaultChannel = partyCommunicationChannelUpsertService.upsert(
+                            companyId, PartyType.SUPPLIER, saved.getId(), request.getCommunicationChannels());
+                    if (defaultChannel.email() != null || defaultChannel.phone() != null) {
+                        saved.setEmail(defaultChannel.email());
+                        saved.setPhone(defaultChannel.phone());
+                        supplierRepository.save(saved);
+                    }
                     return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());

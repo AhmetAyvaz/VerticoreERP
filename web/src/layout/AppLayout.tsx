@@ -65,12 +65,6 @@ const MODULE_LABELS: Record<string, string> = {
   // (bkz. MODULE_STATIC_SUBGROUP_LABEL ve asagidaki render - useSubcategories dalindaki AYNI
   // toggleGroup/isOpen mekanizmasini kullanir).
   EFATURA: 'E-Dönüşüm',
-  // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
-  // EKLENMESİ" (madde 69) - eski tekil "Satış Raporu" (/sales/reports) SALES modülünün bir
-  // alt maddesi olarak kaldırılmıştı; yerine gelen 3 rapor ekranı artık SALES/PURCHASE/
-  // INVENTORY/FINANCE'in "Raporlar" alt kategorisi DEĞİL, EFATURA gibi kendi başına, bağımsız
-  // bir üst modül (route ön eki "/reports/").
-  REPORTS: 'Raporlar',
 }
 
 // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
@@ -154,7 +148,6 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   SYSTEM: Settings,
   MASTER_DATA: FolderCog,
   EFATURA: Send,
-  REPORTS: BarChart3,
 }
 
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;

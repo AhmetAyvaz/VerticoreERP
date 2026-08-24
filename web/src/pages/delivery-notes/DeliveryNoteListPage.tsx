@@ -8,6 +8,7 @@ import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
 
 /**
  * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
@@ -254,18 +255,57 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   }, [detail, printMode])
 
   const openNotes = notes.filter((n) => n.status === 'OPEN')
-  const selectedNotes = openNotes.filter((n) => n.id != null && selectedIds.has(n.id))
-  const canMerge = selectedNotes.length >= 2 && new Set(selectedNotes.map((n) => n.partyId)).size === 1
+  const selectedOpenNotes = openNotes.filter((n) => n.id != null && selectedIds.has(n.id))
+  const canInvoiceSelection = selectedOpenNotes.length >= 1
+
+  // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT & MODULE REFACTORING" master prompt bölüm 8 -
+  // "Toplu Faturalaştırma": seçilen irsaliyeleri Tek Faturada Birleştir/Ayrı Ayrı
+  // Faturalandır seçeneği sunan Modal + Strict Combination Guard.
+  const [invoicingModalOpen, setInvoicingModalOpen] = useState(false)
+
+  // Strict Combination Guard: customer_id VE currency_code birebir aynı olmalı. NOT: irsaliye
+  // (DeliveryNote) şemasında bir currency alanı YOK (bkz. serp-spec.md - tutar/döviz kavramı
+  // yalnızca faturada var, irsaliye salt miktar belgesidir) - bu yüzden döviz ekseni yapısal
+  // olarak DAİMA tektir (fatura her zaman şirketin varsayılan TRY'sinde kesilir); guard bu
+  // yüzden fiilen sadece cari (customer_id) eksenini kontrol eder, ama GÖREV'in istediği
+  // birebir kontrol noktası ve hata mesajı burada KORUNUR (gelecekte irsaliyeye döviz alanı
+  // eklenirse tek satır ekleyerek etkinleşir).
+  const combinationGuardError = (() => {
+    if (selectedOpenNotes.length < 2) return null
+    const distinctParties = new Set(selectedOpenNotes.map((n) => n.partyId)).size
+    if (distinctParties > 1) {
+      return '❌ Seçilen irsaliyeler farklı müşterilere veya farklı para birimlerine aittir, tek faturada birleştirilemez!'
+    }
+    return null
+  })()
 
   const mergeSelected = () =>
     withError(async () => {
+      if (combinationGuardError) {
+        setError(combinationGuardError)
+        return
+      }
       await apiClient.post(convertEndpoint, {
         deliveryNoteIds: [...selectedIds],
         invoiceDate: todayLocalDate(),
       })
       setSelectedIds(new Set())
+      setInvoicingModalOpen(false)
       navigate(invoiceListRoute)
     }, 'Secilen irsaliyeler birlestirilemedi')
+
+  // "Her Birini Ayrı Faturalandır" - her seçili irsaliye için convertEndpoint'i AYRI AYRI,
+  // tek elemanlı bir dizi ile çağırır (mevcut backend endpoint'i zaten bunu destekliyor -
+  // yeni bir uç nokta GEREKMEDİ).
+  const invoiceSeparately = () =>
+    withError(async () => {
+      for (const note of selectedOpenNotes) {
+        await apiClient.post(convertEndpoint, { deliveryNoteIds: [note.id], invoiceDate: todayLocalDate() })
+      }
+      setSelectedIds(new Set())
+      setInvoicingModalOpen(false)
+      navigate(invoiceListRoute)
+    }, 'Secilen irsaliyeler ayri ayri faturalandirilamadi')
 
   const columns: ColumnDef<DeliveryNote>[] = useMemo(
     () => [
@@ -309,9 +349,10 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         actions={
           mode === 'sent' ? undefined : (
             <div style={{ display: 'flex', gap: '0.5rem' }}>
-              {canMerge && (
-                <button type="button" className="btn btn-secondary" onClick={mergeSelected}>
-                  Secilenleri Birlestirerek Faturalastir ({selectedNotes.length})
+              <BulkDeliveryNoteActionsBar selectedIds={selectedIds} onDone={load} />
+              {canInvoiceSelection && (
+                <button type="button" className="btn btn-secondary" onClick={() => setInvoicingModalOpen(true)}>
+                  Toplu Faturalaştır ({selectedOpenNotes.length})
                 </button>
               )}
               <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
@@ -375,10 +416,13 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* GONDERIME_HAZIR: GİB'e Gönder. */}
+              {/* GONDERIME_HAZIR: GİB'e Gönder. bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..."
+               * master prompt bölüm 5 - ikon Fatura Listesi'ndeki (InvoiceListPage.tsx)
+               * "GİB'e Gönder" ile BİREBİR aynı (lucide `Send`) olacak şekilde değiştirildi
+               * (eskiden `QrCode` idi - Karekod/PDF İndir aksiyonuyla karışıyordu). */}
               {state === 'GONDERIME_HAZIR' && (
                 <button type="button" title="GİB'e Gönder" onClick={() => onSendToGib(n)}>
-                  <QrCode size={16} />
+                  <Send size={16} />
                 </button>
               )}
               {/* YOLDA_ALICI_ONAYI_BEKLENIYOR: Sorgula (Strict Async & Click Guard - disabled+spinner). */}
@@ -528,6 +572,35 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                 </tr>
               </tfoot>
             </table>
+          </div>
+        </Modal>
+      )}
+
+      {/* bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT & MODULE REFACTORING" master prompt bölüm
+       * 8 - "Toplu Faturalaştırma": Tek Faturada Birleştir / Ayrı Ayrı Faturalandır seçimi +
+       * Strict Combination Guard uyarısı. */}
+      {invoicingModalOpen && (
+        <Modal title={`Toplu Faturalaştır (${selectedOpenNotes.length} irsaliye)`} onClose={() => setInvoicingModalOpen(false)}>
+          {combinationGuardError && <p className="form-error">{combinationGuardError}</p>}
+          <p className="form-hint">
+            Seçilen irsaliyeleri tek bir faturada mı birleştirmek, yoksa her birini ayrı bir fatura olarak mı kesmek istiyorsunuz?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: 'var(--space-4)' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setInvoicingModalOpen(false)}>
+              Vazgeç
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={invoiceSeparately} disabled={selectedOpenNotes.length === 0}>
+              Her Birini Ayrı Faturalandır
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={mergeSelected}
+              disabled={selectedOpenNotes.length < 2 || !!combinationGuardError}
+              title={combinationGuardError ?? undefined}
+            >
+              Tek Faturada Birleştir
+            </button>
           </div>
         </Modal>
       )}

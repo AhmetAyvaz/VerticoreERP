@@ -5,8 +5,10 @@ import { apiClient } from '../../api/client'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
+import { PartyBankAccountManager } from '../../components/PartyBankAccountManager'
+import { PartyCommunicationChannelManager } from '../../components/PartyCommunicationChannelManager'
 import { PartyContactManager } from '../../components/PartyContactManager'
-import type { Customer, PartyAddress, PartyContact } from '../../api/types'
+import type { Customer, PartyAddress, PartyBankAccount, PartyCommunicationChannel, PartyContact } from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
@@ -47,9 +49,6 @@ export function CustomerFormPage() {
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
   const [taxOffice, setTaxOffice] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [iban, setIban] = useState('')
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [riskLimit, setRiskLimit] = useState('0')
   const [salesmanCode, setSalesmanCode] = useState('')
@@ -60,6 +59,11 @@ export function CustomerFormPage() {
   const [isActive, setIsActive] = useState(true)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [contacts, setContacts] = useState<PartyContact[]>([])
+  // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7 - statik tekli
+  // "Banka IBAN Numarası"/E-Posta/Telefon alanlarının yerine geçen dinamik listeler
+  // (Adresler/İletişim Kişileri ile AYNI desen - Kaydet'e basılana kadar yerel state).
+  const [bankAccounts, setBankAccounts] = useState<PartyBankAccount[]>([])
+  const [communicationChannels, setCommunicationChannels] = useState<PartyCommunicationChannel[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
@@ -90,9 +94,6 @@ export function CustomerFormPage() {
         setCompanyName(res.data.companyName)
         setTaxNumber(res.data.taxNumber ?? '')
         setTaxOffice(res.data.taxOffice ?? '')
-        setEmail(res.data.email ?? '')
-        setPhone(res.data.phone ?? '')
-        setIban(res.data.iban ?? '')
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setRiskLimit(String(res.data.riskLimit ?? 0))
         setSalesmanCode(res.data.salesmanCode ?? '')
@@ -109,6 +110,12 @@ export function CustomerFormPage() {
       apiClient
         .get<PartyContact[]>('/api/party-contacts', { params: { partyType: 'CUSTOMER', partyId: id } })
         .then((res) => setContacts(res.data))
+      apiClient
+        .get<PartyBankAccount[]>('/api/party-bank-accounts', { params: { partyType: 'CUSTOMER', partyId: id } })
+        .then((res) => setBankAccounts(res.data))
+      apiClient
+        .get<PartyCommunicationChannel[]>('/api/party-communication-channels', { params: { partyType: 'CUSTOMER', partyId: id } })
+        .then((res) => setCommunicationChannels(res.data))
     }
   }, [id])
 
@@ -147,11 +154,6 @@ export function CustomerFormPage() {
   const taxOfficeActive = isFieldActive(fields, 'tax_office')
   // bkz. V11 conditional_on_field_key - VKN (10 hane) icin zorunlu, TCKN (11 hane) icin opsiyonel.
   const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', { tax_number: taxNumber })
-  const emailActive = isFieldActive(fields, 'email')
-  const emailConstraints = getFieldConstraints(fields, 'email')
-  const phoneActive = isFieldActive(fields, 'phone')
-  const ibanActive = isFieldActive(fields, 'iban')
-  const ibanConstraints = getFieldConstraints(fields, 'iban')
   const isEfaturaUserActive = isFieldActive(fields, 'is_efaktura_user')
   const riskLimitActive = isFieldActive(fields, 'risk_limiti')
   const riskLimitConstraints = getFieldConstraints(fields, 'risk_limiti')
@@ -206,13 +208,19 @@ export function CustomerFormPage() {
     }
     setSaving(true)
     try {
+      // bkz. master prompt bölüm 6/7 - eski tekli email/phone/iban alanları artık dinamik
+      // listelerden türetilir (varsayılan/GENEL işaretli satır, yoksa ilk satır) - hem geriye
+      // dönük field_definitions doğrulaması hem de customers.email/phone/iban senkronu
+      // (bkz. CustomerController) bu türetilmiş değerleri kullanır.
+      const defaultChannel = communicationChannels.find((c) => c.isDefault) ?? communicationChannels[0]
+      const defaultBankAccount = bankAccounts.find((a) => a.isDefault) ?? bankAccounts[0]
       const payload = {
         companyName: companyNameActive ? companyName : undefined,
         taxNumber: taxNumberActive ? taxNumber || undefined : undefined,
         taxOffice: taxOfficeActive ? taxOffice || undefined : undefined,
-        email: emailActive ? email || undefined : undefined,
-        phone: phoneActive ? phone || undefined : undefined,
-        iban: ibanActive ? iban || undefined : undefined,
+        email: defaultChannel?.email || undefined,
+        phone: defaultChannel?.phone || undefined,
+        iban: defaultBankAccount?.iban || undefined,
         riskLimit: riskLimitActive ? Number(riskLimit) : undefined,
         salesmanCode: salesmanActive ? salesmanCode || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
@@ -221,6 +229,8 @@ export function CustomerFormPage() {
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
         addresses,
         contacts,
+        bankAccounts,
+        communicationChannels,
       }
       if (id) {
         await apiClient.put(`/api/sales/customers/${id}`, { ...payload, isActive })
@@ -326,21 +336,12 @@ export function CustomerFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Mail} title="Iletisim">
-            <div className="form-grid-2">
-              {emailActive && (
-                <label>
-                  E-Posta Adresi
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} pattern={emailConstraints.pattern} />
-                </label>
-              )}
-              {phoneActive && (
-                <label>
-                  Telefon Numarasi
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-                </label>
-              )}
-            </div>
+          <FormSectionCard
+            icon={Mail}
+            title="Iletisim"
+            description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+          >
+            <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
 
           <FormSectionCard
@@ -361,14 +362,13 @@ export function CustomerFormPage() {
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
 
-          <FormSectionCard icon={CreditCard} title="Finans & Banka">
-            <div className="form-grid-2">
-              {ibanActive && (
-                <label className="form-col-span-2">
-                  Banka IBAN Numarasi
-                  <input value={iban} onChange={(e) => setIban(e.target.value.toUpperCase())} pattern={ibanConstraints.pattern} placeholder="TR.." />
-                </label>
-              )}
+          <FormSectionCard
+            icon={CreditCard}
+            title="Finans & Banka"
+            description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
+          >
+            <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
+            <div className="form-grid-2" style={{ marginTop: 'var(--space-4)' }}>
               {riskLimitActive && (
                 <label>
                   Risk Limiti

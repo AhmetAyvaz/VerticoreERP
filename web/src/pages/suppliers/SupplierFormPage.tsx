@@ -5,8 +5,10 @@ import { apiClient } from '../../api/client'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
+import { PartyBankAccountManager } from '../../components/PartyBankAccountManager'
+import { PartyCommunicationChannelManager } from '../../components/PartyCommunicationChannelManager'
 import { PartyContactManager } from '../../components/PartyContactManager'
-import type { PartyAddress, PartyContact, Supplier } from '../../api/types'
+import type { PartyAddress, PartyBankAccount, PartyCommunicationChannel, PartyContact, Supplier } from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
@@ -38,10 +40,7 @@ export function SupplierFormPage() {
   const [companyName, setCompanyName] = useState('')
   const [taxNumber, setTaxNumber] = useState('')
   const [taxOffice, setTaxOffice] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
-  const [iban, setIban] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [paymentTermDays, setPaymentTermDays] = useState('')
   const [specialCode, setSpecialCode] = useState('')
@@ -52,6 +51,10 @@ export function SupplierFormPage() {
   const [isActive, setIsActive] = useState(true)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [contacts, setContacts] = useState<PartyContact[]>([])
+  // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7 - bkz.
+  // CustomerFormPage.tsx aynı yorum.
+  const [bankAccounts, setBankAccounts] = useState<PartyBankAccount[]>([])
+  const [communicationChannels, setCommunicationChannels] = useState<PartyCommunicationChannel[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
@@ -59,9 +62,9 @@ export function SupplierFormPage() {
   const companyNameRef = useRef<HTMLInputElement>(null)
   const taxNumberRef = useRef<HTMLInputElement>(null)
   const taxOfficeRef = useRef<HTMLSelectElement>(null)
-  const ibanRef = useRef<HTMLInputElement>(null)
   const contactsCardRef = useRef<HTMLDivElement>(null)
   const addressesCardRef = useRef<HTMLDivElement>(null)
+  const bankAccountsCardRef = useRef<HTMLDivElement>(null)
 
   const scrollToAndFocus = (el: HTMLElement | null) => {
     if (!el) return
@@ -75,13 +78,8 @@ export function SupplierFormPage() {
   const taxNumberRequired = isFieldRequired(fields, 'tax_number')
   const taxOfficeActive = isFieldActive(fields, 'tax_office')
   const taxOfficeRequired = isFieldRequiredEffective(fields, 'tax_office', { tax_number: taxNumber })
-  const emailActive = isFieldActive(fields, 'email')
-  const emailConstraints = getFieldConstraints(fields, 'email')
-  const phoneActive = isFieldActive(fields, 'phone')
   const isEfaturaUserActive = isFieldActive(fields, 'is_efaktura_user')
-  const ibanActive = isFieldActive(fields, 'iban')
   const ibanRequired = isFieldRequired(fields, 'iban')
-  const ibanConstraints = getFieldConstraints(fields, 'iban')
   const currencyActive = isFieldActive(fields, 'currency')
   const paymentTermDaysActive = isFieldActive(fields, 'payment_term_days')
   const specialCodeActive = isFieldActive(fields, 'special_code')
@@ -97,10 +95,7 @@ export function SupplierFormPage() {
         setCompanyName(res.data.companyName)
         setTaxNumber(res.data.taxNumber ?? '')
         setTaxOffice(res.data.taxOffice ?? '')
-        setEmail(res.data.email ?? '')
-        setPhone(res.data.phone ?? '')
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
-        setIban(res.data.iban ?? '')
         setCurrency(res.data.currency ?? 'TRY')
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
         setSpecialCode(res.data.specialCode ?? '')
@@ -117,6 +112,12 @@ export function SupplierFormPage() {
       apiClient
         .get<PartyContact[]>('/api/party-contacts', { params: { partyType: 'SUPPLIER', partyId: id } })
         .then((res) => setContacts(res.data))
+      apiClient
+        .get<PartyBankAccount[]>('/api/party-bank-accounts', { params: { partyType: 'SUPPLIER', partyId: id } })
+        .then((res) => setBankAccounts(res.data))
+      apiClient
+        .get<PartyCommunicationChannel[]>('/api/party-communication-channels', { params: { partyType: 'SUPPLIER', partyId: id } })
+        .then((res) => setCommunicationChannels(res.data))
     }
   }, [id])
 
@@ -164,9 +165,9 @@ export function SupplierFormPage() {
       scrollToAndFocus(taxOfficeRef.current)
       return
     }
-    if (ibanActive && ibanRequired && !iban.trim()) {
-      setError('IBAN alani zorunludur')
-      scrollToAndFocus(ibanRef.current)
+    if (ibanRequired && bankAccounts.length === 0) {
+      setError('En az bir Banka Hesabi/IBAN girilmelidir')
+      scrollToAndFocus(bankAccountsCardRef.current)
       return
     }
     for (const c of contacts) {
@@ -185,13 +186,16 @@ export function SupplierFormPage() {
     }
     setSaving(true)
     try {
+      // bkz. master prompt bölüm 6/7 - bkz. CustomerFormPage.tsx aynı yorum.
+      const defaultChannel = communicationChannels.find((c) => c.isDefault) ?? communicationChannels[0]
+      const defaultBankAccount = bankAccounts.find((a) => a.isDefault) ?? bankAccounts[0]
       const payload = {
         companyName: companyNameActive ? companyName : undefined,
         taxNumber: taxNumberActive ? taxNumber || undefined : undefined,
         taxOffice: taxOfficeActive ? taxOffice || undefined : undefined,
-        email: emailActive ? email || undefined : undefined,
-        phone: phoneActive ? phone || undefined : undefined,
-        iban: ibanActive ? iban || undefined : undefined,
+        email: defaultChannel?.email || undefined,
+        phone: defaultChannel?.phone || undefined,
+        iban: defaultBankAccount?.iban || undefined,
         currency: currencyActive ? currency || undefined : undefined,
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
@@ -201,6 +205,8 @@ export function SupplierFormPage() {
         purchasingOwner: purchasingOwnerActive ? purchasingOwner || undefined : undefined,
         addresses,
         contacts,
+        bankAccounts,
+        communicationChannels,
       }
       if (id) {
         await apiClient.put(`/api/purchases/suppliers/${id}`, { ...payload, isActive })
@@ -281,21 +287,12 @@ export function SupplierFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Mail} title="Iletisim">
-            <div className="form-grid-2">
-              {emailActive && (
-                <label>
-                  E-Posta Adresi
-                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} pattern={emailConstraints.pattern} />
-                </label>
-              )}
-              {phoneActive && (
-                <label>
-                  Telefon Numarasi
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} />
-                </label>
-              )}
-            </div>
+          <FormSectionCard
+            icon={Mail}
+            title="Iletisim"
+            description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+          >
+            <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
 
           <FormSectionCard
@@ -316,14 +313,14 @@ export function SupplierFormPage() {
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
 
-          <FormSectionCard icon={CreditCard} title="Finans & Banka">
-            <div className="form-grid-2">
-              {ibanActive && (
-                <label className="form-col-span-2">
-                  IBAN{ibanRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                  <input ref={ibanRef} value={iban} onChange={(e) => setIban(e.target.value.toUpperCase())} required={ibanRequired} pattern={ibanConstraints.pattern} />
-                </label>
-              )}
+          <FormSectionCard
+            ref={bankAccountsCardRef}
+            icon={CreditCard}
+            title="Finans & Banka"
+            description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
+          >
+            <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
+            <div className="form-grid-2" style={{ marginTop: 'var(--space-4)' }}>
               {currencyActive && (
                 <label>
                   Para Birimi

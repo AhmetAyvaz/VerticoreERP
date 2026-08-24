@@ -181,7 +181,7 @@ export function AgingAnalysisPage() {
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        <div className="report-table-scroll">
           <table className="items-table">
             <thead>
               <tr>

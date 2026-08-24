@@ -1,4 +1,4 @@
-import { BarChart3, FileSpreadsheet, Printer } from 'lucide-react'
+import { BarChart3, FileSpreadsheet, FileText, Percent, Printer, TrendingUp, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -242,6 +242,24 @@ export function B2bSalesAnalysisPage() {
           >
             {loading ? 'Yükleniyor…' : 'Getir'}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            title="Filtreleri Temizle"
+            onClick={() => {
+              setPreset('THIS_MONTH')
+              const r = presetRange('THIS_MONTH')
+              setFrom(r.from)
+              setTo(r.to)
+              setSelectedGroupIds([])
+              setSalesmanCode('')
+              setCurrency('TRY')
+              setInvoiceType('ALL')
+              setPage(0)
+            }}
+          >
+            <X size={14} /> Filtreleri Temizle
+          </button>
           <div className="report-toolbar-actions no-print">
             <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
               <FileSpreadsheet size={14} /> Excel
@@ -257,13 +275,23 @@ export function B2bSalesAnalysisPage() {
 
         <div className="kpi-grid">
           <div className="kpi-card">
-            <div className="kpi-card-label">Brüt Satış Tutarı</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-purple">
+                <TrendingUp size={13} />
+              </span>
+              Brüt Satış Tutarı
+            </div>
             <div className="kpi-card-value">
               {formatMoney(kpi?.grossSalesAmount)} {data?.currency}
             </div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-card-label">Toplam İskonto & İade</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-green">
+                <Percent size={13} />
+              </span>
+              Toplam İskonto & İade
+            </div>
             <div className="kpi-card-value">
               {formatMoney((kpi?.discountAmount ?? 0) + (kpi?.returnAmount ?? 0))} {data?.currency}
             </div>
@@ -272,18 +300,28 @@ export function B2bSalesAnalysisPage() {
             </div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-card-label">Net Ciro</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-blue">
+                <Wallet size={13} />
+              </span>
+              Net Ciro
+            </div>
             <div className="kpi-card-value">
               {formatMoney(kpi?.netRevenue)} {data?.currency}
             </div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-card-label">Toplam Fatura Adedi</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-yellow">
+                <FileText size={13} />
+              </span>
+              Toplam Fatura Adedi
+            </div>
             <div className="kpi-card-value">{kpi?.invoiceCount ?? 0}</div>
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        <div className="report-table-scroll">
           <table className="items-table">
             <thead>
               <tr>

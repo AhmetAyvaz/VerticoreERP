@@ -82,6 +82,9 @@ export interface Customer {
   addresses?: PartyAddress[]
   /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
   contacts?: PartyContact[]
+  /** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7. */
+  bankAccounts?: PartyBankAccount[]
+  communicationChannels?: PartyCommunicationChannel[]
   defaultCity?: string
   defaultDistrict?: string
   defaultCountry?: string
@@ -118,6 +121,30 @@ export interface PartyContact {
   phone?: string
   phoneExtension?: string
   isPrimary?: boolean
+}
+
+/** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6 - statik tekli "Banka
+ * IBAN Numarası" alanının yerine geçen dinamik "Banka Bilgileri" listesi. */
+export interface PartyBankAccount {
+  id?: number
+  bankName: string
+  branchCode?: string
+  iban: string
+  accountHolderName?: string
+  currency?: 'TRY' | 'USD' | 'EUR'
+  swiftBic?: string
+  isDefault?: boolean
+}
+
+/** bkz. aynı master prompt bölüm 7 - statik tekli E-Posta/Telefon alanlarının yerine geçen
+ * genel "İletişim" (departman/amaç bazlı) dinamik listesi. */
+export interface PartyCommunicationChannel {
+  id?: number
+  contactType: 'GENEL' | 'FATURA' | 'MUHASEBE' | 'LOJISTIK'
+  email?: string
+  phone?: string
+  phoneExtension?: string
+  isDefault?: boolean
 }
 
 export interface TrProvince {
@@ -273,6 +300,9 @@ export interface Supplier {
   addresses?: PartyAddress[]
   /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
   contacts?: PartyContact[]
+  /** bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7. */
+  bankAccounts?: PartyBankAccount[]
+  communicationChannels?: PartyCommunicationChannel[]
   defaultCity?: string
   defaultDistrict?: string
   defaultCountry?: string

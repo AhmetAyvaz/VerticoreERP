@@ -14,6 +14,8 @@ import com.serp.service.DocumentNumberingService;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
+import com.serp.service.PartyBankAccountUpsertService;
+import com.serp.service.PartyCommunicationChannelUpsertService;
 import com.serp.service.PartyContactUpsertService;
 import com.serp.service.PartyTaxNumberUniquenessService;
 import com.serp.web.dto.CustomerDto;
@@ -45,6 +47,8 @@ public class CustomerController {
     private final PartyGroupRepository partyGroupRepository;
     private final PartyContactUpsertService partyContactUpsertService;
     private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
+    private final PartyBankAccountUpsertService partyBankAccountUpsertService;
+    private final PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService;
 
     public CustomerController(
             CustomerRepository customerRepository,
@@ -57,7 +61,9 @@ public class CustomerController {
             PartyAddressRepository partyAddressRepository,
             PartyGroupRepository partyGroupRepository,
             PartyContactUpsertService partyContactUpsertService,
-            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService) {
+            PartyTaxNumberUniquenessService partyTaxNumberUniquenessService,
+            PartyBankAccountUpsertService partyBankAccountUpsertService,
+            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.customerRepository = customerRepository;
         this.documentNumberingService = documentNumberingService;
@@ -69,6 +75,8 @@ public class CustomerController {
         this.partyAddressRepository = partyAddressRepository;
         this.partyGroupRepository = partyGroupRepository;
         this.partyContactUpsertService = partyContactUpsertService;
+        this.partyBankAccountUpsertService = partyBankAccountUpsertService;
+        this.partyCommunicationChannelUpsertService = partyCommunicationChannelUpsertService;
     }
 
     @GetMapping
@@ -149,6 +157,18 @@ public class CustomerController {
         partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
         // bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü, adreslerle AYNI transaction'da.
         partyContactUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getContacts());
+        // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7 - Banka
+        // Bilgileri ve genel İletişim dinamik listeleri, AYNI transaction'da.
+        partyBankAccountUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getBankAccounts());
+        var defaultChannel = partyCommunicationChannelUpsertService.upsert(
+                companyId, PartyType.CUSTOMER, saved.getId(), request.getCommunicationChannels());
+        // Geriye dönük uyumluluk: GENEL+varsayılan kanalın email/telefonu customers.email/phone'a
+        // senkronlanır (bkz. o kolonları hâlâ okuyan kod - invoice varsayılan e-posta alıcısı vb.).
+        if (defaultChannel.email() != null || defaultChannel.phone() != null) {
+            saved.setEmail(defaultChannel.email());
+            saved.setPhone(defaultChannel.phone());
+            customerRepository.save(saved);
+        }
 
         return toDto(saved, null, null, groupNameMap(companyId));
     }
@@ -186,6 +206,14 @@ public class CustomerController {
                     // olanlar eklenir, listeden cikarilanlar soft-delete edilir (Upsert).
                     partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
                     partyContactUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getContacts());
+                    partyBankAccountUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getBankAccounts());
+                    var defaultChannel = partyCommunicationChannelUpsertService.upsert(
+                            companyId, PartyType.CUSTOMER, saved.getId(), request.getCommunicationChannels());
+                    if (defaultChannel.email() != null || defaultChannel.phone() != null) {
+                        saved.setEmail(defaultChannel.email());
+                        saved.setPhone(defaultChannel.phone());
+                        customerRepository.save(saved);
+                    }
                     return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());
