@@ -32,8 +32,10 @@ import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
 import { JournalBookPage } from './pages/reports/JournalBookPage'
 import { PurchaseReportsPage } from './pages/reports/PurchaseReportsPage'
-import { SalesReportsPage } from './pages/reports/SalesReportsPage'
 import { TrialBalancePage } from './pages/reports/TrialBalancePage'
+import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
+import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
+import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
@@ -110,7 +112,13 @@ function App() {
           <Route path="inventory/transactions" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
           <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
-          <Route path="sales/reports" element={<SalesReportsPage />} />
+          {/* bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
+           * EKRANININ EKLENMESİ" (madde 69) - eski, tekil "Satış Raporu" (/sales/reports,
+           * SalesReportsPage.tsx + SalesReportController.java) TAMAMEN kaldırıldı; yerine
+           * bağımsız "Raporlar" modülü altında 3 ayrı, kapsamlı rapor ekranı geldi. */}
+          <Route path="reports/b2b-sales-analysis" element={<B2bSalesAnalysisPage />} />
+          <Route path="reports/aging-analysis" element={<AgingAnalysisPage />} />
+          <Route path="reports/pos-sales-analysis" element={<PosSalesAnalysisPage />} />
           <Route path="purchases/reports" element={<PurchaseReportsPage />} />
           <Route path="inventory/reports" element={<InventoryReportsPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />

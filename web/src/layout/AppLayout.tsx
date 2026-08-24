@@ -13,6 +13,7 @@ import {
   FileSignature,
   FileText,
   FolderCog,
+  Hourglass,
   Inbox,
   Landmark,
   Link2,
@@ -21,6 +22,7 @@ import {
   NotebookPen,
   Package,
   PackageSearch,
+  Receipt,
   Repeat,
   Scale,
   ScrollText,
@@ -63,6 +65,12 @@ const MODULE_LABELS: Record<string, string> = {
   // (bkz. MODULE_STATIC_SUBGROUP_LABEL ve asagidaki render - useSubcategories dalindaki AYNI
   // toggleGroup/isOpen mekanizmasini kullanir).
   EFATURA: 'E-Dönüşüm',
+  // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
+  // EKLENMESİ" (madde 69) - eski tekil "Satış Raporu" (/sales/reports) SALES modülünün bir
+  // alt maddesi olarak kaldırılmıştı; yerine gelen 3 rapor ekranı artık SALES/PURCHASE/
+  // INVENTORY/FINANCE'in "Raporlar" alt kategorisi DEĞİL, EFATURA gibi kendi başına, bağımsız
+  // bir üst modül (route ön eki "/reports/").
+  REPORTS: 'Raporlar',
 }
 
 // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
@@ -85,7 +93,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/invoices': FileText,
   '/sales/pos': ShoppingCart,
   '/sales/transactions': Repeat,
-  '/sales/reports': BarChart3,
   '/sales/delivery-notes': Truck,
   '/sales/settings/customer-groups': UserCog,
   '/sales/settings': Settings,
@@ -131,6 +138,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/efatura/inbox': Inbox,
   '/edespatch/outbox': Send,
   '/edespatch/inbox': Inbox,
+  // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
+  // EKLENMESİ" (madde 69).
+  '/reports/b2b-sales-analysis': BarChart3,
+  '/reports/aging-analysis': Hourglass,
+  '/reports/pos-sales-analysis': Receipt,
 }
 
 const MODULE_ICONS: Record<string, LucideIcon> = {
@@ -142,6 +154,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   SYSTEM: Settings,
   MASTER_DATA: FolderCog,
   EFATURA: Send,
+  REPORTS: BarChart3,
 }
 
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;
@@ -179,7 +192,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/transactions',
   '/finance/transactions',
   '/accounting/transactions',
-  '/sales/reports',
   '/purchases/reports',
   '/inventory/reports',
   '/finance/reports',
@@ -219,6 +231,11 @@ const IMPLEMENTED_ROUTES = new Set([
   '/efatura/inbox',
   '/edespatch/outbox',
   '/edespatch/inbox',
+  // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
+  // EKLENMESİ" (madde 69).
+  '/reports/b2b-sales-analysis',
+  '/reports/aging-analysis',
+  '/reports/pos-sales-analysis',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'

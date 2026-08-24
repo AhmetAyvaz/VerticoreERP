@@ -856,26 +856,164 @@ export interface CashFlowRow {
   expectedOutflow: number
 }
 
-export interface CustomerAgingRow {
-  customerId: number
-  customerName: string
-  bucket0to30: number
-  bucket31to60: number
-  bucket61to90: number
-  bucketOver90: number
-  total: number
-}
-
-export interface ProductSalesRow {
-  productId: number
-  productName: string
-  totalQuantity: number
-  totalAmount: number
-}
-
 export interface SupplierSummaryRow {
   supplierId: number
   supplierName: string
   invoiceCount: number
   totalAmount: number
+}
+
+// bkz. PROGRESS.md madde 69 (GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET
+// YENİ RAPOR EKRANININ EKLENMESİ") - Rapor 1: Müşteri Bazlı Satış Analizi (B2B).
+export interface B2bSalesKpi {
+  grossSalesAmount: number
+  discountAmount: number
+  discountPercentOfSales: number
+  returnAmount: number
+  returnPercentOfSales: number
+  netRevenue: number
+  invoiceCount: number
+}
+
+export interface B2bSalesRow {
+  customerId: number
+  customerCode: string
+  customerName: string
+  customerGroupName: string | null
+  salesmanCode: string | null
+  invoiceCount: number
+  grossAmount: number
+  discountAmount: number
+  returnAmount: number
+  netAmount: number
+  sharePercent: number
+}
+
+export interface B2bSalesAnalysisResponse {
+  kpi: B2bSalesKpi
+  rows: B2bSalesRow[]
+  totalElements: number
+  page: number
+  size: number
+  currency: string
+}
+
+export interface B2bCustomerInvoiceRow {
+  invoiceId: number
+  invoiceNumber: string
+  invoiceDate: string
+  paymentType: string | null
+  currency: string
+  netAmount: number
+  netAmountConverted: number
+}
+
+// Rapor 2: Müşteri Alacak ve Yaşlandırma Raporu.
+export interface AgingKpi {
+  totalOpenReceivable: number
+  notYetDueReceivable: number
+  overdueReceivable: number
+  highRisk90PlusReceivable: number
+}
+
+export interface AgingRow {
+  customerId: number
+  customerCode: string
+  customerName: string
+  riskLimit: number
+  riskLimitExceeded: boolean
+  totalBalance: number
+  notYetDue: number
+  bucket1_30: number
+  bucket31_60: number
+  bucket61_90: number
+  bucket90Plus: number
+  avgOverdueDays: number
+}
+
+export interface AgingAnalysisResponse {
+  kpi: AgingKpi
+  rows: AgingRow[]
+}
+
+export interface AgingInvoiceDrilldownRow {
+  invoiceId: number
+  invoiceNumber: string
+  dueDate: string
+  overdueDays: number
+  remainingBalance: number
+}
+
+// Rapor 3: Sıcak Satış ve POS Kasa Raporu.
+export interface PosSalesKpi {
+  totalRevenue: number
+  totalTransactions: number
+  averageBasket: number
+  paymentDistribution: Record<string, number>
+}
+
+export interface PosTerminalSummaryRow {
+  storeId: number
+  storeName: string | null
+  posTerminalId: number
+  terminalName: string | null
+  cashierUserId: number | null
+  cashierName: string | null
+  receiptCount: number
+  nakit: number
+  krediKarti: number
+  yemekKarti: number
+  netCiro: number
+}
+
+export interface PosReconciliationRow {
+  posTerminalId: number
+  terminalName: string | null
+  storeName: string | null
+  systemCashAmount: number
+  countedCashAmount: number | null
+  differenceAmount: number | null
+  status: 'DRAFT' | 'CONFIRMED'
+}
+
+export interface PosHourlyRow {
+  hour: number
+  receiptCount: number
+  revenue: number
+}
+
+export interface PosSalesAnalysisResponse {
+  kpi: PosSalesKpi
+  terminalSummary: PosTerminalSummaryRow[]
+  reconciliation: PosReconciliationRow[]
+  hourly: PosHourlyRow[]
+  dayLocked: boolean
+  allReconciled: boolean
+}
+
+export interface PosReceiptRow {
+  id: number
+  receiptNumber: string
+  saleDatetime: string
+  paymentType: string
+  grossAmount: number
+}
+
+export interface StoreOption {
+  id: number
+  storeCode: string
+  storeName: string
+}
+
+export interface PosTerminalOption {
+  id: number
+  storeId: number
+  terminalCode: string
+  terminalName: string
+}
+
+export interface UserLookupOption {
+  id: number
+  fullName: string | null
+  role: string | null
 }

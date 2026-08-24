@@ -41,6 +41,10 @@
   --color-danger-bg-soft: #fef2f2;
   --color-success: #16a34a;
   --color-success-bg-soft: #f0fdf4;
+  /* bkz. PROGRESS.md madde 69 - Rapor 2 (Yaşlandırma) "Vadesi Gecikmiş" sarı uyarı /
+   * "90+ Gün Yüksek Riskli" kırmızı kritik ayrımı için. */
+  --color-warning: #d97706;
+  --color-warning-bg-soft: #fffbeb;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
@@ -152,6 +156,78 @@ select:disabled {
 .card-title {
   margin: 0 0 var(--space-4);
   font-size: 1.1rem;
+}
+
+/* bkz. PROGRESS.md madde 69 (GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET
+ * YENİ RAPOR EKRANININ EKLENMESİ") - Rapor 1/2/3'ün ortak KPI kart grid'i (bu görevden önce
+ * paylaşılan bir KPI kartı bileşeni/sınıfı yoktu, raporlar ham tablo listeliyordu). */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+.kpi-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-sm);
+}
+.kpi-card-label {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-2);
+}
+.kpi-card-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.kpi-card-sub {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin-top: var(--space-1);
+}
+.kpi-card-warning .kpi-card-value {
+  color: var(--color-warning);
+}
+.kpi-card-danger .kpi-card-value {
+  color: var(--color-danger);
+}
+.cell-danger {
+  background: var(--color-danger-bg-soft);
+  color: var(--color-danger-hover);
+  font-weight: 600;
+}
+.report-toolbar {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: var(--space-4);
+}
+.report-toolbar-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.sortable-th:hover {
+  color: var(--color-primary);
+}
+@media print {
+  .sidebar,
+  .topbar,
+  .report-toolbar,
+  .report-toolbar-actions,
+  .no-print {
+    display: none !important;
+  }
 }
 .card-field-grid {
   display: flex;

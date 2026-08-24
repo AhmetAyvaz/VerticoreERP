@@ -1,0 +1,31 @@
+/**
+ * bkz. PROGRESS.md madde 69 (GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET
+ * YENİ RAPOR EKRANININ EKLENMESİ" - her 3 rapor sayfasının [Excel]/[PDF]/[Yazdır] butonları).
+ * Bilinçli kapsam kararı: projede henüz bir xlsx/pdf üretim kütüphanesi (xlsx, jspdf vb.)
+ * YOK; [Excel] bu yüzden Excel'in doğrudan açabildiği bir CSV indirmesi olarak, [PDF]/[Yazdır]
+ * ise InvoiceListPage.tsx'teki (bkz. o dosyadaki "Yazdır / PDF" butonu) AYNI, kod tabanında
+ * zaten kurulu `window.print()` deseniyle (tarayıcının "PDF olarak kaydet" seçeneği)
+ * uygulanmıştır - yeni bir bağımlılık EKLENMEMİŞTİR.
+ */
+export function exportRowsAsCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+  const escape = (v: string | number | null | undefined) => {
+    const s = v === null || v === undefined ? '' : String(v)
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const lines = [headers.map(escape).join(';'), ...rows.map((r) => r.map(escape).join(';'))]
+  // bkz. Excel'in Türkçe yerelde ";" ayracı beklemesi ve BOM olmadan Türkçe karakterleri
+  // bozması - UTF-8 BOM eklenir.
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+export function formatMoney(n: number | null | undefined): string {
+  return (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}

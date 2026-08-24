@@ -26,7 +26,10 @@ public class MenuService {
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             MenuEntryDefinition.booleanGated("/sales/pos", "Hizli Satis (POS)", "SALES", "POS_ENABLED"),
             MenuEntryDefinition.always("/sales/transactions", "Satis Hareketleri", "SALES"),
-            MenuEntryDefinition.always("/sales/reports", "Satis Raporlari", "SALES"),
+            // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
+            // EKRANININ EKLENMESİ" (madde 69) - eski "/sales/reports" (Satis Raporlari, tek
+            // sayfa, in-memory findAll() bazli) TAMAMEN kaldirildi; yerine asagidaki bagimsiz
+            // "REPORTS" modulu geldi.
             MenuEntryDefinition.booleanGated(
                     "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
             // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Gun Sonu Arac
@@ -138,7 +141,16 @@ public class MenuService {
             // master prompt bölüm 14 - "e-İrsaliye" YENİ, AYRI akordiyon grubu (bkz.
             // AppLayout.tsx EFATURA_STATIC_SUBGROUPS - rota ön eki "/edespatch/" ile ayrışır).
             MenuEntryDefinition.always("/edespatch/inbox", "Gelen İrsaliyeler", "EFATURA"),
-            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"));
+            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"),
+
+            // RAPORLAR (bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ
+            // RAPOR EKRANININ EKLENMESİ", madde 69) - kendi başına, bağımsız bir modül (EFATURA
+            // ile aynı ilke: SALES/PURCHASE/INVENTORY/FINANCE'in "Raporlar" alt kategorisi
+            // DEĞİL - bu 3 rapor birden fazla modülün verisini bir arada gösterdiğinden (Satış +
+            // Cari + Kasa) tek bir iş-alanına ait değil).
+            MenuEntryDefinition.always("/reports/b2b-sales-analysis", "Müşteri Bazlı Satış Analizi", "REPORTS"),
+            MenuEntryDefinition.always("/reports/aging-analysis", "Müşteri Alacak ve Yaşlandırma Raporu", "REPORTS"),
+            MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "REPORTS"));
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

@@ -1,9 +1,20 @@
 package com.serp.repository;
 
+import com.serp.domain.common.PartyType;
 import com.serp.domain.finance.Payment;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByCompanyIdAndIdempotencyKey(Long companyId, String idempotencyKey);
+
+    /** bkz. PROGRESS.md madde 69 (Rapor 2 - FIFO yaşlandırma). idx_payments_customer_lookup
+     * indeksi (party_id, party_type, status, payment_date) bu şirket-genelinde TEK sorguyu
+     * (N+1 DEĞİL - tüm müşterilerin ödemeleri tek seferde çekilir, servis katmanında partyId'ye
+     * göre gruplanır) karşılar. Doğrudan bir faturaya eşlenmiş (matchedInvoiceId dolu) ödemeler
+     * o faturadan direkt düşülür, boş (matchedInvoiceId=null) ödemeler o müşterinin en eski
+     * açık faturasından başlayarak FIFO havuzu olarak dağıtılır (bkz. AgingAnalysisService). */
+    List<Payment> findByCompanyIdAndPartyTypeAndStatusOrderByPartyIdAscPaymentDateAsc(
+            Long companyId, PartyType partyType, String status);
 }
