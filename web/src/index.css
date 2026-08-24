@@ -2213,3 +2213,162 @@ tbody tr:last-child td {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
+ * e-İrsaliye Visual Template" master prompt bölüm 4 - resmi GİB e-İrsaliye görsel şablonu
+ * (bkz. EDespatchOfficialTemplate.tsx). Siyah çerçeveli/bloklu, gerçek e-belge PDF'lerine
+ * benzer bir düzen - bu projenin genel yuvarlatılmış-kart tasarım dilinden BİLİNÇLİ olarak
+ * ayrılır (resmi belge taklidi bunu gerektirir). */
+.edespatch-official {
+  font-size: 0.8rem;
+  color: #111;
+  border: 2px solid #000;
+  padding: var(--space-3);
+}
+.edespatch-official-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+}
+.edespatch-official-header {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.1fr;
+  gap: var(--space-3);
+  border-bottom: 1px solid #000;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.edo-col > div {
+  margin-top: 2px;
+}
+.edo-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #555;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+.edo-badge {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid #ccc;
+  border-right: 1px solid #ccc;
+  padding: 0 var(--space-2);
+}
+.edo-gib-text {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.edo-doc-type {
+  margin-top: var(--space-2);
+  font-size: 1.1rem;
+  font-weight: 800;
+  border: 1px solid #000;
+  padding: 2px 10px;
+}
+.edo-qr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.edo-qr-placeholder {
+  background: #f1f1f1;
+  border: 1px dashed #999;
+}
+.edo-kunye-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7rem;
+}
+.edo-kunye-table td {
+  border: 1px solid #999;
+  padding: 2px 4px;
+}
+.edo-kunye-table td:first-child {
+  font-weight: 600;
+  background: #f5f5f5;
+  white-space: nowrap;
+}
+.edespatch-official-receiver {
+  border-bottom: 1px solid #000;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.edespatch-official-receiver > div {
+  margin-top: 2px;
+}
+.edespatch-official-ettn {
+  font-size: 0.72rem;
+  color: #555;
+  margin-bottom: var(--space-3);
+  word-break: break-all;
+}
+.edespatch-official-items {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.7rem;
+  margin-bottom: var(--space-3);
+}
+.edespatch-official-items th,
+.edespatch-official-items td {
+  border: 1px solid #000;
+  padding: 3px 5px;
+  text-align: right;
+}
+.edespatch-official-items th:nth-child(1),
+.edespatch-official-items th:nth-child(2),
+.edespatch-official-items th:nth-child(3),
+.edespatch-official-items td:nth-child(1),
+.edespatch-official-items td:nth-child(2),
+.edespatch-official-items td:nth-child(3) {
+  text-align: left;
+}
+.edespatch-official-items thead {
+  background: #f0f0f0;
+}
+.edespatch-official-totals {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
+}
+.edespatch-official-totals table {
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  min-width: 320px;
+}
+.edespatch-official-totals td {
+  border: 1px solid #000;
+  padding: 3px 8px;
+}
+.edespatch-official-totals td:first-child {
+  background: #f5f5f5;
+  font-weight: 600;
+}
+.edespatch-official-totals td:last-child {
+  text-align: right;
+  min-width: 110px;
+}
+.edo-grand-row td {
+  font-weight: 800;
+  background: #eaeaea !important;
+}
+.edespatch-official-logistics {
+  border-top: 1px solid #000;
+  padding-top: var(--space-2);
+}
+.edo-logistics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px var(--space-4);
+  font-size: 0.75rem;
+}
+@media print {
+  .edespatch-official {
+    border-color: #000 !important;
+  }
+}

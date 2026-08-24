@@ -41,6 +41,8 @@ public class DeliveryNoteDto {
      * işaret eder (yalnızca kopyalarda dolu). */
     private Long originalDeliveryNoteId;
     private String source;
+    /** bkz. master prompt bölüm 4.5 (V42) - resmi GİB e-İrsaliye şablonunun ETTN'i. */
+    private String ettn;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();
 
     /** bkz. GÖREV bölüm 3 - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */

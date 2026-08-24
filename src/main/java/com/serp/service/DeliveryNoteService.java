@@ -64,6 +64,9 @@ public class DeliveryNoteService {
         deliveryNote.setStatus(DeliveryNoteStatus.OPEN);
         deliveryNote.setState(DeliveryNoteState.TASLAK);
         deliveryNote.setCreatedAt(LocalDateTime.now());
+        // bkz. master prompt bölüm 4.5 - resmi GİB e-İrsaliye şablonunun ETTN'i, kayıt anında
+        // üretilip hiç değişmez (invoices.efatura_uuid ile AYNI ilke).
+        deliveryNote.setEttn(java.util.UUID.randomUUID().toString());
         return deliveryNoteRepository.save(deliveryNote);
     }
 
@@ -362,6 +365,8 @@ public class DeliveryNoteService {
         copy.setState(DeliveryNoteState.TASLAK);
         copy.setOriginalDeliveryNoteId(original.getId());
         copy.setCreatedAt(LocalDateTime.now());
+        // bkz. #create - bir kopya, orijinalinden BAĞIMSIZ yeni bir belgedir, kendi ETTN'ini alır.
+        copy.setEttn(java.util.UUID.randomUUID().toString());
         List<DeliveryNoteItem> copiedItems = new ArrayList<>();
         for (DeliveryNoteItem src : original.getItems()) {
             DeliveryNoteItem item = new DeliveryNoteItem();

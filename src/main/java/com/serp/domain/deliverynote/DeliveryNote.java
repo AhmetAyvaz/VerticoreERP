@@ -77,6 +77,13 @@ public class DeliveryNote {
     @Column(name = "driver_id")
     private Long driverId;
 
+    /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
+     * e-İrsaliye Visual Template" master prompt bölüm 4.5 - resmi GİB e-İrsaliye şablonunun
+     * "ETTN (UUID)" alanı için (V42). `invoices.efatura_uuid` ile AYNI ilke - kayıt anında
+     * üretilir, hiç değişmez; bu migration'dan ÖNCEKİ irsaliyelerde NULL kalır (şablonda "-"). */
+    @Column(length = 36)
+    private String ettn;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;

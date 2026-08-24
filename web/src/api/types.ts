@@ -390,6 +390,10 @@ export interface DeliveryNote {
    * işaret eder (yalnızca kopyalarda dolu). */
   originalDeliveryNoteId?: number
   source?: string
+  /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
+   * e-İrsaliye Visual Template" master prompt bölüm 4.5 (V42) - resmi GİB e-İrsaliye şablonunun
+   * ETTN'i. Bu alan eklenmeden ÖNCE oluşturulmuş irsaliyelerde `undefined` kalır. */
+  ettn?: string
   items: DeliveryNoteItem[]
 
   /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
@@ -1131,4 +1135,21 @@ export interface Driver {
   carrierTitle: string
   carrierTaxOrNationalId: string
   isActive?: boolean
+}
+
+/** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
+ * e-İrsaliye Visual Template" master prompt bölüm 4.1 - resmi GİB e-İrsaliye şablonunun
+ * "Gönderen Firma Bilgileri" bloğu için salt-okunur şirket profili (`GET /api/company/profile`). */
+export interface CompanyProfile {
+  id: number
+  name: string
+  taxNumber?: string
+  taxOffice?: string
+  address?: string
+  phone?: string
+  fax?: string
+  email?: string
+  website?: string
+  mersisNo?: string
+  tradeRegistryNo?: string
 }

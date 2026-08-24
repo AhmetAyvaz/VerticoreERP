@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, CheckCircle2, Eye, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, QrCode, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, QrCode, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
+import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
 
 /**
  * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
@@ -103,6 +105,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const despatchNoFilter = searchParams.get('despatch_no')
   const [notes, setNotes] = useState<DeliveryNote[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
+  // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
+  // e-İrsaliye Visual Template" master prompt bölüm 4 - resmi GİB e-İrsaliye şablonunun
+  // Gönderen bloğu (Company) ve kalem KDV oranı türetimi (Product) için.
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
+  const [products, setProducts] = useState<Product[]>([])
   const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
@@ -129,6 +136,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
+
+  useEffect(() => {
+    apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompanyProfile(res.data))
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+  }, [])
 
   const partyName = (id: number) => parties.find((p) => p.id === id)?.companyName ?? `#${id}`
 
@@ -420,8 +432,10 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
           const sorgulaLoading = n.id != null && sorgulaLoadingIds.has(n.id)
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <button type="button" title="Detay" onClick={() => openDetail(n)}>
-                <Eye size={16} />
+              {/* bkz. master prompt bölüm 4 - eski "Detay" (göz ikonu) aksiyonu, resmi GİB
+               * e-İrsaliye şablonunu açan "e-Belge" (belge ikonu) aksiyonuyla DEĞİŞTİRİLDİ. */}
+              <button type="button" title="e-Belge" onClick={() => openDetail(n)}>
+                <FileText size={16} />
               </button>
               {/* TASLAK: Onaya Gönder, Düzenle, Sil. */}
               {state === 'TASLAK' && (
@@ -509,93 +523,38 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
           )
         }}
       />
+      {/* bkz. master prompt bölüm 4 - eski basit "Irsaliye Detayi" modalı, resmi GİB e-İrsaliye
+       * görsel şablonuyla DEĞİŞTİRİLDİ (bkz. EDespatchOfficialTemplate.tsx). Bu modal AYNI
+       * ZAMANDA "e-İRSALİYE..." master prompt bölüm 4.B'nin (madde 73) TASLAK-olmayan
+       * kayıtlarda numaraya tıklayınca açtığı salt-okunur görünümdür - iki aksiyon artık AYNI,
+       * daha zengin şablonu paylaşır. */}
       {detail && (
-        <Modal title={`Irsaliye Detayi - ${detail.deliveryNoteNumber}`} onClose={() => setDetail(null)} wide>
+        <Modal title={`e-İrsaliye - ${detail.deliveryNoteNumber}`} onClose={() => setDetail(null)} wide>
           <div>
-            <div className="form-grid-2">
-              <div>
-                <strong>Cari:</strong> {partyName(detail.partyId)}
+            {(detail.originalDeliveryNoteId || (detail.status === 'INVOICED' && detail.linkedInvoiceNumber)) && (
+              <div className="no-print" style={{ marginBottom: 'var(--space-3)', fontSize: '0.85rem' }}>
+                {detail.originalDeliveryNoteId && (
+                  <div>
+                    <strong>Kopyalandığı İrsaliye:</strong> #{detail.originalDeliveryNoteId}
+                  </div>
+                )}
+                {detail.status === 'INVOICED' && detail.linkedInvoiceNumber && (
+                  <div>
+                    <strong>Fatura No:</strong> {detail.linkedInvoiceNumber}{' '}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(invoiceListRoute)}>
+                      Faturaya Git
+                    </button>
+                  </div>
+                )}
               </div>
-              <div>
-                <strong>Duzenleme Tarihi:</strong> {detail.deliveryDate}
-              </div>
-              <div>
-                <strong>Fiili Sevk Tarihi/Saati:</strong> {detail.actualShipDate ?? '-'}
-              </div>
-              <div>
-                <strong>Çıkış Deposu:</strong> {detail.warehouseName ?? '-'}
-              </div>
-              <div>
-                <strong>Şoför Adı Soyadı:</strong> {detail.driverName ?? '-'}
-              </div>
-              <div>
-                <strong>Arac Plakasi:</strong> {detail.vehiclePlate ?? '-'}
-              </div>
-              <div>
-                <strong>Tasiyici VKN/TCKN:</strong> {detail.carrierTaxNumber ?? '-'}
-              </div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <strong>Sevk / Teslimat Adresi:</strong> {detail.shippingAddressText ?? '-'}
-              </div>
-              <div>
-                <strong>Durum:</strong> {detail.status === 'INVOICED' ? 'Faturalastirildi' : detail.status === 'CANCELLED' ? 'Iptal' : 'Acik'}
-              </div>
-              {detail.originalDeliveryNoteId && (
-                <div>
-                  <strong>Kopyalandığı İrsaliye:</strong> #{detail.originalDeliveryNoteId}
-                </div>
-              )}
-              {detail.status === 'INVOICED' && detail.linkedInvoiceNumber && (
-                <div>
-                  <strong>Fatura No:</strong>{' '}
-                  <a
-                    href={invoiceListRoute}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      navigate(invoiceListRoute)
-                    }}
-                  >
-                    {detail.linkedInvoiceNumber}
-                  </a>{' '}
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(invoiceListRoute)}>
-                    Faturaya Git
-                  </button>
-                </div>
-              )}
-            </div>
-            <table className="items-table" style={{ marginTop: '1rem' }}>
-              <thead>
-                <tr>
-                  <th>Stok Kodu</th>
-                  <th>Urun Adi</th>
-                  <th>Miktar</th>
-                  <th>Birim</th>
-                  <th>Birim Fiyat</th>
-                  <th>Aciklama</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.items.map((item, idx) => (
-                  <tr key={idx}>
-                    <td>{item.stockCode ?? '-'}</td>
-                    <td>{item.productName ?? `#${item.productId}`}</td>
-                    <td>{item.quantity}</td>
-                    <td>{item.unit ?? '-'}</td>
-                    <td>{item.unitPrice ?? '-'}</td>
-                    <td>{item.notes ?? '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={2} style={{ fontWeight: 700, textAlign: 'right' }}>
-                    Genel Miktar Toplamı
-                  </td>
-                  <td style={{ fontWeight: 700 }}>{detail.items.reduce((sum, it) => sum + (it.quantity ?? 0), 0)}</td>
-                  <td colSpan={3}></td>
-                </tr>
-              </tfoot>
-            </table>
+            )}
+            <EDespatchOfficialTemplate
+              note={detail}
+              direction={direction}
+              company={companyProfile}
+              party={parties.find((p) => p.id === detail.partyId)}
+              products={products}
+            />
           </div>
         </Modal>
       )}
