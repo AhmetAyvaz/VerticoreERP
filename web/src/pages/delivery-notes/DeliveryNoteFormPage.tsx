@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, DeliveryNote, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
+import type { Customer, DeliveryNote, Driver, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -44,6 +44,13 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [actualShipDate, setActualShipDate] = useState('')
   const [vehiclePlate, setVehiclePlate] = useState('')
   const [carrierTaxNumber, setCarrierTaxNumber] = useState('')
+  // bkz. PROGRESS.md madde 73 - GÖREV bölüm 6.C "Şoför Seç" oto-doldurma modülü. `driverId`
+  // yalnizca HANGİ şoförün seçildiğini hatırlar (raporlama); yasal/e-İrsaliye kaydı her zaman
+  // aşağıdaki snapshot alanlarındandır (Driver kaydı sonradan değişse bile bu irsaliye etkilenmez).
+  const [driverId, setDriverId] = useState('')
+  const [driverName, setDriverName] = useState('')
+  const [carrierTitle, setCarrierTitle] = useState('')
+  const [drivers, setDrivers] = useState<Driver[]>([])
   const [lines, setLines] = useState<Line[]>([emptyLine()])
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -76,6 +83,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+    apiClient.get<Driver[]>('/api/inventory/drivers').then((res) => setDrivers(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
 
@@ -90,6 +98,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       setActualShipDate(dn.actualShipDate ? dn.actualShipDate.slice(0, 16) : '')
       setVehiclePlate(dn.vehiclePlate ?? '')
       setCarrierTaxNumber(dn.carrierTaxNumber ?? '')
+      setDriverId(dn.driverId ? String(dn.driverId) : '')
+      setDriverName(dn.driverName ?? '')
+      setCarrierTitle(dn.carrierTitle ?? '')
       setLines(
         dn.items.map((it) => ({
           productId: String(it.productId),
@@ -117,6 +128,33 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partyId, shippingAddressIdActive])
 
+  // bkz. GÖREV bölüm 6.C - "Şoför Seç" oto-doldurması: Senaryo A (Taşıyıcı Tipi = Şirket)
+  // taşıyıcı alanları şoförün KENDİ taşıyıcı bilgilerinden gelir; Senaryo B (Şahıs) taşıyıcı
+  // ünvanı/VKN'si şoförün adı-soyadı/TCKN'sinden KOPYALANIR. Oto-doldurma sonrası tüm alanlar
+  // yine de manuel olarak değiştirilebilir (bkz. GÖREV bölüm 6.D "Manuel Müdahale").
+  const onDriverSelect = (id: string) => {
+    setDriverId(id)
+    const d = drivers.find((x) => String(x.id) === id)
+    if (!d) return
+    setDriverName(d.driverFullName)
+    setVehiclePlate(d.defaultPlate)
+    if (d.carrierType === 'SAHIS') {
+      setCarrierTitle(d.driverFullName)
+      setCarrierTaxNumber(d.driverNationalId)
+    } else {
+      setCarrierTitle(d.carrierTitle)
+      setCarrierTaxNumber(d.carrierTaxOrNationalId)
+    }
+  }
+
+  const selectedDriver = drivers.find((d) => String(d.id) === driverId)
+  // bkz. GÖREV bölüm 6.D - "VKN Validation Guard": seçili şoförün taşıyıcı tipi Şirket ise ve
+  // kullanıcı Taşıyıcı VKN/TCKN alanına 11 haneli bir değer girerse uyarı gösterilir.
+  const vknGuardWarning =
+    selectedDriver?.carrierType === 'SIRKET' && carrierTaxNumber.trim().length === 11
+      ? '⚠️ Şirketler için 10 haneli VKN girmelisiniz!'
+      : null
+
   const updateLine = (index: number, patch: Partial<Line>) => {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)))
   }
@@ -137,6 +175,10 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     e.preventDefault()
     setError(null)
     setSuccess(false)
+    if (vknGuardWarning) {
+      setError(vknGuardWarning)
+      return
+    }
     try {
       const payload = {
         direction,
@@ -148,6 +190,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         actualShipDate: actualShipDateActive && actualShipDate ? actualShipDate : undefined,
         vehiclePlate: vehiclePlateActive ? vehiclePlate || undefined : undefined,
         carrierTaxNumber: carrierTaxNumberActive ? carrierTaxNumber || undefined : undefined,
+        driverId: driverId ? Number(driverId) : undefined,
+        driverName: driverName || undefined,
+        carrierTitle: carrierTitle || undefined,
         items: lines
           .filter((l) => l.productId)
           .map((l) => ({
@@ -252,16 +297,43 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 />
               </label>
             )}
+            {(vehiclePlateActive || carrierTaxNumberActive) && (
+              <label>
+                Sofor Sec
+                <select value={driverId} onChange={(e) => onDriverSelect(e.target.value)}>
+                  <option value="">Manuel giris (sofor secilmedi)</option>
+                  {drivers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.driverFullName} ({d.defaultPlate})
+                    </option>
+                  ))}
+                </select>
+                <span className="form-hint">Sofor secildiginde asagidaki alanlar otomatik doldurulur, gerekirse elle degistirebilirsiniz.</span>
+              </label>
+            )}
+            {(vehiclePlateActive || carrierTaxNumberActive) && (
+              <label>
+                Sofor Adi Soyadi
+                <input value={driverName} onChange={(e) => setDriverName(e.target.value)} />
+              </label>
+            )}
             {vehiclePlateActive && (
               <label>
                 Arac Plakasi
                 <input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder="34 ABC 123" />
               </label>
             )}
+            {(vehiclePlateActive || carrierTaxNumberActive) && (
+              <label>
+                Tasiyici Firma Ismi
+                <input value={carrierTitle} onChange={(e) => setCarrierTitle(e.target.value)} />
+              </label>
+            )}
             {carrierTaxNumberActive && (
               <label>
                 Tasiyici VKN/TCKN
-                <input value={carrierTaxNumber} onChange={(e) => setCarrierTaxNumber(e.target.value)} />
+                <input value={carrierTaxNumber} onChange={(e) => setCarrierTaxNumber(e.target.value.replace(/\D/g, ''))} maxLength={11} />
+                {vknGuardWarning && <span className="form-hint" style={{ color: 'var(--color-danger)' }}>{vknGuardWarning}</span>}
               </label>
             )}
           </div>

@@ -246,6 +246,10 @@ public class DeliveryNoteController {
         deliveryNote.setVehiclePlate(request.getVehiclePlate());
         deliveryNote.setCarrierTaxNumber(request.getCarrierTaxNumber());
         deliveryNote.setDriverName(request.getDriverName());
+        // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+        // Architecture" master prompt bölüm 6.C - "Şoför Seç" oto-doldurma akışının ürettiği alanlar.
+        deliveryNote.setCarrierTitle(request.getCarrierTitle());
+        deliveryNote.setDriverId(request.getDriverId());
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(

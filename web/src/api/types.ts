@@ -374,6 +374,10 @@ export interface DeliveryNote {
   carrierTaxNumber?: string
   /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı Soyadı. */
   driverName?: string
+  /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+   * Architecture" master prompt bölüm 6.C - "Şoför Seç" oto-doldurmasının ürettiği alanlar. */
+  carrierTitle?: string
+  driverId?: number
   status?: string
   /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
    * bölüm 2 - TEK ve MERKEZİ state machine alanı: 'TASLAK' | 'ONAY_BEKLIYOR' |
@@ -1114,4 +1118,17 @@ export interface SupplierPurchaseAnalysisResponse {
   kpi: SupplierPurchaseKpi
   rows: SupplierPurchaseRow[]
   currency: string
+}
+
+/** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+ * Architecture" master prompt bölüm 6 - Şoför Kartı Yönetimi. */
+export interface Driver {
+  id?: number
+  driverFullName: string
+  driverNationalId: string
+  defaultPlate: string
+  carrierType: 'SIRKET' | 'SAHIS'
+  carrierTitle: string
+  carrierTaxOrNationalId: string
+  isActive?: boolean
 }

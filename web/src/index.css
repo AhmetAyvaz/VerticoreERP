@@ -378,6 +378,17 @@ select:disabled {
   margin-top: var(--space-4);
 }
 
+/* bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B: liste ekranlarında Fatura/İrsaliye No'ya
+   tıklanabilirlik (Taslak ise Düzenleme, aksi halde Salt Okunur Detay modalı açar). */
+.table-link {
+  color: var(--color-primary, #2563eb);
+  text-decoration: none;
+  font-weight: 600;
+}
+.table-link:hover {
+  text-decoration: underline;
+}
+
 /* Durum rozeti (bkz. SS5, web/src/components/StatusBadge.tsx). */
 .status-badge {
   display: inline-block;

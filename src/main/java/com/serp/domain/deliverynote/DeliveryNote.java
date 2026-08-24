@@ -65,6 +65,18 @@ public class DeliveryNote {
     @Column(name = "driver_name", length = 150)
     private String driverName;
 
+    /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+     * Architecture" master prompt bölüm 6.C - "Şoför Seç" oto-doldurmasının ürettiği Taşıyıcı
+     * Firma İsmi (vehiclePlate/carrierTaxNumber/driverName zaten VARDI). */
+    @Column(name = "carrier_title", length = 150)
+    private String carrierTitle;
+
+    /** bkz. aynı bölüm - HANGİ şoförün seçildiğini hatırlar (raporlama için); yasal/e-İrsaliye
+     * kaydı HER ZAMAN yukarıdaki snapshot alanlarındandır - şoför kartı sonradan değişse bu
+     * irsaliye ETKİLENMEZ (unitPrice/unitMultiplier satır-snapshot ilkesiyle AYNI). */
+    @Column(name = "driver_id")
+    private Long driverId;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;

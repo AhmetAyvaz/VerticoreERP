@@ -26,6 +26,10 @@ public class DeliveryNoteDto {
     private String carrierTaxNumber;
     /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı/Soyadı. */
     private String driverName;
+    /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+     * Architecture" master prompt bölüm 6.C - Taşıyıcı Firma İsmi + seçilen Şoför kartının id'si. */
+    private String carrierTitle;
+    private Long driverId;
     private String status;
     /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
      * bölüm 2 - TEK ve MERKEZİ state machine alanı (TASLAK/ONAY_BEKLIYOR/GONDERIME_HAZIR/

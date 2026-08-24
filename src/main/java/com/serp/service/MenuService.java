@@ -80,6 +80,16 @@ public class MenuService {
             // uzerinden yapilir (Musteri/Tedarikci listesindeki desenle ayni).
             MenuEntryDefinition.always("/inventory/products", "Stok/Urun Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "INVENTORY"),
+            // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver
+            // Management Architecture" master prompt bölüm 6.A - GÖREV metni rotayı
+            // `/stock/operations/drivers` olarak adlandırdı, ancak bu projede STOK modülünün
+            // TÜM rotaları kesintisiz olarak `/inventory/...` önekini kullanır (`/stock/...`
+            // hiç yok) - route, kodun geri kalanıyla tutarlı kalması için `/inventory/drivers`
+            // olarak uyarlandı (bilinçli kapsam kararı, önceki oturumlardaki AYNI ilke).
+            // `categorize()` bu rotayı otomatik olarak "İşlemler" alt kategorisine yerleştirir
+            // (route "/reports"/"/settings" içermediğinden - GÖREV'in istediği "Stok > İşlemler"
+            // konumu).
+            MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports", "Stok Raporlari", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal

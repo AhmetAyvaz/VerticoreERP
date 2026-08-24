@@ -27,6 +27,8 @@ public class DeliveryNoteMapper {
         dto.setVehiclePlate(deliveryNote.getVehiclePlate());
         dto.setCarrierTaxNumber(deliveryNote.getCarrierTaxNumber());
         dto.setDriverName(deliveryNote.getDriverName());
+        dto.setCarrierTitle(deliveryNote.getCarrierTitle());
+        dto.setDriverId(deliveryNote.getDriverId());
         dto.setStatus(deliveryNote.getStatus().name());
         dto.setState(deliveryNote.getState() == null ? null : deliveryNote.getState().name());
         dto.setApprovalRejectionReason(deliveryNote.getApprovalRejectionReason());

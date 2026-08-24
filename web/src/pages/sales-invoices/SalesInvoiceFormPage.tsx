@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, Invoice, InvoiceItem, PartyAddress, Product } from '../../api/types'
+import type { Customer, DeliveryNote, Invoice, InvoiceItem, PartyAddress, Product } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
@@ -96,6 +96,9 @@ export function SalesInvoiceFormPage() {
   // OTOMATİK açılır ve alanlar salt-okunur/geri-linkli gösterilir (bkz. render altında).
   const [showWaybillInfo, setShowWaybillInfo] = useState(false)
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
+  // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A: "İrsaliye No" artık serbest metin değil,
+  // seçili müşterinin AÇIK (status=OPEN) irsaliyelerinden seçilen bir dropdown'dır.
+  const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
 
   useEffect(() => {
     if (!prefill) return
@@ -123,7 +126,15 @@ export function SalesInvoiceFormPage() {
     // ekranindaki secimden gizlenir (gecmis kayitlar etkilenmez, ProductListPage
     // bu parametreyi hic gondermez).
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+    apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'SALES' } }).then((res) => setOpenDeliveryNotes(res.data))
   }, [])
+
+  // bkz. GÖREV bölüm 4.A - seçili müşterinin AÇIK irsaliyeleri (state.linkedInvoiceId'si olmayan,
+  // status='OPEN' olanlar). `sourceDeliveryNoteIds` zaten doluysa (Faturalaştır akışı) bu listeye
+  // ihtiyaç yoktur - o durumda alan zaten salt-okunur/geri-linkli gösterilir.
+  const customerOpenDeliveryNotes = openDeliveryNotes.filter(
+    (n) => n.status === 'OPEN' && customerId !== '' && n.partyId === customerId,
+  )
 
   useEffect(() => {
     if (!editId) return
@@ -205,6 +216,24 @@ export function SalesInvoiceFormPage() {
   const orderNumberActive = isFieldActive(fields, 'order_number')
   const currencyActive = isFieldActive(fields, 'currency')
   const notesActive = isFieldActive(fields, 'notes')
+
+  // bkz. GÖREV bölüm 4.A/4.C - İrsaliye dropdown'undan seçim yapılınca İrsaliye No/Tarihi VE
+  // Fatura Tarihi irsaliyenin sevkiyat tarihinden otomatik doldurulur; "tarih seçimi kullanıcı
+  // inisiyatifine bırakılmaz" (bkz. render altında ilgili alanların readOnly hale gelmesi).
+  const onWaybillSelect = (id: string) => {
+    if (!id) {
+      setSourceDeliveryNoteIds(undefined)
+      setWaybillNumber('')
+      setWaybillDate('')
+      return
+    }
+    const note = customerOpenDeliveryNotes.find((n) => String(n.id) === id)
+    if (!note) return
+    setSourceDeliveryNoteIds([note.id!])
+    setWaybillNumber(note.deliveryNoteNumber ?? '')
+    setWaybillDate(note.deliveryDate)
+    setInvoiceDate(note.deliveryDate)
+  }
 
   const updateItem = (index: number, patch: Partial<FormItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
@@ -368,7 +397,17 @@ export function SalesInvoiceFormPage() {
             )}
             <label>
               Fatura Tarihi
-              <input type="date" value={invoiceDate} min={minInvoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />
+              <input
+                type="date"
+                value={invoiceDate}
+                min={minInvoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                readOnly={!!sourceDeliveryNoteIds?.length}
+                required
+              />
+              {!!sourceDeliveryNoteIds?.length && (
+                <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
+              )}
             </label>
             <label>
               Vade Tarihi
@@ -441,18 +480,41 @@ export function SalesInvoiceFormPage() {
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye No
-                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} readOnly={!!sourceDeliveryNoteIds?.length} />
+                {/* bkz. GÖREV bölüm 4.A - Faturalaştır akışından (prefill) gelindiyse alan zaten
+                    doldurulmuş/salt-okunurdur; aksi halde müşterinin AÇIK irsaliyelerinden bir
+                    dropdown ile seçim yapılır (serbest metin girişi KALDIRILDI). */}
+                {sourceDeliveryNoteIds?.length ? (
+                  <input value={waybillNumber} readOnly />
+                ) : (
+                  <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!customerId}>
+                    <option value="" disabled={customerOpenDeliveryNotes.length > 0}>
+                      {customerId
+                        ? customerOpenDeliveryNotes.length
+                          ? 'Seciniz'
+                          : 'Bağlanacak irsaliye yok'
+                        : 'Önce müşteri seçiniz'}
+                    </option>
+                    {customerOpenDeliveryNotes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.deliveryNoteNumber} ({n.deliveryDate})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </label>
             )}
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye Tarihi
-                <input
-                  type="date"
-                  value={waybillDate}
-                  onChange={(e) => setWaybillDate(e.target.value)}
-                  readOnly={!!sourceDeliveryNoteIds?.length}
-                />
+                <input type="date" value={waybillDate} readOnly />
+                {!!sourceDeliveryNoteIds?.length && (
+                  <span className="form-hint">
+                    İrsaliye bağlantısını kaldırmak için{' '}
+                    <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>
+                      buraya tıklayın
+                    </a>
+                  </span>
+                )}
               </label>
             )}
             {orderNumberActive && (

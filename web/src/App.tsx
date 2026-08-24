@@ -61,6 +61,7 @@ import { EInvoiceInboxPage } from './pages/efatura/EInvoiceInboxPage'
 import { EInvoiceOutboxPage } from './pages/efatura/EInvoiceOutboxPage'
 import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
+import { DriverListPage } from './pages/drivers/DriverListPage'
 
 /**
  * bkz. serp-spec.md ilke #9 (parametre tabanli menu gorunurlugu, SS15
@@ -92,6 +93,11 @@ function App() {
           <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
           <Route path="inventory/products/form" element={<Navigate to="/inventory/products/new" replace />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
+          {/* bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver
+           * Management Architecture" master prompt bölüm 6.A - route GÖREV'in "/stock/
+           * operations/drivers" yerine, kodun geri kalanıyla tutarlı olması için
+           * "/inventory/drivers" olarak uyarlandı (bkz. MenuService.java'daki kapsam notu). */}
+          <Route path="inventory/drivers" element={<DriverListPage />} />
           <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
           <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
           <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />

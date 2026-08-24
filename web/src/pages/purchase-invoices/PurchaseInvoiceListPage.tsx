@@ -161,7 +161,29 @@ export function PurchaseInvoiceListPage() {
   }, [detail, printMode])
 
   const columns: ColumnDef<PurchaseInvoice>[] = [
-    { key: 'invoiceNumber', header: 'Fatura No', accessor: (i) => i.invoiceNumber, filterType: 'text' },
+    {
+      key: 'invoiceNumber',
+      header: 'Fatura No',
+      accessor: (i) => i.invoiceNumber,
+      filterType: 'text',
+      // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B (satın alma tarafında simetrik uygulama).
+      render: (i) => (
+        <a
+          href="#"
+          className="table-link"
+          onClick={(e) => {
+            e.preventDefault()
+            if (classify(i) === 'TASLAK') {
+              navigate(`/purchases/invoices/form?editId=${i.id}`)
+            } else {
+              openDetail(i)
+            }
+          }}
+        >
+          {i.invoiceNumber}
+        </a>
+      ),
+    },
     { key: 'supplier', header: 'Cari', accessor: (i) => supplierName(i.supplierId), filterType: 'text' },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
     { key: 'dueDate', header: 'Vade', accessor: (i) => i.dueDate ?? '-', filterType: 'text' },

@@ -310,7 +310,30 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
 
   const columns: ColumnDef<DeliveryNote>[] = useMemo(
     () => [
-      { key: 'deliveryNoteNumber', header: 'Irsaliye No', accessor: (n) => n.deliveryNoteNumber, filterType: 'text' },
+      {
+        key: 'deliveryNoteNumber',
+        header: 'Irsaliye No',
+        accessor: (n) => n.deliveryNoteNumber,
+        filterType: 'text',
+        // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B (irsaliye tarafında da aynı davranış):
+        // Taslak ise Düzenleme moduna, aksi halde mevcut Salt Okunur Detay modalına gider.
+        render: (n) => (
+          <a
+            href="#"
+            className="table-link"
+            onClick={(e) => {
+              e.preventDefault()
+              if (n.state === 'TASLAK') {
+                navigate(`${formRoute}?editId=${n.id}`)
+              } else {
+                openDetail(n)
+              }
+            }}
+          >
+            {n.deliveryNoteNumber}
+          </a>
+        ),
+      },
       { key: 'party', header: 'Cari', accessor: (n) => partyName(n.partyId), filterType: 'text' },
       { key: 'deliveryDate', header: 'Tarih', accessor: (n) => n.deliveryDate, filterType: 'text' },
       { key: 'actualShipDate', header: 'Fiili Sevk', accessor: (n) => n.actualShipDate ?? '-', filterType: 'text' },

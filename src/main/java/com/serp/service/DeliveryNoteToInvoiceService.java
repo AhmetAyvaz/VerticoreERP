@@ -106,7 +106,12 @@ public class DeliveryNoteToInvoiceService {
                         first.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
-        invoice.setInvoiceDate(invoiceDate);
+        // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+        // Architecture" master prompt bölüm 4 - "Tarih Otomatik Senkronizasyonu": irsaliye(ler)
+        // in tarihi faturaya OTOMATİK aktarılır, "tarih seçimi kullanıcı inisiyatifine
+        // BIRAKILMAZ" - istemciden gelen `invoiceDate` yalnızca hiçbir irsaliyenin tarihi
+        // yoksa (pratikte imkansız - delivery_date NOT NULL) yedek olarak kullanılır.
+        invoice.setInvoiceDate(resolveInvoiceDate(deliveryNotes, invoiceDate));
         invoice.setPaymentType(PaymentType.CREDIT);
         invoice.setSource(first.getSource());
 
@@ -152,14 +157,17 @@ public class DeliveryNoteToInvoiceService {
     public PurchaseInvoice convertToPurchaseInvoice(List<Long> deliveryNoteIds, LocalDate invoiceDate) {
         List<DeliveryNote> deliveryNotes = loadOpenDeliveryNotes(deliveryNoteIds);
         DeliveryNote first = deliveryNotes.get(0);
+        // bkz. convertToSalesInvoice - "Tarih Otomatik Senkronizasyonu" AYNI ilke, numaralama
+        // yılı da BU çözümlenmiş tarihe göre hesaplanır (tutarsız yıl/tarih ÜRETİLMEZ).
+        LocalDate effectiveInvoiceDate = resolveInvoiceDate(deliveryNotes, invoiceDate);
 
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(first.getCompanyId());
         invoice.setInvoiceNumber(
-                documentNumberingService.next("AFAT", invoiceDate.getYear(), purchaseInvoiceRepository.count() + 1));
+                documentNumberingService.next("AFAT", effectiveInvoiceDate.getYear(), purchaseInvoiceRepository.count() + 1));
         invoice.setSupplierId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
-        invoice.setInvoiceDate(invoiceDate);
+        invoice.setInvoiceDate(effectiveInvoiceDate);
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
@@ -194,6 +202,20 @@ public class DeliveryNoteToInvoiceService {
         }
 
         return savedInvoice;
+    }
+
+    /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
+     * Architecture" master prompt bölüm 4 - "Tarih Otomatik Senkronizasyonu": birleştirilen
+     * irsaliyelerin EN GEÇ (en güncel) `deliveryDate`si esas alınır - birden fazla irsaliye
+     * farklı tarihlerde olabilir, faturanın gerçek kesim tarihi mantıksal olarak en son
+     * sevkiyatın tarihidir. `delivery_date` şemada NOT NULL olduğundan `requestedDate`e düşme
+     * yalnızca teorik bir güvenlik ağıdır. */
+    private LocalDate resolveInvoiceDate(List<DeliveryNote> deliveryNotes, LocalDate requestedDate) {
+        return deliveryNotes.stream()
+                .map(DeliveryNote::getDeliveryDate)
+                .filter(java.util.Objects::nonNull)
+                .max(LocalDate::compareTo)
+                .orElse(requestedDate);
     }
 
     private List<DeliveryNote> loadOpenDeliveryNotes(List<Long> deliveryNoteIds) {

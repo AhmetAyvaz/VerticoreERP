@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
+import type { DeliveryNote, Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
@@ -58,6 +58,8 @@ export function PurchaseInvoiceFormPage() {
   // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48).
   const [showWaybillInfo, setShowWaybillInfo] = useState(false)
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
+  // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A (satın alma tarafında simetrik uygulama).
+  const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
 
   useEffect(() => {
     if (!prefill) return
@@ -96,7 +98,27 @@ export function PurchaseInvoiceFormPage() {
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+    apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'PURCHASE' } }).then((res) => setOpenDeliveryNotes(res.data))
   }, [])
+
+  const supplierOpenDeliveryNotes = openDeliveryNotes.filter(
+    (n) => n.status === 'OPEN' && supplierId !== '' && n.partyId === supplierId,
+  )
+
+  const onWaybillSelect = (id: string) => {
+    if (!id) {
+      setSourceDeliveryNoteIds(undefined)
+      setWaybillNumber('')
+      setWaybillDate('')
+      return
+    }
+    const note = supplierOpenDeliveryNotes.find((n) => String(n.id) === id)
+    if (!note) return
+    setSourceDeliveryNoteIds([note.id!])
+    setWaybillNumber(note.deliveryNoteNumber ?? '')
+    setWaybillDate(note.deliveryDate)
+    setInvoiceDate(note.deliveryDate)
+  }
 
   useEffect(() => {
     if (!editId) return
@@ -229,7 +251,16 @@ export function PurchaseInvoiceFormPage() {
             )}
             <label>
               Fatura Tarihi
-              <input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />
+              <input
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                readOnly={!!sourceDeliveryNoteIds?.length}
+                required
+              />
+              {!!sourceDeliveryNoteIds?.length && (
+                <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
+              )}
             </label>
             <label>
               Vade Tarihi
@@ -296,18 +327,40 @@ export function PurchaseInvoiceFormPage() {
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye No
-                <input value={waybillNumber} onChange={(e) => setWaybillNumber(e.target.value)} readOnly={!!sourceDeliveryNoteIds?.length} />
+                {/* bkz. GÖREV bölüm 4.A - serbest metin girişi KALDIRILDI, tedarikçinin AÇIK
+                    irsaliyelerinden bir dropdown ile seçilir (Faturalaştır akışında salt-okunur). */}
+                {sourceDeliveryNoteIds?.length ? (
+                  <input value={waybillNumber} readOnly />
+                ) : (
+                  <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!supplierId}>
+                    <option value="" disabled={supplierOpenDeliveryNotes.length > 0}>
+                      {supplierId
+                        ? supplierOpenDeliveryNotes.length
+                          ? 'Seciniz'
+                          : 'Bağlanacak irsaliye yok'
+                        : 'Önce tedarikçi seçiniz'}
+                    </option>
+                    {supplierOpenDeliveryNotes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.deliveryNoteNumber} ({n.deliveryDate})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </label>
             )}
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye Tarihi
-                <input
-                  type="date"
-                  value={waybillDate}
-                  onChange={(e) => setWaybillDate(e.target.value)}
-                  readOnly={!!sourceDeliveryNoteIds?.length}
-                />
+                <input type="date" value={waybillDate} readOnly />
+                {!!sourceDeliveryNoteIds?.length && (
+                  <span className="form-hint">
+                    İrsaliye bağlantısını kaldırmak için{' '}
+                    <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>
+                      buraya tıklayın
+                    </a>
+                  </span>
+                )}
               </label>
             )}
             {orderNumberActive && (

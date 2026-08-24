@@ -187,7 +187,30 @@ export function InvoiceListPage() {
   }, [detail, printMode])
 
   const columns: ColumnDef<Invoice>[] = [
-    { key: 'invoiceNumber', header: 'Fatura No', accessor: (i) => i.invoiceNumber, filterType: 'text' },
+    {
+      key: 'invoiceNumber',
+      header: 'Fatura No',
+      accessor: (i) => i.invoiceNumber,
+      filterType: 'text',
+      // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.B: Fatura No'ya tıklayınca Taslak ise
+      // DÜZENLEME modunda, aksi halde mevcut Salt Okunur Detay modalı ile açılır.
+      render: (i) => (
+        <a
+          href="#"
+          className="table-link"
+          onClick={(e) => {
+            e.preventDefault()
+            if (classify(i) === 'TASLAK') {
+              navigate(`/sales/invoices/form?editId=${i.id}`)
+            } else {
+              openDetail(i)
+            }
+          }}
+        >
+          {i.invoiceNumber}
+        </a>
+      ),
+    },
     { key: 'customer', header: 'Cari', accessor: (i) => customerName(i.customerId), filterType: 'text' },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
     { key: 'dueDate', header: 'Vade', accessor: (i) => i.dueDate ?? '-', filterType: 'text' },
