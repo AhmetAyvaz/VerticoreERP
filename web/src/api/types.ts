@@ -341,15 +341,16 @@ export interface DeliveryNote {
   /** bkz. GÖREV bölüm 3 (madde 48) - Şoför Adı Soyadı. */
   driverName?: string
   status?: string
-  /** bkz. GÖREV bölüm 12 (madde 63) - dahili onay akışı: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED'. */
-  approvalStatus?: string
+  /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
+   * bölüm 2 - TEK ve MERKEZİ state machine alanı: 'TASLAK' | 'ONAY_BEKLIYOR' |
+   * 'GONDERIME_HAZIR' | 'YOLDA_ALICI_ONAYI_BEKLENIYOR' | 'KABUL_EDILDI' | 'KISMI_KABUL' |
+   * 'REDDEDILDI'. Eski AYRI `approvalStatus`+`edespatchStatus`(+`gibErrorMessage`) alanlarının
+   * YERİNE geçer. */
+  state?: string
   approvalRejectionReason?: string
-  /** bkz. aynı bölüm - GİB+alıcı yanıtı: 'NONE' | 'SUBMITTING' | 'PENDING' | 'ACCEPTED' |
-   * 'PARTIALLY_ACCEPTED' | 'REJECTED' | 'ERROR' (bkz. "SERP Yevmiye Fişi UI Revizyonu..."
-   * master prompt bölüm 3 - SUBMITTING/ERROR YENİ). */
-  edespatchStatus?: string
-  /** bkz. aynı bölüm - yalnızca edespatchStatus==ERROR iken dolu. */
-  gibErrorMessage?: string
+  /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - kopya irsaliyede orijinaline
+   * işaret eder (yalnızca kopyalarda dolu). */
+  originalDeliveryNoteId?: number
   source?: string
   items: DeliveryNoteItem[]
 

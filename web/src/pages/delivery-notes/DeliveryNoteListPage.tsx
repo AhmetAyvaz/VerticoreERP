@@ -2,89 +2,58 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import {
-  AlertOctagon,
-  AlertTriangle,
-  CheckCircle2,
-  Copy,
-  Eye,
-  FileOutput,
-  ListChecks,
-  Pencil,
-  Plus,
-  Printer,
-  QrCode,
-  Search,
-  Send,
-  SplitSquareHorizontal,
-  Trash2,
-  Truck,
-  XCircle,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, QrCode, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 
-/** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
- * prompt bölüm 12/13 - e-İrsaliye Statü ve Lojistik Yönetimi State Machine. `status`
- * (OPEN/INVOICED/CANCELLED, "faturalaştırıldı mı" ekseni) İLE KARIŞTIRILMASIN;
- * `approvalStatus`/`edespatchStatus` YENİ, ORTOGONAL eksenlerdir (bkz. DeliveryNote.java
- * sınıf yorumu).
+/**
+ * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
+ * bölüm 1/2 - TEK ve MERKEZİ e-İrsaliye state machine'i. `status` (OPEN/INVOICED/CANCELLED,
+ * "faturalaştırıldı mı/iptal mi" ekseni) İLE KARIŞTIRILMASIN; backend'in `state` alanı
+ * (TASLAK/ONAY_BEKLIYOR/GONDERIME_HAZIR/YOLDA_ALICI_ONAYI_BEKLENIYOR/KABUL_EDILDI/
+ * KISMI_KABUL/REDDEDILDI - AYNEN bu 7 değer) DOĞRUDAN kullanılır; eskiden bu iki ayrı alanla
+ * (approvalStatus+edespatchStatus, bkz. madde 63/64) temsil ediliyordu, artık TEKTİR.
  *
- * bkz. "SERP Yevmiye Fişi UI Revizyonu, Otomatik Açıklama Temizliği, e-İrsaliye State Machine
- * ve e-Dönüşüm Aksiyon Yönetimi Refactoring" master prompt bölüm 3 - 9 KESİN duruma çıkarıldı:
- * eskiden TEK bir `edespatchStatus=PENDING` hem "GİB'e Gönderiliyor" hem "Yolda/Alıcı Onayı
- * Bekleniyor" fazlarını temsil ediyordu; artık backend'de AYRI (`SUBMITTING`/`PENDING`) ve
- * YENİ bir "Hata Aldı" (`ERROR`) terminal durumu var (bkz. DespatchEfaturaStatus.java).
+ * <p><b>Kritik Mimari Kural (Satış/Satın Alma ayrımı YOK):</b> her iki yön de BİREBİR aynı
+ * state machine'i takip eder; yön yalnızca GİB'e fiilen gönderilmiş kayıtların E-Dönüşüm
+ * menüsünde Giden/Gelen e-İrsaliye olarak FİLTRELENMESİNİ belirler (bkz. `sentNotes`, mevcut
+ * `mode='sent'` prop'u - DEĞİŞMEDİ).
+ *
+ * <p><b>Sorgula UX Kuralı (Strict Async &amp; Click Guard):</b> Modal/Popup/Navigate KESİNLİKLE
+ * YOK; tıklanınca buton `sorgulaLoadingIds`e eklenip ANINDA (senkron, await'ten ÖNCE) disabled+
+ * spinner olur - bu hem gerçek double-click'i hem de state machine guard'ının (backend'de
+ * `sorgula()` yalnızca YOLDA_ALICI_ONAYI_BEKLENIYOR'dan çalışır) TETİKLENMESİNİ önler. Backend
+ * TEK bir çağrıda rastgele ağırlıklı bir simülasyonla (bkz. DeliveryNoteService#sorgula)
+ * sonucu (Kabul/Kısmi Kabul/Red) kendisi belirler - kullanıcı HİÇBİR seçim YAPMAZ.
  */
 type DespatchUiState =
   | 'TASLAK'
   | 'ONAY_BEKLIYOR'
   | 'GONDERIME_HAZIR'
-  | 'GIB_GONDERILIYOR'
-  | 'GIB_BEKLENIYOR'
-  | 'TAMAMLANDI'
+  | 'YOLDA_ALICI_ONAYI_BEKLENIYOR'
+  | 'KABUL_EDILDI'
   | 'KISMI_KABUL'
   | 'REDDEDILDI'
-  | 'HATA_ALDI'
   | 'FATURALASTIRILDI'
   | 'IPTAL'
 
 function classifyDespatch(note: DeliveryNote): DespatchUiState {
   if (note.status === 'CANCELLED') return 'IPTAL'
   if (note.status === 'INVOICED') return 'FATURALASTIRILDI'
-  if (note.approvalStatus === 'DRAFT') return 'TASLAK'
-  if (note.approvalStatus === 'PENDING_APPROVAL') return 'ONAY_BEKLIYOR'
-  switch (note.edespatchStatus) {
-    case 'SUBMITTING':
-      return 'GIB_GONDERILIYOR'
-    case 'PENDING':
-      return 'GIB_BEKLENIYOR'
-    case 'ACCEPTED':
-      return 'TAMAMLANDI'
-    case 'PARTIALLY_ACCEPTED':
-      return 'KISMI_KABUL'
-    case 'REJECTED':
-      return 'REDDEDILDI'
-    case 'ERROR':
-      return 'HATA_ALDI'
-    default:
-      return 'GONDERIME_HAZIR'
-  }
+  return (note.state as DespatchUiState) ?? 'TASLAK'
 }
 
 const DESPATCH_STATE_LABELS: Record<DespatchUiState, string> = {
   TASLAK: 'Taslak',
   ONAY_BEKLIYOR: 'Onay Bekliyor',
   GONDERIME_HAZIR: 'Gönderime Hazır',
-  GIB_GONDERILIYOR: "GİB'e Gönderiliyor",
-  GIB_BEKLENIYOR: 'Yolda / Alıcı Onayı Bekliyor',
-  TAMAMLANDI: 'Başarıyla Tamamlandı',
-  KISMI_KABUL: 'Kısmi Kabul Edildi',
-  REDDEDILDI: 'Reddedildi / Mal Geri Dönüyor',
-  HATA_ALDI: 'Hata Aldı',
+  YOLDA_ALICI_ONAYI_BEKLENIYOR: 'Yolda / Alıcı Onayı Bekleniyor',
+  KABUL_EDILDI: 'Kabul Edildi',
+  KISMI_KABUL: 'Kısmi Kabul',
+  REDDEDILDI: 'Reddedildi',
   FATURALASTIRILDI: 'Faturalaştırıldı',
   IPTAL: 'İptal Edildi',
 }
@@ -92,27 +61,24 @@ const DESPATCH_STATE_BADGE_CLASS: Record<DespatchUiState, string> = {
   TASLAK: 'status-draft',
   ONAY_BEKLIYOR: 'status-default',
   GONDERIME_HAZIR: 'status-default',
-  GIB_GONDERILIYOR: 'status-default',
-  GIB_BEKLENIYOR: 'status-default',
-  TAMAMLANDI: 'status-approved',
+  YOLDA_ALICI_ONAYI_BEKLENIYOR: 'status-default',
+  KABUL_EDILDI: 'status-approved',
   KISMI_KABUL: 'status-draft',
   REDDEDILDI: 'status-cancelled',
-  HATA_ALDI: 'status-cancelled',
   FATURALASTIRILDI: 'status-approved',
   IPTAL: 'status-cancelled',
 }
 
-/** bkz. GÖREV bölüm 3 - "Kesin State Machine ve Buton Yönetimi" tablosunun literal okuması:
- * Taslak satırının notu ("*Yazdır, GİB'e Gönder, İptal Et yok*") Yazdır/İptal Et'in DİĞER
- * durumlarda mevcut, yalnızca Taslak'ta İSTİSNAİ olarak YOK sayıldığı anlamına gelir - bu
- * yüzden ikisi de "baseline" kabul edilip yalnızca Taslak'ta gizlenir; İptal Et ayrıca
- * sonuçlanmış (Tamamlandı/Kısmi Kabul/Reddedildi/Hata Aldı) durumlarda da GİZLENİR (kendi
- * özel çözüm yollarına sahipler - Faturalaştır/Yeni İrsaliye/Kopyala). */
+/** bkz. GÖREV bölüm 3 "Frontend Action Matrix" - Taslak'ta Yazdır/GİB'e Gönder/İptal Et YOKTUR
+ * (yalnızca Kaydet/Onaya Gönder/Sil); Yazdır DİĞER tüm durumlarda (Kabul Edildi'nin "Karekod/
+ * PDF İndir"i dahil, bkz. renderRowActions) baseline bir aksiyondur. İptal Et yalnızca HENÜZ
+ * sonuçlanmamış (Onay Bekliyor/Gönderime Hazır/Yolda) durumlarda anlamlıdır - sonuçlanmış
+ * (Kabul Edildi/Kısmi Kabul/Reddedildi) durumların KENDİ özel çözüm aksiyonları vardır. */
 function canPrint(state: DespatchUiState): boolean {
-  return state !== 'TASLAK'
+  return state !== 'TASLAK' && state !== 'KABUL_EDILDI'
 }
 function canCancelDespatch(state: DespatchUiState): boolean {
-  return state === 'ONAY_BEKLIYOR' || state === 'GONDERIME_HAZIR' || state === 'GIB_GONDERILIYOR' || state === 'GIB_BEKLENIYOR'
+  return state === 'ONAY_BEKLIYOR' || state === 'GONDERIME_HAZIR' || state === 'YOLDA_ALICI_ONAYI_BEKLENIYOR'
 }
 
 /**
@@ -123,35 +89,12 @@ function canCancelDespatch(state: DespatchUiState): boolean {
  * (bkz. DeliveryNoteToInvoiceService) - GÖREV bölüm 3 (madde 48) yalnizca TEKIL
  * "📄 Faturalaştır" aksiyonunun davranışını DEĞİŞTİRDİ: artık sunucuda dogrudan
  * fatura oluşturmuyor, bunun yerine Fatura formuna ÖNCEDEN DOLDURULMUŞ (ama henüz
- * kaydedilmemiş) state ile yönlendiriyor (bkz. onFaturalastirClick,
- * SalesInvoiceFormPage/PurchaseInvoiceFormPage `prefillInvoice`) - kullanıcı formu
- * gözden geçirip/değiştirip normal "Fatura Oluştur" ile kaydeder; o an backend
- * `sourceDeliveryNoteIds` üzerinden İrsaliye'yi INVOICED yapar ve join'i kurar
- * (bkz. SalesInvoiceController/PurchaseInvoiceController.linkSourceDeliveryNotes).
+ * kaydedilmemiş) state ile yönlendiriyor.
  *
- * bkz. GÖREV bölüm 3 (madde 48) - "Statü Kısıt Mimarisi": bu şemada ayrı bir
- * Hazırlanıyor/Yolda/Sevk Edildi katmanı YOK (delivery_notes.status yalnızca
- * OPEN/INVOICED/CANCELLED taşır, bkz. DeliveryNoteStatus.java) - bilinçli kapsam
- * kararı: OPEN = "Hazırlanıyor/Taslak" katmanına (editable/deletable/faturalastirilabilir/
- * iptal edilebilir), INVOICED/CANCELLED = kilitli katmana karşılık gelir (bkz.
- * PROGRESS.md madde 48 "Bilinçli Kapsam Sınırları").
- */
-/** bkz. GÖREV bölüm 14 (madde 63) - "İrsaliye listesinden GİB'e gönderilen belgeler; Satış ise
+ * bkz. GÖREV bölüm 14 (madde 63) - "İrsaliye listesinden GİB'e gönderilen belgeler; Satış ise
  * Giden İrsaliyeler, Satın Alma ise Gelen İrsaliyeler listesinde de gösterilmeye devam
- * etmelidir" - `mode="sent"` bu AYNI bileşeni (tüm state machine/aksiyonlarıyla BİRLİKTE,
- * KOD TEKRARI OLMADAN) yalnızca GİB'e fiilen gönderilmiş (edespatchStatus != NONE) kayıtlara
- * daraltılmış bir görünüm olarak sunar - bkz. EDespatchInboxPage.tsx/EDespatchOutboxPage.tsx.
- *
- * bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 4 - "e-Dönüşüm / e-Fatura ve
- * e-İrsaliye Aksiyon Butonları": `mode='sent'` görünümünde "Yolda/Alıcı Onayı Bekliyor"
- * durumundaki satırların aksiyonları artık YÖNE göre AYRIŞIR - `direction==='PURCHASE'`
- * ("Gelen İrsaliyeler", biz ALICIYIZ) SADECE [Onayla]/[Reddet]/[Kısmi Onayla] doğrudan satır
- * butonlarını gösterir (e-Fatura Gelen kutusundaki [Onaylandı]/[Reddedildi] deseniyle AYNI);
- * `direction==='SALES'` ("Giden İrsaliyeler", biz GÖNDERENİZ) bu üç butonu HİÇ GÖSTERMEZ -
- * satıcı kendi gönderdiği irsaliyeyi onaylayamaz, yalnızca salt-okunur [Sorgula] (durumu
- * yeniler) kalır. Genel "İrsaliye Listesi" (`mode='all'`) ekranında ise bu ayrım YOKTUR -
- * oradaki [Sorgula] HER ZAMAN "Alıcı Onayı" simülasyon modalını açar (bkz. GÖREV bölüm 3
- * tablosu, satır 5 - genel operasyonel liste ekranı).
+ * etmelidir" - `mode="sent"` bu AYNI bileşeni yalnızca GİB'e fiilen gönderilmiş kayıtlara
+ * daraltılmış bir görünüm olarak sunar (bkz. EDespatchInboxPage.tsx/EDespatchOutboxPage.tsx).
  */
 export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: 'SALES' | 'PURCHASE'; mode?: 'all' | 'sent' }) {
   const navigate = useNavigate()
@@ -160,23 +103,14 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [notes, setNotes] = useState<DeliveryNote[]>([])
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [error, setError] = useState<string | null>(null)
-  // bkz. GÖREV bölüm 5.5 (Coklu Secim Checkbox Entegrasyonu) - artik ozel bir
-  // "select" kolonu degil, DataTable'in ortak `selectable`/`isRowSelectable`/
-  // `onSelectionChange` API'si kullanilir (bkz. asagidaki DataTable cagrisi).
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
-  // bkz. bölüm 12 - "Alıcı Onayı" simülasyon modalı (Sorgula / doğrudan Onayla-Reddet-Kısmi Onayla).
-  const [respondingNote, setRespondingNote] = useState<DeliveryNote | null>(null)
-  const [partialMode, setPartialMode] = useState(false)
-  const [partialLines, setPartialLines] = useState<Record<number, { acceptedQuantity: string; reason: string }>>({})
+  // bkz. sınıf yorumu - "Sorgula UX Kuralı": tıklanan satırın id'si burada tutulur, buton
+  // ANINDA (senkron) disabled+spinner olur - double-click/mükerrer istek KESİN engellenir.
+  const [sorgulaLoadingIds, setSorgulaLoadingIds] = useState<Set<number>>(new Set())
   // bkz. bölüm 13 - "Hatalı/Eksik Listesi" Drawer'ı (700px).
   const [discrepancyNote, setDiscrepancyNote] = useState<DeliveryNote | null>(null)
-  // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - "GİB'e Gönderiliyor"
-  // durumunda [Sorgula]: GİB'in şema/format kontrolü simülasyonu (Başarılı/Hatalı).
-  const [submittingNote, setSubmittingNote] = useState<DeliveryNote | null>(null)
-  // bkz. aynı bölüm - "Hata Aldı" durumunda [Hata Detayı].
-  const [errorDetailNote, setErrorDetailNote] = useState<DeliveryNote | null>(null)
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const formRoute = direction === 'SALES' ? '/sales/delivery-notes/form' : '/purchases/delivery-notes/form'
@@ -221,7 +155,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     }, 'Irsaliye silinemedi')
   }
 
-  // bkz. bölüm 12 - Taslak/Onay Bekliyor/GİB gönderim aksiyonları.
   const onSubmitForApproval = (note: DeliveryNote) =>
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/submit-for-approval`)
@@ -245,119 +178,40 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       await apiClient.post(`/api/delivery-notes/${note.id}/send-to-gib`)
     }, "İrsaliye GİB'e gönderilemedi")
 
-  // bkz. GÖREV bölüm 3 (satır 4) - "GİB'e Gönderiliyor" durumunda [Sorgula]: GİB'in şema/format
-  // kontrolü simülasyonu. Genel "İrsaliye Listesi"nde HER ZAMAN bu modal açılır; "sent" modunda
-  // (e-Dönüşüm) da AYNI mekanizma kullanılır (bu faz yöne göre AYRIŞMAZ - GİB kontrolü nötr bir
-  // devlet sistemi yanıtıdır, e-Fatura'nın Onaylandı/Reddedildi'siyle AYNI ilke).
-  const openSubmittingQuery = (note: DeliveryNote) => setSubmittingNote(note)
+  /** bkz. sınıf yorumu "Sorgula UX Kuralı" - TEK async çağrı, Modal/seçim YOK. `note.id`
+   * `sorgulaLoadingIds`e SENKRON olarak eklenir (bu fonksiyonun İLK satırı, herhangi bir
+   * `await`ten ÖNCE) - böylece hızlı art arda tıklamalarda İKİNCİ tıklama daha React state
+   * güncellemesi/re-render OLMADAN bile bu `if` kontrolüne takılıp HİÇBİR şey yapmaz. */
+  const onSorgula = async (note: DeliveryNote) => {
+    if (note.id == null || sorgulaLoadingIds.has(note.id)) return
+    setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
+    setError(null)
+    try {
+      await apiClient.post(`/api/delivery-notes/${note.id}/sorgula`)
+      const res = await apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction } })
+      setNotes(res.data)
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'Sorgu işlenemedi')
+    } finally {
+      setSorgulaLoadingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(note.id!)
+        return next
+      })
+    }
+  }
 
-  const confirmGibSubmission = () => {
-    if (!submittingNote) return
+  /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - eski belge DEĞİŞTİRİLMEDEN
+   * backend'de kopyalanır (`originalDeliveryNoteId` ilişkisiyle), sonra kullanıcı YENİ taslağı
+   * gözden geçirip düzenleyebilsin diye doğrudan Düzenle formuna yönlendirilir. */
+  const onCreateFromRejected = (note: DeliveryNote) =>
     withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${submittingNote.id}/confirm-gib-submission`)
-      setSubmittingNote(null)
-    }, 'GİB gönderim sorgusu işlenemedi')
-  }
+      const res = await apiClient.post<DeliveryNote>(`/api/delivery-notes/${note.id}/copy-as-new-draft`)
+      navigate(`${formRoute}?editId=${res.data.id}`)
+    }, 'Yeni irsaliye oluşturulamadı')
 
-  const rejectGibSubmission = () => {
-    if (!submittingNote) return
-    const message = window.prompt('GİB şema/format hatası mesajını girin:', 'Zorunlu alan eksik (simülasyon)')
-    if (!message) return
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${submittingNote.id}/reject-gib-submission`, { message })
-      setSubmittingNote(null)
-    }, 'GİB gönderim sorgusu işlenemedi')
-  }
-
-  // bkz. bölüm 12 - "Sorgula": Alıcı Onayı yanıtı simülasyonu (Kabul/Kısmi Kabul/Red).
-  const openRespond = (note: DeliveryNote) => {
-    setRespondingNote(note)
-    setPartialMode(false)
-    const lines: Record<number, { acceptedQuantity: string; reason: string }> = {}
-    note.items.forEach((it) => {
-      if (it.id != null) lines[it.id] = { acceptedQuantity: String(it.quantity), reason: '' }
-    })
-    setPartialLines(lines)
-  }
-
-  // bkz. GÖREV bölüm 4 - "Gelen İrsaliye Tablosu (Alıcı Onay Ekranı)": [Kısmi Onayla] doğrudan
-  // Kısmi Kabul moduyla açılır (Sorgula'yı atlar).
-  const openRespondPartial = (note: DeliveryNote) => {
-    openRespond(note)
-    setPartialMode(true)
-  }
-
-  const respondAccepted = () => {
-    if (!respondingNote) return
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'ACCEPTED' })
-      setRespondingNote(null)
-    }, 'Yanıt işlenemedi')
-  }
-
-  const respondRejected = () => {
-    if (!respondingNote) return
-    if (!window.confirm('Mal geri dönüyor - çıkışı yapılmış stok Karantina stoğuna aktarılacaktır. Onaylıyor musunuz?')) return
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'REJECTED' })
-      setRespondingNote(null)
-    }, 'Yanıt işlenemedi')
-  }
-
-  // bkz. GÖREV bölüm 4 - "Gelen İrsaliye Tablosu"nda doğrudan [Onayla]/[Reddet]: Sorgula
-  // adımını/modalını hiç AÇMADAN doğrudan işler (e-Fatura Gelen kutusundaki [Onaylandı]/
-  // [Reddedildi] doğrudan-satır-butonu deseniyle AYNI).
-  const respondAcceptedFor = (note: DeliveryNote) =>
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${note.id}/respond`, { result: 'ACCEPTED' })
-    }, 'Yanıt işlenemedi')
-
-  const respondRejectedFor = (note: DeliveryNote) => {
-    if (!window.confirm('Mal geri dönüyor - çıkışı yapılmış stok Karantina stoğuna aktarılacaktır. Onaylıyor musunuz?')) return
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${note.id}/respond`, { result: 'REJECTED' })
-    }, 'Yanıt işlenemedi')
-  }
-
-  // bkz. GÖREV bölüm 4 - "Miktar Sınır Guard'ı": Kabul Edilen Miktar, Giden Miktarı KESİNLİKLE
-  // aşamaz; aşan satırlar burada tespit edilip input'ları kırmızıya döner VE gönderim engellenir
-  // (backend'de {@link DeliveryNoteService#respondPartiallyAccepted} zaten AYNI kısıtı tekrar
-  // zorlar - çift katmanlı guard).
-  const partialLineInvalid = (it: { id?: number; quantity: number }) => {
-    if (it.id == null) return false
-    const accepted = Number(partialLines[it.id]?.acceptedQuantity ?? it.quantity)
-    return Number.isNaN(accepted) || accepted < 0 || accepted > it.quantity
-  }
-  const hasInvalidPartialLine = respondingNote ? respondingNote.items.some((it) => partialLineInvalid(it)) : false
-
-  const respondPartiallyAccepted = () => {
-    if (!respondingNote || hasInvalidPartialLine) return
-    const lines = respondingNote.items
-      .filter((it) => it.id != null)
-      .map((it) => ({
-        itemId: it.id,
-        acceptedQuantity: Number(partialLines[it.id!]?.acceptedQuantity ?? it.quantity),
-        reason: partialLines[it.id!]?.reason || undefined,
-      }))
-    withError(async () => {
-      await apiClient.post(`/api/delivery-notes/${respondingNote.id}/respond`, { result: 'PARTIALLY_ACCEPTED', lines })
-      setRespondingNote(null)
-    }, 'Yanıt işlenemedi')
-  }
-
-  // bkz. bölüm 12 - "Reddedildi/Mal Geri Dönüyor" -> "Yeni İrsaliye Oluştur". Bilinçli kapsam
-  // sınırı: alan-bazlı prefill (Fatura/Faturalaştır'daki `location.state` deseninin AYNISI)
-  // bu görevde eklenmedi - kullanıcı boş bir forma yönlendirilir (irsaliye formu zaten Cari/
-  // Depo/Ürün alanlarını hızlıca doldurmaya uygun tek sayfalık kısa bir formdur).
-  const onNewFromRejected = () => navigate(formRoute)
-
-  // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 (satır 9) - "Hata Aldı" ->
-  // "Kopyala / Yeni Taslak". Bilinçli kapsam sınırı: "Yeni İrsaliye Oluştur" (REDDEDİLDİ) ile
-  // AYNI basitleştirme - alan-bazlı prefill EKLENMEDİ, kullanıcı boş bir forma yönlendirilir.
-  const onCopyFromError = () => navigate(formRoute)
-
-  /** bkz. GÖREV bölüm 3 (madde 48) - "📄 Faturalaştır": client-side pre-fill akışı (üstteki dosya
-   * yorumuna bkz.) - AYNI cari/depo/kalemlerle önceden doldurulmuş bir Fatura formuna yönlendirir. */
+  /** bkz. GÖREV bölüm 3 (madde 48) - "📄 Faturalaştır": client-side pre-fill akışı - AYNI cari/
+   * depo/kalemlerle önceden doldurulmuş bir Fatura formuna yönlendirir. */
   const onFaturalastir = (note: DeliveryNote) => {
     const prefillInvoice: Partial<Invoice & PurchaseInvoice> = {
       customerId: direction === 'SALES' ? note.partyId : undefined,
@@ -401,8 +255,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
 
   const openNotes = notes.filter((n) => n.status === 'OPEN')
   const selectedNotes = openNotes.filter((n) => n.id != null && selectedIds.has(n.id))
-  // bkz. yorum yukarida - coklu birlestirme yalnizca AYNI cariye ait secimlerde anlamlidir
-  // (backend de bunu DeliveryNoteToInvoiceService'te tekrar dogrular).
   const canMerge = selectedNotes.length >= 2 && new Set(selectedNotes.map((n) => n.partyId)).size === 1
 
   const mergeSelected = () =>
@@ -435,14 +287,10 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     [parties],
   )
 
-  // bkz. sınıf yorumu - "sent" modu yalnızca GİB'e fiilen gönderilmiş (edespatchStatus != NONE)
-  // kayıtları gösterir (bkz. EInvoiceOutboxPage.tsx'teki AYNI `!= 'NONE'` filtresi).
-  const sentNotes = notes.filter((n) => n.edespatchStatus && n.edespatchStatus !== 'NONE')
+  // bkz. sınıf yorumu - "sent" modu yalnızca GİB'e fiilen gönderilmiş (state artık TASLAK/
+  // ONAY_BEKLIYOR/GONDERIME_HAZIR DEĞİL) kayıtları gösterir.
+  const sentNotes = notes.filter((n) => n.state && !['TASLAK', 'ONAY_BEKLIYOR', 'GONDERIME_HAZIR'].includes(n.state))
   const baseRows = mode === 'sent' ? sentNotes : notes
-  // bkz. sınıf yorumu bölüm 4 - "Gelen İrsaliye Tablosu (Alıcı Onay Ekranı)" yalnızca
-  // `mode='sent' && direction==='PURCHASE'` iken doğrudan Onayla/Reddet/Kısmi Onayla gösterir.
-  const isInboundApprovalScreen = mode === 'sent' && direction === 'PURCHASE'
-  const isOutboundReadOnlyScreen = mode === 'sent' && direction === 'SALES'
 
   return (
     <div>
@@ -455,7 +303,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         title={mode === 'sent' ? (direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler') : `Irsaliye Listesi ${direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}`}
         badge={
           mode === 'sent'
-            ? { icon: Truck, text: `${sentNotes.filter((n) => n.edespatchStatus === 'PARTIALLY_ACCEPTED').length} Kısmi Onaylı / ${sentNotes.length} Toplam` }
+            ? { icon: Truck, text: `${sentNotes.filter((n) => n.state === 'KISMI_KABUL').length} Kısmi Kabul / ${sentNotes.length} Toplam` }
             : { icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Acik / ${notes.length} Toplam` }
         }
         actions={
@@ -499,32 +347,27 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         isRowSelectable={(n) => n.status === 'OPEN'}
         onSelectionChange={setSelectedIds}
         renderRowActions={(n) => {
-          // bkz. GÖREV bölüm 3/5.B (madde 48) - dropdown ActionsMenu TAMAMEN kaldırıldı,
-          // yerine icon+tooltip dogrudan butonlar geldi.
-          // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - bu render artık
-          // GÖREV'in 9 satırlık tablosunu BİREBİR kilitler: her durumda YALNIZCA o satırda
-          // listelenen aksiyonlar görünür (+ Detay - tabloda hiç geçmeyen, veri değiştirmeyen
-          // evrensel bir görüntüleme yardımcı aksiyonu, bilinçli olarak istisna tutulur).
+          // bkz. GÖREV bölüm 3 "Frontend Action Matrix" - bu render GÖREV'in tablosunu BİREBİR
+          // kilitler: her durumda YALNIZCA o satırda listelenen aksiyonlar görünür (+ Detay -
+          // tabloda hiç geçmeyen, veri değiştirmeyen evrensel bir görüntüleme aksiyonu).
           const state = classifyDespatch(n)
           const isOpen = n.status === 'OPEN'
-          // bkz. sınıf yorumu bölüm 4 - "Gelen İrsaliye Tablosu"nda "Yolda/Alıcı Onayı Bekliyor"
-          // satırı doğrudan Onayla/Reddet/Kısmi Onayla gösterir (Sorgula adımını ATLAR).
-          const showDirectApprovalButtons = isInboundApprovalScreen && state === 'GIB_BEKLENIYOR'
+          const sorgulaLoading = n.id != null && sorgulaLoadingIds.has(n.id)
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button type="button" title="Detay" onClick={() => openDetail(n)}>
                 <Eye size={16} />
               </button>
-              {/* 1. Taslak: Onaya Gönder, Düzenle, Sil (Yazdır/GİB'e Gönder/İptal Et YOK). */}
+              {/* TASLAK: Onaya Gönder, Düzenle, Sil. */}
               {state === 'TASLAK' && (
                 <button type="button" title="Onaya Gönder" onClick={() => onSubmitForApproval(n)}>
                   <Send size={16} />
                 </button>
               )}
-              {/* 2. Onay Bekliyor: Onayla/Kesinleştir, Reddet. */}
+              {/* ONAY_BEKLIYOR: Onayla, Reddet. */}
               {state === 'ONAY_BEKLIYOR' && (
                 <>
-                  <button type="button" title="Onayla / Kesinleştir" onClick={() => onApproveInternal(n)}>
+                  <button type="button" title="Onayla" onClick={() => onApproveInternal(n)}>
                     <CheckCircle2 size={16} />
                   </button>
                   <button type="button" title="Reddet" onClick={() => onRejectApprovalInternal(n)}>
@@ -532,44 +375,20 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* 3. Gönderime Hazır: GİB'e Gönder (Yolu Başlat). */}
+              {/* GONDERIME_HAZIR: GİB'e Gönder. */}
               {state === 'GONDERIME_HAZIR' && (
-                <button type="button" title="GİB'e Gönder (Yolu Başlat)" onClick={() => onSendToGib(n)}>
+                <button type="button" title="GİB'e Gönder" onClick={() => onSendToGib(n)}>
                   <QrCode size={16} />
                 </button>
               )}
-              {/* 4. GİB'e Gönderiliyor: Sorgula (GİB şema/format kontrolü simülasyonu). */}
-              {state === 'GIB_GONDERILIYOR' && (
-                <button type="button" title="Sorgula (GİB Kontrolü)" onClick={() => openSubmittingQuery(n)}>
-                  <Search size={16} />
+              {/* YOLDA_ALICI_ONAYI_BEKLENIYOR: Sorgula (Strict Async & Click Guard - disabled+spinner). */}
+              {state === 'YOLDA_ALICI_ONAYI_BEKLENIYOR' && (
+                <button type="button" title="Sorgula" disabled={sorgulaLoading} onClick={() => onSorgula(n)}>
+                  {sorgulaLoading ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
                 </button>
               )}
-              {/* 5. Yolda/Alıcı Onayı Bekliyor. */}
-              {state === 'GIB_BEKLENIYOR' && !showDirectApprovalButtons && !isOutboundReadOnlyScreen && (
-                <button type="button" title="Sorgula" onClick={() => openRespond(n)}>
-                  <Search size={16} />
-                </button>
-              )}
-              {state === 'GIB_BEKLENIYOR' && isOutboundReadOnlyScreen && (
-                <button type="button" title="Sorgula (Durumu Yenile - satıcı onay veremez)" onClick={() => load()}>
-                  <Search size={16} />
-                </button>
-              )}
-              {showDirectApprovalButtons && (
-                <>
-                  <button type="button" title="Onayla" onClick={() => respondAcceptedFor(n)}>
-                    <CheckCircle2 size={16} />
-                  </button>
-                  <button type="button" title="Reddet" onClick={() => respondRejectedFor(n)}>
-                    <XCircle size={16} />
-                  </button>
-                  <button type="button" title="Kısmi Onayla" onClick={() => openRespondPartial(n)}>
-                    <SplitSquareHorizontal size={16} />
-                  </button>
-                </>
-              )}
-              {/* 6. Başarıyla Tamamlandı: Faturalaştır, Karekod/PDF İndir. */}
-              {state === 'TAMAMLANDI' && (
+              {/* KABUL_EDILDI: Faturalaştır, Karekod/PDF İndir. */}
+              {state === 'KABUL_EDILDI' && (
                 <>
                   <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
                     <FileOutput size={16} />
@@ -579,7 +398,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* 7. Kısmi Kabul Edildi: Hatalı/Eksik Listesini Gör, Faturalaştır (Kabul Edilenler). */}
+              {/* KISMI_KABUL: Hatalı/Eksik Listesini Gör, Faturalaştır (Kabul Edilenler). */}
               {state === 'KISMI_KABUL' && (
                 <>
                   <button type="button" title="Hatalı/Eksik Listesini Gör" onClick={() => setDiscrepancyNote(n)}>
@@ -590,30 +409,19 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* 8. Reddedildi/Mal Geri Dönüyor: Yeni İrsaliye Oluştur. */}
+              {/* REDDEDILDI: Yeni İrsaliye Oluştur. */}
               {state === 'REDDEDILDI' && (
-                <button type="button" title="Yeni İrsaliye Oluştur" onClick={onNewFromRejected}>
+                <button type="button" title="Yeni İrsaliye Oluştur" onClick={() => onCreateFromRejected(n)}>
                   <Plus size={16} />
                 </button>
               )}
-              {/* 9. Hata Aldı: Hata Detayı, Kopyala/Yeni Taslak. */}
-              {state === 'HATA_ALDI' && (
-                <>
-                  <button type="button" title="Hata Detayı" onClick={() => setErrorDetailNote(n)}>
-                    <AlertOctagon size={16} />
-                  </button>
-                  <button type="button" title="Kopyala / Yeni Taslak" onClick={onCopyFromError}>
-                    <Copy size={16} />
-                  </button>
-                </>
-              )}
-              {/* Baseline (Taslak DIŞINDA tüm durumlarda): Yazdır. */}
+              {/* Baseline (Taslak/Kabul Edildi DIŞINDaki tüm durumlarda): Yazdır. */}
               {canPrint(state) && (
                 <button type="button" title="Yazdır / PDF" onClick={() => onPrint(n)}>
                   <Printer size={16} />
                 </button>
               )}
-              {/* Baseline: İptal Et (yalnızca sonuçlanmamış - 2/3/4/5 - durumlarda). */}
+              {/* Baseline: İptal Et (yalnızca sonuçlanmamış durumlarda). */}
               {canCancelDespatch(state) && (
                 <button type="button" title="İptal Et" onClick={() => cancel(n)}>
                   <XCircle size={16} />
@@ -664,6 +472,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               <div>
                 <strong>Durum:</strong> {detail.status === 'INVOICED' ? 'Faturalastirildi' : detail.status === 'CANCELLED' ? 'Iptal' : 'Acik'}
               </div>
+              {detail.originalDeliveryNoteId && (
+                <div>
+                  <strong>Kopyalandığı İrsaliye:</strong> #{detail.originalDeliveryNoteId}
+                </div>
+              )}
               {detail.status === 'INVOICED' && detail.linkedInvoiceNumber && (
                 <div>
                   <strong>Fatura No:</strong>{' '}
@@ -719,85 +532,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         </Modal>
       )}
 
-      {/* bkz. GÖREV bölüm 12 - "Sorgula": Alıcı Onayı yanıtı simülasyonu. */}
-      {respondingNote && (
-        <Modal title={`Alıcı Onayı - ${respondingNote.deliveryNoteNumber}`} onClose={() => setRespondingNote(null)}>
-          {!partialMode ? (
-            <div>
-              <p className="form-hint">Alıcının bu irsaliyeye verdiği yanıtı simüle edin.</p>
-              <div className="card-actions" style={{ flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary" onClick={respondAccepted}>
-                  <CheckCircle2 size={14} /> Tam Kabul
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setPartialMode(true)}>
-                  <SplitSquareHorizontal size={14} /> Kısmi Kabul
-                </button>
-                <button type="button" className="btn btn-danger" onClick={respondRejected}>
-                  <XCircle size={14} /> Red (Mal Geri Dönüyor)
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <p className="form-hint">Her satır için alıcının GERÇEKTEN kabul ettiği miktarı girin; kalan otomatik olarak eksik/hasarlı sayılır.</p>
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>Ürün</th>
-                    <th>Giden Miktar</th>
-                    <th>Kabul Edilen Miktar</th>
-                    <th>Eksik Gerekçesi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {respondingNote.items.map((it) => {
-                    if (it.id == null) return null
-                    const invalid = partialLineInvalid(it)
-                    return (
-                      <tr key={it.id}>
-                        <td>{it.productName ?? `#${it.productId}`}</td>
-                        <td>{it.quantity}</td>
-                        <td>
-                          {/* bkz. GÖREV bölüm 4 - "Miktar Sınır Guard'ı": Giden Miktar'ı aşan
-                              girişler KIRMIZI çerçeveyle işaretlenir VE gönderim engellenir. */}
-                          <input
-                            type="number"
-                            min={0}
-                            max={it.quantity}
-                            step="0.001"
-                            value={partialLines[it.id]?.acceptedQuantity ?? String(it.quantity)}
-                            onChange={(e) => setPartialLines((prev) => ({ ...prev, [it.id!]: { ...prev[it.id!], acceptedQuantity: e.target.value } }))}
-                            style={invalid ? { borderColor: 'var(--color-danger)', boxShadow: '0 0 0 2px var(--color-danger-bg-soft)' } : undefined}
-                            title={invalid ? 'Kabul edilen miktar giden miktarı aşamaz' : undefined}
-                          />
-                          {invalid && <div className="form-error" style={{ fontSize: '0.75rem' }}>Giden miktarı aşamaz</div>}
-                        </td>
-                        <td>
-                          <input
-                            value={partialLines[it.id]?.reason ?? ''}
-                            placeholder="örn. kırık/eksik"
-                            onChange={(e) => setPartialLines((prev) => ({ ...prev, [it.id!]: { ...prev[it.id!], reason: e.target.value } }))}
-                          />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              <div className="card-actions">
-                <button type="button" className="btn btn-primary" disabled={hasInvalidPartialLine} onClick={respondPartiallyAccepted}>
-                  Kısmi Kabulü Onayla
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setPartialMode(false)}>
-                  Geri
-                </button>
-              </div>
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {/* bkz. GÖREV bölüm 13 - "Hatalı/Eksik Listesi" - sağdan açılan 700px Drawer. */}
+      {/* bkz. GÖREV bölüm 3 - "Hatalı/Eksik Listesi" - sağdan açılan 700px Drawer (Modal/Popup DEĞİL). */}
       {discrepancyNote && (
         <Drawer width="700px" title={`Hatalı/Eksik Listesi - ${discrepancyNote.deliveryNoteNumber}`} onClose={() => setDiscrepancyNote(null)}>
           <p className="form-hint">
@@ -832,38 +567,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
             </table>
           </div>
         </Drawer>
-      )}
-
-      {/* bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 (satır 4) - "GİB'e
-          Gönderiliyor" durumunda [Sorgula]: GİB'in şema/format kontrolü simülasyonu. */}
-      {submittingNote && (
-        <Modal title={`GİB Gönderim Sorgusu - ${submittingNote.deliveryNoteNumber}`} onClose={() => setSubmittingNote(null)}>
-          <p className="form-hint">GİB'in bu irsaliyenin şema/format kontrolüne verdiği yanıtı simüle edin.</p>
-          <div className="card-actions" style={{ flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" onClick={confirmGibSubmission}>
-              <CheckCircle2 size={14} /> GİB Kabul Etti (Alıcıya İletiliyor)
-            </button>
-            <button type="button" className="btn btn-danger" onClick={rejectGibSubmission}>
-              <XCircle size={14} /> GİB Reddetti (Şema Hatası)
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {/* bkz. aynı bölüm (satır 9) - "Hata Aldı" durumunda [Hata Detayı]. */}
-      {errorDetailNote && (
-        <Modal title={`Hata Detayı - ${errorDetailNote.deliveryNoteNumber}`} onClose={() => setErrorDetailNote(null)}>
-          <p>
-            <AlertOctagon size={16} style={{ verticalAlign: 'text-bottom', color: 'var(--color-danger)' }} /> GİB bu irsaliyeyi bir şema/format hatasıyla
-            reddetti:
-          </p>
-          <p className="form-error">{errorDetailNote.gibErrorMessage ?? 'GİB şema/format hatası (detay yok)'}</p>
-          <div className="card-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setErrorDetailNote(null)}>
-              Kapat
-            </button>
-          </div>
-        </Modal>
       )}
     </div>
   )

@@ -69,30 +69,31 @@ public class DeliveryNote {
     @Column(length = 20)
     private DeliveryNoteStatus status = DeliveryNoteStatus.OPEN;
 
-    /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
-     * prompt bölüm 12 - dahili onay akışı (Taslak/Onay Bekliyor/Onaylandı); mevcut
-     * {@link #status}'tan (OPEN/INVOICED/CANCELLED, "faturalaştırıldı mı" ekseni) KASITLI
-     * OLARAK AYRI, ORTOGONAL bir alandır - {@link com.serp.domain.common.DocumentStatus}
-     * yeniden kullanılır (Invoice'daki AYNI PENDING_APPROVAL akışı). Mevcut kayıtlar geriye
-     * dönük uyumluluk için varsayılan olarak APPROVED (zaten onaylanmış) kabul edilir.
+    /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
+     * bölüm 1/2 - TEK ve MERKEZİ state machine alanı (bkz. {@link DeliveryNoteState}); eskiden
+     * bu {@code approvalStatus}(DRAFT/PENDING_APPROVAL/APPROVED) + {@code edespatchStatus}
+     * (NONE/SUBMITTING/PENDING/ACCEPTED/PARTIALLY_ACCEPTED/REJECTED/ERROR) olmak üzere İKİ AYRI,
+     * ortogonal alanla temsil ediliyordu - GÖREV'in "sadece ve sadece 7 statü" talimatıyla TEK
+     * alana birleştirildi (bkz. V36 migration - eski ikili kombinasyonlar bu 7 duruma map
+     * edilerek taşındı, veri KAYBEDİLMEDİ). Mevcut {@link #status}'tan (OPEN/INVOICED/CANCELLED,
+     * "faturalaştırıldı mı/iptal mi" ekseni) KASITLI OLARAK AYRI, ORTOGONAL bir alan olmaya
+     * devam eder - `status` bu state machine'in KAPSAMI DIŞINDADIR (bkz. DeliveryNoteListPage.tsx
+     * `classifyDespatch()` - status CANCELLED/INVOICED ise state machine hiç değerlendirilmez).
      */
     @Enumerated(EnumType.STRING)
-    @Column(name = "approval_status", length = 20)
-    private com.serp.domain.common.DocumentStatus approvalStatus = com.serp.domain.common.DocumentStatus.APPROVED;
+    @Column(name = "state", length = 40, nullable = false)
+    private DeliveryNoteState state = DeliveryNoteState.TASLAK;
 
+    /** bkz. sınıf yorumu - ONAY_BEKLIYOR'dan TASLAK'a "Reddet" geçişinin gerekçesi. */
     @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
     private String approvalRejectionReason;
 
-    /** bkz. sınıf yorumu - GİB+alıcı yanıtı simülasyonu (Invoice.efaturaStatus ile AYNI ilke). */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "edespatch_status", length = 20)
-    private DespatchEfaturaStatus edespatchStatus = DespatchEfaturaStatus.NONE;
-
-    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - "Hata Aldı" (ERROR)
-     * durumunda GİB'in simüle edilen şema/red gerekçesi; yalnızca edespatchStatus==ERROR
-     * iken dolu olur, [Hata Detayı] butonuyla gösterilir. */
-    @Column(name = "gib_error_message", columnDefinition = "TEXT")
-    private String gibErrorMessage;
+    /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - reddedilen belge
+     * DEĞİŞTİRİLMEDEN kopyalanıp yeni bir TASLAK irsaliye oluşturulduğunda, kopyanın orijinaline
+     * geri işaret eden soy (lineage) alanı; kendine referanslı, nullable (yalnızca kopya
+     * irsaliyelerde dolu). */
+    @Column(name = "original_delivery_note_id")
+    private Long originalDeliveryNoteId;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)

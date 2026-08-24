@@ -28,10 +28,9 @@ public class DeliveryNoteMapper {
         dto.setCarrierTaxNumber(deliveryNote.getCarrierTaxNumber());
         dto.setDriverName(deliveryNote.getDriverName());
         dto.setStatus(deliveryNote.getStatus().name());
-        dto.setApprovalStatus(deliveryNote.getApprovalStatus() == null ? null : deliveryNote.getApprovalStatus().name());
+        dto.setState(deliveryNote.getState() == null ? null : deliveryNote.getState().name());
         dto.setApprovalRejectionReason(deliveryNote.getApprovalRejectionReason());
-        dto.setEdespatchStatus(deliveryNote.getEdespatchStatus() == null ? null : deliveryNote.getEdespatchStatus().name());
-        dto.setGibErrorMessage(deliveryNote.getGibErrorMessage());
+        dto.setOriginalDeliveryNoteId(deliveryNote.getOriginalDeliveryNoteId());
         dto.setSource(deliveryNote.getSource().name());
         List<DeliveryNoteItemDto> items = new ArrayList<>();
         for (DeliveryNoteItem item : deliveryNote.getItems()) {

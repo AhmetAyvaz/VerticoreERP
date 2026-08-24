@@ -274,7 +274,8 @@ public class DeliveryNoteController {
     }
 
     // =====================================================================================
-    // bkz. GÖREV bölüm 12/13 (madde 63) - e-İrsaliye Statü ve Lojistik Yönetimi State Machine.
+    // bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt -
+    // TEK ve MERKEZİ 7 durumlu e-İrsaliye state machine'i (bkz. DeliveryNoteState.java).
     // =====================================================================================
 
     @PostMapping("/{id}/submit-for-approval")
@@ -305,49 +306,22 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
-    /** bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 3 - "GİB'e Gönderiliyor"
-     * durumunda [Sorgula]: GİB şema kontrolünü BAŞARIYLA geçti simülasyonu. */
-    @PostMapping("/{id}/confirm-gib-submission")
-    public ResponseEntity<DeliveryNoteDto> confirmGibSubmission(@PathVariable Long id) {
-        DeliveryNote dn = deliveryNoteService.confirmGibSubmission(id);
+    /** bkz. GÖREV bölüm 3 "Sorgula UX Kuralı" - TEK bir aksiyon, Modal/Popup/Navigate YOK;
+     * backend rastgele ağırlıklı simülasyonla (bkz. DeliveryNoteService#sorgula) sonucu
+     * (KABUL_EDILDI/KISMI_KABUL/REDDEDILDI) kendisi belirler. */
+    @PostMapping("/{id}/sorgula")
+    public ResponseEntity<DeliveryNoteDto> sorgula(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.sorgula(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
-    /** bkz. aynı bölüm - "GİB'e Gönderiliyor" durumunda [Sorgula]: GİB şema/format HATASI
-     * simülasyonu ("Hata Aldı"). */
-    @PostMapping("/{id}/reject-gib-submission")
-    public ResponseEntity<DeliveryNoteDto> rejectGibSubmission(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
-        String message = body == null ? null : body.get("message");
-        DeliveryNote dn = deliveryNoteService.rejectGibSubmission(id, message);
+    /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - eski belgeyi DEĞİŞTİRMEDEN
+     * kopyalar, {@code originalDeliveryNoteId} ilişkisiyle YENİ bir TASLAK irsaliye üretir. */
+    @PostMapping("/{id}/copy-as-new-draft")
+    public ResponseEntity<DeliveryNoteDto> copyAsNewDraft(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.copyAsNewDraft(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
-
-    /** bkz. bölüm 12 - "Alıcı Onayı" simülasyonu. {@code result}: ACCEPTED | PARTIALLY_ACCEPTED |
-     * REJECTED. Kısmi Kabul'de {@code lines}: [{itemId, acceptedQuantity, reason}]. */
-    @PostMapping("/{id}/respond")
-    @Transactional
-    public ResponseEntity<DeliveryNoteDto> respond(@PathVariable Long id, @RequestBody RespondRequest request) {
-        DeliveryNote dn =
-                switch (request.result()) {
-                    case "ACCEPTED" -> deliveryNoteService.respondAccepted(id);
-                    case "REJECTED" -> deliveryNoteService.respondRejected(id);
-                    case "PARTIALLY_ACCEPTED" -> {
-                        Map<Long, DeliveryNoteService.PartialAcceptLine> byItemId = new HashMap<>();
-                        if (request.lines() != null) {
-                            for (RespondLine line : request.lines()) {
-                                byItemId.put(line.itemId(), new DeliveryNoteService.PartialAcceptLine(line.acceptedQuantity(), line.reason()));
-                            }
-                        }
-                        yield deliveryNoteService.respondPartiallyAccepted(id, byItemId);
-                    }
-                    default -> throw new BusinessRuleViolationException("Gecersiz yanit sonucu: " + request.result());
-                };
-        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
-    }
-
-    public record RespondLine(Long itemId, java.math.BigDecimal acceptedQuantity, String reason) {}
-
-    public record RespondRequest(String result, List<RespondLine> lines) {}
 
     @PostMapping("/convert-to-sales-invoice")
     public InvoiceDto convertToSalesInvoice(@RequestBody ConvertDeliveryNotesRequest request) {

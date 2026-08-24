@@ -1998,3 +1998,14 @@ tbody tr:last-child td {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
+
+/* bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
+ * bölüm 3 - "Sorgula UX Kuralı (Strict Async & Click Guard)": tıklanan Sorgula butonunun
+ * loading spinner'ı (Loader2 ikonu, bkz. DeliveryNoteListPage.tsx). */
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
