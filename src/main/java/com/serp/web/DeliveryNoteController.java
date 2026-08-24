@@ -348,6 +348,15 @@ public class DeliveryNoteController {
             throw new BusinessRuleViolationException(
                     "Sadece Taslak/Hazirlaniyor (OPEN) durumundaki irsaliyeler silinebilir: id=" + id);
         }
+        // bkz. "e-İRSALİYE KESİN STATE MACHINE..." master prompt Action Matrix - "Sil" YALNIZCA
+        // TASLAK satırında listelenir; diğer durumlarda (özellikle stoğu ZATEN uygulanmış
+        // GONDERIME_HAZIR ve sonrası - bkz. DeliveryNoteService#approveInternal) kaydı sessizce
+        // silmek stoğu geri almadan orijinal hareketi "yok" sayardı - bunun yerine kullanıcı
+        // "İptal Et" kullanmalıdır (o, stoğu doğru şekilde ters kayıtla geri alır).
+        if (deliveryNote.getState() != com.serp.domain.deliverynote.DeliveryNoteState.TASLAK) {
+            throw new BusinessRuleViolationException(
+                    "Sadece Taslak durumundaki irsaliyeler silinebilir; diğer durumlar için İptal Et kullanılmalıdır: id=" + id);
+        }
         deliveryNote.setIsDeleted(true);
         deliveryNoteRepository.save(deliveryNote);
         return ResponseEntity.noContent().build();

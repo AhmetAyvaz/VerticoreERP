@@ -47,12 +47,14 @@ public class DeliveryNoteService {
         this.documentNumberingService = documentNumberingService;
     }
 
-    /** Yeni acik irsaliyeyi kaydeder ve yonune gore stok hareketini (IRSALIYE_GIRIS/IRSALIYE_CIKIS) olusturur.
-     * bkz. "e-İRSALİYE KESİN STATE MACHINE..." master prompt - irsaliye oluşturma formu bilinçli
-     * olarak "Taslak başlat" seçeneği SUNMAZ (bkz. eski {@link #submitForApproval} yorumu, HALA
-     * geçerli); state burada AÇIKÇA {@code GONDERIME_HAZIR}a set edilir - yeni `state` alanının
-     * Java varsayılanı ({@code TASLAK}) burada KULLANILMAZ, çünkü stok bu metotta ZATEN ANINDA
-     * hareket eder (Taslak'ta stok düşmemeli ilkesiyle çelişirdi). */
+    /** bkz. kullanıcı geri bildirimi ("yeni oluşan irsaliye taslak statüsünde kalmalıydı...") -
+     * DÜZELTİLDİ: eskiden bu metot state'i doğrudan {@code GONDERIME_HAZIR}a set edip stoğu
+     * ANINDA hareket ettiriyordu ("irsaliye formu Taslak başlat seçeneği sunmuyor" gerekçesiyle,
+     * önceki bir görevden kalma bir kısıt) - bu, GÖREV'in "TASLAK ── Onaya Gönder ──▶
+     * ONAY_BEKLIYOR ── Onayla ──▶ GONDERIME_HAZIR" akışının İLK İKİ ADIMINI tamamen ATLIYORDU.
+     * Artık yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ -
+     * stok, akışın doğal noktası olan "Onayla" adımında ({@link #approveInternal}, ONAY_BEKLIYOR
+     * -&gt; GONDERIME_HAZIR) uygulanır (bkz. o metot). */
     @Transactional
     public DeliveryNote create(DeliveryNote deliveryNote) {
         if (deliveryNote.getDirection() == Direction.SALES) {
@@ -60,16 +62,19 @@ public class DeliveryNoteService {
                     deliveryNote.getCompanyId(), deliveryNote.getPartyId(), Direction.SALES);
         }
         deliveryNote.setStatus(DeliveryNoteStatus.OPEN);
-        deliveryNote.setState(DeliveryNoteState.GONDERIME_HAZIR);
+        deliveryNote.setState(DeliveryNoteState.TASLAK);
         deliveryNote.setCreatedAt(LocalDateTime.now());
-        DeliveryNote saved = deliveryNoteRepository.save(deliveryNote);
-        applyStock(saved);
-        return saved;
+        return deliveryNoteRepository.save(deliveryNote);
     }
 
     /**
      * Irsaliye iptali: stok otomatik olarak ters kayitla (IRSALIYE_IPTAL)
      * duzeltilir - manuel duzeltme gerekmez (bkz. SS1.7 [YENI]).
+     * bkz. {@link #create} - artık stok yalnızca {@link #approveInternal}de (ONAY_BEKLIYOR ->
+     * GONDERIME_HAZIR) uygulanır; TASLAK/ONAY_BEKLIYOR durumundaki bir irsaliyenin HİÇ
+     * uygulanmamış stoğu yoktur - bu iki durumda iptal edilirse ters kayıt AT ILMAZ (aksi halde
+     * hiç düşürülmemiş stoğu "geri ekleyen" hayali bir harekete yol açardı, bkz. PROGRESS.md
+     * madde 67'de bulunan gerçek hata).
      */
     @Transactional
     public DeliveryNote cancel(Long deliveryNoteId) {
@@ -79,17 +84,20 @@ public class DeliveryNoteService {
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
         }
-        reverseStock(deliveryNote);
+        boolean stockWasApplied = deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.ONAY_BEKLIYOR;
+        if (stockWasApplied) {
+            reverseStock(deliveryNote);
+        }
         deliveryNote.setStatus(DeliveryNoteStatus.CANCELLED);
         return deliveryNoteRepository.save(deliveryNote);
     }
 
     /**
-     * bkz. PROGRESS.md madde 39 - Irsaliye Listesi "Duzenle" aksiyonu: yalnizca OPEN irsaliye
-     * icin. Irsaliye olusturulunca stok ANINDA hareket ettigi icin (bkz. create()), duzenlemede
-     * ONCE eski kalemlerin stok etkisi ters kayitla (IRSALIYE_IPTAL) geri alinir, SONRA yeni
-     * kalemlerle stok tekrar hareket ettirilir (IRSALIYE_GIRIS/CIKIS) - net etki, kullanicinin
-     * yeni girdigi miktarlarla birebir eslesir; durum/kayit numarasi degismez.
+     * bkz. PROGRESS.md madde 39/66 - Irsaliye Listesi "Duzenle" aksiyonu: GÖREV'in Action
+     * Matrix'ine göre Düzenleme YALNIZCA TASLAK durumunda "Açık"tır (diğer 6 durumun tümü
+     * "Kapalı"). bkz. {@link #create} - artık TASLAK'ta stok HİÇ uygulanmadığından, bu metot
+     * artık reverseStock()/applyStock() ÇAĞIRMAZ (eskiden "oluşturulunca stok anında hareket
+     * eder" varsayımıyla önce-geri-al-sonra-tekrar-uygula yapıyordu - bu varsayım artık GEÇERSİZ).
      */
     @Transactional
     public DeliveryNote update(Long deliveryNoteId, DeliveryNote updated) {
@@ -99,7 +107,9 @@ public class DeliveryNoteService {
         if (existing.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye duzenlenebilir: id=" + deliveryNoteId);
         }
-        reverseStock(existing);
+        if (existing.getState() != DeliveryNoteState.TASLAK) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca Taslak durumundaki irsaliye düzenlenebilir: id=" + deliveryNoteId);
+        }
 
         existing.setPartyType(updated.getPartyType());
         existing.setPartyId(updated.getPartyId());
@@ -116,9 +126,7 @@ public class DeliveryNoteService {
             existing.getItems().add(item);
         }
 
-        DeliveryNote saved = deliveryNoteRepository.save(existing);
-        applyStock(saved);
-        return saved;
+        return deliveryNoteRepository.save(existing);
     }
 
     private void applyStock(DeliveryNote saved) {
@@ -175,10 +183,16 @@ public class DeliveryNoteService {
         return transitionTo(id, DeliveryNoteState.ONAY_BEKLIYOR);
     }
 
-    /** bkz. GÖREV bölüm 1/3 - "Onay Bekliyor" -&gt; "Gönderime Hazır" ("Onayla"). */
+    /** bkz. GÖREV bölüm 1/3 - "Onay Bekliyor" -&gt; "Gönderime Hazır" ("Onayla"). bkz. {@link #create}
+     * yorumu - stok BURADA (ONAY_BEKLIYOR -&gt; GONDERIME_HAZIR geçişinin TEK ve gerçek giriş
+     * noktası) uygulanır; devamındaki hiçbir aşama (sendToGib/sorgula) stoğu TEKRAR etkilemez -
+     * bir irsaliye GONDERIME_HAZIR'a bir kez ulaştığında stoğu iptal edilene/faturaya
+     * dönüşene kadar "uygulanmış" kabul edilir (bkz. {@link #cancel}). */
     @Transactional
     public DeliveryNote approveInternal(Long id) {
-        return transitionTo(id, DeliveryNoteState.GONDERIME_HAZIR);
+        DeliveryNote saved = transitionTo(id, DeliveryNoteState.GONDERIME_HAZIR);
+        applyStock(saved);
+        return saved;
     }
 
     /** bkz. GÖREV bölüm 3 "Aksiyon Detayları" - "Reddet (ONAY_BEKLIYOR'da)": gerekçe metni
@@ -363,22 +377,14 @@ public class DeliveryNoteService {
             copiedItems.add(item);
         }
         copy.getItems().addAll(copiedItems);
+        // bkz. {@link #create} yorumu - kök nedeni düzeltildikten SONRA (stok artık YALNIZCA
+        // {@link #approveInternal}de uygulanır, create()'te DEĞİL) bu metot da DOĞAL olarak
+        // tutarlı hale geldi: kopya TASLAK'ta doğar, stok HİÇ uygulanmaz - kopya kendi
+        // Onaya Gönder/Onayla akışından geçtiğinde stok DOĞRU noktada (approveInternal)
+        // uygulanacaktır. (Eskiden burada geçici bir "applyStock() çağır" düzeltmesi vardı -
+        // o, kök nedeni değil SEMPTOMU gideren bir yamaydı; kök neden düzeltilince gereksiz
+        // kaldığından KALDIRILDI - bkz. PROGRESS.md.)
         DeliveryNote saved = deliveryNoteRepository.save(copy);
-        // bkz. gerçek backend'de (production DB) uçtan uca test sırasında BULUNAN gerçek hata:
-        // bu metod başlangıçta "TASLAK'ta stok hareketi olmamalı" ilkesiyle applyStock()'u
-        // BİLİNÇLİ OLARAK çağırmıyordu - ama bu projenin state machine'inde stok hareketini
-        // BAŞKA HİÇBİR aşama (submitForApproval/approveInternal/sendToGib) UYGULAMAZ; stok
-        // YALNIZCA {@link #create()}'te, oluşturma ANINDA uygulanır (mevcut, kasıtlı ama
-        // kusurlu mimari - "Taslakta stok düşmemeli" ilkesi normal create() akışında zaten
-        // ÇİĞNENİYOR, çünkü irsaliye formu hiçbir zaman gerçek bir "Taslak başlat" seçeneği
-        // sunmuyor - bkz. yukarı `create()` yorumu). Sonuç: bu kopya asla stok hareketi
-        // GÖRMÜYORDU, ama {@link #cancel()} HER OPEN irsaliyenin stoğunun ZATEN uygulanmış
-        // olduğunu varsayıp KOŞULSUZ ters kayıt (`reverseStock`) atıyordu - kopya bir Taslak
-        // İPTAL edildiğinde hiç düşürülmemiş stoğu HAYALİ olarak GERİ EKLİYORDU (gerçek stok
-        // tutarsızlığı). Düzeltme: `create()` ile AYNI mevcut (kusurlu ama TUTARLI) davranışı
-        // izleyip burada da AÇIKÇA `applyStock()` çağrılır - kopyalanan mal fiilen TEKRAR
-        // sevk edileceğinden stoğun gerçekten hareket etmesi doğru olan taraftır.
-        applyStock(saved);
         Hibernate.initialize(saved.getItems());
         return saved;
     }
