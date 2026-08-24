@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -66,8 +67,10 @@ public class CheckNoteController {
 
     @GetMapping
     public List<CheckNoteDto> list() {
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return checkNoteRepository.findAll().stream()
+        return checkNoteRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
                 .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
                 .map(this::toDto)
                 .toList();

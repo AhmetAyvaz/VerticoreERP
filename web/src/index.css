@@ -1330,8 +1330,24 @@ tbody tr:last-child td {
    * etkilenmez, bu yuzden ek bir onlem gerekmiyor. */
   overflow-x: auto;
 }
+/* bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı & Tablo
+ * Layout Refactoring" master prompt bölüm 4 - eskiden bu govde eleman'inin yuksekligi
+ * DataTable.tsx icinde JS ile `Math.min(pageRows.length, 12) * 40 + 8` olarak SABIT bir
+ * 12-satirlik tavana KISITLANIYORDU; ekranin geri kalaninda kullanicinin veri gormedigi
+ * "asiri bos alan" (image_edc322.jpg) buradan kaynaklaniyordu. Artik viewport-orantili bir
+ * `max-height` (topbar + sayfa basligi/toolbar/sayfalama icin ~300px pay birakilarak)
+ * kullanilir - tablo govdesi mevcut ekran yuksekligini cok daha fazla kullanir, YALNIZCA
+ * icerik bu sinirin USTUNE ciktiginda kendi ic scrollbar'ini (sayfanin TAMAMI degil)
+ * gosterir. `scrollbar-gutter: stable` - "CSS Header/Body Align Guard": bu eleman'in DIKEY
+ * scrollbar'i yalnizca KENDI genisligini etkiler (header `.data-table-header-row` AYRI bir
+ * kardes eleman oldugundan scrollbar'dan ETKILENMEZ) - gutter alani HER ZAMAN (scrollbar
+ * gorunur olsun ya da olmasin) ayrildigindan, govde genisligi header'la HER ZAMAN BIREBIR
+ * hizali kalir (scrollbar'in gorunup kaybolmasiyla olusan kayma onlenir). */
 .data-table-scroll {
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  max-height: calc(100vh - var(--topbar-height) - 300px);
+  min-height: 48px;
 }
 /*
  * Header ve govde satirlari CSS Grid ile hizalanir ve AYNI
@@ -1544,12 +1560,19 @@ tbody tr:last-child td {
   font-size: 1rem;
   padding: 0.2rem 0.4rem;
 }
+/* bkz. GÖREV bölüm 4 - Sayfalama barı her zaman sayfanın en alt kısmına sabitlenmiş
+ * (sticky bottom) kalır; sayfa kaydırıldığında tablonun ALTINDA kaybolmaz. */
 .data-table-pagination {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-top: 0.5rem;
+  padding: 0.5rem 0;
   font-size: 0.85rem;
+  position: sticky;
+  bottom: 0;
+  background: var(--color-bg);
+  z-index: 2;
 }
 .data-table-pagination button {
   padding: 0.3rem 0.7rem;

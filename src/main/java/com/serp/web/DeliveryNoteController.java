@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -100,8 +101,10 @@ public class DeliveryNoteController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<DeliveryNoteDto> list(@RequestParam(required = false) String direction) {
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findAll().stream()
+        List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
                 .filter(dn -> companyId.equals(dn.getCompanyId()) && !Boolean.TRUE.equals(dn.getIsDeleted()))
                 .filter(dn -> direction == null || dn.getDirection().name().equals(direction))
                 .toList();

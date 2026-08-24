@@ -33,6 +33,7 @@ import java.util.Map;
 import com.serp.web.dto.JournalEntryDto;
 import com.serp.web.dto.JournalEntryLineDto;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -88,8 +89,11 @@ public class JournalEntryController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<JournalEntryDto> list() {
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order": varsayılan
+        // sıralama HER ZAMAN en yeni kayıt en üstte (id DESC).
         Long companyId = CurrentUser.get().companyId();
-        return journalEntryRepository.findAll().stream()
+        return journalEntryRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
                 .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
                 .map(e -> toDto(e, companyId))
                 .toList();
@@ -275,12 +279,24 @@ public class JournalEntryController {
      * update() ARASINDA PAYLAŞILIR (bkz. madde 48 - update() eklenirken tekrar önlendi).
      */
     private List<JournalEntryLineDto> validateLines(JournalEntryDto request, Long companyId) {
-        List<JournalEntryLineDto> validLines = request.getLines() == null
-                ? List.of()
-                : request.getLines().stream()
-                        .filter(l -> l.getAccountCode() != null && !l.getAccountCode().isBlank())
-                        .filter(l -> nz(l.getDebit()).signum() > 0 || nz(l.getCredit()).signum() > 0)
-                        .toList();
+        List<JournalEntryLineDto> rawLines = request.getLines() == null ? List.of() : request.getLines();
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 5 - "her satırda Hesap Kodu seçimi
+        // ZORUNLU": eskiden Borç/Alacak tutarı GİRİLMİŞ ama Hesap Kodu BOŞ bırakılmış bir
+        // satır sessizce bu filtreden DÜŞÜRÜLÜYORDU (kullanıcı verisi sessizce kaybolurdu) -
+        // frontend'de (bkz. JournalEntryForm.tsx `orphanLineKeys`) artık zaten engellenir,
+        // ama backend de (ikinci savunma katmanı) böyle bir "yetim" satır GÖRÜRSE fişi
+        // TAMAMEN reddeder (400), sessizce yok saymaz.
+        boolean hasOrphanLine = rawLines.stream()
+                .anyMatch(l -> (nz(l.getDebit()).signum() > 0 || nz(l.getCredit()).signum() > 0)
+                        && (l.getAccountCode() == null || l.getAccountCode().isBlank()));
+        if (hasOrphanLine) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Borç/Alacak tutarı girilmiş her satırda Hesap Kodu seçilmelidir.");
+        }
+        List<JournalEntryLineDto> validLines = rawLines.stream()
+                .filter(l -> l.getAccountCode() != null && !l.getAccountCode().isBlank())
+                .filter(l -> nz(l.getDebit()).signum() > 0 || nz(l.getCredit()).signum() > 0)
+                .toList();
         if (validLines.size() < 2) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fiş içerisinde en az 2 geçerli satır bulunmalıdır.");
         }

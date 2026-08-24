@@ -625,7 +625,11 @@ export function DataTable<T>({
         )}
       </div>
 
-      <div className="data-table-scroll" ref={scrollRef} style={{ height: Math.min(Math.max(pageRows.length, 1), 12) * 40 + 8 }}>
+      {/* bkz. GÖREV bölüm 4 - eskiden buradaki sabit `height` inline style'ı (en fazla 12
+          satırlık bir tavan) `.data-table-scroll`in CSS `max-height`ine (viewport-orantılı,
+          bkz. index.css) TAŞINDI - govde artık icerik + mevcut ekran alanina gore dogal
+          olarak buyur, yalnizca gercekten tasarsa kendi ic scrollbar'ini gosterir. */}
+      <div className="data-table-scroll" ref={scrollRef}>
         <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const row = pageRows[virtualRow.index]

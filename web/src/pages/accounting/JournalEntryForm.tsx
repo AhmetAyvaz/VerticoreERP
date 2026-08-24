@@ -102,10 +102,19 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
   const totalDebit = lines.reduce((sum, l) => sum + (Number(l.debit) || 0), 0)
   const totalCredit = lines.reduce((sum, l) => sum + (Number(l.credit) || 0), 0)
   const diff = Math.round((totalDebit - totalCredit) * 100) / 100
-  const validLineCount = lines.filter((l) => l.accountCode && ((Number(l.debit) || 0) > 0 || (Number(l.credit) || 0) > 0)).length
+  const hasAmount = (l: FormLine) => (Number(l.debit) || 0) > 0 || (Number(l.credit) || 0) > 0
+  const validLineCount = lines.filter((l) => l.accountCode && hasAmount(l)).length
+  // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı & Tablo
+  // Layout Refactoring" master prompt bölüm 5 - "Strict Balance Guard & Field Validation":
+  // Borç/Alacak tutarı girilmiş ama Hesap Kodu SEÇİLMEMİŞ bir satır eskiden sessizce submit
+  // payload'ından filtrelenip (bkz. onSubmit) YOK SAYILIYORDU - kullanıcı satırı "dolu"
+  // sanırken fiş o veri OLMADAN kaydediliyordu. Artık böyle bir "yetim" satır VARSA kaydetme
+  // TAMAMEN engellenir (yalnızca o satırı görmezden gelmek YERİNE) ve Hesap Kodu hücresi
+  // kırmızı çerçeveyle işaretlenir (bkz. render).
+  const orphanLineKeys = new Set(lines.filter((l) => hasAmount(l) && !l.accountCode).map((l) => l._key))
 
-  // bkz. GÖREV bölüm 3.C.3 (Katı Kaydetme Şartları) - 3 şart AYNI ANDA saglanmali.
-  const canSave = diff === 0 && totalDebit > 0 && validLineCount >= 2
+  // bkz. GÖREV bölüm 3.C.3 (Katı Kaydetme Şartları) - 3 şart AYNI ANDA saglanmali + yetim satir yok.
+  const canSave = diff === 0 && totalDebit > 0 && validLineCount >= 2 && orphanLineKeys.size === 0
 
   /** bkz. GÖREV bölüm 3.C.2 (Otomatik Bakiye Eşitleme Kısayolu) - CTRL+Space veya F9,
    * tarayicinin varsayilan davranisini (sayfa kaydirma vb.) engelleyip mevcut Borc-Alacak
@@ -127,7 +136,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
     e.preventDefault()
     setError(null)
     if (!canSave) {
-      setError('Fis dengelenmeden, en az 2 gecerli satir olmadan veya toplam sifirken kaydedilemez.')
+      setError('Fis dengelenmeden, en az 2 gecerli satir olmadan, toplam sifirken veya Hesap Kodu eksik bir satir varken kaydedilemez.')
       return
     }
     setSaving(true)
@@ -213,7 +222,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
               const kind = partyKindFor(line.accountCode)
               return (
                 <tr key={line._key}>
-                  <td>
+                  <td style={orphanLineKeys.has(line._key) ? { boxShadow: 'inset 0 0 0 1px var(--color-danger)' } : undefined}>
                     <SearchableSelect
                       options={selectableAccounts}
                       getId={(a) => a.id!}
@@ -226,6 +235,11 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                       placeholder="Hesap ara... (orn. 100)"
                       tableCell
                     />
+                    {orphanLineKeys.has(line._key) && (
+                      <div className="form-error" style={{ fontSize: '0.7rem' }}>
+                        Hesap Kodu zorunlu
+                      </div>
+                    )}
                   </td>
                   <td>
                     <input value={line.accountName ?? ''} disabled title="Hesap kodu secilince otomatik dolar" />
@@ -348,7 +362,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
         {!editEntry && <span className="form-hint">Fiş Taslak (DRAFT) olarak kaydedilecek; raporlara dahil olması için listeden Postalanmalıdır.</span>}
         {!canSave && (
           <span className="form-hint">
-            Kaydet icin: Borc = Alacak, toplam &gt; 0 ve en az 2 gecerli satir gerekir.
+            Kaydet icin: Borc = Alacak, toplam &gt; 0, en az 2 gecerli satir VE her tutarli satirda Hesap Kodu secili olmalidir.
           </span>
         )}
       </div>

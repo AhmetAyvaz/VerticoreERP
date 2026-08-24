@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -76,8 +77,10 @@ public class PaymentController {
 
     @GetMapping
     public List<PaymentDto> list() {
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return paymentRepository.findAll().stream()
+        return paymentRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
                 .filter(p -> companyId.equals(p.getCompanyId()))
                 .map(this::toDto)
                 .toList();

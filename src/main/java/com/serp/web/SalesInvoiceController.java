@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -84,8 +85,10 @@ public class SalesInvoiceController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<InvoiceDto> list() {
+        // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
+        // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return invoiceRepository.findAll().stream()
+        return invoiceRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
                 .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
                 .map(i -> enrich(invoiceMapper.toDto(i)))
                 .toList();
