@@ -61,6 +61,13 @@ public class MenuService {
             MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/transactions", "Satin Alma Hareketleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports", "Satin Alma Raporlari", "PURCHASE"),
+            // bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE
+            // ANALYSIS)" master prompt bölüm 1 - SATIN ALMA > Raporlar akordiyonuna eklenen 2
+            // yeni rapor (madde 69'daki Satış tarafı 3 raporun BİREBİR aynı deseni - route
+            // "/reports/..." içerdiğinden AppLayout.tsx categorize() otomatik yerleştirir).
+            MenuEntryDefinition.always("/purchases/reports/supplier-aging", "Tedarikçi Borç ve Yaşlandırma Raporu", "PURCHASE"),
+            MenuEntryDefinition.always(
+                    "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
                     "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
             MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),

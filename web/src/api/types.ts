@@ -1047,3 +1047,60 @@ export interface UserLookupOption {
   fullName: string | null
   role: string | null
 }
+
+// bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE ANALYSIS)" master
+// prompt - Satın Alma > Raporlar altına eklenen 2 yeni rapor.
+export interface SupplierAgingKpi {
+  totalOpenPayable: number
+  notYetDuePayable: number
+  overduePayable: number
+  highRisk90PlusPayable: number
+}
+
+export interface SupplierAgingRow {
+  supplierId: number
+  supplierCode: string
+  supplierName: string
+  creditLimit: number
+  creditLimitExceeded: boolean
+  totalPayable: number
+  notYetDue: number
+  bucket1_30: number
+  bucket31_60: number
+  bucket61_90: number
+  bucket90Plus: number
+  avgOverdueDays: number
+}
+
+export interface SupplierAgingAnalysisResponse {
+  kpi: SupplierAgingKpi
+  rows: SupplierAgingRow[]
+}
+
+export interface SupplierPurchaseKpi {
+  grossPurchaseAmount: number
+  discountAmount: number
+  discountPercentOfPurchases: number
+  returnAmount: number
+  netPurchaseVolume: number
+  invoiceCount: number
+}
+
+export interface SupplierPurchaseRow {
+  supplierId: number
+  supplierCode: string
+  supplierName: string
+  supplierGroupName: string | null
+  invoiceCount: number
+  grossAmount: number
+  discountAmount: number
+  returnAmount: number
+  netAmount: number
+  sharePercent: number
+}
+
+export interface SupplierPurchaseAnalysisResponse {
+  kpi: SupplierPurchaseKpi
+  rows: SupplierPurchaseRow[]
+  currency: string
+}

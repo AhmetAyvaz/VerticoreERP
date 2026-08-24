@@ -1,6 +1,7 @@
 package com.serp.repository;
 
 import com.serp.domain.purchase.PurchaseInvoice;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -14,4 +15,24 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
      * icin TUM tedarikcilerin son fatura tarihini TEK gruplu sorguyla getirir. */
     @Query("SELECT p.supplierId, MAX(p.invoiceDate) FROM PurchaseInvoice p WHERE p.companyId = :companyId GROUP BY p.supplierId")
     List<Object[]> findMaxInvoiceDateBySupplier(@Param("companyId") Long companyId);
+
+    /** bkz. "PURCHASING MODULE REPORTING EXTENSION" master prompt (Rapor 2 - Tedarikçi Bazlı
+     * Satın Alma ve Ürün Analiz Raporu). {@link com.serp.repository.InvoiceRepository#
+     * findApprovedSalesForPeriod}'in BİREBİR alım tarafı karşılığı - idx_purchase_invoices_
+     * company_status_date indeksli, kalem detayı JOIN FETCH ile N+1 olmadan gelir. */
+    @Query("SELECT DISTINCT p FROM PurchaseInvoice p LEFT JOIN FETCH p.items "
+            + "WHERE p.companyId = :companyId AND p.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND p.supplierId IS NOT NULL AND p.invoiceDate BETWEEN :from AND :to ORDER BY p.invoiceDate ASC")
+    List<PurchaseInvoice> findApprovedForPeriod(
+            @Param("companyId") Long companyId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** bkz. aynı master prompt (Rapor 1 - Tedarikçi Borç ve Yaşlandırma, FIFO "Performance
+     * Guard"). idx_purchase_invoices_aging_lookup indeksli - {@code Invoice}'un aksine
+     * {@code PurchaseInvoice}'ta bir payment_type (Peşin/Açık Hesap) ayrımı YOK, bu yüzden
+     * yalnızca durum+vade tarihi filtrelenir. */
+    @Query("SELECT p FROM PurchaseInvoice p WHERE p.companyId = :companyId "
+            + "AND p.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND p.supplierId IS NOT NULL AND p.dueDate IS NOT NULL "
+            + "ORDER BY p.supplierId ASC, p.invoiceDate ASC")
+    List<PurchaseInvoice> findOpenApprovedForAging(@Param("companyId") Long companyId);
 }

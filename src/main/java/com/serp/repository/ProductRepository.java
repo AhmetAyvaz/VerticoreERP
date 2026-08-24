@@ -13,4 +13,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByCompanyIdAndCategoryIdAndIsDeletedFalse(Long companyId, Long categoryId);
 
     List<Product> findByCompanyIdAndCategoryIdAndIsDeletedFalse(Long companyId, Long categoryId);
+
+    /** bkz. "PURCHASING MODULE REPORTING EXTENSION" master prompt (Rapor 2 - "Ürün/Malzeme
+     * Kategorisi" filtresi için productId->categoryId eşlemesi). */
+    List<Product> findByCompanyIdAndIsDeletedFalse(Long companyId);
 }

@@ -137,6 +137,10 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/reports/b2b-sales-analysis': BarChart3,
   '/reports/aging-analysis': Hourglass,
   '/reports/pos-sales-analysis': Receipt,
+  // bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE ANALYSIS)" master
+  // prompt bölüm 1.
+  '/purchases/reports/supplier-aging': Hourglass,
+  '/purchases/reports/supplier-purchase-analysis': BarChart3,
 }
 
 const MODULE_ICONS: Record<string, LucideIcon> = {
@@ -229,6 +233,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/reports/b2b-sales-analysis',
   '/reports/aging-analysis',
   '/reports/pos-sales-analysis',
+  '/purchases/reports/supplier-aging',
+  '/purchases/reports/supplier-purchase-analysis',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'

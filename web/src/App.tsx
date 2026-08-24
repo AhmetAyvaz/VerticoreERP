@@ -36,6 +36,8 @@ import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
 import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
 import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
+import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
+import { SupplierPurchaseAnalysisPage } from './pages/reports/SupplierPurchaseAnalysisPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
@@ -120,6 +122,11 @@ function App() {
           <Route path="reports/aging-analysis" element={<AgingAnalysisPage />} />
           <Route path="reports/pos-sales-analysis" element={<PosSalesAnalysisPage />} />
           <Route path="purchases/reports" element={<PurchaseReportsPage />} />
+          {/* bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE
+           * ANALYSIS)" master prompt bölüm 1 - Satın Alma > Raporlar akordiyonuna eklenen 2
+           * yeni rapor. */}
+          <Route path="purchases/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
+          <Route path="purchases/reports/supplier-purchase-analysis" element={<SupplierPurchaseAnalysisPage />} />
           <Route path="inventory/reports" element={<InventoryReportsPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
