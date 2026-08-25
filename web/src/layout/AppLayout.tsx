@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   BarChart3,
-  Banknote,
   BookOpen,
   BookText,
   Boxes,
@@ -9,11 +8,14 @@ import {
   Calculator,
   CalendarRange,
   ChevronRight,
+  ClipboardList,
+  Coins,
   Columns2,
   CreditCard,
   FileInput,
   FileSignature,
   FileText,
+  Files,
   FolderCog,
   Gauge,
   History,
@@ -27,6 +29,7 @@ import {
   Package,
   PackageSearch,
   Palmtree,
+  Percent,
   PieChart,
   Receipt,
   Repeat,
@@ -63,8 +66,6 @@ const MODULE_LABELS: Record<string, string> = {
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
   SYSTEM: 'Sistem',
-  // bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu.
-  MASTER_DATA: 'Sistem Tanimlamalari',
   // bkz. GÖREV bölüm 7 (madde 46) - E-Dönüşüm / E-Fatura Yönetimi (yeni, bagimsiz bir modul -
   // Giden/Gelen e-Fatura listeleri Satis/Satin Alma'nin ALT kategorisi degil, kendi basina bir
   // bolum olarak istendi). bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 2) -
@@ -143,10 +144,17 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/reports/ledger': BookText,
   '/accounting/reports/journal-book': ScrollText,
   '/accounting/settings': Settings,
+  // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
+  // master prompt bölüm 1 - eski "/settings/finance-parameters"/"/settings/invoicing-parameters"
+  // (Sistem Tanımlamaları, MASTER_DATA modülü) YERİNE 6 bağımsız Muhasebe > Kurulum sayfası.
+  '/accounting/setup/tax-offices': Landmark,
+  '/accounting/setup/currencies': Coins,
+  '/accounting/setup/vat-rates': Percent,
+  '/accounting/setup/invoice-scenarios': ClipboardList,
+  '/accounting/setup/invoice-types': Files,
+  '/accounting/setup/payment-types': CreditCard,
   '/settings/system': Wrench,
   '/settings/preset-wizard': Wand2,
-  '/settings/finance-parameters': Banknote,
-  '/settings/invoicing-parameters': FileText,
   '/settings/numerators': ListTree,
   '/efatura/outbox': Send,
   '/efatura/inbox': Inbox,
@@ -169,7 +177,6 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   ACCOUNTING: Calculator,
   HR: Briefcase,
   SYSTEM: Settings,
-  MASTER_DATA: FolderCog,
   EFATURA: Send,
 }
 
@@ -244,8 +251,16 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/pos',
   '/settings/preset-wizard',
   '/accounting/posting-rules',
-  '/settings/finance-parameters',
-  '/settings/invoicing-parameters',
+  // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
+  // master prompt bölüm 1 - eski "/settings/finance-parameters"/"/settings/invoicing-parameters"
+  // YERİNE 6 bağımsız Muhasebe > Kurulum sayfası (eski rotalar App.tsx'te <Navigate replace>
+  // ile buraya yönlendiriyor, IMPLEMENTED_ROUTES'ta İKİSİNE de artık gerek YOK).
+  '/accounting/setup/tax-offices',
+  '/accounting/setup/currencies',
+  '/accounting/setup/vat-rates',
+  '/accounting/setup/invoice-scenarios',
+  '/accounting/setup/invoice-types',
+  '/accounting/setup/payment-types',
   // bkz. GÖREV bölüm 2-3.
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',
@@ -284,13 +299,23 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['OPERATIONS', 'REPORTS', 'SETUP']
 // bkz. GÖREV bölüm 1.2 (Modul Ici Hiyerarsik Yapilandirma) - her modul
 // Islemler/Raporlar/Kurulum alt kategorilerine ayrilir. Yalnizca birden
 // fazla is-alani iceren islemsel moduller (SATIS/SATIN ALMA/STOK/FINANS/
-// MUHASEBE) icin uygulanir; SYSTEM/MASTER_DATA zaten homojen (tamami
-// kurulum-turu) oldugundan bolme yapay bir bosluk yaratir, duz listelenir.
+// MUHASEBE) icin uygulanir; SYSTEM zaten homojen (tamami kurulum-turu)
+// oldugundan bolme yapay bir bosluk yaratir, duz listelenir (bkz. "MUHASEBE
+// KURULUM SEKMELERİ REFACTORING..." master prompt - eski MASTER_DATA modulu
+// TAMAMEN kaldirildi, artik burada anilmasina gerek yok).
 const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR'])
 
 function categorize(route: string): SubCategory {
   if (route.includes('/reports')) return 'REPORTS'
-  if (route.includes('/settings') || route.includes('chart-of-accounts') || route.includes('posting-rules')) {
+  // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
+  // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),
+  // bu yüzden "/setup" da (diğerleriyle AYNI otomatik yerleştirme mekanizmasıyla) SETUP'a eklendi.
+  if (
+    route.includes('/settings') ||
+    route.includes('/setup') ||
+    route.includes('chart-of-accounts') ||
+    route.includes('posting-rules')
+  ) {
     return 'SETUP'
   }
   return 'OPERATIONS'

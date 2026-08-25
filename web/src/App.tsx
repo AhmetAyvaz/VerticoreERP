@@ -51,8 +51,12 @@ import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPag
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
 import { CategoryTreePage } from './pages/settings/CategoryTreePage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
-import { FinanceParametersPage } from './pages/settings/FinanceParametersPage'
-import { InvoicingParametersPage } from './pages/settings/InvoicingParametersPage'
+import { TaxOfficesPage } from './pages/accounting/setup/TaxOfficesPage'
+import { CurrenciesPage } from './pages/accounting/setup/CurrenciesPage'
+import { VatRatesPage } from './pages/accounting/setup/VatRatesPage'
+import { InvoiceScenariosPage } from './pages/accounting/setup/InvoiceScenariosPage'
+import { InvoiceTypesPage } from './pages/accounting/setup/InvoiceTypesPage'
+import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SettingsPage } from './pages/settings/SettingsPage'
@@ -192,8 +196,20 @@ function App() {
           <Route path="finance/settings" element={<SettingsPage module="FINANCE" title="Finans Kurulumu" />} />
           <Route path="accounting/settings" element={<SettingsPage module="ACCOUNTING" title="Muhasebe Kurulumu" />} />
           <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
-          <Route path="settings/finance-parameters" element={<FinanceParametersPage />} />
-          <Route path="settings/invoicing-parameters" element={<InvoicingParametersPage />} />
+          {/* bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
+              KALDIRILMASI" master prompt bölüm 2.3 - eski "Sistem Tanımlamaları > Finans &
+              Vergi Tanımları"/"Fatura & Satış Tanımları" (sekmeli) sayfaları TAMAMEN kaldırıldı
+              (bkz. GÖREV bölüm 1); eski rotalar buraya - yeni Muhasebe > Kurulum alt
+              sayfalarının İLKİNE - yönlendirilir (madde 80'deki "/reports/aging-analysis" ile
+              AYNI <Navigate replace> deseni). */}
+          <Route path="settings/finance-parameters" element={<Navigate to="/accounting/setup/tax-offices" replace />} />
+          <Route path="settings/invoicing-parameters" element={<Navigate to="/accounting/setup/invoice-scenarios" replace />} />
+          <Route path="accounting/setup/tax-offices" element={<TaxOfficesPage />} />
+          <Route path="accounting/setup/currencies" element={<CurrenciesPage />} />
+          <Route path="accounting/setup/vat-rates" element={<VatRatesPage />} />
+          <Route path="accounting/setup/invoice-scenarios" element={<InvoiceScenariosPage />} />
+          <Route path="accounting/setup/invoice-types" element={<InvoiceTypesPage />} />
+          <Route path="accounting/setup/payment-types" element={<PaymentTypesPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
           <Route path="efatura/outbox" element={<EInvoiceOutboxPage />} />
           <Route path="efatura/inbox" element={<EInvoiceInboxPage />} />

@@ -167,6 +167,19 @@ public class MenuService {
             // bkz. AccountingReportController sınıf yorumu (iki ekranın FARKLI amaçları).
             MenuEntryDefinition.always("/accounting/reports/journal-book", "Yevmiye Defteri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
+            // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
+            // KALDIRILMASI" master prompt bölüm 1 - eskiden "SISTEM TANIMLAMALARI / MASTER DATA"
+            // modülü altında (aşağıda kaldırılan) 2 sekmeli sayfanın (Finans & Vergi Tanımları /
+            // Fatura & Satış Tanımları) İÇİNDEKİ 6 sekme, artık MUHASEBE modülünün kendi Kurulum
+            // alt kategorisinde (rota "/settings" İÇERMEDİĞİNDEN AppLayout.tsx'teki categorize()
+            // güncellenip "/setup" da SETUP'a eşlendi) 6 BAĞIMSIZ sayfadır - iş mantığı/backend
+            // (MasterDataController, category bazlı) DEĞİŞMEDİ, yalnızca menü konumu/rota.
+            MenuEntryDefinition.always("/accounting/setup/tax-offices", "Vergi Daireleri", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/currencies", "Para Birimleri", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/vat-rates", "KDV Oranlari", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryolari", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/payment-types", "Odeme Tipleri", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:
@@ -187,12 +200,14 @@ public class MenuService {
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
             MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
 
-            // SISTEM TANIMLAMALARI / MASTER DATA (bkz. PROGRESS.md madde 38)
-            // bkz. GÖREV bölüm 1 - "Cari Tanimlari" (Musteri/Tedarikci Gruplari,
-            // /settings/crm-parameters) ekrani KALDIRILDI; yerini SATIS/SATIN ALMA > Kurulum
-            // altindaki hiyerarsik Musteri/Tedarikci Grup Listesi ekranlari aldi (yukarida).
-            MenuEntryDefinition.always("/settings/finance-parameters", "Finans & Vergi Tanimlari", "MASTER_DATA"),
-            MenuEntryDefinition.always("/settings/invoicing-parameters", "Fatura & Satis Tanimlari", "MASTER_DATA"),
+            // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
+            // KALDIRILMASI" master prompt bölüm 2.3 - eski "SISTEM TANIMLAMALARI / MASTER DATA"
+            // modülü (PROGRESS.md madde 38) BURADAN TAMAMEN KALDIRILDI: onu oluşturan yalnızca 2
+            // menü kaydı (Finans & Vergi Tanımları / Fatura & Satış Tanımları) idi, ikisi de
+            // yukarıda MUHASEBE > Kurulum altına 6 bağımsız sayfa olarak taşındı (bkz. yukarıdaki
+            // "/accounting/setup/..." blok) - modülün kendisi artık BOŞ/işlevsiz olduğundan
+            // (GÖREV'in "işlevi kalmayan Sistem Tanımlamaları modülü" gerekçesi) sidebar'dan da
+            // silindi (bkz. AppLayout.tsx MODULE_LABELS/MODULE_ICONS).
 
             // E-DONUSUM / E-FATURA YONETIMI (bkz. GÖREV bölüm 7, madde 46) - kendi basina, bagimsiz
             // bir modul (SALES/PURCHASE'in alt kategorisi DEGIL - PRD'nin "Sol menuye ... altinda

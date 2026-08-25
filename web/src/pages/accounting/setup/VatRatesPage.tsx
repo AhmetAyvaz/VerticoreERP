@@ -1,0 +1,9 @@
+import { Percent } from 'lucide-react'
+import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
+
+/** bkz. GÖREV bölüm 1 (Muhasebe &gt; Kurulum &gt; KDV Oranlari, /accounting/setup/vat-rates) -
+ * eskiden "Sistem Tanimlamalari &gt; Finans &amp; Vergi Tanimlari" sekmesiydi. Fatura
+ * kalemlerindeki "KDV %" alanini besler. */
+export function VatRatesPage() {
+  return <MasterDataSetupPage category="VAT_RATE" title="KDV Oranlari" itemLabel="KDV Orani" icon={Percent} showCode codeLabel="Oran (%)" />
+}
