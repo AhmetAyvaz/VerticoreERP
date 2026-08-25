@@ -895,6 +895,8 @@ export interface CurrentStockStatusRow {
   stockCode?: string
   productName: string
   unit?: string
+  categoryId?: number
+  warehouseId?: number
   warehouseName?: string
   qtyPhysical: number
   qtyReserved: number
@@ -908,6 +910,8 @@ export interface ReorderAlertRow {
   stockCode?: string
   productName: string
   unit?: string
+  warehouseId?: number
+  warehouseName?: string
   qtyPhysical: number
   qtyReserved: number
   qtyAvailable: number

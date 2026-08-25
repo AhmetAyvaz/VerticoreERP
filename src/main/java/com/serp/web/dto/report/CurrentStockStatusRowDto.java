@@ -18,6 +18,10 @@ public class CurrentStockStatusRowDto {
     private String stockCode;
     private String productName;
     private String unit;
+    /** bkz. "STOK RAPORLARI UI/UX VE REFACTORING GELİŞTİRMESİ" master prompt bölüm 2.A - Kategori
+     * filtresi için (Product.categoryId, filtre client-side uygulanır). */
+    private Long categoryId;
+    private Long warehouseId;
     private String warehouseName;
     /** qty_physical - depodaki fiziki/gerçek miktar (bkz. {@code Product.currentStock}). */
     private BigDecimal qtyPhysical;

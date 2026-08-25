@@ -92,6 +92,8 @@ public class InventoryAnalyticsService {
                             p.getStockCode(),
                             p.getProductName(),
                             p.getUnit(),
+                            p.getCategoryId(),
+                            p.getDefaultWarehouseId(),
                             warehouseNames.getOrDefault(p.getDefaultWarehouseId(), "-"),
                             qtyPhysical,
                             qtyReserved,
@@ -108,6 +110,7 @@ public class InventoryAnalyticsService {
     public List<ReorderAlertRowDto> reorderAlerts(Long companyId) {
         Map<Long, BigDecimal> reservedByProduct = reservedQuantitiesByProduct(companyId);
         Map<Long, BigDecimal> onWayByProduct = onWayQuantitiesByProduct(companyId);
+        Map<Long, String> warehouseNames = warehouseNamesById(companyId);
 
         return activeProducts(companyId).stream()
                 .filter(p -> p.getCriticalStockLevel() != null && p.getCriticalStockLevel().signum() > 0)
@@ -122,6 +125,8 @@ public class InventoryAnalyticsService {
                             p.getStockCode(),
                             p.getProductName(),
                             p.getUnit(),
+                            p.getDefaultWarehouseId(),
+                            warehouseNames.getOrDefault(p.getDefaultWarehouseId(), "-"),
                             qtyPhysical,
                             qtyReserved,
                             qtyAvailable,

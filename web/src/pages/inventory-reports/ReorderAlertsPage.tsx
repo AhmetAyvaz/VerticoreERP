@@ -1,93 +1,224 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { ReorderAlertRow } from '../../api/types'
-import { AlertTriangle } from 'lucide-react'
-import { DataTable, type ColumnDef } from '../../components/DataTable'
+import type { ReorderAlertRow, Warehouse } from '../../api/types'
+import { AlertOctagon, FileSpreadsheet, Printer, ShoppingCart, Truck, Warehouse as WarehouseIcon, Zap } from 'lucide-react'
+import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
- * bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK ANALİZ &
- * RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1/4 (Ekran 2 - Kritik Stok Alarmı). Sunucu
- * zaten yalnızca `qtyAvailable <= minLimit AND minLimit > 0` olan (bkz.
- * InventoryAnalyticsService#reorderAlerts) satırları döner - bu ekran ekstra bir filtre
- * UYGULAMAZ, doğrudan alarmda olan ürünleri listeler.
+ * bkz. "STOK RAPORLARI UI/UX VE REFACTORING GELİŞTİRMESİ" master prompt bölüm 1/2.B (Ekran 2 -
+ * Kritik Stok Alarmı) - bkz. CurrentStockStatusPage.tsx sınıf yorumundaki AYNI "rapor sayfası"
+ * geçiş açıklaması.
+ *
+ * **Kapsam kararı - "Tedarikçi (Select)" filtresi KALDIRILDI:** bu ERP'nin veri modelinde
+ * `Product`in bir tedarikçiyle (varsayılan/tercih edilen) FK ilişkisi hiç YOK (grep ile
+ * doğrulandı - Purchase Invoice/Supplier ilişkisi yalnızca FATURA seviyesinde var, ürün
+ * seviyesinde değil). Bu filtreyi eklemek YENİ bir şema alanı + Ürün Kartı formuna yeni bir
+ * seçim UI'ı gerektirirdi - bu, "UI/UX raporlama refactoring"i kapsamının AÇIKÇA dışında,
+ * ayrı bir veri modeli görevi olurdu (madde 69'daki "Fason" filtresinin AYNI gerekçeyle
+ * kaldırılmasıyla TUTARLI bir kapsam kararı).
  */
 export function ReorderAlertsPage() {
+  const navigate = useNavigate()
   const [rows, setRows] = useState<ReorderAlertRow[]>([])
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [loading, setLoading] = useState(false)
+
+  const [search, setSearch] = useState('')
+  const [warehouseIds, setWarehouseIds] = useState<number[]>([])
+
+  const load = () => {
+    setLoading(true)
+    apiClient
+      .get<ReorderAlertRow[]>('/api/inventory/reports/reorder-alerts')
+      .then((res) => setRows(res.data))
+      .finally(() => setLoading(false))
+  }
 
   useEffect(() => {
-    apiClient.get<ReorderAlertRow[]>('/api/inventory/reports/reorder-alerts').then((res) => setRows(res.data))
-  }, [])
+    load()
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clearFilters = () => {
+    setSearch('')
+    setWarehouseIds([])
+  }
+
+  const filteredRows = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return rows.filter((r) => {
+      if (term && !(r.stockCode?.toLowerCase().includes(term) || r.productName.toLowerCase().includes(term))) return false
+      if (warehouseIds.length && !(r.warehouseId != null && warehouseIds.includes(r.warehouseId))) return false
+      return true
+    })
+  }, [rows, search, warehouseIds])
+
+  const kpi = useMemo(
+    () => ({
+      criticalCount: filteredRows.length,
+      totalShortage: filteredRows.reduce((sum, r) => sum + (r.shortageQty ?? 0), 0),
+      totalOnWay: filteredRows.reduce((sum, r) => sum + (r.qtyOnWay ?? 0), 0),
+      warehouseCount: new Set(filteredRows.map((r) => r.warehouseId).filter((id) => id != null)).size,
+    }),
+    [filteredRows],
+  )
 
   const qty = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
 
-  const columns: ColumnDef<ReorderAlertRow>[] = [
-    { key: 'stockCode', header: 'Stok Kodu', accessor: (r) => r.stockCode ?? '-', filterType: 'text', width: '120px' },
-    { key: 'productName', header: 'Urun Adi', accessor: (r) => r.productName, filterType: 'text', width: '240px' },
-    { key: 'unit', header: 'Birim', accessor: (r) => r.unit ?? '-', filterType: 'text', width: '90px' },
-    {
-      key: 'qtyPhysical',
-      header: 'Fiziki Miktar',
-      accessor: (r) => r.qtyPhysical,
-      filterType: 'numberRange',
-      width: '130px',
-      render: (r) => qty(r.qtyPhysical),
-    },
-    {
-      key: 'qtyReserved',
-      header: 'Rezerve',
-      accessor: (r) => r.qtyReserved,
-      filterType: 'numberRange',
-      width: '110px',
-      render: (r) => qty(r.qtyReserved),
-    },
-    {
-      key: 'qtyAvailable',
-      header: 'Kullanilabilir Stok',
-      accessor: (r) => r.qtyAvailable,
-      filterType: 'numberRange',
-      width: '150px',
-      render: (r) => <strong style={{ color: 'var(--color-danger)' }}>{qty(r.qtyAvailable)}</strong>,
-    },
-    {
-      key: 'minLimit',
-      header: 'Kritik Limit',
-      accessor: (r) => r.minLimit,
-      filterType: 'numberRange',
-      width: '120px',
-      render: (r) => qty(r.minLimit),
-    },
-    {
-      key: 'qtyOnWay',
-      header: 'Yolda (Acik Siparis)',
-      accessor: (r) => r.qtyOnWay,
-      filterType: 'numberRange',
-      width: '150px',
-      render: (r) =>
-        r.qtyOnWay > 0 ? (
-          <span className="status-badge status-approved">{qty(r.qtyOnWay)}</span>
-        ) : (
-          <span className="status-badge status-cancelled">Yolda Degil</span>
-        ),
-    },
-    {
-      key: 'shortageQty',
-      header: 'Eksik Miktar',
-      accessor: (r) => r.shortageQty,
-      filterType: 'numberRange',
-      width: '130px',
-      render: (r) => <span className="status-badge status-cancelled">{qty(r.shortageQty)}</span>,
-    },
-  ]
+  const exportCsv = () =>
+    exportRowsAsCsv(
+      `kritik_stok_alarmi_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Stok Kodu', 'Ürün Adı', 'Depo', 'Fiziki Miktar', 'Rezerve', 'Kullanılabilir', 'Kritik Limit', 'Yolda', 'Eksik Miktar'],
+      filteredRows.map((r) => [
+        r.stockCode ?? '',
+        r.productName,
+        r.warehouseName ?? '',
+        r.qtyPhysical,
+        r.qtyReserved,
+        r.qtyAvailable,
+        r.minLimit,
+        r.qtyOnWay,
+        r.shortageQty,
+      ]),
+    )
 
   return (
     <div>
       <PageHeader
         breadcrumb={['Stok Yonetimi', 'Raporlar', 'Kritik Stok Alarmi']}
-        title="Kritik Stok Alarmi"
-        badge={{ icon: AlertTriangle, text: `${rows.length} Urun Kritik Seviyede` }}
+        title="Kritik Stok Alarmi Raporu"
+        badge={{ icon: AlertOctagon, text: 'Rapor' }}
       />
-      <DataTable rows={rows} columns={columns} getRowId={(r) => r.productId} searchPlaceholder="Urun ara..." />
+
+      <div className="card">
+        <div className="report-toolbar">
+          <label>
+            Urun Ara
+            <input type="text" placeholder="Stok kodu veya urun adi..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label>
+            Depo Secimi
+            <MultiSelectDropdown
+              options={warehouses.map((w) => ({ value: w.id!, label: w.warehouseName }))}
+              value={warehouseIds}
+              onChange={setWarehouseIds}
+            />
+          </label>
+          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
+            {loading ? 'Yukleniyor…' : 'Getir'}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+            Filtreleri Temizle
+          </button>
+          <div className="report-toolbar-actions no-print">
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
+              <Printer size={14} /> PDF
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+              <Printer size={14} /> Yazdir
+            </button>
+          </div>
+        </div>
+
+        <div className="kpi-grid">
+          <div className="kpi-card kpi-card-danger">
+            <div className="kpi-card-label">
+              <AlertOctagon size={12} /> Kritik Seviyedeki Urunler
+            </div>
+            <div className="kpi-card-value">{kpi.criticalCount}</div>
+          </div>
+          <div className="kpi-card kpi-card-warning">
+            <div className="kpi-card-label">
+              <ShoppingCart size={12} /> Acil Siparis Edilmeli
+            </div>
+            <div className="kpi-card-value">{qty(kpi.totalShortage)}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-blue">
+                <Truck size={13} />
+              </span>
+              Yolda Olan Siparisler
+            </div>
+            <div className="kpi-card-value">{qty(kpi.totalOnWay)}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-label">
+              <WarehouseIcon size={13} /> Kritik Depo Sayisi
+            </div>
+            <div className="kpi-card-value">{kpi.warehouseCount}</div>
+          </div>
+        </div>
+
+        <div className="report-table-scroll">
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Stok Kodu</th>
+                <th>Urun Adi</th>
+                <th>Depo</th>
+                <th style={{ textAlign: 'right' }}>Fiziki Miktar</th>
+                <th style={{ textAlign: 'right' }}>Rezerve</th>
+                <th style={{ textAlign: 'right' }}>Kullanilabilir Stok</th>
+                <th style={{ textAlign: 'right' }}>Kritik Limit</th>
+                <th style={{ textAlign: 'center' }}>Yolda</th>
+                <th style={{ textAlign: 'right' }}>Eksik Miktar</th>
+                <th className="no-print" style={{ textAlign: 'center' }}>
+                  Islemler
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.length === 0 && (
+                <tr>
+                  <td colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                    Kritik seviyede urun bulunamadi.
+                  </td>
+                </tr>
+              )}
+              {filteredRows.map((r) => (
+                <tr key={r.productId}>
+                  <td>{r.stockCode ?? '-'}</td>
+                  <td>{r.productName}</td>
+                  <td>{r.warehouseName ?? '-'}</td>
+                  <td style={{ textAlign: 'right' }}>{qty(r.qtyPhysical)}</td>
+                  <td style={{ textAlign: 'right' }}>{qty(r.qtyReserved)}</td>
+                  <td className="cell-danger" style={{ textAlign: 'right' }}>
+                    {qty(r.qtyAvailable)}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>{qty(r.minLimit)}</td>
+                  <td style={{ textAlign: 'center' }}>
+                    {r.qtyOnWay > 0 ? (
+                      <span className="status-badge status-approved">{qty(r.qtyOnWay)}</span>
+                    ) : (
+                      <span className="status-badge status-cancelled">YOLDA DEGIL</span>
+                    )}
+                  </td>
+                  <td className="cell-danger" style={{ textAlign: 'right' }}>
+                    {qty(r.shortageQty)}
+                  </td>
+                  <td className="no-print" style={{ textAlign: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      title="Siparis Olustur"
+                      onClick={() => navigate('/purchases/invoices/form')}
+                    >
+                      <Zap size={13} /> Siparis Olustur
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   )
 }

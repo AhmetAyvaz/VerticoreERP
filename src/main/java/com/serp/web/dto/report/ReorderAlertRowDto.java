@@ -18,6 +18,10 @@ public class ReorderAlertRowDto {
     private String stockCode;
     private String productName;
     private String unit;
+    /** bkz. "STOK RAPORLARI UI/UX VE REFACTORING GELİŞTİRMESİ" master prompt bölüm 2.B - Depo
+     * filtresi ve "Kritik Depo Sayısı" KPI'ı için (Product.defaultWarehouseId). */
+    private Long warehouseId;
+    private String warehouseName;
     private BigDecimal qtyPhysical;
     private BigDecimal qtyReserved;
     private BigDecimal qtyAvailable;
