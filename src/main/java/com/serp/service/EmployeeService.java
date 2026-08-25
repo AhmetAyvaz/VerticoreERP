@@ -37,6 +37,18 @@ public class EmployeeService {
         return employeeRepository.findByCompanyId(companyId);
     }
 
+    /** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+     * bölüm 1 - tam sayfa Düzenle formu (`/hr/operations/employees/:id/edit`) artık liste
+     * yanıtından değil, tek bir personeli getiren bu uçtan yüklenir (bkz. CustomerFormPage.tsx
+     * `GET /api/sales/customers/{id}` ile AYNI desen). */
+    public Employee getById(Long companyId, Long id) {
+        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
+        if (!companyId.equals(employee.getCompanyId())) {
+            throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
+        }
+        return employee;
+    }
+
     @Transactional
     public Employee create(Long companyId, Employee request) {
         validate(companyId, null, request);
@@ -74,15 +86,18 @@ public class EmployeeService {
     }
 
     /** bkz. sınıf yorumu - "İşten Çıkarma". Pasif personeller bordro dönemi oluşturulurken
-     * {@link PayrollService#generatePeriod} tarafından OTOMATİK dışlanır (bkz. o servis). */
+     * {@link PayrollService#generatePeriod} tarafından OTOMATİK dışlanır (bkz. o servis).
+     * bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+     * bölüm 4 (V50) - {@code reason} eklendi (eskiden yalnızca tarih alınıyordu). */
     @Transactional
-    public Employee terminate(Long companyId, Long id, LocalDate terminationDate) {
+    public Employee terminate(Long companyId, Long id, LocalDate terminationDate, String reason) {
         Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
         if (!companyId.equals(employee.getCompanyId())) {
             throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
         }
         employee.setStatus(EmployeeStatus.TERMINATED);
         employee.setTerminationDate(terminationDate == null ? LocalDate.now() : terminationDate);
+        employee.setTerminationReason(reason == null || reason.isBlank() ? null : reason.trim());
         return employeeRepository.save(employee);
     }
 
@@ -94,6 +109,7 @@ public class EmployeeService {
         }
         employee.setStatus(EmployeeStatus.ACTIVE);
         employee.setTerminationDate(null);
+        employee.setTerminationReason(null);
         return employeeRepository.save(employee);
     }
 

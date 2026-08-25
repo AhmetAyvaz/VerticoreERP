@@ -1487,6 +1487,41 @@ tbody tr:last-child td {
   color: var(--color-primary);
   background: rgba(0, 0, 0, 0.05);
 }
+/* bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+ * bölüm 4 - Tablo "İşlemler" sütunu ikon butonları. GÖREV'in Tailwind sınıflarının
+ * (`text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg` / `text-red-600 hover:bg-red-50
+ * p-2 rounded-lg`) bu projenin (Tailwind KULLANMAYAN) CSS custom-property sistemine
+ * çevirisi - `.icon-btn`in DAHA BÜYÜK (p-2/rounded-lg'ye yakın) bir varyantı, renkli
+ * (Düzenle=indigo, İşten Çıkar=kırmızı, Aktifleştir=yeşil) hover arka planlarıyla. */
+.icon-btn-lg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  padding: 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.icon-btn-edit {
+  color: #4f46e5;
+}
+.icon-btn-edit:hover {
+  background: #eef2ff;
+}
+.icon-btn-danger {
+  color: #dc2626;
+}
+.icon-btn-danger:hover {
+  background: #fef2f2;
+}
+.icon-btn-success {
+  color: #059669;
+}
+.icon-btn-success:hover {
+  background: #ecfdf5;
+}
 
 /* Sekmeli form yapisi (bkz. Tabs.tsx, PROGRESS.md madde 34). */
 .tabs-bar {

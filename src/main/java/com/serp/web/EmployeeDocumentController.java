@@ -38,12 +38,20 @@ public class EmployeeDocumentController {
         return toDto(document);
     }
 
+    /** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+     * bölüm 3 (madde 86) - "Önizleme" (Preview) aksiyonu: `inline=true` gönderilirse tarayıcı
+     * desteklenen türleri (PDF/görsel) YENİ sekmede DOĞRUDAN render eder (`Content-Disposition:
+     * inline`); varsayılan (parametre yoksa) davranış DEĞİŞMEDİ - "İndir" (Download) hâlâ
+     * `attachment` ile zorunlu indirmeyi tetikler. */
     @GetMapping("/documents/{id}/download")
-    public ResponseEntity<InputStreamResource> download(@PathVariable Long id) {
+    public ResponseEntity<InputStreamResource> download(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean inline) {
         EmployeeDocument document = employeeDocumentService.get(id);
         InputStream stream = employeeDocumentService.openStream(document);
+        ContentDisposition disposition = inline
+                ? ContentDisposition.inline().filename(document.getFileName()).build()
+                : ContentDisposition.attachment().filename(document.getFileName()).build();
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(document.getFileName()).build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .contentType(document.getContentType() != null ? MediaType.parseMediaType(document.getContentType()) : MediaType.APPLICATION_OCTET_STREAM)
                 .body(new InputStreamResource(stream));
     }

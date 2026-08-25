@@ -1251,19 +1251,39 @@ export interface Employee {
   employmentType?: string
   hireDate: string
   terminationDate?: string
+  /** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+   * bölüm 4 (madde 86) - "İşten Çıkar" onay popup'ının artık aldığı neden. */
+  terminationReason?: string
   status?: 'ACTIVE' | 'TERMINATED'
   baseNetSalary?: number
   phone?: string
   email?: string
   onLeaveToday?: boolean
   remainingAnnualLeaveDays?: number
+  /** bkz. GÖREV bölüm 2.A (madde 86) - "İletişim & Adres Bilgileri", tam sayfa formun tek
+   * POST/PUT payload'ında (PartyAddress ile AYNI desen) taşınır. */
+  addresses?: EmployeeAddress[]
+}
+
+/** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+ * bölüm 2.A - Personel adresleri: `PartyAddress`in (Müşteri/Tedarikçi) küçük, personel-özgü
+ * karşılığı (Fatura/Sevkiyat yerine Ev/İş/Acil Durum, ek bir Telefon alanı, TEK bir
+ * Varsayılan switch'i). */
+export interface EmployeeAddress {
+  id?: number
+  addressType: 'EV' | 'IS' | 'ACIL_DURUM'
+  city?: string
+  district?: string
+  fullAddress?: string
+  phone?: string
+  isDefault?: boolean
 }
 
 /** bkz. master prompt bölüm 3.A - "Sözleşme & Dosya Yükleme". */
 export interface EmployeeDocument {
   id?: number
   employeeId: number
-  docType: 'EHLIYET' | 'KIMLIK' | 'SOZLESME' | 'DIGER'
+  docType: 'EHLIYET' | 'KIMLIK' | 'SOZLESME' | 'ADLI_SICIL' | 'DIGER'
   fileName: string
   contentType?: string
   fileSize?: number

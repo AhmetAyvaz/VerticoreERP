@@ -73,6 +73,11 @@ public class Employee {
     @Column(name = "termination_date")
     private LocalDate terminationDate;
 
+    /** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+     * bölüm 4 (V50) - "İşten Çıkar" onay popup'ı artık tarih İLE BİRLİKTE bir neden de alır. */
+    @Column(name = "termination_reason", columnDefinition = "TEXT")
+    private String terminationReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private EmployeeStatus status = EmployeeStatus.ACTIVE;

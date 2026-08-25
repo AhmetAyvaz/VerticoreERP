@@ -38,6 +38,7 @@ import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
 import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
 import { CashBankBalancesPage } from './pages/reports/CashBankBalancesPage'
 import { PersonnelListPage } from './pages/hr/PersonnelListPage'
+import { EmployeeFormPage } from './pages/hr/EmployeeFormPage'
 import { LeaveRequestsPage } from './pages/hr/LeaveRequestsPage'
 import { PayrollPage } from './pages/hr/PayrollPage'
 import { HrCostAnalysisPage } from './pages/hr/HrCostAnalysisPage'
@@ -168,6 +169,11 @@ function App() {
           {/* bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU"
            * master prompt bölüm 1/4 - sıfırdan İK modülü rotaları. */}
           <Route path="hr/operations/employees" element={<PersonnelListPage />} />
+          {/* bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master
+              prompt bölüm 1 - Modal yerine tam sayfa rotalar (CustomerFormPage.tsx ile AYNI
+              "new"/":id/edit" deseni). */}
+          <Route path="hr/operations/employees/create" element={<EmployeeFormPage />} />
+          <Route path="hr/operations/employees/:id/edit" element={<EmployeeFormPage />} />
           <Route path="hr/operations/leave-requests" element={<LeaveRequestsPage />} />
           <Route path="hr/operations/payroll" element={<PayrollPage />} />
           <Route path="hr/reports/cost-analysis" element={<HrCostAnalysisPage />} />

@@ -2,6 +2,8 @@ package com.serp.web.dto.hr;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -19,10 +21,16 @@ public class EmployeeDto {
     private String employmentType;
     private LocalDate hireDate;
     private LocalDate terminationDate;
+    /** bkz. "PERSONEL KARTLARI PAGE-BASED REFACTORING & İKONİK EYLEM DÜĞMELERİ" master prompt
+     * bölüm 4 (V50) - yalnızca terminate isteğinde (request) kullanılır. */
+    private String terminationReason;
     private String status;
     private BigDecimal baseNetSalary;
     private String phone;
     private String email;
+    /** bkz. GÖREV bölüm 2.A (V50) - Personel Sayfası "İletişim & Adres Bilgileri" - tam sayfa
+     * formun tek POST/PUT payload'ında (Customer/PartyAddress ile AYNI desen) taşınır. */
+    private List<EmployeeAddressDto> addresses = new ArrayList<>();
     /** Salt-okunur (yalnızca yanıtta) - GÖREV bölüm 3.A KPI kartı "İzinli / Raporlu Personel"
      * için: bugün onaylı bir izni kapsayan personelde true. */
     private Boolean onLeaveToday;
