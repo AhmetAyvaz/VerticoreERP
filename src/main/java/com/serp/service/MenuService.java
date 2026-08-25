@@ -25,7 +25,12 @@ public class MenuService {
             MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             MenuEntryDefinition.booleanGated("/sales/pos", "Hizli Satis (POS)", "SALES", "POS_ENABLED"),
-            MenuEntryDefinition.always("/sales/transactions", "Satis Hareketleri", "SALES"),
+            // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
+            // prompt bölüm 1 - Satış/Satın Alma/Stok Hareketleri İŞLEMLER'den RAPORLAR'a taşındı;
+            // rota "/reports/movements" öneki aldığı için AppLayout.tsx'in categorize() otomatik
+            // yerleştirmesiyle RAPORLAR altına düşer (menü sırası/gruplaması BURADA değil, orada
+            // rota önekinden türetilir).
+            MenuEntryDefinition.always("/sales/reports/movements", "Satis Hareketleri", "SALES"),
             // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
             // EKRANININ EKLENMESİ" (madde 69) - eski "/sales/reports" (Satis Raporlari, tek
             // sayfa, in-memory findAll() bazli) TAMAMEN kaldirildi; yerine asagidaki bagimsiz
@@ -69,7 +74,7 @@ public class MenuService {
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikci Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/transactions", "Satin Alma Hareketleri", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/reports/movements", "Satin Alma Hareketleri", "PURCHASE"),
             // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
             // master prompt bölüm 2 - eski, bağımsız "Satın Alma Raporları" (/purchases/
             // reports, PurchaseReportsPage.tsx) menü kaydı VE route'u TAMAMEN kaldırıldı;
@@ -104,7 +109,7 @@ public class MenuService {
             // (route "/reports"/"/settings" içermediğinden - GÖREV'in istediği "Stok > İşlemler"
             // konumu).
             MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/movements", "Stok Hareketleri", "INVENTORY"),
             // bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt bölüm "Sidebar" -
             // madde 87'de eklenen ayrı "Barkodlu Stok Sayim"/"Sayim Fark ve Onay" menü kayıtları
             // KALDIRILDI; GÖREV'in AÇIKÇA istediği gibi sidebar'a SADECE liste ekranı eklenir -

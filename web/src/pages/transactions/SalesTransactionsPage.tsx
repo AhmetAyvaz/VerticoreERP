@@ -1,7 +1,8 @@
-import { CheckCircle2, FileText, Hourglass, Link2, TrendingUp, Truck, Undo2, XCircle } from 'lucide-react'
+import { CheckCircle2, FileText, Hourglass, Link2, NotebookPen, TrendingUp, Truck, Undo2, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CreditNote, Customer, DeliveryNote, Invoice } from '../../api/types'
+import type { CreditNote, Customer, DeliveryNote, Invoice, JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,85 +17,178 @@ interface Row {
   date: string
   dueDate?: string
   status: string
-  statusLabel: string
-  statusColorClass: string
   netAmount: number | null
   grandAmount: number | null
   party: string
+  partyId?: number
   salesmanCode: string
   raw: Invoice | DeliveryNote | CreditNote
 }
 
-/** bkz. GÖREV bölüm 2.A "Durum Badgeleri" - Fatura/İade DocumentStatus (DRAFT/PENDING_APPROVAL/
- * APPROVED/CANCELLED) taşır, İrsaliye kendi DeliveryNoteStatus'unu (OPEN/INVOICED/CANCELLED)
- * taşır - GÖREV'in 4 rozetiyle (OPEN/INVOICED/APPROVED/CANCELLED) BİREBİR eşleşecek şekilde
- * DRAFT+PENDING_APPROVAL "OPEN" (Sarı) kovasına toplandı. */
-function classifyDocumentStatus(status: string): { label: string; colorClass: string } {
-  switch (status) {
-    case 'APPROVED':
-      return { label: 'Onaylandı', colorClass: 'status-badge-green' }
-    case 'CANCELLED':
-      return { label: 'İptal', colorClass: 'status-badge-red' }
-    case 'PENDING_APPROVAL':
-      return { label: 'Onay Bekliyor', colorClass: 'status-badge-amber' }
+const SALES_INVOICE_APPROVED = 'SALES_INVOICE_APPROVED'
+const SALES_RETURN_APPROVED = 'SALES_RETURN_APPROVED'
+
+/** bkz. GÖREV bölüm 3 "Evrak Durumu" - Faturalar için Ödenmedi/Kısmi ise Açık, Tam ödendiyse
+ * Kapalı (Invoice.paymentStatus, V48'den beri gerçek/canlı bir alan). İrsaliyeler için "henüz
+ * açık/kapalı dinamiği kurulmadığından" (GÖREV'in kendi ifadesi) sabit '-'. */
+function evrakDurumu(paymentStatus?: 'ACIK' | 'KAPALI'): { label: string; colorClass: string } | null {
+  if (!paymentStatus) return null
+  return paymentStatus === 'KAPALI' ? { label: 'Kapalı', colorClass: 'status-payment-closed' } : { label: 'Açık', colorClass: 'status-payment-open' }
+}
+
+/** bkz. GÖREV bölüm 3 "Durum" (evrakın anlık yaşam döngüsü) - Fatura'nın GÖREV'in listelediği
+ * Taslak/Gönderime Hazır/Kesinleşti/Reddedildi/Hata Aldı sözlüğü bu projede `DocumentStatus`ta
+ * DEĞİL, `EfaturaStatus`ta (NONE/PENDING/CONFIRMED/REJECTED - GİB simülasyon durum makinesi,
+ * kendi javadoc'unda "NONE: Taslak, PENDING: Onay Bekliyor/GİB Sırasında, CONFIRMED: GİB
+ * Onaylandı, REJECTED: GİB Reddedildi" olarak BİREBİR tanımlı) gerçek karşılığını bulur -
+ * DeliveryNoteState'in Fatura tarafındaki TAM analoğu. `status==='CANCELLED'` (DocumentStatus)
+ * her ikisinin de ÜZERİNE geçer (iptal edilmiş bir faturanın e-fatura durumu artık ilgisizdir). */
+function faturaDurum(status: string | undefined, efaturaStatus: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  switch (efaturaStatus) {
+    case 'CONFIRMED':
+      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+    case 'REJECTED':
+      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
+    case 'PENDING':
+      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
     default:
       return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }
 }
-function classifyDeliveryNoteStatus(status: string): { label: string; colorClass: string } {
-  switch (status) {
-    case 'INVOICED':
-      return { label: 'Faturalandı', colorClass: 'status-badge-blue' }
-    case 'CANCELLED':
-      return { label: 'İptal', colorClass: 'status-badge-red' }
+/** İrsaliye için DURUM - `DeliveryNote.state` (TASLAK/GONDERIME_HAZIR/KESINLESTI/HATA_ALINDI/
+ * REDDEDILDI, GÖREV'in listesiyle BİREBİR aynı 5 değer) GERÇEK state machine'idir; `status`
+ * CANCELLED/INVOICED ise (DeliveryNote.java'nın kendi belgelediği kural) state hiç
+ * değerlendirilmez, doğrudan İptal/Faturalaştı gösterilir. */
+function irsaliyeDurum(status: string | undefined, state: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  if (status === 'INVOICED') return { label: 'Faturalaştı', colorClass: 'status-badge-blue' }
+  switch (state) {
+    case 'KESINLESTI':
+      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+    case 'HATA_ALINDI':
+      return { label: 'Hata Alındı', colorClass: 'status-badge-red' }
+    case 'REDDEDILDI':
+      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
+    case 'GONDERIME_HAZIR':
+      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
     default:
-      return { label: 'Açık', colorClass: 'status-badge-amber' }
+      return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }
 }
+/** İade için DURUM - CreditNote'un kendi bir e-belge state machine'i (efaturaStatus benzeri) YOK,
+ * tek gerçek alanı DocumentStatus'tur - o yansıtılır (bkz. modül-genel "sıfırdan icat etme"
+ * yasağı). */
+function iadeDurum(status: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  if (status === 'APPROVED') return { label: 'Onaylandı', colorClass: 'status-badge-green' }
+  if (status === 'PENDING_APPROVAL') return { label: 'Onay Bekliyor', colorClass: 'status-badge-amber' }
+  return { label: 'Taslak', colorClass: 'status-badge-amber' }
+}
 
-/** bkz. GÖREV bölüm 1 "Formatlama" - Tutarlar sağa hizalı, `Intl.NumberFormat('tr-TR', {style:
- * 'currency', currency: 'TRY'})` istendi ama uygulamanın KENDİ, önceden kurulu para birimi
- * formatlama konvansiyonu (`formatMoney(x) + ' TRY'`, madde 87/88'den beri tutarlı) korundu -
- * görsel tutarlılık için bkz. PROGRESS.md madde 89. */
 function money(n: number | null): string {
   return n == null ? '-' : `${formatMoney(n)} TRY`
 }
 
-/** bkz. GÖREV bölüm 1 "İlişkili Evrak Modalı (Traceability)" ve LinkedDocumentsModal'ın kendi
- * sınıf yorumu - Teklif/Sipariş bu projede YOK, zincir İrsaliye<->Fatura ve İade->Orijinal Fatura
- * bağlantılarına uyarlandı. */
-function buildTraceSteps(row: Row, invoiceById: Map<number, Invoice>): TraceStep[] {
+function openInNewTab(route: string) {
+  window.open(route, '_blank', 'noopener')
+}
+
+/** bkz. GÖREV bölüm 2.B.1 "Belge No Kolonu" - Taslak/Salt-Okunur ayrımı BURADA yeniden
+ * İNŞA EDİLMEDİ: `?editId=` ile gidilen SalesInvoiceFormPage/DeliveryNoteFormPage KENDİ
+ * `isReadOnly = !!editId && status !== 'DRAFT'/'TASLAK'` guard'ını ZATEN taşıyor (bkz.
+ * PROGRESS.md madde 89'dan önceki bir tarihte kurulmuş, bu görevde YENİDEN KULLANILAN altyapı) -
+ * bu sayfa yalnızca doğru id'ye yönlendirir, hedef sayfa Taslak/Salt-Okunur kararını kendi verir.
+ * İade için (CreditNote) bu projede HİÇ bir görüntüleme/düzenleme ekranı YOK (ReturnFormPage
+ * yalnızca YENİ iade OLUŞTURMA formu - `originalInvoiceId` prefill'iyle çalışır, `editId` YOK) -
+ * bu yüzden İade satırlarının Belge No'su BİLİNÇLİ olarak tıklanamaz bırakıldı (bkz.
+ * PROGRESS.md madde 90 - kırık bir bağlantı yerine dürüst bir sınırlama). */
+function belgeNoTarget(row: Row): string | null {
+  if (row.type === 'Fatura') return `/sales/invoices/form?editId=${row.id}`
+  if (row.type === 'Irsaliye') return `/sales/delivery-notes/form?editId=${row.id}`
+  return null
+}
+
+function buildTraceSteps(row: Row, invoiceById: Map<number, Invoice>, deliveryNoteById: Map<number, DeliveryNote>, journalEntries: JournalEntry[]): TraceStep[] {
+  const findJe = (sourceEvent: string, sourceDocumentId?: number) =>
+    sourceDocumentId == null ? undefined : journalEntries.find((je) => je.sourceEvent === sourceEvent && je.sourceDocumentId === sourceDocumentId)
+  const yevmiyeStep = (je: JournalEntry | undefined): TraceStep | null =>
+    je
+      ? {
+          key: 'je',
+          icon: NotebookPen,
+          colorClass: 'kpi-card-icon-purple',
+          typeLabel: 'Yevmiye Fişi',
+          number: je.entryNumber ?? '-',
+          date: je.entryDate,
+          amount: je.totalAmount,
+          onOpen: () => openInNewTab(`/accounting/journal-entries/view/${je.id}`),
+        }
+      : null
+
   if (row.type === 'Irsaliye') {
     const dn = row.raw as DeliveryNote
     const steps: TraceStep[] = [
-      { key: 'dn', icon: Truck, colorClass: 'kpi-card-icon-orange', typeLabel: 'İrsaliye', number: dn.deliveryNoteNumber ?? '-', current: true },
+      {
+        key: 'dn',
+        icon: Truck,
+        colorClass: 'kpi-card-icon-orange',
+        typeLabel: 'İrsaliye',
+        number: dn.deliveryNoteNumber ?? '-',
+        date: dn.deliveryDate,
+        current: true,
+        onOpen: () => openInNewTab(`/sales/delivery-notes/form?editId=${dn.id}`),
+      },
     ]
     if (dn.linkedInvoiceId) {
+      const inv = invoiceById.get(dn.linkedInvoiceId)
       steps.push({
         key: 'inv',
         icon: FileText,
         colorClass: 'kpi-card-icon-blue',
         typeLabel: 'Fatura',
-        number: dn.linkedInvoiceNumber ?? `#${dn.linkedInvoiceId}`,
+        number: dn.linkedInvoiceNumber ?? inv?.invoiceNumber ?? `#${dn.linkedInvoiceId}`,
+        date: inv?.invoiceDate,
+        amount: inv?.grandTotal,
+        onOpen: () => openInNewTab(`/sales/invoices/form?editId=${dn.linkedInvoiceId}`),
       })
+      const je = yevmiyeStep(findJe(SALES_INVOICE_APPROVED, dn.linkedInvoiceId))
+      if (je) steps.push(je)
     }
     return steps
   }
   if (row.type === 'Fatura') {
     const inv = row.raw as Invoice
-    const dnNumbers = inv.linkedDeliveryNoteNumbers?.length
-      ? inv.linkedDeliveryNoteNumbers
+    const dnEntries: { id?: number; number: string }[] = inv.linkedDeliveryNoteIds?.length
+      ? inv.linkedDeliveryNoteIds.map((id, i) => ({ id, number: inv.linkedDeliveryNoteNumbers?.[i] ?? `#${id}` }))
       : inv.linkedDeliveryNoteId
-        ? [inv.linkedDeliveryNoteNumber ?? `#${inv.linkedDeliveryNoteId}`]
+        ? [{ id: inv.linkedDeliveryNoteId, number: inv.linkedDeliveryNoteNumber ?? `#${inv.linkedDeliveryNoteId}` }]
         : []
-    const steps: TraceStep[] = dnNumbers.map((num, i) => ({
-      key: `dn-${i}`,
-      icon: Truck,
-      colorClass: 'kpi-card-icon-orange',
-      typeLabel: 'İrsaliye',
-      number: num,
-    }))
-    steps.push({ key: 'inv', icon: FileText, colorClass: 'kpi-card-icon-blue', typeLabel: 'Fatura', number: inv.invoiceNumber ?? '-', current: true })
+    const steps: TraceStep[] = dnEntries.map((e, i) => {
+      const dn = e.id != null ? deliveryNoteById.get(e.id) : undefined
+      return {
+        key: `dn-${i}`,
+        icon: Truck,
+        colorClass: 'kpi-card-icon-orange',
+        typeLabel: 'İrsaliye',
+        number: e.number,
+        date: dn?.deliveryDate,
+        onOpen: e.id != null ? () => openInNewTab(`/sales/delivery-notes/form?editId=${e.id}`) : undefined,
+      }
+    })
+    steps.push({
+      key: 'inv',
+      icon: FileText,
+      colorClass: 'kpi-card-icon-blue',
+      typeLabel: 'Fatura',
+      number: inv.invoiceNumber ?? '-',
+      date: inv.invoiceDate,
+      amount: inv.grandTotal,
+      current: true,
+      onOpen: () => openInNewTab(`/sales/invoices/form?editId=${inv.id}`),
+    })
+    const je = yevmiyeStep(findJe(SALES_INVOICE_APPROVED, inv.id))
+    if (je) steps.push(je)
     return steps
   }
   const cn = row.raw as CreditNote
@@ -107,28 +201,43 @@ function buildTraceSteps(row: Row, invoiceById: Map<number, Invoice>): TraceStep
       colorClass: 'kpi-card-icon-blue',
       typeLabel: 'Fatura',
       number: orig?.invoiceNumber ?? `#${cn.originalInvoiceId}`,
+      date: orig?.invoiceDate,
+      amount: orig?.grandTotal,
+      onOpen: () => openInNewTab(`/sales/invoices/form?editId=${cn.originalInvoiceId}`),
     })
   }
-  steps.push({ key: 'cn', icon: Undo2, colorClass: 'kpi-card-icon-purple', typeLabel: 'İade', number: cn.creditNoteNumber ?? '-', current: true })
+  steps.push({
+    key: 'cn',
+    icon: Undo2,
+    colorClass: 'kpi-card-icon-purple',
+    typeLabel: 'İade',
+    number: cn.creditNoteNumber ?? '-',
+    date: cn.creditNoteDate,
+    amount: cn.grandTotal,
+    current: true,
+  })
+  const je = yevmiyeStep(findJe(SALES_RETURN_APPROVED, cn.id))
+  if (je) steps.push(je)
   return steps
 }
 
-/** bkz. serp-spec.md SS1.5 (Satis Hareketleri) ve docs/ui-patterns.md SS3/SS4. "KONSOLİDE HAREKET
- * MODÜLLERİ REFACTORING" master prompt bölüm 1/2.A - KPI Header Grid + Filtreleme Barı (arama +
- * Tarih Aralığı + Tip/Durum dropdown'ları, hepsi paylaşılan DataTable'ın kendi mekanizmasıyla) +
- * "Bağlı Evraklar" traceability modalı eklendi. GÖREV'in "Sipariş" satırı bu projede YOK (bkz.
- * PROGRESS.md madde 89), yerine gerçek 3. tip olan "İade" kullanıldı. "Plasiyer" kolonu
- * `Customer.salesmanCode`den (serp-spec.md §1.3, halihazırda CustomerListPage'de "Satış
- * Temsilcisi" adıyla kullanılan CANLI bir alan) çözülür.
+/** bkz. serp-spec.md SS1.5 (Satis Hareketleri). "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET
+ * RAPORLARI REFACTORING" master prompt bölüm 1 (RAPORLAR'a taşındı, rota `/sales/reports/
+ * movements`), bölüm 2 (Belge No ilk kolon + tıklanabilir Belge No/Cari + Tip renk kodlaması),
+ * bölüm 3 (Evrak Tipi/Evrak Durumu/Durum kolonları - GERÇEK veritabanı alanlarından, bkz. yukarı
+ * fonksiyon yorumları) ve bölüm 4 (Bağlı Evraklar modalının Yevmiye Kaydı veri modeline
+ * kavuşturulması) uygulandı.
  *
  * Fatura satirlarindaki Onayla aksiyonu, docs/ui-patterns.md "Kaldirilacak - gomulu hareketler
  * tablosu" karari geregi SalesInvoiceFormPage'den buraya tasindi (ayni kosul/API cagrisi, mantik
  * degismedi). */
 export function SalesTransactionsPage() {
+  const navigate = useNavigate()
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [deliveryNotes, setDeliveryNotes] = useState<DeliveryNote[]>([])
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([])
   const [error, setError] = useState<string | null>(null)
   const [traceRow, setTraceRow] = useState<Row | null>(null)
 
@@ -138,89 +247,77 @@ export function SalesTransactionsPage() {
       apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'SALES' } }),
       apiClient.get<CreditNote[]>('/api/returns', { params: { direction: 'SALES' } }),
       apiClient.get<Customer[]>('/api/sales/customers'),
-    ]).then(([inv, dn, cn, cust]) => {
+      apiClient.get<JournalEntry[]>('/api/accounting/journal-entries'),
+    ]).then(([inv, dn, cn, cust, je]) => {
       setInvoices(inv.data)
       setDeliveryNotes(dn.data)
       setCreditNotes(cn.data)
       setCustomers(cust.data)
+      setJournalEntries(je.data)
     })
   }
 
   useEffect(load, [])
 
   const invoiceById = useMemo(() => new Map(invoices.filter((i) => i.id != null).map((i) => [i.id as number, i])), [invoices])
+  const deliveryNoteById = useMemo(() => new Map(deliveryNotes.filter((d) => d.id != null).map((d) => [d.id as number, d])), [deliveryNotes])
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers])
   const partyName = (id?: number) => (id != null ? (customerById.get(id)?.companyName ?? `#${id}`) : '-')
   const salesmanOf = (id?: number) => (id != null ? (customerById.get(id)?.salesmanCode ?? '-') : '-')
 
-  /** bkz. GÖREV bölüm 2.A "Net Tutar"/"Genel Toplam" kolonlari - İrsaliye'nin bu projede resmi bir
-   * parasal toplami YOK (kalemlerde `unitPrice` var ama başlıkta netTotal/vatTotal/grandTotal
-   * kaydedilmiyor, Türk ticari pratiğinde irsaliye fiyat taşımaz) - satır kalemlerinden türetilen,
-   * KDV'siz bir REFERANS Net Tutar hesaplanır, Genel Toplam ise '-' kalır. */
   const deliveryNoteReferenceNet = (dn: DeliveryNote): number => dn.items.reduce((sum, it) => sum + it.quantity * it.unitPrice, 0)
 
   const rows: Row[] = useMemo(() => {
-    const fromInvoices: Row[] = invoices.map((i) => {
-      const s = classifyDocumentStatus(i.status ?? 'DRAFT')
-      return {
-        type: 'Fatura',
-        id: i.id,
-        number: i.invoiceNumber ?? '-',
-        date: i.invoiceDate,
-        dueDate: i.dueDate,
-        status: i.status ?? 'DRAFT',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: i.netTotal ?? null,
-        grandAmount: i.grandTotal ?? null,
-        party: partyName(i.customerId),
-        salesmanCode: salesmanOf(i.customerId),
-        raw: i,
-      }
-    })
-    const fromDeliveryNotes: Row[] = deliveryNotes.map((d) => {
-      const s = classifyDeliveryNoteStatus(d.status ?? 'OPEN')
-      return {
-        type: 'Irsaliye',
-        number: d.deliveryNoteNumber ?? '-',
-        date: d.deliveryDate,
-        status: d.status ?? 'OPEN',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: deliveryNoteReferenceNet(d),
-        grandAmount: null,
-        party: partyName(d.partyId),
-        salesmanCode: salesmanOf(d.partyId),
-        raw: d,
-      }
-    })
-    const fromCreditNotes: Row[] = creditNotes.map((r) => {
-      const s = classifyDocumentStatus(r.status ?? 'DRAFT')
-      return {
-        type: 'Iade',
-        number: r.creditNoteNumber ?? '-',
-        date: r.creditNoteDate,
-        status: r.status ?? 'DRAFT',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: r.netTotal ?? null,
-        grandAmount: r.grandTotal ?? null,
-        party: partyName(r.partyId),
-        salesmanCode: salesmanOf(r.partyId),
-        raw: r,
-      }
-    })
+    const fromInvoices: Row[] = invoices.map((i) => ({
+      type: 'Fatura',
+      id: i.id,
+      number: i.invoiceNumber ?? '-',
+      date: i.invoiceDate,
+      dueDate: i.dueDate,
+      status: i.status ?? 'DRAFT',
+      netAmount: i.netTotal ?? null,
+      grandAmount: i.grandTotal ?? null,
+      party: partyName(i.customerId),
+      partyId: i.customerId,
+      salesmanCode: salesmanOf(i.customerId),
+      raw: i,
+    }))
+    const fromDeliveryNotes: Row[] = deliveryNotes.map((d) => ({
+      type: 'Irsaliye',
+      id: d.id,
+      number: d.deliveryNoteNumber ?? '-',
+      date: d.deliveryDate,
+      status: d.status ?? 'OPEN',
+      netAmount: deliveryNoteReferenceNet(d),
+      grandAmount: null,
+      party: partyName(d.partyId),
+      partyId: d.partyId,
+      salesmanCode: salesmanOf(d.partyId),
+      raw: d,
+    }))
+    const fromCreditNotes: Row[] = creditNotes.map((r) => ({
+      type: 'Iade',
+      id: r.id,
+      number: r.creditNoteNumber ?? '-',
+      date: r.creditNoteDate,
+      status: r.status ?? 'DRAFT',
+      netAmount: r.netTotal ?? null,
+      grandAmount: r.grandTotal ?? null,
+      party: partyName(r.partyId),
+      partyId: r.partyId,
+      salesmanCode: salesmanOf(r.partyId),
+      raw: r,
+    }))
     const combined = [...fromInvoices, ...fromDeliveryNotes, ...fromCreditNotes]
     combined.sort((a, b) => (a.date < b.date ? 1 : -1))
     return combined
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoices, deliveryNotes, creditNotes, customers])
 
-  /** bkz. GÖREV bölüm 1 "KPI Header Grid". "Toplam İşlem Hacmi" ve "Tamamlanan/Faturalanan
-   * Tutar" mükerrer sayımı önlemek için yalnızca Fatura+İade'nin parasal alanlarını toplar -
-   * İrsaliye faturalaştığında zaten kendi Fatura satırı ayrıca sayıldığından İrsaliye'nin
-   * referans tutarı bu iki KPI'a DAHİL EDİLMEZ (bkz. yukarıdaki deliveryNoteReferenceNet
-   * yorumu). */
+  /** bkz. GÖREV bölüm 1 "KPI Header Grid" - madde 89'dan DEĞİŞMEDEN korundu, hâlâ `status`
+   * (DocumentStatus/DeliveryNoteStatus) üzerinden hesaplanır; yukarıdaki YENİ `faturaDurum`/
+   * `irsaliyeDurum`/`iadeDurum` yalnızca GÖRÜNTÜLEME (Durum kolonu) içindir, KPI mantığını
+   * ETKİLEMEZ. */
   const kpi = useMemo(() => {
     const invoiceLike = rows.filter((r) => r.type === 'Fatura' || r.type === 'Iade')
     const totalVolume = invoiceLike.filter((r) => r.status !== 'CANCELLED').reduce((sum, r) => sum + (r.grandAmount ?? 0), 0)
@@ -242,9 +339,85 @@ export function SalesTransactionsPage() {
   }
 
   const columns: ColumnDef<Row>[] = [
-    { key: 'type', header: 'Tip', accessor: (r) => r.type, filterType: 'enum', enumOptions: ['Fatura', 'Irsaliye', 'Iade'], width: '110px' },
-    { key: 'number', header: 'Evrak No', accessor: (r) => r.number, filterType: 'text' },
-    { key: 'party', header: 'Musteri (Cari)', accessor: (r) => r.party, filterType: 'text' },
+    {
+      key: 'number',
+      header: 'Belge No',
+      accessor: (r) => r.number,
+      filterType: 'text',
+      render: (r) => {
+        const target = belgeNoTarget(r)
+        return target ? (
+          <span className="cell-link" onClick={() => navigate(target)}>
+            {r.number}
+          </span>
+        ) : (
+          <span>{r.number}</span>
+        )
+      },
+    },
+    {
+      key: 'type',
+      header: 'Tip',
+      accessor: (r) => r.type,
+      filterType: 'enum',
+      enumOptions: ['Fatura', 'Irsaliye', 'Iade'],
+      width: '110px',
+      render: (r) => {
+        const cls = r.type === 'Irsaliye' ? 'doc-type-badge-despatch' : r.type === 'Fatura' ? 'doc-type-badge-invoice' : 'doc-type-badge-return'
+        return <span className={`doc-type-badge ${cls}`}>{r.type === 'Irsaliye' ? 'İrsaliye' : r.type === 'Fatura' ? 'Fatura' : 'İade'}</span>
+      },
+    },
+    {
+      key: 'party',
+      header: 'Musteri (Cari)',
+      accessor: (r) => r.party,
+      filterType: 'text',
+      render: (r) => (
+        <span className="cell-link" onClick={() => navigate(`/sales/customers/${r.partyId}/edit?readOnly=true`)}>
+          {r.party}
+        </span>
+      ),
+    },
+    {
+      key: 'evrakTipi',
+      header: 'Evrak Tipi',
+      accessor: (r) => (r.type === 'Fatura' ? ((r.raw as Invoice).invoiceType ?? '-') : r.type === 'Iade' ? 'İade' : '-'),
+      filterType: 'text',
+      width: '110px',
+    },
+    {
+      key: 'evrakDurumu',
+      header: 'Evrak Durumu',
+      accessor: (r) => (r.type === 'Fatura' ? ((r.raw as Invoice).paymentStatus ?? '-') : '-'),
+      filterType: 'enum',
+      enumOptions: ['Açık', 'Kapalı'],
+      width: '110px',
+      render: (r) => {
+        if (r.type !== 'Fatura') return <span>-</span>
+        const badge = evrakDurumu((r.raw as Invoice).paymentStatus)
+        return badge ? <span className={`status-badge ${badge.colorClass}`}>{badge.label}</span> : <span>-</span>
+      },
+    },
+    {
+      key: 'durum',
+      header: 'Durum',
+      accessor: (r) => {
+        if (r.type === 'Fatura') return faturaDurum(r.status, (r.raw as Invoice).efaturaStatus).label
+        if (r.type === 'Irsaliye') return irsaliyeDurum(r.status, (r.raw as DeliveryNote).state).label
+        return iadeDurum(r.status).label
+      },
+      filterType: 'enum',
+      enumOptions: ['Taslak', 'Gönderime Hazır', 'Kesinleşti', 'Reddedildi', 'Hata Alındı', 'Faturalaştı', 'Onay Bekliyor', 'Onaylandı', 'İptal'],
+      render: (r) => {
+        const badge =
+          r.type === 'Fatura'
+            ? faturaDurum(r.status, (r.raw as Invoice).efaturaStatus)
+            : r.type === 'Irsaliye'
+              ? irsaliyeDurum(r.status, (r.raw as DeliveryNote).state)
+              : iadeDurum(r.status)
+        return <span className={`status-badge ${badge.colorClass}`}>{badge.label}</span>
+      },
+    },
     {
       key: 'date',
       header: 'Tarih & Vade',
@@ -258,14 +431,6 @@ export function SalesTransactionsPage() {
       ),
     },
     { key: 'salesmanCode', header: 'Plasiyer', accessor: (r) => r.salesmanCode, filterType: 'text', width: '110px' },
-    {
-      key: 'status',
-      header: 'Durum',
-      accessor: (r) => r.statusLabel,
-      filterType: 'enum',
-      enumOptions: ['Taslak', 'Onay Bekliyor', 'Onaylandı', 'Açık', 'Faturalandı', 'İptal'],
-      render: (r) => <span className={`status-badge ${r.statusColorClass}`}>{r.statusLabel}</span>,
-    },
     { key: 'netAmount', header: 'Net Tutar', accessor: (r) => r.netAmount ?? 0, filterType: 'numberRange', render: (r) => money(r.netAmount) },
     { key: 'grandAmount', header: 'Genel Toplam', accessor: (r) => r.grandAmount ?? 0, filterType: 'numberRange', render: (r) => money(r.grandAmount) },
   ]
@@ -273,7 +438,7 @@ export function SalesTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satis Yonetimi', 'Islemler', 'Satis Hareketleri']}
+        breadcrumb={['Satis Yonetimi', 'Raporlar', 'Satis Hareketleri']}
         title="Satis Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
       />
@@ -337,7 +502,9 @@ export function SalesTransactionsPage() {
         )}
       />
 
-      {traceRow && <LinkedDocumentsModal steps={buildTraceSteps(traceRow, invoiceById)} onClose={() => setTraceRow(null)} />}
+      {traceRow && (
+        <LinkedDocumentsModal steps={buildTraceSteps(traceRow, invoiceById, deliveryNoteById, journalEntries)} onClose={() => setTraceRow(null)} />
+      )}
     </div>
   )
 }

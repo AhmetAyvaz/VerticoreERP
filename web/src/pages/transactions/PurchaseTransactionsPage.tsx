@@ -1,7 +1,8 @@
-import { CheckCircle2, Download, Hourglass, Link2, PackageCheck, TrendingUp, Undo2, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, Hourglass, Link2, NotebookPen, PackageCheck, TrendingUp, Undo2, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CreditNote, DeliveryNote, PurchaseInvoice, Supplier, Warehouse } from '../../api/types'
+import type { CreditNote, DeliveryNote, JournalEntry, PurchaseInvoice, Supplier, Warehouse } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
@@ -15,83 +16,161 @@ interface Row {
   number: string
   date: string
   status: string
-  statusLabel: string
-  statusColorClass: string
   netAmount: number | null
   grandAmount: number | null
   party: string
+  partyId?: number
   warehouseName: string
   raw: PurchaseInvoice | DeliveryNote | CreditNote
 }
 
-/** bkz. GÖREV bölüm 2.B "Durum Badgeleri" (REQUEST-Gri/ORDERED-Sarı/RECEIVED-Mavi/INVOICED-Yeşil/
- * CANCELLED-Kırmızı). Bu projede GERÇEK bir Satınalma Siparişi (PO) modülü/durum makinesi YOK
- * (serp-spec.md'de Sipariş kavramı hiç geçmiyor - bkz. PROGRESS.md madde 89), o yüzden bu 5
- * rozet UYDURULMADI - GERÇEKTEN VAR OLAN DocumentStatus/DeliveryNoteStatus değerlerine, GÖREV'in
- * renk PALETİNİ olabildiğince koruyarak dürüstçe eşlendi: DRAFT (henüz taahhüt edilmemiş fatura
- * taslağı) -> REQUEST'in "Talep" ruhuyla Gri; PENDING_APPROVAL (onay sürecinde) -> ORDERED'ın
- * "sürüyor/bekliyor" ruhuyla Sarı; DeliveryNoteStatus.OPEN (Gelen İrsaliye - mal FİİLEN depoya
- * girmiş ama henüz faturalanmamış) -> RECEIVED ile TAM ÖRTÜŞÜR (Mavi); APPROVED/INVOICED ->
- * INVOICED (Yeşil, GÖREV'in kendi rengiyle BİREBİR); CANCELLED -> CANCELLED (Kırmızı, BİREBİR). */
-function classifyPurchaseInvoiceStatus(status: string): { label: string; colorClass: string } {
-  switch (status) {
-    case 'APPROVED':
-      return { label: 'Faturalandı', colorClass: 'status-badge-green' }
-    case 'CANCELLED':
-      return { label: 'İptal', colorClass: 'status-badge-red' }
-    case 'PENDING_APPROVAL':
-      return { label: 'Onay Bekliyor', colorClass: 'status-badge-amber' }
+const PURCHASE_INVOICE_APPROVED = 'PURCHASE_INVOICE_APPROVED'
+const PURCHASE_RETURN_APPROVED = 'PURCHASE_RETURN_APPROVED'
+
+/** bkz. SalesTransactionsPage.tsx'in AYNI adlı fonksiyonlarının yorumları - Satın Alma tarafı
+ * mantık olarak BİREBİR aynıdır (`PurchaseInvoice`nin de kendi `paymentStatus`/`efaturaStatus`
+ * alanları var), yalnızca tip isimleri farklıdır. */
+function evrakDurumu(paymentStatus?: 'ACIK' | 'KAPALI'): { label: string; colorClass: string } | null {
+  if (!paymentStatus) return null
+  return paymentStatus === 'KAPALI' ? { label: 'Kapalı', colorClass: 'status-payment-closed' } : { label: 'Açık', colorClass: 'status-payment-open' }
+}
+function faturaDurum(status: string | undefined, efaturaStatus: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  switch (efaturaStatus) {
+    case 'CONFIRMED':
+      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+    case 'REJECTED':
+      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
+    case 'PENDING':
+      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
     default:
-      return { label: 'Talep (Taslak)', colorClass: 'status-badge-gray' }
+      return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }
 }
-function classifyDeliveryNoteStatus(status: string): { label: string; colorClass: string } {
-  switch (status) {
-    case 'INVOICED':
-      return { label: 'Faturalandı', colorClass: 'status-badge-green' }
-    case 'CANCELLED':
-      return { label: 'İptal', colorClass: 'status-badge-red' }
+function irsaliyeDurum(status: string | undefined, state: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  if (status === 'INVOICED') return { label: 'Faturalaştı', colorClass: 'status-badge-blue' }
+  switch (state) {
+    case 'KESINLESTI':
+      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+    case 'HATA_ALINDI':
+      return { label: 'Hata Alındı', colorClass: 'status-badge-red' }
+    case 'REDDEDILDI':
+      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
+    case 'GONDERIME_HAZIR':
+      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
     default:
-      return { label: 'Teslim Alındı', colorClass: 'status-badge-blue' }
+      return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }
+}
+function iadeDurum(status: string | undefined): { label: string; colorClass: string } {
+  if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
+  if (status === 'APPROVED') return { label: 'Onaylandı', colorClass: 'status-badge-green' }
+  if (status === 'PENDING_APPROVAL') return { label: 'Onay Bekliyor', colorClass: 'status-badge-amber' }
+  return { label: 'Taslak', colorClass: 'status-badge-amber' }
 }
 
 function money(n: number | null): string {
   return n == null ? '-' : `${formatMoney(n)} TRY`
 }
 
-function buildTraceSteps(row: Row, invoiceById: Map<number, PurchaseInvoice>): TraceStep[] {
+function openInNewTab(route: string) {
+  window.open(route, '_blank', 'noopener')
+}
+
+/** bkz. SalesTransactionsPage.tsx'in AYNI adlı fonksiyonunun yorumu - İade için burada da hiçbir
+ * görüntüleme/düzenleme ekranı yok, bilinçli olarak tıklanamaz. */
+function belgeNoTarget(row: Row): string | null {
+  if (row.type === 'Fatura') return `/purchases/invoices/form?editId=${row.id}`
+  if (row.type === 'Irsaliye') return `/purchases/delivery-notes/form?editId=${row.id}`
+  return null
+}
+
+function buildTraceSteps(
+  row: Row,
+  invoiceById: Map<number, PurchaseInvoice>,
+  deliveryNoteById: Map<number, DeliveryNote>,
+  journalEntries: JournalEntry[],
+): TraceStep[] {
+  const findJe = (sourceEvent: string, sourceDocumentId?: number) =>
+    sourceDocumentId == null ? undefined : journalEntries.find((je) => je.sourceEvent === sourceEvent && je.sourceDocumentId === sourceDocumentId)
+  const yevmiyeStep = (je: JournalEntry | undefined): TraceStep | null =>
+    je
+      ? {
+          key: 'je',
+          icon: NotebookPen,
+          colorClass: 'kpi-card-icon-purple',
+          typeLabel: 'Yevmiye Fişi',
+          number: je.entryNumber ?? '-',
+          date: je.entryDate,
+          amount: je.totalAmount,
+          onOpen: () => openInNewTab(`/accounting/journal-entries/view/${je.id}`),
+        }
+      : null
+
   if (row.type === 'Irsaliye') {
     const dn = row.raw as DeliveryNote
     const steps: TraceStep[] = [
-      { key: 'dn', icon: PackageCheck, colorClass: 'kpi-card-icon-orange', typeLabel: 'Gelen İrsaliye', number: dn.deliveryNoteNumber ?? '-', current: true },
+      {
+        key: 'dn',
+        icon: PackageCheck,
+        colorClass: 'kpi-card-icon-orange',
+        typeLabel: 'Gelen İrsaliye',
+        number: dn.deliveryNoteNumber ?? '-',
+        date: dn.deliveryDate,
+        current: true,
+        onOpen: () => openInNewTab(`/purchases/delivery-notes/form?editId=${dn.id}`),
+      },
     ]
     if (dn.linkedInvoiceId) {
+      const inv = invoiceById.get(dn.linkedInvoiceId)
       steps.push({
         key: 'inv',
         icon: Download,
         colorClass: 'kpi-card-icon-green',
         typeLabel: 'Gelen Fatura',
-        number: dn.linkedInvoiceNumber ?? `#${dn.linkedInvoiceId}`,
+        number: dn.linkedInvoiceNumber ?? inv?.invoiceNumber ?? `#${dn.linkedInvoiceId}`,
+        date: inv?.invoiceDate,
+        amount: inv?.grandTotal,
+        onOpen: () => openInNewTab(`/purchases/invoices/form?editId=${dn.linkedInvoiceId}`),
       })
+      const je = yevmiyeStep(findJe(PURCHASE_INVOICE_APPROVED, dn.linkedInvoiceId))
+      if (je) steps.push(je)
     }
     return steps
   }
   if (row.type === 'Fatura') {
     const inv = row.raw as PurchaseInvoice
-    const dnNumbers = inv.linkedDeliveryNoteNumbers?.length
-      ? inv.linkedDeliveryNoteNumbers
+    const dnEntries: { id?: number; number: string }[] = inv.linkedDeliveryNoteIds?.length
+      ? inv.linkedDeliveryNoteIds.map((id, i) => ({ id, number: inv.linkedDeliveryNoteNumbers?.[i] ?? `#${id}` }))
       : inv.linkedDeliveryNoteId
-        ? [inv.linkedDeliveryNoteNumber ?? `#${inv.linkedDeliveryNoteId}`]
+        ? [{ id: inv.linkedDeliveryNoteId, number: inv.linkedDeliveryNoteNumber ?? `#${inv.linkedDeliveryNoteId}` }]
         : []
-    const steps: TraceStep[] = dnNumbers.map((num, i) => ({
-      key: `dn-${i}`,
-      icon: PackageCheck,
-      colorClass: 'kpi-card-icon-orange',
-      typeLabel: 'Gelen İrsaliye',
-      number: num,
-    }))
-    steps.push({ key: 'inv', icon: Download, colorClass: 'kpi-card-icon-green', typeLabel: 'Gelen Fatura', number: inv.invoiceNumber ?? '-', current: true })
+    const steps: TraceStep[] = dnEntries.map((e, i) => {
+      const dn = e.id != null ? deliveryNoteById.get(e.id) : undefined
+      return {
+        key: `dn-${i}`,
+        icon: PackageCheck,
+        colorClass: 'kpi-card-icon-orange',
+        typeLabel: 'Gelen İrsaliye',
+        number: e.number,
+        date: dn?.deliveryDate,
+        onOpen: e.id != null ? () => openInNewTab(`/purchases/delivery-notes/form?editId=${e.id}`) : undefined,
+      }
+    })
+    steps.push({
+      key: 'inv',
+      icon: Download,
+      colorClass: 'kpi-card-icon-green',
+      typeLabel: 'Gelen Fatura',
+      number: inv.invoiceNumber ?? '-',
+      date: inv.invoiceDate,
+      amount: inv.grandTotal,
+      current: true,
+      onOpen: () => openInNewTab(`/purchases/invoices/form?editId=${inv.id}`),
+    })
+    const je = yevmiyeStep(findJe(PURCHASE_INVOICE_APPROVED, inv.id))
+    if (je) steps.push(je)
     return steps
   }
   const cn = row.raw as CreditNote
@@ -104,28 +183,41 @@ function buildTraceSteps(row: Row, invoiceById: Map<number, PurchaseInvoice>): T
       colorClass: 'kpi-card-icon-green',
       typeLabel: 'Gelen Fatura',
       number: orig?.invoiceNumber ?? `#${cn.originalInvoiceId}`,
+      date: orig?.invoiceDate,
+      amount: orig?.grandTotal,
+      onOpen: () => openInNewTab(`/purchases/invoices/form?editId=${cn.originalInvoiceId}`),
     })
   }
-  steps.push({ key: 'cn', icon: Undo2, colorClass: 'kpi-card-icon-purple', typeLabel: 'İade', number: cn.creditNoteNumber ?? '-', current: true })
+  steps.push({
+    key: 'cn',
+    icon: Undo2,
+    colorClass: 'kpi-card-icon-purple',
+    typeLabel: 'İade',
+    number: cn.creditNoteNumber ?? '-',
+    date: cn.creditNoteDate,
+    amount: cn.grandTotal,
+    current: true,
+  })
+  const je = yevmiyeStep(findJe(PURCHASE_RETURN_APPROVED, cn.id))
+  if (je) steps.push(je)
   return steps
 }
 
-/** bkz. serp-spec.md SS2.4 (Satin Alma Hareketleri). "KONSOLİDE HAREKET MODÜLLERİ REFACTORING"
- * master prompt bölüm 1/2.B - KPI Header Grid + Filtreleme Barı + "Bağlı Evraklar" traceability
- * modalı eklendi (bkz. SalesTransactionsPage'in AYNI mimarisi - kod yorumları orada, mükerrer
- * anlatılmadı). Durum rozetlerinin GÖREV'in uydurma PO-lifecycle'ından bu projenin GERÇEK durum
- * makinesine uyarlanma gerekçesi yukarıdaki classifyPurchaseInvoiceStatus/
- * classifyDeliveryNoteStatus yorumlarında.
+/** bkz. serp-spec.md SS2.4 (Satin Alma Hareketleri). "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET
+ * RAPORLARI REFACTORING" master prompt - bkz. SalesTransactionsPage.tsx'in AYNI mimarisi (kod
+ * yorumları orada, mükerrer anlatılmadı); rota `/purchases/reports/movements`.
  *
  * Fatura satirlarindaki Onayla aksiyonu, docs/ui-patterns.md "Kaldirilacak - gomulu hareketler
  * tablosu" karari geregi PurchaseInvoiceFormPage'den buraya tasindi (ayni kosul/API cagrisi,
  * mantik degismedi). */
 export function PurchaseTransactionsPage() {
+  const navigate = useNavigate()
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [deliveryNotes, setDeliveryNotes] = useState<DeliveryNote[]>([])
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([])
   const [error, setError] = useState<string | null>(null)
   const [traceRow, setTraceRow] = useState<Row | null>(null)
 
@@ -136,18 +228,21 @@ export function PurchaseTransactionsPage() {
       apiClient.get<CreditNote[]>('/api/returns', { params: { direction: 'PURCHASE' } }),
       apiClient.get<Supplier[]>('/api/purchases/suppliers'),
       apiClient.get<Warehouse[]>('/api/inventory/warehouses'),
-    ]).then(([inv, dn, cn, sup, wh]) => {
+      apiClient.get<JournalEntry[]>('/api/accounting/journal-entries'),
+    ]).then(([inv, dn, cn, sup, wh, je]) => {
       setInvoices(inv.data)
       setDeliveryNotes(dn.data)
       setCreditNotes(cn.data)
       setSuppliers(sup.data)
       setWarehouses(wh.data)
+      setJournalEntries(je.data)
     })
   }
 
   useEffect(load, [])
 
   const invoiceById = useMemo(() => new Map(invoices.filter((i) => i.id != null).map((i) => [i.id as number, i])), [invoices])
+  const deliveryNoteById = useMemo(() => new Map(deliveryNotes.filter((d) => d.id != null).map((d) => [d.id as number, d])), [deliveryNotes])
   const supplierById = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers])
   const warehouseById = useMemo(() => new Map(warehouses.map((w) => [w.id, w])), [warehouses])
   const partyName = (id?: number) => (id != null ? (supplierById.get(id)?.companyName ?? `#${id}`) : '-')
@@ -156,55 +251,45 @@ export function PurchaseTransactionsPage() {
   const deliveryNoteReferenceNet = (dn: DeliveryNote): number => dn.items.reduce((sum, it) => sum + it.quantity * it.unitPrice, 0)
 
   const rows: Row[] = useMemo(() => {
-    const fromInvoices: Row[] = invoices.map((i) => {
-      const s = classifyPurchaseInvoiceStatus(i.status ?? 'DRAFT')
-      return {
-        type: 'Fatura',
-        id: i.id,
-        number: i.invoiceNumber ?? '-',
-        date: i.invoiceDate,
-        status: i.status ?? 'DRAFT',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: i.netTotal ?? null,
-        grandAmount: i.grandTotal ?? null,
-        party: partyName(i.supplierId),
-        warehouseName: warehouseName(i.warehouseId),
-        raw: i,
-      }
-    })
-    const fromDeliveryNotes: Row[] = deliveryNotes.map((d) => {
-      const s = classifyDeliveryNoteStatus(d.status ?? 'OPEN')
-      return {
-        type: 'Irsaliye',
-        number: d.deliveryNoteNumber ?? '-',
-        date: d.deliveryDate,
-        status: d.status ?? 'OPEN',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: deliveryNoteReferenceNet(d),
-        grandAmount: null,
-        party: partyName(d.partyId),
-        warehouseName: warehouseName(d.warehouseId),
-        raw: d,
-      }
-    })
-    const fromCreditNotes: Row[] = creditNotes.map((r) => {
-      const s = classifyPurchaseInvoiceStatus(r.status ?? 'DRAFT')
-      return {
-        type: 'Iade',
-        number: r.creditNoteNumber ?? '-',
-        date: r.creditNoteDate,
-        status: r.status ?? 'DRAFT',
-        statusLabel: s.label,
-        statusColorClass: s.colorClass,
-        netAmount: r.netTotal ?? null,
-        grandAmount: r.grandTotal ?? null,
-        party: partyName(r.partyId),
-        warehouseName: warehouseName(r.warehouseId),
-        raw: r,
-      }
-    })
+    const fromInvoices: Row[] = invoices.map((i) => ({
+      type: 'Fatura',
+      id: i.id,
+      number: i.invoiceNumber ?? '-',
+      date: i.invoiceDate,
+      status: i.status ?? 'DRAFT',
+      netAmount: i.netTotal ?? null,
+      grandAmount: i.grandTotal ?? null,
+      party: partyName(i.supplierId),
+      partyId: i.supplierId,
+      warehouseName: warehouseName(i.warehouseId),
+      raw: i,
+    }))
+    const fromDeliveryNotes: Row[] = deliveryNotes.map((d) => ({
+      type: 'Irsaliye',
+      id: d.id,
+      number: d.deliveryNoteNumber ?? '-',
+      date: d.deliveryDate,
+      status: d.status ?? 'OPEN',
+      netAmount: deliveryNoteReferenceNet(d),
+      grandAmount: null,
+      party: partyName(d.partyId),
+      partyId: d.partyId,
+      warehouseName: warehouseName(d.warehouseId),
+      raw: d,
+    }))
+    const fromCreditNotes: Row[] = creditNotes.map((r) => ({
+      type: 'Iade',
+      id: r.id,
+      number: r.creditNoteNumber ?? '-',
+      date: r.creditNoteDate,
+      status: r.status ?? 'DRAFT',
+      netAmount: r.netTotal ?? null,
+      grandAmount: r.grandTotal ?? null,
+      party: partyName(r.partyId),
+      partyId: r.partyId,
+      warehouseName: warehouseName(r.warehouseId),
+      raw: r,
+    }))
     const combined = [...fromInvoices, ...fromDeliveryNotes, ...fromCreditNotes]
     combined.sort((a, b) => (a.date < b.date ? 1 : -1))
     return combined
@@ -232,26 +317,100 @@ export function PurchaseTransactionsPage() {
   }
 
   const columns: ColumnDef<Row>[] = [
-    { key: 'type', header: 'Tip', accessor: (r) => r.type, filterType: 'enum', enumOptions: ['Fatura', 'Irsaliye', 'Iade'], width: '110px' },
-    { key: 'number', header: 'Belge No / Fis No', accessor: (r) => r.number, filterType: 'text' },
-    { key: 'party', header: 'Tedarikci', accessor: (r) => r.party, filterType: 'text' },
+    {
+      key: 'number',
+      header: 'Belge No',
+      accessor: (r) => r.number,
+      filterType: 'text',
+      render: (r) => {
+        const target = belgeNoTarget(r)
+        return target ? (
+          <span className="cell-link" onClick={() => navigate(target)}>
+            {r.number}
+          </span>
+        ) : (
+          <span>{r.number}</span>
+        )
+      },
+    },
+    {
+      key: 'type',
+      header: 'Tip',
+      accessor: (r) => r.type,
+      filterType: 'enum',
+      enumOptions: ['Fatura', 'Irsaliye', 'Iade'],
+      width: '110px',
+      render: (r) => {
+        const cls = r.type === 'Irsaliye' ? 'doc-type-badge-despatch' : r.type === 'Fatura' ? 'doc-type-badge-invoice' : 'doc-type-badge-return'
+        return <span className={`doc-type-badge ${cls}`}>{r.type === 'Irsaliye' ? 'İrsaliye' : r.type === 'Fatura' ? 'Fatura' : 'İade'}</span>
+      },
+    },
+    {
+      key: 'party',
+      header: 'Tedarikci',
+      accessor: (r) => r.party,
+      filterType: 'text',
+      render: (r) => (
+        <span className="cell-link" onClick={() => navigate(`/purchases/suppliers/${r.partyId}/edit?readOnly=true`)}>
+          {r.party}
+        </span>
+      ),
+    },
+    {
+      key: 'evrakTipi',
+      header: 'Evrak Tipi',
+      accessor: (r) => (r.type === 'Fatura' ? ((r.raw as PurchaseInvoice).invoiceType ?? '-') : r.type === 'Iade' ? 'İade' : '-'),
+      filterType: 'text',
+      width: '110px',
+    },
+    {
+      key: 'evrakDurumu',
+      header: 'Evrak Durumu',
+      accessor: (r) => (r.type === 'Fatura' ? ((r.raw as PurchaseInvoice).paymentStatus ?? '-') : '-'),
+      filterType: 'enum',
+      enumOptions: ['Açık', 'Kapalı'],
+      width: '110px',
+      render: (r) => {
+        if (r.type !== 'Fatura') return <span>-</span>
+        const badge = evrakDurumu((r.raw as PurchaseInvoice).paymentStatus)
+        return badge ? <span className={`status-badge ${badge.colorClass}`}>{badge.label}</span> : <span>-</span>
+      },
+    },
+    {
+      key: 'durum',
+      header: 'Durum',
+      accessor: (r) => {
+        if (r.type === 'Fatura') return faturaDurum(r.status, (r.raw as PurchaseInvoice).efaturaStatus).label
+        if (r.type === 'Irsaliye') return irsaliyeDurum(r.status, (r.raw as DeliveryNote).state).label
+        return iadeDurum(r.status).label
+      },
+      filterType: 'enum',
+      enumOptions: ['Taslak', 'Gönderime Hazır', 'Kesinleşti', 'Reddedildi', 'Hata Alındı', 'Faturalaştı', 'Onay Bekliyor', 'Onaylandı', 'İptal'],
+      render: (r) => {
+        const badge =
+          r.type === 'Fatura'
+            ? faturaDurum(r.status, (r.raw as PurchaseInvoice).efaturaStatus)
+            : r.type === 'Irsaliye'
+              ? irsaliyeDurum(r.status, (r.raw as DeliveryNote).state)
+              : iadeDurum(r.status)
+        return <span className={`status-badge ${badge.colorClass}`}>{badge.label}</span>
+      },
+    },
     { key: 'date', header: 'Islem Tarihi', accessor: (r) => r.date, filterType: 'dateRange', render: (r) => formatDateTR(r.date) },
     { key: 'warehouseName', header: 'Hedef Depo', accessor: (r) => r.warehouseName, filterType: 'text', width: '140px' },
     {
-      key: 'status',
-      header: 'Durum',
-      accessor: (r) => r.statusLabel,
-      filterType: 'enum',
-      enumOptions: ['Talep (Taslak)', 'Onay Bekliyor', 'Teslim Alındı', 'Faturalandı', 'İptal'],
-      render: (r) => <span className={`status-badge ${r.statusColorClass}`}>{r.statusLabel}</span>,
+      key: 'grandAmount',
+      header: 'Toplam Tutar',
+      accessor: (r) => r.grandAmount ?? r.netAmount ?? 0,
+      filterType: 'numberRange',
+      render: (r) => money(r.grandAmount ?? r.netAmount),
     },
-    { key: 'grandAmount', header: 'Toplam Tutar', accessor: (r) => r.grandAmount ?? r.netAmount ?? 0, filterType: 'numberRange', render: (r) => money(r.grandAmount ?? r.netAmount) },
   ]
 
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satin Alma Yonetimi', 'Islemler', 'Satin Alma Hareketleri']}
+        breadcrumb={['Satin Alma Yonetimi', 'Raporlar', 'Satin Alma Hareketleri']}
         title="Satin Alma Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
       />
@@ -315,7 +474,9 @@ export function PurchaseTransactionsPage() {
         )}
       />
 
-      {traceRow && <LinkedDocumentsModal steps={buildTraceSteps(traceRow, invoiceById)} onClose={() => setTraceRow(null)} />}
+      {traceRow && (
+        <LinkedDocumentsModal steps={buildTraceSteps(traceRow, invoiceById, deliveryNoteById, journalEntries)} onClose={() => setTraceRow(null)} />
+      )}
     </div>
   )
 }

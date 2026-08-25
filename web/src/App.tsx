@@ -143,9 +143,12 @@ function App() {
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />
           <Route path="finance/checks/form" element={<CheckNoteFormPage />} />
           <Route path="finance/checks" element={<CheckNoteListPage />} />
-          <Route path="sales/transactions" element={<SalesTransactionsPage />} />
-          <Route path="purchases/transactions" element={<PurchaseTransactionsPage />} />
-          <Route path="inventory/transactions" element={<InventoryTransactionsPage />} />
+          {/* bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
+              prompt bölüm 1 - eski /sales|purchases|inventory/transactions rotaları RAPORLAR
+              akordiyonuna taşınmayı yansıtacak şekilde /reports/movements'a taşındı. */}
+          <Route path="sales/reports/movements" element={<SalesTransactionsPage />} />
+          <Route path="purchases/reports/movements" element={<PurchaseTransactionsPage />} />
+          <Route path="inventory/reports/movements" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
           <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
           {/* bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR

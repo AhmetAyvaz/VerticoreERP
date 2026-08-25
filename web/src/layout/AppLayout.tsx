@@ -8,6 +8,7 @@ import {
   Building2,
   Calculator,
   CalendarRange,
+  TrendingDown,
   ChevronRight,
   Clock,
   ClipboardList,
@@ -99,13 +100,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/customers': Users,
   '/sales/invoices': FileText,
   '/sales/pos': ShoppingCart,
-  '/sales/transactions': Repeat,
   '/sales/delivery-notes': Truck,
   '/sales/settings/customer-groups': UserCog,
   '/sales/settings': Settings,
   '/purchases/suppliers': PackageSearch,
   '/purchases/invoices': FileText,
-  '/purchases/transactions': Repeat,
   '/purchases/delivery-notes': Truck,
   '/purchases/settings/supplier-groups': UserCog,
   '/purchases/settings': Settings,
@@ -113,8 +112,14 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/warehouses': WarehouseIcon,
   '/inventory/drivers': Truck,
   '/inventory/stock-opening': FileInput,
-  '/inventory/transactions': Repeat,
   '/inventory/counting/list': ListOrdered,
+  // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master prompt
+  // bölüm 1 - Hareket sayfaları İŞLEMLER'den RAPORLAR'a taşındı (rota "/reports/" öneki
+  // aldığı için categorize() otomatik olarak REPORTS'a yerleştirir, ayrı bir özel-durum
+  // KODU gerekmedi).
+  '/sales/reports/movements': TrendingUp,
+  '/purchases/reports/movements': TrendingDown,
+  '/inventory/reports/movements': Repeat,
   '/inventory/reports/current-status': Gauge,
   '/inventory/reports/reorder-alerts': AlertTriangle,
   '/inventory/reports/audit-trail': History,
@@ -222,9 +227,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/transactions/form',
   '/finance/checks/form',
   '/finance/checks',
-  '/sales/transactions',
-  '/purchases/transactions',
-  '/inventory/transactions',
+  '/sales/reports/movements',
+  '/purchases/reports/movements',
+  '/inventory/reports/movements',
   '/inventory/counting/list',
   '/finance/transactions',
   '/accounting/transactions',
@@ -300,17 +305,20 @@ const SIDEBAR_OPEN_GROUPS_KEY = 'sidebar_open_subgroups'
 
 type SubCategory = 'OPERATIONS' | 'REPORTS' | 'SETUP'
 
+// bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master prompt bölüm 1 -
+// "KURULUM" -> "TANIMLAMALAR" olarak yeniden adlandırıldı, sıralama TANIMLAMALAR -> İŞLEMLER ->
+// RAPORLAR standardına geçti (eskiden İşlemler -> Raporlar -> Kurulum idi).
 const SUBCATEGORY_LABELS: Record<SubCategory, string> = {
   OPERATIONS: 'Islemler',
   REPORTS: 'Raporlar',
-  SETUP: 'Kurulum',
+  SETUP: 'Tanimlamalar',
 }
 const SUBCATEGORY_ICONS: Record<SubCategory, LucideIcon> = {
   OPERATIONS: ListChecks,
   REPORTS: BarChart3,
   SETUP: SlidersHorizontal,
 }
-const SUBCATEGORY_ORDER: SubCategory[] = ['OPERATIONS', 'REPORTS', 'SETUP']
+const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS']
 
 // bkz. GÖREV bölüm 1.2 (Modul Ici Hiyerarsik Yapilandirma) - her modul
 // Islemler/Raporlar/Kurulum alt kategorilerine ayrilir. Yalnizca birden

@@ -74,12 +74,15 @@ function sourceDocMeta(movementType: string): { label: string; icon: LucideIcon;
 
 function buildTraceSteps(m: StockMovement, bucket: Bucket): TraceStep[] {
   const meta = BUCKET_META[bucket]
+  const amount = Math.abs(signedQuantity(m, bucket)) * (m.unitCost ?? 0)
   const current: TraceStep = {
     key: 'mv',
     icon: meta.icon,
     colorClass: meta.colorClass,
     typeLabel: `Stok Hareketi (${meta.label})`,
     number: m.productStockCode ?? m.productName ?? `#${m.id}`,
+    date: m.movementDate,
+    amount,
     current: true,
   }
   if (!m.relatedDocumentNumber) return [current]
@@ -92,6 +95,15 @@ function buildTraceSteps(m: StockMovement, bucket: Bucket): TraceStep[] {
  * Evraklar" modalı ve GÖREV'in tam 5'li Hareket Tipi ikon şeması (Giriş/Çıkış/Transfer/Sayım
  * Eksiği/Sayım Fazlası) eklendi. "Stok Kodu & Ürün Adı"/"Kaynak-Hedef Depo-Cari"/"İlgili Belge
  * No" kolonları backend'in (bkz. StockMovementController) YENİ çözümlenmiş alanlarını kullanır.
+ *
+ * <p>bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master prompt bölüm
+ * 1 - rota `/inventory/transactions`'tan `/inventory/reports/movements`'a taşındı (RAPORLAR
+ * akordiyonuna). Bölüm 2-3'ün Belge No/Tip/Evrak Tipi/Evrak Durumu sütun spesifikasyonu bu
+ * sayfaya UYGULANMADI - o bölümlerin durum sözlüğü (Taslak/Gönderime Hazır/Kesinleşti vb.)
+ * Fatura/İrsaliye evrak modeline özgüdür, bu sayfanın satırları (Hareket Tipi: Giriş/Çıkış/
+ * Transfer/Sayım Eksiği/Sayım Fazlası) TAMAMEN farklı bir kavram kümesidir - kendi, madde
+ * 89'da zaten kurulan kolon mimarisi korundu, yalnızca Bağlı Evraklar modalı (bölüm 4, tarih/
+ * tutar zenginleştirmesi) ve rota taşınması (bölüm 1) uygulandı.
  *
  * GÖREV'in ortak KPI 4'lüsü (Aktif/Açık İşlem Sayısı, Tamamlanan/Faturalanan Tutar) bir stok
  * hareket DEFTERİ (append-only ledger, iş-akışı durumu OLMAYAN değişmez kayıtlar) için birebir
@@ -191,7 +203,7 @@ export function InventoryTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok Hareketleri']}
+        breadcrumb={['Stok Yonetimi', 'Raporlar', 'Stok Hareketleri']}
         title="Stok Hareketleri"
         badge={{ icon: RefreshCw, text: `Toplam: ${movements.length} Hareket` }}
       />
