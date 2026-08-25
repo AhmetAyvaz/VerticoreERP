@@ -7,17 +7,24 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt. Sayfa 1 (`/stock/counting/
- * scanner`, saha operatörü) ve Sayfa 2 (`/stock/counting/diff-analysis`, yönetici onayı) AYNI
- * sayım oturumunu paylaşır - rotaların İKİSİ de sabit (id İÇERMEZ), bu yüzden "aktif sayım"
- * kavramı şirket başına TEK bir DRAFT/COMPLETED kayıtla modellenir (bkz.
- * StockCountingService#getOrCreateActiveDraft/#getPendingApproval - frontend hiçbir zaman bir
- * sayım id'si URL'e taşımaz, backend "en son DRAFT" / "en son COMPLETED" kaydını çözer).
+ * bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt (madde 87'de kurulan tek-
+ * kullanıcılı, id'siz mimariyi genişletir). Artık BAĞIMSIZ, id'li sayım fişleridir - Sayfa 1
+ * (`/inventory/counting/list`, sidebar'daki TEK giriş noktası) tüm fişleri listeler; Sayfa 2
+ * (`/inventory/counting/scanner/:id`) ve Sayfa 3 (`/inventory/counting/diff-analysis/:id`)
+ * sidebar'da YER ALMAZ, yalnızca liste ekranındaki durum-bazlı aksiyon butonlarından açılır
+ * (bkz. GÖREV bölüm 1 "SADECE... Sidebar menüsüne eklenecektir").
  *
- * <p>"Snapshot ve Dondurma Mimarisi" - {@link #status} DRAFT'tan COMPLETED'a geçtiği AN
- * ({@link StockCountingLine#getSystemQuantity()}) dondurulur ve BİR DAHA DEĞİŞMEZ; APPROVED'a
- * geçişte ({@code #approve}) bu dondurulmuş değerle sayılan miktar karşılaştırılıp jenerik
- * {@code StockMovementService} üzerinden otomatik düzeltme hareketleri işlenir.
+ * <p>"Eşzamanlı Sayım (Multi-User)" - {@link #warehouseId}/{@link #responsibleName} sayımın
+ * KENDİSİNE ait sabit bilgilerdir ("Ana Sorumlu" - sayımı BAŞLATAN kişi); GERÇEK "Katılan
+ * Personeller" listesi AYRI bir tablo/alan DEĞİLDİR - {@code stock_counting_items}teki
+ * DISTINCT {@code user_id} değerlerinden türetilir (bkz. StockCountingService#participants) -
+ * kim okuturasa OTOMATİK katılımcı olur, ayrı bir "davet et" adımı YOK.
+ *
+ * <p>"Dinamik Stok Görünürlüğü" - {@link #isBlindCounting} true iken Sayfa 2 sistem stoğunu
+ * HİÇ göstermez; false iken o depo/ürün için CANLI (henüz dondurulmamış) bakiyeyi referans
+ * olarak gösterir (bkz. StockCountingService#buildLineDtos). Sayım modu ne olursa olsun Sayfa
+ * 3 (diff-analysis) HER ZAMAN dondurulmuş sistem stoğunu (bkz. {@code stock_counting_snapshots},
+ * V52) gösterir - GÖREV'in "Sayım modu ne olursa olsun bu ekranda... karşılaştırılır" kuralı.
  */
 @Entity
 @Table(name = "stock_countings")
@@ -42,9 +49,18 @@ public class StockCounting {
     @Column(name = "responsible_name", length = 150)
     private String responsibleName;
 
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    /** bkz. sınıf yorumu "Dinamik Stok Görünürlüğü" - true: Kör Sayım (varsayılan), false:
+     * Açık Sayım. Sayım BAŞLADIKTAN SONRA değiştirilemez (bkz. StockCountingService - bu alan
+     * yalnızca oluşturma sırasında set edilir). */
+    @Column(name = "is_blind_counting", nullable = false)
+    private Boolean isBlindCounting = true;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private StockCountingStatus status = StockCountingStatus.DRAFT;
+    private StockCountingStatus status = StockCountingStatus.SAYIMDA;
 
     @Column(name = "created_by")
     private Long createdBy;

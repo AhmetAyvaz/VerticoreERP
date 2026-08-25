@@ -2,22 +2,24 @@ package com.serp.web;
 
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockCounting;
-import com.serp.domain.inventory.StockCountingLine;
 import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.user.User;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.UserRepository;
 import com.serp.repository.WarehouseRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.StockCountingService;
 import com.serp.web.dto.StockCountingDto;
 import com.serp.web.dto.StockCountingLineDto;
+import com.serp.web.dto.StockCountingParticipantItemDto;
+import com.serp.web.dto.StockCountingSummaryDto;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt. */
+/** bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt. */
 @RestController
 @RequestMapping("/api/inventory/counting")
 public class StockCountingController {
@@ -25,153 +27,191 @@ public class StockCountingController {
     private final StockCountingService stockCountingService;
     private final ProductRepository productRepository;
     private final WarehouseRepository warehouseRepository;
+    private final UserRepository userRepository;
 
     public StockCountingController(
-            StockCountingService stockCountingService, ProductRepository productRepository, WarehouseRepository warehouseRepository) {
+            StockCountingService stockCountingService,
+            ProductRepository productRepository,
+            WarehouseRepository warehouseRepository,
+            UserRepository userRepository) {
         this.stockCountingService = stockCountingService;
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
+        this.userRepository = userRepository;
     }
 
-    /** bkz. Sayfa 1 (Scanner) açılışı - şirketin aktif DRAFT sayımını döner, yoksa YENİ bir
-     * tane açar (bkz. sınıf yorumu StockCountingService). "Kör Sayım İzolasyonu" - bu yanıtta
-     * `systemQuantity` HİÇ set edilmez. */
-    @PostMapping("/active-draft")
-    public StockCountingDto activeDraft(@RequestBody Map<String, Object> body) {
+    /** bkz. GÖREV bölüm 1 (Sayfa 1 - Stok Sayım Fişleri Listesi). */
+    @GetMapping
+    public List<StockCountingSummaryDto> list() {
+        Long companyId = CurrentUser.get().companyId();
+        return stockCountingService.list(companyId).stream().map(this::toSummaryDto).toList();
+    }
+
+    /** bkz. GÖREV bölüm 1 "Yeni Sayım Başlat Modalı". */
+    @PostMapping
+    public StockCountingDto create(@RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
         Long userId = CurrentUser.get().userId();
         Long warehouseId = body.get("warehouseId") == null ? null : Long.valueOf(String.valueOf(body.get("warehouseId")));
-        String responsibleName = (String) body.get("responsibleName");
         if (warehouseId == null) {
-            warehouseId = warehouseRepository.findByCompanyIdAndIsDefaultTrueAndIsDeletedFalse(companyId).stream()
-                    .findFirst()
-                    .map(Warehouse::getId)
-                    .orElse(null);
+            throw new BusinessRuleViolationException("Depo seciniz");
         }
-        if (warehouseId == null) {
-            throw new BusinessRuleViolationException("Once bir depo seciniz");
-        }
-        StockCounting counting = stockCountingService.getOrCreateActiveDraft(companyId, userId, warehouseId, responsibleName);
-        return toDto(counting, false);
-    }
-
-    @PutMapping("/{id}/warehouse")
-    public StockCountingDto updateWarehouse(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        Long companyId = CurrentUser.get().companyId();
-        Long warehouseId = Long.valueOf(String.valueOf(body.get("warehouseId")));
         String responsibleName = (String) body.get("responsibleName");
-        StockCounting counting = stockCountingService.updateWarehouseAndResponsible(companyId, id, warehouseId, responsibleName);
-        return toDto(counting, false);
-    }
-
-    /** bkz. Sayfa 2 (diff-analysis) açılışı - onay bekleyen (en son COMPLETED) sayımı döner.
-     * Spring'in `@RestController` metodundan {@code null} dönmesi belirsiz bir boş gövdeyle
-     * sonuçlanır (istemci tarafında gerçek bir JSON `null`e GÜVENİLEMEZ) - bu yüzden yokluk
-     * durumu HTTP 404 (`ResponseEntity.notFound()`) ile AÇIKÇA ifade edilir, frontend bunu
-     * yakalayıp "onay bekleyen sayım yok" boş durumunu gösterir. */
-    @GetMapping("/pending-approval")
-    public ResponseEntity<StockCountingDto> pendingApproval() {
-        Long companyId = CurrentUser.get().companyId();
-        StockCounting counting = stockCountingService.getPendingApproval(companyId);
-        if (counting == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(toDto(counting, true));
+        String description = (String) body.get("description");
+        boolean isBlindCounting = body.get("isBlindCounting") == null || Boolean.parseBoolean(String.valueOf(body.get("isBlindCounting")));
+        StockCounting counting = stockCountingService.create(companyId, userId, warehouseId, responsibleName, description, isBlindCounting);
+        return toDto(counting);
     }
 
     @GetMapping("/{id}")
     public StockCountingDto getById(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        StockCounting counting = stockCountingService.getById(companyId, id);
-        // bkz. "Kör Sayım İzolasyonu" - yalnızca COMPLETED/APPROVED (dondurulmuş) sayımlarda
-        // sistem stoğu döner; DRAFT'ta bu uca dahi HİÇ verilmez.
-        boolean includeSystemQuantity = counting.getStatus() != com.serp.domain.inventory.StockCountingStatus.DRAFT;
-        return toDto(counting, includeSystemQuantity);
+        return toDto(stockCountingService.getById(companyId, id));
     }
 
     @PostMapping("/{id}/scan")
     public StockCountingDto scan(@PathVariable Long id, @RequestBody Map<String, String> body) {
         Long companyId = CurrentUser.get().companyId();
+        Long userId = CurrentUser.get().userId();
         String barcode = body.get("barcode");
         if (barcode == null || barcode.isBlank()) {
             throw new BusinessRuleViolationException("Barkod bos olamaz");
         }
-        stockCountingService.scan(companyId, id, barcode);
-        return toDto(stockCountingService.getById(companyId, id), false);
+        stockCountingService.scan(companyId, id, userId, barcode);
+        return toDto(stockCountingService.getById(companyId, id));
     }
 
-    @PutMapping("/{id}/lines/{lineId}")
-    public StockCountingDto setLineQuantity(@PathVariable Long id, @PathVariable Long lineId, @RequestBody Map<String, Object> body) {
+    @PostMapping("/{id}/adjust")
+    public StockCountingDto adjust(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
-        BigDecimal quantity = new BigDecimal(String.valueOf(body.get("quantity")));
-        stockCountingService.setLineQuantity(companyId, id, lineId, quantity);
-        return toDto(stockCountingService.getById(companyId, id), false);
+        Long userId = CurrentUser.get().userId();
+        Long productId = Long.valueOf(String.valueOf(body.get("productId")));
+        BigDecimal delta = new BigDecimal(String.valueOf(body.get("delta")));
+        stockCountingService.adjust(companyId, id, userId, productId, delta);
+        return toDto(stockCountingService.getById(companyId, id));
     }
 
-    @DeleteMapping("/{id}/lines/{lineId}")
-    public StockCountingDto deleteLine(@PathVariable Long id, @PathVariable Long lineId) {
+    @PostMapping("/{id}/remove-product")
+    public StockCountingDto removeProduct(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
-        stockCountingService.deleteLine(companyId, id, lineId);
-        return toDto(stockCountingService.getById(companyId, id), false);
+        Long userId = CurrentUser.get().userId();
+        Long productId = Long.valueOf(String.valueOf(body.get("productId")));
+        stockCountingService.removeProduct(companyId, id, userId, productId);
+        return toDto(stockCountingService.getById(companyId, id));
+    }
+
+    @PostMapping("/{id}/pause")
+    public StockCountingDto pause(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return toDto(stockCountingService.pause(companyId, id));
+    }
+
+    @PostMapping("/{id}/resume")
+    public StockCountingDto resume(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return toDto(stockCountingService.resume(companyId, id));
     }
 
     @PostMapping("/{id}/complete")
     public StockCountingDto complete(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        StockCounting counting = stockCountingService.complete(companyId, id);
-        return toDto(counting, true);
+        return toDto(stockCountingService.complete(companyId, id));
     }
 
     @PostMapping("/{id}/approve")
     public StockCountingDto approve(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        Long userId = CurrentUser.get().userId();
-        StockCounting counting = stockCountingService.approve(companyId, id, userId);
-        return toDto(counting, true);
+        return toDto(stockCountingService.approve(companyId, id));
     }
 
     @PostMapping("/{id}/cancel")
     public StockCountingDto cancel(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        StockCounting counting = stockCountingService.cancel(companyId, id);
-        return toDto(counting, true);
+        return toDto(stockCountingService.cancel(companyId, id));
     }
 
-    private StockCountingDto toDto(StockCounting counting, boolean includeSystemQuantity) {
+    private StockCountingSummaryDto toSummaryDto(StockCounting counting) {
+        StockCountingSummaryDto dto = new StockCountingSummaryDto();
+        dto.setId(counting.getId());
+        dto.setCountingNumber(counting.getCountingNumber());
+        dto.setWarehouseName(warehouseRepository.findById(counting.getWarehouseId()).map(Warehouse::getWarehouseName).orElse(null));
+        dto.setIsBlindCounting(counting.getIsBlindCounting());
+        dto.setCreatedAt(counting.getCreatedAt());
+        dto.setStatus(counting.getStatus().name());
+        dto.setParticipantNames(participantNames(counting.getCompanyId(), counting.getId()));
+        BigDecimal total = stockCountingService.consolidatedQuantities(counting.getId()).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        dto.setTotalQuantity(total);
+        return dto;
+    }
+
+    private StockCountingDto toDto(StockCounting counting) {
         StockCountingDto dto = new StockCountingDto();
         dto.setId(counting.getId());
         dto.setCountingNumber(counting.getCountingNumber());
         dto.setWarehouseId(counting.getWarehouseId());
         dto.setWarehouseName(warehouseRepository.findById(counting.getWarehouseId()).map(Warehouse::getWarehouseName).orElse(null));
         dto.setResponsibleName(counting.getResponsibleName());
+        dto.setDescription(counting.getDescription());
+        dto.setIsBlindCounting(counting.getIsBlindCounting());
         dto.setStatus(counting.getStatus().name());
         dto.setCreatedAt(counting.getCreatedAt());
         dto.setCompletedAt(counting.getCompletedAt());
         dto.setApprovedAt(counting.getApprovedAt());
+        dto.setParticipantNames(participantNames(counting.getCompanyId(), counting.getId()));
 
-        List<StockCountingLine> lines = stockCountingService.lines(counting.getId());
-        List<StockCountingLineDto> lineDtos = lines.stream().map(l -> toLineDto(l, includeSystemQuantity)).toList();
+        Map<Long, BigDecimal> consolidated = stockCountingService.consolidatedQuantities(counting.getId());
+        Map<Long, BigDecimal> systemQuantities = stockCountingService.resolveSystemQuantities(counting);
+        Map<Long, String> recentBarcodes = stockCountingService.mostRecentBarcodeByProduct(counting.getId());
+        List<StockCountingLineDto> lineDtos = consolidated.entrySet().stream()
+                .map(e -> toLineDto(e.getKey(), e.getValue(), systemQuantities.get(e.getKey()), recentBarcodes.get(e.getKey())))
+                .toList();
         dto.setLines(lineDtos);
+        dto.setTotalQuantity(consolidated.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+
+        // bkz. GÖREV bölüm 3 "Personel Detayı" - salt bilgi amaçlı, her yanıtta doldurulur
+        // (scanner ekranı bu alanı basitçe göz ardı eder).
+        Map<Long, String> userNames = userRepository.findByCompanyId(counting.getCompanyId()).stream()
+                .collect(java.util.stream.Collectors.toMap(User::getId, u -> u.getFullName() != null ? u.getFullName() : u.getUsername()));
+        List<StockCountingParticipantItemDto> breakdown = stockCountingService.participantBreakdownRaw(counting.getId()).stream()
+                .map(row -> toParticipantItemDto((Long) row[0], (Long) row[1], (BigDecimal) row[2], userNames))
+                .toList();
+        dto.setParticipantBreakdown(breakdown);
         return dto;
     }
 
-    private StockCountingLineDto toLineDto(StockCountingLine line, boolean includeSystemQuantity) {
+    private List<String> participantNames(Long companyId, Long stockCountingId) {
+        Map<Long, String> userNames = userRepository.findByCompanyId(companyId).stream()
+                .collect(java.util.stream.Collectors.toMap(User::getId, u -> u.getFullName() != null ? u.getFullName() : u.getUsername(), (a, b) -> a));
+        return stockCountingService.participantUserIds(stockCountingId).stream().map(id -> userNames.getOrDefault(id, "#" + id)).toList();
+    }
+
+    private StockCountingLineDto toLineDto(Long productId, BigDecimal countedQuantity, BigDecimal systemQuantity, String barcode) {
         StockCountingLineDto dto = new StockCountingLineDto();
-        dto.setId(line.getId());
-        dto.setProductId(line.getProductId());
-        dto.setBarcode(line.getBarcode());
-        dto.setCountedQuantity(line.getCountedQuantity());
-        Product product = productRepository.findById(line.getProductId()).orElse(null);
+        dto.setProductId(productId);
+        dto.setCountedQuantity(countedQuantity);
+        dto.setSystemQuantity(systemQuantity);
+        dto.setBarcode(barcode);
+        Product product = productRepository.findById(productId).orElse(null);
         if (product != null) {
             dto.setStockCode(product.getStockCode());
             dto.setProductName(product.getProductName());
             dto.setUnit(product.getUnit());
             dto.setUnitCost(product.getPurchasePrice());
         }
-        // bkz. sınıf yorumu (madde 87) - "Kör Sayım İzolasyonu": bu bayrak false iken
-        // systemQuantity DTO'ya HİÇ yazılmaz (null kalır, response'ta hiç anlamlı veri yoktur).
-        if (includeSystemQuantity) {
-            dto.setSystemQuantity(line.getSystemQuantity());
+        return dto;
+    }
+
+    private StockCountingParticipantItemDto toParticipantItemDto(Long productId, Long userId, BigDecimal quantity, Map<Long, String> userNames) {
+        StockCountingParticipantItemDto dto = new StockCountingParticipantItemDto();
+        dto.setProductId(productId);
+        dto.setUserId(userId);
+        dto.setUserName(userNames.getOrDefault(userId, "#" + userId));
+        dto.setQuantity(quantity);
+        Product product = productRepository.findById(productId).orElse(null);
+        if (product != null) {
+            dto.setStockCode(product.getStockCode());
+            dto.setProductName(product.getProductName());
+            dto.setUnit(product.getUnit());
         }
         return dto;
     }

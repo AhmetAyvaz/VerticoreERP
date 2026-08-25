@@ -1,15 +1,14 @@
-import { Minus, Plus, ScanLine, Trash2, Volume2, VolumeX, X } from 'lucide-react'
+import { Eye, EyeOff, Minus, Pause, Plus, ScanLine, Trash2, Volume2, VolumeX, Zap } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { StockCounting, StockCountingLine, Warehouse } from '../../api/types'
+import type { StockCounting, StockCountingLine } from '../../api/types'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 
 const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
 
-/** bkz. GÖREV "Seri Okutma & Sesli İkaz" - Web Audio API ile kısa bip; harici bir ses dosyası
- * GEREKMEDİ (oscillator ile sentezlenir). Başarılı okutma YÜKSEK (880Hz, kısa), hata DÜŞÜK
- * (220Hz, daha uzun) tonda - iki durumun kulakla da ayırt edilebilmesi için. */
+/** bkz. madde 87 (StockCountingScannerPage.tsx) - AYNI Web Audio API bip senteziyle. */
 function playTone(frequency: number, durationSeconds: number) {
   try {
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
@@ -26,84 +25,77 @@ function playTone(frequency: number, durationSeconds: number) {
     oscillator.stop(ctx.currentTime + durationSeconds)
     oscillator.onended = () => ctx.close()
   } catch {
-    // Web Audio API desteklenmiyor/engellenmiş - sessizce devam edilir, sayım işlevi ETKİLENMEZ.
+    // Web Audio API desteklenmiyor/engellenmiş - sessizce devam edilir.
   }
 }
 
 /**
- * bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - Sayfa 1 (Scanner Mode,
- * /inventory/counting/scanner - GÖREV'in `/stock/counting/scanner`si, bu projenin STOK
- * modülünün TÜM rotalarının `/inventory/...` önekini kullandığı YERLEŞİK ilkeyle - bkz.
- * "SERP UI Refactoring... Driver Management" master prompt madde 73'teki AYNI kapsam kararı -
- * uyarlandı). Rota BİLİNÇLİ olarak id İÇERMEZ - "aktif sayım" backend'de şirket başına TEK bir
- * DRAFT kaydı olarak çözülür (bkz. StockCountingService#getOrCreateActiveDraft).
+ * bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt bölüm 2 (Sayfa 2 - Barkodlu
+ * Sayım Ekranı, `/inventory/counting/scanner/:id` - [Sidebar'da Gizli]). Mobil öncelikli, sade
+ * arayüz - el terminali/telefon ekranına uyumlu (Responsive).
  *
- * <p>"Kör Sayım İzolasyonu" - `StockCounting`/`StockCountingLine` yanıtlarında bu sayfa
- * BİLİNÇLİ olarak `systemQuantity`yi HİÇ okumaz/göstermez (backend zaten DRAFT durumunda bu
- * alanı hiç doldurmaz - bkz. StockCountingController#getById).
+ * <p>"Eşzamanlı Sayım & Konsolidasyon (Multi-User Guard)" - bu sayfa BAŞKA bir cihazdaki
+ * personelin AYNI ANDA okuttuğu ürünleri GÖRMEZ (canlı/WebSocket senkron bu görevin kapsamı
+ * DIŞINDA) - ama HER aksiyondan (okutma/+1/-1/sil) sonra backend'in döndürdüğü GÜNCEL konsolide
+ * listeyi gösterir, yani sayfa yeniden açıldığında/yenilendiğinde diğer katılımcıların
+ * katkıları OTOMATİK görünür (backend zaten append-only, kayıp veri YOK - bkz.
+ * StockCountingService).
+ *
+ * <p>"Dinamik Stok Görünürlüğü" - {@link StockCounting.isBlindCounting} true iken hiçbir
+ * satırda Sistem Stoğu gösterilmez; false iken backend'in ZATEN gönderdiği (Kör/Açık ayrımı
+ * backend'de yapılır, bkz. StockCountingService#resolveSystemQuantities) `systemQuantity`
+ * değeri "Sistem Stoğu: N" olarak gösterilir.
  */
 export function StockCountingScannerPage() {
+  const { id: idParam } = useParams()
+  const id = Number(idParam)
   const navigate = useNavigate()
   const [counting, setCounting] = useState<StockCounting | null>(null)
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [inputValue, setInputValue] = useState('')
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [lastScanned, setLastScanned] = useState<{ line: StockCountingLine; addedQty: number } | null>(null)
-  const [flashLineId, setFlashLineId] = useState<number | null>(null)
+  const [flashProductId, setFlashProductId] = useState<number | null>(null)
   const [errorToast, setErrorToast] = useState<string | null>(null)
+  const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data.filter((w) => w.isActive !== false)))
-    apiClient.post<StockCounting>('/api/inventory/counting/active-draft', {}).then((res) => setCounting(res.data))
-  }, [])
+  const load = () => {
+    apiClient.get<StockCounting>(`/api/inventory/counting/${id}`).then((res) => setCounting(res.data))
+  }
+
+  useEffect(load, [id])
 
   useEffect(() => {
-    inputRef.current?.focus()
-  }, [counting?.id])
+    if (counting?.status === 'SAYIMDA') inputRef.current?.focus()
+  }, [counting?.status])
 
-  // bkz. GÖREV "Olay Güdümlü Odaklanma (Event-Driven Auto-Focus)" - "Kullanıcı sayfada nereye
-  // tıklarsa tıklasın (tablodaki miktar değiştirme butonları hariç), barkod input'u odağını
-  // kaybetmez." blur event'i 50ms içinde focus() ile geri alınır - AMA yeni odağı alan eleman
-  // `data-qty-control` taşıyorsa (satır [-1]/[+1]/Sil butonları) BU İSTİSNA uygulanmaz, kullanıcı
-  // o butonla art arda etkileşebilsin diye focus ORADA bırakılır.
+  // bkz. GÖREV bölüm 2 "Auto-Focus" - blur 50ms icinde geri alinir, AMA miktar/sil
+  // butonlarina (`data-qty-control`) tiklandiysa odak ORADA birakilir.
   const onInputBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     const next = e.relatedTarget as HTMLElement | null
     if (next?.closest('[data-qty-control]')) return
     setTimeout(() => inputRef.current?.focus(), 50)
   }
 
-  const onWarehouseChange = async (warehouseId: number) => {
-    if (!counting) return
-    const res = await apiClient.put<StockCounting>(`/api/inventory/counting/${counting.id}/warehouse`, {
-      warehouseId,
-      responsibleName: counting.responsibleName,
-    })
-    setCounting(res.data)
-    inputRef.current?.focus()
-  }
-
   const handleScan = async (e: FormEvent) => {
     e.preventDefault()
-    if (!counting || !inputValue.trim()) return
+    if (!inputValue.trim()) return
     const raw = inputValue.trim()
     setInputValue('')
 
-    // bkz. GÖREV "Hızlı Çarpan Parselleme (Regex Parsing)" - `^(\d+)[xX*](.+)$`. Backend AYNI
-    // regex ile TEKRAR (yetkili/gerçek kaynak olarak) parse eder - burdaki parse SADECE "Son
-    // Okutulan Ürün" panelinde "Eklenen: +N ADET" göstermek için, yani salt görüntüleme amaçlı.
     const match = raw.match(MULTIPLIER_PATTERN)
     const addedQty = match ? Number(match[1]) : 1
 
     try {
-      const res = await apiClient.post<StockCounting>(`/api/inventory/counting/${counting.id}/scan`, { barcode: raw })
+      const res = await apiClient.post<StockCounting>(`/api/inventory/counting/${id}/scan`, { barcode: raw })
       setCounting(res.data)
-      const topLine = res.data.lines[0]
+      const barcodeOnly = match ? match[2].trim() : raw
+      const topLine = res.data.lines.find((l) => l.barcode === barcodeOnly) ?? res.data.lines[0]
       if (topLine) {
         setLastScanned({ line: topLine, addedQty })
-        setFlashLineId(topLine.id)
-        setTimeout(() => setFlashLineId(null), 1000)
+        setFlashProductId(topLine.productId)
+        setTimeout(() => setFlashProductId(null), 1000)
       }
       if (soundEnabled) playTone(880, 0.12)
     } catch (err) {
@@ -117,61 +109,68 @@ export function StockCountingScannerPage() {
   }
 
   const adjustQuantity = async (line: StockCountingLine, delta: number) => {
-    if (!counting) return
-    const newQty = Math.max(0, line.countedQuantity + delta)
-    const res = await apiClient.put<StockCounting>(`/api/inventory/counting/${counting.id}/lines/${line.id}`, { quantity: newQty })
+    const res = await apiClient.post<StockCounting>(`/api/inventory/counting/${id}/adjust`, { productId: line.productId, delta })
     setCounting(res.data)
   }
 
-  const removeLine = async (line: StockCountingLine) => {
-    if (!counting) return
-    const res = await apiClient.delete<StockCounting>(`/api/inventory/counting/${counting.id}/lines/${line.id}`)
+  const removeProduct = async (line: StockCountingLine) => {
+    const res = await apiClient.post<StockCounting>(`/api/inventory/counting/${id}/remove-product`, { productId: line.productId })
     setCounting(res.data)
   }
 
-  const completeCount = async () => {
-    if (!counting) return
-    if (counting.lines.length === 0) {
-      setErrorToast('Sayimda hic satir yok - once en az bir urun okutun')
-      setTimeout(() => setErrorToast(null), 3000)
-      return
-    }
-    if (!window.confirm('Sayimi tamamlamak istediginize emin misiniz? Tamamlandiktan sonra bu sayimda degisiklik yapilamaz.')) return
+  const pauseCounting = async () => {
+    await apiClient.post(`/api/inventory/counting/${id}/pause`)
+    navigate('/inventory/counting/list')
+  }
+
+  const completeCounting = async () => {
     setSaving(true)
     try {
-      await apiClient.post(`/api/inventory/counting/${counting.id}/complete`)
-      navigate('/inventory/counting/diff-analysis')
+      await apiClient.post(`/api/inventory/counting/${id}/complete`)
+      navigate(`/inventory/counting/diff-analysis/${id}`)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       setErrorToast(message ?? 'Sayim tamamlanamadi')
+      setShowCompleteModal(false)
     } finally {
       setSaving(false)
     }
   }
 
-  const cancelCount = async () => {
-    if (!counting) return
-    if (!window.confirm('Bu sayim iptal edilsin mi? Girilen tum satirlar kaybolmaz ama sayim kapatilir.')) return
-    await apiClient.post(`/api/inventory/counting/${counting.id}/cancel`)
-    navigate('/inventory/products')
+  if (!counting) {
+    return <p className="form-hint">Yukleniyor...</p>
   }
 
-  const totalItems = counting?.lines.length ?? 0
-  const totalPieces = counting?.lines.reduce((sum, l) => sum + l.countedQuantity, 0) ?? 0
+  if (counting.status !== 'SAYIMDA') {
+    return (
+      <div>
+        <PageHeader breadcrumb={['Stok Yonetimi', 'Islemler', 'Barkodlu Stok Sayim']} title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`} badge={{ icon: ScanLine, text: counting.status }} />
+        <div className="card">
+          <p className="form-hint">Bu sayim su anda okutmaya kapali (durum: {counting.status}). Sayim Fisleri listesine donun.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/counting/list')}>
+            Listeye Don
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const totalItems = counting.lines.length
+  const totalPieces = counting.lines.reduce((sum, l) => sum + l.countedQuantity, 0)
 
   return (
     <div>
       <PageHeader
         breadcrumb={['Stok Yonetimi', 'Islemler', 'Barkodlu Stok Sayim']}
-        title={`Barkodlu Stok Sayim Ekrani${counting ? ` (${counting.countingNumber})` : ''}`}
-        badge={{ icon: ScanLine, text: 'Sayim Modu' }}
+        title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`}
+        badge={{ icon: counting.isBlindCounting ? EyeOff : Eye, text: counting.isBlindCounting ? 'Kor Sayim' : 'Acik Sayim' }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setSoundEnabled((s) => !s)} title="Ses ac/kapa">
               {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} Ses: {soundEnabled ? 'Acik' : 'Kapali'}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={cancelCount}>
-              <X size={16} /> Iptal
+            <button type="button" className="btn btn-secondary" onClick={pauseCounting}>
+              <Pause size={16} /> Sayimi Duraklat
             </button>
           </div>
         }
@@ -194,28 +193,19 @@ export function StockCountingScannerPage() {
       )}
 
       <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
-        <div className="form-grid-2">
-          <label>
-            Depo
-            <select value={counting?.warehouseId ?? ''} onChange={(e) => onWarehouseChange(Number(e.target.value))}>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.warehouseName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Sorumlu
-            <input
-              type="text"
-              value={counting?.responsibleName ?? ''}
-              onChange={(e) => setCounting((c) => (c ? { ...c, responsibleName: e.target.value } : c))}
-              onBlur={() => counting && onWarehouseChange(counting.warehouseId)}
-              placeholder="Sayimi yapan personel"
-            />
-          </label>
-        </div>
+        <p style={{ margin: 0 }}>
+          <strong>Depo:</strong> {counting.warehouseName} &nbsp; | &nbsp; <strong>Sorumlu:</strong> {counting.responsibleName ?? '-'}
+        </p>
+        {counting.participantNames.length > 0 && (
+          <p style={{ margin: '0.4rem 0 0' }}>
+            <strong>Katilanlar:</strong>{' '}
+            {counting.participantNames.map((name, idx) => (
+              <span key={idx} className="status-badge status-default" style={{ marginRight: '0.25rem' }}>
+                {name}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
 
       <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
@@ -252,25 +242,24 @@ export function StockCountingScannerPage() {
         <table className="items-table">
           <thead>
             <tr>
-              <th>Barkod</th>
               <th>Stok Kodu</th>
               <th>Urun Adi</th>
               <th style={{ textAlign: 'center' }}>Birim</th>
               <th style={{ textAlign: 'center' }}>Sayilan Miktar</th>
+              {!counting.isBlindCounting && <th style={{ textAlign: 'center' }}>Sistem Stogu</th>}
               <th style={{ textAlign: 'center' }}>Aksiyon</th>
             </tr>
           </thead>
           <tbody>
-            {(counting?.lines.length ?? 0) === 0 && (
+            {counting.lines.length === 0 && (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                <td colSpan={counting.isBlindCounting ? 5 : 6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
                   Henuz urun okutulmadi.
                 </td>
               </tr>
             )}
-            {counting?.lines.map((line) => (
-              <tr key={line.id} className={flashLineId === line.id ? 'stock-counting-row-flash' : undefined}>
-                <td>{line.barcode}</td>
+            {counting.lines.map((line) => (
+              <tr key={line.productId} className={flashProductId === line.productId ? 'stock-counting-row-flash' : undefined}>
                 <td>{line.stockCode}</td>
                 <td>{line.productName}</td>
                 <td style={{ textAlign: 'center' }}>{line.unit ?? 'ADET'}</td>
@@ -285,8 +274,11 @@ export function StockCountingScannerPage() {
                     </button>
                   </div>
                 </td>
+                {!counting.isBlindCounting && (
+                  <td style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>{line.systemQuantity ?? 0} {line.unit ?? 'ADET'}</td>
+                )}
                 <td style={{ textAlign: 'center' }}>
-                  <button type="button" data-qty-control className="btn btn-danger btn-sm" onClick={() => removeLine(line)} title="Sil">
+                  <button type="button" data-qty-control className="btn btn-danger btn-sm" onClick={() => removeProduct(line)} title="Sil">
                     <Trash2 size={13} />
                   </button>
                 </td>
@@ -297,13 +289,27 @@ export function StockCountingScannerPage() {
       </div>
 
       <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
-        <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/products')}>
-          💾 Taslak Kaydet
-        </button>
-        <button type="button" className="btn btn-primary" onClick={completeCount} disabled={saving}>
-          ⚡ Sayimi Tamamla
+        <button type="button" className="btn btn-primary" onClick={() => setShowCompleteModal(true)}>
+          <Zap size={14} /> Sayimi Tamamla
         </button>
       </div>
+
+      {showCompleteModal && (
+        <Modal title="Sayimi Tamamla" onClose={() => setShowCompleteModal(false)}>
+          <p>
+            Sayimi tamamlamak istediginize emin misiniz? Deponun anlik stok durumu bu anda kilitlenecek ve fatura durumu &quot;Onay Bekliyor&quot;a
+            gececektir. Tamamlandiktan sonra bu sayimda degisiklik yapilamaz.
+          </p>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setShowCompleteModal(false)}>
+              Vazgec
+            </button>
+            <button type="button" className="btn btn-primary" onClick={completeCounting} disabled={saving}>
+              Evet, Tamamla
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

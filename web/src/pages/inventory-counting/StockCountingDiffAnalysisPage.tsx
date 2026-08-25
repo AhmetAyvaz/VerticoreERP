@@ -1,8 +1,9 @@
-import { AlertOctagon, CheckCircle2, ClipboardCheck, Hourglass, TrendingDown, TrendingUp, Zap } from 'lucide-react'
+import { AlertOctagon, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Hourglass, TrendingDown, TrendingUp, Users, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { StockCounting, StockCountingLine } from '../../api/types'
+import type { StockCounting, StockCountingLine, StockCountingParticipantItem } from '../../api/types'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { formatMoney } from '../../utils/reportExport'
 
@@ -22,52 +23,43 @@ const STATUS_LABELS: Record<LineStatus, string> = { EKSIK: '🚨 Eksik', FAZLA: 
 const STATUS_BADGE: Record<LineStatus, string> = { EKSIK: 'status-cancelled', FAZLA: 'status-approved', ESIT: 'status-default' }
 
 /**
- * bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - Sayfa 2 (Management &
- * Approval, /inventory/counting/diff-analysis - Sayfa 1'deki AYNI `/stock/...` -&gt;
- * `/inventory/...` uyarlama gerekçesi). Rota BİLİNÇLİ olarak id İÇERMEZ - "onay bekleyen sayım"
- * backend'de şirket başına en son COMPLETED kayıt olarak çözülür (bkz.
- * StockCountingService#getPendingApproval).
+ * bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt bölüm 3 (Sayfa 3 - Sayım Fark
+ * ve Onay Ekranı, `/inventory/counting/diff-analysis/:id` - [Sidebar'da Gizli]). Rota artık
+ * `:id` alır (madde 87'nin "en son COMPLETED sayım" varsayımı kaldırıldı) - liste ekranından
+ * (`ONAY_BEKLIYOR`/`TAMAMLANDI` durumundaki fişler için) "📊 Fark & Analiz" butonuyla açılır.
  *
- * <p>bkz. GÖREV "Otomatik Düzeltme Motoru" - `[⚡ ONAYLA VE GÜNCELLE]` backend'de {@code
- * StockCountingService#approve}yi tetikler (Fark&lt;0 -&gt; "Sayım Fire/Eksiği Fişi", Fark&gt;0
- * -&gt; "Sayım Fazlası Fişi", Fark==0 -&gt; hiçbir işlem) - bu sayfa YALNIZCA hesaplanan
- * farkları GÖSTERİR, hiçbir stok hesaplaması istemci tarafında YAPILMAZ (Sistem/Sayılan/Fark
- * TAMAMEN backend'den gelir).
+ * <p>"Sayım modu ne olursa olsun bu ekranda... karşılaştırılır" - backend zaten HER ZAMAN
+ * dondurulmuş sistem stoğunu döner (bkz. StockCountingService#resolveSystemQuantities), bu
+ * sayfa Kör/Açık ayrımını HİÇ dikkate almaz.
  */
 export function StockCountingDiffAnalysisPage() {
+  const { id: idParam } = useParams()
+  const id = Number(idParam)
   const navigate = useNavigate()
-  const [counting, setCounting] = useState<StockCounting | null | undefined>(undefined)
+  const [counting, setCounting] = useState<StockCounting | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [showApproveModal, setShowApproveModal] = useState(false)
+  const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set())
 
   const load = () => {
-    apiClient
-      .get<StockCounting>('/api/inventory/counting/pending-approval')
-      .then((res) => setCounting(res.data))
-      .catch((err) => {
-        // bkz. StockCountingController#pendingApproval - onay bekleyen sayim yoksa backend
-        // 404 doner (belirsiz bos govde yerine).
-        if (err.response?.status === 404) {
-          setCounting(null)
-          return
-        }
-        throw err
-      })
+    apiClient.get<StockCounting>(`/api/inventory/counting/${id}`).then((res) => setCounting(res.data))
   }
 
-  useEffect(load, [])
+  useEffect(load, [id])
 
   const approve = async () => {
     if (!counting) return
-    if (!window.confirm('Farklar onaylanip stok seviyeleri guncellensin mi? Bu islem geri alinamaz.')) return
     setSaving(true)
     setError('')
     try {
       await apiClient.post(`/api/inventory/counting/${counting.id}/approve`)
-      navigate('/inventory/products')
+      setShowApproveModal(false)
+      navigate('/inventory/counting/list')
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       setError(message ?? 'Sayim onaylanamadi')
+      setShowApproveModal(false)
     } finally {
       setSaving(false)
     }
@@ -77,22 +69,20 @@ export function StockCountingDiffAnalysisPage() {
     if (!counting) return
     if (!window.confirm('Bu sayim iptal edilsin mi?')) return
     await apiClient.post(`/api/inventory/counting/${counting.id}/cancel`)
-    navigate('/inventory/products')
+    navigate('/inventory/counting/list')
   }
 
-  if (counting === undefined) {
+  const toggleUser = (userName: string) => {
+    setExpandedUsers((prev) => {
+      const next = new Set(prev)
+      if (next.has(userName)) next.delete(userName)
+      else next.add(userName)
+      return next
+    })
+  }
+
+  if (!counting) {
     return <p className="form-hint">Yukleniyor...</p>
-  }
-
-  if (counting === null) {
-    return (
-      <div>
-        <PageHeader breadcrumb={['Stok Yonetimi', 'Islemler', 'Sayim Fark ve Onay']} title="Sayim Fark ve Onay Ekrani" badge={{ icon: ClipboardCheck, text: 'Onay Bekleyen' }} />
-        <div className="card">
-          <p className="form-hint">Onay bekleyen tamamlanmis bir sayim bulunamadi. Once Barkodlu Stok Sayim ekranindan bir sayim tamamlayin.</p>
-        </div>
-      </div>
-    )
   }
 
   const lines = counting.lines
@@ -101,12 +91,21 @@ export function StockCountingDiffAnalysisPage() {
   const deficitAmount = lines.filter((l) => diffOf(l) < 0).reduce((sum, l) => sum + diffOf(l) * (l.unitCost ?? 0), 0)
   const excessAmount = lines.filter((l) => diffOf(l) > 0).reduce((sum, l) => sum + diffOf(l) * (l.unitCost ?? 0), 0)
 
+  const breakdownByUser = new Map<string, StockCountingParticipantItem[]>()
+  for (const item of counting.participantBreakdown) {
+    const list = breakdownByUser.get(item.userName) ?? []
+    list.push(item)
+    breakdownByUser.set(item.userName, list)
+  }
+
+  const canApprove = counting.status === 'ONAY_BEKLIYOR'
+
   return (
     <div>
       <PageHeader
         breadcrumb={['Stok Yonetimi', 'Islemler', 'Sayim Fark ve Onay']}
         title={`Sayim Fark ve Onay Ekrani (${counting.countingNumber})`}
-        badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.responsibleName ?? '-'}` }}
+        badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status}` }}
       />
       {error && <p className="form-error">{error}</p>}
 
@@ -176,7 +175,7 @@ export function StockCountingDiffAnalysisPage() {
               const status = statusOf(diff)
               const totalDiff = diff * (line.unitCost ?? 0)
               return (
-                <tr key={line.id}>
+                <tr key={line.productId}>
                   <td>{line.stockCode}</td>
                   <td>{line.productName}</td>
                   <td style={{ textAlign: 'right' }}>{line.systemQuantity ?? 0}</td>
@@ -198,20 +197,96 @@ export function StockCountingDiffAnalysisPage() {
         </table>
       </div>
 
-      <div className="card" style={{ marginTop: 'var(--space-4)', background: '#fffbeb', borderColor: '#fcd34d' }}>
-        <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <AlertOctagon size={16} /> Onaylandiginda eksikler icin &quot;Sayim Fire/Eksigi Fisi&quot;, fazlalar icin &quot;Sayim Fazlasi Fisi&quot; otomatik kesilecektir.
-        </p>
+      {/* bkz. GÖREV bölüm 3 "Personel Detayı" - hangi personelin hangi üründen kaç adet
+          saydığı, kullanıcı bazlı akordiyon. */}
+      <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: 'var(--space-5)' }}>
+        <Users size={18} /> Personel Detayi
+      </h3>
+      <div className="card">
+        {breakdownByUser.size === 0 && <p className="form-hint">Personel bazli kirim bulunamadi.</p>}
+        {[...breakdownByUser.entries()].map(([userName, items]) => {
+          const isOpen = expandedUsers.has(userName)
+          const userTotal = items.reduce((sum, it) => sum + it.quantity, 0)
+          return (
+            <div key={userName} style={{ borderBottom: '1px solid var(--color-border)' }}>
+              <button
+                type="button"
+                onClick={() => toggleUser(userName)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.6rem 0',
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontWeight: 600,
+                }}
+              >
+                {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                {userName} <span className="form-hint">({items.length} kalem / {userTotal} parca)</span>
+              </button>
+              {isOpen && (
+                <table className="items-table" style={{ marginBottom: '0.75rem' }}>
+                  <thead>
+                    <tr>
+                      <th>Stok Kodu</th>
+                      <th>Urun Adi</th>
+                      <th style={{ textAlign: 'center' }}>Birim</th>
+                      <th style={{ textAlign: 'right' }}>Sayilan Miktar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it) => (
+                      <tr key={it.productId}>
+                        <td>{it.stockCode}</td>
+                        <td>{it.productName}</td>
+                        <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
+                        <td style={{ textAlign: 'right' }}>{it.quantity}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )
+        })}
       </div>
 
-      <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
-        <button type="button" className="btn btn-secondary" onClick={cancel}>
-          ❌ Sayimi Iptal Et
-        </button>
-        <button type="button" className="btn btn-primary" onClick={approve} disabled={saving}>
-          <Zap size={14} /> Onayla ve Guncelle
-        </button>
-      </div>
+      {canApprove && (
+        <div className="card" style={{ marginTop: 'var(--space-4)', background: '#fffbeb', borderColor: '#fcd34d' }}>
+          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <AlertOctagon size={16} /> Onaylandiginda eksikler icin &quot;Sayim Fire/Eksigi Fisi&quot;, fazlalar icin &quot;Sayim Fazlasi Fisi&quot; otomatik kesilecektir.
+          </p>
+        </div>
+      )}
+
+      {canApprove && (
+        <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
+          <button type="button" className="btn btn-secondary" onClick={cancel}>
+            ❌ Sayimi Iptal Et
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setShowApproveModal(true)}>
+            <Zap size={14} /> Onayla ve Guncelle
+          </button>
+        </div>
+      )}
+
+      {showApproveModal && (
+        <Modal title="Sayimi Onayla" onClose={() => setShowApproveModal(false)}>
+          <p>Farklar onaylanip stok seviyeleri guncellensin mi? Bu islem geri alinamaz.</p>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setShowApproveModal(false)}>
+              Vazgec
+            </button>
+            <button type="button" className="btn btn-primary" onClick={approve} disabled={saving}>
+              Evet, Onayla
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

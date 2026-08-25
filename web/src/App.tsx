@@ -32,6 +32,7 @@ import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
 import { ReorderAlertsPage } from './pages/inventory-reports/ReorderAlertsPage'
 import { StockMovementAuditTrailPage } from './pages/inventory-reports/StockMovementAuditTrailPage'
+import { StockCountingListPage } from './pages/inventory-counting/StockCountingListPage'
 import { StockCountingScannerPage } from './pages/inventory-counting/StockCountingScannerPage'
 import { StockCountingDiffAnalysisPage } from './pages/inventory-counting/StockCountingDiffAnalysisPage'
 import { JournalBookPage } from './pages/reports/JournalBookPage'
@@ -114,8 +115,12 @@ function App() {
           {/* bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - GÖREV'in
               "/stock/counting/..." rotaları, STOK modülünün TÜM rotalarının "/inventory/..."
               önekini kullandığı YERLEŞİK ilkeyle uyarlandı (madde 73'teki AYNI kapsam kararı). */}
-          <Route path="inventory/counting/scanner" element={<StockCountingScannerPage />} />
-          <Route path="inventory/counting/diff-analysis" element={<StockCountingDiffAnalysisPage />} />
+          {/* bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt - liste ekranı
+              (sidebar'daki TEK giriş noktası) + id alan scanner/diff-analysis rotaları (madde
+              87'nin id'siz, tek-kullanıcılı rotalarının yerini alır). */}
+          <Route path="inventory/counting/list" element={<StockCountingListPage />} />
+          <Route path="inventory/counting/scanner/:id" element={<StockCountingScannerPage />} />
+          <Route path="inventory/counting/diff-analysis/:id" element={<StockCountingDiffAnalysisPage />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
           {/* bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver
            * Management Architecture" master prompt bölüm 6.A - route GÖREV'in "/stock/

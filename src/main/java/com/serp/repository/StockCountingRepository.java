@@ -1,17 +1,13 @@
 package com.serp.repository;
 
 import com.serp.domain.inventory.StockCounting;
-import com.serp.domain.inventory.StockCountingStatus;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StockCountingRepository extends JpaRepository<StockCounting, Long> {
 
-    /** bkz. StockCounting.java sınıf yorumu - "aktif sayım" (o an DRAFT olan, henüz
-     * tamamlanmamış tek bir kayıt). Birden fazla DRAFT kaydı OLMAMASI iş kuralı servis
-     * katmanında zorlanır (bkz. StockCountingService#getOrCreateActiveDraft). */
-    Optional<StockCounting> findFirstByCompanyIdAndStatusOrderByIdDesc(Long companyId, StockCountingStatus status);
-
-    List<StockCounting> findByCompanyIdAndStatus(Long companyId, StockCountingStatus status);
+    /** bkz. GÖREV bölüm 1 (madde 88) - Stok Sayım Fişleri Listesi (`/inventory/counting/list`,
+     * sidebar'daki TEK giriş noktası). Madde 87'nin "şirket başına tek aktif DRAFT" modeli
+     * TAMAMEN kaldırıldı - artık her sayım kendi id'siyle bağımsız adreslenir. */
+    List<StockCounting> findByCompanyIdOrderByIdDesc(Long companyId);
 }

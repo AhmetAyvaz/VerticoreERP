@@ -105,11 +105,14 @@ public class MenuService {
             // konumu).
             MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
-            // bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - GÖREV'in
-            // "/stock/counting/..." rotaları, STOK modülünün TÜM rotalarının "/inventory/..."
-            // önekini kullandığı YERLEŞİK ilkeyle uyarlandı (madde 73'teki AYNI kapsam kararı).
-            MenuEntryDefinition.always("/inventory/counting/scanner", "Barkodlu Stok Sayim", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/counting/diff-analysis", "Sayim Fark ve Onay", "INVENTORY"),
+            // bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt bölüm "Sidebar" -
+            // madde 87'de eklenen ayrı "Barkodlu Stok Sayim"/"Sayim Fark ve Onay" menü kayıtları
+            // KALDIRILDI; GÖREV'in AÇIKÇA istediği gibi sidebar'a SADECE liste ekranı eklenir -
+            // Sayfa 2 (scanner/:id) ve Sayfa 3 (diff-analysis/:id) artık id ALAN rotalardır,
+            // yalnızca listedeki durum-bazlı aksiyon butonlarından açılır (bkz.
+            // StockCountingListPage.tsx). Rota öneki AYNI "/inventory/..." gerekçesiyle
+            // (madde 73/87) GÖREV'in "/stock/counting/..." önerisinden uyarlanmaya devam eder.
+            MenuEntryDefinition.always("/inventory/counting/list", "Stok Sayim Fisleri", "INVENTORY"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok

@@ -1362,12 +1362,14 @@ export interface HrCostAnalysisResponse {
   monthlyTrend: HrMonthlyTrendRow[]
 }
 
-/** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt. Sayfa 1 (Scanner,
- * /inventory/counting/scanner) yanıtlarında "Kör Sayım İzolasyonu" gereği `systemQuantity`
- * HİÇBİR satırda set edilmez (undefined kalır); yalnızca Sayfa 2 (diff-analysis, COMPLETED/
- * APPROVED sonrası) yanıtlarında doludur. */
+/** bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt (madde 88, madde 87'nin
+ * mimarisini genişletir). Artık `stock_counting_items`teki (append-only, çoklu-personel) TÜM
+ * satırların {@link #productId} bazında KONSOLİDE (SUM) hâlidir - eskiden (madde 87) tek bir
+ * satıra karşılık gelen `id` alanı kaldırıldı. "Dinamik Stok Görünürlüğü" - {@link
+ * #systemQuantity} artık YALNIZCA "tamamlandıktan sonra dolu" DEĞİL: Kör Sayım'da hep boş,
+ * Açık Sayım'da sayım sürerken CANLI depo bakiyesini, tamamlandıktan sonra dondurulmuş anlık
+ * görüntüyü taşır (bkz. StockCountingService#resolveSystemQuantities). */
 export interface StockCountingLine {
-  id: number
   productId: number
   stockCode?: string
   productName?: string
@@ -1378,15 +1380,46 @@ export interface StockCountingLine {
   unitCost?: number
 }
 
+/** bkz. GÖREV bölüm 3 "Personel Detayı" - hangi personelin hangi üründen kaç adet saydığı. */
+export interface StockCountingParticipantItem {
+  userId: number
+  userName: string
+  productId: number
+  stockCode?: string
+  productName?: string
+  unit?: string
+  quantity: number
+}
+
 export interface StockCounting {
   id: number
   countingNumber: string
   warehouseId: number
   warehouseName?: string
   responsibleName?: string
-  status: 'DRAFT' | 'COMPLETED' | 'APPROVED' | 'CANCELLED'
+  description?: string
+  isBlindCounting?: boolean
+  /** bkz. GÖREV bölüm 1 "Durum" kolonu - CANCELLED madde 87'den beri var olan "İptal Et"
+   * özelliği için (GÖREV'in tablosunda YOK ama kaldırılmadı). */
+  status: 'SAYIMDA' | 'DURDURULDU' | 'ONAY_BEKLIYOR' | 'TAMAMLANDI' | 'CANCELLED'
   createdAt?: string
   completedAt?: string
   approvedAt?: string
+  participantNames: string[]
+  totalQuantity?: number
   lines: StockCountingLine[]
+  participantBreakdown: StockCountingParticipantItem[]
+}
+
+/** bkz. GÖREV bölüm 1 (Sayfa 1 - Stok Sayım Fişleri Listesi) - `StockCounting`nin hafif
+ * (ürün satırları/personel kırılımı OLMADAN) hâli. */
+export interface StockCountingSummary {
+  id: number
+  countingNumber: string
+  warehouseName?: string
+  isBlindCounting?: boolean
+  participantNames: string[]
+  createdAt?: string
+  status: StockCounting['status']
+  totalQuantity?: number
 }

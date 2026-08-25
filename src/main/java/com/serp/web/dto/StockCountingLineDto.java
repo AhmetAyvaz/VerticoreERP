@@ -4,14 +4,20 @@ import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
 
-/** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - "Kör Sayım İzolasyonu":
- * {@link #systemQuantity} yalnızca `/diff-analysis` (COMPLETED sonrası) yanıtlarında dolu
- * gelir; `/scanner` (DRAFT) yanıtlarında bilinçli olarak HİÇ set edilmez (bkz.
- * StockCountingController#toLineDto `includeSystemQuantity` parametresi). */
+/**
+ * bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt - artık {@code
+ * stock_counting_items}teki (madde 88, append-only) TÜM katılımcı satırlarının {@link
+ * #productId} bazında KONSOLİDE edilmiş (SUM) hâlidir - eskiden (madde 87) tek bir DB satırına
+ * karşılık gelen {@code id} alanı bu yüzden kaldırıldı, {@link #productId} artık anahtar.
+ *
+ * <p>"Dinamik Stok Görünürlüğü" - {@link #systemQuantity} artık YALNIZCA "COMPLETED sonrası
+ * dolu" DEĞİL: Kör Sayım'da hep boş kalır (dondurulmuş DAHİ olsa Sayfa 2/scanner'da hiç
+ * gösterilmez); Açık Sayım'da sayım SÜRERKEN CANLI depo bakiyesini, TAMAMLANDIKTAN sonra ise
+ * dondurulmuş anlık görüntüyü taşır (bkz. StockCountingService#buildLineDtos).
+ */
 @Getter
 @Setter
 public class StockCountingLineDto {
-    private Long id;
     private Long productId;
     private String stockCode;
     private String productName;
