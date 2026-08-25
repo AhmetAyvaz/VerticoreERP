@@ -642,6 +642,10 @@ export interface Invoice {
 
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
   gibEttn?: string
+  /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+   * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
+   * 'NONE' | 'PARTIAL' | 'FULL' etiketi. */
+  returnStatus?: 'NONE' | 'PARTIAL' | 'FULL'
   customerTaxNumber?: string
   customerTaxOffice?: string
   billingAddressText?: string
@@ -707,6 +711,9 @@ export interface PurchaseInvoice {
 
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
   gibEttn?: string
+  /** bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 - InvoiceDto.returnStatus
+   * ile AYNI (SİMETRİK). */
+  returnStatus?: 'NONE' | 'PARTIAL' | 'FULL'
   supplierTaxNumber?: string
   supplierTaxOffice?: string
   linkedDeliveryNoteId?: number

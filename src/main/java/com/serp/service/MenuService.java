@@ -32,6 +32,12 @@ public class MenuService {
             // "REPORTS" modulu geldi.
             MenuEntryDefinition.booleanGated(
                     "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
+            // bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE
+            // İADE EKRANLARI REFACTORING" master prompt bölüm 1 "Fatura Listesi ve İade
+            // Entegrasyonu" - madde 41'de kaldırılan "Iade Olusturma" (yalnızca OLUŞTURMA formu
+            // açan, kendi başına anlamsız bir menü kalemiydi) İLE KARIŞTIRILMASIN: bu YENİ kalem
+            // gerçek, browsable bir İadeler LİSTESİNE (ReturnListPage.tsx, YENİ) gider.
+            MenuEntryDefinition.always("/sales/returns", "Iadeler", "SALES"),
             // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Gun Sonu Arac
             // Mutabakati VE Sicak/Hizli Satis (POS) menu kalemleri + route'lari + sayfalari
             // TAMAMEN kaldirildi (kullaniciyla teyit edildi - route'lar da silindiginden bu 4'u
@@ -71,6 +77,9 @@ public class MenuService {
                     "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
                     "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
+            // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 - Satış tarafı
+            // "Iadeler" kalemiyle SİMETRİK.
+            MenuEntryDefinition.always("/purchases/returns", "Iadeler", "PURCHASE"),
             MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
 

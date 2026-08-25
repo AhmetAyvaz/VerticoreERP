@@ -42,6 +42,14 @@ const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
   IPTAL: 'status-cancelled',
 }
 
+/** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+ * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi". */
+const RETURN_STATUS_LABELS: Record<'NONE' | 'PARTIAL' | 'FULL', string> = {
+  NONE: '-',
+  PARTIAL: 'Kısmen İade Edildi',
+  FULL: 'Tamamı İade Edildi',
+}
+
 export function PurchaseInvoiceListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -210,6 +218,23 @@ export function PurchaseInvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
+    },
+    {
+      // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 "Statü Güncellemesi" -
+      // InvoiceListPage.tsx ile SİMETRİK.
+      key: 'returnStatus',
+      header: 'İade Durumu',
+      accessor: (i) => RETURN_STATUS_LABELS[i.returnStatus ?? 'NONE'],
+      filterType: 'enum',
+      enumOptions: Object.values(RETURN_STATUS_LABELS),
+      render: (i) =>
+        i.returnStatus && i.returnStatus !== 'NONE' ? (
+          <span className={`status-badge ${i.returnStatus === 'FULL' ? 'status-cancelled' : 'status-draft'}`}>
+            {RETURN_STATUS_LABELS[i.returnStatus]}
+          </span>
+        ) : (
+          <span className="form-hint">-</span>
+        ),
     },
     {
       // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"

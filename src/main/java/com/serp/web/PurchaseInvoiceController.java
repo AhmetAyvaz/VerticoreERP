@@ -37,6 +37,7 @@ public class PurchaseInvoiceController {
     private final com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
     private final com.serp.repository.ProductRepository productRepository;
+    private final com.serp.repository.CreditNoteRepository creditNoteRepository;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -47,7 +48,8 @@ public class PurchaseInvoiceController {
             com.serp.repository.SupplierRepository supplierRepository,
             com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
-            com.serp.repository.ProductRepository productRepository) {
+            com.serp.repository.ProductRepository productRepository,
+            com.serp.repository.CreditNoteRepository creditNoteRepository) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
@@ -57,6 +59,7 @@ public class PurchaseInvoiceController {
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.productRepository = productRepository;
+        this.creditNoteRepository = creditNoteRepository;
     }
 
     @GetMapping
@@ -119,6 +122,29 @@ public class PurchaseInvoiceController {
             if (item.getSourceDespatchId() != null && deliveryNotesById.containsKey(item.getSourceDespatchId())) {
                 item.setSourceDespatchNumber(deliveryNotesById.get(item.getSourceDespatchId()).getDeliveryNoteNumber());
             }
+        }
+        // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 "Statü Güncellemesi" -
+        // SalesInvoiceController.enrich() ile SİMETRİK.
+        if (dto.getId() != null) {
+            Long companyId = CurrentUser.get().companyId();
+            java.util.List<com.serp.domain.returns.CreditNote> approvedReturns = creditNoteRepository
+                    .findByCompanyIdAndOriginalInvoiceIdAndIsDeletedFalse(companyId, dto.getId())
+                    .stream()
+                    .filter(cn -> cn.getStatus() == com.serp.domain.common.DocumentStatus.APPROVED)
+                    .toList();
+            java.math.BigDecimal totalOriginal = dto.getItems().stream()
+                    .map(PurchaseInvoiceItemDto::getQuantity)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            java.math.BigDecimal totalReturned = approvedReturns.stream()
+                    .flatMap(cn -> cn.getItems().stream())
+                    .map(com.serp.domain.returns.CreditNoteItem::getQuantity)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            dto.setReturnStatus(
+                    totalReturned.compareTo(java.math.BigDecimal.ZERO) <= 0
+                            ? "NONE"
+                            : totalReturned.compareTo(totalOriginal) >= 0 ? "FULL" : "PARTIAL");
         }
         return dto;
     }

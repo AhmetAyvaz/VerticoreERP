@@ -30,6 +30,14 @@ public class InvoiceItem {
     @Column(name = "unit_price", precision = 18, scale = 2, nullable = false)
     private BigDecimal unitPrice;
 
+    /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+     * EKRANLARI REFACTORING" master prompt bölüm 2 - satış ANINDAKİ ürün maliyetinin (Product.
+     * purchasePrice) snapshot'ı (unitPrice/vatRate ile AYNI "satır snapshot" ilkesi). Satış
+     * iadesi STMM ters kaydı ve stok giriş maliyeti için kullanılır - satış fiyatıyla
+     * KARIŞTIRILMAZ. Bu alan eklenmeden ÖNCE oluşturulmuş satırlarda NULL kalır. */
+    @Column(name = "unit_cost", precision = 18, scale = 2)
+    private BigDecimal unitCost;
+
     @Column(name = "discount_1", precision = 5, scale = 2)
     private BigDecimal discount1 = BigDecimal.ZERO;
 

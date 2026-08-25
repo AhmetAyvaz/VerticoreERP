@@ -45,6 +45,10 @@ public class PurchaseInvoiceDto {
      * ingestion akışı bu görevin kapsamı dışında) - şimdilik daima null döner, ileride eklenecek
      * gelen e-Fatura entegrasyonu için alan burada rezerve edilmiştir. */
     private String gibEttn;
+    /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+     * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
+     * 'NONE' | 'PARTIAL' | 'FULL' etiketi (yalnızca ONAYLANMIŞ iadeler sayılır). */
+    private String returnStatus;
     private String supplierTaxNumber;
     private String supplierTaxOffice;
     private Long linkedDeliveryNoteId;

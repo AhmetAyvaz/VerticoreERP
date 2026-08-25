@@ -54,6 +54,10 @@ public class InvoiceDto {
     /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları
      * (e-Fatura detay ekranı için GİB ETTN/VKN-TCKN/Vergi Dairesi/açık adres ve İrsaliye geri-linki). */
     private String gibEttn;
+    /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+     * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
+     * 'NONE' | 'PARTIAL' | 'FULL' etiketi (yalnızca ONAYLANMIŞ iadeler sayılır). */
+    private String returnStatus;
     private String customerTaxNumber;
     private String customerTaxOffice;
     private String billingAddressText;

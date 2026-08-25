@@ -12,6 +12,9 @@ public class InvoiceItemDto {
     private Long productId;
     private BigDecimal quantity;
     private BigDecimal unitPrice;
+    /** bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış ANINDAKİ
+     * ürün maliyeti snapshot'ı (salt-okunur, satır oluşturulurken sunucu tarafında yazılır). */
+    private BigDecimal unitCost;
     private BigDecimal discount1;
     private BigDecimal discount2;
     private BigDecimal discountAmount;

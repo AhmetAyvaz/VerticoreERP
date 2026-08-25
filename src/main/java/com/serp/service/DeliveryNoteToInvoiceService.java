@@ -125,6 +125,9 @@ public class DeliveryNoteToInvoiceService {
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(effectiveQuantity(dnItem));
                 invoiceItem.setUnitPrice(unitPrice);
+                // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış
+                // ANINDAKİ ürün maliyeti snapshot'ı (SalesInvoiceController#create ile AYNI ilke).
+                invoiceItem.setUnitCost(productRepository.findById(dnItem.getProductId()).map(Product::getPurchasePrice).orElse(null));
                 invoiceItem.setVatRate(DEFAULT_VAT_RATE);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setInvoice(invoice);

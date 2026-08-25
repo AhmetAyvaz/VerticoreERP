@@ -52,6 +52,7 @@ public class SalesInvoiceController {
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
     private final com.serp.repository.ProductRepository productRepository;
+    private final com.serp.repository.CreditNoteRepository creditNoteRepository;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -66,7 +67,8 @@ public class SalesInvoiceController {
             PartyAddressRepository partyAddressRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
-            com.serp.repository.ProductRepository productRepository) {
+            com.serp.repository.ProductRepository productRepository,
+            com.serp.repository.CreditNoteRepository creditNoteRepository) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -80,6 +82,7 @@ public class SalesInvoiceController {
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.productRepository = productRepository;
+        this.creditNoteRepository = creditNoteRepository;
     }
 
     @GetMapping
@@ -175,6 +178,33 @@ public class SalesInvoiceController {
             if (item.getSourceDespatchId() != null && deliveryNotesById.containsKey(item.getSourceDespatchId())) {
                 item.setSourceDespatchNumber(deliveryNotesById.get(item.getSourceDespatchId()).getDeliveryNoteNumber());
             }
+        }
+        // bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+        // EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur,
+        // TÜRETİLMİŞ bir etiket (NONE/PARTIAL/FULL); `invoice.status`ün KENDİSİ (DRAFT/APPROVED/
+        // CANCELLED state machine'i) BİLİNÇLİ olarak DEĞİŞTİRİLMEDİ (o alana bağlı mevcut
+        // guard'ları bozmamak için) - yalnızca ONAYLANMIŞ iadeler sayılır (Taslak bir iade henüz
+        // fiilen gerçekleşmediğinden "iade edildi" etiketine YANSIMAMALIDIR).
+        if (dto.getId() != null) {
+            Long companyId = CurrentUser.get().companyId();
+            java.util.List<com.serp.domain.returns.CreditNote> approvedReturns = creditNoteRepository
+                    .findByCompanyIdAndOriginalInvoiceIdAndIsDeletedFalse(companyId, dto.getId())
+                    .stream()
+                    .filter(cn -> cn.getStatus() == com.serp.domain.common.DocumentStatus.APPROVED)
+                    .toList();
+            BigDecimal totalOriginal = dto.getItems().stream()
+                    .map(InvoiceItemDto::getQuantity)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal totalReturned = approvedReturns.stream()
+                    .flatMap(cn -> cn.getItems().stream())
+                    .map(com.serp.domain.returns.CreditNoteItem::getQuantity)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            dto.setReturnStatus(
+                    totalReturned.compareTo(BigDecimal.ZERO) <= 0
+                            ? "NONE"
+                            : totalReturned.compareTo(totalOriginal) >= 0 ? "FULL" : "PARTIAL");
         }
         return dto;
     }
@@ -297,6 +327,11 @@ public class SalesInvoiceController {
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitPrice(itemDto.getUnitPrice());
+            // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış ANINDAKİ
+            // ürün maliyeti (Product.purchasePrice) snapshot'ı, satış iadesi STMM ters kaydı için.
+            item.setUnitCost(itemDto.getProductId() == null
+                    ? null
+                    : productRepository.findById(itemDto.getProductId()).map(com.serp.domain.inventory.Product::getPurchasePrice).orElse(null));
             item.setDiscount1(itemDto.getDiscount1());
             item.setDiscount2(itemDto.getDiscount2());
             item.setDiscountAmount(itemDto.getDiscountAmount());

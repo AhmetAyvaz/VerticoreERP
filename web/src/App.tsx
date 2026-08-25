@@ -38,6 +38,7 @@ import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
 import { SupplierPurchaseAnalysisPage } from './pages/reports/SupplierPurchaseAnalysisPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
+import { ReturnListPage } from './pages/returns/ReturnListPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
@@ -149,6 +150,10 @@ function App() {
           <Route path="purchases/delivery-notes" element={<DeliveryNoteListPage direction="PURCHASE" />} />
           <Route path="sales/returns/form" element={<ReturnFormPage direction="SALES" />} />
           <Route path="purchases/returns/form" element={<ReturnFormPage direction="PURCHASE" />} />
+          {/* bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+           * EKRANLARI REFACTORING" master prompt bölüm 1 - YENİ İadeler listesi. */}
+          <Route path="sales/returns" element={<ReturnListPage direction="SALES" />} />
+          <Route path="purchases/returns" element={<ReturnListPage direction="PURCHASE" />} />
           <Route path="sales/settings/customer-groups" element={<CustomerGroupListPage />} />
           <Route path="sales/settings" element={<SettingsPage module="SALES" title="Satis Kurulumu" />} />
           <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />

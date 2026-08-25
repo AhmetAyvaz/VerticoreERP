@@ -26,6 +26,11 @@ public class PostingContext {
     private final BigDecimal netTotal;
     private final BigDecimal vatTotal;
     private final BigDecimal grandTotal;
+    /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
+     * EKRANLARI REFACTORING" master prompt bölüm 4 - STMM Ters Kaydı (153/621) için, satış
+     * fiyatı DEĞİL kalemlerin BİRİM STOK MALİYETİ × miktar toplamı (yalnızca SALES_RETURN_
+     * APPROVED olayında doldurulur; diğer olaylarda null/0). */
+    private final BigDecimal costTotal;
     private final LocalDate entryDate;
     private final Long createdBy;
     private final String description;
@@ -39,6 +44,7 @@ public class PostingContext {
             case "net_total" -> netTotal;
             case "vat_total" -> vatTotal;
             case "grand_total" -> grandTotal;
+            case "cost_total" -> costTotal;
             default -> extraFields.get(fieldName);
         };
     }

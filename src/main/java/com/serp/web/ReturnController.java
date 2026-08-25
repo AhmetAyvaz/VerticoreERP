@@ -204,6 +204,12 @@ public class ReturnController {
         // GÜNCEL durum TEKRAR okunup kontrol edilir (bkz. GÖREV §"Concurrency Guard").
         if (request.getOriginalInvoiceId() != null) {
             assertNotOverReturned(companyId, direction, request.getOriginalInvoiceId(), request.getItems());
+            // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 "Fiyat Kontrolü" -
+            // `source_invoice_id`ye bağlı bir iadede girilen birim fiyat orijinal faturadaki
+            // birim fiyatı KESİNLİKLE AŞAMAZ (UI zaten disabled/salt-okunur gösterir - bkz.
+            // ReturnFormPage.tsx "Değiştirilemez Alan Kısıtı"; burası backend'in KENDİ, bağımsız
+            // doğrulaması - UI'yi atlayan doğrudan API çağrılarına karşı).
+            assertPriceNotExceeded(companyId, direction, request.getOriginalInvoiceId(), request.getItems());
         }
 
         CreditNote creditNote = new CreditNote();
@@ -272,6 +278,34 @@ public class ReturnController {
                 throw new IllegalArgumentException(
                         "Urun id=" + entry.getKey() + " icin satilan miktardan (" + sold + ") fazla iade edilemez "
                                 + "(onceki iade: " + already + ", bu istekteki: " + entry.getValue() + ").");
+            }
+        }
+    }
+
+    /** bkz. sınıf yorumu - "Fiyat Kontrolü": her kalemin girilen `unitPrice`i, orijinal
+     * faturadaki AYNI ürünün birim fiyatını (aynı ürün birden fazla satırda farklı fiyatla
+     * geçebileceğinden EN YÜKSEĞİNİ - hiçbir meşru senaryo yanlışlıkla reddedilmez) AŞAMAZ. */
+    private void assertPriceNotExceeded(Long companyId, Direction direction, Long originalInvoiceId, List<CreditNoteItemDto> requestedItems) {
+        Map<Long, BigDecimal> maxUnitPriceByProduct = new HashMap<>();
+        if (direction == Direction.SALES) {
+            invoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .ifPresent(inv -> inv.getItems().forEach(it ->
+                            maxUnitPriceByProduct.merge(it.getProductId(), it.getUnitPrice(), BigDecimal::max)));
+        } else {
+            purchaseInvoiceRepository
+                    .findById(originalInvoiceId)
+                    .filter(i -> companyId.equals(i.getCompanyId()))
+                    .ifPresent(inv -> inv.getItems().forEach(it ->
+                            maxUnitPriceByProduct.merge(it.getProductId(), it.getUnitPrice(), BigDecimal::max)));
+        }
+        for (CreditNoteItemDto itemDto : requestedItems) {
+            BigDecimal maxAllowed = maxUnitPriceByProduct.get(itemDto.getProductId());
+            if (maxAllowed != null && itemDto.getUnitPrice() != null && itemDto.getUnitPrice().compareTo(maxAllowed) > 0) {
+                throw new IllegalArgumentException(
+                        "Urun id=" + itemDto.getProductId() + " icin girilen iade birim fiyati (" + itemDto.getUnitPrice()
+                                + ") orijinal faturadaki birim fiyati (" + maxAllowed + ") asamaz.");
             }
         }
     }

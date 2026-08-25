@@ -48,6 +48,7 @@ public class InvoiceMapper {
             itemDto.setProductId(item.getProductId());
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
+            itemDto.setUnitCost(item.getUnitCost());
             itemDto.setDiscount1(item.getDiscount1());
             itemDto.setDiscount2(item.getDiscount2());
             itemDto.setDiscountAmount(item.getDiscountAmount());
