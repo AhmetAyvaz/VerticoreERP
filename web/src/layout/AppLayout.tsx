@@ -114,6 +114,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/transactions/form': CreditCard,
   '/finance/transactions': Repeat,
   '/finance/reports': BarChart3,
+  // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3.
+  '/finance/reports/customer-aging': Hourglass,
+  '/finance/reports/supplier-aging': Hourglass,
+  '/finance/reports/cash-bank-balances': Wallet,
+  '/finance/reports/profit-loss-statement': TrendingUp,
   '/finance/checks/form': FileSignature,
   '/finance/checks': Repeat,
   '/finance/settings': Settings,
@@ -140,11 +145,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis': BarChart3,
-  '/reports/aging-analysis': Hourglass,
   '/reports/pos-sales-analysis': Receipt,
   // bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE ANALYSIS)" master
   // prompt bölüm 1.
-  '/purchases/reports/supplier-aging': Hourglass,
   '/purchases/reports/supplier-purchase-analysis': BarChart3,
 }
 
@@ -199,6 +202,10 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/reports/reorder-alerts',
   '/inventory/reports/audit-trail',
   '/finance/reports',
+  '/finance/reports/customer-aging',
+  '/finance/reports/supplier-aging',
+  '/finance/reports/cash-bank-balances',
+  '/finance/reports/profit-loss-statement',
   '/accounting/reports/trial-balance',
   '/accounting/reports/balance-sheet',
   '/accounting/reports/income-statement',
@@ -238,9 +245,7 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis',
-  '/reports/aging-analysis',
   '/reports/pos-sales-analysis',
-  '/purchases/reports/supplier-aging',
   '/purchases/reports/supplier-purchase-analysis',
 ])
 

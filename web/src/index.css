@@ -209,6 +209,16 @@ select:disabled {
   background: #fef9c3;
   color: #ca8a04;
 }
+/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 1.2 - Yaşlandırma/Kasa-
+ * Banka/P&L KPI kartlarının turuncu (Vadesi Gecikmiş) ve kırmızı (90+ Gün Kritik) ikon rozetleri. */
+.kpi-card-icon-orange {
+  background: #ffedd5;
+  color: #c2410c;
+}
+.kpi-card-icon-red {
+  background: var(--color-danger-bg-soft);
+  color: var(--color-danger);
+}
 .kpi-card-value {
   font-size: 1.4rem;
   font-weight: 700;

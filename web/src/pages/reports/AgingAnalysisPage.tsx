@@ -1,4 +1,4 @@
-import { AlertTriangle, FileSpreadsheet, Hourglass, Printer } from 'lucide-react'
+import { AlertCircle, AlertOctagon, CalendarClock, Coins, FileSpreadsheet, Hourglass, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -96,7 +96,7 @@ export function AgingAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Raporlar']}
+        breadcrumb={['Finans Yönetimi', 'Raporlar', 'Müşteri Alacak ve Yaşlandırma Raporu']}
         title="Müşteri Alacak ve Yaşlandırma Raporu"
         badge={{ icon: Hourglass, text: 'Rapor' }}
       />
@@ -154,22 +154,38 @@ export function AgingAnalysisPage() {
 
         <div className="kpi-grid">
           <div className="kpi-card">
-            <div className="kpi-card-label">Toplam Açık Alacak</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-purple">
+                <Coins size={13} />
+              </span>
+              Toplam Açık Alacak
+            </div>
             <div className="kpi-card-value">{formatMoney(kpi?.totalOpenReceivable)} TRY</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-card-label">Vadesi Gelmemiş Alacak</div>
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-blue">
+                <CalendarClock size={13} />
+              </span>
+              Vadesi Gelmemiş Alacak
+            </div>
             <div className="kpi-card-value">{formatMoney(kpi?.notYetDueReceivable)} TRY</div>
           </div>
           <div className="kpi-card kpi-card-warning">
             <div className="kpi-card-label">
-              <AlertTriangle size={12} /> Vadesi Gecikmiş Alacak
+              <span className="kpi-card-icon kpi-card-icon-orange">
+                <AlertCircle size={13} />
+              </span>
+              Vadesi Gecikmiş Alacak
             </div>
             <div className="kpi-card-value">{formatMoney(kpi?.overdueReceivable)} TRY</div>
           </div>
           <div className="kpi-card kpi-card-danger">
             <div className="kpi-card-label">
-              <AlertTriangle size={12} /> 90+ Gün Yüksek Riskli Alacak
+              <span className="kpi-card-icon kpi-card-icon-red">
+                <AlertOctagon size={13} />
+              </span>
+              90+ Gün Yüksek Riskli Alacak
             </div>
             <div className="kpi-card-value">{formatMoney(kpi?.highRisk90PlusReceivable)} TRY</div>
           </div>

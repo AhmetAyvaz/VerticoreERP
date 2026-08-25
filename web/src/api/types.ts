@@ -942,6 +942,43 @@ export interface CashFlowRow {
   expectedOutflow: number
 }
 
+/** bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2.C (Ekran 3 - Kasa &
+ * Banka Anlık Bakiye). */
+export interface CashBankBalanceRow {
+  accountId: number
+  accountName: string
+  accountCode?: string
+  accountType: string
+  detail?: string
+  currency: string
+  originalBalance: number
+  exchangeRate: number
+  tryEquivalent: number
+}
+
+/** bkz. master prompt bölüm 2.D (Ekran 4 - Gelir-Gider ve Özet Gelir Tablosu). */
+export interface ProfitLossStatementLine {
+  code?: string
+  label: string
+  amount: number
+  comparisonAmount?: number
+  subtotal: boolean
+}
+
+export interface ProfitLossStatementResponse {
+  startDate: string
+  endDate: string
+  comparisonStartDate?: string
+  comparisonEndDate?: string
+  lines: ProfitLossStatementLine[]
+  netSales: number
+  cogs: number
+  grossProfit: number
+  grossMarginPct: number
+  operatingExpenses: number
+  netProfit: number
+}
+
 export interface SupplierSummaryRow {
   supplierId: number
   supplierName: string

@@ -36,6 +36,8 @@ import { JournalBookPage } from './pages/reports/JournalBookPage'
 import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
 import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
+import { CashBankBalancesPage } from './pages/reports/CashBankBalancesPage'
+import { ProfitLossStatementPage } from './pages/reports/ProfitLossStatementPage'
 import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
 import { SupplierPurchaseAnalysisPage } from './pages/reports/SupplierPurchaseAnalysisPage'
@@ -126,12 +128,15 @@ function App() {
            * SalesReportsPage.tsx + SalesReportController.java) TAMAMEN kaldırıldı; yerine
            * bağımsız "Raporlar" modülü altında 3 ayrı, kapsamlı rapor ekranı geldi. */}
           <Route path="reports/b2b-sales-analysis" element={<B2bSalesAnalysisPage />} />
-          <Route path="reports/aging-analysis" element={<AgingAnalysisPage />} />
+          {/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - Müşteri/
+           * Tedarikçi Yaşlandırma raporları Satış/Satın Alma modüllerinden Finans modülüne
+           * TAŞINDI; eski rotalar (bookmark/link uyumluluğu için) yeni rotaya YÖNLENDİRİR. */}
+          <Route path="reports/aging-analysis" element={<Navigate to="/finance/reports/customer-aging" replace />} />
           <Route path="reports/pos-sales-analysis" element={<PosSalesAnalysisPage />} />
           {/* bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
            * master prompt bölüm 2 - eski "purchases/reports" (Satın Alma Raporları,
            * PurchaseReportsPage.tsx) rotası TAMAMEN kaldırıldı. */}
-          <Route path="purchases/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
+          <Route path="purchases/reports/supplier-aging" element={<Navigate to="/finance/reports/supplier-aging" replace />} />
           <Route path="purchases/reports/supplier-purchase-analysis" element={<SupplierPurchaseAnalysisPage />} />
           {/* bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
            * ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt - eski tek "/inventory/reports"
@@ -140,6 +145,14 @@ function App() {
           <Route path="inventory/reports/reorder-alerts" element={<ReorderAlertsPage />} />
           <Route path="inventory/reports/audit-trail" element={<StockMovementAuditTrailPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
+          {/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - Müşteri/
+           * Tedarikçi Yaşlandırma raporları buraya (Finans modülü) taşındı; sayfa bileşenlerinin
+           * KENDİSİ (AgingAnalysisPage.tsx/SupplierAgingAnalysisPage.tsx) DEĞİŞMEDİ, yalnızca
+           * rota + breadcrumb + KPI ikonları güncellendi (bkz. o dosyalardaki yorum). */}
+          <Route path="finance/reports/customer-aging" element={<AgingAnalysisPage />} />
+          <Route path="finance/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
+          <Route path="finance/reports/cash-bank-balances" element={<CashBankBalancesPage />} />
+          <Route path="finance/reports/profit-loss-statement" element={<ProfitLossStatementPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
           <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />
           <Route path="accounting/reports/income-statement" element={<IncomeStatementPage />} />

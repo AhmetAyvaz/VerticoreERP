@@ -61,7 +61,9 @@ public class MenuService {
             // buraya yerleştirir - diğer Satış Raporları'yla AYNI mekanizma) taşındı; eski
             // bağımsız "RAPORLAR" üst modülü bloğu TAMAMEN kaldırıldı.
             MenuEntryDefinition.always("/reports/b2b-sales-analysis", "Müşteri Bazlı Satış Analizi", "SALES"),
-            MenuEntryDefinition.always("/reports/aging-analysis", "Müşteri Alacak ve Yaşlandırma Raporu", "SALES"),
+            // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - "Müşteri
+            // Alacak ve Yaşlandırma Raporu" buradan (SATIŞ) KALDIRILDI, Finans modülüne taşındı
+            // (bkz. aşağıdaki FİNANS bloğu). Eski rota App.tsx'te yeni rotaya yönlendiriyor.
             MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "SALES"),
 
             // SATIN ALMA (SS6)
@@ -74,7 +76,9 @@ public class MenuService {
             // Satın Alma raporlarına artık yalnızca aşağıdaki 2 ekran üzerinden erişilir
             // (madde 69'daki Satış tarafı 3 raporun BİREBİR aynı deseni - route "/reports/..."
             // içerdiğinden AppLayout.tsx categorize() otomatik yerleştirir).
-            MenuEntryDefinition.always("/purchases/reports/supplier-aging", "Tedarikçi Borç ve Yaşlandırma Raporu", "PURCHASE"),
+            // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - "Tedarikçi
+            // Borç ve Yaşlandırma Raporu" buradan (SATIN ALMA) KALDIRILDI, Finans modülüne
+            // taşındı (bkz. aşağıdaki FİNANS bloğu). Eski rota App.tsx'te yeni rotaya yönlendiriyor.
             MenuEntryDefinition.always(
                     "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
@@ -123,6 +127,15 @@ public class MenuService {
             MenuEntryDefinition.always("/finance/accounts", "Kasa/Banka Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Odeme Giris Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/reports", "Finans Raporlari", "FINANCE"),
+            // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3 - 4 yeni
+            // kurumsal rapor ekranı. İlk ikisi (Müşteri/Tedarikçi Yaşlandırma) Satış/Satın Alma
+            // modüllerinden BURAYA taşındı (kod/hesaplama motoru DEĞİŞMEDİ, yalnızca menü
+            // konumu/rota/breadcrumb) - bkz. AgingAnalysisPage.tsx/SupplierAgingAnalysisPage.tsx
+            // yorumları.
+            MenuEntryDefinition.always("/finance/reports/customer-aging", "Müşteri Alacak ve Yaşlandırma Raporu", "FINANCE"),
+            MenuEntryDefinition.always("/finance/reports/supplier-aging", "Tedarikçi Borç ve Yaşlandırma Raporu", "FINANCE"),
+            MenuEntryDefinition.always("/finance/reports/cash-bank-balances", "Kasa & Banka Anlık Bakiye Raporu", "FINANCE"),
+            MenuEntryDefinition.always("/finance/reports/profit-loss-statement", "Gelir - Gider ve Özet Gelir Tablosu", "FINANCE"),
             MenuEntryDefinition.booleanGated(
                     "/finance/checks", "Cek/Senet Listesi", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
             MenuEntryDefinition.always("/finance/settings", "Finans Kurulumu", "FINANCE"),
