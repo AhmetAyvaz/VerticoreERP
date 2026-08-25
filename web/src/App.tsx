@@ -32,6 +32,8 @@ import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
 import { ReorderAlertsPage } from './pages/inventory-reports/ReorderAlertsPage'
 import { StockMovementAuditTrailPage } from './pages/inventory-reports/StockMovementAuditTrailPage'
+import { StockCountingScannerPage } from './pages/inventory-counting/StockCountingScannerPage'
+import { StockCountingDiffAnalysisPage } from './pages/inventory-counting/StockCountingDiffAnalysisPage'
 import { JournalBookPage } from './pages/reports/JournalBookPage'
 import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
@@ -109,6 +111,11 @@ function App() {
           <Route path="inventory/products/new" element={<ProductFormPage />} />
           <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
           <Route path="inventory/products/form" element={<Navigate to="/inventory/products/new" replace />} />
+          {/* bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - GÖREV'in
+              "/stock/counting/..." rotaları, STOK modülünün TÜM rotalarının "/inventory/..."
+              önekini kullandığı YERLEŞİK ilkeyle uyarlandı (madde 73'teki AYNI kapsam kararı). */}
+          <Route path="inventory/counting/scanner" element={<StockCountingScannerPage />} />
+          <Route path="inventory/counting/diff-analysis" element={<StockCountingDiffAnalysisPage />} />
           <Route path="inventory/warehouses" element={<WarehouseListPage />} />
           {/* bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver
            * Management Architecture" master prompt bölüm 6.A - route GÖREV'in "/stock/

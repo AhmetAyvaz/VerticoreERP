@@ -105,6 +105,11 @@ public class MenuService {
             // konumu).
             MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
+            // bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - GÖREV'in
+            // "/stock/counting/..." rotaları, STOK modülünün TÜM rotalarının "/inventory/..."
+            // önekini kullandığı YERLEŞİK ilkeyle uyarlandı (madde 73'teki AYNI kapsam kararı).
+            MenuEntryDefinition.always("/inventory/counting/scanner", "Barkodlu Stok Sayim", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/counting/diff-analysis", "Sayim Fark ve Onay", "INVENTORY"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok

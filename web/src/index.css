@@ -1523,6 +1523,15 @@ tbody tr:last-child td {
   background: #ecfdf5;
 }
 
+/* bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - "Seri Okutma" davranışı:
+ * son okutulan ürünün satırı listenin en üstüne taşınır ve 1 saniye boyunca yeşil arka planla
+ * parlar (GÖREV'in `bg-emerald-100 transition-colors` Tailwind ifadesinin bu projenin CSS
+ * sistemine çevirisi). */
+.stock-counting-row-flash {
+  background: #d1fae5 !important;
+  transition: background-color 1s ease-out;
+}
+
 /* Sekmeli form yapisi (bkz. Tabs.tsx, PROGRESS.md madde 34). */
 .tabs-bar {
   display: flex;

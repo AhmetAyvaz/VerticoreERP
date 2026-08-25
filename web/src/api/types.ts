@@ -1361,3 +1361,32 @@ export interface HrCostAnalysisResponse {
   departments: HrDepartmentCostRow[]
   monthlyTrend: HrMonthlyTrendRow[]
 }
+
+/** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt. Sayfa 1 (Scanner,
+ * /inventory/counting/scanner) yanıtlarında "Kör Sayım İzolasyonu" gereği `systemQuantity`
+ * HİÇBİR satırda set edilmez (undefined kalır); yalnızca Sayfa 2 (diff-analysis, COMPLETED/
+ * APPROVED sonrası) yanıtlarında doludur. */
+export interface StockCountingLine {
+  id: number
+  productId: number
+  stockCode?: string
+  productName?: string
+  unit?: string
+  barcode?: string
+  countedQuantity: number
+  systemQuantity?: number
+  unitCost?: number
+}
+
+export interface StockCounting {
+  id: number
+  countingNumber: string
+  warehouseId: number
+  warehouseName?: string
+  responsibleName?: string
+  status: 'DRAFT' | 'COMPLETED' | 'APPROVED' | 'CANCELLED'
+  createdAt?: string
+  completedAt?: string
+  approvedAt?: string
+  lines: StockCountingLine[]
+}

@@ -5,6 +5,12 @@ public enum StockMovementType {
     FATURA_CIKIS,
     MANUEL,
     TRANSFER,
+    /** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - `StockCountingService
+     * #approve`'un onaylanmış bir sayımın farklarını (Sayılan-Sistem) düzeltirken kullandığı
+     * jenerik tür; yön (Fark&lt;0 "Sayım Fire/Eksiği Fişi" -&gt; recordOut, Fark&gt;0 "Sayım
+     * Fazlası Fişi" -&gt; recordIn) FATURA_GIRIS/FATURA_CIKIS gibi diğer hareketlerin AKSİNE
+     * AYRI bir enum değeriyle DEĞİL, quantity_in/quantity_out ayrımıyla ifade edilir (bkz. o
+     * servisin javadoc'u). */
     SAYIM,
     IRSALIYE_GIRIS,
     IRSALIYE_CIKIS,
