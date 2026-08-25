@@ -43,7 +43,24 @@ export function CustomerListPage() {
 
   const columns: ColumnDef<Customer>[] = [
     { key: 'customerCode', header: 'Cari Kodu', accessor: (c) => c.customerCode ?? '-', filterType: 'text', width: '120px' },
-    { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, filterType: 'text', width: '220px' },
+    {
+      key: 'companyName',
+      header: 'Unvan',
+      accessor: (c) => c.companyName,
+      filterType: 'text',
+      width: '220px',
+      render: (c) => (
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault()
+            navigate(`/sales/customers/${c.id}/edit?readOnly=true`)
+          }}
+        >
+          {c.companyName}
+        </a>
+      ),
+    },
     { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', filterType: 'text', width: '180px' },
     { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {

@@ -1,14 +1,9 @@
 package com.serp.service;
 
-import com.serp.domain.deliverynote.DeliveryNote;
-import com.serp.domain.deliverynote.DeliveryNoteState;
-import com.serp.repository.DeliveryNoteRepository;
 import com.serp.web.dto.BulkActionFailureDto;
 import com.serp.web.dto.BulkActionResultDto;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
@@ -19,11 +14,9 @@ import org.springframework.stereotype.Service;
 public class BulkDeliveryNoteActionsService {
 
     private final DeliveryNoteService deliveryNoteService;
-    private final DeliveryNoteRepository deliveryNoteRepository;
 
-    public BulkDeliveryNoteActionsService(DeliveryNoteService deliveryNoteService, DeliveryNoteRepository deliveryNoteRepository) {
+    public BulkDeliveryNoteActionsService(DeliveryNoteService deliveryNoteService) {
         this.deliveryNoteService = deliveryNoteService;
-        this.deliveryNoteRepository = deliveryNoteRepository;
     }
 
     private BulkActionResultDto runPerId(List<Long> ids, Function<Long, Object> action) {
@@ -40,36 +33,23 @@ public class BulkDeliveryNoteActionsService {
         return new BulkActionResultDto(succeeded, failed);
     }
 
-    /** bkz. GÖREV bölüm 8 - "Toplu İrsaliye Onaylama": yalnızca ONAY_BEKLIYOR durumundaki
-     * kayıtlar için anlamlıdır - state machine guard'ı (bkz. DeliveryNoteStateMachine)
-     * zaten diğerlerini kendiliğinden 400 ile reddeder, burada AYRICA tekrarlanmaz. */
+    /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - "Toplu İrsaliye
+     * Onaylama" artık TASLAK->GONDERIME_HAZIR'ı TEK adımda yapan {@link
+     * DeliveryNoteService#submitForApproval}i çağırır (eski ayrı "Onaya Gönder"+"Onayla" iki
+     * adımı BİRLEŞTİRİLDİ) - state machine guard'ı (bkz. DeliveryNoteStateMachine) zaten uygun
+     * olmayan kayıtları kendiliğinden 400 ile reddeder, burada AYRICA tekrarlanmaz. */
     public BulkActionResultDto bulkApprove(List<Long> ids) {
-        return runPerId(ids, deliveryNoteService::approveInternal);
+        return runPerId(ids, deliveryNoteService::submitForApproval);
     }
 
+    /** bkz. sınıf yorumu - "Toplu GİB'e Gönder" artık SENKRON sonucu (KESINLESTI/REDDEDILDI)
+     * DA üretir (eski ayrı "Toplu GİB Durum Sorgulama" aksiyonu bu yüzden TAMAMEN KALDIRILDI -
+     * bkz. DeliveryNoteService#sendToGib, artık ayrı bir "bekleyen" ara-durum YOK). */
     public BulkActionResultDto bulkSendToGib(List<Long> ids) {
         return runPerId(ids, deliveryNoteService::sendToGib);
     }
 
     public BulkActionResultDto bulkCancel(List<Long> ids) {
         return runPerId(ids, deliveryNoteService::cancel);
-    }
-
-    /** bkz. GÖREV bölüm 8 - "Toplu GİB Durum Sorgulama": bu ekranda GİB durumu zaten
-     * `state` alanının kendisidir (bkz. DeliveryNoteState) - YOLDA_ALICI_ONAYI_BEKLENIYOR
-     * durumundaki kayıtlar için gerçek `sorgula()` (ağırlıklı simülasyon sonucu) tetiklenir,
-     * diğerleri için mevcut state olduğu gibi raporlanır (sahte bir sorgu UYDURULMAZ). */
-    public BulkActionResultDto bulkGibStatusQuery(List<Long> ids) {
-        Map<Long, DeliveryNoteState> currentStates = new HashMap<>();
-        for (DeliveryNote note : deliveryNoteRepository.findAllById(ids)) {
-            currentStates.put(note.getId(), note.getState());
-        }
-        return runPerId(ids, id -> {
-            DeliveryNoteState state = currentStates.get(id);
-            if (state == DeliveryNoteState.YOLDA_ALICI_ONAYI_BEKLENIYOR) {
-                return deliveryNoteService.sorgula(id);
-            }
-            return state;
-        });
     }
 }

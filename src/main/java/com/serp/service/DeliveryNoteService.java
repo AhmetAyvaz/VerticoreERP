@@ -47,14 +47,10 @@ public class DeliveryNoteService {
         this.documentNumberingService = documentNumberingService;
     }
 
-    /** bkz. kullanıcı geri bildirimi ("yeni oluşan irsaliye taslak statüsünde kalmalıydı...") -
-     * DÜZELTİLDİ: eskiden bu metot state'i doğrudan {@code GONDERIME_HAZIR}a set edip stoğu
-     * ANINDA hareket ettiriyordu ("irsaliye formu Taslak başlat seçeneği sunmuyor" gerekçesiyle,
-     * önceki bir görevden kalma bir kısıt) - bu, GÖREV'in "TASLAK ── Onaya Gönder ──▶
-     * ONAY_BEKLIYOR ── Onayla ──▶ GONDERIME_HAZIR" akışının İLK İKİ ADIMINI tamamen ATLIYORDU.
-     * Artık yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ -
-     * stok, akışın doğal noktası olan "Onayla" adımında ({@link #approveInternal}, ONAY_BEKLIYOR
-     * -&gt; GONDERIME_HAZIR) uygulanır (bkz. o metot). */
+    /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
+     * akışın tek adımlık onay noktası olan {@link #submitForApproval}de (TASLAK -&gt;
+     * GONDERIME_HAZIR, bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1)
+     * uygulanır. */
     @Transactional
     public DeliveryNote create(DeliveryNote deliveryNote) {
         if (deliveryNote.getDirection() == Direction.SALES) {
@@ -87,7 +83,10 @@ public class DeliveryNoteService {
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
         }
-        boolean stockWasApplied = deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.ONAY_BEKLIYOR;
+        // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - yeni 5
+        // statülük modelde TEK stoksuz durum TASLAK'tır (eskiden TASLAK+ONAY_BEKLIYOR ikisi de
+        // stoksuzdu, ONAY_BEKLIYOR artık ayrı bir statü olarak YOK - bkz. DeliveryNoteState).
+        boolean stockWasApplied = deliveryNote.getState() != DeliveryNoteState.TASLAK;
         if (stockWasApplied) {
             reverseStock(deliveryNote);
         }
@@ -179,41 +178,58 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
     }
 
-    /** bkz. sınıf yorumu - "Taslak" -&gt; "Onay Bekliyor" (dahili onay akışı; HİÇBİR stok/GİB
-     * etkisi yoktur). Geçiş {@link DeliveryNoteStateMachine} ile MERKEZİ olarak doğrulanır. */
+    /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - "Taslak" -&gt;
+     * "Gönderime Hazır" TEK adımda (eski 2 adımlı "Onaya Gönder -&gt; Onayla" akışı BİRLEŞTİRİLDİ,
+     * ayrı bir "Onayla" uç noktası artık YOK). bkz. {@link #create} - stok BURADA (TASLAK -&gt;
+     * GONDERIME_HAZIR geçişinin TEK ve gerçek giriş noktası) uygulanır; devamındaki hiçbir aşama
+     * (sendToGib) stoğu TEKRAR etkilemez - bir irsaliye GONDERIME_HAZIR'a bir kez ulaştığında
+     * stoğu iptal edilene/faturaya dönüşene kadar "uygulanmış" kabul edilir (bkz. {@link #cancel}). */
     @Transactional
     public DeliveryNote submitForApproval(Long id) {
-        return transitionTo(id, DeliveryNoteState.ONAY_BEKLIYOR);
-    }
-
-    /** bkz. GÖREV bölüm 1/3 - "Onay Bekliyor" -&gt; "Gönderime Hazır" ("Onayla"). bkz. {@link #create}
-     * yorumu - stok BURADA (ONAY_BEKLIYOR -&gt; GONDERIME_HAZIR geçişinin TEK ve gerçek giriş
-     * noktası) uygulanır; devamındaki hiçbir aşama (sendToGib/sorgula) stoğu TEKRAR etkilemez -
-     * bir irsaliye GONDERIME_HAZIR'a bir kez ulaştığında stoğu iptal edilene/faturaya
-     * dönüşene kadar "uygulanmış" kabul edilir (bkz. {@link #cancel}). */
-    @Transactional
-    public DeliveryNote approveInternal(Long id) {
         DeliveryNote saved = transitionTo(id, DeliveryNoteState.GONDERIME_HAZIR);
         applyStock(saved);
         return saved;
     }
 
-    /** bkz. GÖREV bölüm 3 "Aksiyon Detayları" - "Reddet (ONAY_BEKLIYOR'da)": gerekçe metni
-     * alınır, statü tekrar TASLAK'a döner. */
+    /** bkz. sınıf yorumu - "Gönderime Hazır" -&gt; "Taslak" ("Taslağa Geri Al", eski "Reddet
+     * (ONAY_BEKLIYOR'da)" aksiyonunun yerini alır). Stok artık BURADA reverse edilir - eski
+     * modelde ONAY_BEKLIYOR'da hiç stok YOKTU, yeni modelde GONDERIME_HAZIR'a ulaşan HER
+     * irsaliyenin stoğu ZATEN uygulanmıştır (bkz. {@link #submitForApproval}). */
     @Transactional
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
-        DeliveryNote dn = transitionTo(id, DeliveryNoteState.TASLAK);
+        DeliveryNote dn = get(id);
+        DeliveryNoteStateMachine.assertTransition(dn.getState(), DeliveryNoteState.TASLAK);
+        reverseStock(dn);
+        dn.setState(DeliveryNoteState.TASLAK);
         dn.setApprovalRejectionReason(reason);
         return deliveryNoteRepository.save(dn);
     }
 
-    /** bkz. GÖREV bölüm 1 - "Gönderime Hazır" -&gt; "Yolda/Alıcı Onayı Bekleniyor" ("GİB'e
-     * Gönder"); TEK adımda gerçekleşir - eskiden var olan ayrı "GİB'e Gönderiliyor" (SUBMITTING)
-     * ara-fazı ve "Hata Aldı" (ERROR) durumu bu GÖREV'in kesin 7 statülük listesinde OLMADIĞINDAN
-     * (kullanıcı onayıyla) KALDIRILDI - bkz. DeliveryNoteState javadoc'u. */
+    /** bkz. sınıf yorumu - "Gönderime Hazır" -&gt; "Kesinleşti"/"Reddedildi" TEK, SENKRON adımda
+     * ("GİB'e Gönder / Sorgula" BİRLEŞTİRİLDİ - eski ayrı "YOLDA_ALICI_ONAYI_BEKLENIYOR" ara-
+     * beklemesi ve sonradan tıklanan ayrı "Sorgula" uç noktası KALDIRILDI, bkz. DeliveryNoteState
+     * javadoc'u). Gerçek bir GİB/alıcı sistemi entegrasyonu bu projenin kapsamında olmadığından
+     * sonuç ağırlıklı RASTGELE bir simülasyonla ANINDA üretilir: %70 Tam Kabul + %15 Kısmi
+     * Kabul (ikisi de KESINLESTI - bkz. DeliveryNoteState "Kısmi Kabul'ün akıbeti" notu), %15
+     * Red (REDDEDILDI). "Double-click ile mükerrer istek" guard'ı: bu metod tek bir
+     * @Transactional içinde state'i DEĞİŞTİRİR - state ARTIK GONDERIME_HAZIR olmadığından art
+     * arda gelen ikinci bir çağrı state machine guard'ına TAKILIP 400 döner. */
     @Transactional
     public DeliveryNote sendToGib(Long id) {
-        return transitionTo(id, DeliveryNoteState.YOLDA_ALICI_ONAYI_BEKLENIYOR);
+        DeliveryNote dn = get(id);
+        if (!DeliveryNoteStateMachine.canTransition(dn.getState(), DeliveryNoteState.KESINLESTI)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Yalnızca Gönderime Hazır durumundaki irsaliye GİB'e gönderilebilir: id=" + id);
+        }
+        double roll = ThreadLocalRandom.current().nextDouble();
+        DeliveryNote saved;
+        if (roll < 0.85) {
+            saved = resolveAccepted(dn, roll < 0.70);
+        } else {
+            saved = resolveRejected(dn);
+        }
+        Hibernate.initialize(saved.getItems());
+        return saved;
     }
 
     private DeliveryNote transitionTo(Long id, DeliveryNoteState target) {
@@ -225,47 +241,20 @@ public class DeliveryNoteService {
         return saved;
     }
 
-    /** bkz. GÖREV bölüm 3 "Sorgula UX Kuralı (Strict Async & Click Guard)" - kullanıcı hiçbir
-     * seçim YAPMAZ (Modal/Popup KESİNLİKLE YOK); TEK bir çağrıda backend'in kendisi sonucu
-     * belirler. Gerçek bir GİB/alıcı sistemi entegrasyonu bu projenin kapsamında olmadığından
-     * (bkz. kullanıcı onayı, PROGRESS.md) sonuç ağırlıklı RASTGELE bir simülasyonla üretilir:
-     * %70 Tam Kabul, %15 Kısmi Kabul, %15 Red. "Belge son statülere ulaştığı an Sorgula UI'dan
-     * kaldırılmalı" kuralı - bu metodun kendisi YOLDA_ALICI_ONAYI_BEKLENIYOR DIŞINDA çağrılırsa
-     * zaten 400 döner (state machine guard), frontend ayrıca `state`e göre butonu hiç render
-     * ETMEZ (çift katmanlı - bkz. DeliveryNoteListPage.tsx). "Double-click ile mükerrer istek"
-     * guard'ı: bu metod tek bir @Transactional içinde state'i DEĞİŞTİRİR - state ARTIK
-     * YOLDA_ALICI_ONAYI_BEKLENIYOR olmadığından art arda gelen ikinci bir çağrı state machine
-     * guard'ına TAKILIP 400 döner (frontend ayrıca butonu tıklanır tıklanmaz `disabled` yapar -
-     * bkz. sınıf yorumu, çift katmanlı guard). */
-    @Transactional
-    public DeliveryNote sorgula(Long id) {
-        DeliveryNote dn = get(id);
-        if (!DeliveryNoteStateMachine.canTransition(dn.getState(), DeliveryNoteState.KABUL_EDILDI)) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Yalnızca Yolda/Alıcı Onayı Bekleniyor durumundaki irsaliye için sorgulanabilir: id=" + id);
+    /** bkz. sınıf yorumu - "GİB'e Gönder / Sorgula" simülasyonu: Tam Kabul (fullAcceptance=true)
+     * veya Kısmi Kabul (false, eski ayrı KISMI_KABUL durumunun yerini alan senaryo) - HER İKİSİ
+     * DE {@code KESINLESTI} yazar; kalem-bazlı accepted/rejected miktar ve Karantina stok
+     * hareketi mantığı (bkz. DeliveryNoteState "Kısmi Kabul'ün akıbeti" notu) DEĞİŞMEDEN çalışır. */
+    private DeliveryNote resolveAccepted(DeliveryNote dn, boolean fullAcceptance) {
+        dn.setState(DeliveryNoteState.KESINLESTI);
+        if (fullAcceptance) {
+            for (DeliveryNoteItem item : dn.getItems()) {
+                item.setAcceptedQuantity(item.getQuantity());
+                item.setRejectedQuantity(BigDecimal.ZERO);
+            }
+            return deliveryNoteRepository.save(dn);
         }
-        double roll = ThreadLocalRandom.current().nextDouble();
-        DeliveryNote saved;
-        if (roll < 0.70) {
-            saved = resolveAccepted(dn);
-        } else if (roll < 0.85) {
-            saved = resolvePartiallyAccepted(dn);
-        } else {
-            saved = resolveRejected(dn);
-        }
-        Hibernate.initialize(saved.getItems());
-        return saved;
-    }
-
-    /** bkz. sınıf yorumu - "Sorgula" simülasyonu: Tam Kabul. */
-    private DeliveryNote resolveAccepted(DeliveryNote dn) {
-        dn.setState(DeliveryNoteState.KABUL_EDILDI);
-        for (DeliveryNoteItem item : dn.getItems()) {
-            item.setAcceptedQuantity(item.getQuantity());
-            item.setRejectedQuantity(BigDecimal.ZERO);
-        }
-        return deliveryNoteRepository.save(dn);
+        return applyPartialAcceptance(dn);
     }
 
     private static final List<String> QUARANTINE_REASONS =
@@ -292,11 +281,11 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.save(dn);
     }
 
-    /** bkz. sınıf yorumu - "Sorgula" simülasyonu: Kısmi Kabul - EN AZ 1 kalemde gerçek bir eksik
-     * olacak şekilde rastgele kalem(ler) seçilir, o kalemlerin %10-%50'si arası eksik/hasarlı
-     * sayılır; fark (SALES yönünde) tek bir ACID transaction içinde Karantina'ya yazılır. */
-    private DeliveryNote resolvePartiallyAccepted(DeliveryNote dn) {
-        dn.setState(DeliveryNoteState.KISMI_KABUL);
+    /** bkz. sınıf yorumu - "GİB'e Gönder / Sorgula" simülasyonu: Kısmi Kabul (state artık
+     * KESINLESTI - bkz. {@link #resolveAccepted}) - EN AZ 1 kalemde gerçek bir eksik olacak
+     * şekilde rastgele kalem(ler) seçilir, o kalemlerin %10-%50'si arası eksik/hasarlı sayılır;
+     * fark (SALES yönünde) tek bir ACID transaction içinde Karantina'ya yazılır. */
+    private DeliveryNote applyPartialAcceptance(DeliveryNote dn) {
         List<DeliveryNoteItem> items = dn.getItems();
         ThreadLocalRandom random = ThreadLocalRandom.current();
         // bkz. sınıf yorumu - en az 1 kalem GERÇEKTEN eksik/hasarlı sayılmalı (aksi halde Kısmi

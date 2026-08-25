@@ -36,9 +36,4 @@ public class BulkDeliveryNoteActionsController {
     public BulkActionResultDto bulkCancel(@RequestBody IdsRequest request) {
         return service.bulkCancel(request.ids());
     }
-
-    @PostMapping("/gib-status")
-    public BulkActionResultDto bulkGibStatusQuery(@RequestBody IdsRequest request) {
-        return service.bulkGibStatusQuery(request.ids());
-    }
 }

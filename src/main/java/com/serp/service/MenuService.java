@@ -32,12 +32,14 @@ public class MenuService {
             // "REPORTS" modulu geldi.
             MenuEntryDefinition.booleanGated(
                     "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
-            // bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE
-            // İADE EKRANLARI REFACTORING" master prompt bölüm 1 "Fatura Listesi ve İade
-            // Entegrasyonu" - madde 41'de kaldırılan "Iade Olusturma" (yalnızca OLUŞTURMA formu
-            // açan, kendi başına anlamsız bir menü kalemiydi) İLE KARIŞTIRILMASIN: bu YENİ kalem
-            // gerçek, browsable bir İadeler LİSTESİNE (ReturnListPage.tsx, YENİ) gider.
-            MenuEntryDefinition.always("/sales/returns", "Iadeler", "SALES"),
+            // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY
+            // VE İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 (madde 77) - madde 76'da eklenen
+            // bağımsız "Iadeler" LİSTESİ menü kalemi TEKRAR kaldırıldı: iadeler artık ayrı bir
+            // ekranda değil, doğrudan Fatura Listesi içinde "Fatura Tipi = İade" filtresiyle
+            // görünür (bkz. InvoiceListPage.tsx/PurchaseInvoiceListPage.tsx creditNoteToInvoiceRow
+            // adaptörü). CreditNote motoru VE oluşturma formu (ReturnFormPage.tsx, route'ları
+            // App.tsx'te KALDI - Fatura Listesi'ndeki "İade Et" hala bu route'a yönlendirir)
+            // AYNEN korunur - yalnızca bağımsız LİSTE kaldırılır.
             // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Gun Sonu Arac
             // Mutabakati VE Sicak/Hizli Satis (POS) menu kalemleri + route'lari + sayfalari
             // TAMAMEN kaldirildi (kullaniciyla teyit edildi - route'lar da silindiginden bu 4'u
@@ -77,9 +79,8 @@ public class MenuService {
                     "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
                     "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
-            // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 - Satış tarafı
-            // "Iadeler" kalemiyle SİMETRİK.
-            MenuEntryDefinition.always("/purchases/returns", "Iadeler", "PURCHASE"),
+            // bkz. madde 77 - Satış tarafındaki "Iadeler" liste kaldırmasıyla SİMETRİK (yukarıdaki
+            // açıklamaya bakınız).
             MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
 

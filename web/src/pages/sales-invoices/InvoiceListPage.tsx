@@ -1,58 +1,92 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, Invoice } from '../../api/types'
+import type { CreditNote, Customer, Invoice } from '../../api/types'
 import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
 
-/** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
- * prompt bölüm 11 - Fatura Statü ve Buton Yönetimi State Machine. Mevcut `DocumentStatus`
- * (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED) ve `EfaturaStatus` (NONE/PENDING/CONFIRMED/
- * REJECTED) alanlarının BİRLEŞİMİNDEN 7 farklı UI durumu türetilir (8. durum "GİB'e
- * Gönderiliyor" bu projenin SENKRON/anlık GİB simülasyonunda "GİB Onayı Bekleniyor" ile
- * PRATİKTE AYNIDIR - ikisi de tek bir `efaturaStatus=PENDING` durumuna karşılık gelir,
- * gerçek bir zaman-uzamış "gönderiliyor" ara durumu simülasyonun doğası gereği yoktur - bkz.
- * PROGRESS.md kapsam notu). */
-type InvoiceUiState = 'TASLAK' | 'ONAY_BEKLIYOR' | 'ONAYLANDI' | 'GIB_BEKLENIYOR' | 'TAMAMLANDI' | 'HATA' | 'IPTAL'
+/** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+ * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - Fatura/İrsaliye ORTAK 5 statüsüne sadeleşti.
+ * `Invoice.status`/`efaturaStatus` alanları (DocumentStatus/EfaturaStatus) BİLİNÇLİ olarak
+ * DEĞİŞTİRİLMEDİ - bu ikisi `CreditNote` (İade) ile PAYLAŞILAN, gerçek onay/stok/cari/muhasebe
+ * yan etkilerini tetikleyen alanlardır (bkz. madde 76'da inşa edilen İade motoru) ve DB
+ * seviyesinde YENİDEN yapılandırmak o motoru bozma riski taşırdı. Bunun yerine, DeliveryNote'un
+ * (tek-kolonlu, PAYLAŞILMAYAN bir enum olduğundan DB seviyesinde GERÇEKTEN sadeleştirilen, bkz.
+ * DeliveryNoteState.java) simetriği olarak, buradaki DERIVE edilmiş 7-değerli UI durumu 5
+ * değere indirildi - kullanıcıya bu paylaşılan-enum bulgusu netleştikten sonra AÇIKÇA onaylatıldı. */
+type InvoiceUiState = 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' | 'HATA_ALINDI' | 'REDDEDILDI'
 
 function classify(invoice: Invoice): InvoiceUiState {
-  if (invoice.status === 'CANCELLED') return 'IPTAL'
-  if (invoice.status === 'PENDING_APPROVAL') return 'ONAY_BEKLIYOR'
-  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA' : 'TASLAK'
+  // bkz. sınıf yorumu (creditNoteToInvoiceRow) - İade satırlarının (adapte edilmiş CreditNote)
+  // kendi, çok daha basit 2 durumlu ömrü vardır (DRAFT/APPROVED, e-Fatura iletim fazı hiç YOK).
+  if (invoice.invoiceType === 'IADE') {
+    if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
+    return invoice.status === 'APPROVED' ? 'KESINLESTI' : 'TASLAK'
+  }
+  if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
+  if (invoice.status === 'PENDING_APPROVAL') return 'GONDERIME_HAZIR'
+  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA_ALINDI' : 'TASLAK'
   // APPROVED
-  if (invoice.efaturaStatus === 'CONFIRMED') return 'TAMAMLANDI'
-  if (invoice.efaturaStatus === 'PENDING') return 'GIB_BEKLENIYOR'
-  return 'ONAYLANDI'
+  if (invoice.efaturaStatus === 'CONFIRMED') return 'KESINLESTI'
+  return 'GONDERIME_HAZIR' // efaturaStatus NONE (gönderime hazır, henüz gönderilmedi) veya PENDING (gönderiliyor)
 }
 
 const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
   TASLAK: 'Taslak',
-  ONAY_BEKLIYOR: 'Onay Bekliyor',
-  ONAYLANDI: 'Onaylandı / Gönderime Hazır',
-  GIB_BEKLENIYOR: 'GİB Onayı Bekleniyor',
-  TAMAMLANDI: 'Başarıyla Tamamlandı',
-  HATA: 'Hata Aldı / Reddedildi',
-  IPTAL: 'İptal Edildi',
+  GONDERIME_HAZIR: 'Gönderime Hazır',
+  KESINLESTI: 'Kesinleşti',
+  HATA_ALINDI: 'Hata Alındı',
+  REDDEDILDI: 'Reddedildi / İptal',
 }
 const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
   TASLAK: 'status-draft',
-  ONAY_BEKLIYOR: 'status-default',
-  ONAYLANDI: 'status-approved',
-  GIB_BEKLENIYOR: 'status-default',
-  TAMAMLANDI: 'status-approved',
-  HATA: 'status-cancelled',
-  IPTAL: 'status-cancelled',
+  // bkz. GÖREV bölüm 1 "Frontend Canlı Statü Animasyonu".
+  GONDERIME_HAZIR: 'status-default status-pulse',
+  KESINLESTI: 'status-approved',
+  HATA_ALINDI: 'status-cancelled',
+  REDDEDILDI: 'status-cancelled',
 }
 
-/** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
- * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi". */
-const RETURN_STATUS_LABELS: Record<'NONE' | 'PARTIAL' | 'FULL', string> = {
-  NONE: '-',
-  PARTIAL: 'Kısmen İade Edildi',
-  FULL: 'Tamamı İade Edildi',
+const INVOICE_TYPE_LABELS: Record<string, string> = {
+  SATIS: 'Satış',
+  IADE: 'İade',
+  TEVKIFAT: 'Tevkifat',
+}
+
+/** bkz. sınıf yorumu (load()) - bir satırın gerçek Invoice mi yoksa adapte edilmiş bir İade
+ * (CreditNote) satırı mı olduğunu ayırt eder (negatif id kuralı). */
+function isReturnRow(invoice: Invoice): boolean {
+  return (invoice.id ?? 0) < 0
+}
+function realCreditNoteId(invoice: Invoice): number {
+  return -(invoice.id ?? 0)
+}
+
+function creditNoteToInvoiceRow(cn: CreditNote): Invoice {
+  return {
+    id: cn.id ? -cn.id : undefined,
+    companyId: cn.companyId,
+    invoiceNumber: cn.creditNoteNumber,
+    customerId: cn.partyType === 'CUSTOMER' ? cn.partyId : undefined,
+    warehouseId: cn.warehouseId,
+    invoiceDate: cn.creditNoteDate,
+    status: cn.status,
+    netTotal: cn.netTotal,
+    vatTotal: cn.vatTotal,
+    grandTotal: cn.grandTotal,
+    invoiceType: 'IADE',
+    notes: cn.reason,
+    items: cn.items.map((it) => ({
+      productId: it.productId,
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      vatRate: it.vatRate,
+      lineTotal: it.lineTotal,
+    })),
+  }
 }
 
 /**
@@ -81,13 +115,28 @@ export function InvoiceListPage() {
   const [printMode, setPrintMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
 
+  /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+   * EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 - "Ortak Fatura Listesi ve Akış Mantığı": bağımsız
+   * İade Listesi (ReturnListPage.tsx, madde 76'da eklenmişti) KALDIRILDI; iade belgeleri artık
+   * BU listede, `Fatura Tipi = İADE` etiketiyle görünür. `credit_notes` HALEN AYRI bir tablo/
+   * entity'dir (bkz. madde 76 - kullanıcı, JUST-VERIFIED stok/cari/STMM muhasebe motorunun
+   * KORUNMASINI istedi) - bu yüzden burada GERÇEK bir veritabanı birleştirmesi DEĞİL, salt
+   * GÖRÜNÜM katmanında bir adaptasyon yapılır: her CreditNote, DataTable'ın aynı `Invoice[]`
+   * satır tipini paylaşacak şekilde ID'si NEGATİF (gerçek fatura id'leriyle KESİN çakışmasın
+   * diye) bir "sahte Invoice" satırına çevrilir (bkz. `isReturnRow`/`realCreditNoteId`). */
   const load = () => {
-    apiClient.get<Invoice[]>('/api/sales/invoices').then((res) => setInvoices(res.data))
+    Promise.all([
+      apiClient.get<Invoice[]>('/api/sales/invoices').then((res) => res.data),
+      apiClient.get<CreditNote[]>('/api/returns', { params: { direction: 'SALES' } }).then((res) => res.data),
+    ]).then(([realInvoices, returns]) => {
+      setInvoices([...realInvoices, ...returns.map(creditNoteToInvoiceRow)])
+    })
   }
 
   useEffect(() => {
     load()
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const customerName = (id?: number) => customers.find((c) => c.id === id)?.companyName ?? (id ? `#${id}` : 'Nihai Tuketici')
@@ -175,6 +224,14 @@ export function InvoiceListPage() {
     }, 'Fatura kopyalanamadi')
 
   const openDetail = async (invoice: Invoice) => {
+    // bkz. sınıf yorumu (creditNoteToInvoiceRow) - İade satırlarının GERÇEK bir `/api/sales/
+    // invoices/{id}` karşılığı YOKTUR (negatif id sahte); güncel veri `/api/returns/{id}`den
+    // çekilip AYNI adaptasyonla gösterilir.
+    if (isReturnRow(invoice)) {
+      const cn = (await apiClient.get<CreditNote>(`/api/returns/${realCreditNoteId(invoice)}`)).data
+      setDetail(creditNoteToInvoiceRow(cn))
+      return
+    }
     const full = (await apiClient.get<Invoice>(`/api/sales/invoices/${invoice.id}`)).data
     setDetail(full)
   }
@@ -221,6 +278,14 @@ export function InvoiceListPage() {
           className="table-link"
           onClick={(e) => {
             e.preventDefault()
+            // bkz. GÖREV bölüm 4 - İade satırları (adapte edilmiş CreditNote) gerçek Fatura
+            // Formu'nda düzenlenemez (BAŞKA bir entity/uç nokta) - numaraya tıklama bunlar için
+            // mevcut Salt Okunur Detay Modalı'nı açar (aynı ZATEN read-only modal, YENİ bir
+            // bileşen GEREKMEDİ).
+            if (isReturnRow(i)) {
+              openDetail(i)
+              return
+            }
             navigate(`/sales/invoices/form?editId=${i.id}`)
           }}
         >
@@ -228,10 +293,56 @@ export function InvoiceListPage() {
         </a>
       ),
     },
-    { key: 'customer', header: 'Cari', accessor: (i) => customerName(i.customerId), filterType: 'text' },
+    {
+      key: 'customer',
+      header: 'Cari',
+      accessor: (i) => customerName(i.customerId),
+      filterType: 'text',
+      // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
+      // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 3 - Cari ismine tıklayınca Salt Okunur
+      // cari detayına gider (`?readOnly=true`, bkz. CustomerFormPage.tsx).
+      render: (i) =>
+        i.customerId ? (
+          <a
+            href="#"
+            className="table-link"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(`/sales/customers/${i.customerId}/edit?readOnly=true`)
+            }}
+          >
+            {customerName(i.customerId)}
+          </a>
+        ) : (
+          customerName(i.customerId)
+        ),
+    },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
-    { key: 'dueDate', header: 'Vade', accessor: (i) => i.dueDate ?? '-', filterType: 'text' },
-    { key: 'invoiceProfile', header: 'Profil', accessor: (i) => i.invoiceProfile ?? '-', filterType: 'text' },
+    {
+      // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
+      // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 2 - eski "Vade" sütunu KALDIRILDI,
+      // yerine "Fatura Senaryosu" (gri modern badge) geldi.
+      key: 'invoiceProfile',
+      header: 'Fatura Senaryosu',
+      accessor: (i) => i.invoiceProfile ?? '-',
+      filterType: 'text',
+      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{i.invoiceProfile}</span> : '-'),
+    },
+    {
+      // bkz. GÖREV bölüm 2 - YENİ "Fatura Tipi" sütunu (renklendirilmiş badge). Gerçek fatura
+      // satırlarında `invoiceType` (SATIŞ/TEVKİFAT vb.), İade satırlarında (bkz. `returnRows`
+      // ile birleştirilen sentetik satırlar) her zaman "İADE".
+      key: 'invoiceType',
+      header: 'Fatura Tipi',
+      accessor: (i) => INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-',
+      filterType: 'enum',
+      enumOptions: Object.values(INVOICE_TYPE_LABELS),
+      render: (i) => (
+        <span className={`status-badge ${i.invoiceType === 'IADE' ? 'status-cancelled' : 'status-approved'}`}>
+          {INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-'}
+        </span>
+      ),
+    },
     {
       key: 'grandTotal',
       header: 'Tutar',
@@ -246,23 +357,6 @@ export function InvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
-    },
-    {
-      // bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
-      // EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi".
-      key: 'returnStatus',
-      header: 'İade Durumu',
-      accessor: (i) => RETURN_STATUS_LABELS[i.returnStatus ?? 'NONE'],
-      filterType: 'enum',
-      enumOptions: Object.values(RETURN_STATUS_LABELS),
-      render: (i) =>
-        i.returnStatus && i.returnStatus !== 'NONE' ? (
-          <span className={`status-badge ${i.returnStatus === 'FULL' ? 'status-cancelled' : 'status-draft'}`}>
-            {RETURN_STATUS_LABELS[i.returnStatus]}
-          </span>
-        ) : (
-          <span className="form-hint">-</span>
-        ),
     },
     {
       // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
@@ -307,7 +401,7 @@ export function InvoiceListPage() {
         title="Fatura Listesi"
         badge={{
           icon: FileText,
-          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'TAMAMLANDI').length} Tamamlandı`,
+          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'KESINLESTI').length} Kesinleşti`,
         }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -346,6 +440,31 @@ export function InvoiceListPage() {
           // bkz. GÖREV bölüm 11 (madde 63) - "Fatura Statü ve Buton Yönetimi State Machine":
           // her durumda görünecek buton kümesi TABLODAKİ gibi KESİN olarak kilitlenir.
           const state = classify(invoice)
+          // bkz. GÖREV bölüm 4 - İade satırları (adapte edilmiş CreditNote) gerçek Fatura
+          // aksiyon setini (GİB Gönder/İptal/Kopyala vb.) TAŞIMAZ - yalnızca Detay + (Taslaksa)
+          // Onayla (madde 76'da inşa edilen `/api/returns/{id}/approve` akışı).
+          if (isReturnRow(invoice)) {
+            return (
+              <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                  <Eye size={16} />
+                </button>
+                {state === 'TASLAK' && (
+                  <button
+                    type="button"
+                    title="Onayla (Muhasebe Kaydı Oluştur)"
+                    onClick={() =>
+                      withError(async () => {
+                        await apiClient.post(`/api/returns/${realCreditNoteId(invoice)}/approve`)
+                      }, 'İade onaylanamadı')
+                    }
+                  >
+                    <CheckCircle2 size={16} />
+                  </button>
+                )}
+              </div>
+            )
+          }
           const tahsilatEkleButton = (
             <button
               type="button"
@@ -357,9 +476,22 @@ export function InvoiceListPage() {
               <Wallet size={16} />
             </button>
           )
+          // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - `state`
+          // (5 değerli, sadeleşmiş) yalnızca rozet İÇİN kullanılır; buradaki aksiyon KİLİTLERİ
+          // (hangi düğmenin göründüğü) HALEN gerçek, DEĞİŞMEMİŞ `status`/`efaturaStatus`
+          // alanlarını okur - çünkü GONDERIME_HAZIR artık ÜÇ farklı gerçek backend durumunu
+          // (PENDING_APPROVAL / APPROVED+efatura=NONE / APPROVED+efatura=PENDING) tek bir
+          // etikette birleştiriyor, ama her biri FARKLI bir sonraki aksiyon gerektiriyor.
+          const isDraft = invoice.status === 'DRAFT' && invoice.efaturaStatus !== 'REJECTED'
+          const isPendingApproval = invoice.status === 'PENDING_APPROVAL'
+          const isApprovedNotSent = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'NONE'
+          const isGibPending = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'PENDING'
+          const isConfirmed = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'CONFIRMED'
+          const isRejectedError = invoice.status === 'DRAFT' && invoice.efaturaStatus === 'REJECTED'
+          const isCancelled = invoice.status === 'CANCELLED'
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-              {state === 'TASLAK' && (
+              {isDraft && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -378,7 +510,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'ONAY_BEKLIYOR' && (
+              {isPendingApproval && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -391,7 +523,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'ONAYLANDI' && (
+              {isApprovedNotSent && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -405,12 +537,12 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'GIB_BEKLENIYOR' && (
+              {isGibPending && (
                 <button type="button" title="Sorgula" onClick={onSorgula}>
                   <Search size={16} />
                 </button>
               )}
-              {state === 'TAMAMLANDI' && (
+              {isConfirmed && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -424,7 +556,7 @@ export function InvoiceListPage() {
                   {tahsilatEkleButton}
                   {/* bkz. madde 61 - İade Et bu tablonun literal listesinde YOK ama önceki
                       görevde inşa edilmiş, çalışan bir özellik; kaldırmak bilinçsiz bir
-                      regresyon olurdu - yalnızca gerçekten TAMAMLANMIŞ (resmi, GİB onaylı)
+                      regresyon olurdu - yalnızca gerçekten KESİNLEŞMİŞ (resmi, GİB onaylı)
                       faturalarda anlamlı olduğundan burada KORUNDU (bkz. PROGRESS.md). */}
                   <button type="button" title="İade Et" onClick={() => navigate(`/sales/returns/form?originalInvoiceId=${invoice.id}`)}>
                     <RotateCcw size={16} />
@@ -434,7 +566,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'HATA' && (
+              {isRejectedError && (
                 <>
                   <button type="button" title="Hata Detayı" onClick={() => openDetail(invoice)}>
                     <AlertTriangle size={16} />
@@ -444,7 +576,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'IPTAL' && (
+              {isCancelled && (
                 <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
                   <Eye size={16} />
                 </button>

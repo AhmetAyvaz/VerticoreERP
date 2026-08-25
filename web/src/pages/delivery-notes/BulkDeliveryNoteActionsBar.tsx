@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, FileSpreadsheet, Mail, Search, Send, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, FileSpreadsheet, Mail, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { apiClient } from '../../api/client'
 
@@ -64,11 +64,11 @@ export function BulkDeliveryNoteActionsBar({ selectedIds, onDone }: { selectedId
           <button type="button" className="dropdown-item" onClick={() => runBulk('approve', 'onaylandı')}>
             <CheckCircle2 size={14} /> Toplu İrsaliye Onaylama
           </button>
-          <button type="button" className="dropdown-item" onClick={() => runBulk('send-to-gib', "GİB'e gönderildi")}>
+          {/* bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - eski ayrı
+           * "Toplu GİB Durum Sorgulama" aksiyonu TAMAMEN KALDIRILDI: GİB'e Gönder artık SENKRON
+           * sonucu (Kesinleşti/Reddedildi) da üretir, ayrı bir "bekleyen" ara-durum YOK. */}
+          <button type="button" className="dropdown-item" onClick={() => runBulk('send-to-gib', "GİB'e gönderildi/sonuçlandı")}>
             <Send size={14} /> Toplu GİB'e Gönder
-          </button>
-          <button type="button" className="dropdown-item" onClick={() => runBulk('gib-status', 'sorgulandı')}>
-            <Search size={14} /> Toplu GİB Durum Sorgulama
           </button>
           <button type="button" className="dropdown-item" onClick={() => runBulk('cancel', 'iptal edildi')}>
             <XCircle size={14} /> Toplu İptal

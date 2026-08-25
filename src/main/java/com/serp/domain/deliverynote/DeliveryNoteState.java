@@ -1,41 +1,50 @@
 package com.serp.domain.deliverynote;
 
 /**
- * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
- * bölüm 1/2 - TEK ve MERKEZİ e-İrsaliye state machine'i. Eskiden bu yaşam döngüsü İKİ AYRI,
- * ortogonal alanla ({@code approvalStatus}: DRAFT/PENDING_APPROVAL/APPROVED + {@code
- * edespatchStatus}: NONE/SUBMITTING/PENDING/ACCEPTED/PARTIALLY_ACCEPTED/REJECTED/ERROR, bkz.
- * eski, artık SİLİNMİŞ `DespatchEfaturaStatus` enum'u) temsil ediliyordu; GÖREV'in AÇIK talimatıyla ("Database
- * ve Enum seviyesinde SADECE VE SADECE aşağıdaki 7 statü geçerlidir") TEK bir alana
- * (bu enum) birleştirildi.
- *
- * <p>bkz. GÖREV bölüm 1 "Kritik Mimari Kural" - SATIŞ (Direction.SALES) ve SATIN ALMA
- * (Direction.PURCHASE) için AYRI state machine'ler veya statü isimleri YOKTUR; ikisi de
- * BİREBİR aynı bu 7 durumu takip eder - yön yalnızca GİB'e fiilen gönderilmiş kayıtların
- * E-Dönüşüm menüsünde Giden/Gelen e-İrsaliye olarak FİLTRELENMESİNİ belirler.
- *
- * <p><b>Bilinçli kapsam kararı (kullanıcı onayıyla):</b> önceki bir görevde (bkz. PROGRESS.md
- * madde 64) eklenen ayrı "GİB'e Gönderiliyor" (SUBMITTING) ara-fazı ve "Hata Aldı" (ERROR,
- * GİB şema hatası) durumu bu GÖREV'in kesin 7 statülük listesinde YER ALMADIĞINDAN KALDIRILDI
- * (kullanıcıya soruldu, "evet kaldır" onayı alındı) - {@code GONDERIME_HAZIR} artık TEK bir
- * "[GİB'e Gönder]" adımıyla doğrudan {@code YOLDA_ALICI_ONAYI_BEKLENIYOR}'a geçer.
+ * bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+ * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - Fatura ve İrsaliye için ORTAK 5 statülük yeni
+ * mimari. Eski 7 değerli ("e-İRSALİYE KESİN STATE MACHINE..." master promptunun kurduğu,
+ * PROGRESS.md madde 63-68 zincirinde inşa edilen TASLAK/ONAY_BEKLIYOR/GONDERIME_HAZIR/
+ * YOLDA_ALICI_ONAYI_BEKLENIYOR/KABUL_EDILDI/KISMI_KABUL/REDDEDILDI) makine BİLİNÇLİ olarak
+ * (kullanıcıya AÇIKÇA soruldu, "literal DB-seviyesinde sadeleştir" onayı alındı) buraya
+ * SIĞDIRILDI - V45 migration eski verileri şu eşlemeyle taşır:
  *
  * <pre>
- * TASLAK --[Onaya Gönder]--&gt; ONAY_BEKLIYOR --[Onayla]--&gt; GONDERIME_HAZIR
- *   ↑                              │
- *   └──────────[Reddet]────────────┘
- *
- * GONDERIME_HAZIR --[GİB'e Gönder]--&gt; YOLDA_ALICI_ONAYI_BEKLENIYOR --[Sorgula]--&gt; KABUL_EDILDI
- *                                                                                  │─&gt; KISMI_KABUL
- *                                                                                  └─&gt; REDDEDILDI
+ *   TASLAK                          -&gt; TASLAK
+ *   ONAY_BEKLIYOR                   -&gt; GONDERIME_HAZIR   ("Onay Bekliyor/Gönderiliyor" grubu)
+ *   GONDERIME_HAZIR                 -&gt; GONDERIME_HAZIR
+ *   YOLDA_ALICI_ONAYI_BEKLENIYOR    -&gt; GONDERIME_HAZIR   (henüz KESİNLEŞMEMİŞ, "gönderiliyor")
+ *   KABUL_EDILDI                    -&gt; KESINLESTI        ("Başarılı/Onaylandı" grubu)
+ *   KISMI_KABUL                     -&gt; KESINLESTI        (aynı grup - bkz. aşağıdaki not)
+ *   REDDEDILDI                      -&gt; REDDEDILDI
  * </pre>
+ *
+ * <p><b>Kısmi Kabul'ün akıbeti (bilinçli, dokümante edilmiş kayıp):</b> yeni 5 statüde "kısmi"
+ * kavramı için ayrı bir kova YOK - bu üst-düzey STATÜ rozetinde artık Tam Kabul ile Kısmi Kabul
+ * görsel olarak AYIRT EDİLEMEZ (ikisi de KESINLESTI). Alt-seviye veri KAYBOLMAZ: {@code
+ * DeliveryNoteItem.acceptedQuantity}/{@code rejectedQuantity}/{@code rejectionReason} ve
+ * Karantina stok hareketleri (KISMI_KABUL_KARANTINA) HİÇ DEĞİŞMEDEN çalışmaya devam eder -
+ * "Hatalı/Eksik Listesi" ekranı artık {@code state==KISMI_KABUL} yerine doğrudan {@code
+ * rejectedQuantity>0} kontrolüyle tetiklenir (bkz. DeliveryNoteListPage.tsx).
+ *
+ * <p><b>İş akışı sadeleşmesi:</b> eski 2 adımlı "Onaya Gönder -&gt; Onayla" TEK adıma
+ * ("Gönderime Hazırla", {@code DeliveryNoteService#submitForApproval} artık doğrudan
+ * TASLAK-&gt;GONDERIME_HAZIR yapıp stoğu da uygular - eski {@code approveInternal}/`/approve`
+ * uç noktası KALDIRILDI); eski 2 adımlı "GİB'e Gönder -&gt; (ayrı, sonradan) Sorgula" TEK,
+ * SENKRON adıma birleşti ({@code DeliveryNoteService#sendToGib} artık aynı çağrıda simülasyonu
+ * çalıştırıp doğrudan KESINLESTI/REDDEDILDI döner - eski ayrı {@code sorgula()}/`/sorgula` uç
+ * noktası KALDIRILDI, `YOLDA_ALICI_ONAYI_BEKLENIYOR` ara-beklemesi hiç YOKTUR artık).
+ *
+ * <p>{@code HATA_ALINDI}: GÖREV'in istediği 5. değer olarak ENUM'da TANIMLIDIR (durum makinesi
+ * {@code HATA_ALINDI -&gt; TASLAK} geçişini de tanımının gereği olarak destekler) ancak bu
+ * ERP'nin İrsaliye tarafında bugün onu ÜRETEN gerçek bir simüle teknik-hata akışı YOKTUR (Sorgula
+ * simülasyonu yalnızca Kabul/Kısmi Kabul/Red üretir) - yeni bir simülasyon icat etmek bu GÖREV'in
+ * kapsamı dışıdır, bilinçli kapsam kararı olarak dokümante edilmiştir.
  */
 public enum DeliveryNoteState {
     TASLAK,
-    ONAY_BEKLIYOR,
     GONDERIME_HAZIR,
-    YOLDA_ALICI_ONAYI_BEKLENIYOR,
-    KABUL_EDILDI,
-    KISMI_KABUL,
+    KESINLESTI,
+    HATA_ALINDI,
     REDDEDILDI
 }

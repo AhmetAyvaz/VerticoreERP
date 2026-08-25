@@ -1,6 +1,6 @@
 import { Briefcase, CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
@@ -32,6 +32,10 @@ export function SupplierFormPage() {
   const { id: idParam } = useParams()
   const id = idParam ? Number(idParam) : undefined
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 3 -
+  // CustomerFormPage.tsx ile AYNI desen.
+  const readOnly = searchParams.get('readOnly') === 'true'
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
   const { items: supplierGroupItems } = usePartyGroups('SUPPLIER')
@@ -149,6 +153,7 @@ export function SupplierFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (readOnly) return
     setError(null)
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
       setError('Ticaret Unvani alani zorunludur')
@@ -230,12 +235,14 @@ export function SupplierFormPage() {
       <form id="supplier-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/purchases/suppliers"
-          title={id ? 'Tedarikci Duzenle' : 'Yeni Tedarikci Olustur'}
+          title={readOnly ? 'Tedarikci Incele (Salt Okunur)' : id ? 'Tedarikci Duzenle' : 'Yeni Tedarikci Olustur'}
           formId="supplier-form"
           saving={saving}
+          hideSave={readOnly}
         />
         <div className="form-page-body">
           {error && <p className="form-error">{error}</p>}
+          <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
 
           <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">
@@ -394,6 +401,7 @@ export function SupplierFormPage() {
               )}
             </div>
           </FormSectionCard>
+          </fieldset>
         </div>
       </form>
     </div>

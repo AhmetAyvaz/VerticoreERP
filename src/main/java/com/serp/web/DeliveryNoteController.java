@@ -288,12 +288,6 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
-    @PostMapping("/{id}/approve")
-    public ResponseEntity<DeliveryNoteDto> approve(@PathVariable Long id) {
-        DeliveryNote dn = deliveryNoteService.approveInternal(id);
-        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
-    }
-
     @PostMapping("/{id}/reject-approval")
     public ResponseEntity<DeliveryNoteDto> rejectApproval(@PathVariable Long id, @RequestBody Map<String, String> body) {
         String reason = body == null ? null : body.get("reason");
@@ -307,15 +301,6 @@ public class DeliveryNoteController {
     @PostMapping("/{id}/send-to-gib")
     public ResponseEntity<DeliveryNoteDto> sendToGib(@PathVariable Long id) {
         DeliveryNote dn = deliveryNoteService.sendToGib(id);
-        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
-    }
-
-    /** bkz. GÖREV bölüm 3 "Sorgula UX Kuralı" - TEK bir aksiyon, Modal/Popup/Navigate YOK;
-     * backend rastgele ağırlıklı simülasyonla (bkz. DeliveryNoteService#sorgula) sonucu
-     * (KABUL_EDILDI/KISMI_KABUL/REDDEDILDI) kendisi belirler. */
-    @PostMapping("/{id}/sorgula")
-    public ResponseEntity<DeliveryNoteDto> sorgula(@PathVariable Long id) {
-        DeliveryNote dn = deliveryNoteService.sorgula(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 

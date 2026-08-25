@@ -404,6 +404,21 @@ select:disabled {
   background: #fff3cd;
   color: #856404;
 }
+/* bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+ * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 "Frontend Canlı Statü Animasyonu" - belge
+ * KESİNLEŞTİ'ye ulaşana kadar (yani GÖNDERİME HAZIR/iletim aşamasındayken) rozete yumuşak bir
+ * pulse/blink efekti eklenir; KESİNLEŞTİ'ye geçince (bkz. `.status-approved`) animasyon durur,
+ * sabit yeşil rozet görüntülenir. */
+.status-pulse {
+  animation: status-pulse-blink 1.8s ease-in-out infinite;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+@keyframes status-pulse-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
 .status-approved,
 .status-invoiced,
 .status-tahsil_edildi,

@@ -42,7 +42,24 @@ export function SupplierListPage() {
 
   const columns: ColumnDef<Supplier>[] = [
     { key: 'supplierCode', header: 'Tedarikci Kodu', accessor: (s) => s.supplierCode ?? '-', filterType: 'text', width: '140px' },
-    { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, filterType: 'text', width: '220px' },
+    {
+      key: 'companyName',
+      header: 'Unvan',
+      accessor: (s) => s.companyName,
+      filterType: 'text',
+      width: '220px',
+      render: (s) => (
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault()
+            navigate(`/purchases/suppliers/${s.id}/edit?readOnly=true`)
+          }}
+        >
+          {s.companyName}
+        </a>
+      ),
+    },
     { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
     { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {

@@ -18,6 +18,7 @@ export function FormPageHeader({
   saving,
   savingLabel,
   extraActions,
+  hideSave,
 }: {
   backRoute: string
   backLabel?: string
@@ -29,6 +30,10 @@ export function FormPageHeader({
    * (orn. asenkron Sistem Barkodu uretimi surerken "Barkod Bekleniyor..."). Verilmezse varsayilan kullanilir. */
   savingLabel?: string
   extraActions?: ReactNode
+  /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+   * EKRANLARI TEMİZLİĞİ" master prompt bölüm 3 - tablolardan Cari ismine tıklayınca açılan Salt
+   * Okunur detay sayfasında "Kaydet" butonu tamamen gizlenir, "Vazgeç" "Kapat"a döner. */
+  hideSave?: boolean
 }) {
   const navigate = useNavigate()
 
@@ -43,11 +48,13 @@ export function FormPageHeader({
       <div className="form-page-actions">
         {extraActions}
         <button type="button" className="btn btn-secondary" onClick={() => navigate(backRoute)}>
-          Vazgec
+          {hideSave ? 'Kapat' : 'Vazgec'}
         </button>
-        <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
-          {saving ? (savingLabel ?? 'Kaydediliyor...') : 'Kaydet'}
-        </button>
+        {!hideSave && (
+          <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
+            {saving ? (savingLabel ?? 'Kaydediliyor...') : 'Kaydet'}
+          </button>
+        )}
       </div>
     </div>
   )

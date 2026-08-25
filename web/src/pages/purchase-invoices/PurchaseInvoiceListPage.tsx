@@ -1,53 +1,81 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { PurchaseInvoice, Supplier } from '../../api/types'
+import type { CreditNote, PurchaseInvoice, Supplier } from '../../api/types'
 import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 
-/** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
- * prompt bölüm 11 - bkz. InvoiceListPage.tsx'teki (Satış) AYNI state machine açıklaması;
- * satın alma tarafında GiB/e-Fatura simülasyonu ALICI değil GÖNDEREN taraf perspektifinden
- * çalışır ama durum makinesinin KENDİSİ (Taslak/Onay Bekliyor/Onaylandı/GİB Bekleniyor/
- * Tamamlandı/Hata/İptal) BİREBİR aynıdır. */
-type InvoiceUiState = 'TASLAK' | 'ONAY_BEKLIYOR' | 'ONAYLANDI' | 'GIB_BEKLENIYOR' | 'TAMAMLANDI' | 'HATA' | 'IPTAL'
+/** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+ * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - InvoiceListPage.tsx (Satış) ile SİMETRİK
+ * sadeleşme (bkz. o dosyanın sınıf yorumu - `status`/`efaturaStatus` BİLİNÇLİ olarak
+ * DEĞİŞTİRİLMEDİ, yalnızca DERIVE edilen UI durumu 5 değere indirildi). */
+type InvoiceUiState = 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' | 'HATA_ALINDI' | 'REDDEDILDI'
 
 function classify(invoice: PurchaseInvoice): InvoiceUiState {
-  if (invoice.status === 'CANCELLED') return 'IPTAL'
-  if (invoice.status === 'PENDING_APPROVAL') return 'ONAY_BEKLIYOR'
-  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA' : 'TASLAK'
-  if (invoice.efaturaStatus === 'CONFIRMED') return 'TAMAMLANDI'
-  if (invoice.efaturaStatus === 'PENDING') return 'GIB_BEKLENIYOR'
-  return 'ONAYLANDI'
+  if (invoice.invoiceType === 'IADE') {
+    if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
+    return invoice.status === 'APPROVED' ? 'KESINLESTI' : 'TASLAK'
+  }
+  if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
+  if (invoice.status === 'PENDING_APPROVAL') return 'GONDERIME_HAZIR'
+  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA_ALINDI' : 'TASLAK'
+  if (invoice.efaturaStatus === 'CONFIRMED') return 'KESINLESTI'
+  return 'GONDERIME_HAZIR'
 }
 
 const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
   TASLAK: 'Taslak',
-  ONAY_BEKLIYOR: 'Onay Bekliyor',
-  ONAYLANDI: 'Onaylandı / Gönderime Hazır',
-  GIB_BEKLENIYOR: 'GİB Onayı Bekleniyor',
-  TAMAMLANDI: 'Başarıyla Tamamlandı',
-  HATA: 'Hata Aldı / Reddedildi',
-  IPTAL: 'İptal Edildi',
+  GONDERIME_HAZIR: 'Gönderime Hazır',
+  KESINLESTI: 'Kesinleşti',
+  HATA_ALINDI: 'Hata Alındı',
+  REDDEDILDI: 'Reddedildi / İptal',
 }
 const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
   TASLAK: 'status-draft',
-  ONAY_BEKLIYOR: 'status-default',
-  ONAYLANDI: 'status-approved',
-  GIB_BEKLENIYOR: 'status-default',
-  TAMAMLANDI: 'status-approved',
-  HATA: 'status-cancelled',
-  IPTAL: 'status-cancelled',
+  GONDERIME_HAZIR: 'status-default status-pulse',
+  KESINLESTI: 'status-approved',
+  HATA_ALINDI: 'status-cancelled',
+  REDDEDILDI: 'status-cancelled',
 }
 
-/** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
- * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi". */
-const RETURN_STATUS_LABELS: Record<'NONE' | 'PARTIAL' | 'FULL', string> = {
-  NONE: '-',
-  PARTIAL: 'Kısmen İade Edildi',
-  FULL: 'Tamamı İade Edildi',
+const INVOICE_TYPE_LABELS: Record<string, string> = {
+  SATIS: 'Satın Alma',
+  IADE: 'İade',
+  TEVKIFAT: 'Tevkifat',
+}
+
+/** bkz. InvoiceListPage.tsx'teki AYNI adaptasyon (isReturnRow/realCreditNoteId/
+ * creditNoteToInvoiceRow) - SATIN ALMA tarafı simetriği. */
+function isReturnRow(invoice: PurchaseInvoice): boolean {
+  return (invoice.id ?? 0) < 0
+}
+function realCreditNoteId(invoice: PurchaseInvoice): number {
+  return -(invoice.id ?? 0)
+}
+function creditNoteToInvoiceRow(cn: CreditNote): PurchaseInvoice {
+  return {
+    id: cn.id ? -cn.id : undefined,
+    companyId: cn.companyId,
+    invoiceNumber: cn.creditNoteNumber,
+    supplierId: cn.partyType === 'SUPPLIER' ? cn.partyId : undefined,
+    warehouseId: cn.warehouseId,
+    invoiceDate: cn.creditNoteDate,
+    status: cn.status,
+    netTotal: cn.netTotal,
+    vatTotal: cn.vatTotal,
+    grandTotal: cn.grandTotal,
+    invoiceType: 'IADE',
+    notes: cn.reason,
+    items: cn.items.map((it) => ({
+      productId: it.productId,
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      vatRate: it.vatRate,
+      lineTotal: it.lineTotal,
+    })),
+  }
 }
 
 export function PurchaseInvoiceListPage() {
@@ -60,13 +88,22 @@ export function PurchaseInvoiceListPage() {
   const [detail, setDetail] = useState<PurchaseInvoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
 
+  /** bkz. InvoiceListPage.tsx'teki AYNI "Ortak Fatura Listesi ve Akış Mantığı" (master prompt
+   * bölüm 4) - İade Listesi (ReturnListPage.tsx) KALDIRILDI, iadeler burada `Fatura Tipi=İADE`
+   * etiketiyle görünür. */
   const load = () => {
-    apiClient.get<PurchaseInvoice[]>('/api/purchases/invoices').then((res) => setInvoices(res.data))
+    Promise.all([
+      apiClient.get<PurchaseInvoice[]>('/api/purchases/invoices').then((res) => res.data),
+      apiClient.get<CreditNote[]>('/api/returns', { params: { direction: 'PURCHASE' } }).then((res) => res.data),
+    ]).then(([realInvoices, returns]) => {
+      setInvoices([...realInvoices, ...returns.map(creditNoteToInvoiceRow)])
+    })
   }
 
   useEffect(() => {
     load()
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const supplierName = (id?: number) => suppliers.find((s) => s.id === id)?.companyName ?? (id ? `#${id}` : '-')
@@ -149,6 +186,11 @@ export function PurchaseInvoiceListPage() {
     }, 'Fatura kopyalanamadi')
 
   const openDetail = async (invoice: PurchaseInvoice) => {
+    if (isReturnRow(invoice)) {
+      const cn = (await apiClient.get<CreditNote>(`/api/returns/${realCreditNoteId(invoice)}`)).data
+      setDetail(creditNoteToInvoiceRow(cn))
+      return
+    }
     const full = (await apiClient.get<PurchaseInvoice>(`/api/purchases/invoices/${invoice.id}`)).data
     setDetail(full)
   }
@@ -194,6 +236,10 @@ export function PurchaseInvoiceListPage() {
           className="table-link"
           onClick={(e) => {
             e.preventDefault()
+            if (isReturnRow(i)) {
+              openDetail(i)
+              return
+            }
             navigate(`/purchases/invoices/form?editId=${i.id}`)
           }}
         >
@@ -201,9 +247,47 @@ export function PurchaseInvoiceListPage() {
         </a>
       ),
     },
-    { key: 'supplier', header: 'Cari', accessor: (i) => supplierName(i.supplierId), filterType: 'text' },
+    {
+      key: 'supplier',
+      header: 'Cari',
+      accessor: (i) => supplierName(i.supplierId),
+      filterType: 'text',
+      render: (i) =>
+        i.supplierId ? (
+          <a
+            href="#"
+            className="table-link"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(`/purchases/suppliers/${i.supplierId}/edit?readOnly=true`)
+            }}
+          >
+            {supplierName(i.supplierId)}
+          </a>
+        ) : (
+          supplierName(i.supplierId)
+        ),
+    },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
-    { key: 'dueDate', header: 'Vade', accessor: (i) => i.dueDate ?? '-', filterType: 'text' },
+    {
+      key: 'invoiceProfile',
+      header: 'Fatura Senaryosu',
+      accessor: (i) => i.invoiceProfile ?? '-',
+      filterType: 'text',
+      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{i.invoiceProfile}</span> : '-'),
+    },
+    {
+      key: 'invoiceType',
+      header: 'Fatura Tipi',
+      accessor: (i) => INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-',
+      filterType: 'enum',
+      enumOptions: Object.values(INVOICE_TYPE_LABELS),
+      render: (i) => (
+        <span className={`status-badge ${i.invoiceType === 'IADE' ? 'status-cancelled' : 'status-approved'}`}>
+          {INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-'}
+        </span>
+      ),
+    },
     {
       key: 'grandTotal',
       header: 'Tutar',
@@ -218,23 +302,6 @@ export function PurchaseInvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
-    },
-    {
-      // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 "Statü Güncellemesi" -
-      // InvoiceListPage.tsx ile SİMETRİK.
-      key: 'returnStatus',
-      header: 'İade Durumu',
-      accessor: (i) => RETURN_STATUS_LABELS[i.returnStatus ?? 'NONE'],
-      filterType: 'enum',
-      enumOptions: Object.values(RETURN_STATUS_LABELS),
-      render: (i) =>
-        i.returnStatus && i.returnStatus !== 'NONE' ? (
-          <span className={`status-badge ${i.returnStatus === 'FULL' ? 'status-cancelled' : 'status-draft'}`}>
-            {RETURN_STATUS_LABELS[i.returnStatus]}
-          </span>
-        ) : (
-          <span className="form-hint">-</span>
-        ),
     },
     {
       // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
@@ -274,7 +341,7 @@ export function PurchaseInvoiceListPage() {
         title="Fatura Listesi (Satin Alma)"
         badge={{
           icon: FileText,
-          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'TAMAMLANDI').length} Tamamlandı`,
+          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'KESINLESTI').length} Kesinleşti`,
         }}
         actions={
           <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
@@ -308,6 +375,37 @@ export function PurchaseInvoiceListPage() {
         renderRowActions={(invoice) => {
           // bkz. GÖREV bölüm 11 (madde 63) - bkz. InvoiceListPage.tsx'teki AYNI state machine.
           const state = classify(invoice)
+          if (isReturnRow(invoice)) {
+            return (
+              <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                  <Eye size={16} />
+                </button>
+                {state === 'TASLAK' && (
+                  <button
+                    type="button"
+                    title="Onayla (Muhasebe Kaydı Oluştur)"
+                    onClick={() =>
+                      withError(async () => {
+                        await apiClient.post(`/api/returns/${realCreditNoteId(invoice)}/approve`)
+                      }, 'İade onaylanamadı')
+                    }
+                  >
+                    <CheckCircle2 size={16} />
+                  </button>
+                )}
+              </div>
+            )
+          }
+          // bkz. InvoiceListPage.tsx'teki AYNI açıklama - aksiyon kilitleri gerçek `status`/
+          // `efaturaStatus`u okur, sadeleşen `state` yalnızca rozet İÇİNDİR.
+          const isDraft = invoice.status === 'DRAFT' && invoice.efaturaStatus !== 'REJECTED'
+          const isPendingApproval = invoice.status === 'PENDING_APPROVAL'
+          const isApprovedNotSent = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'NONE'
+          const isGibPending = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'PENDING'
+          const isConfirmed = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'CONFIRMED'
+          const isRejectedError = invoice.status === 'DRAFT' && invoice.efaturaStatus === 'REJECTED'
+          const isCancelled = invoice.status === 'CANCELLED'
           const odemeEkleButton = (
             <button
               type="button"
@@ -321,7 +419,7 @@ export function PurchaseInvoiceListPage() {
           )
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-              {state === 'TASLAK' && (
+              {isDraft && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -340,7 +438,7 @@ export function PurchaseInvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'ONAY_BEKLIYOR' && (
+              {isPendingApproval && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -353,7 +451,7 @@ export function PurchaseInvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'ONAYLANDI' && (
+              {isApprovedNotSent && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -367,12 +465,12 @@ export function PurchaseInvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'GIB_BEKLENIYOR' && (
+              {isGibPending && (
                 <button type="button" title="Sorgula" onClick={onSorgula}>
                   <Search size={16} />
                 </button>
               )}
-              {state === 'TAMAMLANDI' && (
+              {isConfirmed && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -392,7 +490,7 @@ export function PurchaseInvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'HATA' && (
+              {isRejectedError && (
                 <>
                   <button type="button" title="Hata Detayı" onClick={() => openDetail(invoice)}>
                     <AlertTriangle size={16} />
@@ -402,7 +500,7 @@ export function PurchaseInvoiceListPage() {
                   </button>
                 </>
               )}
-              {state === 'IPTAL' && (
+              {isCancelled && (
                 <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
                   <Eye size={16} />
                 </button>

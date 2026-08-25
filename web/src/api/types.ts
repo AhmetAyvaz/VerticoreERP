@@ -383,11 +383,10 @@ export interface DeliveryNote {
   carrierTitle?: string
   driverId?: number
   status?: string
-  /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
-   * bölüm 2 - TEK ve MERKEZİ state machine alanı: 'TASLAK' | 'ONAY_BEKLIYOR' |
-   * 'GONDERIME_HAZIR' | 'YOLDA_ALICI_ONAYI_BEKLENIYOR' | 'KABUL_EDILDI' | 'KISMI_KABUL' |
-   * 'REDDEDILDI'. Eski AYRI `approvalStatus`+`edespatchStatus`(+`gibErrorMessage`) alanlarının
-   * YERİNE geçer. */
+  /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - TEK ve MERKEZİ
+   * state machine alanı, ORTAK 5 statü: 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' |
+   * 'HATA_ALINDI' | 'REDDEDILDI' (eski 7-değerli sürüm - bkz. DeliveryNoteState.java javadoc'u -
+   * buraya sadeleşti). */
   state?: string
   approvalRejectionReason?: string
   /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - kopya irsaliyede orijinaline

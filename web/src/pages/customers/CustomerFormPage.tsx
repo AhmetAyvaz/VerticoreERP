@@ -1,6 +1,6 @@
 import { CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
@@ -41,6 +41,13 @@ export function CustomerFormPage() {
   const { id: idParam } = useParams()
   const id = idParam ? Number(idParam) : undefined
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
+  // EKRANLARI TEMİZLİĞİ" master prompt bölüm 3 - tablolardan Cari ismine tıklayınca AYNI
+  // `/sales/customers/:id/edit` rotasına `?readOnly=true` ile gelinir; form TAMAMEN aynı kalır,
+  // yalnızca `<fieldset disabled>` ile (SalesInvoiceFormPage.tsx'teki AYNI desen, bkz. madde 75)
+  // kilitlenir.
+  const readOnly = searchParams.get('readOnly') === 'true'
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const { items: taxOfficeItems } = useMasterData('TAX_OFFICE')
   const { items: customerGroupItems } = usePartyGroups('CUSTOMER')
@@ -166,6 +173,7 @@ export function CustomerFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (readOnly) return
     setError(null)
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
       setError('Ticaret Unvani / Musteri Adi Soyadi alani zorunludur')
@@ -254,13 +262,15 @@ export function CustomerFormPage() {
       <form id="customer-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/customers"
-          title={id ? 'Musteri Duzenle' : 'Yeni Musteri Olustur'}
+          title={readOnly ? 'Musteri Incele (Salt Okunur)' : id ? 'Musteri Duzenle' : 'Yeni Musteri Olustur'}
           formId="customer-form"
           saving={saving}
+          hideSave={readOnly}
         />
         <div className="form-page-body">
           {error && <p className="form-error">{error}</p>}
 
+          <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
           <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">
               {companyNameActive && (
@@ -402,6 +412,7 @@ export function CustomerFormPage() {
               )}
             </div>
           </FormSectionCard>
+          </fieldset>
         </div>
       </form>
     </div>
