@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
+import { useMasterData } from '../../hooks/useMasterData'
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
  * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - Fatura/İrsaliye ORTAK 5 statüsüne sadeleşti.
@@ -114,6 +115,19 @@ export function InvoiceListPage() {
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
+
+  // bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm 2
+  // (Fatura Senaryosu Enum Dönüşüm Düzeltmesi) - eskiden tabloda `invoiceProfile` ham enum
+  // KODU (örn. "TEMEL_FATURA") gösteriliyordu; bu, sabit bir frontend `enumMap` yerine
+  // SalesInvoiceFormPage.tsx'in ZATEN kullandığı `INVOICE_PROFILE` master verisinden (bkz.
+  // useMasterData) türetilen code->name sözlüğüyle çözülür - şirket bu listeyi Sistem
+  // Tanımlamaları'ndan değiştirirse (ör. yeni bir senaryo eklerse) etiket OTOMATİK güncel kalır.
+  const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
+  const invoiceProfileLabel = (code?: string) => {
+    if (!code) return '-'
+    const match = invoiceProfileItems.find((it) => it.code === code)
+    return match ? match.name : code
+  }
 
   /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
    * EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 - "Ortak Fatura Listesi ve Akış Mantığı": bağımsız
@@ -324,9 +338,9 @@ export function InvoiceListPage() {
       // yerine "Fatura Senaryosu" (gri modern badge) geldi.
       key: 'invoiceProfile',
       header: 'Fatura Senaryosu',
-      accessor: (i) => i.invoiceProfile ?? '-',
+      accessor: (i) => invoiceProfileLabel(i.invoiceProfile),
       filterType: 'text',
-      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{i.invoiceProfile}</span> : '-'),
+      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{invoiceProfileLabel(i.invoiceProfile)}</span> : '-'),
     },
     {
       // bkz. GÖREV bölüm 2 - YENİ "Fatura Tipi" sütunu (renklendirilmiş badge). Gerçek fatura
@@ -357,6 +371,28 @@ export function InvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
+    },
+    {
+      // bkz. GÖREV bölüm 3.A (V48) - evrak durumundan (yukarıdaki `status` sütunu) TAMAMEN
+      // BAĞIMSIZ, ikinci bir "Ödeme Statüsü" sütunu: AÇIK (kırmızı, kalan borç tutarı badge'in
+      // altında soluk bir alt metinle) / KAPALI (yeşil). Salt-okunur - bu sütunda hiçbir
+      // manuel değiştirme aksiyonu YOKTUR (bkz. sınıf yorumu InvoicePaymentStatusService).
+      key: 'paymentStatus',
+      header: 'Ödeme Statüsü',
+      accessor: (i) => (i.paymentStatus === 'KAPALI' ? 'Kapalı' : i.paymentStatus === 'ACIK' ? 'Açık' : '-'),
+      filterType: 'enum',
+      enumOptions: ['Açık', 'Kapalı'],
+      render: (i) =>
+        i.paymentStatus ? (
+          <span>
+            <span className={`status-badge ${i.paymentStatus === 'KAPALI' ? 'status-payment-closed' : 'status-payment-open'}`}>
+              {i.paymentStatus === 'KAPALI' ? 'Kapalı' : 'Açık'}
+            </span>
+            {i.paymentStatus === 'ACIK' && <span className="payment-remaining-hint">Kalan: {money(i.remainingBalance)} {i.currency ?? 'TRY'}</span>}
+          </span>
+        ) : (
+          '-'
+        ),
     },
     {
       // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"

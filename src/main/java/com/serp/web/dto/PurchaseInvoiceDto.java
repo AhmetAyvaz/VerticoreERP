@@ -40,6 +40,10 @@ public class PurchaseInvoiceDto {
     private List<Long> sourceDeliveryNoteIds;
     private List<PurchaseInvoiceItemDto> items = new ArrayList<>();
 
+    /** bkz. GÖREV bölüm 3 (V48) - salt-okunur; bkz. PurchaseInvoice.paymentStatus/remainingBalance. */
+    private String paymentStatus;
+    private BigDecimal remainingBalance;
+
     /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları.
      * `gibEttn`: PurchaseInvoice entity'sinde henüz karşılığı yok (gelen e-Fatura GİB entegrasyonu/
      * ingestion akışı bu görevin kapsamı dışında) - şimdilik daima null döner, ileride eklenecek

@@ -1,5 +1,6 @@
 package com.serp.repository;
 
+import com.serp.domain.common.DocumentStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,4 +51,11 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
             + "WHERE p.companyId = :companyId AND p.status <> com.serp.domain.common.DocumentStatus.CANCELLED "
             + "AND p.efaturaStatus <> com.serp.domain.common.EfaturaStatus.CONFIRMED")
     List<PurchaseInvoice> findOpenForOnTheWayReport(@Param("companyId") Long companyId);
+
+    /** bkz. InvoiceRepository#findByCompanyIdAndCustomerIdAndStatusOrderByInvoiceDateAsc ile
+     * AYNI (V48, tedarikçi/alış tarafı simetriği). */
+    List<PurchaseInvoice> findByCompanyIdAndSupplierIdAndStatusOrderByInvoiceDateAsc(
+            Long companyId, Long supplierId, DocumentStatus status);
+
+    List<PurchaseInvoice> findByCompanyIdAndStatus(Long companyId, DocumentStatus status);
 }

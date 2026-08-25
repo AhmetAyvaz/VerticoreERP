@@ -459,6 +459,31 @@ select:disabled {
   color: var(--color-text-muted);
 }
 
+/* bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
+ * 3.A (V48, Fatura Ödeme Statüsü) - Fatura'nın evrak durumu (Taslak/Kesinleşti, yukarıdaki
+ * `.status-draft`/`.status-approved` vb.) ile KARIŞTIRILMASIN diye BİLİNÇLİ olarak AYRI,
+ * kendi (border'lı) sınıfları - GÖREV'in Tailwind sınıf adlarının (`bg-red-100 text-red-700
+ * border-red-200` / `bg-emerald-100 text-emerald-700 border-emerald-200`) bu projenin
+ * (Tailwind KULLANMAYAN, bkz. .report-toolbar/.kpi-card ile AYNI ilke) CSS custom property
+ * sistemine çevirisidir. */
+.status-payment-open {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.status-payment-closed {
+  background: #d1fae5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+/* bkz. GÖREV bölüm 3.A - "badge'in hemen altında... kalan borç tutarı gösterilmelidir". */
+.payment-remaining-hint {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
 /* Login */
 .login-page {
   display: flex;

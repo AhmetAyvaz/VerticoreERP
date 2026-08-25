@@ -18,6 +18,7 @@ import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.FinanceJournalPostingService;
 import com.serp.service.FinanceJournalPostingService.Line;
+import com.serp.service.InvoicePaymentStatusService;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -55,6 +56,7 @@ public class PaymentController {
     private final JournalEntryRepository journalEntryRepository;
     private final FinanceJournalPostingService financeJournalPostingService;
     private final AuditLogService auditLogService;
+    private final InvoicePaymentStatusService invoicePaymentStatusService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -64,7 +66,8 @@ public class PaymentController {
             SupplierRepository supplierRepository,
             JournalEntryRepository journalEntryRepository,
             FinanceJournalPostingService financeJournalPostingService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            InvoicePaymentStatusService invoicePaymentStatusService) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -73,6 +76,7 @@ public class PaymentController {
         this.journalEntryRepository = journalEntryRepository;
         this.financeJournalPostingService = financeJournalPostingService;
         this.auditLogService = auditLogService;
+        this.invoicePaymentStatusService = invoicePaymentStatusService;
     }
 
     @GetMapping
@@ -186,6 +190,12 @@ public class PaymentController {
         // KARSILIGI olarak burada dusurulur (mevcut, DEGISTIRILMEYEN davranis).
         applyPartyBalanceDelta(partyType, saved.getPartyId(), computed.partyAmount.negate());
 
+        // bkz. GÖREV bölüm 3.B (V48) - "Fatura kapatma işlemi yalnızca Finans/Tahsilat Girişi
+        // üzerinden yapılır": yeni Tahsilat/Ödeme kaydı işlendiğinde (doğrudan eşlenmiş veya
+        // FIFO havuzuna giren) ilgili partinin faturaları AÇIK/KAPALI statüsü açısından
+        // YENİDEN hesaplanır (bkz. InvoicePaymentStatusService).
+        recomputeInvoicePaymentStatus(partyType, saved.getPartyId());
+
         return toDto(saved);
     }
 
@@ -250,7 +260,36 @@ public class PaymentController {
 
         applyPartyBalanceDelta(original.getPartyType(), original.getPartyId(), original.getAmount());
 
+        // bkz. GÖREV bölüm 3.B (V48) - bir tahsilat/ödeme İPTAL edildiğinde, o kayıt artık
+        // FIFO havuzuna/doğrudan eşleşmeye KATILMADIĞINDAN önceden kapanmış faturalar tekrar
+        // AÇIK'a dönebilir - bu yüzden iptalde de AYNI yeniden hesaplama tetiklenir.
+        recomputeInvoicePaymentStatus(original.getPartyType(), original.getPartyId());
+
         return toDto(original);
+    }
+
+    /** bkz. GÖREV bölüm 3 (V48) - PartyType'a göre doğru (müşteri/tedarikçi) FIFO yeniden
+     * hesaplamasına yönlendirir. */
+    private void recomputeInvoicePaymentStatus(PartyType partyType, Long partyId) {
+        Long companyId = CurrentUser.get().companyId();
+        if (partyType == PartyType.CUSTOMER) {
+            invoicePaymentStatusService.recomputeForCustomer(companyId, partyId);
+        } else if (partyType == PartyType.SUPPLIER) {
+            invoicePaymentStatusService.recomputeForSupplier(companyId, partyId);
+        }
+    }
+
+    /** bkz. GÖREV bölüm 3 (V48) - V48 migration'ı ESKİ (bu görevden önce zaten var olan)
+     * onaylı faturaları literal olarak "AÇIK" varsayılan bırakır (bkz. o migration'ın kendi
+     * yorumu); bu admin/bakım ucu, o mevcut faturaları GERÇEK Payment kayıtlarına göre bir
+     * kerelik (ve idempotent - istenildiği kadar tekrar çağrılabilir) doğru statüye/kalan
+     * bakiyeye YENİDEN hesaplar. Kalıcı bir kullanıcı akışı DEĞİLDİR (buton yok) - deploy
+     * sonrası bir kez elle tetiklenmesi beklenir (bkz. PROGRESS.md). */
+    @PostMapping("/recompute-invoice-statuses")
+    @Transactional
+    public ResponseEntity<Void> recomputeInvoiceStatuses() {
+        invoicePaymentStatusService.recomputeAllForCompany(CurrentUser.get().companyId());
+        return ResponseEntity.ok().build();
     }
 
     // ------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, 
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useMasterData } from '../../hooks/useMasterData'
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
  * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - InvoiceListPage.tsx (Satış) ile SİMETRİK
@@ -87,6 +88,15 @@ export function PurchaseInvoiceListPage() {
   const [error, setError] = useState<string | null>(null)
   const [detail, setDetail] = useState<PurchaseInvoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
+
+  // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü (master-data tabanlı senaryo
+  // etiketi).
+  const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
+  const invoiceProfileLabel = (code?: string) => {
+    if (!code) return '-'
+    const match = invoiceProfileItems.find((it) => it.code === code)
+    return match ? match.name : code
+  }
 
   /** bkz. InvoiceListPage.tsx'teki AYNI "Ortak Fatura Listesi ve Akış Mantığı" (master prompt
    * bölüm 4) - İade Listesi (ReturnListPage.tsx) KALDIRILDI, iadeler burada `Fatura Tipi=İADE`
@@ -272,9 +282,9 @@ export function PurchaseInvoiceListPage() {
     {
       key: 'invoiceProfile',
       header: 'Fatura Senaryosu',
-      accessor: (i) => i.invoiceProfile ?? '-',
+      accessor: (i) => invoiceProfileLabel(i.invoiceProfile),
       filterType: 'text',
-      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{i.invoiceProfile}</span> : '-'),
+      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{invoiceProfileLabel(i.invoiceProfile)}</span> : '-'),
     },
     {
       key: 'invoiceType',
@@ -302,6 +312,25 @@ export function PurchaseInvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
+    },
+    {
+      // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 3.A (V48) çözümü - Ödeme Statüsü.
+      key: 'paymentStatus',
+      header: 'Ödeme Statüsü',
+      accessor: (i) => (i.paymentStatus === 'KAPALI' ? 'Kapalı' : i.paymentStatus === 'ACIK' ? 'Açık' : '-'),
+      filterType: 'enum',
+      enumOptions: ['Açık', 'Kapalı'],
+      render: (i) =>
+        i.paymentStatus ? (
+          <span>
+            <span className={`status-badge ${i.paymentStatus === 'KAPALI' ? 'status-payment-closed' : 'status-payment-open'}`}>
+              {i.paymentStatus === 'KAPALI' ? 'Kapalı' : 'Açık'}
+            </span>
+            {i.paymentStatus === 'ACIK' && <span className="payment-remaining-hint">Kalan: {money(i.remainingBalance)} {i.currency ?? 'TRY'}</span>}
+          </span>
+        ) : (
+          '-'
+        ),
     },
     {
       // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"

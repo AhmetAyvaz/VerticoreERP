@@ -100,6 +100,13 @@ public class PurchaseInvoice {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. Invoice.paymentStatus/remainingBalance ile AYNI (V48, InvoicePaymentStatusService). */
+    @Column(name = "payment_status", length = 10, nullable = false)
+    private String paymentStatus = "ACIK";
+
+    @Column(name = "remaining_balance", precision = 18, scale = 2, nullable = false)
+    private BigDecimal remainingBalance = BigDecimal.ZERO;
+
     @OneToMany(mappedBy = "purchaseInvoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PurchaseInvoiceItem> items = new ArrayList<>();
 }

@@ -656,6 +656,10 @@ export interface Invoice {
   /** bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
    * prompt bölüm 4.1/4.3 - `linkedDeliveryNoteIds` ile AYNI sırada, insan-okur numaralar. */
   linkedDeliveryNoteNumbers?: string[]
+  /** bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
+   * 3 (V48) - salt-okunur, 'ACIK' | 'KAPALI' (bkz. InvoicePaymentStatusService). */
+  paymentStatus?: 'ACIK' | 'KAPALI'
+  remainingBalance?: number
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -719,6 +723,9 @@ export interface PurchaseInvoice {
   linkedDeliveryNoteNumber?: string
   linkedDeliveryNoteIds?: number[]
   linkedDeliveryNoteNumbers?: string[]
+  /** bkz. Invoice.paymentStatus/remainingBalance ile AYNI (V48). */
+  paymentStatus?: 'ACIK' | 'KAPALI'
+  remainingBalance?: number
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/

@@ -129,6 +129,20 @@ public class Invoice {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt
+     * bölüm 3 (V48) - 'ACIK' | 'KAPALI'. Mevcut {@link #status}/{@link #efaturaStatus}
+     * (evrak resmi durumu) alanlarından TAMAMEN BAĞIMSIZ, salt {@link
+     * com.serp.service.InvoicePaymentStatusService} tarafından yazılan, kullanıcı tarafından
+     * DOĞRUDAN değiştirilemeyen (read-only) bir tahsilat statüsüdür. */
+    @Column(name = "payment_status", length = 10, nullable = false)
+    private String paymentStatus = "ACIK";
+
+    /** bkz. sınıf yorumu (payment_status) - faturanın kalan (henüz tahsil edilmemiş) tutarı;
+     * {@link com.serp.service.InvoicePaymentStatusService} tarafından FIFO ile hesaplanıp
+     * kalıcı olarak yazılır (her sayfa yüklemesinde yeniden hesaplanmaz). */
+    @Column(name = "remaining_balance", precision = 18, scale = 2, nullable = false)
+    private BigDecimal remainingBalance = BigDecimal.ZERO;
+
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InvoiceItem> items = new ArrayList<>();
 }

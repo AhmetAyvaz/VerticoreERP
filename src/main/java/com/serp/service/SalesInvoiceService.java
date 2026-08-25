@@ -63,6 +63,7 @@ public class SalesInvoiceService {
     private final CustomerRepository customerRepository;
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final InvoicePaymentStatusService invoicePaymentStatusService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -75,7 +76,8 @@ public class SalesInvoiceService {
             ProductRepository productRepository,
             CustomerRepository customerRepository,
             SystemParameterService systemParameterService,
-            com.serp.repository.JournalEntryRepository journalEntryRepository) {
+            com.serp.repository.JournalEntryRepository journalEntryRepository,
+            InvoicePaymentStatusService invoicePaymentStatusService) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -87,6 +89,7 @@ public class SalesInvoiceService {
         this.customerRepository = customerRepository;
         this.systemParameterService = systemParameterService;
         this.journalEntryRepository = journalEntryRepository;
+        this.invoicePaymentStatusService = invoicePaymentStatusService;
     }
 
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - iş onayı (stok/cari/tahsilat)
@@ -161,6 +164,13 @@ public class SalesInvoiceService {
         if (invoice.getPaymentType() == PaymentType.CASH) {
             recordCashCollection(invoice, approvedByUserId);
         }
+
+        // bkz. GÖREV bölüm 3.B (V48) - fatura APPROVED'a geçtiği anda AÇIK/KAPALI statüsü ilk
+        // kez hesaplanır (bkz. sınıf yorumu InvoicePaymentStatusService - CASH faturalarda
+        // recordCashCollection'ın az önce yarattığı doğrudan-eşlenmiş Payment burada otomatik
+        // düşülüp fatura KAPALI'ya çeker; ayrıca bu müşterinin önceden bekleyen eşlenmemiş bir
+        // tahsilat havuzu varsa YENİ onaylanan bu fatura da FIFO'ya dahil olur).
+        invoicePaymentStatusService.recomputeForCustomer(invoice.getCompanyId(), invoice.getCustomerId());
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -287,12 +297,22 @@ public class SalesInvoiceService {
         }
         reverseBusinessEffects(invoice);
         invoice.setStatus(DocumentStatus.CANCELLED);
+        closePaymentStatusOnCancel(invoice);
         Invoice saved = invoiceRepository.save(invoice);
         // bkz. izole ortamda bulunup düzeltilen gerçek hata - cancelApproved()'ın AKSİNE bu
         // metod items'i initialize ETMİYORDU, controller'ın (transaction dışındaki) toDto()
         // çağrısı LazyInitializationException ile patlıyordu.
         Hibernate.initialize(saved.getItems());
         return saved;
+    }
+
+    /** bkz. GÖREV bölüm 3 (V48) - iptal edilen bir faturanın gerçek/tahsil edilecek bir
+     * borcu MATEMATİKSEL OLARAK KALMAZ (cari bakiye zaten ters kayıtla sıfırlanır); bu yüzden
+     * iptalde doğrudan KAPALI/0'a set edilir - artık APPROVED olmadığından {@link
+     * InvoicePaymentStatusService}'in normal FIFO taraması bu satırı zaten KAPSAMAZ. */
+    private void closePaymentStatusOnCancel(Invoice invoice) {
+        invoice.setPaymentStatus(InvoicePaymentStatusService.KAPALI);
+        invoice.setRemainingBalance(BigDecimal.ZERO);
     }
 
     /**
@@ -320,6 +340,7 @@ public class SalesInvoiceService {
         reverseBusinessEffects(invoice);
 
         invoice.setStatus(DocumentStatus.CANCELLED);
+        closePaymentStatusOnCancel(invoice);
         invoiceRepository.save(invoice);
 
         Map<String, Object> extraFields = new HashMap<>();

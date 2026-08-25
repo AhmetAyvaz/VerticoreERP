@@ -57,4 +57,15 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             + "WHERE i.companyId = :companyId AND i.status IN (com.serp.domain.common.DocumentStatus.DRAFT, "
             + "com.serp.domain.common.DocumentStatus.PENDING_APPROVAL)")
     List<Invoice> findOpenDraftsForReservationReport(@Param("companyId") Long companyId);
+
+    /** bkz. GÖREV bölüm 3 (V48) - {@link com.serp.service.InvoicePaymentStatusService}'in
+     * bir müşteri için FIFO ödeme statüsü yeniden hesaplamasında kullandığı, o müşterinin
+     * TÜM onaylı (statüsü ne olursa olsun - Peşin/Açık Hesap ayrımı YAPILMAZ, bkz. o sınıfın
+     * javadoc'u) faturalarını invoiceDate ASC sırayla getiren sorgu. */
+    List<Invoice> findByCompanyIdAndCustomerIdAndStatusOrderByInvoiceDateAsc(Long companyId, Long customerId, DocumentStatus status);
+
+    /** bkz. InvoicePaymentStatusService#recomputeAllForCompany - tek seferlik/admin
+     * reconciliation icin sirketin TUM onayli faturalarindan benzersiz musteri id'lerini
+     * turetmek amaciyla kullanilir. */
+    List<Invoice> findByCompanyIdAndStatus(Long companyId, DocumentStatus status);
 }

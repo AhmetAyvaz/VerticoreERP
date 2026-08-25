@@ -47,6 +47,7 @@ export function PersonnelListPage() {
   const [form, setForm] = useState<Employee>(emptyForm)
   const [documents, setDocuments] = useState<EmployeeDocument[]>([])
   const [uploadDocType, setUploadDocType] = useState('SOZLESME')
+  const [error, setError] = useState('')
 
   const load = () => {
     apiClient.get<Employee[]>('/api/hr/employees').then((res) => setEmployees(res.data))
@@ -66,12 +67,14 @@ export function PersonnelListPage() {
     setEditing(null)
     setForm(emptyForm)
     setDocuments([])
+    setError('')
     setShowModal(true)
   }
 
   const openEdit = (e: Employee) => {
     setEditing(e)
     setForm(e)
+    setError('')
     setShowModal(true)
     apiClient.get<EmployeeDocument[]>(`/api/hr/employees/${e.id}/documents`).then((res) => setDocuments(res.data))
   }
@@ -80,18 +83,29 @@ export function PersonnelListPage() {
     setEditing(null)
     setForm(emptyForm)
     setDocuments([])
+    setError('')
     setShowModal(false)
   }
 
+  /** bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
+   * 1.B - "Kaydet" HTTP 409/400 (Sicil No, TC No, E-Posta mükerrerliği vb.) döndüğünde artık
+   * konsolda kaybolan bir AxiosError yerine LeaveRequestsPage.tsx'teki save() ile AYNI desende
+   * (try/catch + `error` state + `<p className="form-error">`) form üzerinde gösterilir. */
   const save = async () => {
-    const payload = { ...form, iban: form.iban ? sanitizeIban(form.iban) : undefined }
-    if (editing?.id) {
-      await apiClient.put(`/api/hr/employees/${editing.id}`, payload)
-    } else {
-      await apiClient.post('/api/hr/employees', payload)
+    setError('')
+    try {
+      const payload = { ...form, iban: form.iban ? sanitizeIban(form.iban) : undefined }
+      if (editing?.id) {
+        await apiClient.put(`/api/hr/employees/${editing.id}`, payload)
+      } else {
+        await apiClient.post('/api/hr/employees', payload)
+      }
+      closeModal()
+      load()
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      setError(message ?? 'Personel kaydedilemedi')
     }
-    closeModal()
-    load()
   }
 
   const terminate = async (e: Employee) => {
@@ -211,8 +225,13 @@ export function PersonnelListPage() {
 
       {showModal && (
         <Modal title={editing ? `Personel Duzenle - ${editing.fullName}` : 'Yeni Personel'} onClose={closeModal} wide>
-          <div className="card-field-grid">
-            <label>
+          {error && <p className="form-error">{error}</p>}
+          {/* bkz. GÖREV bölüm 1.A - Cari Kart Tanımlama formlarıyla (CustomerFormPage.tsx/
+              SupplierFormPage.tsx) BİREBİR AYNI grid yapısı: `form-grid-2` (2'li dengeli kolon
+              düzeni) + geniş/tam-satır alanlar için `form-col-span-2` (eskiden `card-field-grid`
+              kullanılıyordu - bu ekrana ÖZGÜ, cari formlarıyla TUTARSIZ bir düzendi). */}
+          <div className="form-grid-2">
+            <label className="form-col-span-2">
               Ad Soyad *
               <input type="text" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             </label>
@@ -229,7 +248,7 @@ export function PersonnelListPage() {
               TC Kimlik No
               <input type="text" maxLength={11} value={form.tckn ?? ''} onChange={(e) => setForm({ ...form, tckn: e.target.value.replace(/\D/g, '') })} />
             </label>
-            <label>
+            <label className="form-col-span-2">
               IBAN
               <input
                 type="text"
@@ -271,7 +290,7 @@ export function PersonnelListPage() {
               Telefon
               <input type="text" value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </label>
-            <label>
+            <label className="form-col-span-2">
               E-Posta
               <input type="text" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </label>

@@ -55,6 +55,7 @@ public class PurchaseInvoiceService {
     private final SupplierRepository supplierRepository;
 
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final InvoicePaymentStatusService invoicePaymentStatusService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -64,7 +65,8 @@ public class PurchaseInvoiceService {
             SystemParameterService systemParameterService,
             ProductRepository productRepository,
             SupplierRepository supplierRepository,
-            com.serp.repository.JournalEntryRepository journalEntryRepository) {
+            com.serp.repository.JournalEntryRepository journalEntryRepository,
+            InvoicePaymentStatusService invoicePaymentStatusService) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -73,6 +75,7 @@ public class PurchaseInvoiceService {
         this.productRepository = productRepository;
         this.supplierRepository = supplierRepository;
         this.journalEntryRepository = journalEntryRepository;
+        this.invoicePaymentStatusService = invoicePaymentStatusService;
     }
 
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - yalnızca tedarikçi cari bakiyesi
@@ -104,6 +107,11 @@ public class PurchaseInvoiceService {
                 supplierRepository.save(supplier);
             }
         }
+
+        // bkz. GÖREV bölüm 3.B (V48) - bkz. SalesInvoiceService#approve AYNI yorum. Alış
+        // faturalarında CASH kısayolu yok (PurchaseInvoice'ta paymentType hiç yok) - TÜM alış
+        // faturaları AÇIK başlar, yalnızca bir Tahsilat/Ödeme kaydı eşleştiğinde kapanır.
+        invoicePaymentStatusService.recomputeForSupplier(invoice.getCompanyId(), invoice.getSupplierId());
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -245,10 +253,17 @@ public class PurchaseInvoiceService {
             }
         }
         invoice.setStatus(DocumentStatus.CANCELLED);
+        closePaymentStatusOnCancel(invoice);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         // bkz. SalesInvoiceService#cancelBeforeGibSend AYNI düzeltme.
         Hibernate.initialize(saved.getItems());
         return saved;
+    }
+
+    /** bkz. SalesInvoiceService#closePaymentStatusOnCancel AYNI (V48). */
+    private void closePaymentStatusOnCancel(PurchaseInvoice invoice) {
+        invoice.setPaymentStatus(InvoicePaymentStatusService.KAPALI);
+        invoice.setRemainingBalance(BigDecimal.ZERO);
     }
 
     /**
@@ -296,6 +311,7 @@ public class PurchaseInvoiceService {
         }
 
         invoice.setStatus(DocumentStatus.CANCELLED);
+        closePaymentStatusOnCancel(invoice);
         purchaseInvoiceRepository.save(invoice);
 
         PostingContext context = PostingContext.builder()

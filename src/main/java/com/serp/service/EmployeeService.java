@@ -22,9 +22,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
+    private final DocumentSequenceService documentSequenceService;
+    private final DocumentNumberingService documentNumberingService;
 
-    public EmployeeService(EmployeeRepository employeeRepository) {
+    public EmployeeService(
+            EmployeeRepository employeeRepository,
+            DocumentSequenceService documentSequenceService,
+            DocumentNumberingService documentNumberingService) {
         this.employeeRepository = employeeRepository;
+        this.documentSequenceService = documentSequenceService;
+        this.documentNumberingService = documentNumberingService;
     }
 
     public List<Employee> list(Long companyId) {
@@ -33,11 +40,24 @@ public class EmployeeService {
 
     @Transactional
     public Employee create(Long companyId, Employee request) {
-        validate(request);
+        validate(companyId, null, request);
         Employee employee = new Employee();
         employee.setCompanyId(companyId);
-        employee.setEmployeeNo(
-                request.getEmployeeNo() != null && !request.getEmployeeNo().isBlank() ? request.getEmployeeNo().trim() : nextEmployeeNo(companyId));
+        String requestedNo = request.getEmployeeNo() == null ? null : request.getEmployeeNo().trim();
+        if (requestedNo == null || requestedNo.isBlank()) {
+            // bkz. GÖREV bölüm 1.B - "Sicil No boş bırakıldığında backend otomatik benzersiz
+            // sicil no üretsin": bkz. #nextEmployeeNo (artik document_sequences ile atomik).
+            employee.setEmployeeNo(nextEmployeeNo(companyId));
+        } else {
+            // bkz. GÖREV bölüm 1.B - elle girilen Sicil No da mükerrerse (UNIQUE(company_id,
+            // employee_no) - bkz. V47) HTTP 409/konsol hatası yerine anlaşılır bir mesajla
+            // engellenir (bkz. sınıf yorumu, PersonnelListPage.tsx save() artık bu mesajı
+            // form üzerinde gösterir).
+            if (employeeRepository.findByCompanyIdAndEmployeeNo(companyId, requestedNo).isPresent()) {
+                throw new BusinessRuleViolationException("Bu Sicil No (" + requestedNo + ") zaten kullanılıyor");
+            }
+            employee.setEmployeeNo(requestedNo);
+        }
         applyFields(employee, request);
         employee.setCreatedAt(LocalDateTime.now());
         return employeeRepository.save(employee);
@@ -49,7 +69,7 @@ public class EmployeeService {
         if (!companyId.equals(employee.getCompanyId())) {
             throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
         }
-        validate(request);
+        validate(companyId, id, request);
         applyFields(employee, request);
         return employeeRepository.save(employee);
     }
@@ -99,7 +119,14 @@ public class EmployeeService {
         return 26;
     }
 
-    private void validate(Employee request) {
+    private static final java.util.regex.Pattern EMAIL_PATTERN =
+            java.util.regex.Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
+    /** bkz. GÖREV bölüm 1.B - "TC Kimlik No veya E-Posta mükerrerlik kontrolleri backend'de
+     * düzgün ele alınacak; çakışma durumunda kullanıcıya konsol hatası yerine form üzerinde
+     * anlaşılır bir validasyon mesajı gösterilecektir" - {@code employeeId} DÜZENLEME
+     * senaryosunda kaydın kendisiyle çakışma göstermemesi için null olmayabilir (bkz. #update). */
+    private void validate(Long companyId, Long employeeId, Employee request) {
         if (request.getFullName() == null || request.getFullName().isBlank()) {
             throw new BusinessRuleViolationException("Ad Soyad zorunludur");
         }
@@ -115,6 +142,25 @@ public class EmployeeService {
             }
             if (!TcknValidator.isValidMod11(tckn)) {
                 throw new BusinessRuleViolationException("Geçersiz TC Kimlik No (MOD11 doğrulaması başarısız)");
+            }
+            boolean tcknTaken = employeeId == null
+                    ? employeeRepository.findFirstByCompanyIdAndTckn(companyId, tckn).isPresent()
+                    : employeeRepository.findFirstByCompanyIdAndTcknAndIdNot(companyId, tckn, employeeId).isPresent();
+            if (tcknTaken) {
+                throw new BusinessRuleViolationException("Bu TC Kimlik No ile kayıtlı başka bir personel zaten var");
+            }
+        }
+        // bkz. GÖREV bölüm 1.B - E-Posta biçim + mükerrerlik kontrolü (boş bırakılabilir).
+        String email = request.getEmail();
+        if (email != null && !email.isBlank()) {
+            if (!EMAIL_PATTERN.matcher(email.trim()).matches()) {
+                throw new BusinessRuleViolationException("Geçersiz E-Posta adresi");
+            }
+            boolean emailTaken = employeeId == null
+                    ? employeeRepository.findFirstByCompanyIdAndEmailIgnoreCase(companyId, email.trim()).isPresent()
+                    : employeeRepository.findFirstByCompanyIdAndEmailIgnoreCaseAndIdNot(companyId, email.trim(), employeeId).isPresent();
+            if (emailTaken) {
+                throw new BusinessRuleViolationException("Bu E-Posta adresi ile kayıtlı başka bir personel zaten var");
             }
         }
         if (request.getBaseNetSalary() != null && request.getBaseNetSalary().signum() < 0) {
@@ -138,8 +184,22 @@ public class EmployeeService {
         employee.setEmail(request.getEmail());
     }
 
+    /** bkz. GÖREV bölüm 1.B - eskiden {@code employeeRepository.findByCompanyId(companyId).
+     * size() + 1L} ile üretiliyordu: (a) yarış durumuna açık (iki eşzamanlı "Sicil No boş"
+     * create isteği aynı count'u okuyup AYNI numarayı üretebilirdi), (b) daha da önemlisi -
+     * kullanıcı DAHA ÖNCE elle sıra-dışı bir Sicil No girmişse (örn. yalnızca 1 personel
+     * varken "PER-000005" girilmesi), sıradaki OTOMATİK numara (count+1="PER-000002") o eski
+     * ELLE girilen numarayla ASLA çakışmaz ama sonraki bir otomatik numara ("PER-000005"ya
+     * ulaşınca) UNIQUE(company_id, employee_no) ihlaline (409 Conflict, GÖREV'in bahsettiği
+     * gerçek bulgu) çarpabilirdi. Bu servis, {@link FiscalYearClosingService}/{@link
+     * PayrollService}'in Yevmiye Fişi numaralandırmasında kullandığı AYNI atomik {@code
+     * document_sequences} deseniyle (bkz. DocumentSequenceService - Postgres satır kilidi,
+     * ASLA aynı değeri iki kez döndürmez) DEĞİŞTİRİLDİ - artık gerçek kayıt sayısından değil,
+     * kendi bağımsız sayacından üretilir, dolayısıyla mevcut/elle girilmiş numaralarla ASLA
+     * çakışmaz (ayrıca bkz. #create - elle girilen Sicil No da AYRICA benzersizlik kontrolünden
+     * geçer). */
     private String nextEmployeeNo(Long companyId) {
-        long count = employeeRepository.findByCompanyId(companyId).size() + 1L;
-        return String.format("PER-%06d", count);
+        long sequence = documentSequenceService.next(companyId, "HR_EMPLOYEE_NO");
+        return documentNumberingService.generate(companyId, "HR_EMPLOYEE_NO_FORMAT", "PER", sequence);
     }
 }
