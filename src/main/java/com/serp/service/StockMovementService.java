@@ -83,21 +83,31 @@ public class StockMovementService {
     /** INV_ALLOW_NEGATIVE_STOCK: ALLOW, WARN_AND_ALLOW, BLOCK (bkz. serp-spec.md SS3.6). bkz.
      * GÖREV bölüm 4.3 - sistem genelinde eksi stoğa izin verilse dahi Hurda/Zayi (SCRAP) veya
      * Transit/Sevk (TRANSIT) depodan eksiye düşerek çıkış KESİNLİKLE engellenir (parametreden
-     * bağımsız, depo tipine özel kesin bir kural). */
+     * bağımsız, depo tipine özel kesin bir kural).
+     *
+     * <p>bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ..." master prompt bölüm 2, kural 3
+     * (Eşzamanlılık) - ürün satırı {@link ProductRepository#findByIdForUpdate} ile Pessimistic
+     * Write kilidiyle okunur (aynı transaction içindeki başka bir eşzamanlı stok
+     * güncellemesinin bu satırı okumasını, bu transaction COMMIT/ROLLBACK olana kadar
+     * ENGELLER - klasik "oku-değiştir-yaz" race condition'ını kapatır). Kural 4 (Eksi Stok
+     * Engelleme) burada BLOCK politikasında zaten mevcut olan engellemeyi {@link
+     * InsufficientStockException}la (daha spesifik tip, aynı HTTP 409 Conflict eşlemesi) fırlatır - bkz.
+     * {@link InsufficientStockException} javadoc'undaki "Bilinçli kapsam notu" (mevcut
+     * ALLOW/WARN_AND_ALLOW politikaları KOŞULSUZ değiştirilmedi). */
     private void adjustProductStock(Long companyId, Long productId, Long warehouseId, BigDecimal delta) {
-        Product product = productRepository.findById(productId).orElseThrow(
+        Product product = productRepository.findByIdForUpdate(productId).orElseThrow(
                 () -> new IllegalStateException("Urun bulunamadi: id=" + productId));
         BigDecimal newStock = product.getCurrentStock().add(delta);
         if (delta.signum() < 0 && newStock.signum() < 0) {
             if (isTransitOrScrap(warehouseId)) {
-                throw new BusinessRuleViolationException(
+                throw new InsufficientStockException(
                         "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
                                 + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
             }
             String policy = systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
             if ("BLOCK".equals(policy)) {
-                throw new BusinessRuleViolationException(
-                        "Stok negatife dusuyor: urun id=" + productId + ", mevcut=" + product.getCurrentStock()
+                throw new InsufficientStockException(
+                        "Stok yetersiz, islem engellendi: urun id=" + productId + ", mevcut=" + product.getCurrentStock()
                                 + ", talep edilen dusum=" + delta.abs());
             }
             // ALLOW / WARN_AND_ALLOW: islem engellenmeden devam eder.

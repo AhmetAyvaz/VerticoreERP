@@ -42,4 +42,19 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             + "AND i.paymentType = com.serp.domain.sales.PaymentType.CREDIT AND i.customerId IS NOT NULL "
             + "AND i.dueDate IS NOT NULL ORDER BY i.customerId ASC, i.invoiceDate ASC")
     List<Invoice> findOpenCreditInvoicesForAging(@Param("companyId") Long companyId);
+
+    /** bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ..." master prompt bölüm 3 (Ekran 1 -
+     * Anlık Stok Durumu, `qty_reserved`). Bu ERP'de ayrı bir Sipariş (Order) modülü YOK - stok
+     * çıkışı doğrudan {@code SalesInvoiceService#approve}de (DRAFT/PENDING_APPROVAL -> APPROVED
+     * geçişinde) yapılır ({@link com.serp.domain.common.DocumentStatus} enum'unun kendi
+     * javadoc'u: PENDING_APPROVAL'da "henüz HİÇBİR iş/stok/cari etkisi YOKTUR"). Bu nedenle
+     * "reserved" (onaylanmış/girilmiş ama depodan henüz çıkmamış) miktarın bu koddaki GERÇEK
+     * karşılığı: DRAFT + PENDING_APPROVAL durumundaki faturaların kalem miktarlarıdır - stoktan
+     * düşme, ancak APPROVED'a geçişte gerçekleşir. (İrsaliyeden gelen faturalarda stok zaten
+     * İrsaliye aşamasında düşürüldüğünden, bu satırlar servis katmanında ayrıca elenir - bkz.
+     * InventoryAnalyticsService.) */
+    @Query("SELECT DISTINCT i FROM Invoice i LEFT JOIN FETCH i.items "
+            + "WHERE i.companyId = :companyId AND i.status IN (com.serp.domain.common.DocumentStatus.DRAFT, "
+            + "com.serp.domain.common.DocumentStatus.PENDING_APPROVAL)")
+    List<Invoice> findOpenDraftsForReservationReport(@Param("companyId") Long companyId);
 }

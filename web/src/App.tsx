@@ -29,7 +29,9 @@ import { BalanceSheetPage } from './pages/reports/BalanceSheetPage'
 import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
 import { GeneralLedgerPage } from './pages/reports/GeneralLedgerPage'
 import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
-import { InventoryReportsPage } from './pages/reports/InventoryReportsPage'
+import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
+import { ReorderAlertsPage } from './pages/inventory-reports/ReorderAlertsPage'
+import { StockMovementAuditTrailPage } from './pages/inventory-reports/StockMovementAuditTrailPage'
 import { JournalBookPage } from './pages/reports/JournalBookPage'
 import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
@@ -131,7 +133,12 @@ function App() {
            * PurchaseReportsPage.tsx) rotası TAMAMEN kaldırıldı. */}
           <Route path="purchases/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
           <Route path="purchases/reports/supplier-purchase-analysis" element={<SupplierPurchaseAnalysisPage />} />
-          <Route path="inventory/reports" element={<InventoryReportsPage />} />
+          {/* bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
+           * ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt - eski tek "/inventory/reports"
+           * (InventoryReportsPage.tsx) TAMAMEN kaldırıldı, yerine 3 ayrı rapor rotası geldi. */}
+          <Route path="inventory/reports/current-status" element={<CurrentStockStatusPage />} />
+          <Route path="inventory/reports/reorder-alerts" element={<ReorderAlertsPage />} />
+          <Route path="inventory/reports/audit-trail" element={<StockMovementAuditTrailPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
           <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />

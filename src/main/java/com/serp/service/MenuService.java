@@ -101,7 +101,15 @@ public class MenuService {
             // konumu).
             MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/transactions", "Stok Hareketleri", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/reports", "Stok Raporlari", "INVENTORY"),
+            // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
+            // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
+            // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok
+            // Devir Hızı/Ölü Stok) TAMAMEN kaldırıldı; yerine 3 AYRI, "/reports/" içeren rota
+            // (categorize() otomatik "Raporlar" alt kategorisine yerleştirir - diğer modüllerdeki
+            // AYNI desen).
+            MenuEntryDefinition.always("/inventory/reports/current-status", "Anlik Stok Durumu", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/audit-trail", "Stok Hareket Logu", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
             MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),

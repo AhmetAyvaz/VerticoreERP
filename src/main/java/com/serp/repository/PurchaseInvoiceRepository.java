@@ -35,4 +35,19 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
             + "AND p.supplierId IS NOT NULL AND p.dueDate IS NOT NULL "
             + "ORDER BY p.supplierId ASC, p.invoiceDate ASC")
     List<PurchaseInvoice> findOpenApprovedForAging(@Param("companyId") Long companyId);
+
+    /** bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ..." master prompt bölüm 4 (Ekran 2 -
+     * Kritik Stok Alarmı, `qty_on_way`). {@link InvoiceRepository#findOpenDraftsForReservationReport}'un
+     * SATIN ALMA tarafı karşılığı - ANCAK stok girişi bu tarafta farklı bir ANDA olur:
+     * {@code PurchaseInvoiceService#approve} yalnızca cari bakiyeyi günceller, GERÇEK stok
+     * girişi {@code confirmEfatura}de (efaturaStatus PENDING -> CONFIRMED olduğunda) yapılır.
+     * Bu yüzden "yolda" (henüz depoya girmemiş) miktarın GERÇEK karşılığı: İPTAL edilmemiş VE
+     * efaturaStatus'u henüz CONFIRMED olmamış (NONE veya PENDING) faturaların kalemleridir -
+     * DRAFT/PENDING_APPROVAL/APPROVED durumlarının HEPSİNİ kapsar (approve() tek başına stok
+     * girmediğinden). İrsaliyeden gelen faturalar (mal zaten İrsaliye aşamasında girmiş
+     * olabilir) servis katmanında ayrıca elenir - bkz. InventoryAnalyticsService. */
+    @Query("SELECT DISTINCT p FROM PurchaseInvoice p LEFT JOIN FETCH p.items "
+            + "WHERE p.companyId = :companyId AND p.status <> com.serp.domain.common.DocumentStatus.CANCELLED "
+            + "AND p.efaturaStatus <> com.serp.domain.common.EfaturaStatus.CONFIRMED")
+    List<PurchaseInvoice> findOpenForOnTheWayReport(@Param("companyId") Long companyId);
 }

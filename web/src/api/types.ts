@@ -886,27 +886,50 @@ export interface LedgerResponse {
   closingCredit: number
 }
 
-export interface InventoryValuationRow {
+/** bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK ANALİZ &
+ * RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt - eski InventoryValuationRow/StockTurnoverRow/
+ * DeadStockRow (Envanter Değeri/Stok Devir Hızı/Ölü Stok) TAMAMEN kaldırıldı, yerine aşağıdaki
+ * 3 rapor geldi (Ekran 1/2/3). */
+export interface CurrentStockStatusRow {
   productId: number
+  stockCode?: string
   productName: string
-  currentStock: number
-  purchasePrice: number
+  unit?: string
+  warehouseName?: string
+  qtyPhysical: number
+  qtyReserved: number
+  qtyAvailable: number
+  costAvg: number
   totalValue: number
 }
 
-export interface StockTurnoverRow {
+export interface ReorderAlertRow {
   productId: number
+  stockCode?: string
   productName: string
-  totalOutQuantity: number
-  currentStock: number
-  turnoverRatio: number
+  unit?: string
+  qtyPhysical: number
+  qtyReserved: number
+  qtyAvailable: number
+  minLimit: number
+  qtyOnWay: number
+  shortageQty: number
 }
 
-export interface DeadStockRow {
+export interface StockMovementLogRow {
+  id: number
   productId: number
+  stockCode?: string
   productName: string
-  currentStock: number
-  lastOutMovementDate?: string
+  warehouseId?: number
+  warehouseName?: string
+  movementType: string
+  sourceDocumentId?: number
+  quantityIn?: number
+  quantityOut?: number
+  unitCost?: number
+  movementDate?: string
+  runningBalance: number
 }
 
 export interface CashFlowRow {
