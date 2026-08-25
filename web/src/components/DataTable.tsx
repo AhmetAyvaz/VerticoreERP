@@ -1,7 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
-export type FilterType = 'text' | 'numberRange' | 'enum'
+export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
 
 export interface ColumnDef<T> {
   key: string
@@ -28,7 +28,16 @@ interface NumberRangeFilter {
   max?: number
 }
 
-type FilterValue = string | NumberRangeFilter | undefined
+/** bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 1 "Tarih Aralığı Seçici" -
+ * `accessor`'ın döndürdüğü ISO tarih/tarih-saat string'inin ilk 10 karakteri ('YYYY-MM-DD')
+ * karşılaştırılır (leksikografik karşılaştırma ISO formatta kronolojik karşılaştırmayla AYNI
+ * sonucu verir - ekstra parse gerekmez). */
+interface DateRangeFilter {
+  from?: string
+  to?: string
+}
+
+type FilterValue = string | NumberRangeFilter | DateRangeFilter | undefined
 
 const DEFAULT_PINNED_WIDTH_PX = 160
 const MAX_PINNED_COLUMNS = 3
@@ -318,7 +327,8 @@ export function DataTable<T>({
   const isFilterActive = (value: FilterValue): boolean => {
     if (value == null) return false
     if (typeof value === 'string') return value.trim() !== ''
-    return value.min != null || value.max != null
+    const range = value as NumberRangeFilter & DateRangeFilter
+    return range.min != null || range.max != null || range.from != null || range.to != null
   }
 
   const searchableColumns = columns.filter((c) => c.searchable ?? c.filterType === 'text' ?? true)
@@ -339,6 +349,11 @@ export function DataTable<T>({
           const range = filterValue as NumberRangeFilter
           if (range.min != null && !(num >= range.min)) return false
           if (range.max != null && !(num <= range.max)) return false
+        } else if (col.filterType === 'dateRange') {
+          const dateStr = String(cellValue ?? '').slice(0, 10)
+          const range = filterValue as DateRangeFilter
+          if (range.from && !(dateStr >= range.from)) return false
+          if (range.to && !(dateStr <= range.to)) return false
         } else if (col.filterType === 'enum') {
           if (String(cellValue ?? '') !== String(filterValue)) return false
         } else {
@@ -555,6 +570,32 @@ export function DataTable<T>({
                         updateFilter(col.key, {
                           ...(filters[col.key] as NumberRangeFilter),
                           max: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                {col.filterType === 'dateRange' && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="date"
+                      style={{ width: '7.5rem' }}
+                      value={(filters[col.key] as DateRangeFilter)?.from ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as DateRangeFilter),
+                          from: e.target.value === '' ? undefined : e.target.value,
+                        })
+                      }
+                    />
+                    <input
+                      type="date"
+                      style={{ width: '7.5rem' }}
+                      value={(filters[col.key] as DateRangeFilter)?.to ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as DateRangeFilter),
+                          to: e.target.value === '' ? undefined : e.target.value,
                         })
                       }
                     />

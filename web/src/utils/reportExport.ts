@@ -29,3 +29,15 @@ export function exportRowsAsCsv(filename: string, headers: string[], rows: (stri
 export function formatMoney(n: number | null | undefined): string {
   return (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
+
+/** bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 1 "Formatlama" - Tarihler
+ * `tr-TR` formatında gösterilir. Yalnızca tarih (saat yoksa) veya tarih+saat (ISO string'de 'T'
+ * varsa) ayrımı otomatik yapılır. */
+export function formatDateTR(value: string | null | undefined): string {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return value.includes('T')
+    ? date.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('tr-TR')
+}

@@ -219,6 +219,17 @@ select:disabled {
   background: var(--color-danger-bg-soft);
   color: var(--color-danger);
 }
+/* bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 2.C "Hareket Tipleri" -
+ * Sayım Eksiği/Fazlası, düz Çıkış/Giriş'ten (yukarıdaki -red/-green) GÖZLE dahi ayırt edilsin
+ * diye BİLİNÇLİ olarak daha koyu/farklı tonlarda AYRI sınıflar. */
+.kpi-card-icon-maroon {
+  background: #fecdd3;
+  color: #881337;
+}
+.kpi-card-icon-emerald {
+  background: #a7f3d0;
+  color: #065f46;
+}
 .kpi-card-value {
   font-size: 1.4rem;
   font-weight: 700;
@@ -455,6 +466,34 @@ select:disabled {
   color: #856404;
 }
 .status-default {
+  background: #f1f5f9;
+  color: var(--color-text-muted);
+}
+
+/* bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 1 "Durum Badgeleri" -
+ * Satış/Satın Alma/Stok Hareketleri sayfalarında AYNI durum adının (örn. "INVOICED") sayfaya göre
+ * FARKLI renk taşıması gerekiyor (Satış'ta Mavi, Satın Alma'da Yeşil - GÖREV'in kendi
+ * spesifikasyonu). Bu yüzden yukarıdaki paylaşılan `.status-open`/`.status-invoiced`/vb.
+ * sınıfları (birçok BAŞKA ekranda halihazırda SABİT bir renk anlamıyla kullanılıyor) yeniden
+ * KULLANILMADI - çakışma/regresyon riskini önlemek için renk-adlı, bu 3 sayfaya özgü YENİ
+ * sınıflar eklendi; her sayfa kendi Durum eşlemesinde ihtiyaç duyduğu rengi seçer. */
+.status-badge-amber {
+  background: #fff3cd;
+  color: #856404;
+}
+.status-badge-blue {
+  background: #d1ecf1;
+  color: #0c5460;
+}
+.status-badge-green {
+  background: #d4edda;
+  color: #155724;
+}
+.status-badge-red {
+  background: #f8d7da;
+  color: #721c24;
+}
+.status-badge-gray {
   background: #f1f5f9;
   color: var(--color-text-muted);
 }

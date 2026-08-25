@@ -1,37 +1,191 @@
-import { useEffect, useState } from 'react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ClipboardList,
+  FileText,
+  Link2,
+  MinusCircle,
+  PlusCircle,
+  RefreshCw,
+  TrendingDown,
+  TrendingUp,
+  Truck,
+  Undo2,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
-import type { Product, StockMovement, Warehouse } from '../../api/types'
-import { Repeat } from 'lucide-react'
+import type { StockMovement } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
+import { formatDateTR, formatMoney } from '../../utils/reportExport'
 
-/** bkz. serp-spec.md SS3.4 (Stok Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
+type Bucket = 'Giris' | 'Cikis' | 'Transfer' | 'SayimEksigi' | 'SayimFazlasi'
+
+/** bkz. GÖREV bölüm 2.C "Hareket Tipleri". `StockMovementType` enum'unun HER değerinin yönünü
+ * (Giriş mi Çıkış mı) tek tek eşlemek yerine (FATURA_IPTAL gibi türler HEM giriş HEM çıkış
+ * yönünde kullanılabildiğinden, bkz. PROGRESS.md madde 89) satırın KENDİ `quantityIn`/
+ * `quantityOut` alanı (bu kod tabanının madde 87/88'den beri kurulu, yön belirleyici tek gerçek
+ * kaynağı) okunur - yalnızca SAYIM (Eksik/Fazla ayrımı) ve TRANSFER özel durumlar. */
+function bucketOf(m: StockMovement): Bucket {
+  const qtyOut = m.quantityOut ?? 0
+  if (m.movementType === 'SAYIM') return qtyOut > 0 ? 'SayimEksigi' : 'SayimFazlasi'
+  if (m.movementType === 'TRANSFER') return 'Transfer'
+  return qtyOut > 0 ? 'Cikis' : 'Giris'
+}
+
+const BUCKET_META: Record<Bucket, { label: string; icon: LucideIcon; colorClass: string }> = {
+  Giris: { label: 'Giriş', icon: ArrowDownLeft, colorClass: 'kpi-card-icon-green' },
+  Cikis: { label: 'Çıkış', icon: ArrowUpRight, colorClass: 'kpi-card-icon-red' },
+  Transfer: { label: 'Transfer', icon: RefreshCw, colorClass: 'kpi-card-icon-blue' },
+  SayimEksigi: { label: 'Sayım Eksiği', icon: MinusCircle, colorClass: 'kpi-card-icon-maroon' },
+  SayimFazlasi: { label: 'Sayım Fazlası', icon: PlusCircle, colorClass: 'kpi-card-icon-emerald' },
+}
+
+function money(n: number): string {
+  return `${formatMoney(n)} TRY`
+}
+
+function signedQuantity(m: StockMovement, bucket: Bucket): number {
+  const outward = bucket === 'Cikis' || bucket === 'SayimEksigi'
+  return outward ? -(m.quantityOut ?? 0) : (m.quantityIn ?? 0)
+}
+
+function sourceTargetLabel(m: StockMovement, bucket: Bucket): string {
+  const wh = m.warehouseName ?? '-'
+  if (!m.partyName) return wh
+  const outward = bucket === 'Cikis' || bucket === 'SayimEksigi'
+  return outward ? `${wh} → ${m.partyName}` : `${m.partyName} → ${wh}`
+}
+
+/** bkz. GÖREV bölüm 1 "İlişkili Evrak Modalı" - stok hareketi zinciri burada iki adımlıdır:
+ * kaynak evrak (varsa, `relatedDocumentNumber`) -> bu stok hareketi. Kaynak evrak türü
+ * movementType önekinden çözülür (bkz. StockMovementController#resolveRelatedDocument'in AYNI
+ * aile ayrımı). */
+function sourceDocMeta(movementType: string): { label: string; icon: LucideIcon; colorClass: string } {
+  if (movementType.startsWith('FATURA')) return { label: 'Fatura', icon: FileText, colorClass: 'kpi-card-icon-blue' }
+  if (movementType.startsWith('IRSALIYE') || movementType === 'KISMI_KABUL_KARANTINA') return { label: 'İrsaliye', icon: Truck, colorClass: 'kpi-card-icon-orange' }
+  if (movementType.startsWith('IADE')) return { label: 'İade', icon: Undo2, colorClass: 'kpi-card-icon-purple' }
+  if (movementType === 'SAYIM') return { label: 'Sayım Fişi', icon: ClipboardList, colorClass: 'kpi-card-icon-yellow' }
+  return { label: 'Evrak', icon: FileText, colorClass: 'kpi-card-icon-blue' }
+}
+
+function buildTraceSteps(m: StockMovement, bucket: Bucket): TraceStep[] {
+  const meta = BUCKET_META[bucket]
+  const current: TraceStep = {
+    key: 'mv',
+    icon: meta.icon,
+    colorClass: meta.colorClass,
+    typeLabel: `Stok Hareketi (${meta.label})`,
+    number: m.productStockCode ?? m.productName ?? `#${m.id}`,
+    current: true,
+  }
+  if (!m.relatedDocumentNumber) return [current]
+  const src = sourceDocMeta(m.movementType)
+  return [{ key: 'src', icon: src.icon, colorClass: src.colorClass, typeLabel: src.label, number: m.relatedDocumentNumber }, current]
+}
+
+/** bkz. serp-spec.md SS3.4 (Stok Hareketleri) ve docs/ui-patterns.md SS3/SS4. "KONSOLİDE HAREKET
+ * MODÜLLERİ REFACTORING" master prompt bölüm 1/2.C - KPI Header Grid, filtre barı, "Bağlı
+ * Evraklar" modalı ve GÖREV'in tam 5'li Hareket Tipi ikon şeması (Giriş/Çıkış/Transfer/Sayım
+ * Eksiği/Sayım Fazlası) eklendi. "Stok Kodu & Ürün Adı"/"Kaynak-Hedef Depo-Cari"/"İlgili Belge
+ * No" kolonları backend'in (bkz. StockMovementController) YENİ çözümlenmiş alanlarını kullanır.
+ *
+ * GÖREV'in ortak KPI 4'lüsü (Aktif/Açık İşlem Sayısı, Tamamlanan/Faturalanan Tutar) bir stok
+ * hareket DEFTERİ (append-only ledger, iş-akışı durumu OLMAYAN değişmez kayıtlar) için birebir
+ * uygulanamaz - en yakın anlamlı karşılıklarına uyarlandı (bkz. PROGRESS.md madde 89): KPI2 ->
+ * "Depoya Giren Hareket Sayısı" (quantityIn>0 satır sayısı), KPI3 -> "Depodan Çıkan Hareket
+ * Tutarı" (Σ quantityOut*unitCost). KPI4 ("İptal/Red Sayısı") tek istisna - bu deftere GERÇEKTEN
+ * ait FATURA_IPTAL/IRSALIYE_IPTAL hareket türleriyle DOĞRUDAN, uyarlamasız eşleşir. */
 export function InventoryTransactionsPage() {
   const [movements, setMovements] = useState<StockMovement[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [traceRow, setTraceRow] = useState<StockMovement | null>(null)
 
   useEffect(() => {
     apiClient.get<StockMovement[]>('/api/inventory/stock-movements').then((res) => setMovements(res.data))
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
-    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
   }, [])
 
-  const productName = (id: number) => products.find((p) => p.id === id)?.productName ?? `#${id}`
-  const warehouseName = (id?: number) => warehouses.find((w) => w.id === id)?.warehouseName ?? '-'
+  const kpi = useMemo(() => {
+    const totalVolume = movements.reduce((sum, m) => sum + ((m.quantityIn ?? 0) + (m.quantityOut ?? 0)) * (m.unitCost ?? 0), 0)
+    const inboundCount = movements.filter((m) => (m.quantityIn ?? 0) > 0).length
+    const outboundAmount = movements.reduce((sum, m) => sum + (m.quantityOut ?? 0) * (m.unitCost ?? 0), 0)
+    const cancelledCount = movements.filter((m) => m.movementType === 'FATURA_IPTAL' || m.movementType === 'IRSALIYE_IPTAL').length
+    return { totalVolume, inboundCount, outboundAmount, cancelledCount }
+  }, [movements])
 
   const columns: ColumnDef<StockMovement>[] = [
     {
+      key: 'bucket',
+      header: 'Hareket Tipi',
+      accessor: (m) => BUCKET_META[bucketOf(m)].label,
+      filterType: 'enum',
+      enumOptions: Object.values(BUCKET_META).map((b) => b.label),
+      width: '150px',
+      render: (m) => {
+        const bucket = bucketOf(m)
+        const meta = BUCKET_META[bucket]
+        const Icon = meta.icon
+        return (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            <span className={`kpi-card-icon ${meta.colorClass}`}>
+              <Icon size={14} />
+            </span>
+            {meta.label}
+          </span>
+        )
+      },
+    },
+    {
       key: 'movementDate',
-      header: 'Tarih',
-      accessor: (m) => m.movementDate?.replace('T', ' ').slice(0, 19) ?? '',
+      header: 'Tarih & Saat',
+      accessor: (m) => m.movementDate ?? '',
+      filterType: 'dateRange',
+      render: (m) => formatDateTR(m.movementDate),
+    },
+    {
+      key: 'product',
+      header: 'Stok Kodu & Urun Adi',
+      accessor: (m) => `${m.productStockCode ?? ''} ${m.productName ?? ''}`,
+      filterType: 'text',
+      render: (m) => (
+        <span>
+          <strong>{m.productStockCode ?? '-'}</strong>
+          <br />
+          <span className="form-hint">{m.productName ?? '-'}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'sourceTarget',
+      header: 'Kaynak / Hedef Depo-Cari',
+      accessor: (m) => sourceTargetLabel(m, bucketOf(m)),
       filterType: 'text',
     },
-    { key: 'movementType', header: 'Islem Tipi', accessor: (m) => m.movementType, filterType: 'text' },
-    { key: 'product', header: 'Urun', accessor: (m) => productName(m.productId), filterType: 'text' },
-    { key: 'warehouse', header: 'Depo', accessor: (m) => warehouseName(m.warehouseId), filterType: 'text' },
-    { key: 'quantityIn', header: 'Giris', accessor: (m) => m.quantityIn ?? 0, filterType: 'numberRange' },
-    { key: 'quantityOut', header: 'Cikis', accessor: (m) => m.quantityOut ?? 0, filterType: 'numberRange' },
+    {
+      key: 'quantity',
+      header: 'Miktar & Birim',
+      accessor: (m) => signedQuantity(m, bucketOf(m)),
+      filterType: 'numberRange',
+      render: (m) => {
+        const qty = signedQuantity(m, bucketOf(m))
+        return (
+          <span className={qty < 0 ? 'cell-danger' : undefined}>
+            {qty > 0 ? `+${qty}` : qty} {m.unit ?? ''}
+          </span>
+        )
+      },
+    },
+    { key: 'unitCost', header: 'Birim Fiyat', accessor: (m) => m.unitCost ?? 0, filterType: 'numberRange', render: (m) => money(m.unitCost ?? 0) },
+    {
+      key: 'totalAmount',
+      header: 'Toplam Tutar',
+      accessor: (m) => Math.abs(signedQuantity(m, bucketOf(m))) * (m.unitCost ?? 0),
+      filterType: 'numberRange',
+      render: (m) => money(Math.abs(signedQuantity(m, bucketOf(m))) * (m.unitCost ?? 0)),
+    },
+    { key: 'relatedDocumentNumber', header: 'Ilgili Belge No', accessor: (m) => m.relatedDocumentNumber ?? '-', filterType: 'text', width: '140px' },
   ]
 
   return (
@@ -39,9 +193,61 @@ export function InventoryTransactionsPage() {
       <PageHeader
         breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok Hareketleri']}
         title="Stok Hareketleri"
-        badge={{ icon: Repeat, text: `Toplam: ${movements.length} Hareket` }}
+        badge={{ icon: RefreshCw, text: `Toplam: ${movements.length} Hareket` }}
       />
-      <DataTable rows={movements} columns={columns} getRowId={(m) => m.id!} searchPlaceholder="Hareket ara..." />
+
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-blue">
+              <TrendingUp size={18} />
+            </span>
+            Toplam Islem Hacmi
+          </div>
+          <div className="kpi-card-value">{money(kpi.totalVolume)}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-green">
+              <ArrowDownLeft size={18} />
+            </span>
+            Depoya Giren Hareket Sayisi
+          </div>
+          <div className="kpi-card-value">{kpi.inboundCount}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-orange">
+              <TrendingDown size={18} />
+            </span>
+            Depodan Cikan Hareket Tutari
+          </div>
+          <div className="kpi-card-value">{money(kpi.outboundAmount)}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-red">
+              <XCircle size={18} />
+            </span>
+            Iptal/Red Sayisi
+          </div>
+          <div className="kpi-card-value">{kpi.cancelledCount}</div>
+        </div>
+      </div>
+
+      <DataTable
+        rows={movements}
+        columns={columns}
+        getRowId={(m) => m.id!}
+        searchPlaceholder="Evrak No, Urun Adi veya Cari Unvani ile ara..."
+        renderRowActions={(m) => (
+          <button type="button" className="icon-btn" title="Bagli Evraklar" onClick={() => setTraceRow(m)}>
+            <Link2 size={15} />
+          </button>
+        )}
+      />
+
+      {traceRow && <LinkedDocumentsModal steps={buildTraceSteps(traceRow, bucketOf(traceRow))} onClose={() => setTraceRow(null)} />}
     </div>
   )
 }

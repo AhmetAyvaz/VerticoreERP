@@ -1,10 +1,27 @@
 package com.serp.web;
 
+import com.serp.domain.common.PartyType;
+import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.StockCounting;
 import com.serp.domain.inventory.StockMovement;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.Supplier;
+import com.serp.domain.returns.CreditNote;
+import com.serp.domain.sales.Customer;
+import com.serp.domain.sales.Invoice;
+import com.serp.repository.CreditNoteRepository;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.InvoiceRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.StockCountingRepository;
 import com.serp.repository.StockMovementRepository;
+import com.serp.repository.SupplierRepository;
+import com.serp.repository.WarehouseRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.StockMovementService;
@@ -28,14 +45,38 @@ public class StockMovementController {
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
+    private final WarehouseRepository warehouseRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final DeliveryNoteRepository deliveryNoteRepository;
+    private final CreditNoteRepository creditNoteRepository;
+    private final StockCountingRepository stockCountingRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
 
     public StockMovementController(
             StockMovementRepository stockMovementRepository,
             ProductRepository productRepository,
-            StockMovementService stockMovementService) {
+            StockMovementService stockMovementService,
+            WarehouseRepository warehouseRepository,
+            InvoiceRepository invoiceRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            DeliveryNoteRepository deliveryNoteRepository,
+            CreditNoteRepository creditNoteRepository,
+            StockCountingRepository stockCountingRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository) {
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
+        this.warehouseRepository = warehouseRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+        this.creditNoteRepository = creditNoteRepository;
+        this.stockCountingRepository = stockCountingRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
     }
 
     @GetMapping
@@ -91,6 +132,102 @@ public class StockMovementController {
         dto.setQuantityOut(movement.getQuantityOut());
         dto.setUnitCost(movement.getUnitCost());
         dto.setMovementDate(movement.getMovementDate());
+
+        Product product = movement.getProductId() == null ? null : productRepository.findById(movement.getProductId()).orElse(null);
+        if (product != null) {
+            dto.setProductStockCode(product.getStockCode());
+            dto.setProductName(product.getProductName());
+            dto.setUnit(product.getUnit());
+        }
+        Warehouse warehouse = movement.getWarehouseId() == null ? null : warehouseRepository.findById(movement.getWarehouseId()).orElse(null);
+        if (warehouse != null) {
+            dto.setWarehouseName(warehouse.getWarehouseName());
+        }
+        resolveRelatedDocument(dto, movement);
         return dto;
+    }
+
+    /** bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 2.C - "İlgili Belge No"
+     * / "Kaynak-Hedef Depo-Cari" kolonları. `StockMovementType` ailesine göre `sourceDocumentId`
+     * hangi tabloya işaret ettiğini belirler (bkz. StockMovement*Service sınıflarının kendi
+     * `recordIn`/`recordOut` çağrıları - PROGRESS.md madde 89'da tek tek belgelendi). FATURA_IPTAL
+     * hem Satış hem Satın Alma faturasından tetiklenebildiğinden (aynı enum değeri, PROGRESS.md
+     * madde 87'nin "yeni enum icat etme" kararıyla TUTARLI) iki tablo da sırayla denenir - kesin
+     * ayrım GEREKMEZ, id çakışması pratikte ihmal edilebilir (salt görüntüleme alanı, iş kuralı
+     * DEĞİL). ACILIS/MANUEL/TRANSFER/ARAC_* için çözümleme yapılmaz (bkz. PROGRESS.md madde 89 -
+     * bu türlerin sourceDocumentId'si ya null ya da numaralı bir evrak tablosuna işaret etmiyor). */
+    private void resolveRelatedDocument(StockMovementDto dto, StockMovement movement) {
+        StockMovementType type = movement.getMovementType();
+        Long sourceId = movement.getSourceDocumentId();
+        if (type == null || sourceId == null) return;
+        switch (type) {
+            case FATURA_GIRIS -> {
+                PurchaseInvoice pi = purchaseInvoiceRepository.findById(sourceId).orElse(null);
+                if (pi != null) {
+                    dto.setRelatedDocumentNumber(pi.getInvoiceNumber());
+                    dto.setPartyName(supplierName(pi.getSupplierId()));
+                }
+            }
+            case FATURA_CIKIS -> {
+                Invoice inv = invoiceRepository.findById(sourceId).orElse(null);
+                if (inv != null) {
+                    dto.setRelatedDocumentNumber(inv.getInvoiceNumber());
+                    dto.setPartyName(customerName(inv.getCustomerId()));
+                }
+            }
+            case FATURA_IPTAL -> {
+                Invoice inv = invoiceRepository.findById(sourceId).orElse(null);
+                if (inv != null) {
+                    dto.setRelatedDocumentNumber(inv.getInvoiceNumber());
+                    dto.setPartyName(customerName(inv.getCustomerId()));
+                    return;
+                }
+                PurchaseInvoice pi = purchaseInvoiceRepository.findById(sourceId).orElse(null);
+                if (pi != null) {
+                    dto.setRelatedDocumentNumber(pi.getInvoiceNumber());
+                    dto.setPartyName(supplierName(pi.getSupplierId()));
+                }
+            }
+            case IRSALIYE_GIRIS, IRSALIYE_CIKIS, IRSALIYE_IPTAL, IRSALIYE_RED_KARANTINA, KISMI_KABUL_KARANTINA -> {
+                DeliveryNote dn = deliveryNoteRepository.findById(sourceId).orElse(null);
+                if (dn != null) {
+                    dto.setRelatedDocumentNumber(dn.getDeliveryNoteNumber());
+                    dto.setPartyName(partyName(dn.getPartyType(), dn.getPartyId()));
+                }
+            }
+            case IADE_GIRIS, IADE_CIKIS -> {
+                CreditNote cn = creditNoteRepository.findById(sourceId).orElse(null);
+                if (cn != null) {
+                    dto.setRelatedDocumentNumber(cn.getCreditNoteNumber());
+                    dto.setPartyName(partyName(cn.getPartyType(), cn.getPartyId()));
+                }
+            }
+            case SAYIM -> {
+                StockCounting counting = stockCountingRepository.findById(sourceId).orElse(null);
+                if (counting != null) {
+                    dto.setRelatedDocumentNumber(counting.getCountingNumber());
+                }
+            }
+            default -> {
+                // ACILIS/MANUEL/TRANSFER/ARAC_* - bkz. yukaridaki sinif yorumu, kasitli olarak
+                // cozumlenmez.
+            }
+        }
+    }
+
+    private String customerName(Long customerId) {
+        if (customerId == null) return null;
+        return customerRepository.findById(customerId).map(Customer::getCompanyName).orElse(null);
+    }
+
+    private String supplierName(Long supplierId) {
+        if (supplierId == null) return null;
+        return supplierRepository.findById(supplierId).map(Supplier::getCompanyName).orElse(null);
+    }
+
+    private String partyName(PartyType partyType, Long partyId) {
+        if (partyId == null) return null;
+        if (partyType == PartyType.SUPPLIER) return supplierName(partyId);
+        return customerName(partyId);
     }
 }

@@ -19,4 +19,21 @@ public class StockMovementDto {
     private BigDecimal quantityOut;
     private BigDecimal unitCost;
     private LocalDateTime movementDate;
+
+    /** bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 2.C (Stok Hareketleri)
+     * - salt-okunur, sunucu tarafında çözülen görüntüleme alanları (InventoryTransactionsPage'in
+     * "Stok Kodu & Ürün Adı"/"Kaynak-Hedef Depo-Cari"/"İlgili Belge No" kolonları). */
+    private String productStockCode;
+
+    private String productName;
+    private String unit;
+    private String warehouseName;
+
+    /** movementType'a göre çözülen ilgili evrak numarası (Fatura/İrsaliye/İade/Sayım fiş no) -
+     * çözümlenemeyen türlerde (ACILIS/MANUEL/TRANSFER/ARAC_*) null kalır. */
+    private String relatedDocumentNumber;
+
+    /** İlgili evraktan çözülen cari unvanı (Müşteri/Tedarikçi) - cari içermeyen hareketlerde
+     * (ACILIS/SAYIM/MANUEL/TRANSFER) null kalır. */
+    private String partyName;
 }

@@ -468,6 +468,14 @@ export interface StockMovement {
   quantityOut?: number
   unitCost?: number
   movementDate?: string
+  /** bkz. "KONSOLİDE HAREKET MODÜLLERİ REFACTORING" master prompt bölüm 2.C - salt-okunur,
+   * sunucu tarafında çözülen görüntüleme alanları (StockMovementController#toDto). */
+  productStockCode?: string
+  productName?: string
+  unit?: string
+  warehouseName?: string
+  relatedDocumentNumber?: string
+  partyName?: string
 }
 
 export interface CashBankAccount {
