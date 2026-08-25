@@ -20,5 +20,9 @@ public enum PostingEventType {
     /** bkz. ayni GOREV bolum 3 - Cek/Senet'in TAHSIL_EDILDI'ye gecisinde uretilen otomatik
      * virman fisi ([Secilen Kasa/Banka] BORC / 101 Alinan Cekler ALACAK);
      * {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
-    CHECK_NOTE_COLLECTED
+    CHECK_NOTE_COLLECTED,
+    /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C - "[⚡ Finansa Tahakkuk
+     * Ettir]" butonuyla üretilen Toplu Maaş Tahakkuk Fişi; {@code sourceDocumentId} ilgili
+     * {@code payroll_periods.id}'dir. */
+    HR_PAYROLL_POSTED
 }

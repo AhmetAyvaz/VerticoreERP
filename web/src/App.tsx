@@ -37,6 +37,10 @@ import { TrialBalancePage } from './pages/reports/TrialBalancePage'
 import { B2bSalesAnalysisPage } from './pages/reports/B2bSalesAnalysisPage'
 import { AgingAnalysisPage } from './pages/reports/AgingAnalysisPage'
 import { CashBankBalancesPage } from './pages/reports/CashBankBalancesPage'
+import { PersonnelListPage } from './pages/hr/PersonnelListPage'
+import { LeaveRequestsPage } from './pages/hr/LeaveRequestsPage'
+import { PayrollPage } from './pages/hr/PayrollPage'
+import { HrCostAnalysisPage } from './pages/hr/HrCostAnalysisPage'
 import { ProfitLossStatementPage } from './pages/reports/ProfitLossStatementPage'
 import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
@@ -153,6 +157,12 @@ function App() {
           <Route path="finance/reports/supplier-aging" element={<SupplierAgingAnalysisPage />} />
           <Route path="finance/reports/cash-bank-balances" element={<CashBankBalancesPage />} />
           <Route path="finance/reports/profit-loss-statement" element={<ProfitLossStatementPage />} />
+          {/* bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU"
+           * master prompt bölüm 1/4 - sıfırdan İK modülü rotaları. */}
+          <Route path="hr/operations/employees" element={<PersonnelListPage />} />
+          <Route path="hr/operations/leave-requests" element={<LeaveRequestsPage />} />
+          <Route path="hr/operations/payroll" element={<PayrollPage />} />
+          <Route path="hr/reports/cost-analysis" element={<HrCostAnalysisPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
           <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />
           <Route path="accounting/reports/income-statement" element={<IncomeStatementPage />} />

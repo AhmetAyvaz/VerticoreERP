@@ -5,6 +5,7 @@ import {
   BookOpen,
   BookText,
   Boxes,
+  Briefcase,
   Calculator,
   CalendarRange,
   ChevronRight,
@@ -25,6 +26,8 @@ import {
   NotebookPen,
   Package,
   PackageSearch,
+  Palmtree,
+  PieChart,
   Receipt,
   Repeat,
   Scale,
@@ -57,6 +60,8 @@ const MODULE_LABELS: Record<string, string> = {
   INVENTORY: 'Stok',
   FINANCE: 'Finans',
   ACCOUNTING: 'Muhasebe',
+  // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
+  HR: 'Insan Kaynaklari',
   SYSTEM: 'Sistem',
   // bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master Data) modulu.
   MASTER_DATA: 'Sistem Tanimlamalari',
@@ -119,6 +124,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/reports/supplier-aging': Hourglass,
   '/finance/reports/cash-bank-balances': Wallet,
   '/finance/reports/profit-loss-statement': TrendingUp,
+  // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1.
+  '/hr/operations/employees': Users,
+  '/hr/operations/leave-requests': Palmtree,
+  '/hr/operations/payroll': Wallet,
+  '/hr/reports/cost-analysis': PieChart,
   '/finance/checks/form': FileSignature,
   '/finance/checks': Repeat,
   '/finance/settings': Settings,
@@ -157,6 +167,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   INVENTORY: Package,
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
+  HR: Briefcase,
   SYSTEM: Settings,
   MASTER_DATA: FolderCog,
   EFATURA: Send,
@@ -206,6 +217,10 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/reports/supplier-aging',
   '/finance/reports/cash-bank-balances',
   '/finance/reports/profit-loss-statement',
+  '/hr/operations/employees',
+  '/hr/operations/leave-requests',
+  '/hr/operations/payroll',
+  '/hr/reports/cost-analysis',
   '/accounting/reports/trial-balance',
   '/accounting/reports/balance-sheet',
   '/accounting/reports/income-statement',
@@ -271,7 +286,7 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['OPERATIONS', 'REPORTS', 'SETUP']
 // fazla is-alani iceren islemsel moduller (SATIS/SATIN ALMA/STOK/FINANS/
 // MUHASEBE) icin uygulanir; SYSTEM/MASTER_DATA zaten homojen (tamami
 // kurulum-turu) oldugundan bolme yapay bir bosluk yaratir, duz listelenir.
-const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING'])
+const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR'])
 
 function categorize(route: string): SubCategory {
   if (route.includes('/reports')) return 'REPORTS'

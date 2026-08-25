@@ -168,6 +168,17 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/reports/journal-book", "Yevmiye Defteri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
 
+            // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
+            // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:
+            // İŞLEMLER (Personel/İzin/Bordro) + RAPORLAR (Maliyet Analizi). Route'lar "/hr/
+            // operations/..." ve "/hr/reports/..." içerdiğinden AppLayout.tsx'teki categorize()
+            // bunları otomatik olarak sırasıyla "İşlemler"/"Raporlar" alt kategorilerine
+            // yerleştirir (diğer modüllerdeki AYNI mekanizma).
+            MenuEntryDefinition.always("/hr/operations/employees", "Personel Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/reports/cost-analysis", "Personel Maliyet & Departman Analizi", "HR"),
+
             // SISTEM (SS10)
             MenuEntryDefinition.always("/settings/system", "Sistem Kurulumu", "SYSTEM"),
             MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),

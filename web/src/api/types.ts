@@ -1227,3 +1227,105 @@ export interface CompanyProfile {
   mersisNo?: string
   tradeRegistryNo?: string
 }
+
+/** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master
+ * prompt bölüm 3.A (Personel Listesi). */
+export interface Employee {
+  id?: number
+  employeeNo?: string
+  fullName: string
+  tckn?: string
+  iban?: string
+  department?: string
+  jobTitle?: string
+  employmentType?: 'TAM_ZAMANLI' | 'YARI_ZAMANLI' | 'STAJYER'
+  hireDate: string
+  terminationDate?: string
+  status?: 'ACTIVE' | 'TERMINATED'
+  baseNetSalary?: number
+  phone?: string
+  email?: string
+  onLeaveToday?: boolean
+  remainingAnnualLeaveDays?: number
+}
+
+/** bkz. master prompt bölüm 3.A - "Sözleşme & Dosya Yükleme". */
+export interface EmployeeDocument {
+  id?: number
+  employeeId: number
+  docType: 'EHLIYET' | 'KIMLIK' | 'SOZLESME' | 'DIGER'
+  fileName: string
+  contentType?: string
+  fileSize?: number
+  uploadedAt?: string
+}
+
+/** bkz. master prompt bölüm 3.B (İzin Talepleri Listesi). */
+export interface LeaveRequest {
+  id?: number
+  employeeId: number
+  employeeName?: string
+  leaveType: 'YILLIK' | 'MAZERET' | 'HASTALIK_RAPORU' | 'UCRETSIZ'
+  startDate: string
+  endDate: string
+  totalDays?: number
+  netDays?: number
+  status?: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI'
+  reason?: string
+}
+
+/** bkz. master prompt bölüm 3.C (Aylık Bordro & Maaş Tahakkuk Listesi). */
+export interface PayrollLine {
+  id?: number
+  payrollPeriodId?: number
+  employeeId: number
+  employeeName?: string
+  department?: string
+  netSalary: number
+  overtimeBonus: number
+  sgkEmployer: number
+  taxWithholding: number
+  advanceDeduction: number
+  missingDayDeduction: number
+  netPayable: number
+  employerCost: number
+  iban?: string
+}
+
+export interface PayrollPeriod {
+  id?: number
+  periodYear: number
+  periodMonth: number
+  status?: 'DRAFT' | 'POSTED_TO_FINANCE'
+  postedJournalEntryId?: number
+  postedAt?: string
+  lines?: PayrollLine[]
+}
+
+/** bkz. master prompt bölüm 3.D (Personel Maliyet & Departman Analizi). */
+export interface HrDepartmentCostRow {
+  department: string
+  employeeCount: number
+  totalNetSalary: number
+  totalOvertimePrim: number
+  totalSgkAndTax: number
+  totalEmployerCost: number
+  budgetSharePct: number
+}
+
+export interface HrMonthlyTrendRow {
+  month: string
+  totalEmployerCost: number
+}
+
+export interface HrCostAnalysisResponse {
+  startDate: string
+  endDate: string
+  totalCost: number
+  avgCostPerEmployee: number
+  topDepartment?: string
+  topDepartmentCost: number
+  overtimeRatioPct: number
+  departments: HrDepartmentCostRow[]
+  monthlyTrend: HrMonthlyTrendRow[]
+}
