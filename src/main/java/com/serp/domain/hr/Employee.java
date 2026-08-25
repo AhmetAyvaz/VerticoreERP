@@ -54,9 +54,18 @@ public class Employee {
     @Column(name = "job_title", length = 100)
     private String jobTitle;
 
-    @Enumerated(EnumType.STRING)
+    /** bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt -
+     * eskiden {@code EmploymentType} Java enum'uydu (TAM_ZAMANLI/YARI_ZAMANLI/STAJYER SABİT);
+     * artık `master_data_items` (kategori: HR_EMPLOYMENT_TYPE, bkz. V49) tarafından beslenen,
+     * kullanıcının Kurulum ekranından yönetebileceği bir kod (Hibrit/Uzaktan gibi YENİ türler
+     * kod DEĞİŞİKLİĞİ olmadan eklenebilir) - {@code InvoiceProfile}/{@code PaymentType} ile
+     * AYNI "serbest String + master data kategori" deseni. DB kolonu (V47) zaten düz VARCHAR(20)
+     * olduğundan (hiçbir CHECK/enum kısıtı yoktu) migration GEREKMEDİ, yalnızca Java tipi
+     * değişti. Kod DEĞERLERİ (V49 seed'i) BİLİNÇLİ olarak eski enum adlarının AYNISI
+     * (TAM_ZAMANLI/YARI_ZAMANLI/STAJYER) - mevcut kayıtlarda hiçbir veri taşıma/dönüşüm
+     * GEREKMEDİ. */
     @Column(name = "employment_type", nullable = false, length = 20)
-    private EmploymentType employmentType = EmploymentType.TAM_ZAMANLI;
+    private String employmentType = "TAM_ZAMANLI";
 
     @Column(name = "hire_date", nullable = false)
     private LocalDate hireDate;

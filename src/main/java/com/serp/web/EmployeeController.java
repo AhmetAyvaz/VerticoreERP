@@ -2,10 +2,8 @@ package com.serp.web;
 
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
-import com.serp.domain.hr.EmploymentType;
 import com.serp.domain.hr.LeaveRequest;
 import com.serp.domain.hr.LeaveStatus;
-import com.serp.domain.hr.LeaveType;
 import com.serp.repository.LeaveRequestRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.EmployeeService;
@@ -86,7 +84,7 @@ public class EmployeeController {
         dto.setIban(e.getIban());
         dto.setDepartment(e.getDepartment());
         dto.setJobTitle(e.getJobTitle());
-        dto.setEmploymentType(e.getEmploymentType() == null ? null : e.getEmploymentType().name());
+        dto.setEmploymentType(e.getEmploymentType());
         dto.setHireDate(e.getHireDate());
         dto.setTerminationDate(e.getTerminationDate());
         dto.setStatus(e.getStatus() == null ? null : e.getStatus().name());
@@ -96,7 +94,7 @@ public class EmployeeController {
         dto.setOnLeaveToday(approvedLeaves.stream().anyMatch(lr -> !lr.getStartDate().isAfter(today) && !lr.getEndDate().isBefore(today)));
         int entitlement = employeeService.annualLeaveEntitlementDays(e, today);
         java.math.BigDecimal usedThisYear = approvedLeaves.stream()
-                .filter(lr -> lr.getLeaveType() == LeaveType.YILLIK && lr.getStartDate().getYear() == today.getYear())
+                .filter(lr -> "YILLIK".equals(lr.getLeaveType()) && lr.getStartDate().getYear() == today.getYear())
                 .map(LeaveRequest::getNetDays)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
         dto.setRemainingAnnualLeaveDays(java.math.BigDecimal.valueOf(entitlement).subtract(usedThisYear).intValue());
@@ -111,7 +109,7 @@ public class EmployeeController {
         e.setIban(dto.getIban());
         e.setDepartment(dto.getDepartment());
         e.setJobTitle(dto.getJobTitle());
-        e.setEmploymentType(dto.getEmploymentType() == null ? null : EmploymentType.valueOf(dto.getEmploymentType()));
+        e.setEmploymentType(dto.getEmploymentType());
         e.setHireDate(dto.getHireDate());
         e.setStatus(dto.getStatus() == null ? EmployeeStatus.ACTIVE : EmployeeStatus.valueOf(dto.getStatus()));
         e.setBaseNetSalary(dto.getBaseNetSalary());

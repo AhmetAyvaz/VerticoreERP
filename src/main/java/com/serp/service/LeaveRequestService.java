@@ -3,7 +3,6 @@ package com.serp.service;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.LeaveRequest;
 import com.serp.domain.hr.LeaveStatus;
-import com.serp.domain.hr.LeaveType;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.LeaveRequestRepository;
 import java.math.BigDecimal;
@@ -60,7 +59,7 @@ public class LeaveRequestService {
 
         // bkz. GÖREV bölüm 3.B - yalnızca YILLIK izin talebinde hak ediş bakiyesi kontrol
         // edilir (Mazeret/Rapor/Ücretsiz hak ediş bakiyesinden DÜŞMEZ - farklı bir iş kavramı).
-        if (request.getLeaveType() == LeaveType.YILLIK) {
+        if ("YILLIK".equals(request.getLeaveType())) {
             int entitlement = employeeService.annualLeaveEntitlementDays(employee, request.getStartDate());
             BigDecimal usedThisYear = usedYillikDaysInYear(request.getEmployeeId(), request.getStartDate().getYear());
             BigDecimal remaining = BigDecimal.valueOf(entitlement).subtract(usedThisYear);
@@ -109,7 +108,7 @@ public class LeaveRequestService {
 
     private BigDecimal usedYillikDaysInYear(Long employeeId, int year) {
         return leaveRequestRepository.findByEmployeeId(employeeId).stream()
-                .filter(lr -> lr.getLeaveType() == LeaveType.YILLIK)
+                .filter(lr -> "YILLIK".equals(lr.getLeaveType()))
                 .filter(lr -> lr.getStatus() == LeaveStatus.ONAYLANDI || lr.getStatus() == LeaveStatus.BEKLIYOR)
                 .filter(lr -> lr.getStartDate().getYear() == year)
                 .map(LeaveRequest::getNetDays)

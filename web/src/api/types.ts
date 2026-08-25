@@ -1245,7 +1245,10 @@ export interface Employee {
   iban?: string
   department?: string
   jobTitle?: string
-  employmentType?: 'TAM_ZAMANLI' | 'YARI_ZAMANLI' | 'STAJYER'
+  /** bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt -
+   * eskiden sabit union'du; artık HR_EMPLOYMENT_TYPE master verisinden (bkz. useMasterData)
+   * beslenen serbest bir koddur (admin yeni türler ekleyebilir). */
+  employmentType?: string
   hireDate: string
   terminationDate?: string
   status?: 'ACTIVE' | 'TERMINATED'
@@ -1272,7 +1275,9 @@ export interface LeaveRequest {
   id?: number
   employeeId: number
   employeeName?: string
-  leaveType: 'YILLIK' | 'MAZERET' | 'HASTALIK_RAPORU' | 'UCRETSIZ'
+  /** bkz. Employee.employmentType ile AYNI dönüşüm - eskiden sabit union'du, artık
+   * HR_LEAVE_TYPE master verisinden beslenen serbest bir koddur. */
+  leaveType: string
   startDate: string
   endDate: string
   totalDays?: number

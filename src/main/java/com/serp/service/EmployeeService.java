@@ -2,7 +2,6 @@ package com.serp.service;
 
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
-import com.serp.domain.hr.EmploymentType;
 import com.serp.repository.EmployeeRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -177,7 +176,7 @@ public class EmployeeService {
         employee.setIban(request.getIban() == null ? null : request.getIban().replaceAll("[^A-Za-z0-9]", "").toUpperCase());
         employee.setDepartment(request.getDepartment());
         employee.setJobTitle(request.getJobTitle());
-        employee.setEmploymentType(request.getEmploymentType() == null ? EmploymentType.TAM_ZAMANLI : request.getEmploymentType());
+        employee.setEmploymentType(request.getEmploymentType() == null || request.getEmploymentType().isBlank() ? "TAM_ZAMANLI" : request.getEmploymentType());
         employee.setHireDate(request.getHireDate());
         employee.setBaseNetSalary(request.getBaseNetSalary() == null ? BigDecimal.ZERO : request.getBaseNetSalary());
         employee.setPhone(request.getPhone());

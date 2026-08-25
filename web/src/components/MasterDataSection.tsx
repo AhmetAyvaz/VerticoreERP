@@ -25,6 +25,7 @@ export function MasterDataSection({
   showCode,
   codeLabel,
   extraLabel,
+  extraOptions,
 }: {
   category: string
   /** Tekil isim - "Yeni Musteri Grubu Ekle" gibi baslıklarda kullanilir. */
@@ -32,6 +33,10 @@ export function MasterDataSection({
   showCode?: boolean
   codeLabel?: string
   extraLabel?: string
+  /** bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ..." master prompt bölüm 2.D (İzin Türü "Ücret
+   * Durumu": Ücretli/Ücretsiz) - verilirse `extraLabel` alanı serbest metin yerine bu sabit
+   * seçeneklerden oluşan bir `<select>` olarak render edilir (bkz. MasterDataItemForm). */
+  extraOptions?: string[]
 }) {
   const [items, setItems] = useState<MasterDataItem[]>([])
   const [modalOpen, setModalOpen] = useState(false)
@@ -122,6 +127,7 @@ export function MasterDataSection({
             showCode={showCode}
             codeLabel={codeLabel}
             extraLabel={extraLabel}
+            extraOptions={extraOptions}
             error={error}
             setError={setError}
             onSaved={() => {
@@ -141,6 +147,7 @@ function MasterDataItemForm({
   showCode,
   codeLabel,
   extraLabel,
+  extraOptions,
   error,
   setError,
   onSaved,
@@ -150,13 +157,14 @@ function MasterDataItemForm({
   showCode?: boolean
   codeLabel?: string
   extraLabel?: string
+  extraOptions?: string[]
   error?: string
   setError: (e: string | undefined) => void
   onSaved: () => void
 }) {
   const [code, setCode] = useState(item?.code ?? '')
   const [name, setName] = useState(item?.name ?? '')
-  const [extraText, setExtraText] = useState(item?.extraText ?? '')
+  const [extraText, setExtraText] = useState(item?.extraText ?? extraOptions?.[0] ?? '')
   const [isActive, setIsActive] = useState(item?.isActive ?? true)
   const [saving, setSaving] = useState(false)
 
@@ -195,7 +203,17 @@ function MasterDataItemForm({
       {extraLabel && (
         <label>
           {extraLabel}
-          <input value={extraText} onChange={(e) => setExtraText(e.target.value)} />
+          {extraOptions ? (
+            <select value={extraText} onChange={(e) => setExtraText(e.target.value)}>
+              {extraOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input value={extraText} onChange={(e) => setExtraText(e.target.value)} />
+          )}
         </label>
       )}
       <label className="field-checkbox">

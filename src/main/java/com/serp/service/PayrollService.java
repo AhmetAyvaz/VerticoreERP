@@ -9,7 +9,6 @@ import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
 import com.serp.domain.hr.LeaveRequest;
 import com.serp.domain.hr.LeaveStatus;
-import com.serp.domain.hr.LeaveType;
 import com.serp.domain.hr.PayrollLine;
 import com.serp.domain.hr.PayrollPeriod;
 import com.serp.domain.hr.PayrollPeriodStatus;
@@ -180,7 +179,13 @@ public class PayrollService {
     private BigDecimal missingDayDeduction(Employee employee, LocalDate periodStart, LocalDate periodEnd) {
         List<LeaveRequest> overlapping = leaveRequestRepository.findOverlapping(employee.getId(), LeaveStatus.ONAYLANDI, periodStart, periodEnd);
         BigDecimal missingDays = overlapping.stream()
-                .filter(lr -> lr.getLeaveType() == LeaveType.UCRETSIZ || lr.getLeaveType() == LeaveType.HASTALIK_RAPORU)
+                // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
+                // prompt - leaveType artık Java enum değil, master_data_items (HR_LEAVE_TYPE,
+                // bkz. V49) tarafından beslenen bir kod (String); bu iki literal kod BİLİNÇLİ
+                // olarak eski enum adlarının AYNISI (veri taşıma YOK) - admin'in Kurulum
+                // ekranından eklediği YENİ izin türleri (bu iki kodun DIŞINDA) eksik gün
+                // kesintisi TETİKLEMEZ (mevcut, DEĞİŞTİRİLMEYEN davranış).
+                .filter(lr -> "UCRETSIZ".equals(lr.getLeaveType()) || "HASTALIK_RAPORU".equals(lr.getLeaveType()))
                 .map(lr -> clampToPeriod(lr, periodStart, periodEnd))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (missingDays.signum() == 0 || employee.getBaseNetSalary().signum() == 0) {

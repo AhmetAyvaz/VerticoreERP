@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
-import type { Employee, EmployeeDocument } from '../../api/types'
+import type { Employee, EmployeeDocument, MasterDataItem } from '../../api/types'
 import { Paperclip, Trash2, Upload, Users } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { formatMoney } from '../../utils/reportExport'
 import { sanitizeIban } from '../../utils/iban'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
-const EMPLOYMENT_TYPE_LABELS: Record<string, string> = { TAM_ZAMANLI: 'Tam Zamanlı', YARI_ZAMANLI: 'Yarı Zamanlı', STAJYER: 'Stajyer' }
 const DOC_TYPE_LABELS: Record<string, string> = { EHLIYET: 'Ehliyet', KIMLIK: 'Kimlik Fotokopisi', SOZLESME: 'İş Sözleşmesi', DIGER: 'Diğer' }
+
+/** bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt
+ * bölüm 3.A - Departman/Ünvan/Çalışma Türü artık HR_DEPARTMENT/HR_JOB_TITLE/
+ * HR_EMPLOYMENT_TYPE master verisinden (bkz. useMasterData) beslenir; Fatura Senaryosu
+ * etiket çözümlemesiyle (bkz. InvoiceListPage.tsx invoiceProfileLabel) AYNI desen -
+ * `Invoice.invoiceProfile` GİBİ, buradaki değer de KODU (code) saklar, tabloda okunabilir
+ * `name`e çevrilir. */
+function masterDataLabel(items: MasterDataItem[], value?: string): string {
+  if (!value) return '-'
+  const match = items.find((it) => masterDataValue(it) === value)
+  return match ? match.name : value
+}
 
 /** bkz. web/src/utils/iban.ts sanitizeIban - GÖREV bölüm 3.A "IBAN alanı TR formatı maskesi
  * içermelidir" (`TR00 0000 0000 0000 0000 0000 00`). Yalnızca GÖRÜNTÜLEME/girdi
@@ -48,6 +60,10 @@ export function PersonnelListPage() {
   const [documents, setDocuments] = useState<EmployeeDocument[]>([])
   const [uploadDocType, setUploadDocType] = useState('SOZLESME')
   const [error, setError] = useState('')
+
+  const { items: departmentItems } = useMasterData('HR_DEPARTMENT')
+  const { items: titleItems } = useMasterData('HR_JOB_TITLE')
+  const { items: employmentTypeItems } = useMasterData('HR_EMPLOYMENT_TYPE')
 
   const load = () => {
     apiClient.get<Employee[]>('/api/hr/employees').then((res) => setEmployees(res.data))
@@ -193,9 +209,9 @@ export function PersonnelListPage() {
                     {e.fullName}
                   </a>
                 </td>
-                <td>{e.department ?? '-'}</td>
-                <td>{e.jobTitle ?? '-'}</td>
-                <td style={{ textAlign: 'center' }}>{EMPLOYMENT_TYPE_LABELS[e.employmentType ?? ''] ?? '-'}</td>
+                <td>{masterDataLabel(departmentItems, e.department)}</td>
+                <td>{masterDataLabel(titleItems, e.jobTitle)}</td>
+                <td style={{ textAlign: 'center' }}>{masterDataLabel(employmentTypeItems, e.employmentType)}</td>
                 <td style={{ textAlign: 'center' }}>{e.hireDate}</td>
                 <td style={{ textAlign: 'center' }}>
                   <span className={`status-badge ${e.status === 'ACTIVE' ? 'status-approved' : 'status-default'}`}>
@@ -259,18 +275,34 @@ export function PersonnelListPage() {
             </label>
             <label>
               Departman
-              <input type="text" value={form.department ?? ''} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+              <select value={form.department ?? ''} onChange={(e) => setForm({ ...form, department: e.target.value || undefined })}>
+                <option value="">Seciniz</option>
+                {withPreservedValue(departmentItems, form.department).map((it) => (
+                  <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Unvan
-              <input type="text" value={form.jobTitle ?? ''} onChange={(e) => setForm({ ...form, jobTitle: e.target.value })} />
+              <select value={form.jobTitle ?? ''} onChange={(e) => setForm({ ...form, jobTitle: e.target.value || undefined })}>
+                <option value="">Seciniz</option>
+                {withPreservedValue(titleItems, form.jobTitle).map((it) => (
+                  <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Calisma Turu
-              <select value={form.employmentType} onChange={(e) => setForm({ ...form, employmentType: e.target.value as Employee['employmentType'] })}>
-                <option value="TAM_ZAMANLI">Tam Zamanli</option>
-                <option value="YARI_ZAMANLI">Yari Zamanli</option>
-                <option value="STAJYER">Stajyer</option>
+              <select value={form.employmentType} onChange={(e) => setForm({ ...form, employmentType: e.target.value })}>
+                {withPreservedValue(employmentTypeItems, form.employmentType).map((it) => (
+                  <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                    {it.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label>

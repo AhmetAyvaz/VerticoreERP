@@ -191,6 +191,14 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),
             MenuEntryDefinition.always("/hr/reports/cost-analysis", "Personel Maliyet & Departman Analizi", "HR"),
+            // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
+            // prompt bölüm 1 - YENİ "Kurulum" alt kategorisi. Rota "/hr/setup/..." içerdiğinden
+            // AppLayout.tsx'teki categorize() (madde 84'te "/setup" da SETUP'a eklenmişti)
+            // otomatik olarak buraya yerleştirir - Muhasebe > Kurulum ile AYNI mekanizma.
+            MenuEntryDefinition.always("/hr/setup/departments", "Departman Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/titles", "Unvan Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
 
             // SISTEM (SS10)
             MenuEntryDefinition.always("/settings/system", "Sistem Kurulumu", "SYSTEM"),

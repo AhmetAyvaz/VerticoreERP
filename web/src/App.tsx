@@ -41,6 +41,10 @@ import { PersonnelListPage } from './pages/hr/PersonnelListPage'
 import { LeaveRequestsPage } from './pages/hr/LeaveRequestsPage'
 import { PayrollPage } from './pages/hr/PayrollPage'
 import { HrCostAnalysisPage } from './pages/hr/HrCostAnalysisPage'
+import { DepartmentsPage } from './pages/hr/setup/DepartmentsPage'
+import { TitlesPage } from './pages/hr/setup/TitlesPage'
+import { EmploymentTypesPage } from './pages/hr/setup/EmploymentTypesPage'
+import { LeaveTypesPage } from './pages/hr/setup/LeaveTypesPage'
 import { ProfitLossStatementPage } from './pages/reports/ProfitLossStatementPage'
 import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
@@ -167,6 +171,12 @@ function App() {
           <Route path="hr/operations/leave-requests" element={<LeaveRequestsPage />} />
           <Route path="hr/operations/payroll" element={<PayrollPage />} />
           <Route path="hr/reports/cost-analysis" element={<HrCostAnalysisPage />} />
+          {/* bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
+              prompt bölüm 1 - YENİ Kurulum alt-akordiyonu. */}
+          <Route path="hr/setup/departments" element={<DepartmentsPage />} />
+          <Route path="hr/setup/titles" element={<TitlesPage />} />
+          <Route path="hr/setup/employment-types" element={<EmploymentTypesPage />} />
+          <Route path="hr/setup/leave-types" element={<LeaveTypesPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
           <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />
           <Route path="accounting/reports/income-statement" element={<IncomeStatementPage />} />

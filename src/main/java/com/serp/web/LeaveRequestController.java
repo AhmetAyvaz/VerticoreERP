@@ -2,7 +2,6 @@ package com.serp.web;
 
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.LeaveRequest;
-import com.serp.domain.hr.LeaveType;
 import com.serp.repository.EmployeeRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.LeaveRequestService;
@@ -61,7 +60,7 @@ public class LeaveRequestController {
         dto.setId(lr.getId());
         dto.setEmployeeId(lr.getEmployeeId());
         dto.setEmployeeName(namesById.getOrDefault(lr.getEmployeeId(), "#" + lr.getEmployeeId()));
-        dto.setLeaveType(lr.getLeaveType() == null ? null : lr.getLeaveType().name());
+        dto.setLeaveType(lr.getLeaveType());
         dto.setStartDate(lr.getStartDate());
         dto.setEndDate(lr.getEndDate());
         dto.setTotalDays(lr.getTotalDays());
@@ -74,7 +73,7 @@ public class LeaveRequestController {
     private LeaveRequest fromDto(LeaveRequestDto dto) {
         LeaveRequest lr = new LeaveRequest();
         lr.setEmployeeId(dto.getEmployeeId());
-        lr.setLeaveType(dto.getLeaveType() == null ? null : LeaveType.valueOf(dto.getLeaveType()));
+        lr.setLeaveType(dto.getLeaveType());
         lr.setStartDate(dto.getStartDate());
         lr.setEndDate(dto.getEndDate());
         lr.setReason(dto.getReason());

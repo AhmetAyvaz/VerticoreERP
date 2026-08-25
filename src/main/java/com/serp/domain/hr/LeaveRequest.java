@@ -33,9 +33,16 @@ public class LeaveRequest {
     @Column(name = "employee_id", nullable = false)
     private Long employeeId;
 
-    @Enumerated(EnumType.STRING)
+    /** bkz. Employee.employmentType ile AYNI dönüşüm ("İNSAN KAYNAKLARI KURULUM MODÜLÜ VE
+     * DİNAMİK PARAMETRE ENTEGRASYONU" master prompt) - eskiden {@code LeaveType} Java enum'uydu
+     * (YILLIK/MAZERET/HASTALIK_RAPORU/UCRETSIZ SABİT), artık `master_data_items` (kategori:
+     * HR_LEAVE_TYPE, bkz. V49) tarafından beslenir. Kod DEĞERLERİ BİLİNÇLİ olarak eski enum
+     * adlarının AYNISI - {@link com.serp.service.PayrollService#generatePeriod}deki "Eksik Gün
+     * Kesintisi" mantığı (UCRETSIZ/HASTALIK_RAPORU kodlarını ARAR) veri taşıma OLMADAN çalışmaya
+     * devam eder; yeni, admin-eklenen izin türleri bu iki koddan FARKLI olduğu sürece (mevcut
+     * davranışla TUTARLI) eksik gün kesintisi tetiklemez. */
     @Column(name = "leave_type", nullable = false, length = 20)
-    private LeaveType leaveType;
+    private String leaveType;
 
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;

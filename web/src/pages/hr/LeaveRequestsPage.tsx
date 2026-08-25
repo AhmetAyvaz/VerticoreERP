@@ -4,12 +4,12 @@ import type { Employee, LeaveRequest } from '../../api/types'
 import { CheckCircle2, Palmtree, XCircle } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
-const LEAVE_TYPE_LABELS: Record<string, string> = { YILLIK: 'Yıllık İzin', MAZERET: 'Mazeret', HASTALIK_RAPORU: 'Hastalık/Rapor', UCRETSIZ: 'Ücretsiz' }
 const STATUS_LABELS: Record<string, string> = { BEKLIYOR: 'Bekliyor', ONAYLANDI: 'Onaylandı', REDDEDILDI: 'Reddedildi' }
 const STATUS_BADGE: Record<string, string> = { BEKLIYOR: 'status-pending', ONAYLANDI: 'status-approved', REDDEDILDI: 'status-cancelled' }
 
-const emptyForm = { employeeId: 0, leaveType: 'YILLIK' as LeaveRequest['leaveType'], startDate: '', endDate: '', reason: '' }
+const emptyForm = { employeeId: 0, leaveType: '', startDate: '', endDate: '', reason: '' }
 
 /**
  * bkz. "İNSAN KAYNAKLARI İŞLEMLER EKRANLARI REFACTORING & SADELEŞTİRME" master prompt bölüm
@@ -28,6 +28,9 @@ export function LeaveRequestsPage() {
 
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
+
+  const { items: leaveTypeItems } = useMasterData('HR_LEAVE_TYPE')
+  const leaveTypeLabel = (code: string) => leaveTypeItems.find((it) => masterDataValue(it) === code)?.name ?? code
 
   const load = () => {
     Promise.all([apiClient.get<LeaveRequest[]>('/api/hr/leave-requests'), apiClient.get<Employee[]>('/api/hr/employees')]).then(([lr, emp]) => {
@@ -109,7 +112,7 @@ export function LeaveRequestsPage() {
             {leaveRequests.map((lr) => (
               <tr key={lr.id}>
                 <td>{lr.employeeName}</td>
-                <td>{LEAVE_TYPE_LABELS[lr.leaveType] ?? lr.leaveType}</td>
+                <td>{leaveTypeLabel(lr.leaveType)}</td>
                 <td style={{ textAlign: 'center' }}>{lr.startDate}</td>
                 <td style={{ textAlign: 'center' }}>{lr.endDate}</td>
                 <td style={{ textAlign: 'center' }}>{lr.totalDays}</td>
@@ -156,10 +159,11 @@ export function LeaveRequestsPage() {
             </label>
             <label>
               Izin Turu *
-              <select value={form.leaveType} onChange={(e) => setForm({ ...form, leaveType: e.target.value as LeaveRequest['leaveType'] })}>
-                {Object.entries(LEAVE_TYPE_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
+              <select value={form.leaveType} onChange={(e) => setForm({ ...form, leaveType: e.target.value })} required>
+                <option value="">Seciniz</option>
+                {withPreservedValue(leaveTypeItems, form.leaveType).map((it) => (
+                  <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                    {it.name}
                   </option>
                 ))}
               </select>

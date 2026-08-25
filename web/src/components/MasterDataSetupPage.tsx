@@ -21,6 +21,8 @@ export function MasterDataSetupPage({
   showCode,
   codeLabel,
   extraLabel,
+  extraOptions,
+  breadcrumbModule,
 }: {
   category: string
   title: string
@@ -30,12 +32,29 @@ export function MasterDataSetupPage({
   showCode?: boolean
   codeLabel?: string
   extraLabel?: string
+  /** bkz. MasterDataSection.tsx - "İNSAN KAYNAKLARI KURULUM MODÜLÜ..." master prompt bölüm 2.D. */
+  extraOptions?: string[]
+  /** bkz. GÖREV bölüm 1 (madde 85) - bu bileşen artık Muhasebe DIŞINDA (İnsan Kaynakları)
+   * modüllerden de çağrıldığından breadcrumb'ın modül kısmı parametrik hale getirildi;
+   * verilmezse eski davranış (Muhasebe Yonetimi) KORUNUR (geriye dönük uyumlu varsayılan). */
+  breadcrumbModule?: string
 }) {
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yonetimi', 'Kurulum', title]} title={title} badge={{ icon: Icon, text: 'Kurulum' }} />
+      <PageHeader
+        breadcrumb={[breadcrumbModule ?? 'Muhasebe Yonetimi', 'Kurulum', title]}
+        title={title}
+        badge={{ icon: Icon, text: 'Kurulum' }}
+      />
       <div className="card">
-        <MasterDataSection category={category} itemLabel={itemLabel} showCode={showCode} codeLabel={codeLabel} extraLabel={extraLabel} />
+        <MasterDataSection
+          category={category}
+          itemLabel={itemLabel}
+          showCode={showCode}
+          codeLabel={codeLabel}
+          extraLabel={extraLabel}
+          extraOptions={extraOptions}
+        />
       </div>
     </div>
   )
