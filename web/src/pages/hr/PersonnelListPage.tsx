@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Employee, EmployeeDocument } from '../../api/types'
-import { Banknote, FileSpreadsheet, Paperclip, Printer, Trash2, UserCheck, UserPlus, Users, Upload } from 'lucide-react'
+import { Paperclip, Trash2, Upload, Users } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { formatMoney } from '../../utils/reportExport'
 import { sanitizeIban } from '../../utils/iban'
 
 const EMPLOYMENT_TYPE_LABELS: Record<string, string> = { TAM_ZAMANLI: 'Tam Zamanlı', YARI_ZAMANLI: 'Yarı Zamanlı', STAJYER: 'Stajyer' }
@@ -28,19 +28,19 @@ const emptyForm: Employee = {
 }
 
 /**
- * bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master
- * prompt bölüm 3.A (Personel Listesi / Özlük Yönetimi). "İşten Çıkarma (Soft-Delete Guard)" -
- * bu ekranda HİÇBİR "Sil" aksiyonu YOK, yalnızca "İşten Çıkar" (bkz. `EmployeeService#terminate`
- * - backend'de de HİÇBİR DELETE sorgusu çalıştırılmaz).
+ * bkz. "İNSAN KAYNAKLARI İŞLEMLER EKRANLARI REFACTORING & SADELEŞTİRME" master prompt bölüm
+ * 1.A - KPI özet kartları ve gelişmiş filtre barı KALDIRILDI (bu ikisi artık yalnızca İnsan
+ * Kaynakları > Raporlar altındaki rapor ekranlarına özgüdür - bkz. GÖREV bölüm 2 gerekçesi).
+ * Bu sayfa artık salt operasyonel bir kayıt yönetim ekranı: başlık + [+ Yeni Ekle] + tek
+ * satırlık anlık arama + tablo.
+ *
+ * <p>"İşten Çıkarma (Soft-Delete Guard)" - bu ekranda HİÇBİR "Sil" aksiyonu YOK, yalnızca
+ * "İşten Çıkar" (bkz. `EmployeeService#terminate` - backend'de de HİÇBİR DELETE sorgusu
+ * çalıştırılmaz).
  */
 export function PersonnelListPage() {
   const [employees, setEmployees] = useState<Employee[]>([])
-  const [loading, setLoading] = useState(false)
-
   const [search, setSearch] = useState('')
-  const [department, setDepartment] = useState('')
-  const [employmentType, setEmploymentType] = useState('')
-  const [status, setStatus] = useState('ACTIVE')
 
   const [editing, setEditing] = useState<Employee | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -49,48 +49,18 @@ export function PersonnelListPage() {
   const [uploadDocType, setUploadDocType] = useState('SOZLESME')
 
   const load = () => {
-    setLoading(true)
-    apiClient
-      .get<Employee[]>('/api/hr/employees')
-      .then((res) => setEmployees(res.data))
-      .finally(() => setLoading(false))
+    apiClient.get<Employee[]>('/api/hr/employees').then((res) => setEmployees(res.data))
   }
 
   useEffect(load, [])
 
-  const clearFilters = () => {
-    setSearch('')
-    setDepartment('')
-    setEmploymentType('')
-    setStatus('ACTIVE')
-  }
-
-  const departments = useMemo(() => Array.from(new Set(employees.map((e) => e.department).filter(Boolean))) as string[], [employees])
-
   const filteredEmployees = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return employees.filter((e) => {
-      if (term && !(e.fullName.toLowerCase().includes(term) || e.tckn?.includes(term) || e.employeeNo?.toLowerCase().includes(term))) return false
-      if (department && e.department !== department) return false
-      if (employmentType && e.employmentType !== employmentType) return false
-      if (status !== 'ALL' && e.status !== status) return false
-      return true
-    })
-  }, [employees, search, department, employmentType, status])
-
-  const kpi = useMemo(() => {
-    const now = new Date()
-    const active = employees.filter((e) => e.status === 'ACTIVE')
-    return {
-      totalActive: active.length,
-      hiredThisMonth: active.filter((e) => {
-        const d = new Date(e.hireDate)
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
-      }).length,
-      onLeaveToday: active.filter((e) => e.onLeaveToday).length,
-      totalNetSalary: active.reduce((sum, e) => sum + (e.baseNetSalary ?? 0), 0),
-    }
-  }, [employees])
+    if (!term) return employees
+    return employees.filter(
+      (e) => e.fullName.toLowerCase().includes(term) || e.tckn?.includes(term) || e.employeeNo?.toLowerCase().includes(term),
+    )
+  }, [employees, search])
 
   const openNew = () => {
     setEditing(null)
@@ -151,22 +121,6 @@ export function PersonnelListPage() {
     setDocuments((prev) => prev.filter((d) => d.id !== docId))
   }
 
-  const exportCsv = () =>
-    exportRowsAsCsv(
-      `personel_listesi_${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Sicil No', 'Ad Soyad', 'Departman', 'Unvan', 'Çalışma Türü', 'İşe Giriş Tarihi', 'Durum', 'Net Maaş'],
-      filteredEmployees.map((e) => [
-        e.employeeNo ?? '',
-        e.fullName,
-        e.department ?? '',
-        e.jobTitle ?? '',
-        EMPLOYMENT_TYPE_LABELS[e.employmentType ?? ''] ?? '',
-        e.hireDate,
-        e.status ?? '',
-        e.baseNetSalary ?? 0,
-      ]),
-    )
-
   return (
     <div>
       <PageHeader
@@ -180,166 +134,79 @@ export function PersonnelListPage() {
         }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>
-            Personel Ara
-            <input type="text" placeholder="Ad, TC No veya Sicil No..." value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-          <label>
-            Departman
-            <select value={department} onChange={(e) => setDepartment(e.target.value)}>
-              <option value="">Tumu</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Calisma Turu
-            <select value={employmentType} onChange={(e) => setEmploymentType(e.target.value)}>
-              <option value="">Tumu</option>
-              <option value="TAM_ZAMANLI">Tam Zamanli</option>
-              <option value="YARI_ZAMANLI">Yari Zamanli</option>
-              <option value="STAJYER">Stajyer</option>
-            </select>
-          </label>
-          <label>
-            Durum
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="ACTIVE">Aktif</option>
-              <option value="TERMINATED">Pasif</option>
-              <option value="ALL">Tumu</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
-            {loading ? 'Yukleniyor…' : 'Getir'}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Filtreleri Temizle
-          </button>
-          <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdir
-            </button>
-          </div>
-        </div>
+      <input
+        type="text"
+        placeholder="Ad, TC No veya Sicil No ile ara..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        style={{ maxWidth: '320px', marginBottom: 'var(--space-4)' }}
+      />
 
-        <div className="kpi-grid">
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-blue">
-                <Users size={13} />
-              </span>
-              Toplam Aktif Personel
-            </div>
-            <div className="kpi-card-value">{kpi.totalActive}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-green">
-                <UserPlus size={13} />
-              </span>
-              Bu Ay Ise Girenler
-            </div>
-            <div className="kpi-card-value">{kpi.hiredThisMonth}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-yellow">
-                <UserCheck size={13} />
-              </span>
-              Izinli / Raporlu Personel
-            </div>
-            <div className="kpi-card-value">{kpi.onLeaveToday}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-purple">
-                <Banknote size={13} />
-              </span>
-              Aylik Toplam Net Maas Hacmi
-            </div>
-            <div className="kpi-card-value">{formatMoney(kpi.totalNetSalary)} TRY</div>
-          </div>
-        </div>
-
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
+      <div className="report-table-scroll">
+        <table className="items-table">
+          <thead>
+            <tr>
+              <th>Sicil No</th>
+              <th>Ad Soyad</th>
+              <th>Departman</th>
+              <th>Unvan</th>
+              <th style={{ textAlign: 'center' }}>Calisma Turu</th>
+              <th style={{ textAlign: 'center' }}>Ise Giris Tarihi</th>
+              <th style={{ textAlign: 'center' }}>Durum</th>
+              <th style={{ textAlign: 'right' }}>Net Maas</th>
+              <th style={{ textAlign: 'center' }}>Islemler</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredEmployees.length === 0 && (
               <tr>
-                <th>Sicil No</th>
-                <th>Ad Soyad</th>
-                <th>Departman</th>
-                <th>Unvan</th>
-                <th style={{ textAlign: 'center' }}>Calisma Turu</th>
-                <th style={{ textAlign: 'center' }}>Ise Giris Tarihi</th>
-                <th style={{ textAlign: 'center' }}>Durum</th>
-                <th style={{ textAlign: 'right' }}>Net Maas</th>
-                <th className="no-print" style={{ textAlign: 'center' }}>
-                  Islemler
-                </th>
+                <td colSpan={9} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                  Kayit bulunamadi.
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filteredEmployees.length === 0 && (
-                <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Kayit bulunamadi.
-                  </td>
-                </tr>
-              )}
-              {filteredEmployees.map((e) => (
-                <tr key={e.id}>
-                  <td>{e.employeeNo}</td>
-                  <td>
-                    <a
-                      href="#"
-                      onClick={(ev) => {
-                        ev.preventDefault()
-                        openEdit(e)
-                      }}
-                    >
-                      {e.fullName}
-                    </a>
-                  </td>
-                  <td>{e.department ?? '-'}</td>
-                  <td>{e.jobTitle ?? '-'}</td>
-                  <td style={{ textAlign: 'center' }}>{EMPLOYMENT_TYPE_LABELS[e.employmentType ?? ''] ?? '-'}</td>
-                  <td style={{ textAlign: 'center' }}>{e.hireDate}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className={`status-badge ${e.status === 'ACTIVE' ? 'status-approved' : 'status-default'}`}>
-                      {e.status === 'ACTIVE' ? 'AKTIF' : 'PASIF'}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(e.baseNetSalary)}</td>
-                  <td className="no-print" style={{ textAlign: 'center' }}>
-                    <button type="button" className="btn btn-secondary" onClick={() => openEdit(e)}>
-                      Duzenle
-                    </button>{' '}
-                    {e.status === 'ACTIVE' ? (
-                      <button type="button" className="btn btn-secondary" onClick={() => terminate(e)}>
-                        Isten Cikar
-                      </button>
-                    ) : (
-                      <button type="button" className="btn btn-secondary" onClick={() => reactivate(e)}>
-                        Aktiflestir
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            )}
+            {filteredEmployees.map((e) => (
+              <tr key={e.id}>
+                <td>{e.employeeNo}</td>
+                <td>
+                  <a
+                    href="#"
+                    onClick={(ev) => {
+                      ev.preventDefault()
+                      openEdit(e)
+                    }}
+                  >
+                    {e.fullName}
+                  </a>
+                </td>
+                <td>{e.department ?? '-'}</td>
+                <td>{e.jobTitle ?? '-'}</td>
+                <td style={{ textAlign: 'center' }}>{EMPLOYMENT_TYPE_LABELS[e.employmentType ?? ''] ?? '-'}</td>
+                <td style={{ textAlign: 'center' }}>{e.hireDate}</td>
+                <td style={{ textAlign: 'center' }}>
+                  <span className={`status-badge ${e.status === 'ACTIVE' ? 'status-approved' : 'status-default'}`}>
+                    {e.status === 'ACTIVE' ? 'AKTIF' : 'PASIF'}
+                  </span>
+                </td>
+                <td style={{ textAlign: 'right' }}>{formatMoney(e.baseNetSalary)}</td>
+                <td style={{ textAlign: 'center' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => openEdit(e)}>
+                    Duzenle
+                  </button>{' '}
+                  {e.status === 'ACTIVE' ? (
+                    <button type="button" className="btn btn-secondary" onClick={() => terminate(e)}>
+                      Isten Cikar
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-secondary" onClick={() => reactivate(e)}>
+                      Aktiflestir
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       {showModal && (
