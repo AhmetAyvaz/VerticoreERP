@@ -55,6 +55,29 @@
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+
+  /* bkz. kullanıcı geri bildirimi ("aynı tema değil... camsı yapısı, arka plandaki
+   * sanatsallık lütfen aynı tema unsuru olsun... buton alan yazı div şekilleriyle hem
+   * aynı tonda hem aynı palette") - VertiCore marka degradesi (sidebar logosu/aktif ikon
+   * chip'i ile AYNI indigo/mor aile) artık TEK bir paylaşılan token, ana aksiyon
+   * butonlarında (`.btn-primary`, sayfalama "Sonraki"si, login) ve "camsı" (glassmorphism)
+   * yüzeylerde (topbar/sidebar/filtre kontrolleri/popover'lar) TUTARLI şekilde kullanılır -
+   * her sayfa AYNI paylaşılan sınıfları/token'ları kullandığından (Tahsilat, Stok, vb.
+   * DAHİL) tema OTOMATİK olarak her ekranda birebir aynı görünür. */
+  --gradient-brand: linear-gradient(135deg, #818cf8 0%, #6366f1 55%, #4f46e5 100%);
+  --gradient-brand-hover: linear-gradient(135deg, #93c5fd 0%, #6366f1 45%, #4338ca 100%);
+  --shadow-brand-glow: 0 6px 16px -4px rgba(79, 70, 229, 0.45), 0 2px 6px rgba(79, 70, 229, 0.25);
+
+  /* bkz. yukarıdaki yorum - "camsı" (glassmorphism) yüzeyler için paylaşılan token'lar.
+   * Veri-yoğun yüzeyler (tablo gövdesi, kart/form içerikleri) OKUNABİLİRLİK için yüksek
+   * opaklıkta (`--glass-bg-strong`) kalır; "krom" (topbar/sidebar/filtre kontrolleri/
+   * popover'lar - içeriği YOK, sadece gezinme/aksiyon) daha saydam (`--glass-bg`) ve daha
+   * güçlü blur kullanır - bu ayrım BİLİNÇLİDİR (yoğun İngilizce "chrome vs. content" glass
+   * tasarım pratiği), her yüzeyi eşit saydamlıkta yapmak veri okunabilirliğini bozardı. */
+  --glass-bg: rgba(255, 255, 255, 0.6);
+  --glass-bg-strong: rgba(255, 255, 255, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(20px) saturate(180%);
 }
 
 * {
@@ -67,15 +90,22 @@
  * Eski düz `--color-bg` (#f8fafc) dolgusunun YERİNE geçti - sabit
  * (`background-attachment:fixed`) tutulur ki sayfa kaydırıldığında gradyan
  * "kaymaz", her zaman viewport'a göre sabit bir "tuval" hissi verir. */
+/* bkz. kullanıcı geri bildirimi ("arka plandaki sanatsallık lütfen aynı tema unsuru
+ * olsun") - önceki sürüm cok soluk/algilanmasi zor bir gradyandi; bu surumde renk
+ * cesitliligi (mavi+indigo+mor+pembe/fuşya) ve doygunluk artirildi, ozellikle icerigin
+ * az oldugu bos alanlarda (sayfa altinda/kenarlarda) gradyanin GORUNUR bir "sanat eseri"
+ * hissi vermesi hedeflendi - camsi (glassmorphism) yuzeyler (topbar/sidebar/filtreler)
+ * bu zeminin ustunde YARI SAYDAM durdugundan gradyan onlarin ARDINDAN da hafifce sizar. */
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background:
-    radial-gradient(1100px circle at 0% 0%, rgba(219, 234, 254, 0.65), transparent 55%),
-    radial-gradient(1000px circle at 100% 0%, rgba(224, 231, 255, 0.55), transparent 55%),
-    radial-gradient(1200px circle at 100% 100%, rgba(237, 233, 254, 0.55), transparent 55%),
-    radial-gradient(900px circle at 0% 100%, rgba(219, 234, 254, 0.45), transparent 55%),
-    #f8fafc;
+    radial-gradient(900px circle at -5% -10%, rgba(129, 140, 248, 0.55), transparent 55%),
+    radial-gradient(800px circle at 105% -5%, rgba(199, 210, 254, 0.6), transparent 50%),
+    radial-gradient(1000px circle at 100% 105%, rgba(232, 121, 249, 0.4), transparent 55%),
+    radial-gradient(900px circle at -10% 100%, rgba(96, 165, 250, 0.4), transparent 55%),
+    radial-gradient(1400px circle at 50% 50%, rgba(238, 242, 255, 0.9), transparent 60%),
+    #f4f6fd;
   background-attachment: fixed;
   color: var(--color-text);
 }
@@ -121,31 +151,41 @@ select:disabled {
   border: 1px solid transparent;
   transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
+/* bkz. kullanıcının paylaştığı referans görsel - "Hızlı Oluştur"/"Fatura Oluştur" gibi
+ * birincil aksiyon butonları düz mavi DEĞİL, sidebar'ın marka degradesiyle (bkz. yukarıdaki
+ * `--gradient-brand`) AYNI, parlak indigo/mor bir "camsı/parlak" (glossy) buton. `.btn-primary`
+ * TÜM uygulamada TEK, paylaşılan sınıf olduğundan (Kaydet/Onayla/Ekle dahil) bu tek değişiklik
+ * her sayfada (Tahsilat, Stok, Fatura, vb.) OTOMATİK olarak aynı görünümü verir. */
 .btn-primary {
-  background: var(--color-primary);
+  background: var(--gradient-brand);
   color: white;
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-sm);
+  border-color: #4338ca;
+  box-shadow: var(--shadow-brand-glow);
+  position: relative;
 }
 .btn-primary:hover {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
+  background: var(--gradient-brand-hover);
+  border-color: #4338ca;
+  box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.55), 0 2px 6px rgba(79, 70, 229, 0.3);
 }
 .btn-primary:disabled {
-  background: #93c5fd;
-  border-color: #93c5fd;
+  background: #c7d2fe;
+  border-color: #c7d2fe;
   cursor: default;
   box-shadow: none;
 }
+/* bkz. filtre çubuğundaki `.data-table-filter-chip` ile AYNI camsı aile - ikincil
+ * butonlar (Toplu İşlemler, Önceki, İptal, vb.) da tüm sayfalarda TUTARLI görünür. */
 .btn-secondary {
-  background: var(--color-surface);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
   color: var(--color-text);
-  border-color: var(--color-border-strong);
+  border-color: var(--glass-border);
 }
 .btn-secondary:hover {
-  background: var(--color-bg);
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
 }
 .btn-danger {
   background: white;
@@ -161,10 +201,16 @@ select:disabled {
   font-size: 0.8rem;
 }
 
-/* Kart tabanli yerlesim (bkz. SS5). */
+/* Kart tabanli yerlesim (bkz. SS5). bkz. kullanıcı geri bildirimi ("Tahsilat ekranına
+ * veya Stok ekranına girdiğimde tasarımın aynı olduğunu göreyim") - `.card` bu projede
+ * form/detay sayfalarının PAYLAŞILAN kapsayıcısı olduğundan (DataTable'a özel bir sayfa
+ * DEĞİL, Tahsilat/Stok/Muhasebe dahil HER modülün form sayfası kullanır), burayı da
+ * `--glass-bg-strong` camsı ailesine çekmek TEK bir değişiklikle tüm modüllerin aynı
+ * temayı paylaşmasını sağlar. */
 .card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   padding: var(--space-5);
   box-shadow: var(--shadow-sm);
@@ -187,8 +233,9 @@ select:disabled {
   margin-bottom: var(--space-5);
 }
 .kpi-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   padding: var(--space-4);
   box-shadow: var(--shadow-sm);
@@ -609,13 +656,16 @@ select:disabled {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: var(--color-bg);
+  /* bkz. `body`nin sanatsal gradyanı - login sayfası artık kendi düz `--color-bg`
+   * rengiyle bu gradyanı EZMİYOR, tüm uygulamayla AYNI zemini paylaşıyor. */
+  background: transparent;
 }
 .login-form {
-  background: var(--color-surface);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   padding: 2rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   width: 320px;
   display: flex;
@@ -642,15 +692,16 @@ select:disabled {
 .login-form button {
   margin-top: 0.5rem;
   padding: 0.65rem;
-  background: var(--color-primary);
+  background: var(--gradient-brand);
   color: white;
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: 600;
+  box-shadow: var(--shadow-brand-glow);
 }
 .login-form button:hover {
-  background: var(--color-primary-hover);
+  background: var(--gradient-brand-hover);
 }
 .login-error {
   color: var(--color-danger);
@@ -688,16 +739,21 @@ select:disabled {
  * kullanıcının paylaştığı görsel AÇIK (beyaza yakın çok soluk mavi) bir
  * sidebar istiyor - koyu temanın kod YAPISI (aynı class adları, aynı
  * collapse/subgroup/pin mantığı) DEĞİŞMEDİ, yalnızca renk paleti çevrildi. */
+/* bkz. kullanıcı geri bildirimi ("camsı yapısı... aynı tema unsuru olsun") - sidebar
+ * artik DUZ beyaz degil, topbar/filtre kontrolleriyle AYNI camsi (glassmorphism) ailesi:
+ * yari saydam beyaz + guclu blur, boylece arkadaki sanatsal gradyan hafifce sizar. */
 .sidebar {
   width: 248px;
   height: 100%;
-  background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(247, 249, 255, 0.72) 100%);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   color: #475569;
   padding: 0.75rem 0.6rem;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   transition: width 0.18s ease;
@@ -740,16 +796,16 @@ select:disabled {
   font-size: 0.78rem;
   font-weight: 600;
   color: #64748b;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
 }
 .sidebar-collapse-btn:hover {
   color: var(--color-text);
-  border-color: #cbd5e1;
-  background: #f8fafc;
+  border-color: #a5b4fc;
+  background: #eef2ff;
 }
 .sidebar-collapsed .sidebar-collapse-btn {
   padding: 0.5rem;
@@ -765,9 +821,10 @@ select:disabled {
   gap: 0.6rem;
   padding: 0.4rem 0.5rem;
   margin-bottom: 0.6rem;
+  flex-shrink: 0;
   color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
 }
 .sidebar-collapsed .sidebar-brand {
@@ -782,7 +839,7 @@ select:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #818cf8, #6366f1 55%, #4f46e5);
+  background: var(--gradient-brand);
   color: white;
   box-shadow: 0 0 14px rgba(99, 102, 241, 0.35);
 }
@@ -918,13 +975,12 @@ select:disabled {
   background: #e0e7ff;
   color: #4f46e5;
 }
-/* bkz. referans görsel - aktif ikon chip'i marka rengiyle (SERP logosundaki
- * indigo/mor degrade ile ayni aile, bkz. .sidebar-brand-mark) doldurulur -
- * genel uygulama genelindeki --color-primary MAVİsinden BİLİNÇLİ olarak
- * farkli tutuldu, cunku referans gorselde sidebar vurgusu acikca mor/indigo
- * (marka rengi), butonlardaki mavi degil. */
+/* bkz. referans görsel + kullanıcı geri bildirimi ("aynı tonda hem aynı palette") -
+ * aktif ikon chip'i, VertiCore logosundaki (`.sidebar-brand-mark`) AYNI paylaşılan
+ * `--gradient-brand` token'ıyla doldurulur - bu token artık `.btn-primary`/sayfalama
+ * "Sonraki"si/login butonuyla da AYNI, tüm uygulamada TEK bir marka degradesi. */
 .sidebar a.active .sidebar-link-icon {
-  background: linear-gradient(135deg, #818cf8, #6366f1 55%, #4f46e5);
+  background: var(--gradient-brand);
   color: #ffffff;
 }
 .sidebar-link-text {
@@ -962,6 +1018,7 @@ select:disabled {
  * bir çubuktu - `.main-area` artık kendisi KAYMADIĞINDAN (bkz. yukarısı
  * `overflow:hidden`, yalnızca `.content` kendi içinde kayar) sticky'e hiç
  * gerek kalmadı, flex-shrink:0 zaten üstte sabit tutar). */
+/* bkz. sidebar'daki AYNI yorum - topbar da camsı aile: yari saydam beyaz + blur. */
 .topbar {
   z-index: 40;
   display: flex;
@@ -970,8 +1027,10 @@ select:disabled {
   gap: 1rem;
   padding: 0.65rem 1.5rem;
   min-height: var(--topbar-height);
-  background: var(--color-surface);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
@@ -1070,9 +1129,10 @@ select:disabled {
   align-items: center;
   gap: 0.4rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
   color: var(--color-text);
   cursor: pointer;
   font-size: 0.83rem;
@@ -1093,9 +1153,10 @@ select:disabled {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
   color: var(--color-text-muted);
   cursor: pointer;
 }
@@ -1108,9 +1169,10 @@ select:disabled {
   align-items: center;
   gap: 0.5rem;
   padding: 0.3rem 0.6rem 0.3rem 0.3rem;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
-  background: var(--color-surface);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
   cursor: pointer;
 }
 .topbar-avatar-btn:hover {
@@ -1120,7 +1182,7 @@ select:disabled {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #818cf8, #6366f1);
+  background: var(--gradient-brand);
   color: white;
   font-weight: 700;
   font-size: 0.8rem;
@@ -1144,9 +1206,11 @@ select:disabled {
   top: calc(100% + 0.4rem);
   right: 0;
   min-width: 200px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 0.35rem;
   z-index: 60;
@@ -1490,9 +1554,10 @@ tbody tr:last-child td {
   z-index: 100;
 }
 .modal-panel {
-  background: var(--color-surface);
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--glass-border);
   width: 100%;
   max-width: 520px;
   max-height: calc(100vh - 6rem);
@@ -1881,19 +1946,22 @@ tbody tr:last-child td {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+/* bkz. kullanıcı geri bildirimi - filtre kontrolleri de topbar/sidebar ile AYNI camsı
+ * ailede (yari saydam + blur), duz opak beyaz DEĞİL. */
 .data-table-filter-select {
   padding: 0.5rem 0.65rem;
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--color-text-secondary);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   cursor: pointer;
   max-width: 160px;
 }
 .data-table-filter-select:hover {
-  border-color: #cbd5e1;
+  border-color: #a5b4fc;
 }
 .data-table-filter-chip {
   display: inline-flex;
@@ -1903,8 +1971,9 @@ tbody tr:last-child td {
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--color-text-secondary);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
@@ -1935,8 +2004,10 @@ tbody tr:last-child td {
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   min-width: 190px;
@@ -1977,7 +2048,7 @@ tbody tr:last-child td {
   font-size: 0.68rem;
   font-weight: 700;
   color: #ffffff;
-  background: var(--color-primary);
+  background: var(--gradient-brand);
   border-radius: 999px;
 }
 .data-table-more-filters-popover {
@@ -1989,8 +2060,10 @@ tbody tr:last-child td {
   flex-direction: column;
   gap: 0.65rem;
   padding: 0.85rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   min-width: 240px;
@@ -2013,11 +2086,45 @@ tbody tr:last-child td {
   font-weight: 400;
   width: 100%;
 }
+/* bkz. kullanıcı geri bildirimi ("kolona özel filtre alanlarını kaldırma,
+ * onlar kalmaya devam etsin, mouse'la gelince daha soft acilabilir") -
+ * madde 94'te kaldirilan kolon-basligi-alti hover filtresi GERİ EKLENDİ,
+ * bu kez ANİ göster/gizle yerine yumuşak bir açılma animasyonuyla. Eleman
+ * HER ZAMAN mount'lu tutulur (bkz. DataTable.tsx), `-open` sinifi
+ * max-height/opacity'yi transition'lar - `.data-table-th`'nin zaten
+ * `overflow:hidden` olmasi kirpmayi saglar. */
+.data-table-filter {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  margin-top: 0;
+  transition: max-height 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, margin-top 0.24s ease;
+}
+.data-table-filter-open {
+  max-height: 2.4rem;
+  opacity: 1;
+  pointer-events: auto;
+  margin-top: 0.4rem;
+}
+.data-table-filter input,
+.data-table-filter select {
+  padding: 0.3rem 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  width: 100%;
+}
+/* bkz. yukarıdaki `--glass-bg-strong` yorumu - veri-yoğun tablo govdesi OKUNABİLİRLİK
+ * icin yuksek opaklikta kalir (duz opak beyaz DEĞİL ama neredeyse), sadece hafif bir
+ * blur ile "camsı" aileye bagli kalir. */
 .data-table-container {
-  background: var(--color-surface);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
   /* bkz. GÖREV bölüm 1.C "Tablo kapsayıcısı" - "rounded-xl border border-slate-200/80
    * shadow-sm overflow-hidden". */
-  border: 1px solid rgba(226, 232, 240, 0.8);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   max-width: 100%;
@@ -2298,13 +2405,14 @@ tbody tr:last-child td {
   cursor: pointer;
 }
 .data-table-page-btn-primary {
-  background: #3b82f6;
-  border-color: #3b82f6;
+  background: var(--gradient-brand);
+  border-color: #4338ca;
   color: white;
+  box-shadow: var(--shadow-brand-glow);
 }
 .data-table-page-btn-primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
+  background: var(--gradient-brand-hover);
+  border-color: #4338ca;
 }
 .data-table-page-btn:disabled {
   opacity: 0.45;

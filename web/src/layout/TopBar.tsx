@@ -100,7 +100,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     menuTitleByRoute[location.pathname] ??
     TITLE_OVERRIDES[location.pathname] ??
     EDIT_ROUTE_TITLES.find((r) => r.pattern.test(location.pathname))?.title ??
-    'SERP'
+    'VertiCore'
   const activeWarehouse = warehouses.find((w) => w.id === activeWarehouseId)
 
   return (

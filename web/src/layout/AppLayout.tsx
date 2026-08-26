@@ -407,7 +407,7 @@ export function AppLayout() {
             <span className="sidebar-brand-mark">
               <Boxes size={20} strokeWidth={2.25} />
             </span>
-            <span className={`sidebar-brand-text${collapsed ? ' sidebar-brand-text-hidden' : ''}`}>SERP</span>
+            <span className={`sidebar-brand-text${collapsed ? ' sidebar-brand-text-hidden' : ''}`}>VertiCore</span>
           </div>
           <nav>
             {Object.entries(grouped).map(([module, items]) => {

@@ -27,7 +27,7 @@ export function LoginPage() {
   return (
     <div className="login-page">
       <form className="login-form" onSubmit={onSubmit}>
-        <h1>SERP</h1>
+        <h1>VertiCore</h1>
         <p className="login-subtitle">Parametrik KOBI ERP</p>
         <label>
           Kullanici adi

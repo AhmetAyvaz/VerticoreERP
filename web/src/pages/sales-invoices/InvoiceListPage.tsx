@@ -281,6 +281,14 @@ export function InvoiceListPage() {
       header: 'Fatura No',
       accessor: (i) => i.invoiceNumber,
       filterType: 'text',
+      // bkz. kullanıcı geri bildirimi ("tablolarda kolon isimlerinin görünebilmesi için
+      // tabloların genişliğini profesyonel bir şekilde ayarla") - eskiden HİÇBİR sütun
+      // `width` belirtmiyordu, hepsi eşit `1fr` paylaşıyordu; bu yüzden "Cari" gibi uzun
+      // içerikli sütunlar "Tarih"/"Durum" gibi kısa içerikli sütunlarla AYNI genişlikte
+      // kalip kırpılıyordu. Aşağıdaki `fr` ağırlıkları gerçek içerik uzunluğuna göre
+      // ORANTILI dağıtılır (bkz. DataTable.tsx'teki genel minmax tabanı da ayrıca
+      // sütun başlıklarının HİÇBİR ZAMAN kırpılmamasını garanti eder).
+      width: 'minmax(140px, 1.1fr)',
       // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
       // eskiden (madde 73) Taslak ise Düzenleme sayfasına, aksi halde AYRI bir Salt Okunur
       // Detay modalına gidilirdi. Artık HER durumda AYNI forma (`?editId=`) gidilir - form
@@ -312,6 +320,7 @@ export function InvoiceListPage() {
       header: 'Cari',
       accessor: (i) => customerName(i.customerId),
       filterType: 'text',
+      width: 'minmax(200px, 1.8fr)',
       // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
       // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 3 - Cari ismine tıklayınca Salt Okunur
       // cari detayına gider (`?readOnly=true`, bkz. CustomerFormPage.tsx).
@@ -331,7 +340,7 @@ export function InvoiceListPage() {
           customerName(i.customerId)
         ),
     },
-    { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'dateRange' },
+    { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'dateRange', width: 'minmax(100px, 0.7fr)' },
     {
       // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
       // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 2 - eski "Vade" sütunu KALDIRILDI,
@@ -340,6 +349,7 @@ export function InvoiceListPage() {
       header: 'Fatura Senaryosu',
       accessor: (i) => invoiceProfileLabel(i.invoiceProfile),
       filterType: 'text',
+      width: 'minmax(170px, 1fr)',
       render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{invoiceProfileLabel(i.invoiceProfile)}</span> : '-'),
     },
     {
@@ -351,6 +361,7 @@ export function InvoiceListPage() {
       accessor: (i) => INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-',
       filterType: 'enum',
       enumOptions: Object.values(INVOICE_TYPE_LABELS),
+      width: 'minmax(140px, 0.9fr)',
       render: (i) => (
         <span className={`status-badge ${i.invoiceType === 'IADE' ? 'status-cancelled' : 'status-approved'}`}>
           {INVOICE_TYPE_LABELS[i.invoiceType ?? ''] ?? i.invoiceType ?? '-'}
@@ -362,6 +373,7 @@ export function InvoiceListPage() {
       header: 'Tutar',
       accessor: (i) => i.grandTotal ?? 0,
       filterType: 'numberRange',
+      width: 'minmax(110px, 0.8fr)',
       render: (i) => `${money(i.grandTotal)} ${i.currency ?? 'TRY'}`,
     },
     {
@@ -370,6 +382,7 @@ export function InvoiceListPage() {
       accessor: (i) => statusLabel(i),
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
+      width: 'minmax(150px, 1fr)',
       render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
     },
     {
@@ -382,6 +395,7 @@ export function InvoiceListPage() {
       accessor: (i) => (i.paymentStatus === 'KAPALI' ? 'Kapalı' : i.paymentStatus === 'ACIK' ? 'Açık' : '-'),
       filterType: 'enum',
       enumOptions: ['Açık', 'Kapalı'],
+      width: 'minmax(170px, 1.2fr)',
       render: (i) =>
         i.paymentStatus ? (
           <span>
@@ -403,6 +417,7 @@ export function InvoiceListPage() {
       header: 'Bağlı İrsaliye',
       accessor: (i) => (i.linkedDeliveryNoteNumbers ?? []).join(', '),
       filterType: 'text',
+      width: 'minmax(160px, 1.3fr)',
       render: (i) =>
         i.linkedDeliveryNoteNumbers && i.linkedDeliveryNoteNumbers.length > 0 ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>

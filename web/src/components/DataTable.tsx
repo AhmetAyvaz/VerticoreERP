@@ -158,13 +158,15 @@ export function DataTable<T>({
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
   // bkz. kullanıcının paylaştığı referans tasarım görseli - "Gelişmiş Filtreleme Barı":
-  // dateRange/enum türündeki sütun filtreleri artık kolon başlığının altında GİZLİ/hover'da
-  // açılan bir popover DEĞİL, arama kutusunun YANINDA HER ZAMAN GÖRÜNÜR kontroller (GÖREV'in
-  // kendi "Fatura Tipi ⌄"/"Durum ⌄"/"📅 Tarih Aralığı" örnekleriyle BİREBİR). Diğer türler
-  // (text/numberRange) "⚙ Diğer Filtreler" popover'ına taşındı - bu ayrım GENEL/TÜRE-DAYALI
-  // bir kuraldır (bkz. aşağıdaki `toolbarFilterColumns`), var olan 22 sayfanın HİÇBİRİNİN kendi
-  // `ColumnDef` tanımını DEĞİŞTİRMESİ gerekmedi (filterType zaten vardı, yalnızca NEREDE
-  // render edildiği değişti).
+  // dateRange/enum türündeki sütun filtreleri arama kutusunun YANINDA HER ZAMAN GÖRÜNÜR
+  // kontroller olarak da eklendi (GÖREV'in kendi "Fatura Tipi ⌄"/"Durum ⌄"/"📅 Tarih Aralığı"
+  // örnekleriyle BİREBİR), diğer türler (text/numberRange) "⚙ Diğer Filtreler" popover'ına
+  // taşındı. ÖNEMLİ - bir sonraki geri bildirimde kullanıcı kolon başlığının altındaki
+  // hover'da açılan filtre alanlarının da KALMASINI istedi ("onlar kalmaya devam etsin,
+  // mouse'la gelince daha soft acilabilir") - o yuzden asagidaki `hoveredKey`/eski
+  // sutun-altı filtre bloğu (bkz. `data-table-th-row`'un hemen altı) GERİ EKLENDİ, iki
+  // mekanizma (toolbar + hover) artık aynı `filters` state'ini paylaşarak BİRLİKTE calisiyor.
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   const [openDateFilterKey, setOpenDateFilterKey] = useState<string | null>(null)
   const moreFiltersRef = useRef<HTMLDivElement>(null)
@@ -319,7 +321,20 @@ export function DataTable<T>({
   )
   const orderedColumns = useMemo(() => [...pinnedColumns, ...scrollableColumns], [pinnedColumns, scrollableColumns])
 
-  const widthFor = (col: ColumnDef<T>): string => (columnWidths[col.key] != null ? `${columnWidths[col.key]}px` : col.width ?? '1fr')
+  // bkz. kullanıcı geri bildirimi ("tablolarda kolon isimlerinin görünebilmesi için
+  // tabloların genişliğini profesyonel bir şekilde ayarla") - `width` belirtmeyen sütunlar
+  // eskiden duz `1fr` alıyordu, yani sutun basligi UZUNLUGUNDAN bagimsiz hepsi ayni payi
+  // paylasiyordu; kisa basliklar (orn. "Tarih") uzun basliklarla (orn. "Odeme Statusu")
+  // AYNI genislikte kalinca ikincisi kirpilabiliyordu. `minmax(...)` tabani, sutun
+  // basliginin YAKLASIK genisligini (karakter basina ~7.2px + dolgu) HER ZAMAN garanti
+  // eder - bu TEK degisiklik `width` belirtmeyen TUM sayfalardaki tablolara otomatik
+  // yayilir (bkz. DataTable'in paylasilan bilesen ilkesi).
+  const widthFor = (col: ColumnDef<T>): string => {
+    if (columnWidths[col.key] != null) return `${columnWidths[col.key]}px`
+    if (col.width) return col.width
+    const minPx = Math.max(96, Math.round(col.header.length * 7.2) + 40)
+    return `minmax(${minPx}px, 1fr)`
+  }
 
   const pinnedLeftOffsets = useMemo(() => {
     let cumulative = selectable ? CHECKBOX_COLUMN_WIDTH_PX : 0
@@ -357,6 +372,9 @@ export function DataTable<T>({
   const toolbarFilterColumns = columns.filter((c) => c.filterType === 'enum' || c.filterType === 'dateRange')
   const moreFilterColumns = columns.filter((c) => c.filterType === 'text' || c.filterType === 'numberRange')
   const activeMoreFilterCount = moreFilterColumns.filter((c) => isFilterActive(filters[c.key])).length
+  // bkz. yukarıdaki `hoveredKey` yorumu - kolon başlığının altındaki filtre alanı hover'da
+  // VEYA o kolonda zaten aktif bir filtre varken (fare çekilse bile kaybolmasın) görünür.
+  const shouldShowFilterInput = (key: string) => hoveredKey === key || isFilterActive(filters[key])
 
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
@@ -632,6 +650,8 @@ export function DataTable<T>({
             role="columnheader"
             className={thClass(col.key)}
             style={thStyle(col.key)}
+            onMouseEnter={() => setHoveredKey(col.key)}
+            onMouseLeave={() => setHoveredKey((k) => (k === col.key ? null : k))}
             draggable
             onDragStart={() => {
               dragColumnKeyRef.current = col.key
@@ -676,6 +696,88 @@ export function DataTable<T>({
                 &#128204;
               </button>
             </div>
+            {/* bkz. yukarıdaki `hoveredKey` yorumu - GERİ EKLENEN kolon-başlığı-altı filtre
+             * alanı. Her zaman DOM'da mount edilir (koşullu render yerine `data-table-filter-open`
+             * sınıfı toggle edilir) - bu, CSS transition'ın (max-height/opacity) çalışabilmesi
+             * için gerekli; eski sürümde koşullu mount/unmount ANİ açılıp kapanıyordu. */}
+            {col.filterType && (
+              <div
+                className={`data-table-filter${shouldShowFilterInput(col.key) ? ' data-table-filter-open' : ''}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {col.filterType === 'text' && (
+                  <input
+                    placeholder="icerir..."
+                    value={(filters[col.key] as string) ?? ''}
+                    onChange={(e) => updateFilter(col.key, e.target.value)}
+                  />
+                )}
+                {col.filterType === 'numberRange' && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="number"
+                      placeholder="min"
+                      style={{ width: '4rem' }}
+                      value={(filters[col.key] as NumberRangeFilter)?.min ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as NumberRangeFilter),
+                          min: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                    <input
+                      type="number"
+                      placeholder="max"
+                      style={{ width: '4rem' }}
+                      value={(filters[col.key] as NumberRangeFilter)?.max ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as NumberRangeFilter),
+                          max: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                {col.filterType === 'dateRange' && (
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="date"
+                      style={{ width: '7.5rem' }}
+                      value={(filters[col.key] as DateRangeFilter)?.from ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as DateRangeFilter),
+                          from: e.target.value === '' ? undefined : e.target.value,
+                        })
+                      }
+                    />
+                    <input
+                      type="date"
+                      style={{ width: '7.5rem' }}
+                      value={(filters[col.key] as DateRangeFilter)?.to ?? ''}
+                      onChange={(e) =>
+                        updateFilter(col.key, {
+                          ...(filters[col.key] as DateRangeFilter),
+                          to: e.target.value === '' ? undefined : e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                {col.filterType === 'enum' && (
+                  <select value={(filters[col.key] as string) ?? ''} onChange={(e) => updateFilter(col.key, e.target.value)}>
+                    <option value="">(tumu)</option>
+                    {col.enumOptions?.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
             {/* bkz. GÖREV bölüm 5.3 - surukleyerek boyutlandirma ayraci; cift
              * tiklama icerige gore otomatik sigdirir (canvas text measurement). */}
             <div
