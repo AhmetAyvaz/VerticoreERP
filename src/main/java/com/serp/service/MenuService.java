@@ -26,10 +26,14 @@ public class MenuService {
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
             // prompt bölüm 1 - eski tekil "Hizli Satis (POS)" (/sales/pos) kaydı bu iki kayıtla
-            // DEĞİŞTİRİLDİ; AYNI POS_ENABLED gate'i (madde 42'nin Sektörel Profil Sihirbazı
-            // toggle'ı) korundu.
-            MenuEntryDefinition.booleanGated("/sales/pos/terminal", "POS Terminali", "SALES", "POS_ENABLED"),
-            MenuEntryDefinition.booleanGated("/sales/pos/receipts", "Sicak Satis ve POS Kasa Fisleri", "SALES", "POS_ENABLED"),
+            // DEĞİŞTİRİLDİ. bkz. "POS MENÜ ELEMANLARININ SIDEBAR'DA GÖRÜNMESİ VE FEATURE TOGGLE
+            // KALDIRILMASI" bugfix master promptu - ilk sürümde madde 42'nin Sektörel Profil
+            // Sihirbazı toggle'ıyla (POS_ENABLED) korunan gate BİLİNÇLİ olarak TAMAMEN
+            // KALDIRILDI; bu iki kayıt artık her şirkette KOŞULSUZ görünür (GÖREV'in kendi
+            // talebi - `PresetWizardService`'in POS_ENABLED parametresinin KENDİSİ, sistem
+            // parametresi olarak, DOKUNULMADAN kalır; yalnızca sidebar'ın ona bakması kaldırıldı).
+            MenuEntryDefinition.always("/sales/pos/terminal", "POS Terminali", "SALES"),
+            MenuEntryDefinition.always("/sales/pos/receipts", "Sicak Satis ve POS Kasa Fisleri", "SALES"),
             // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
             // prompt bölüm 1 - Satış/Satın Alma/Stok Hareketleri İŞLEMLER'den RAPORLAR'a taşındı;
             // rota "/reports/movements" öneki aldığı için AppLayout.tsx'in categorize() otomatik
