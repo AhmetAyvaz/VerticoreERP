@@ -624,6 +624,18 @@ select:disabled {
   color: var(--color-text-muted);
   border-color: var(--color-border);
 }
+/* bkz. kullanıcının referans görseli - "Fatura Senaryosu" (Ticari/Temel/E-Arşiv Fatura)
+ * rozetleri eskiden HEPSİ tek, nötr `.status-default` ile aynı gri renkteydi; referans bu
+ * kolonu (görselde "FATURA TİPİ" olarak adlandırılmış olsa da içerik BİREBİR bu kolonun
+ * gerçek değerleri: "TİCARİ FATURA"/"TEMEL FATURA"/"E-ARŞİV FATURA") deger-bazli renklendirip
+ * gosteriyordu (mavi/mor/amber). `.doc-type-badge-return`'un (madde 90) AYNI mor tonuyla
+ * tutarli yeni bir `.status-badge-*` varyanti eklendi (bkz. InvoiceListPage.tsx'teki
+ * invoiceProfileBadgeClass). */
+.status-badge-purple {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
 
 /* bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
  * 3.A (V48, Fatura Ödeme Statüsü) - Fatura'nın evrak durumu (Taslak/Kesinleşti, yukarıdaki
@@ -2427,13 +2439,17 @@ tbody tr:last-child td {
 /* AdvancedDataGrid (bkz. AdvancedDataGrid.tsx, PROGRESS.md madde 37) - Musteri/
  * Tedarikci listeleri icin TanStack Table tabanli, kolon gorunurlugu + surukle-
  * birak siralamali gelismis tablo. */
+/* bkz. diğer popover'lardaki (`.data-table-more-filters-popover` vb.) AYNI camsı yorum -
+ * kolon görünürlüğü menüsü de aynı ailede olmalı. */
 .grid-columns-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 0.35rem);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 0.5rem;
   z-index: 20;
@@ -2485,9 +2501,11 @@ tbody tr:last-child td {
  * position:fixed (bilesenin kendi hesapladigi ekran koordinatlariyla) kullanilir,
  * DataTable govdesinin/satirin `overflow`sundan bagimsizdir (kirpilmaz). */
 .actions-menu {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 0.35rem;
   z-index: 9999;

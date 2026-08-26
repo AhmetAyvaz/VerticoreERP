@@ -128,6 +128,18 @@ export function InvoiceListPage() {
     const match = invoiceProfileItems.find((it) => it.code === code)
     return match ? match.name : code
   }
+  // bkz. kullanıcının referans görseli - "Fatura Senaryosu" rozetleri artık deger-bazli
+  // renklendirilir (Ticari Fatura=mavi, Temel Fatura=mor, E-Arşiv=amber) - eskiden HEPSİ
+  // tek, notr `.status-default` griydi. Kod (`i.invoiceProfile`, master-data'nin degismez
+  // anahtari) uzerinden eslendi, kullanicinin Sistem Tanimlamalari'ndan degistirebildigi
+  // GORUNEN ADA (`invoiceProfileLabel`) DEGIL - boylece admin ismi degistirse bile renk
+  // eslemesi bozulmaz.
+  const invoiceProfileBadgeClass = (code?: string) => {
+    if (code === 'TICARI_FATURA') return 'status-badge-blue'
+    if (code === 'TEMEL_FATURA') return 'status-badge-purple'
+    if (code === 'EARSIV') return 'status-badge-amber'
+    return 'status-default'
+  }
 
   /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
    * EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 - "Ortak Fatura Listesi ve Akış Mantığı": bağımsız
@@ -350,7 +362,12 @@ export function InvoiceListPage() {
       accessor: (i) => invoiceProfileLabel(i.invoiceProfile),
       filterType: 'text',
       width: 'minmax(170px, 1fr)',
-      render: (i) => (i.invoiceProfile ? <span className="status-badge status-default">{invoiceProfileLabel(i.invoiceProfile)}</span> : '-'),
+      render: (i) =>
+        i.invoiceProfile ? (
+          <span className={`status-badge ${invoiceProfileBadgeClass(i.invoiceProfile)}`}>{invoiceProfileLabel(i.invoiceProfile)}</span>
+        ) : (
+          '-'
+        ),
     },
     {
       // bkz. GÖREV bölüm 2 - YENİ "Fatura Tipi" sütunu (renklendirilmiş badge). Gerçek fatura
