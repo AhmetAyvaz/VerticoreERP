@@ -20,7 +20,8 @@ import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PaymentListPage } from './pages/finance/PaymentListPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
-import { PosPage } from './pages/pos/PosPage'
+import { PosReceiptsPage } from './pages/pos/PosReceiptsPage'
+import { PosTerminalPage } from './pages/pos/PosTerminalPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { StockOpeningFormPage } from './pages/products/StockOpeningFormPage'
@@ -246,7 +247,11 @@ function App() {
           <Route path="efatura/inbox" element={<EInvoiceInboxPage />} />
           <Route path="edespatch/outbox" element={<EDespatchOutboxPage />} />
           <Route path="edespatch/inbox" element={<EDespatchInboxPage />} />
-          <Route path="sales/pos" element={<PosPage />} />
+          {/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
+              prompt - eski tekil `/sales/pos` (basit "sepeti doğrudan faturaya çevir" prototipi,
+              PosPage.tsx) bu iki ekranla DEĞİŞTİRİLDİ (bkz. PROGRESS.md madde 91). */}
+          <Route path="sales/pos/terminal" element={<PosTerminalPage />} />
+          <Route path="sales/pos/receipts" element={<PosReceiptsPage />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />
           <Route path="soon/*" element={<PlaceholderPage />} />

@@ -36,6 +36,7 @@ import {
   Palmtree,
   Percent,
   PieChart,
+  Monitor,
   Receipt,
   Repeat,
   Scale,
@@ -43,7 +44,6 @@ import {
   Send,
   Settings,
   ShoppingBag,
-  ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
   Truck,
@@ -99,7 +99,10 @@ const EFATURA_STATIC_SUBGROUPS: { prefix: string; key: string; label: string; ic
 const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/customers': Users,
   '/sales/invoices': FileText,
-  '/sales/pos': ShoppingCart,
+  // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt
+  // bölüm 1 - eski tekil `/sales/pos` (ShoppingCart) bu iki rotayla DEĞİŞTİRİLDİ.
+  '/sales/pos/terminal': Monitor,
+  '/sales/pos/receipts': Receipt,
   '/sales/delivery-notes': Truck,
   '/sales/settings/customer-groups': UserCog,
   '/sales/settings': Settings,
@@ -202,9 +205,12 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
 // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Sicak/
 // Hizli Satis (POS - van sales) ve Gun Sonu Arac Mutabakati route'lari
 // (sayfalari dahil) TAMAMEN kaldirildi (kullaniciyla teyit edildi). Bu ayri
-// bir ekrandir - "Hizli Satis (POS)" (/sales/pos, PosPage.tsx) HIC
-// silinmedi, arac altyapisina bagimli degildir, menude kalmaya devam eder
-// (bkz. PROGRESS.md madde 42). Iade Olusturma route'lari (sales/returns/form,
+// bir ekrandir - "Hizli Satis (POS)" arac altyapisina bagimli degildir,
+// menude kalmaya devam eder (bkz. PROGRESS.md madde 42) - kendisi daha sonra
+// "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
+// promptuyla /sales/pos/terminal + /sales/pos/receipts'e GENİŞLETİLDİ (bkz.
+// PROGRESS.md madde 91, eski tekil PosPage.tsx KALDIRILDI). Iade Olusturma
+// route'lari (sales/returns/form,
 // purchases/returns/form) KALDI - Fatura Listesi'ndeki Akilli Islemler
 // menusu hala bunlara yonlendiriyor, yalnizca sidebar menu kaydi kaldirildi
 // (bkz. MenuService.java).
@@ -269,7 +275,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/settings',
   '/accounting/settings',
   '/settings/system',
-  '/sales/pos',
+  '/sales/pos/terminal',
+  '/sales/pos/receipts',
   '/settings/preset-wizard',
   '/accounting/posting-rules',
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"

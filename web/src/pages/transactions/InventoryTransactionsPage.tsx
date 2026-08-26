@@ -6,6 +6,7 @@ import {
   Link2,
   MinusCircle,
   PlusCircle,
+  Receipt,
   RefreshCw,
   TrendingDown,
   TrendingUp,
@@ -69,6 +70,7 @@ function sourceDocMeta(movementType: string): { label: string; icon: LucideIcon;
   if (movementType.startsWith('IRSALIYE') || movementType === 'KISMI_KABUL_KARANTINA') return { label: 'İrsaliye', icon: Truck, colorClass: 'kpi-card-icon-orange' }
   if (movementType.startsWith('IADE')) return { label: 'İade', icon: Undo2, colorClass: 'kpi-card-icon-purple' }
   if (movementType === 'SAYIM') return { label: 'Sayım Fişi', icon: ClipboardList, colorClass: 'kpi-card-icon-yellow' }
+  if (movementType.startsWith('POS_')) return { label: 'POS Fişi', icon: Receipt, colorClass: 'kpi-card-icon-emerald' }
   return { label: 'Evrak', icon: FileText, colorClass: 'kpi-card-icon-blue' }
 }
 

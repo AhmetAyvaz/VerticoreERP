@@ -2559,3 +2559,372 @@ tbody tr:last-child td {
     border-color: #000 !important;
   }
 }
+
+/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt bölüm
+ * 2 - "dokunmatik ekranlar ve el terminalleri için Optimize Edilmiş Full-Screen / Modal-Free Kasa
+ * Tasarımı". `.app-shell`in normal sidebar+içerik grid'i BURADA da geçerlidir (GÖREV yalnızca
+ * sayfa İÇERİĞİNİN full-screen/modal-free olmasını istiyor, sidebar'ı GİZLEMİYOR) - `.pos-terminal`
+ * kendi içinde tam yükseklik kaplayan bir flex düzenidir. */
+.pos-terminal {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar-height, 56px) - 2 * var(--space-5));
+  min-height: 600px;
+}
+.pos-header {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+.pos-header-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+.pos-header-field select {
+  min-width: 160px;
+}
+.pos-header-customer {
+  flex: 1;
+}
+.pos-customer-btn {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.pos-lock-btn {
+  align-self: center;
+  padding: 0.6rem;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.pos-lock-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: calc(100vh - var(--topbar-height, 56px) - 2 * var(--space-5));
+  color: var(--color-text-muted);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.pos-body {
+  display: flex;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+}
+.pos-left {
+  flex: 1.5;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  gap: var(--space-2);
+}
+.pos-barcode-input {
+  width: 100%;
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+}
+.pos-category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.pos-category-btn {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.pos-category-btn.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+  font-weight: 700;
+}
+.pos-product-search {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
+.pos-product-search input {
+  border: none;
+  outline: none;
+  background: transparent;
+}
+.pos-quick-qty {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+.pos-qty-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-weight: 700;
+}
+.pos-qty-chip.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+.pos-product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-2);
+  overflow-y: auto;
+  flex: 1;
+  align-content: start;
+}
+.pos-product-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: box-shadow 0.12s, border-color 0.12s;
+  min-height: 88px;
+}
+.pos-product-card:hover {
+  box-shadow: var(--shadow-sm);
+  border-color: var(--color-primary);
+}
+.pos-product-card.out-of-stock {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pos-product-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.pos-product-stock {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+.pos-product-card.out-of-stock .pos-product-stock {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+.pos-product-price {
+  margin-top: auto;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+.pos-right {
+  flex: 1;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  gap: var(--space-2);
+  min-height: 0;
+}
+.pos-cart {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.pos-cart-line {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.pos-cart-line-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pos-cart-line-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.pos-cart-line-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+.pos-cart-qty {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.pos-cart-qty button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.pos-cart-line-total {
+  font-weight: 700;
+}
+.pos-cart-line-discount {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+.pos-cart-line-discount select {
+  font-size: 0.78rem;
+}
+.pos-totals {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+  font-size: 0.85rem;
+}
+.pos-totals > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.15rem 0;
+}
+.pos-totals-grand {
+  font-size: 1.1rem;
+  font-weight: 800;
+  border-top: 1px dashed var(--color-border);
+  margin-top: 0.3rem;
+  padding-top: 0.4rem !important;
+}
+.pos-payment-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.4rem;
+}
+.pos-payment-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.6rem 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.pos-payment-btn.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+.pos-payment-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  background: var(--color-surface-alt, #f8fafc);
+  border-radius: var(--radius-sm);
+}
+.pos-change {
+  font-weight: 700;
+  color: var(--color-success);
+}
+.pos-complete-btn {
+  width: 100%;
+  padding: 0.9rem;
+  font-size: 1.05rem;
+}
+.pos-customer-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  background: none;
+  cursor: pointer;
+}
+.pos-customer-option:hover {
+  background: var(--color-surface-alt, #f8fafc);
+}
+
+/* bkz. GÖREV bölüm 2.C.4 "80mm Termal Fiş Önizleme" - gerçek termal yazıcı kağıt genişliğini
+ * simüle eden, monospace bir fiş önizlemesi. */
+.pos-receipt-print {
+  width: 80mm;
+  max-width: 100%;
+  margin: 0 auto;
+  font-family: 'Courier New', monospace;
+  font-size: 0.78rem;
+  color: #000;
+}
+.pos-receipt-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  margin-bottom: 0.4rem;
+}
+.pos-receipt-item {
+  margin: 0.3rem 0;
+}
+.pos-receipt-item-row {
+  display: flex;
+  justify-content: space-between;
+}
+.pos-receipt-grand {
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #pos-receipt-print-area,
+  #pos-receipt-print-area * {
+    visibility: visible;
+  }
+  #pos-receipt-print-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 80mm;
+  }
+}

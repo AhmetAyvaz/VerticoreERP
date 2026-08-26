@@ -12,10 +12,12 @@ import com.serp.domain.purchase.Supplier;
 import com.serp.domain.returns.CreditNote;
 import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.PosReceipt;
 import com.serp.repository.CreditNoteRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PosReceiptRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.StockCountingRepository;
@@ -53,6 +55,7 @@ public class StockMovementController {
     private final StockCountingRepository stockCountingRepository;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
+    private final PosReceiptRepository posReceiptRepository;
 
     public StockMovementController(
             StockMovementRepository stockMovementRepository,
@@ -65,7 +68,9 @@ public class StockMovementController {
             CreditNoteRepository creditNoteRepository,
             StockCountingRepository stockCountingRepository,
             CustomerRepository customerRepository,
-            SupplierRepository supplierRepository) {
+            SupplierRepository supplierRepository,
+            PosReceiptRepository posReceiptRepository) {
+        this.posReceiptRepository = posReceiptRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
@@ -206,6 +211,15 @@ public class StockMovementController {
                 StockCounting counting = stockCountingRepository.findById(sourceId).orElse(null);
                 if (counting != null) {
                     dto.setRelatedDocumentNumber(counting.getCountingNumber());
+                }
+            }
+            case POS_CIKIS, POS_IPTAL -> {
+                // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ"
+                // master prompt.
+                PosReceipt receipt = posReceiptRepository.findById(sourceId).orElse(null);
+                if (receipt != null) {
+                    dto.setRelatedDocumentNumber(receipt.getReceiptNumber());
+                    dto.setPartyName(customerName(receipt.getCustomerId()));
                 }
             }
             default -> {

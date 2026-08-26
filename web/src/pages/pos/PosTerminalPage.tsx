@@ -1,0 +1,698 @@
+import {
+  Lock,
+  Minus,
+  Plus,
+  Printer,
+  Search,
+  ShoppingCart,
+  SplitSquareHorizontal,
+  Trash2,
+  Unlock,
+  Wallet,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { apiClient } from '../../api/client'
+import type { CashBankAccount, Customer, PosReceipt, Product, Warehouse } from '../../api/types'
+import { Modal } from '../../components/Modal'
+import { formatMoney } from '../../utils/reportExport'
+
+const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
+const RETAIL_CUSTOMER_TAX_NUMBER = '11111111111'
+const QUICK_QUANTITIES = [1, 5, 10, 20]
+
+interface CartLine {
+  productId: number
+  productName: string
+  stockCode?: string
+  unit: string
+  quantity: number
+  unitPrice: number
+  vatRate: number
+  discountType?: 'AMOUNT' | 'PERCENT'
+  discountValue?: number
+}
+
+interface Category {
+  id?: number
+  name: string
+  parentId?: number | null
+}
+
+function lineTotals(line: CartLine) {
+  const gross = line.quantity * line.unitPrice
+  let discountAmount = 0
+  if (line.discountType === 'PERCENT' && line.discountValue) discountAmount = gross * (line.discountValue / 100)
+  else if (line.discountType === 'AMOUNT' && line.discountValue) discountAmount = line.discountValue
+  discountAmount = Math.min(discountAmount, gross)
+  const net = gross - discountAmount
+  const vat = net * (line.vatRate / 100)
+  return { gross, discountAmount, net, vat, total: net + vat }
+}
+
+/** bkz. madde 87/88'in AYNI Web Audio API bip senteziyle. */
+function playTone(frequency: number, durationSeconds: number) {
+  try {
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new AudioContextClass()
+    const oscillator = ctx.createOscillator()
+    const gain = ctx.createGain()
+    oscillator.connect(gain)
+    gain.connect(ctx.destination)
+    oscillator.type = 'sine'
+    oscillator.frequency.value = frequency
+    gain.gain.setValueAtTime(0.25, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSeconds)
+    oscillator.start()
+    oscillator.stop(ctx.currentTime + durationSeconds)
+    oscillator.onended = () => ctx.close()
+  } catch {
+    // Web Audio API desteklenmiyor/engellenmiş - sessizce devam edilir.
+  }
+}
+
+const money = (n: number) => `${formatMoney(n)} TRY`
+
+/**
+ * bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt bölüm
+ * 2 - Full-Screen/Modal-Free dokunmatik kasa ekranı. `/sales/pos` (eski `PosPage.tsx`, sepeti
+ * DOĞRUDAN bir Fatura'ya çeviren basit prototip) BU EKRANLA DEĞİŞTİRİLDİ - GÖREV'in "fiş önce,
+ * fatura sonra (Faturalanmadı)" mimarisi o eski akışla KÖKTEN uyuşmuyordu (bkz. PROGRESS.md
+ * madde 91).
+ *
+ * <p>"Satış Tamamlama İle Tetiklenen Otomatik İşlemler" (bölüm 2.C) BİLİNÇLİ bir mimari kararla
+ * uygulanır: (1) `POST /api/sales/pos-receipts` fişi+stok düşümünü (STOK_CIKIS) TEK, atomik bir
+ * sunucu işleminde yapar; (2) bu sayfa ARDINDAN mevcut, tam doğrulanmış `POST /api/finance/
+ * payments`i (komisyon hesabı/kasa bakiye guard'ı/otomatik yevmiye kaydı ZATEN var) DOĞRUDAN
+ * çağırarak Tahsilat Fişini oluşturur - ikinci bir kopya iş mantığı YAZILMADI (bkz.
+ * PosReceiptService'in kendi sınıf yorumu, AYNI gerekçe).
+ */
+export function PosTerminalPage() {
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [warehouseId, setWarehouseId] = useState<number | null>(null)
+  const [accounts, setAccounts] = useState<CashBankAccount[]>([])
+  const [cashAccountId, setCashAccountId] = useState<number | null>(null)
+  const [cardAccountId, setCardAccountId] = useState<number | null>(null)
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [customer, setCustomer] = useState<Customer | null>(null)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [showCustomerModal, setShowCustomerModal] = useState(false)
+  const [products, setProducts] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [activeCategoryId, setActiveCategoryId] = useState<number | 'ALL'>('ALL')
+  const [productSearch, setProductSearch] = useState('')
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [pendingQty, setPendingQty] = useState(1)
+  const [barcodeValue, setBarcodeValue] = useState('')
+  const [barcodeError, setBarcodeError] = useState<string | null>(null)
+  const [locked, setLocked] = useState(false)
+  const [paymentMode, setPaymentMode] = useState<'NAKIT' | 'KREDI_KARTI' | 'PARCALI' | null>(null)
+  const [receivedCash, setReceivedCash] = useState('')
+  const [splitCash, setSplitCash] = useState('')
+  const [splitCard, setSplitCard] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [receiptToPrint, setReceiptToPrint] = useState<PosReceipt | null>(null)
+  const barcodeInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => {
+      setWarehouses(res.data)
+      const def = res.data.find((w) => w.isDefault) ?? res.data[0]
+      if (def?.id) setWarehouseId(def.id)
+    })
+    apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((res) => {
+      setAccounts(res.data)
+      const cash = res.data.find((a) => a.accountType === 'KASA')
+      const card = res.data.find((a) => a.accountType === 'POS') ?? res.data.find((a) => a.accountType === 'BANKA')
+      if (cash?.id) setCashAccountId(cash.id)
+      if (card?.id) setCardAccountId(card.id)
+    })
+    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data.filter((p) => p.isActive !== false)))
+    apiClient.get<Category[]>('/api/inventory/categories').then((res) => setCategories(res.data))
+    loadCustomers()
+  }, [])
+
+  const loadCustomers = () => {
+    apiClient.get<Customer[]>('/api/sales/customers').then(async (res) => {
+      setCustomers(res.data)
+      const existing = res.data.find((c) => c.taxNumber === RETAIL_CUSTOMER_TAX_NUMBER)
+      if (existing) {
+        setCustomer((prev) => prev ?? existing)
+        return
+      }
+      // bkz. GÖREV bölüm 2.A "Aktif Müşteri" - "PERAKENDE MÜŞTERİ (VKN: 11111111111)" bu
+      // projede önceden TANIMLI DEĞİL (bkz. PROGRESS.md madde 91) - terminal ilk açılışta
+      // KENDİSİ bir kez oluşturur, böylece varsayılan HER ZAMAN çalışır durumda gelir.
+      try {
+        const created = await apiClient.post<Customer>('/api/sales/customers', {
+          companyName: 'PERAKENDE MÜŞTERİ',
+          taxNumber: RETAIL_CUSTOMER_TAX_NUMBER,
+          // bkz. CustomerController'ın field_definitions doğrulaması - "Risk Limiti" bu
+          // şirkette zorunlu bir alan (deney ile bulundu); Nihai Tüketici için 0 anlamlıdır.
+          riskLimit: 0,
+        })
+        setCustomers((prev) => [...prev, created.data])
+        setCustomer((prev) => prev ?? created.data)
+      } catch {
+        // Sessizce yut - kullanici Cari Listesi'nden elle secebilir.
+      }
+    })
+  }
+
+  useEffect(() => {
+    if (!locked) barcodeInputRef.current?.focus()
+  }, [locked, cart.length])
+
+  const topCategories = useMemo(() => categories.filter((c) => c.parentId == null), [categories])
+  const descendantIds = (rootId: number): Set<number> => {
+    const ids = new Set<number>([rootId])
+    let added = true
+    while (added) {
+      added = false
+      for (const c of categories) {
+        if (c.parentId != null && ids.has(c.parentId) && c.id != null && !ids.has(c.id)) {
+          ids.add(c.id)
+          added = true
+        }
+      }
+    }
+    return ids
+  }
+
+  const visibleProducts = useMemo(() => {
+    let list = products
+    if (activeCategoryId !== 'ALL') {
+      const ids = descendantIds(activeCategoryId)
+      list = list.filter((p) => p.categoryId != null && ids.has(p.categoryId))
+    }
+    if (productSearch.trim()) {
+      const needle = productSearch.trim().toLowerCase()
+      list = list.filter((p) => p.productName.toLowerCase().includes(needle) || (p.stockCode ?? '').toLowerCase().includes(needle))
+    }
+    return list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, activeCategoryId, productSearch, categories])
+
+  const addToCart = (product: Product, qty: number) => {
+    if (!product.id) return
+    setCart((prev) => {
+      const existing = prev.find((l) => l.productId === product.id)
+      if (existing) {
+        return prev.map((l) => (l.productId === product.id ? { ...l, quantity: l.quantity + qty } : l))
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id!,
+          productName: product.productName,
+          stockCode: product.stockCode,
+          unit: product.unit ?? 'ADET',
+          quantity: qty,
+          unitPrice: product.salesPrice ?? 0,
+          vatRate: product.salesVatRate ?? 20,
+        },
+      ]
+    })
+    setPendingQty(1)
+  }
+
+  const onProductClick = (product: Product) => addToCart(product, pendingQty)
+
+  const adjustQty = (productId: number, delta: number) => {
+    setCart((prev) => prev.map((l) => (l.productId === productId ? { ...l, quantity: Math.max(1, l.quantity + delta) } : l)).filter((l) => l.quantity > 0))
+  }
+
+  const removeLine = (productId: number) => setCart((prev) => prev.filter((l) => l.productId !== productId))
+
+  const setLineDiscount = (productId: number, discountType: 'AMOUNT' | 'PERCENT' | undefined, discountValue: number | undefined) => {
+    setCart((prev) => prev.map((l) => (l.productId === productId ? { ...l, discountType, discountValue } : l)))
+  }
+
+  const handleBarcodeSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    const raw = barcodeValue.trim()
+    if (!raw) return
+    setBarcodeValue('')
+    setBarcodeError(null)
+    const match = raw.match(MULTIPLIER_PATTERN)
+    const qty = match ? Number(match[1]) : pendingQty
+    const code = match ? match[2].trim() : raw
+    try {
+      const res = await apiClient.get<Product>(`/api/inventory/products/by-barcode/${encodeURIComponent(code)}`)
+      addToCart(res.data, qty)
+      playTone(880, 0.12)
+    } catch {
+      setBarcodeError(`Barkod bulunamadı: ${code}`)
+      playTone(220, 0.35)
+      setTimeout(() => setBarcodeError(null), 3000)
+    } finally {
+      barcodeInputRef.current?.focus()
+    }
+  }
+
+  const totals = useMemo(() => {
+    const rows = cart.map(lineTotals)
+    return {
+      gross: rows.reduce((s, r) => s + r.gross, 0),
+      discount: rows.reduce((s, r) => s + r.discountAmount, 0),
+      net: rows.reduce((s, r) => s + r.net, 0),
+      vat: rows.reduce((s, r) => s + r.vat, 0),
+      grand: rows.reduce((s, r) => s + r.total, 0),
+    }
+  }, [cart])
+
+  const changeAmount = paymentMode === 'NAKIT' && receivedCash ? Math.max(0, Number(receivedCash) - totals.grand) : 0
+  const splitRemaining = totals.grand - (Number(splitCash) || 0) - (Number(splitCard) || 0)
+
+  const canComplete =
+    cart.length > 0 &&
+    warehouseId != null &&
+    customer?.id != null &&
+    paymentMode != null &&
+    (paymentMode !== 'NAKIT' || (Number(receivedCash) || 0) >= totals.grand) &&
+    (paymentMode !== 'KREDI_KARTI' || cardAccountId != null) &&
+    (paymentMode !== 'NAKIT' || cashAccountId != null) &&
+    (paymentMode !== 'PARCALI' || (cashAccountId != null && cardAccountId != null && Math.abs(splitRemaining) < 0.01))
+
+  const resetSale = () => {
+    setCart([])
+    setPaymentMode(null)
+    setReceivedCash('')
+    setSplitCash('')
+    setSplitCard('')
+  }
+
+  const completeSale = async () => {
+    if (!canComplete || !warehouseId || !customer?.id || !paymentMode) return
+    setSaving(true)
+    setError(null)
+    try {
+      const cashPortion = paymentMode === 'KREDI_KARTI' ? 0 : paymentMode === 'PARCALI' ? Number(splitCash) || 0 : totals.grand;
+      const cardPortion = paymentMode === 'NAKIT' ? 0 : paymentMode === 'PARCALI' ? Number(splitCard) || 0 : totals.grand
+      const receiptRes = await apiClient.post<PosReceipt>('/api/sales/pos-receipts', {
+        warehouseId,
+        customerId: customer.id,
+        paymentType: paymentMode,
+        cashAmount: cashPortion,
+        cardAmount: cardPortion,
+        receivedCashAmount: paymentMode === 'KREDI_KARTI' ? undefined : Number(receivedCash) || cashPortion,
+        cashAccountId: cashPortion > 0 ? cashAccountId : undefined,
+        cardAccountId: cardPortion > 0 ? cardAccountId : undefined,
+        items: cart.map((l) => ({
+          productId: l.productId,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          vatRate: l.vatRate,
+          discountType: l.discountType,
+          discountValue: l.discountValue,
+        })),
+      })
+      const receipt = receiptRes.data
+
+      // bkz. sınıf yorumu - Tahsilat Fişi(leri) mevcut, tam doğrulanmış akışla ayrıca oluşturulur.
+      const today = new Date().toISOString().slice(0, 10)
+      let cashPaymentId: number | undefined
+      let cardPaymentId: number | undefined
+      try {
+        if (cashPortion > 0 && cashAccountId) {
+          const r = await apiClient.post('/api/finance/payments', {
+            paymentType: 'TAHSILAT',
+            paymentMethod: 'NAKIT',
+            partyType: 'CUSTOMER',
+            partyId: customer.id,
+            cashBankAccountId: cashAccountId,
+            amount: cashPortion,
+            paymentDate: today,
+          })
+          cashPaymentId = r.data.id
+        }
+        if (cardPortion > 0 && cardAccountId) {
+          const r = await apiClient.post('/api/finance/payments', {
+            paymentType: 'TAHSILAT',
+            paymentMethod: 'KREDI_KARTI',
+            partyType: 'CUSTOMER',
+            partyId: customer.id,
+            cashBankAccountId: cardAccountId,
+            grossAmount: cardPortion,
+            paymentDate: today,
+          })
+          cardPaymentId = r.data.id
+        }
+      } catch (payErr: any) {
+        setError(
+          `Fiş ${receipt.receiptNumber} oluşturuldu ancak Tahsilat Fişi kaydedilemedi: ${payErr.response?.data?.message ?? 'bilinmeyen hata'}. Lütfen Finans modülünden manuel kontrol edin.`,
+        )
+      }
+
+      const finalReceipt =
+        cashPaymentId || cardPaymentId
+          ? (await apiClient.post<PosReceipt>(`/api/sales/pos-receipts/${receipt.id}/attach-payments`, { cashPaymentId, cardPaymentId })).data
+          : receipt
+
+      setReceiptToPrint(finalReceipt)
+      resetSale()
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'Satış tamamlanamadı')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const filteredCustomers = customers.filter((c) => c.companyName.toLowerCase().includes(customerSearch.toLowerCase()))
+
+  if (locked) {
+    return (
+      <div className="pos-lock-overlay">
+        <Lock size={48} />
+        <p>Terminal Kilitli</p>
+        <button type="button" className="btn btn-primary" onClick={() => setLocked(false)}>
+          <Unlock size={16} /> Kilidi Aç
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pos-terminal">
+      <div className="pos-header">
+        <div className="pos-header-field">
+          <label>Depo</label>
+          <select value={warehouseId ?? ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.warehouseName}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="pos-header-field">
+          <label>Kasa (Nakit)</label>
+          <select value={cashAccountId ?? ''} onChange={(e) => setCashAccountId(Number(e.target.value) || null)}>
+            <option value="">Seçiniz</option>
+            {accounts
+              .filter((a) => a.accountType === 'KASA')
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.accountName}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="pos-header-field">
+          <label>Banka/POS (Kart)</label>
+          <select value={cardAccountId ?? ''} onChange={(e) => setCardAccountId(Number(e.target.value) || null)}>
+            <option value="">Seçiniz</option>
+            {accounts
+              .filter((a) => a.accountType === 'POS' || a.accountType === 'BANKA')
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.accountName}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="pos-header-field pos-header-customer">
+          <label>Aktif Müşteri</label>
+          <button type="button" className="pos-customer-btn" onClick={() => setShowCustomerModal(true)}>
+            {customer?.companyName ?? 'Müşteri Seçiniz'}
+          </button>
+        </div>
+        <button type="button" className="pos-lock-btn" onClick={() => setLocked(true)} title="Hızlı Kilit">
+          <Lock size={18} />
+        </button>
+      </div>
+
+      {error && <p className="form-error" style={{ margin: '0 1rem' }}>{error}</p>}
+
+      <div className="pos-body">
+        <div className="pos-left">
+          <form onSubmit={handleBarcodeSubmit} className="pos-barcode-row">
+            <input
+              ref={barcodeInputRef}
+              className="pos-barcode-input"
+              value={barcodeValue}
+              onChange={(e) => setBarcodeValue(e.target.value)}
+              placeholder="Barkod okutun veya yazıp Enter'a basın... (örn. 5*BARKOD)"
+              autoFocus
+            />
+          </form>
+          {barcodeError && <p className="form-error">{barcodeError}</p>}
+
+          <div className="pos-category-bar">
+            <button type="button" className={`pos-category-btn${activeCategoryId === 'ALL' ? ' active' : ''}`} onClick={() => setActiveCategoryId('ALL')}>
+              Tümü
+            </button>
+            {topCategories.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`pos-category-btn${activeCategoryId === c.id ? ' active' : ''}`}
+                onClick={() => setActiveCategoryId(c.id ?? 'ALL')}
+              >
+                {c.name}
+              </button>
+            ))}
+            <div className="pos-product-search">
+              <Search size={14} />
+              <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Ürün ara..." />
+            </div>
+          </div>
+
+          <div className="pos-quick-qty">
+            <span>Hızlı Miktar:</span>
+            {QUICK_QUANTITIES.map((q) => (
+              <button key={q} type="button" className={`pos-qty-chip${pendingQty === q ? ' active' : ''}`} onClick={() => setPendingQty(q)}>
+                {q}
+              </button>
+            ))}
+            {pendingQty !== 1 && (
+              <span className="form-hint">Sonraki ürün tıklamasında {pendingQty} adet eklenecek</span>
+            )}
+          </div>
+
+          <div className="pos-product-grid">
+            {visibleProducts.map((p) => {
+              const outOfStock = (p.currentStock ?? 0) <= 0
+              return (
+                <button key={p.id} type="button" className={`pos-product-card${outOfStock ? ' out-of-stock' : ''}`} onClick={() => onProductClick(p)}>
+                  <span className="pos-product-name">{p.productName}</span>
+                  <span className="pos-product-stock">{outOfStock ? 'STOKTA YOK' : `Stok: ${p.currentStock ?? 0}`}</span>
+                  <span className="pos-product-price">{money(p.salesPrice ?? 0)}</span>
+                </button>
+              )
+            })}
+            {visibleProducts.length === 0 && <p className="form-hint">Bu kategoride ürün bulunamadı.</p>}
+          </div>
+        </div>
+
+        <div className="pos-right">
+          <div className="pos-cart">
+            {cart.length === 0 && (
+              <p className="form-hint" style={{ textAlign: 'center', marginTop: '2rem' }}>
+                <ShoppingCart size={24} /> Sepet boş
+              </p>
+            )}
+            {cart.map((l) => {
+              const t = lineTotals(l)
+              return (
+                <div key={l.productId} className="pos-cart-line">
+                  <div className="pos-cart-line-top">
+                    <span className="pos-cart-line-name">{l.productName}</span>
+                    <button type="button" className="icon-btn icon-btn-danger" onClick={() => removeLine(l.productId)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  <div className="pos-cart-line-mid">
+                    <div className="pos-cart-qty">
+                      <button type="button" onClick={() => adjustQty(l.productId, -1)}>
+                        <Minus size={12} />
+                      </button>
+                      <span>{l.quantity}</span>
+                      <button type="button" onClick={() => adjustQty(l.productId, 1)}>
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                    <span className="form-hint">
+                      {money(l.unitPrice)} × %{l.vatRate} KDV
+                    </span>
+                    <span className="pos-cart-line-total">{money(t.total)}</span>
+                  </div>
+                  <div className="pos-cart-line-discount">
+                    <select
+                      value={l.discountType ?? ''}
+                      onChange={(e) => setLineDiscount(l.productId, (e.target.value || undefined) as 'AMOUNT' | 'PERCENT' | undefined, l.discountValue)}
+                    >
+                      <option value="">İskonto Yok</option>
+                      <option value="PERCENT">İskonto %</option>
+                      <option value="AMOUNT">İskonto TL</option>
+                    </select>
+                    {l.discountType && (
+                      <input
+                        type="number"
+                        min={0}
+                        value={l.discountValue ?? ''}
+                        onChange={(e) => setLineDiscount(l.productId, l.discountType, Number(e.target.value))}
+                        style={{ width: '5rem' }}
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="pos-totals">
+            <div>
+              <span>Ara Toplam</span>
+              <span>{money(totals.net)}</span>
+            </div>
+            <div>
+              <span>Toplam İskonto</span>
+              <span>{money(totals.discount)}</span>
+            </div>
+            <div>
+              <span>Toplam KDV</span>
+              <span>{money(totals.vat)}</span>
+            </div>
+            <div className="pos-totals-grand">
+              <span>Ödenecek Genel Tutar</span>
+              <span>{money(totals.grand)}</span>
+            </div>
+          </div>
+
+          <div className="pos-payment-buttons">
+            <button type="button" className={`pos-payment-btn${paymentMode === 'NAKIT' ? ' active' : ''}`} onClick={() => setPaymentMode('NAKIT')}>
+              <Wallet size={18} /> NAKİT
+            </button>
+            <button
+              type="button"
+              className={`pos-payment-btn${paymentMode === 'KREDI_KARTI' ? ' active' : ''}`}
+              onClick={() => setPaymentMode('KREDI_KARTI')}
+            >
+              <ShoppingCart size={18} /> KREDİ KARTI / POS
+            </button>
+            <button type="button" className={`pos-payment-btn${paymentMode === 'PARCALI' ? ' active' : ''}`} onClick={() => setPaymentMode('PARCALI')}>
+              <SplitSquareHorizontal size={18} /> PARÇALI ÖDEME
+            </button>
+          </div>
+
+          {paymentMode === 'NAKIT' && (
+            <div className="pos-payment-detail">
+              <label>
+                Alınan Nakit
+                <input type="number" min={0} value={receivedCash} onChange={(e) => setReceivedCash(e.target.value)} autoFocus />
+              </label>
+              <div className="pos-change">Para Üstü: {money(changeAmount)}</div>
+            </div>
+          )}
+          {paymentMode === 'PARCALI' && (
+            <div className="pos-payment-detail">
+              <label>
+                Nakit Tutar
+                <input type="number" min={0} value={splitCash} onChange={(e) => setSplitCash(e.target.value)} />
+              </label>
+              <label>
+                Kredi Kartı Tutar
+                <input type="number" min={0} value={splitCard} onChange={(e) => setSplitCard(e.target.value)} />
+              </label>
+              <div className={Math.abs(splitRemaining) < 0.01 ? 'form-hint' : 'form-error'}>
+                {Math.abs(splitRemaining) < 0.01 ? 'Tutarlar eşleşiyor' : `Kalan: ${money(splitRemaining)}`}
+              </div>
+            </div>
+          )}
+
+          <button type="button" className="btn btn-primary pos-complete-btn" disabled={!canComplete || saving} onClick={completeSale}>
+            {saving ? 'İşleniyor...' : 'Satışı Tamamla'}
+          </button>
+        </div>
+      </div>
+
+      {showCustomerModal && (
+        <Modal title="Müşteri Seç" onClose={() => setShowCustomerModal(false)}>
+          <input placeholder="Müşteri ara..." value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)} style={{ width: '100%', marginBottom: '0.6rem' }} />
+          <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+            {filteredCustomers.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="pos-customer-option"
+                onClick={() => {
+                  setCustomer(c)
+                  setShowCustomerModal(false)
+                }}
+              >
+                {c.companyName} {c.taxNumber && <span className="form-hint">({c.taxNumber})</span>}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+
+      {receiptToPrint && <PosReceiptPrintModal receipt={receiptToPrint} onClose={() => setReceiptToPrint(null)} />}
+    </div>
+  )
+}
+
+/** bkz. GÖREV bölüm 2.C.4 "80mm Termal Fiş Önizleme ve Yazdır Modalı". */
+export function PosReceiptPrintModal({ receipt, onClose }: { receipt: PosReceipt; onClose: () => void }) {
+  return (
+    <Modal title="Fiş Önizleme" onClose={onClose}>
+      <div className="pos-receipt-print" id="pos-receipt-print-area">
+        <div className="pos-receipt-header">
+          <strong>{receipt.receiptNumber}</strong>
+          <span>{receipt.saleDatetime ? new Date(receipt.saleDatetime).toLocaleString('tr-TR') : ''}</span>
+        </div>
+        <div>Müşteri: {receipt.customerName ?? '-'}</div>
+        <div>Depo: {receipt.warehouseName ?? '-'}</div>
+        <hr />
+        {receipt.items.map((it) => (
+          <div key={it.id} className="pos-receipt-item">
+            <div>{it.productName}</div>
+            <div className="pos-receipt-item-row">
+              <span>
+                {it.quantity} {it.unit} × {money(it.unitPrice)}
+              </span>
+              <span>{money(it.lineTotal ?? 0)}</span>
+            </div>
+          </div>
+        ))}
+        <hr />
+        <div className="pos-receipt-item-row">
+          <span>Ara Toplam</span>
+          <span>{money(receipt.netTotal ?? 0)}</span>
+        </div>
+        <div className="pos-receipt-item-row">
+          <span>KDV</span>
+          <span>{money(receipt.vatTotal ?? 0)}</span>
+        </div>
+        <div className="pos-receipt-item-row pos-receipt-grand">
+          <span>GENEL TOPLAM</span>
+          <span>{money(receipt.grandTotal ?? 0)}</span>
+        </div>
+        <hr />
+        <div>Ödeme: {receipt.paymentType}</div>
+        {receipt.paymentType !== 'KREDI_KARTI' && receipt.receivedCashAmount != null && (
+          <>
+            <div className="pos-receipt-item-row">
+              <span>Alınan Nakit</span>
+              <span>{money(receipt.receivedCashAmount)}</span>
+            </div>
+            <div className="pos-receipt-item-row">
+              <span>Para Üstü</span>
+              <span>{money(receipt.changeAmount ?? 0)}</span>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="card-actions">
+        <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <X size={14} /> Kapat
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+          <Printer size={14} /> Yazdır
+        </button>
+      </div>
+    </Modal>
+  )
+}

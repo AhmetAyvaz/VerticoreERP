@@ -609,6 +609,55 @@ export interface JournalEntry {
   reversalEntryId?: number
 }
 
+/** bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt. */
+export interface PosReceiptItem {
+  id?: number
+  productId: number
+  stockCode?: string
+  productName?: string
+  unit?: string
+  quantity: number
+  unitPrice: number
+  vatRate: number
+  discountType?: 'AMOUNT' | 'PERCENT'
+  discountValue?: number
+  netAmount?: number
+  vatAmount?: number
+  lineTotal?: number
+}
+
+export interface PosReceipt {
+  id?: number
+  receiptNumber?: string
+  saleDatetime?: string
+  warehouseId: number
+  warehouseName?: string
+  customerId: number
+  customerName?: string
+  cashierUserId?: number
+  cashierName?: string
+  paymentType: 'NAKIT' | 'KREDI_KARTI' | 'PARCALI'
+  cashAmount?: number
+  cardAmount?: number
+  receivedCashAmount?: number
+  changeAmount?: number
+  cashAccountId?: number
+  cashAccountName?: string
+  cardAccountId?: number
+  cardAccountName?: string
+  cashPaymentId?: number
+  cardPaymentId?: number
+  netTotal?: number
+  vatTotal?: number
+  discountTotal?: number
+  grandTotal?: number
+  status?: 'SATILDI' | 'IPTAL'
+  invoiceStatus?: 'FATURALANMADI' | 'FATURALANDI'
+  invoiceId?: number
+  invoiceNumber?: string
+  items: PosReceiptItem[]
+}
+
 export interface Invoice {
   id?: number
   companyId?: number

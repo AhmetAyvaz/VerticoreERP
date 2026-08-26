@@ -28,5 +28,10 @@ public enum StockMovementType {
     IRSALIYE_RED_KARANTINA,
     /** bkz. aynı bölüm - Kısmi Kabul'de "Giden Miktar - Kabul Edilen Miktar" farkının
      * `product.quarantineStock`a yazılması. */
-    KISMI_KABUL_KARANTINA
+    KISMI_KABUL_KARANTINA,
+    /** bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt
+     * bölüm 2.C.1 "STOK_CIKIS" - perakende kasa fişi satışı, `PosReceiptService#complete`. */
+    POS_CIKIS,
+    /** bkz. aynı GÖREV bölüm 3.B "Fiş İptal" - "STOK_GIRIS" (ters kayıt), `PosReceiptService#cancel`. */
+    POS_IPTAL
 }

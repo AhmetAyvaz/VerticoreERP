@@ -107,6 +107,23 @@ public class ProductController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt
+     * bölüm 2.B "Barkod Input" - POS Terminali'nin her okutmada tek bir hızlı sorguyla ürünü
+     * (birincil VEYA ikincil, herhangi bir barkodundan) bulması için; liste ekranı N+1-önleyici
+     * amaçla yalnızca birincil barkodu taşıdığından (bkz. yukarıdaki #list yorumu) bu ayrı,
+     * hedefli uç nokta eklendi. */
+    @GetMapping("/by-barcode/{barcode}")
+    public ResponseEntity<ProductDto> getByBarcode(@PathVariable String barcode) {
+        Long companyId = CurrentUser.get().companyId();
+        Map<Long, String> categoryPathLabelById = categoryPathLabelMap(companyId);
+        return productBarcodeRepository
+                .findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
+                .flatMap(pb -> productRepository.findById(pb.getProductId()))
+                .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById, barcodesOf(companyId, p.getId()), null)))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @PostMapping
     @Transactional
     public ProductDto create(@RequestBody ProductDto request) {

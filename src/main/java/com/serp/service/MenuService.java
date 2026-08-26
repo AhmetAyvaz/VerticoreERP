@@ -24,7 +24,12 @@ public class MenuService {
             // yapilir - route'lar (App.tsx) DEGISMEDI, yalnizca sidebar'dan kaldirildi.
             MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
-            MenuEntryDefinition.booleanGated("/sales/pos", "Hizli Satis (POS)", "SALES", "POS_ENABLED"),
+            // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
+            // prompt bölüm 1 - eski tekil "Hizli Satis (POS)" (/sales/pos) kaydı bu iki kayıtla
+            // DEĞİŞTİRİLDİ; AYNI POS_ENABLED gate'i (madde 42'nin Sektörel Profil Sihirbazı
+            // toggle'ı) korundu.
+            MenuEntryDefinition.booleanGated("/sales/pos/terminal", "POS Terminali", "SALES", "POS_ENABLED"),
+            MenuEntryDefinition.booleanGated("/sales/pos/receipts", "Sicak Satis ve POS Kasa Fisleri", "SALES", "POS_ENABLED"),
             // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
             // prompt bölüm 1 - Satış/Satın Alma/Stok Hareketleri İŞLEMLER'den RAPORLAR'a taşındı;
             // rota "/reports/movements" öneki aldığı için AppLayout.tsx'in categorize() otomatik
