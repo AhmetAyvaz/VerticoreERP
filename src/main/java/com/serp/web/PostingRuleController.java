@@ -1,30 +1,78 @@
 package com.serp.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.serp.domain.accounting.AmountBasis;
+import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.accounting.PostingRule;
 import com.serp.domain.accounting.PostingRuleLine;
+import com.serp.domain.accounting.PostingSide;
+import com.serp.engine.token.DefaultCashAccountTokenStrategy;
+import com.serp.engine.token.DefaultPaymentAccountTokenStrategy;
+import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.PostingRuleRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.web.dto.PostingRuleDto;
 import com.serp.web.dto.PostingRuleLineDto;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * bkz. serp-spec.md SS5.3 (Otomatik Yevmiye Entegrasyon Kurallari Sayfasi).
- * Faz 1'de salt-okunur: kurallar V2 migration ile seed edilir (bkz. SS9.3
- * ornek kurallari); dinamik JSON kosul editoru gelecek bir fazin kapsamidir.
+ * bkz. "YEV MİYE OTOMASYONU" MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master promptu -
+ * Faz 1'in salt-okunur görünümü (bkz. serp-spec.md SS5.3, eski sınıf yorumu) TAM CRUD'a
+ * (create/update/delete/duplicate/toggle-active) yükseltildi; kurallar artık `/accounting/
+ * posting-rules` sayfasındaki görsel "Yevmiye Otomasyonu" panelinden yönetilebilir - V2
+ * migration'ın seed ettiği 5 kural hâlâ geçerli, sadece artık salt-okunur DEĞİL.
  */
 @RestController
 @RequestMapping("/api/accounting/posting-rules")
 public class PostingRuleController {
 
     private final PostingRuleRepository postingRuleRepository;
+    private final ChartOfAccountRepository chartOfAccountRepository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public PostingRuleController(PostingRuleRepository postingRuleRepository) {
+    /** bkz. AccountCodeResolver'ın DESTEKLEDİĞİ gerçek token'lar (bkz. DefaultCashAccountTokenStrategy/
+     * DefaultPaymentAccountTokenStrategy) - kural satırı `account_code`si TDHP kodu DEĞİLSE
+     * SADECE bu iki değerden biri olabilir, aksi halde motor rotayı bulamaz. */
+    private static final List<String> KNOWN_ACCOUNT_TOKENS =
+            List.of(DefaultCashAccountTokenStrategy.TOKEN, DefaultPaymentAccountTokenStrategy.TOKEN);
+
+    /** bkz. sınıf yorumu bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - gerçek fatura
+     * tutarları bu aşamada (kural TASARIM zamanı, henüz hiçbir belge YOK) bilinmediğinden,
+     * PostingRuleEngine#assertBalanced'ın YAPTIĞI gerçek tutar toplamı burada YAPILAMAZ; bunun
+     * yerine her `AmountBasis`in GERÇEKTE hangi temel bileşenlerden (net/vat/cost) oluştuğunu
+     * bilen simgesel bir "ağırlık vektörü" karşılaştırması yapılır - GRAND_TOTAL = NET_TOTAL +
+     * VAT_TOTAL (bu projenin değişmez muhasebe özdeşliği) olduğundan, örn. Borç[GRAND_TOTAL] ile
+     * Alacak[NET_TOTAL + VAT_TOTAL] bu vektör karşılaştırmasında EŞİT çıkar - GÖREV'in kendi
+     * "Borç tarafında GRAND_TOTAL varsa, Alacak tarafında NET_TOTAL + VAT_TOTAL... bulunması
+     * zorunludur" örneğiyle BİREBİR. Frontend'deki `balanceCheck` fonksiyonu AYNI mantığı
+     * kullanır (bkz. PostingRuleModal.tsx) - bu, backend'in SADECE bir tekrar/güvenlik ağı
+     * olduğu, tek kaynak olmadığı anlamına gelir.
+     */
+    private static Map<String, Integer> basisWeight(AmountBasis basis) {
+        Map<String, Integer> w = new java.util.HashMap<>();
+        switch (basis) {
+            case NET_TOTAL -> w.put("net", 1);
+            case VAT_TOTAL -> w.put("vat", 1);
+            case GRAND_TOTAL -> {
+                w.put("net", 1);
+                w.put("vat", 1);
+            }
+            case COST_TOTAL -> w.put("cost", 1);
+        }
+        return w;
+    }
+
+    public PostingRuleController(
+            PostingRuleRepository postingRuleRepository, ChartOfAccountRepository chartOfAccountRepository) {
         this.postingRuleRepository = postingRuleRepository;
+        this.chartOfAccountRepository = chartOfAccountRepository;
     }
 
     @GetMapping
@@ -37,9 +85,182 @@ public class PostingRuleController {
                 .toList();
     }
 
+    @PostMapping
+    @Transactional
+    public PostingRuleDto create(@RequestBody PostingRuleDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        PostingRule rule = new PostingRule();
+        rule.setCompanyId(companyId);
+        rule.setCreatedAt(java.time.LocalDateTime.now());
+        applyAndValidate(rule, request, companyId);
+        PostingRule saved = postingRuleRepository.save(rule);
+        return toDto(saved);
+    }
+
+    @PutMapping("/{id}")
+    @Transactional
+    public PostingRuleDto update(@PathVariable Long id, @RequestBody PostingRuleDto request) {
+        Long companyId = CurrentUser.get().companyId();
+        PostingRule rule = findOwned(id, companyId);
+        applyAndValidate(rule, request, companyId);
+        PostingRule saved = postingRuleRepository.save(rule);
+        return toDto(saved);
+    }
+
+    /** bkz. GÖREV bölüm 2.A "Aktif/Pasif Toggle Switch" - kart üzerindeki tek-tıkla aç/kapa
+     * anahtarı; kuralın GERİ KALANINI (koşullar/satırlar) yeniden GÖNDERMEDEN tek bir alanı
+     * değiştirir - modal açmayı gerektiren tam `update`den BİLİNÇLİ olarak ayrı, hafif bir
+     * uç nokta. */
+    @PatchMapping("/{id}/active")
+    @Transactional
+    public PostingRuleDto setActive(@PathVariable Long id, @RequestBody Map<String, Boolean> body) {
+        Long companyId = CurrentUser.get().companyId();
+        PostingRule rule = findOwned(id, companyId);
+        Boolean isActive = body.get("isActive");
+        if (isActive == null) {
+            throw new BusinessRuleViolationException("isActive alani zorunludur.");
+        }
+        rule.setIsActive(isActive);
+        return toDto(postingRuleRepository.save(rule));
+    }
+
+    /** bkz. GÖREV bölüm 2.A "📋 Kopyala" - kuralın TAMAMINI (koşullar + satırlar) yeni, BAĞIMSIZ
+     * bir kayda klonlar. Kopya BİLİNÇLİ olarak `isActive=false` başlar (iki aktif kuralın AYNI
+     * event/öncelikte aynı anda motoru tetiklemesi gibi sürpriz bir durumu önlemek için) -
+     * kullanıcı kopyayı düzenleyip kasıtlı olarak aktifleştirmelidir.
+     */
+    @PostMapping("/{id}/duplicate")
+    @Transactional
+    public PostingRuleDto duplicate(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PostingRule original = findOwned(id, companyId);
+        PostingRule copy = new PostingRule();
+        copy.setCompanyId(companyId);
+        copy.setName(original.getName() + " (Kopya)");
+        copy.setEventType(original.getEventType());
+        copy.setConditionJson(original.getConditionJson());
+        copy.setPriority(original.getPriority());
+        copy.setIsActive(false);
+        copy.setCreatedAt(java.time.LocalDateTime.now());
+        List<PostingRuleLine> lines = new ArrayList<>();
+        for (PostingRuleLine src : original.getLines()) {
+            PostingRuleLine line = new PostingRuleLine();
+            line.setPostingRule(copy);
+            line.setAccountCode(src.getAccountCode());
+            line.setSide(src.getSide());
+            line.setAmountBasis(src.getAmountBasis());
+            line.setLineOrder(src.getLineOrder());
+            lines.add(line);
+        }
+        copy.setLines(lines);
+        return toDto(postingRuleRepository.save(copy));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PostingRule rule = findOwned(id, companyId);
+        postingRuleRepository.delete(rule);
+        return ResponseEntity.noContent().build();
+    }
+
+    private PostingRule findOwned(Long id, Long companyId) {
+        return postingRuleRepository
+                .findById(id)
+                .filter(r -> companyId.equals(r.getCompanyId()))
+                .orElseThrow(() -> new ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Kural bulunamadi: id=" + id));
+    }
+
+    /** bkz. GÖREV bölüm 3 (Rule Builder Modal) - hem create hem update AYNI doğrulama zincirinden
+     * geçer: isim/tetikleyici zorunlu, en az 2 satır (dengeli bir kayıt için asgari), her satırın
+     * hesap kodu GEÇERLİ (gerçek bir TDHP kodu ya da bilinen bir sistem değişkeni token'ı) olmalı,
+     * ve Borç/Alacak vektörleri DENGELİ olmalı (bkz. sınıf yorumu `basisWeight`). */
+    private void applyAndValidate(PostingRule rule, PostingRuleDto request, Long companyId) {
+        if (request.getName() == null || request.getName().isBlank()) {
+            throw new BusinessRuleViolationException("Kural Adi zorunludur.");
+        }
+        if (request.getEventType() == null || request.getEventType().isBlank()) {
+            throw new BusinessRuleViolationException("Tetikleyici Olay (eventType) zorunludur.");
+        }
+        PostingEventType eventType;
+        try {
+            eventType = PostingEventType.valueOf(request.getEventType());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleViolationException("Gecersiz Tetikleyici Olay: " + request.getEventType());
+        }
+        if (request.getConditionJson() != null && !request.getConditionJson().isBlank()) {
+            try {
+                objectMapper.readTree(request.getConditionJson());
+            } catch (Exception e) {
+                throw new BusinessRuleViolationException("Gecersiz sart JSON'i.");
+            }
+        }
+        List<PostingRuleLineDto> lineDtos = request.getLines();
+        if (lineDtos == null || lineDtos.size() < 2) {
+            throw new BusinessRuleViolationException("Bir kuralda en az bir Borc, en az bir Alacak satiri olmalidir (asgari 2 satir).");
+        }
+        List<PostingRuleLine> lines = new ArrayList<>();
+        Map<String, Integer> debitVector = new java.util.HashMap<>();
+        Map<String, Integer> creditVector = new java.util.HashMap<>();
+        boolean hasDebit = false;
+        boolean hasCredit = false;
+        int order = 1;
+        for (PostingRuleLineDto lineDto : lineDtos) {
+            if (lineDto.getAccountCode() == null || lineDto.getAccountCode().isBlank()) {
+                throw new BusinessRuleViolationException("Her satirin Hesap Kodu secilmelidir.");
+            }
+            String accountCode = lineDto.getAccountCode().trim();
+            boolean isToken = KNOWN_ACCOUNT_TOKENS.contains(accountCode);
+            if (!isToken && chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, accountCode).isEmpty()) {
+                throw new BusinessRuleViolationException(
+                        "Gecersiz Hesap Kodu: " + accountCode + " (Tek Duzen Hesap Plani'nda tanimli degil ve bilinen bir sistem degiskeni de degil).");
+            }
+            if (lineDto.getSide() == null) {
+                throw new BusinessRuleViolationException("Her satirin Yonu (Borc/Alacak) secilmelidir.");
+            }
+            PostingSide side;
+            AmountBasis basis;
+            try {
+                side = PostingSide.valueOf(lineDto.getSide());
+                basis = AmountBasis.valueOf(lineDto.getAmountBasis());
+            } catch (Exception e) {
+                throw new BusinessRuleViolationException("Gecersiz Yon veya Tutar Bazi.");
+            }
+            Map<String, Integer> vector = side == PostingSide.DEBIT ? debitVector : creditVector;
+            if (side == PostingSide.DEBIT) hasDebit = true; else hasCredit = true;
+            basisWeight(basis).forEach((k, v) -> vector.merge(k, v, Integer::sum));
+
+            PostingRuleLine line = new PostingRuleLine();
+            line.setPostingRule(rule);
+            line.setAccountCode(accountCode);
+            line.setSide(side);
+            line.setAmountBasis(basis);
+            line.setLineOrder(lineDto.getLineOrder() != null ? lineDto.getLineOrder() : order);
+            lines.add(line);
+            order++;
+        }
+        if (!hasDebit || !hasCredit) {
+            throw new BusinessRuleViolationException("Kural en az bir Borc VE en az bir Alacak satiri icermelidir.");
+        }
+        if (!debitVector.equals(creditVector)) {
+            throw new BusinessRuleViolationException(
+                    "Borc ve Alacak tutar bazlari dengeli degil - Borc/Alacak toplamlarinin (Net+KDV bazinda) esit olmasi gerekir.");
+        }
+        rule.setName(request.getName().trim());
+        rule.setEventType(eventType);
+        rule.setConditionJson(request.getConditionJson());
+        rule.setPriority(request.getPriority() != null ? request.getPriority() : 0);
+        rule.setIsActive(request.getIsActive() != null ? request.getIsActive() : true);
+        rule.getLines().clear();
+        rule.getLines().addAll(lines);
+    }
+
     private PostingRuleDto toDto(PostingRule rule) {
         PostingRuleDto dto = new PostingRuleDto();
         dto.setId(rule.getId());
+        dto.setName(rule.getName());
         dto.setEventType(rule.getEventType() == null ? null : rule.getEventType().name());
         dto.setConditionJson(rule.getConditionJson());
         dto.setPriority(rule.getPriority());

@@ -2925,6 +2925,271 @@ tbody tr:last-child td {
   border-radius: var(--radius);
 }
 
+/* bkz. "YEV MİYE OTOMASYONU" MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master promptu
+ * bölüm 2 "Kural Kartları Bileşeni" - GÖREV'in Tailwind sınıflarının (bg-white rounded-xl
+ * border border-slate-200 p-5 shadow-sm space-y-4) bu projenin CSS custom-property/camsı
+ * sistemine çevirisi - `.card`/`.kpi-card` ile AYNI camsı aileden (bkz. madde 95). */
+.posting-rule-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.posting-rule-card {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.posting-rule-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.posting-rule-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.posting-rule-card-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.posting-rule-card-priority {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: #f1f5f9;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-sm);
+}
+.posting-rule-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* bkz. GÖREV bölüm 2.A "Aktif/Pasif Toggle Switch" - projede henüz bir pil-şeklinde
+ * toggle bileşeni YOKTU (diğer tüm sayfalar düz checkbox kullanıyordu) - GÖREV'in AÇIKÇA
+ * istediği görsel bir switch, bu YENİ, paylaşılan `.switch` sınıfıyla eklendi. */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switch-slider {
+  position: absolute;
+  inset: 0;
+  background: #cbd5e1;
+  border-radius: 999px;
+  transition: background-color 0.15s;
+}
+.switch-slider::before {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 3px;
+  top: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  transition: transform 0.15s;
+}
+.switch input:checked + .switch-slider {
+  background: var(--color-success);
+}
+.switch input:checked + .switch-slider::before {
+  transform: translateX(16px);
+}
+.posting-rule-card-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* bkz. GÖREV bölüm 2.B "Tetikleyici Event Badge: Mor rozet". */
+.posting-rule-trigger-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #faf5ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+}
+/* bkz. GÖREV bölüm 2.B "Şart Badge'leri: Mavi/Gri soft rozetler". */
+.posting-rule-condition-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+  border: 1px solid #bfdbfe;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+}
+/* bkz. GÖREV bölüm 2.C "Yevmiye Şablon Tablosu (THEN / İSE)". */
+.posting-rule-template-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.posting-rule-template-table th {
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.posting-rule-template-table td {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: var(--color-text);
+}
+.posting-rule-template-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* bkz. GÖREV bölüm 3 "Kural Oluşturma ve Düzenleme Modalı" (PostingRuleModal.tsx). */
+.posting-rule-modal-section {
+  margin-bottom: var(--space-5);
+}
+.posting-rule-modal-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+.posting-rule-modal-section-header h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-muted);
+}
+.posting-rule-condition-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  margin-bottom: 0.5rem;
+}
+.posting-rule-condition-row > select,
+.posting-rule-condition-row > input {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+.posting-rule-condition-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex: 2 1 240px;
+}
+.posting-rule-condition-checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.posting-rule-line-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+@media (max-width: 640px) {
+  .posting-rule-line-columns {
+    grid-template-columns: 1fr;
+  }
+}
+.posting-rule-line-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.posting-rule-line-column-header {
+  align-self: flex-start;
+}
+.posting-rule-line-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.posting-rule-line-row .searchable-select {
+  flex: 2;
+}
+.posting-rule-line-row select {
+  flex: 1;
+  min-width: 130px;
+}
+/* bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - canlı uyarı mesajı. */
+.posting-rule-balance-hint {
+  margin-top: var(--space-3);
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.posting-rule-balance-ok {
+  background: var(--color-success-bg-soft);
+  color: var(--color-success);
+  border: 1px solid #bbf7d0;
+}
+.posting-rule-balance-error {
+  background: var(--color-danger-bg-soft);
+  color: var(--color-danger);
+  border: 1px solid #fecaca;
+}
+/* bkz. AccountOrTokenPicker.tsx - `.searchable-select-menu` ile AYNI görsel aile, ama
+ * OptGroup başlıkları (`.account-picker-optgroup`) taşıyan ayrı bir sınıf. */
+.account-picker-menu {
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 9999;
+}
+.account-picker-optgroup {
+  padding: 0.4rem 0.75rem 0.2rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
 /* bkz. GÖREV bölüm 2.A (madde 45) - Asenkron Sistem Barkodu durum rozeti (ProductBarcodeManager.tsx). */
 .barcode-status-pill {
   display: inline-flex;

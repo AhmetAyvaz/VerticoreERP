@@ -174,8 +174,11 @@ public class MenuService {
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -
             // rota DEĞİŞMEDİ, sadece AppLayout.tsx'in categorize() fonksiyonu bu rotayı artık
             // SETUP degil KURULUM'a yerlestiriyor.
-            MenuEntryDefinition.always(
-                    "/accounting/posting-rules", "Otomatik Yevmiye Entegrasyon Kurallari", "ACCOUNTING"),
+            // bkz. "YEVMİYE OTOMASYONU MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master
+            // promptu bölüm 1 - menü adı "Otomatik Yevmiye Entegrasyon Kuralları" -> "Yevmiye
+            // Otomasyonu" olarak kısaltıldı (sayfa artık salt-okunur DEĞİL, tam interaktif bir
+            // panel olduğundan eski isim artık yetersiz/uzun kalıyordu).
+            MenuEntryDefinition.always("/accounting/posting-rules", "Yevmiye Otomasyonu", "ACCOUNTING"),
             // bkz. yukarıdaki GÖREV bölüm 4.A - "Muhasebe Hareketleri" MUHASEBE -> İŞLEMLER'den
             // MUHASEBE -> RAPORLAR'a taşındı; madde 90'ın Satış/Satın Alma/Stok Hareketleri'nde
             // kullandığı AYNI teknik (rota adına "/reports/" eklemek, AppLayout.tsx'teki

@@ -24,6 +24,13 @@ public class PostingRule {
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 
+    /** bkz. "YEVMİYE OTOMASYONU MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master promptu
+     * bölüm 1/3 (V54 migration) - Faz 1'in salt-okunur görünümünde kural adı YOKTU (kart
+     * başlığında ham `event_type` gösteriliyordu); artık kullanıcı tarafından girilen,
+     * zorunlu bir isim. */
+    @Column(nullable = false, length = 150)
+    private String name;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "event_type", nullable = false, length = 50)
     private PostingEventType eventType;

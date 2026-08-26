@@ -10,6 +10,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class PostingRuleDto {
     private Long id;
+    private String name;
     private String eventType;
     private String conditionJson;
     private Integer priority;

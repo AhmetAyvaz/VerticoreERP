@@ -562,6 +562,34 @@ export interface ChartOfAccountImportResult {
   preview?: { accountCode: string; accountName: string; accountLevel: string; parentCode?: string; newAccount: boolean }[]
 }
 
+/** bkz. "YEV MİYE OTOMASYONU" MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master promptu -
+ * `condition_json`in tek bir koşul düğümü ({"field":...,"operator":...,"value":...}) - Rule
+ * Builder Modal bunu görsel bir satıra çevirir/geri paketler (bkz. PostingRuleModal.tsx). */
+export interface PostingRuleCondition {
+  field: string
+  operator: 'EQUALS' | 'NOT_EQUALS' | 'IN' | 'GREATER_THAN' | 'LESS_THAN'
+  value: string | number | string[]
+}
+
+export interface PostingRuleLine {
+  accountCode: string
+  side: 'DEBIT' | 'CREDIT'
+  amountBasis: 'NET_TOTAL' | 'VAT_TOTAL' | 'GRAND_TOTAL' | 'COST_TOTAL'
+  lineOrder: number
+}
+
+export interface PostingRule {
+  id?: number
+  name: string
+  eventType: string
+  /** Ham JSON metni - `{"all":[...]}` şekli (bkz. ConditionEvaluator.java). Boş/undefined ise
+   * koşulsuz (her zaman eşleşir) kural. */
+  conditionJson?: string
+  priority: number
+  isActive: boolean
+  lines: PostingRuleLine[]
+}
+
 export interface JournalEntryLine {
   accountCode: string
   /** bkz. GÖREV bölüm 3.B.2 (madde 47) - salt-okunur, hesap kodu secilince otomatik dolar. */
