@@ -68,7 +68,7 @@ import { InvoiceTypesPage } from './pages/accounting/setup/InvoiceTypesPage'
 import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
-import { SettingsPage } from './pages/settings/SettingsPage'
+import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
@@ -220,14 +220,21 @@ function App() {
           <Route path="sales/returns/form" element={<ReturnFormPage direction="SALES" />} />
           <Route path="purchases/returns/form" element={<ReturnFormPage direction="PURCHASE" />} />
           <Route path="sales/settings/customer-groups" element={<CustomerGroupListPage />} />
-          <Route path="sales/settings" element={<SettingsPage module="SALES" title="Satis Kurulumu" />} />
           <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />
-          <Route path="purchases/settings" element={<SettingsPage module="PURCHASE" title="Satin Alma Kurulumu" />} />
           <Route path="inventory/settings/categories" element={<CategoryTreePage />} />
-          <Route path="inventory/settings" element={<SettingsPage module="INVENTORY" title="Stok Kurulumu" />} />
-          <Route path="finance/settings" element={<SettingsPage module="FINANCE" title="Finans Kurulumu" />} />
-          <Route path="accounting/settings" element={<SettingsPage module="ACCOUNTING" title="Muhasebe Kurulumu" />} />
-          <Route path="settings/system" element={<SettingsPage module="SYSTEM" title="Sistem Kurulumu" />} />
+          {/* bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
+              promptu bölüm 1 - eski `SettingsPage.tsx`nin (system_parameters "Genel Ayarlar" +
+              field_definitions "Alan Ayarlari") 6 ayrı modül rotası SİLİNMEDİ, tek bir
+              `/system/control-panel`e YÖNLENDİRİLDİ (bkz. madde 80'deki AYNI <Navigate replace>
+              deseni) - yeni sayfa (SystemControlPanelPage.tsx) HER İKİ işlevi de (sekme bazlı)
+              tek ekranda birleştirir, hiçbir işlev kaybı YOK. */}
+          <Route path="sales/settings" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="purchases/settings" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="inventory/settings" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="finance/settings" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="accounting/settings" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="settings/system" element={<Navigate to="/system/control-panel" replace />} />
+          <Route path="system/control-panel" element={<SystemControlPanelPage />} />
           {/* bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
               KALDIRILMASI" master prompt bölüm 2.3 - eski "Sistem Tanımlamaları > Finans &
               Vergi Tanımları"/"Fatura & Satış Tanımları" (sekmeli) sayfaları TAMAMEN kaldırıldı

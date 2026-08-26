@@ -37,6 +37,19 @@ public class SystemParameterController {
                 .toList();
     }
 
+    /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 3.A "Sekme Yapısı" - yeni tek sayfalı
+     * kontrol paneli 6 modülü de AYNI ekranda gösterdiğinden, sekme değiştirirken tekrar
+     * tekrar `GET ?module=X` çağırmak yerine TÜM şirketin parametreleri TEK istekte yüklenir
+     * (client-side sekme filtrelemesi) - hem daha az round-trip hem sekmeler arası geçişte
+     * yeniden-yükleme titremesi (flicker) olmaz. */
+    @GetMapping("/all")
+    public List<SystemParameterDto> listAll() {
+        Long companyId = CurrentUser.get().companyId();
+        return systemParameterRepository.findByCompanyIdOrderByModuleAscParamKeyAsc(companyId).stream()
+                .map(this::toDto)
+                .toList();
+    }
+
     /**
      * bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi) + PROGRESS.md - Kurulum
      * ekranlarindaki "+ Ekle" ile spesifikasyonda olmayan ozel/ek bir
@@ -67,6 +80,9 @@ public class SystemParameterController {
         param.setDataType(dataType);
         param.setModule(module);
         param.setDescription(req.getDescription());
+        param.setDisplayTitle(req.getDisplayTitle());
+        param.setEnumOptions(req.getEnumOptions());
+        param.setUnitLabel(req.getUnitLabel());
         param.setIsActiveLogic(true);
         param.setUpdatedBy(CurrentUser.get().userId());
         param.setUpdatedAt(LocalDateTime.now());
@@ -97,6 +113,9 @@ public class SystemParameterController {
         dto.setModule(param.getModule());
         dto.setDescription(param.getDescription());
         dto.setIsActiveLogic(param.getIsActiveLogic());
+        dto.setDisplayTitle(param.getDisplayTitle());
+        dto.setEnumOptions(param.getEnumOptions());
+        dto.setUnitLabel(param.getUnitLabel());
         return dto;
     }
 }

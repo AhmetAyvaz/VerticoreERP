@@ -3190,6 +3190,107 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
 }
 
+/* bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 3.B "Görsel Parametre Kartı Bileşeni" -
+ * GÖREV'in Tailwind sınıflarının (bg-white rounded-xl border border-slate-200 p-4 shadow-sm
+ * flex items-center justify-between) bu projenin camsı (glassmorphism) sistemine çevirisi -
+ * `.posting-rule-card`/`.card` ile AYNI aileden (bkz. madde 95/99). */
+.parameter-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: var(--space-4);
+}
+.parameter-card {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.parameter-card-left {
+  min-width: 0;
+  flex: 1;
+}
+.parameter-card-title {
+  font-weight: 600;
+  color: var(--color-text);
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.parameter-card-placeholder-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-warning);
+  background: var(--color-warning-bg-soft);
+  border: 1px solid #fde68a;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+.parameter-card-description {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  margin-top: 0.15rem;
+  line-height: 1.4;
+}
+.parameter-card-key {
+  display: inline-block;
+  font-size: 0.68rem;
+  background: #f1f5f9;
+  color: #64748b;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin-top: 0.4rem;
+}
+.parameter-card-error {
+  font-size: 0.72rem;
+  color: var(--color-danger);
+  margin-top: 0.3rem;
+}
+.parameter-card-right {
+  flex-shrink: 0;
+}
+.parameter-card-select,
+.parameter-card-text {
+  padding: 0.45rem 0.65rem;
+  font-size: 0.82rem;
+  min-width: 140px;
+}
+.parameter-card-number-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.parameter-card-number {
+  padding: 0.45rem 0.65rem;
+  font-size: 0.82rem;
+  width: 90px;
+}
+.parameter-card-unit {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: #f1f5f9;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+/* bkz. GÖREV bölüm 3.B "BOOLEAN -> Mor Toggle Switch (bg-purple-600)" - `.switch` (madde 99'da
+ * eklendi, Yevmiye Otomasyonu'nun Aktif/Pasif anahtarı için) yeşil dolar; parametre kartlarında
+ * GÖREV'in AÇIKÇA istediği mor tonu için ayrı bir modifier. */
+.switch-purple input:checked + .switch-slider {
+  background: #9333ea;
+}
+
 /* bkz. GÖREV bölüm 2.A (madde 45) - Asenkron Sistem Barkodu durum rozeti (ProductBarcodeManager.tsx). */
 .barcode-status-pill {
   display: inline-flex;

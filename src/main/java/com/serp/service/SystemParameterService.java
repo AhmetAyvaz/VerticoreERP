@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.SystemParameterRepository;
+import java.math.BigDecimal;
 import org.springframework.stereotype.Service;
 
 /** system_parameters tablosunu okuyan yardimci servis (bkz. serp-spec.md SS10.3). */
@@ -34,5 +35,15 @@ public class SystemParameterService {
     public Integer getInteger(Long companyId, String paramKey, Integer defaultValue) {
         String value = getString(companyId, paramKey, null);
         return value == null || value.isBlank() ? defaultValue : Integer.valueOf(value);
+    }
+
+    /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Tip Dönüşümlerine dikkat et" -
+     * DECIMAL tipli parametreler (örn. FIN_MAX_CASH_DAILY_LIMIT, SALES_INV_MAX_DISCOUNT_PERCENT)
+     * için `Double.parseDouble()` DEĞİL `BigDecimal` kullanılır - bu projede TÜM parasal/oransal
+     * hesaplamalar zaten BigDecimal (bkz. Invoice/PostingRuleLine vb.), `double` yuvarlama
+     * hatasına (floating-point) açık olduğundan BİLİNÇLİ olarak tercih edilmedi. */
+    public BigDecimal getBigDecimal(Long companyId, String paramKey, BigDecimal defaultValue) {
+        String value = getString(companyId, paramKey, null);
+        return value == null || value.isBlank() ? defaultValue : new BigDecimal(value);
     }
 }

@@ -159,6 +159,7 @@ public class PurchaseInvoiceController {
                 request.getInvoiceNumber() != null
                         ? request.getInvoiceNumber()
                         : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, request.getSupplierId(), invoice.getInvoiceNumber());
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);

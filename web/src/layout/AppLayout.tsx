@@ -61,6 +61,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import type { MenuItem } from '../api/types'
 import { AppSelectionProvider } from './AppSelectionContext'
+import { SystemSettingsProvider } from './SystemSettingsContext'
 import { TopBar } from './TopBar'
 
 const MODULE_LABELS: Record<string, string> = {
@@ -106,12 +107,10 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/pos/receipts': Receipt,
   '/sales/delivery-notes': Truck,
   '/sales/settings/customer-groups': UserCog,
-  '/sales/settings': Settings,
   '/purchases/suppliers': PackageSearch,
   '/purchases/invoices': FileText,
   '/purchases/delivery-notes': Truck,
   '/purchases/settings/supplier-groups': UserCog,
-  '/purchases/settings': Settings,
   '/inventory/products': Package,
   '/inventory/warehouses': WarehouseIcon,
   '/inventory/drivers': Truck,
@@ -128,7 +127,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/reorder-alerts': AlertTriangle,
   '/inventory/reports/audit-trail': History,
   '/inventory/settings/categories': ListTree,
-  '/inventory/settings': Settings,
   '/finance/accounts': Landmark,
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
@@ -152,7 +150,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/setup/leave-types': Palmtree,
   '/finance/checks/form': FileSignature,
   '/finance/checks': Repeat,
-  '/finance/settings': Settings,
   '/accounting/chart-of-accounts': BookOpen,
   '/accounting/journal-entries': NotebookPen,
   '/accounting/fiscal-years': CalendarRange,
@@ -163,7 +160,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/reports/income-statement': TrendingUp,
   '/accounting/reports/ledger': BookText,
   '/accounting/reports/journal-book': ScrollText,
-  '/accounting/settings': Settings,
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
   // master prompt bölüm 1 - eski "/settings/finance-parameters"/"/settings/invoicing-parameters"
   // (Sistem Tanımlamaları, MASTER_DATA modülü) YERİNE 6 bağımsız Muhasebe > Kurulum sayfası.
@@ -173,7 +169,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/invoice-scenarios': ClipboardList,
   '/accounting/setup/invoice-types': Files,
   '/accounting/setup/payment-types': CreditCard,
-  '/settings/system': Wrench,
+  // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
+  // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
+  '/system/control-panel': SlidersHorizontal,
   '/settings/preset-wizard': Wand2,
   '/settings/numerators': ListTree,
   '/efatura/outbox': Send,
@@ -270,12 +268,12 @@ const IMPLEMENTED_ROUTES = new Set([
   '/purchases/delivery-notes',
   '/sales/returns/form',
   '/purchases/returns/form',
-  '/sales/settings',
-  '/purchases/settings',
-  '/inventory/settings',
-  '/finance/settings',
-  '/accounting/settings',
-  '/settings/system',
+  // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski 6 modül ayar rotası
+  // (/sales/settings, /purchases/settings, /inventory/settings, /finance/settings,
+  // /accounting/settings, /settings/system) App.tsx'te /system/control-panel'e
+  // <Navigate replace> ediyor - ACCOUNTING/SETUP hikayesindeki AYNI ilkeyle
+  // IMPLEMENTED_ROUTES'ta ARTIK GEREK YOK.
+  '/system/control-panel',
   '/sales/pos/terminal',
   '/sales/pos/receipts',
   '/settings/preset-wizard',
@@ -431,6 +429,7 @@ export function AppLayout() {
   const menuTitleByRoute = Object.fromEntries(menu.map((item) => [item.route, item.label]))
 
   return (
+    <SystemSettingsProvider>
     <AppSelectionProvider>
       <div className="app-shell">
         {/* bkz. yukarıdaki `hoverExpanded` yorumu - bu "ray" (rail-slot) her zaman
@@ -563,5 +562,6 @@ export function AppLayout() {
         </div>
       </div>
     </AppSelectionProvider>
+    </SystemSettingsProvider>
   )
 }

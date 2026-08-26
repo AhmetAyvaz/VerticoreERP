@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { apiClient } from '../../api/client'
+import { PageHeader } from '../../components/PageHeader'
+import { Modal } from '../../components/Modal'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import type { FieldDefinition } from '../../api/types'
+import { useSystemSettings } from '../../layout/SystemSettingsContext'
+import { ParameterCard } from './ParameterCard'
+import { ParameterCreateForm } from './ParameterCreateForm'
+import { FieldDefinitionForm } from './FieldDefinitionForm'
+import { screensForModule } from './screenRegistry'
+
+/**
+ * bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master promptu -
+ * `/sales/settings`, `/purchases/settings`, `/inventory/settings`, `/finance/settings`,
+ * `/accounting/settings`, `/settings/system` (6 dağınık modül ayar sayfası, eski
+ * `SettingsPage.tsx` - bkz. o dosyanın SİLİNME kaydı) TEK bu sayfada birleştirildi.
+ *
+ * <p><b>BİLİNÇLİ kapsam genişletmesi - "Alan Ayarları" (field_definitions) KAYBOLMADI:</b>
+ * GÖREV yalnızca `system_parameters` ("Genel Ayarlar"/iş kuralları) birleştirmesinden
+ * bahsediyor, ama eski `SettingsPage.tsx` AYNI zamanda "Alan Ayarları" (özel/zorunlu alan
+ * tanımları, screen_key bazlı) yönetimini de barındırıyordu - GÖREV'in "eski rotaları
+ * SİLMEK yerine yönlendir" talimatını HARFİYEN uygulayıp o işlevi hiç taşımadan bırakmak
+ * GERÇEK, çalışan bir özelliği kaybettirirdi (45+ ekranda kullanılan özel alan tanımları).
+ * Bu yüzden her sekmenin ALTINDA "Alan Ayarları" bölümü de (AYNI `FieldDefinitionForm`/
+ * `screenRegistry` bileşenleri yeniden kullanılarak) korundu - GÖREV'in "tek merkezden
+ * yönetin" sözünü DAHA DA tam karşılıyor, hiçbir işlev kaybı olmadan.
+ */
+const TABS: { key: string; icon: string; label: string }[] = [
+  { key: 'SALES', icon: '🛒', label: 'Satış & Pazarlama' },
+  { key: 'PURCHASE', icon: '🛍️', label: 'Satın Alma' },
+  { key: 'INVENTORY', icon: '📦', label: 'Stok & Depo' },
+  { key: 'FINANCE', icon: '💰', label: 'Finans & Kasa/Banka' },
+  { key: 'ACCOUNTING', icon: '📑', label: 'Muhasebe' },
+  { key: 'SYSTEM', icon: '⚙️', label: 'Genel Sistem' },
+]
+
+export function SystemControlPanelPage() {
+  const { parameters, loading, refresh } = useSystemSettings()
+  const [activeTab, setActiveTab] = useState(TABS[0].key)
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+
+  const paramsForTab = parameters
+    .filter((p) => p.module === activeTab)
+    .sort((a, b) => (a.displayTitle || a.paramKey).localeCompare(b.displayTitle || b.paramKey, 'tr'))
+
+  const onSaveParam = async (paramKey: string, value: string) => {
+    await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
+    await refresh()
+  }
+
+  // --- Alan Ayarları (field_definitions), sekme bazlı ---
+  const screens = screensForModule(activeTab)
+  const [fields, setFields] = useState<FieldDefinition[]>([])
+  const [screenKey, setScreenKey] = useState(screens[0]?.screenKey ?? '')
+  const [editingField, setEditingField] = useState<FieldDefinition | undefined>(undefined)
+  const [fieldModalOpen, setFieldModalOpen] = useState(false)
+
+  const loadFields = () => {
+    apiClient.get<FieldDefinition[]>('/api/field-definitions', { params: { module: activeTab } }).then((res) => setFields(res.data))
+  }
+  useEffect(() => {
+    loadFields()
+    const nextScreens = screensForModule(activeTab)
+    setScreenKey(nextScreens[0]?.screenKey ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab])
+
+  const fieldColumns: ColumnDef<FieldDefinition>[] = [
+    { key: 'fieldLabel', header: 'Alan Adi', accessor: (f) => f.fieldLabel, filterType: 'text' },
+    { key: 'description', header: 'Aciklama', accessor: (f) => f.description || '-', filterType: 'text' },
+    { key: 'fieldType', header: 'Tip', accessor: (f) => f.fieldType, filterType: 'enum', enumOptions: ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN'], width: '110px' },
+    { key: 'isActive', header: 'Aktif mi', accessor: (f) => (f.isActive ? 'Evet' : 'Hayir'), filterType: 'text', width: '90px' },
+    { key: 'isRequired', header: 'Zorunlu mu', accessor: (f) => (f.isRequired ? 'Evet' : 'Hayir'), filterType: 'text', width: '100px' },
+  ]
+  const fieldsForScreen = fields.filter((f) => f.screenKey === screenKey)
+
+  const activeTabInfo = TABS.find((t) => t.key === activeTab)!
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Sistem', 'Kontrol Paneli']}
+        title="Sistem Kontrol Paneli"
+        subtitle="Tüm ERP modüllerinin operasyonel iş kurallarını, kısıtlamalarını ve çalışma politikalarını tek merkezden yönetin."
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setCreateModalOpen(true)}>
+            <Plus size={15} /> Yeni Parametre Ekle
+          </button>
+        }
+      />
+
+      <div className="tabs-bar">
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            className={`tabs-tab${activeTab === tab.key ? ' tabs-tab-active' : ''}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p>Yükleniyor...</p>
+      ) : paramsForTab.length === 0 ? (
+        <div className="dynamic-row-empty">Bu modülde henüz tanımlı parametre yok.</div>
+      ) : (
+        <div className="parameter-card-grid">
+          {paramsForTab.map((p) => (
+            <ParameterCard key={p.paramKey} param={p} onSave={onSaveParam} />
+          ))}
+        </div>
+      )}
+
+      <div className="card" style={{ marginTop: 'var(--space-6)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
+          <h3 className="card-title" style={{ margin: 0 }}>
+            {activeTabInfo.icon} {activeTabInfo.label} - Alan Ayarları
+          </h3>
+          <button type="button" className="btn btn-secondary" onClick={() => { setEditingField(undefined); setFieldModalOpen(true) }} disabled={screens.length === 0}>
+            + Ekle
+          </button>
+        </div>
+        {screens.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Bu modulde tanimli ekran yok.</p>
+        ) : (
+          <>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', maxWidth: '360px', marginBottom: 'var(--space-3)' }}>
+              Ekran
+              <select value={screenKey} onChange={(e) => setScreenKey(e.target.value)}>
+                {screens.map((s) => (
+                  <option key={s.screenKey} value={s.screenKey}>
+                    {s.screenLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <DataTable
+              rows={fieldsForScreen}
+              columns={fieldColumns}
+              getRowId={(f) => f.id!}
+              onEdit={(f) => { setEditingField(f); setFieldModalOpen(true) }}
+              searchPlaceholder="Alan ara..."
+            />
+          </>
+        )}
+      </div>
+
+      {createModalOpen && (
+        <Modal title="Yeni Parametre Ekle" onClose={() => setCreateModalOpen(false)}>
+          <ParameterCreateForm
+            module={activeTab}
+            onSaved={() => {
+              setCreateModalOpen(false)
+              refresh()
+            }}
+          />
+        </Modal>
+      )}
+      {fieldModalOpen && (
+        <Modal title={editingField ? `Duzenle: ${editingField.fieldLabel}` : 'Yeni Alan Tanimi'} onClose={() => setFieldModalOpen(false)}>
+          <FieldDefinitionForm
+            module={activeTab}
+            existing={editingField}
+            defaultScreenKey={screenKey}
+            onSaved={() => {
+              setFieldModalOpen(false)
+              loadFields()
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  )
+}

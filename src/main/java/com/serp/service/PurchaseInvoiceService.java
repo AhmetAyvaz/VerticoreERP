@@ -78,6 +78,27 @@ public class PurchaseInvoiceService {
         this.invoicePaymentStatusService = invoicePaymentStatusService;
     }
 
+    /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Strict Binding" - GERÇEK bir
+     * eksik bulundu: `PURCH_INV_DUPLICATE_DOC_NO_ACTION` (WARN/BLOCK) V6 migration'indan
+     * beri `system_parameters`de var ve `is_active_logic=true` idi, ama backend'in hicbir
+     * yerinde okunmuyordu. Simdi PurchaseInvoiceController#create'e baglandi: ayni tedarikciden,
+     * ayni fatura numarasiyla (invoiceNumber = "belge numarasi") daha once girilmis, silinmemis
+     * baska bir fatura varsa BLOCK ise engellenir. WARN icin (SalesRuleValidationService#
+     * validateRiskLimit'teki WARN_AND_ALLOW ile AYNI desen) Faz 1'de ayri bir uyari kanali
+     * olmadigindan islem engellenmeden devam eder. */
+    public void validateDuplicateDocumentNumber(Long companyId, Long supplierId, String invoiceNumber) {
+        String action = systemParameterService.getString(companyId, "PURCH_INV_DUPLICATE_DOC_NO_ACTION", "WARN");
+        if (!"BLOCK".equals(action) || supplierId == null || invoiceNumber == null || invoiceNumber.isBlank()) {
+            return;
+        }
+        boolean duplicate = purchaseInvoiceRepository
+                .existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(companyId, supplierId, invoiceNumber);
+        if (duplicate) {
+            throw new BusinessRuleViolationException(
+                    "Bu tedarikciden '" + invoiceNumber + "' belge numarali fatura daha once girilmis.");
+        }
+    }
+
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - yalnızca tedarikçi cari bakiyesi
      * (satın alma borcu) burada işlenir; stok artışı VE Yevmiye Fişi {@link #confirmEfatura}'ya
      * ertelenir (bkz. sınıf yorumu - satış tarafından KASITLI OLARAK farklı). */

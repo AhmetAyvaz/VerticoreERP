@@ -240,6 +240,10 @@ export interface InvoiceItem {
   sourceDespatchNumber?: string
 }
 
+/** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 2/3 (V55 migration) - `displayTitle`/
+ * `enumOptions`/`unitLabel` YENİ alanlar; `ParameterCard`in görsel kartı doğrudan bunlardan
+ * beslenir (eskiden `description`nin sonuna gömülü ": DEĞER1, DEĞER2" metni regex ile
+ * parse ediliyordu, artık `enumOptions` kendi alanı). */
 export interface SystemParameter {
   id?: number
   paramKey: string
@@ -248,6 +252,11 @@ export interface SystemParameter {
   module: string
   description?: string
   isActiveLogic?: boolean
+  displayTitle?: string
+  /** Virgülle ayrılmış - yalnızca dataType==='ENUM' iken anlamlıdır. */
+  enumOptions?: string
+  /** '%' | 'Gün' | 'TL' vb. - yalnızca dataType==='INTEGER'|'DECIMAL' iken anlamlıdır. */
+  unitLabel?: string
 }
 
 /** bkz. serp-spec.md SS13 (field_definitions) - Kurulum "Alan Ayarlari" bolumu. */

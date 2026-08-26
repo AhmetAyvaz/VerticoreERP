@@ -58,4 +58,10 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
             Long companyId, Long supplierId, DocumentStatus status);
 
     List<PurchaseInvoice> findByCompanyIdAndStatus(Long companyId, DocumentStatus status);
+
+    /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Strict Binding" -
+     * PURCH_INV_DUPLICATE_DOC_NO_ACTION icin: ayni tedarikciden, ayni belge (fatura)
+     * numarasiyla daha once girilmis, silinmemis baska bir fatura var mi kontrolu. */
+    boolean existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(
+            Long companyId, Long supplierId, String invoiceNumber);
 }

@@ -12,4 +12,6 @@ public interface SystemParameterRepository extends JpaRepository<SystemParameter
     List<SystemParameter> findByCompanyId(Long companyId);
 
     List<SystemParameter> findByCompanyIdAndModuleOrderByParamKey(Long companyId, String module);
+
+    List<SystemParameter> findByCompanyIdOrderByModuleAscParamKeyAsc(Long companyId);
 }

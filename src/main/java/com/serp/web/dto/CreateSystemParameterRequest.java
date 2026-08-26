@@ -12,4 +12,7 @@ public class CreateSystemParameterRequest {
     private String description;
     private String dataType;
     private String value;
+    private String displayTitle;
+    private String enumOptions;
+    private String unitLabel;
 }

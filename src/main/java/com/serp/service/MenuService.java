@@ -67,7 +67,10 @@ public class MenuService {
             // requireAdminOrManager ile ZATEN zorunlu kilinir - bu yalnizca UX: baska bir role
             // hemen 403 verecek bir linkin sidebar'da gorunmesini onler).
             MenuEntryDefinition.adminManagerOnly("/sales/settings/customer-groups", "Musteri Grup Listesi", "SALES"),
-            MenuEntryDefinition.always("/sales/settings", "Satis Kurulumu", "SALES"),
+            // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - "Satis Kurulumu" menü
+            // kaydı KALDIRILDI (sayfa /system/control-panel'e tasindi, bkz. asagidaki YENİ
+            // "Kontrol Paneli" kaydı SISTEM modulunde) - route hala /sales/settings'e
+            // yonlendirme olarak App.tsx'te YASIYOR, sadece SIDEBAR kaydi kaldirildi.
             // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT & MODULE REFACTORING" master prompt
             // bölüm 4 - madde 69'da bağımsız bir "RAPORLAR" üst modülü olarak eklenen 3 rapor
             // artık SATIŞ modülünün "Raporlar" alt kategorisine (module="SALES", route
@@ -100,7 +103,7 @@ public class MenuService {
             // bkz. madde 77 - Satış tarafındaki "Iadeler" liste kaldırmasıyla SİMETRİK (yukarıdaki
             // açıklamaya bakınız).
             MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/settings", "Satin Alma Kurulumu", "PURCHASE"),
+            // bkz. SATIS'taki AYNI yorum - "Satin Alma Kurulumu" menü kaydı KALDIRILDI.
 
             // STOK (SS7)
             // bkz. PROGRESS.md madde 40 - "Urun Karti Tanimlama" menu kaleminden
@@ -139,7 +142,7 @@ public class MenuService {
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
             MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/settings", "Stok Kurulumu", "INVENTORY"),
+            // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
 
             // FINANS (SS8)
             // bkz. GÖREV bölüm 2/3/4 (madde 63) - Liste/Form ayrımı: "/form" uç noktaları
@@ -160,7 +163,7 @@ public class MenuService {
             MenuEntryDefinition.always("/finance/reports/profit-loss-statement", "Gelir - Gider ve Özet Gelir Tablosu", "FINANCE"),
             MenuEntryDefinition.booleanGated(
                     "/finance/checks", "Cek/Senet Listesi", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
-            MenuEntryDefinition.always("/finance/settings", "Finans Kurulumu", "FINANCE"),
+            // bkz. SATIS'taki AYNI yorum - "Finans Kurulumu" menü kaydı KALDIRILDI.
 
             // MUHASEBE (SS9)
             MenuEntryDefinition.always("/accounting/chart-of-accounts", "Tek Duzen Hesap Plani", "ACCOUNTING"),
@@ -200,7 +203,7 @@ public class MenuService {
             // mevcut "Muhasebe Hareketleri" (/accounting/transactions) İLE KARIŞTIRILMASIN -
             // bkz. AccountingReportController sınıf yorumu (iki ekranın FARKLI amaçları).
             MenuEntryDefinition.always("/accounting/reports/journal-book", "Yevmiye Defteri", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/settings", "Muhasebe Kurulumu", "ACCOUNTING"),
+            // bkz. SATIS'taki AYNI yorum - "Muhasebe Kurulumu" menü kaydı KALDIRILDI.
             // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
             // KALDIRILMASI" master prompt bölüm 1 - eskiden "SISTEM TANIMLAMALARI / MASTER DATA"
             // modülü altında (aşağıda kaldırılan) 2 sekmeli sayfanın (Finans & Vergi Tanımları /
@@ -235,7 +238,12 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
 
             // SISTEM (SS10)
-            MenuEntryDefinition.always("/settings/system", "Sistem Kurulumu", "SYSTEM"),
+            // bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
+            // promptu bölüm 1 - eskiden 6 modülün her birinde AYRI bir "X Kurulumu" menü kaydı
+            // vardı (Satis/Satin Alma/Stok/Finans/Muhasebe/Sistem Kurulumu); hepsi KALDIRILDI,
+            // yerine TEK, SISTEM modülü altında "Kontrol Paneli" kaydı geldi - GÖREV'in kendi
+            // "Sidebar Konumu: SİSTEM akordiyonu altında" talimatıyla BİREBİR.
+            MenuEntryDefinition.always("/system/control-panel", "Kontrol Paneli", "SYSTEM"),
             MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true

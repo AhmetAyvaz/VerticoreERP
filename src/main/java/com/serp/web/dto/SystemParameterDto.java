@@ -15,4 +15,7 @@ public class SystemParameterDto {
     private String module;
     private String description;
     private Boolean isActiveLogic;
+    private String displayTitle;
+    private String enumOptions;
+    private String unitLabel;
 }
