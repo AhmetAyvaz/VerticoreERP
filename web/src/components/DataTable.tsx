@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Search } from 'lucide-react'
+import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
@@ -154,10 +154,21 @@ export function DataTable<T>({
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null)
   const [filters, setFilters] = useState<Record<string, FilterValue>>({})
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
+  // bkz. kullanıcının paylaştığı referans tasarım görseli - "Gelişmiş Filtreleme Barı":
+  // dateRange/enum türündeki sütun filtreleri artık kolon başlığının altında GİZLİ/hover'da
+  // açılan bir popover DEĞİL, arama kutusunun YANINDA HER ZAMAN GÖRÜNÜR kontroller (GÖREV'in
+  // kendi "Fatura Tipi ⌄"/"Durum ⌄"/"📅 Tarih Aralığı" örnekleriyle BİREBİR). Diğer türler
+  // (text/numberRange) "⚙ Diğer Filtreler" popover'ına taşındı - bu ayrım GENEL/TÜRE-DAYALI
+  // bir kuraldır (bkz. aşağıdaki `toolbarFilterColumns`), var olan 22 sayfanın HİÇBİRİNİN kendi
+  // `ColumnDef` tanımını DEĞİŞTİRMESİ gerekmedi (filterType zaten vardı, yalnızca NEREDE
+  // render edildiği değişti).
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+  const [openDateFilterKey, setOpenDateFilterKey] = useState<string | null>(null)
+  const moreFiltersRef = useRef<HTMLDivElement>(null)
+  const dateFilterRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const menuRef = useRef<HTMLDivElement>(null)
   const gearBtnRef = useRef<HTMLButtonElement>(null)
@@ -224,10 +235,17 @@ export function DataTable<T>({
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setColumnsMenuOpen(false)
       }
+      if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target as Node)) {
+        setMoreFiltersOpen(false)
+      }
+      if (openDateFilterKey && !dateFilterRefs.current[openDateFilterKey]?.contains(e.target as Node)) {
+        setOpenDateFilterKey(null)
+      }
     }
     document.addEventListener('mousedown', onClickOutside)
     return () => document.removeEventListener('mousedown', onClickOutside)
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDateFilterKey])
 
   // bkz. GÖREV bölüm 5.3 - surukle-tut boyutlandirma: mouseup/mousemove
   // document seviyesinde dinlenir (fare hizli hareket edip handle'dan
@@ -334,6 +352,12 @@ export function DataTable<T>({
 
   const searchableColumns = columns.filter((c) => c.searchable ?? c.filterType === 'text' ?? true)
 
+  // bkz. yukarıdaki state yorumu - tür-bazlı ayrım: dateRange/enum HER ZAMAN görünür araç
+  // çubuğuna, text/numberRange "Diğer Filtreler" popover'ına gider.
+  const toolbarFilterColumns = columns.filter((c) => c.filterType === 'enum' || c.filterType === 'dateRange')
+  const moreFilterColumns = columns.filter((c) => c.filterType === 'text' || c.filterType === 'numberRange')
+  const activeMoreFilterCount = moreFilterColumns.filter((c) => isFilterActive(filters[c.key])).length
+
   const filteredRows = useMemo(() => {
     return rows.filter((row) => {
       if (search.trim()) {
@@ -413,8 +437,6 @@ export function DataTable<T>({
     setPage(0)
   }
 
-  const shouldShowFilterInput = (key: string) => hoveredKey === key || isFilterActive(filters[key])
-
   const rowGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns }
 
   const thClass = (key: string) => `data-table-th${pinned.includes(key) ? ' data-table-th-pinned' : ''}`
@@ -477,6 +499,120 @@ export function DataTable<T>({
             }}
           />
         </div>
+        <div className="data-table-filter-bar">
+          {toolbarFilterColumns.map((col) => {
+            if (col.filterType === 'enum') {
+              const active = isFilterActive(filters[col.key])
+              return (
+                <select
+                  key={col.key}
+                  className={`data-table-filter-select${active ? ' data-table-filter-active' : ''}`}
+                  value={(filters[col.key] as string) ?? ''}
+                  onChange={(e) => updateFilter(col.key, e.target.value === '' ? undefined : e.target.value)}
+                >
+                  <option value="">{col.header}</option>
+                  {col.enumOptions?.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              )
+            }
+            const range = (filters[col.key] as DateRangeFilter) ?? {}
+            const active = isFilterActive(filters[col.key])
+            const isOpen = openDateFilterKey === col.key
+            return (
+              <div
+                key={col.key}
+                className="data-table-date-filter"
+                ref={(el) => {
+                  dateFilterRefs.current[col.key] = el
+                }}
+              >
+                <button
+                  type="button"
+                  className={`data-table-filter-chip${active ? ' data-table-filter-active' : ''}`}
+                  onClick={() => setOpenDateFilterKey((k) => (k === col.key ? null : col.key))}
+                >
+                  <CalendarRange size={14} />
+                  {active ? `${range.from ?? '…'} – ${range.to ?? '…'}` : col.header}
+                </button>
+                {isOpen && (
+                  <div className="data-table-date-filter-popover">
+                    <label>
+                      Başlangıç
+                      <input type="date" value={range.from ?? ''} onChange={(e) => updateFilter(col.key, { ...range, from: e.target.value || undefined })} />
+                    </label>
+                    <label>
+                      Bitiş
+                      <input type="date" value={range.to ?? ''} onChange={(e) => updateFilter(col.key, { ...range, to: e.target.value || undefined })} />
+                    </label>
+                    {active && (
+                      <button type="button" className="data-table-filter-clear" onClick={() => updateFilter(col.key, undefined)}>
+                        Temizle
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {moreFilterColumns.length > 0 && (
+            <div className="data-table-more-filters" ref={moreFiltersRef}>
+              <button
+                type="button"
+                className={`data-table-filter-chip${activeMoreFilterCount > 0 ? ' data-table-filter-active' : ''}`}
+                onClick={() => setMoreFiltersOpen((v) => !v)}
+              >
+                <SlidersHorizontal size={14} />
+                Diğer Filtreler
+                {activeMoreFilterCount > 0 && <span className="data-table-filter-count">{activeMoreFilterCount}</span>}
+              </button>
+              {moreFiltersOpen && (
+                <div className="data-table-more-filters-popover">
+                  {moreFilterColumns.map((col) => (
+                    <div key={col.key} className="data-table-more-filters-row">
+                      <span className="data-table-more-filters-label">{col.header}</span>
+                      {col.filterType === 'numberRange' ? (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="number"
+                            placeholder="min"
+                            value={(filters[col.key] as NumberRangeFilter)?.min ?? ''}
+                            onChange={(e) =>
+                              updateFilter(col.key, {
+                                ...(filters[col.key] as NumberRangeFilter),
+                                min: e.target.value === '' ? undefined : Number(e.target.value),
+                              })
+                            }
+                          />
+                          <input
+                            type="number"
+                            placeholder="max"
+                            value={(filters[col.key] as NumberRangeFilter)?.max ?? ''}
+                            onChange={(e) =>
+                              updateFilter(col.key, {
+                                ...(filters[col.key] as NumberRangeFilter),
+                                max: e.target.value === '' ? undefined : Number(e.target.value),
+                              })
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <input
+                          placeholder="içerir..."
+                          value={(filters[col.key] as string) ?? ''}
+                          onChange={(e) => updateFilter(col.key, e.target.value)}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         {selectable && selectedIds.size > 0 && <span className="data-table-selected-count">{selectedIds.size} kayit secildi</span>}
       </div>
 
@@ -496,8 +632,6 @@ export function DataTable<T>({
             role="columnheader"
             className={thClass(col.key)}
             style={thStyle(col.key)}
-            onMouseEnter={() => setHoveredKey(col.key)}
-            onMouseLeave={() => setHoveredKey((k) => (k === col.key ? null : k))}
             draggable
             onDragStart={() => {
               dragColumnKeyRef.current = col.key
@@ -542,81 +676,6 @@ export function DataTable<T>({
                 &#128204;
               </button>
             </div>
-            {col.filterType && shouldShowFilterInput(col.key) && (
-              <div className="data-table-filter" onClick={(e) => e.stopPropagation()}>
-                {col.filterType === 'text' && (
-                  <input
-                    placeholder="icerir..."
-                    value={(filters[col.key] as string) ?? ''}
-                    onChange={(e) => updateFilter(col.key, e.target.value)}
-                  />
-                )}
-                {col.filterType === 'numberRange' && (
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <input
-                      type="number"
-                      placeholder="min"
-                      style={{ width: '4rem' }}
-                      value={(filters[col.key] as NumberRangeFilter)?.min ?? ''}
-                      onChange={(e) =>
-                        updateFilter(col.key, {
-                          ...(filters[col.key] as NumberRangeFilter),
-                          min: e.target.value === '' ? undefined : Number(e.target.value),
-                        })
-                      }
-                    />
-                    <input
-                      type="number"
-                      placeholder="max"
-                      style={{ width: '4rem' }}
-                      value={(filters[col.key] as NumberRangeFilter)?.max ?? ''}
-                      onChange={(e) =>
-                        updateFilter(col.key, {
-                          ...(filters[col.key] as NumberRangeFilter),
-                          max: e.target.value === '' ? undefined : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </div>
-                )}
-                {col.filterType === 'dateRange' && (
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <input
-                      type="date"
-                      style={{ width: '7.5rem' }}
-                      value={(filters[col.key] as DateRangeFilter)?.from ?? ''}
-                      onChange={(e) =>
-                        updateFilter(col.key, {
-                          ...(filters[col.key] as DateRangeFilter),
-                          from: e.target.value === '' ? undefined : e.target.value,
-                        })
-                      }
-                    />
-                    <input
-                      type="date"
-                      style={{ width: '7.5rem' }}
-                      value={(filters[col.key] as DateRangeFilter)?.to ?? ''}
-                      onChange={(e) =>
-                        updateFilter(col.key, {
-                          ...(filters[col.key] as DateRangeFilter),
-                          to: e.target.value === '' ? undefined : e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                )}
-                {col.filterType === 'enum' && (
-                  <select value={(filters[col.key] as string) ?? ''} onChange={(e) => updateFilter(col.key, e.target.value)}>
-                    <option value="">(tumu)</option>
-                    {col.enumOptions?.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
             {/* bkz. GÖREV bölüm 5.3 - surukleyerek boyutlandirma ayraci; cift
              * tiklama icerige gore otomatik sigdirir (canvas text measurement). */}
             <div

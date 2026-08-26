@@ -9,6 +9,7 @@ import {
   Calculator,
   CalendarRange,
   TrendingDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   ClipboardList,
@@ -496,6 +497,15 @@ export function AppLayout() {
               )
             })}
           </nav>
+          {/* bkz. referans görsel ("ChatGPT Image Aug 26 2026") - sidebar'in en
+           * altinda ayri, kalici bir "Menüyü Daralt/Genişlet" pill butonu.
+           * Daraltma daha once SADECE TopBar'daki hamburger ikonuyla
+           * yapilabiliyordu (bkz. onToggleSidebar) - ayni state'i (collapsed/
+           * setCollapsed) burada da tetikleyen ikinci bir giris noktasi. */}
+          <button type="button" className="sidebar-collapse-btn" onClick={() => setCollapsed((v) => !v)}>
+            {collapsed ? <ChevronRight size={14} strokeWidth={2.25} /> : <ChevronLeft size={14} strokeWidth={2.25} />}
+            {!collapsed && <span>Menüyü Daralt</span>}
+          </button>
         </aside>
         <div className="main-area">
           <TopBar menuTitleByRoute={menuTitleByRoute} onToggleSidebar={() => setCollapsed((v) => !v)} />

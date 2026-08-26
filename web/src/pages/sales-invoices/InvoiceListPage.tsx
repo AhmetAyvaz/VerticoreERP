@@ -331,7 +331,7 @@ export function InvoiceListPage() {
           customerName(i.customerId)
         ),
     },
-    { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
+    { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'dateRange' },
     {
       // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
       // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 2 - eski "Vade" sütunu KALDIRILDI,
@@ -435,6 +435,7 @@ export function InvoiceListPage() {
       <PageHeader
         breadcrumb={['Satis Yonetimi', 'Islemler', 'Fatura Listesi']}
         title="Fatura Listesi"
+        subtitle="Tüm faturalarınızı görüntüleyin, yönetin ve takip edin."
         badge={{
           icon: FileText,
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'KESINLESTI').length} Kesinleşti`,

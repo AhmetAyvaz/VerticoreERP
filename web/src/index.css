@@ -61,10 +61,22 @@
   box-sizing: border-box;
 }
 
+/* bkz. kullanıcının paylaştığı referans tasarım görseli - tüm uygulama açık
+ * mavi/lavanta tonlu yumuşak bir gradyan tuval üzerinde yüzer (sidebar/top
+ * bar/tablo kartları hep BEYAZ, aralarındaki boşluklarda bu gradyan görünür).
+ * Eski düz `--color-bg` (#f8fafc) dolgusunun YERİNE geçti - sabit
+ * (`background-attachment:fixed`) tutulur ki sayfa kaydırıldığında gradyan
+ * "kaymaz", her zaman viewport'a göre sabit bir "tuval" hissi verir. */
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--color-bg);
+  background:
+    radial-gradient(1100px circle at 0% 0%, rgba(219, 234, 254, 0.65), transparent 55%),
+    radial-gradient(1000px circle at 100% 0%, rgba(224, 231, 255, 0.55), transparent 55%),
+    radial-gradient(1200px circle at 100% 100%, rgba(237, 233, 254, 0.55), transparent 55%),
+    radial-gradient(900px circle at 0% 100%, rgba(219, 234, 254, 0.45), transparent 55%),
+    #f8fafc;
+  background-attachment: fixed;
   color: var(--color-text);
 }
 
@@ -656,50 +668,91 @@ select:disabled {
  * efektini SAGLAR (eskiden butun sayfa birlikte kayiyordu, sticky'nin
  * hicbir gorsel anlami olmuyordu). z-index katmanlari (GÖREV bölüm 5):
  * icerik/tablolar varsayilan (z-0), Top Bar z-40, Sidebar z-50. */
+/* bkz. kullanıcının paylaştığı referans tasarım görseli - Sidebar/Top Bar/
+ * içerik hepsi gradyan tuval üzerinde AYRI, yuvarlak köşeli, beyaza yakın
+ * kartlar olarak "yüzer" (12px boşluklu). Eski `.app-shell{overflow:hidden}`
+ * KORUNDU (sayfanın kendisi kaymaz, yalnızca .sidebar/.main-area kendi
+ * içlerinde kayar - aşağıdaki YENİ padding bu ikisinin ARASINDAKİ boşluğu
+ * oluşturur). */
 .app-shell {
   display: flex;
   height: 100vh;
   overflow: hidden;
+  padding: 12px;
+  gap: 12px;
+  box-sizing: border-box;
+  background: transparent;
 }
-/* bkz. PROGRESS.md madde 40/41 - Modern koyu mor/lacivert sidebar teması
- * (glassmorphism + neon glow). Yari saydam (rgba) gradient arka plan +
- * `backdrop-filter: blur` ile arkadaki icerigin (kaydirilirken) hafifce
- * sizip bulanan bir derinlik hissi verir. Aktif/hover satirlarda marka
- * rengine (indigo/violet) yakin bir neon glow (box-shadow) + soft gradient.
- * Metin renkleri (#cbd5e1 / #f1f5f9) koyu zeminde WCAG AA kontrastini
- * (>=4.5:1) saglayacak sekilde secildi. Genislik `width` uzerinde
- * `transition` ile collapse/expand animasyonlu; .sidebar-collapsed durumu
- * (bkz. AppLayout.tsx `collapsed` state, localStorage'da kalici) yalnizca
- * ikonlarin gorundugu dar (64px) moda gecirir. */
+/* bkz. referans görsel - eski koyu mor/lacivert "glassmorphism + neon glow"
+ * tema (PROGRESS.md madde 40/41) BİLİNÇLİ olarak TAMAMEN terk edildi;
+ * kullanıcının paylaştığı görsel AÇIK (beyaza yakın çok soluk mavi) bir
+ * sidebar istiyor - koyu temanın kod YAPISI (aynı class adları, aynı
+ * collapse/subgroup/pin mantığı) DEĞİŞMEDİ, yalnızca renk paleti çevrildi. */
 .sidebar {
-  width: 240px;
-  height: 100vh;
-  background: linear-gradient(165deg, rgba(30, 27, 75, 0.88) 0%, rgba(23, 19, 53, 0.9) 45%, rgba(15, 11, 36, 0.94) 100%);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #cbd5e1;
-  padding: 1rem 0;
+  width: 248px;
+  height: 100%;
+  background: linear-gradient(180deg, #ffffff 0%, #f7f9ff 100%);
+  color: #475569;
+  padding: 0.75rem 0.6rem;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(129, 140, 248, 0.15);
-  box-shadow: 4px 0 24px rgba(15, 11, 36, 0.35);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
   transition: width 0.18s ease;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   position: relative;
   z-index: 50;
-  /* bkz. GÖREV bölüm 2.2 - varsayilan tarayici scrollbar'i (gri kaydirma
-   * cubugu) gizlenir, kaydirma islevi KORUNUR (overflow-y:auto degismedi) -
-   * yalnizca gorsel gostergesi kaldirilir, koyu/mor temayla bütünlesik. */
+}
+/* bkz. referans görsel - "Menüyü Daralt" butonu HER ZAMAN sidebar'in en
+ * altinda sabit kalmali; menu uzun oldugunda (bu projede 10+ modul var,
+ * referanstaki kisa ornek listeden cok daha fazla) SADECE `nav` kendi
+ * icinde scroll olur, `.sidebar`'in kendisi degil - eskiden scroll
+ * `.sidebar`'in tamamindaydi ve buton en alta "sabitlenmis" gorunse de
+ * uzun listede sayfanin en altina, gorunmeyen bir yere itiliyordu. */
+.sidebar nav {
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* eski Edge/IE */
 }
-.sidebar::-webkit-scrollbar {
+.sidebar nav::-webkit-scrollbar {
   display: none; /* Chrome/Safari/Edge (Chromium) */
 }
 .sidebar-collapsed {
-  width: 64px;
+  width: 68px;
+}
+/* bkz. referans görsel - sidebar'in en altinda sabit "< Menüyü Daralt" pill
+ * butonu. `margin-top:auto` ile `nav` icerigi kisa oldugunda butonu asagi
+ * iter; menu uzayip sidebar'in kendisi scroll olmaya basladiginda dogal
+ * akista nav'in hemen altinda kalir (ayri bir sticky-footer mekanizmasina
+ * gerek yok, mevcut sayfalarin cogunda menu tek ekrana sigiyor). */
+.sidebar-collapse-btn {
+  margin-top: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sidebar-collapse-btn:hover {
+  color: var(--color-text);
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.sidebar-collapsed .sidebar-collapse-btn {
+  padding: 0.5rem;
 }
 /* bkz. GÖREV bölüm 3 (Logo & Daralma Kilit Mekanizmasi) - marka ikonu
  * (Boxes, lucide-react) SABIT boyutta bir "amblem" olarak render edilir;
@@ -710,11 +763,15 @@ select:disabled {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0 1rem 1.1rem;
-  color: #f1f5f9;
+  padding: 0.4rem 0.5rem;
+  margin-bottom: 0.6rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
 }
 .sidebar-collapsed .sidebar-brand {
-  padding: 0 0 1.1rem;
+  padding: 0.4rem;
   justify-content: center;
 }
 .sidebar-brand-mark {
@@ -727,32 +784,33 @@ select:disabled {
   justify-content: center;
   background: linear-gradient(135deg, #818cf8, #6366f1 55%, #4f46e5);
   color: white;
-  box-shadow: 0 0 16px rgba(129, 140, 248, 0.55);
+  box-shadow: 0 0 14px rgba(99, 102, 241, 0.35);
 }
 .sidebar-brand-text {
   font-weight: 800;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   letter-spacing: 0.02em;
+  color: #1e293b;
   white-space: nowrap;
   overflow: hidden;
   opacity: 1;
   max-width: 160px;
   transition: opacity 0.15s ease, max-width 0.18s ease;
-  text-shadow: 0 0 12px rgba(129, 140, 248, 0.55);
 }
 .sidebar-brand-text-hidden {
   opacity: 0;
   max-width: 0;
 }
 .sidebar-group {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.6rem;
 }
 .sidebar-group-title {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #8b8fc7;
-  padding: 0.5rem 1rem 0.25rem;
+  color: #94a3b8;
+  padding: 0.5rem 0.6rem 0.25rem;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -760,7 +818,7 @@ select:disabled {
   padding: 0.5rem 0;
   display: flex;
   justify-content: center;
-  border-top: 1px solid rgba(129, 140, 248, 0.15);
+  border-top: 1px solid var(--color-border);
   margin-top: 0.25rem;
 }
 .sidebar-group-icon {
@@ -772,36 +830,38 @@ select:disabled {
  * (bkz. AppLayout.tsx `hasActiveRoute`) otomatik acik baslar; kullanicinin
  * elle actigi/kapattigi kategoriler localStorage'da kalicidir. */
 .sidebar-subgroup {
-  margin-bottom: 0.15rem;
+  margin-bottom: 0.1rem;
 }
 .sidebar-subgroup-title {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  padding: 0.4rem 1rem;
+  padding: 0.4rem 0.6rem;
   border: none;
   background: none;
-  color: #a5abd6;
+  border-radius: var(--radius-sm);
+  color: #334155;
   font-size: 0.74rem;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   cursor: pointer;
-  transition: color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 .sidebar-subgroup-title:hover {
-  color: #f1f5f9;
+  background: #f1f5f9;
+  color: var(--color-primary);
 }
 .sidebar-subgroup-icon {
   flex-shrink: 0;
-  opacity: 0.8;
+  opacity: 0.75;
 }
 .sidebar-subgroup-chevron {
   margin-left: auto;
   flex-shrink: 0;
   transition: transform 0.15s ease;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 .sidebar-subgroup-title-open .sidebar-subgroup-chevron {
   transform: rotate(90deg);
@@ -811,60 +871,82 @@ select:disabled {
   flex-direction: column;
 }
 .sidebar-subgroup-items a {
-  padding-left: 2.05rem;
+  padding-left: 1.75rem;
 }
 .sidebar a {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.45rem 1rem;
-  color: #cbd5e1;
+  gap: 0.55rem;
+  padding: 0.4rem 0.6rem;
+  margin: 0.05rem 0;
+  color: #475569;
   text-decoration: none;
-  font-size: 0.88rem;
-  border-left: 2px solid transparent;
+  font-size: 0.85rem;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   overflow: hidden;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s, border-color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 .sidebar-collapsed a {
   justify-content: center;
-  padding: 0.55rem 0.4rem;
+  padding: 0.5rem 0.4rem;
 }
-/* bkz. GÖREV bölüm 2 (Ikon Standartlastirmasi) - lucide-react ikonlari
- * `currentColor` kullanir (stroke), bu yuzden pasifte metinle ayni soluk
- * tonu, hover/active'de parlak beyaz/mor tonu otomatik miras alir - ayrica
- * bir renk/filter kurali gerekmez. */
+/* bkz. referans görsel - her satırın ikonu küçük, yuvarlatılmış, açık
+ * renkli bir "rozet" (chip) içinde durur. Görseldeki gerçek her-ikon-farklı-
+ * renk düzeni (~150 rota için) semantik bir kural taşımadığından (dekoratif
+ * çeşitlilik) BİLİNÇLİ olarak tek, tutarlı bir açık mavi/slate chip'e
+ * sadeleştirildi - aktifken chip mavi dolgulu/beyaz ikon olur. */
 .sidebar-link-icon {
   flex-shrink: 0;
   display: inline-flex;
-  opacity: 0.75;
-  transition: opacity 0.15s;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  /* bkz. referans görsel - pasif satırlarda ikon herhangi bir kutu/chip
+   * ARKA PLANI OLMADAN duz gorunur; SADECE aktif satirin ikonu dolu bir
+   * chip'e donusur (asagida .active). Onceki surumde HER ikon her zaman
+   * hafif gri bir kutu icindeydi - bu referanstaki "sade liste, sadece
+   * secili olan vurgulanir" hissinden sapiyordu. */
+  background: transparent;
+  color: #64748b;
+  transition: background-color 0.15s, color 0.15s;
 }
-.sidebar a:hover .sidebar-link-icon,
+.sidebar a:hover .sidebar-link-icon {
+  background: #e0e7ff;
+  color: #4f46e5;
+}
+/* bkz. referans görsel - aktif ikon chip'i marka rengiyle (SERP logosundaki
+ * indigo/mor degrade ile ayni aile, bkz. .sidebar-brand-mark) doldurulur -
+ * genel uygulama genelindeki --color-primary MAVİsinden BİLİNÇLİ olarak
+ * farkli tutuldu, cunku referans gorselde sidebar vurgusu acikca mor/indigo
+ * (marka rengi), butonlardaki mavi degil. */
 .sidebar a.active .sidebar-link-icon {
-  opacity: 1;
+  background: linear-gradient(135deg, #818cf8, #6366f1 55%, #4f46e5);
+  color: #ffffff;
 }
 .sidebar-link-text {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sidebar a:hover {
-  background: rgba(99, 102, 241, 0.14);
-  color: #f1f5f9;
-  box-shadow: inset 0 0 12px rgba(129, 140, 248, 0.15);
+  background: #f1f5f9;
+  color: #1e293b;
 }
 .sidebar a.active {
-  background: linear-gradient(90deg, rgba(99, 102, 241, 0.28), rgba(99, 102, 241, 0.08));
-  color: #ffffff;
-  border-left-color: #818cf8;
-  box-shadow: 0 0 14px rgba(129, 140, 248, 0.45), inset 0 0 10px rgba(129, 140, 248, 0.2);
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+  font-weight: 700;
 }
 .main-area {
   flex: 1;
-  height: 100vh;
-  overflow-y: auto;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
+  gap: 12px;
   /* bkz. PROGRESS.md madde 38 - flex ogeleri varsayilan olarak min-width:auto
    * tasir, bu da genis bir tablo icerdiginde bu kapsayicinin (ve dolayisiyla
    * sayfanin) icerik genisligine gore buyumesine (sayfa disi tasmaya) yol
@@ -874,13 +956,13 @@ select:disabled {
 }
 /* bkz. GÖREV bölüm 4/5 - Top Bar SaaS yeniden tasarimi: sayfa basligi +
  * global arama + Hizli Olustur + Depo/Yil secicileri + bildirim + kullanici
- * menusu. `position: sticky` ile `.main-area` kaydirildikca en ustte sabit
- * kalir; yari saydam+blur (glassmorphism) arka plan altindaki icerigin
- * kaymasini gorunur kilar. z-index:40 (Sidebar'in z-50'sinin altinda,
- * icerigin z-0'inin ustunde - bkz. GÖREV bölüm 5). */
+ * menusu. bkz. kullanıcının referans görseli - artık `.main-area`nın kendi
+ * `gap`iyle ayrılan, YUVARLAK KÖŞELİ, opak beyaz, gölgeli AYRI bir kart
+ * (eskiden kenardan-kenara yapışık, yarı saydam+blur, `position:sticky`li
+ * bir çubuktu - `.main-area` artık kendisi KAYMADIĞINDAN (bkz. yukarısı
+ * `overflow:hidden`, yalnızca `.content` kendi içinde kayar) sticky'e hiç
+ * gerek kalmadı, flex-shrink:0 zaten üstte sabit tutar). */
 .topbar {
-  position: sticky;
-  top: 0;
   z-index: 40;
   display: flex;
   justify-content: space-between;
@@ -888,10 +970,10 @@ select:disabled {
   gap: 1rem;
   padding: 0.65rem 1.5rem;
   min-height: var(--topbar-height);
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
   flex-shrink: 0;
   box-sizing: border-box;
 }
@@ -1104,6 +1186,11 @@ select:disabled {
 }
 .content {
   padding: 1.5rem;
+  /* bkz. `.topbar`nin YENİ yorumu - `.main-area` artık kendisi kaymıyor,
+   * bu yüzden dikey kaydırma BURAYA (sayfa içeriğinin kendisine) taşındı. */
+  flex: 1;
+  overflow-y: auto;
+  background: transparent;
   /* bkz. yorum - .main-area ile ayni flexbox tasma nedeni. */
   min-width: 0;
   max-width: 100%;
@@ -1729,10 +1816,15 @@ tbody tr:last-child td {
 /* DataTable (bkz. docs/ui-patterns.md SS3/SS4, PROGRESS.md madde 35 - modern tablo tasarimi). */
 .data-table-toolbar {
   display: flex;
-  justify-content: space-between;
+  /* bkz. referans görsel - arama kutusunun hemen sağında "Tarih Aralığı"/
+   * "Durum"/"Diğer Filtreler" gibi filtre kontrolleri AYNI satırda, sola
+   * yaslanmış olarak akıyor (eskiden "space-between" ile arama solda,
+   * filtreler sağda uzak duruyordu - referansta hepsi bitişik bir grup). */
+  justify-content: flex-start;
   align-items: center;
-  gap: 1rem;
+  gap: 0.6rem;
   margin: 0.75rem 0;
+  flex-wrap: wrap;
 }
 /* bkz. "GLOBAL LİSTE EKRANLARI UI/UX STANDARTLAŞTIRMASI" master prompt bölüm 1.B "Arama
  * Input'u" - "w-80" (320px), solunda Search ikonu, "bg-white border-slate-200 rounded-lg
@@ -1768,6 +1860,158 @@ tbody tr:last-child td {
   padding: 0.3rem 0.7rem;
   border-radius: 999px;
   white-space: nowrap;
+  /* toolbar artik flex-start akisinda oldugundan, secim gostergesini
+   * satirin en sagina iten ayri bir itici gerekiyor. */
+  margin-left: auto;
+}
+
+/* bkz. referans görsel ("ChatGPT Image Aug 26 2026") - arama kutusunun
+ * hemen sağında her zaman görünür (hover'a gerek olmadan) "📅 Tarih
+ * Aralığı", enum kolonlar icin select ("Fatura Tipi", "Durum") ve geri
+ * kalan text/numberRange kolonlar icin tek bir "⚙ Diğer Filtreler" acilir
+ * paneli. Eskiden (madde 89) her kolon basligi ustunde, sadece hover'da
+ * beliren ayri bir filtre input'u vardi - GÖREV bu mimariyi tamamen
+ * degistirdigi icin DataTable.tsx'teki o ~75 satirlik blok kaldirilip
+ * yerine bu araç çubuğu eklendi (bkz. DataTable.tsx toolbarFilterColumns/
+ * moreFilterColumns - filterType'a gore otomatik dagitim, sayfa bazli
+ * hicbir degisiklik gerekmez). */
+.data-table-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.data-table-filter-select {
+  padding: 0.5rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  max-width: 160px;
+}
+.data-table-filter-select:hover {
+  border-color: #cbd5e1;
+}
+.data-table-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s, color 0.12s, background-color 0.12s;
+}
+.data-table-filter-chip:hover {
+  border-color: #cbd5e1;
+  color: var(--color-text);
+}
+/* aktif filtre - referans görseldeki gibi mavi vurgu (dolu deger secildiginde
+ * kontrol butonu/select noturl gri degil primary mavi tonlara gecer). */
+.data-table-filter-select.data-table-filter-active,
+.data-table-filter-chip.data-table-filter-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-bg-soft);
+}
+.data-table-date-filter,
+.data-table-more-filters {
+  position: relative;
+}
+.data-table-date-filter-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  min-width: 190px;
+}
+.data-table-date-filter-popover label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.data-table-date-filter-popover input[type='date'] {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.data-table-filter-clear {
+  align-self: flex-start;
+  padding: 0.2rem 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.data-table-filter-clear:hover {
+  text-decoration: underline;
+}
+.data-table-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--color-primary);
+  border-radius: 999px;
+}
+.data-table-more-filters-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  min-width: 240px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.data-table-more-filters-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.data-table-more-filters-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.data-table-more-filters-row input {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  width: 100%;
 }
 .data-table-container {
   background: var(--color-surface);
@@ -1961,18 +2205,6 @@ tbody tr:last-child td {
 .data-table-row:hover .data-table-td-pinned-right {
   background: #eff6ff;
 }
-.data-table-filter {
-  margin-top: 0.35rem;
-}
-.data-table-filter input,
-.data-table-filter select {
-  padding: 0.3rem 0.4rem;
-  font-size: 0.8rem;
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
-  width: 100%;
-}
 /* bkz. GÖREV bölüm 1.C "Satır Verileri" - "hover:bg-blue-50/40" + "border-b border-slate-100"
  * (madde 89'un plain `.status-open` mavisinden farklı, çok daha soluk bir mavi-tonlu hover -
  * eski nötr-gri hover'ın YERİNE geçti, satırın "seçilebilir/interaktif" hissini güçlendirir). */
@@ -2045,7 +2277,11 @@ tbody tr:last-child td {
   font-size: 0.85rem;
   position: sticky;
   bottom: 0;
-  background: var(--color-bg);
+  /* bkz. referans görsel - sayfa arka planı artık düz `--color-bg` DEĞİL bir
+   * gradyan (bkz. body) - bu sabit-alt çubuk kaydırıldığında altındaki
+   * içeriği ÖRTMESİ gerektiğinden opak beyaz tutuldu (gradyanla "yama" gibi
+   * uyuşmazlık YARATMAZ, tablo kartının hemen altında zaten beyazla bitişik). */
+  background: var(--color-surface);
   z-index: 2;
 }
 /* bkz. GÖREV bölüm 1.D "Sayfalama Alt Barı" - Önceki ikincil/beyaz kalır, ORTADAKİ aktif kayıt
