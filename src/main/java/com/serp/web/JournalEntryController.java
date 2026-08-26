@@ -7,18 +7,16 @@ import com.serp.domain.accounting.JournalEntryType;
 import com.serp.domain.accounting.JournalStatus;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
-import com.serp.domain.company.FiscalYear;
-import com.serp.domain.company.FiscalYearStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.user.User;
 import com.serp.repository.ChartOfAccountRepository;
-import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.UserRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AccountingPeriodLockService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.CariMovementService;
 import com.serp.service.DocumentNumberingService;
@@ -56,10 +54,10 @@ public class JournalEntryController {
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
-    private final FiscalYearRepository fiscalYearRepository;
     private final SystemParameterService systemParameterService;
     private final DocumentSequenceService documentSequenceService;
     private final CariMovementService cariMovementService;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -69,10 +67,10 @@ public class JournalEntryController {
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
-            FiscalYearRepository fiscalYearRepository,
             SystemParameterService systemParameterService,
             DocumentSequenceService documentSequenceService,
-            CariMovementService cariMovementService) {
+            CariMovementService cariMovementService,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -80,10 +78,10 @@ public class JournalEntryController {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
-        this.fiscalYearRepository = fiscalYearRepository;
         this.systemParameterService = systemParameterService;
         this.documentSequenceService = documentSequenceService;
         this.cariMovementService = cariMovementService;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     @GetMapping
@@ -190,26 +188,12 @@ public class JournalEntryController {
         return toDto(posted, companyId);
     }
 
-    /** bkz. post()/update()/delete() - GÖREV §7 (Mali Yıl) ve §27 (ACCT_LOCK_DATE, bkz.
-     * GÖREV §51 - PHASE 9'da yönetim ekranı gelecek, parametre bugünden itibaren OKUNABİLİR). */
+    /** bkz. post()/update()/delete() - GÖREV §7 (Mali Yıl) ve §27 (ACCT_LOCK_DATE). ERP Sistem
+     * Bütünlüğü Denetimi bulgusu 1.2 sonrası ortak mantık {@link AccountingPeriodLockService}'e
+     * taşındı - artık YALNIZCA manuel fişler değil, JournalPostingService (fatura) ve
+     * FinanceJournalPostingService (Tahsilat/Ödeme) de AYNI kontrolü uyguluyor. */
     private void assertNotLocked(Long companyId, LocalDate entryDate) {
-        fiscalYearRepository
-                .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, entryDate, entryDate)
-                .ifPresent(fiscalYear -> {
-                    if (fiscalYear.getStatus() != FiscalYearStatus.OPEN) {
-                        throw new BusinessRuleViolationException(
-                                "Fiş tarihinin (" + entryDate + ") ait olduğu Mali Yıl " + fiscalYear.getStatus()
-                                        + " durumunda - postalama/değişiklik yapılamaz.");
-                    }
-                });
-        String lockDateStr = systemParameterService.getString(companyId, "ACCT_LOCK_DATE", null);
-        if (lockDateStr != null && !lockDateStr.isBlank()) {
-            LocalDate lockDate = LocalDate.parse(lockDateStr);
-            if (!entryDate.isAfter(lockDate)) {
-                throw new BusinessRuleViolationException(
-                        "Fiş tarihi (" + entryDate + ") muhasebe kilit tarihinin (" + lockDate + ") üzerinde/öncesinde - işlem yapılamaz.");
-            }
-        }
+        accountingPeriodLockService.assertNotLocked(companyId, entryDate);
     }
 
     /**

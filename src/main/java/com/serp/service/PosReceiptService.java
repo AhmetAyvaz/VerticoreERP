@@ -46,6 +46,7 @@ public class PosReceiptService {
     private final StockMovementService stockMovementService;
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
+    private final SystemParameterService systemParameterService;
 
     public PosReceiptService(
             PosReceiptRepository posReceiptRepository,
@@ -53,13 +54,15 @@ public class PosReceiptService {
             ProductRepository productRepository,
             StockMovementService stockMovementService,
             DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            SystemParameterService systemParameterService) {
         this.posReceiptRepository = posReceiptRepository;
         this.posReceiptItemRepository = posReceiptItemRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
         this.documentSequenceService = documentSequenceService;
         this.documentNumberingService = documentNumberingService;
+        this.systemParameterService = systemParameterService;
     }
 
     public List<PosReceipt> list(Long companyId) {
@@ -130,7 +133,12 @@ public class PosReceiptService {
             if (quantity == null || quantity.signum() <= 0) {
                 throw new BusinessRuleViolationException(product.getProductName() + " için miktar sıfırdan büyük olmalıdır.");
             }
-            BigDecimal unitPrice = line.getUnitPrice() != null ? line.getUnitPrice() : nz(product.getSalesPrice());
+            // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 2) - POS_ALLOW_PRICE_CHANGE
+            // V6'dan beri seed edilmişti ama HİÇBİR yerde okunmuyordu; kasiyer parametre ne
+            // olursa olsun fiyatı DAİMA değiştirebiliyordu. Artık false ise istemcinin gönderdiği
+            // unitPrice YOK SAYILIR, satır DAİMA ürünün kayıtlı satış fiyatıyla hesaplanır.
+            boolean allowPriceChange = systemParameterService.getBoolean(companyId, "POS_ALLOW_PRICE_CHANGE", true);
+            BigDecimal unitPrice = (allowPriceChange && line.getUnitPrice() != null) ? line.getUnitPrice() : nz(product.getSalesPrice());
             BigDecimal vatRate = line.getVatRate() != null ? line.getVatRate() : nz(product.getSalesVatRate());
             BigDecimal gross = unitPrice.multiply(quantity);
             BigDecimal discountAmount = BigDecimal.ZERO;

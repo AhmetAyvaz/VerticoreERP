@@ -61,8 +61,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import type { MenuItem } from '../api/types'
 import { AppSelectionProvider } from './AppSelectionContext'
+import { NotificationProvider } from './NotificationContext'
 import { SystemSettingsProvider } from './SystemSettingsContext'
 import { TopBar } from './TopBar'
+import { ToastContainer } from '../components/ToastContainer'
 
 const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satis',
@@ -429,6 +431,7 @@ export function AppLayout() {
   const menuTitleByRoute = Object.fromEntries(menu.map((item) => [item.route, item.label]))
 
   return (
+    <NotificationProvider>
     <SystemSettingsProvider>
     <AppSelectionProvider>
       <div className="app-shell">
@@ -561,7 +564,9 @@ export function AppLayout() {
           </main>
         </div>
       </div>
+      <ToastContainer />
     </AppSelectionProvider>
     </SystemSettingsProvider>
+    </NotificationProvider>
   )
 }

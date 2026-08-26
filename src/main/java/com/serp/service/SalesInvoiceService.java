@@ -413,6 +413,23 @@ public class SalesInvoiceService {
                     cashBankAccountResolverService.resolveSalesCashAccount(invoice.getCompanyId(), invoice.getSource());
             account.setCurrentBalance(account.getCurrentBalance().subtract(invoice.getGrandTotal()));
             cashBankAccountRepository.save(account);
+
+            // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.1 - "Hayalet Tahsilat Kaydı": kasa/banka
+            // bakiyesi yukarıda ters kaydedilse de, {@link #recordCashCollection}'ın yarattığı
+            // `Payment` (TAHSILAT) satırı eskiden HİÇ dokunulmadan "ACTIVE" kalıyordu - hem gerçekte
+            // artık geçersiz bir tahsilatı geçerliymiş gibi gösteriyor, hem de fatura tekrar
+            // onaylanırsa (reject -> düzelt -> approve döngüsü) İKİNCİ bir Payment satırı daha
+            // yaratılmasına (çift sayıma) yol açıyordu. `PaymentController.cancel()` ile AYNI,
+            // doğru desen (status="CANCELLED") burada da uygulanır - gerçek bir DB yazması
+            // gerekmez (Payment.reversalOfPaymentId burada set edilmez çünkü ayrı bir storno
+            // Payment satırı YARATILMAZ, orijinal doğrudan iptal edilir - bu tahsilat zaten
+            // Yevmiye Fişi'ne bağlı değildi, bkz. recordCashCollection yorumu).
+            paymentRepository
+                    .findByCompanyIdAndMatchedInvoiceIdAndStatus(invoice.getCompanyId(), invoice.getId(), "ACTIVE")
+                    .forEach(payment -> {
+                        payment.setStatus("CANCELLED");
+                        paymentRepository.save(payment);
+                    });
         }
     }
 

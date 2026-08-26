@@ -138,7 +138,6 @@ public class SupplierController {
         supplier.setAbcClass(request.getAbcClass());
         supplier.setLeadTimeDays(request.getLeadTimeDays());
         supplier.setPurchasingOwner(request.getPurchasingOwner());
-        supplier.setCreditLimit(request.getCreditLimit());
         supplier.setBalance(BigDecimal.ZERO);
         supplier.setIsActive(true);
         supplier.setCreatedAt(LocalDateTime.now());
@@ -184,7 +183,6 @@ public class SupplierController {
                     supplier.setAbcClass(request.getAbcClass());
                     supplier.setLeadTimeDays(request.getLeadTimeDays());
                     supplier.setPurchasingOwner(request.getPurchasingOwner());
-                    supplier.setCreditLimit(request.getCreditLimit());
                     if (request.getIsActive() != null) {
                         supplier.setIsActive(request.getIsActive());
                     }
@@ -241,7 +239,6 @@ public class SupplierController {
         values.put("abc_class", request.getAbcClass() == null ? "" : request.getAbcClass());
         values.put("lead_time_days", request.getLeadTimeDays() == null ? "" : request.getLeadTimeDays());
         values.put("purchasing_owner", request.getPurchasingOwner() == null ? "" : request.getPurchasingOwner());
-        values.put("credit_limit", request.getCreditLimit() == null ? "" : request.getCreditLimit());
         return values;
     }
 
@@ -283,13 +280,7 @@ public class SupplierController {
         dto.setAbcClass(supplier.getAbcClass());
         dto.setLeadTimeDays(supplier.getLeadTimeDays());
         dto.setPurchasingOwner(supplier.getPurchasingOwner());
-        dto.setCreditLimit(supplier.getCreditLimit());
         dto.setIsActive(supplier.getIsActive());
-        // bkz. PROGRESS.md madde 37 - "Kullanilabilir Limit" = Risk Limiti/Teminat - Guncel Bakiye (hesaplanan).
-        if (supplier.getCreditLimit() != null) {
-            BigDecimal balance = supplier.getBalance() == null ? BigDecimal.ZERO : supplier.getBalance();
-            dto.setAvailableLimit(supplier.getCreditLimit().subtract(balance));
-        }
         dto.setLastTransactionDate(lastTransactionDate);
         if (defaultAddress != null) {
             dto.setDefaultCity(defaultAddress.getCity());

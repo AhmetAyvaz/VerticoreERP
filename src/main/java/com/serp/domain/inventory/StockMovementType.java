@@ -4,7 +4,17 @@ public enum StockMovementType {
     FATURA_GIRIS,
     FATURA_CIKIS,
     MANUEL,
-    TRANSFER,
+    /** bkz. "DEPO TRANSFER FİŞİ MİMARİSİ..." master promptu bölüm 4 - Depolar arası transfer,
+     * Çıkış Deposu bacağı ({@code StockTransferService#create}, recordOut). Eski, hiç
+     * kullanılmayan tekil {@code TRANSFER} değerinin yerini alır (bkz. ERP Sistem Bütünlüğü
+     * Denetimi bulgusu 1.3 - "tanımlı ama hiç kullanılmayan" placeholder idi). */
+    TRANSFER_OUT,
+    /** bkz. aynı bölüm - Giriş Deposu bacağı (recordIn), AYNI {@code unit_cost} ile. */
+    TRANSFER_IN,
+    /** bkz. aynı bölüm 3.6 "İptal/Silme Mantığı" - bir transfer fişi iptal edildiğinde iki
+     * bacağın da (TRANSFER_OUT/TRANSFER_IN) ters kaydı - FATURA_CIKIS/FATURA_IPTAL desenindeki
+     * gibi TEK bir "_IPTAL" türü, yön recordIn/recordOut çağrısıyla ayrılır. */
+    TRANSFER_IPTAL,
     /** bkz. "BARKODLU STOK SAYIM VE FARK ONAY EKRANLARI" master prompt - `StockCountingService
      * #approve`'un onaylanmış bir sayımın farklarını (Sayılan-Sistem) düzeltirken kullandığı
      * jenerik tür; yön (Fark&lt;0 "Sayım Fire/Eksiği Fişi" -&gt; recordOut, Fark&gt;0 "Sayım

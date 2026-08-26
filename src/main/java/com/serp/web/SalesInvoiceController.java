@@ -292,7 +292,16 @@ public class SalesInvoiceController {
         invoice.setCustomerId(customerId);
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
-        invoice.setDueDate(request.getDueDate());
+        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 2) - SALES_INV_DEFAULT_DUE_DAYS
+        // V6'dan beri seed edilmişti ama hiç okunmuyordu; istemci vade tarihi göndermezse artık
+        // fatura tarihine bu kadar gün eklenerek varsayılan bir vade tarihi hesaplanır (parametre
+        // tanımlı değilse eski davranış - vade tarihi boş kalır - AYNEN korunur).
+        if (request.getDueDate() != null) {
+            invoice.setDueDate(request.getDueDate());
+        } else {
+            Integer defaultDueDays = systemParameterService.getInteger(companyId, "SALES_INV_DEFAULT_DUE_DAYS", null);
+            invoice.setDueDate(defaultDueDays == null ? null : request.getInvoiceDate().plusDays(defaultDueDays));
+        }
         invoice.setPaymentType(request.getPaymentType() == null ? null : PaymentType.valueOf(request.getPaymentType()));
         invoice.setSource(source);
         invoice.setCarrierCompany(request.getCarrierCompany());

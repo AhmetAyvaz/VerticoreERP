@@ -178,15 +178,10 @@ public class SupplierAgingAnalysisService {
             BigDecimal avgOverdueDays = overdueBalanceSum.compareTo(BigDecimal.ZERO) == 0
                     ? BigDecimal.ZERO
                     : weightedDaySum.divide(overdueBalanceSum, 1, RoundingMode.HALF_UP);
-            BigDecimal creditLimit = supplier.getCreditLimit() == null ? BigDecimal.ZERO : supplier.getCreditLimit();
-            boolean creditLimitExceeded = creditLimit.compareTo(BigDecimal.ZERO) > 0 && balance.compareTo(creditLimit) > 0;
-
             rows.add(new SupplierAgingRowDto(
                     supplier.getId(),
                     supplier.getSupplierCode(),
                     supplier.getCompanyName(),
-                    creditLimit,
-                    creditLimitExceeded,
                     round2(balance),
                     round2(notYetDue),
                     round2(b1),

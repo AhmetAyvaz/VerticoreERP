@@ -1,9 +1,10 @@
-import { Bell, Building2, ChevronDown, FileText, Plus, Search, Truck, Users } from 'lucide-react'
+import { Bell, Building2, CheckCircle2, ChevronDown, FileText, Info, Plus, Search, Trash2, Truck, Users, XCircle, AlertTriangle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useAppSelection } from './AppSelectionContext'
 import { GlobalSearchModal } from './GlobalSearchModal'
+import { useNotification, type NotificationType } from './NotificationContext'
 
 const TITLE_OVERRIDES: Record<string, string> = {
   '/sales/customers/form': 'Yeni Musteri',
@@ -54,6 +55,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   const navigate = useNavigate()
   const location = useLocation()
   const { warehouses, activeWarehouseId, setActiveWarehouseId, activeYear, setActiveYear, years } = useAppSelection()
+  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = useNotification()
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [warehouseMenuOpen, setWarehouseMenuOpen] = useState(false)
@@ -199,12 +201,41 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
         </div>
 
         <div className="topbar-dropdown-wrap" ref={notifRef}>
-          <button type="button" className="topbar-icon-btn" title="Bildirimler" onClick={() => setNotifOpen((v) => !v)}>
+          <button type="button" className="topbar-icon-btn" title="Bildirimler" style={{ position: 'relative' }} onClick={() => setNotifOpen((v) => !v)}>
             <Bell size={17} />
+            {/* bkz. GÖREV bölüm 3 "Kırmızı Yanıp Sönen Nokta" - Tailwind'in animate-ping'inin
+                bu projenin (Tailwind kullanmayan) CSS sistemine çevrilmiş hali, bkz. index.css
+                `.notif-ping-dot`/`@keyframes notif-ping`. Okunmamış bildirim kalmayınca (ya da
+                Bildirimleri Temizle ile) otomatik kaybolur. */}
+            {unreadCount > 0 && (
+              <span className="notif-dot-wrap">
+                <span className="notif-dot-ping" />
+                <span className="notif-dot-solid" />
+              </span>
+            )}
           </button>
           {notifOpen && (
             <div className="topbar-menu topbar-menu-wide">
-              <div className="topbar-menu-empty">Henuz bildirim yok.</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.3rem 0.5rem', gap: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Bildirimler
+                </span>
+                {notifications.length > 0 && (
+                  <div style={{ display: 'flex', gap: '0.6rem' }}>
+                    <button type="button" onClick={markAllAsRead} className="notif-action-link">
+                      Tümünü Okundu İşaretle
+                    </button>
+                    <button type="button" onClick={clearAll} className="notif-action-link" title="Bildirimleri Temizle">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              {notifications.length === 0 ? (
+                <div className="topbar-menu-empty">Henuz bildirim yok.</div>
+              ) : (
+                notifications.map((n) => <NotificationRow key={n.id} notification={n} onRead={() => markAsRead(n.id)} />)
+              )}
             </div>
           )}
         </div>
@@ -229,5 +260,32 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
 
       {searchOpen && <GlobalSearchModal onClose={() => setSearchOpen(false)} />}
     </header>
+  )
+}
+
+const NOTIF_ICON_BY_TYPE: Record<NotificationType, { Icon: typeof CheckCircle2; color: string }> = {
+  success: { Icon: CheckCircle2, color: '#059669' },
+  error: { Icon: XCircle, color: '#e11d48' },
+  warning: { Icon: AlertTriangle, color: '#d97706' },
+  info: { Icon: Info, color: '#9333ea' },
+}
+
+/** bkz. GÖREV bölüm 3 "Açılır Menü İşlevleri" - bildirime tıklandığında isRead: true olur. */
+function NotificationRow({ notification, onRead }: { notification: { id: string; type: NotificationType; title: string; message: string; isRead: boolean }; onRead: () => void }) {
+  const { Icon, color } = NOTIF_ICON_BY_TYPE[notification.type]
+  return (
+    <button
+      type="button"
+      className="topbar-menu-item"
+      onClick={onRead}
+      style={{ alignItems: 'flex-start', gap: '0.6rem', opacity: notification.isRead ? 0.6 : 1, whiteSpace: 'normal' }}
+    >
+      <Icon size={16} color={color} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+      <span style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem', minWidth: 0 }}>
+        <span style={{ fontWeight: notification.isRead ? 500 : 700 }}>{notification.title}</span>
+        <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>{notification.message}</span>
+      </span>
+      {!notification.isRead && <span style={{ marginLeft: 'auto', width: '7px', height: '7px', borderRadius: '50%', background: '#9333ea', flexShrink: 0, marginTop: '0.3rem' }} />}
+    </button>
   )
 }

@@ -27,4 +27,12 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
             + "FROM StockMovement sm WHERE sm.companyId = :companyId AND sm.warehouseId = :warehouseId "
             + "GROUP BY sm.productId")
     List<Object[]> sumBalanceByWarehouse(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId);
+
+    /** bkz. "DEPO TRANSFER FİŞİ MİMARİSİ..." master promptu bölüm 2.B "Mevcut Stok" rozeti -
+     * {@link #sumBalanceByWarehouse}'in TEK ürün için sorgulanan hali (transfer modalının canlı
+     * bakiye okuması bunun için tüm ürünleri çekmeye gerek duymaz). */
+    @Query("SELECT COALESCE(SUM(sm.quantityIn), 0) - COALESCE(SUM(sm.quantityOut), 0) "
+            + "FROM StockMovement sm WHERE sm.companyId = :companyId AND sm.warehouseId = :warehouseId AND sm.productId = :productId")
+    java.math.BigDecimal sumBalanceByWarehouseAndProduct(
+            @Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
 }

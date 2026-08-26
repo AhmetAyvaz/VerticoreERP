@@ -19,6 +19,7 @@ import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.FinanceJournalPostingService;
 import com.serp.service.FinanceJournalPostingService.Line;
 import com.serp.service.InvoicePaymentStatusService;
+import com.serp.service.SystemParameterService;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -57,6 +58,7 @@ public class PaymentController {
     private final FinanceJournalPostingService financeJournalPostingService;
     private final AuditLogService auditLogService;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
+    private final SystemParameterService systemParameterService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -67,7 +69,8 @@ public class PaymentController {
             JournalEntryRepository journalEntryRepository,
             FinanceJournalPostingService financeJournalPostingService,
             AuditLogService auditLogService,
-            InvoicePaymentStatusService invoicePaymentStatusService) {
+            InvoicePaymentStatusService invoicePaymentStatusService,
+            SystemParameterService systemParameterService) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -77,6 +80,7 @@ public class PaymentController {
         this.financeJournalPostingService = financeJournalPostingService;
         this.auditLogService = auditLogService;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -117,6 +121,11 @@ public class PaymentController {
                         "payment_date", request.getPaymentDate() == null ? "" : request.getPaymentDate(),
                         "payment_method", request.getPaymentMethod() == null ? "" : request.getPaymentMethod()));
 
+        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 2) - FIN_MATCH_INVOICE_MANDATORY
+        // V6'dan beri seed edilmişti ama hiç okunmuyordu; matchedInvoiceId her zaman opsiyoneldi.
+        if (systemParameterService.getBoolean(companyId, "FIN_MATCH_INVOICE_MANDATORY", false) && request.getMatchedInvoiceId() == null) {
+            throw new BusinessRuleViolationException("Bu şirket ayarında tahsilat/ödeme kaydı bir faturaya eşleştirilmeden kaydedilemez.");
+        }
         FinancePaymentType paymentType = FinancePaymentType.valueOf(request.getPaymentType());
         PartyType partyType = PartyType.valueOf(request.getPartyType());
         CashBankAccount account = request.getCashBankAccountId() == null

@@ -91,11 +91,10 @@ export function SupplierAgingAnalysisPage() {
     if (!data) return
     exportRowsAsCsv(
       `tedarikci-yaslandirma-raporu_${baseDate}.csv`,
-      ['Tedarikçi Kodu', 'Tedarikçi', 'Kredi Limiti', 'Toplam Borç', 'Vadesi Gelmemiş', '1-30', '31-60', '61-90', '90+', 'Ort. Geciken Gün'],
+      ['Tedarikçi Kodu', 'Tedarikçi', 'Toplam Borç', 'Vadesi Gelmemiş', '1-30', '31-60', '61-90', '90+', 'Ort. Geciken Gün'],
       data.rows.map((r) => [
         r.supplierCode,
         r.supplierName,
-        r.creditLimit,
         r.totalPayable,
         r.notYetDue,
         r.bucket1_30,
@@ -222,7 +221,6 @@ export function SupplierAgingAnalysisPage() {
               <tr>
                 <th>Tedarikçi Kodu</th>
                 <th>Tedarikçi Ünvanı</th>
-                <th>Kredi / Risk Limiti</th>
                 <th>Toplam Borç</th>
                 <th>Vadesi Gelmemiş</th>
                 <th>1-30 Gün</th>
@@ -240,7 +238,6 @@ export function SupplierAgingAnalysisPage() {
                     <Link to={`/purchases/suppliers/${row.supplierId}/edit`}>{row.supplierCode}</Link>
                   </td>
                   <td>{row.supplierName}</td>
-                  <td className={row.creditLimitExceeded ? 'cell-danger' : undefined}>{formatMoney(row.creditLimit)}</td>
                   <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'ALL')}>
                     <strong>{formatMoney(row.totalPayable)}</strong>
                   </td>

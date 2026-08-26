@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
-import { Package } from 'lucide-react'
+import { ArrowLeftRight, Package, PackagePlus, Plus } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { Modal } from '../../components/Modal'
+import { StockTransferModal } from './StockTransferModal'
 
 /**
  * bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun
@@ -17,6 +19,7 @@ import { PageHeader } from '../../components/PageHeader'
  */
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
+  const [transferModalOpen, setTransferModalOpen] = useState(false)
   const navigate = useNavigate()
 
   const load = () => {
@@ -57,12 +60,20 @@ export function ProductListPage() {
         title="Urunler"
         badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
         actions={
+          // bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master
+          // promptu bölüm 1 - üç aksiyon butonu da artık AYNI `.btn-primary` (mor/indigo
+          // gradyan, bkz. index.css) stilini paylaşıyor - eskiden "Stok Açılış Fişi Ekle"
+          // `.btn-secondary` idi, GÖREV'in "TAMAMEN BİREBİR HİZALANACAK" talebiyle standardize
+          // edildi. Sıralama GÖREV'in birebir istediği gibi: Açılış -> Transfer -> Yeni Stok.
           <>
-            <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/stock-opening')}>
-              Stok Açılış Fişi Ekle
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/stock-opening')}>
+              <PackagePlus size={15} /> Stok Açılış Fişi Ekle
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => setTransferModalOpen(true)}>
+              <ArrowLeftRight size={15} /> Depo Transfer Fişi Ekle
             </button>
             <button type="button" className="btn btn-primary" onClick={openNew}>
-              + Yeni Stok Ekle
+              <Plus size={15} /> Yeni Stok Ekle
             </button>
           </>
         }
@@ -78,6 +89,18 @@ export function ProductListPage() {
         storageKey="table_product_v1"
         defaultPinnedKeys={['stockCode', 'productName']}
       />
+      {transferModalOpen && (
+        <Modal title="Depo Transfer Fişi Ekle" onClose={() => setTransferModalOpen(false)} wide>
+          <StockTransferModal
+            products={products}
+            onClose={() => setTransferModalOpen(false)}
+            onSaved={() => {
+              setTransferModalOpen(false)
+              load()
+            }}
+          />
+        </Modal>
+      )}
     </div>
   )
 }

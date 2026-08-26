@@ -7,8 +7,6 @@ public record SupplierAgingRowDto(
         Long supplierId,
         String supplierCode,
         String supplierName,
-        BigDecimal creditLimit,
-        boolean creditLimitExceeded,
         BigDecimal totalPayable,
         BigDecimal notYetDue,
         BigDecimal bucket1_30,

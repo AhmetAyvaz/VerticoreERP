@@ -111,7 +111,6 @@ export function SupplierListPage() {
       filterType: 'numberRange',
       render: (s) => (s.paymentTermDays != null ? `${s.paymentTermDays} gun` : '-'),
     },
-    { key: 'creditLimit', header: 'Risk Limiti / Teminat', accessor: (s) => s.creditLimit ?? 0, filterType: 'numberRange', width: '160px', render: (s) => money(s.creditLimit) },
     { key: 'supplierGroupName', header: 'Tedarikci Grubu', accessor: (s) => s.supplierGroupName ?? '-', filterType: 'text', width: '160px' },
     { key: 'abcClass', header: 'ABC Sinifi', accessor: (s) => s.abcClass ?? '-', filterType: 'enum', enumOptions: ['A', 'B', 'C'], width: '110px' },
     {
@@ -170,7 +169,6 @@ export function SupplierListPage() {
           'phone',
           'iban',
           'paymentTermDays',
-          'creditLimit',
           'supplierGroupName',
           'abcClass',
           'leadTimeDays',

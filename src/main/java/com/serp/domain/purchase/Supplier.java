@@ -75,9 +75,10 @@ public class Supplier {
     @Column(name = "purchasing_owner", length = 100)
     private String purchasingOwner;
 
-    /** Musteri.riskLimit'in tedarikci karsiligi - Gelismis DataGrid "Risk Limiti / Teminat" kolonu. */
-    @Column(name = "credit_limit", precision = 18, scale = 2)
-    private BigDecimal creditLimit;
+    // bkz. "DEPO TRANSFER FİŞİ..." master promptu + ERP Bütünlük Denetimi bulgusu "Tedarikçi
+    // Risk Limiti Tamamen Dekoratif": `creditLimit` (eski "Risk Limiti / Teminat") alanı
+    // Musteri.riskLimit'in aksine HİÇBİR yerde (satın alma faturası onayında) gerçekten
+    // uygulanmıyordu - kullanıcı kararıyla KALDIRILDI (bkz. V56 migration, DROP COLUMN).
 
     @Column(name = "is_active")
     private Boolean isActive = true;

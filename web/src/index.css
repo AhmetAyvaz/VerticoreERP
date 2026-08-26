@@ -1310,6 +1310,59 @@ select:disabled {
   font-size: 0.82rem;
   color: var(--color-text-muted);
 }
+/* bkz. "GLOBAL NOTIFICATION & TOAST POPUP SYSTEM ARCHITECTURE" master promptu bölüm 3 -
+ * "Kırmızı Yanıp Sönen Nokta". Tailwind'in `relative flex h-3 w-3` + `animate-ping absolute
+ * inline-flex h-full w-full rounded-full bg-rose-400 opacity-75` + `relative inline-flex
+ * rounded-full h-3 w-3 bg-rose-500` üçlüsünün bu projenin (Tailwind kullanmayan) CSS
+ * sistemine BİREBİR çevirisi - Zil ikonunun sağ üst köşesinde konumlanır. */
+.notif-dot-wrap {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  height: 10px;
+  width: 10px;
+}
+.notif-dot-ping {
+  position: absolute;
+  display: inline-flex;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: #fb7185;
+  opacity: 0.75;
+  animation: notif-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.notif-dot-solid {
+  position: relative;
+  display: inline-flex;
+  border-radius: 999px;
+  height: 10px;
+  width: 10px;
+  background: #f43f5e;
+}
+@keyframes notif-ping {
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.notif-action-link {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.notif-action-link:hover {
+  text-decoration: underline;
+}
 .content {
   padding: 1.5rem;
   /* bkz. `.topbar`nin YENİ yorumu - `.main-area` artık kendisi kaymıyor,

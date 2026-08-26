@@ -312,7 +312,6 @@ export interface Supplier {
   abcClass?: string
   leadTimeDays?: number
   purchasingOwner?: string
-  creditLimit?: number
   /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (SupplierController.list()). */
   addresses?: PartyAddress[]
   /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
@@ -340,6 +339,31 @@ export interface Warehouse {
   responsibleEmail?: string
   isDefault?: boolean
   isActive?: boolean
+}
+
+// bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master promptu.
+export interface StockTransferItem {
+  id?: number
+  productId: number
+  /** Salt-okunur (yalnizca yanitta gelir). */
+  stockCode?: string
+  productName?: string
+  unit?: string
+  quantity: number
+  unitCost?: number
+}
+
+export interface StockTransfer {
+  id?: number
+  transferNumber?: string
+  transferDate: string
+  sourceWarehouseId: number
+  targetWarehouseId: number
+  sourceWarehouseName?: string
+  targetWarehouseName?: string
+  notes?: string
+  status?: 'COMPLETED' | 'CANCELLED'
+  items: StockTransferItem[]
 }
 
 export interface Vehicle {
@@ -1255,8 +1279,6 @@ export interface SupplierAgingRow {
   supplierId: number
   supplierCode: string
   supplierName: string
-  creditLimit: number
-  creditLimitExceeded: boolean
   totalPayable: number
   notYetDue: number
   bucket1_30: number

@@ -1,0 +1,55 @@
+package com.serp.service;
+
+import com.serp.domain.company.FiscalYearStatus;
+import com.serp.repository.FiscalYearRepository;
+import java.time.LocalDate;
+import org.springframework.stereotype.Service;
+
+/**
+ * bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.2 - "Kapanmış Dönem Koruması Yalnızca Manuel
+ * Yevmiye Fişini Kapsıyordu": Mali Yıl (OPEN/CLOSED/LOCKED) + `ACCT_LOCK_DATE` kontrolü eskiden
+ * yalnızca {@code JournalEntryController#assertNotLocked}'ta (manuel fiş post/update/delete)
+ * uygulanıyordu; {@link JournalPostingService} (fatura onayı/GİB) ve
+ * {@link FinanceJournalPostingService} (Tahsilat/Ödeme) - yani gerçek Yevmiye Fişi hacminin
+ * BÜYÜK ÇOĞUNLUĞU - bu korumayı tamamen atlıyordu. Ortak mantık buraya taşındı, üç çağıran
+ * (JournalEntryController, JournalPostingService, FinanceJournalPostingService) da AYNI kuralı
+ * uygular - artık kapanmış bir döneme fatura onaylanarak/tahsilat-ödeme girilerek de otomatik
+ * Yevmiye Fişi postalanamaz.
+ */
+@Service
+public class AccountingPeriodLockService {
+
+    private final FiscalYearRepository fiscalYearRepository;
+    private final SystemParameterService systemParameterService;
+
+    public AccountingPeriodLockService(FiscalYearRepository fiscalYearRepository, SystemParameterService systemParameterService) {
+        this.fiscalYearRepository = fiscalYearRepository;
+        this.systemParameterService = systemParameterService;
+    }
+
+    /**
+     * @throws BusinessRuleViolationException Mali Yıl OPEN değilse (CLOSED/LOCKED) veya
+     *     {@code entryDate}, {@code ACCT_LOCK_DATE}'den önce/eşitse. Şirkette o tarihi kapsayan
+     *     bir Mali Yıl hiç TANIMLI değilse (henüz kurulmamışsa) Mali Yıl kısıtı UYGULANMAZ (bkz.
+     *     FiscalYearRepository javadoc - geriye dönük uyumluluk).
+     */
+    public void assertNotLocked(Long companyId, LocalDate entryDate) {
+        fiscalYearRepository
+                .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, entryDate, entryDate)
+                .ifPresent(fiscalYear -> {
+                    if (fiscalYear.getStatus() != FiscalYearStatus.OPEN) {
+                        throw new BusinessRuleViolationException(
+                                "İşlem tarihinin (" + entryDate + ") ait olduğu Mali Yıl " + fiscalYear.getStatus()
+                                        + " durumunda - kayıt/postalama yapılamaz.");
+                    }
+                });
+        String lockDateStr = systemParameterService.getString(companyId, "ACCT_LOCK_DATE", null);
+        if (lockDateStr != null && !lockDateStr.isBlank()) {
+            LocalDate lockDate = LocalDate.parse(lockDateStr);
+            if (!entryDate.isAfter(lockDate)) {
+                throw new BusinessRuleViolationException(
+                        "İşlem tarihi (" + entryDate + ") muhasebe kilit tarihinin (" + lockDate + ") üzerinde/öncesinde - işlem yapılamaz.");
+            }
+        }
+    }
+}

@@ -65,6 +65,13 @@ public class PostingRuleEngine {
             throw new IllegalStateException(
                     "posting_rule id=" + rule.getId() + " dengeli degil: borc=" + debit + " alacak=" + credit);
         }
+        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 3, gözlem) - "debit==credit==0 da
+        // bu eşitliği geçer, sıfır tutarlı bir fiş sessizce üretilebilir" bulgusu İNCELENDİ; bu
+        // dosyada bilinçli olarak DÜZELTİLMEDİ - GERÇEK, meşru bir senaryo olan %100 iskontolu
+        // (grandTotal=0) bir faturanın onaylanmasını da BLOKE ETME riski taşıyordu (bu proje
+        // genelinde her satırın 0 tutarlı olabileceği ayrı bir kural yok) - "düzeltmenin kendisi
+        // yeni bir regresyon yaratabilir" riski, düşük-öncelikli bir gözlemi düzeltmeye değecek
+        // kadar düşük değildi. Bilinçli olarak DOKUNULMADI olarak kaydedildi (bkz. PROGRESS.md).
     }
 
     private BigDecimal sumSide(List<ResolvedPostingLine> lines, PostingSide side) {

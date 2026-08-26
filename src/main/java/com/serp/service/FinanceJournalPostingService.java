@@ -47,14 +47,17 @@ public class FinanceJournalPostingService {
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
     private final DocumentSequenceService documentSequenceService;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public FinanceJournalPostingService(
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
-            DocumentSequenceService documentSequenceService) {
+            DocumentSequenceService documentSequenceService,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.documentSequenceService = documentSequenceService;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     /** Bir yevmiye fisi satirini temsil eder; {@code partyType}/{@code partyId} yalnizca
@@ -86,6 +89,9 @@ public class FinanceJournalPostingService {
             String description,
             Long createdBy,
             List<Line> lines) {
+        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.2 - eskiden Tahsilat/Ödeme akışı Mali
+        // Yıl/ACCT_LOCK_DATE kontrolünü hiç yapmıyordu (bkz. JournalPostingService AYNI yorum).
+        accountingPeriodLockService.assertNotLocked(companyId, entryDate);
         List<Line> balanced = withRoundingBalanceLine(lines);
 
         JournalEntry journalEntry = new JournalEntry();

@@ -22,20 +22,30 @@ public class JournalPostingService {
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
     private final DocumentSequenceService documentSequenceService;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
-            DocumentSequenceService documentSequenceService) {
+            DocumentSequenceService documentSequenceService,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.documentSequenceService = documentSequenceService;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     @Transactional
     public JournalEntry post(PostingContext context) {
+        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.2 - eskiden bu otomatik (fatura kaynaklı)
+        // postalama akışı Mali Yıl/ACCT_LOCK_DATE kontrolünü HİÇ yapmıyordu; yalnızca manuel
+        // Yevmiye Fişi ekranı korunuyordu. Artık kapanmış bir döneme fatura onaylanarak/GİB
+        // onayı simüle edilerek de otomatik fiş postalanamaz - çağıran @Transactional işlem
+        // (örn. SalesInvoiceService#confirmEfatura) bu istisnayla birlikte TAMAMEN rollback olur.
+        accountingPeriodLockService.assertNotLocked(context.getCompanyId(), context.getEntryDate());
+
         ResolvedPosting resolvedPosting = postingRuleEngine
                 .resolve(context)
                 .orElseThrow(() -> new IllegalStateException(

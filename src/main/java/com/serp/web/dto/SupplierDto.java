@@ -34,9 +34,7 @@ public class SupplierDto {
     private String abcClass;
     private Integer leadTimeDays;
     private String purchasingOwner;
-    private BigDecimal creditLimit;
-    /** Salt-okunur, hesaplanan (computed) alanlar - kaydetmede kullanilmaz (bkz. SupplierController.list()). */
-    private BigDecimal availableLimit;
+    /** Salt-okunur, hesaplanan (computed) alan - kaydetmede kullanilmaz (bkz. SupplierController.list()). */
     private LocalDate lastTransactionDate;
     /** bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri API cagrisi degil,
      * ana Kaydet istegiyle ayni payload icinde gelir (bkz. PartyAddressUpsertService). */
