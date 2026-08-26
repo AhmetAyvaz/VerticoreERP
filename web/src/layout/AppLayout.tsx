@@ -355,7 +355,23 @@ function categorize(route: string): SubCategory {
 
 export function AppLayout() {
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1')
+  // bkz. kullanıcının "Sidebar (Yan Menü) Mimarisi" spesifikasyonu - "varsayılan olarak
+  // sadece ikonların göründüğü, üzerine gelindiğinde VEYA menü ikonuna tıklandığında yana
+  // doğru genişleyen (flyout) dinamik bir yapı". Eskiden hiç localStorage kaydı yokken
+  // varsayılan AÇIK (genişletilmiş) idi - artık varsayılan DAR RAY (icon-only), kullanıcı
+  // daha önce BİLİNÇLİ olarak genişletip sabitlemişse (localStorage'da '0' varsa) o tercih
+  // korunur.
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+    return stored === null ? true : stored === '1'
+  })
+  // bkz. yukarıdaki yorum - "flyout" davranışının GEÇİCİ (kalıcı olmayan, localStorage'a
+  // YAZILMAYAN) yarısı: dar raya (collapsed) fare ile gelindiğinde tam genişlikte İÇERİK
+  // (etiketler/alt menüler) gösterilir, fare çekilince geri dar raya döner. `collapsed`
+  // (kalıcı, "sabitlenmiş" tercih) ile KARIŞTIRILMASIN - ikisi birlikte `effectiveExpanded`i
+  // belirler (bkz. asagida).
+  const [hoverExpanded, setHoverExpanded] = useState(false)
+  const effectiveExpanded = !collapsed || hoverExpanded
   const [manuallyOpenGroups, setManuallyOpenGroups] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(SIDEBAR_OPEN_GROUPS_KEY)
@@ -399,7 +415,17 @@ export function AppLayout() {
   return (
     <AppSelectionProvider>
       <div className="app-shell">
-        <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
+        {/* bkz. yukarıdaki `hoverExpanded` yorumu - bu "ray" (rail-slot) her zaman
+         * `collapsed`e göre SABİT genişlik ayırır (68px/248px), böylece flex layout'taki
+         * `.main-area` hover sırasında ASLA kaymaz. `<aside>`in kendisi (bkz. `.sidebar-flyout`)
+         * fare üzerine geldiğinde bu rayın SINIRLARINI aşıp içeriğin ÜZERİNE (absolute
+         * pozisyonla, layout'u etkilemeden) yayılır - klasik "flyout" davranışı. */}
+        <div
+          className={`sidebar-rail-slot${collapsed ? ' sidebar-rail-slot-collapsed' : ''}`}
+          onMouseEnter={() => setHoverExpanded(true)}
+          onMouseLeave={() => setHoverExpanded(false)}
+        >
+        <aside className={`sidebar${!effectiveExpanded ? ' sidebar-collapsed' : ''}${collapsed && hoverExpanded ? ' sidebar-flyout' : ''}`}>
           {/* bkz. GÖREV bölüm 3 - Logo/Isim Davranisi Standardi: dar modda marka
            * ikonu (Boxes) AYNI boyutta kalir, yazi yumusak fade ile kaybolur -
            * harfin cerceveye alinip yapay bir ikona donusturulmesi YOK. */}
@@ -407,12 +433,12 @@ export function AppLayout() {
             <span className="sidebar-brand-mark">
               <Boxes size={20} strokeWidth={2.25} />
             </span>
-            <span className={`sidebar-brand-text${collapsed ? ' sidebar-brand-text-hidden' : ''}`}>VertiCore</span>
+            <span className={`sidebar-brand-text${!effectiveExpanded ? ' sidebar-brand-text-hidden' : ''}`}>VertiCore</span>
           </div>
           <nav>
             {Object.entries(grouped).map(([module, items]) => {
               const ModuleIcon = MODULE_ICONS[module] ?? FolderCog
-              const useSubcategories = MODULES_WITH_SUBCATEGORIES.has(module) && !collapsed
+              const useSubcategories = MODULES_WITH_SUBCATEGORIES.has(module) && effectiveExpanded
 
               const renderLink = (item: MenuItem) => {
                 const Icon = ROUTE_ICONS[item.route] ?? FolderCog
@@ -421,12 +447,12 @@ export function AppLayout() {
                     key={item.route}
                     to={IMPLEMENTED_ROUTES.has(item.route) ? item.route : `/soon${item.route}`}
                     className={({ isActive }) => (isActive ? 'active' : undefined)}
-                    title={collapsed ? item.label : undefined}
+                    title={!effectiveExpanded ? item.label : undefined}
                   >
                     <span className="sidebar-link-icon">
                       <Icon size={16} strokeWidth={2} />
                     </span>
-                    {!collapsed && <span className="sidebar-link-text">{item.label}</span>}
+                    {effectiveExpanded && <span className="sidebar-link-text">{item.label}</span>}
                   </NavLink>
                 )
               }
@@ -434,7 +460,7 @@ export function AppLayout() {
               return (
                 <div className="sidebar-group" key={module}>
                   <div className="sidebar-group-title" title={MODULE_LABELS[module] ?? module}>
-                    {collapsed ? (
+                    {!effectiveExpanded ? (
                       <span className="sidebar-group-icon">
                         <ModuleIcon size={13} strokeWidth={2.25} />
                       </span>
@@ -442,7 +468,7 @@ export function AppLayout() {
                       MODULE_LABELS[module] ?? module
                     )}
                   </div>
-                  {module === 'EFATURA' && !collapsed ? (
+                  {module === 'EFATURA' && effectiveExpanded ? (
                     EFATURA_STATIC_SUBGROUPS.map((subgroup) => {
                       const subItems = items.filter((item) => item.route.startsWith(subgroup.prefix))
                       if (subItems.length === 0) return null
@@ -501,12 +527,16 @@ export function AppLayout() {
            * altinda ayri, kalici bir "Menüyü Daralt/Genişlet" pill butonu.
            * Daraltma daha once SADECE TopBar'daki hamburger ikonuyla
            * yapilabiliyordu (bkz. onToggleSidebar) - ayni state'i (collapsed/
-           * setCollapsed) burada da tetikleyen ikinci bir giris noktasi. */}
+           * setCollapsed) burada da tetikleyen ikinci bir giris noktasi. İkon/
+           * etiket HER ZAMAN `collapsed` (kalici tercih) uzerinden okunur,
+           * `hoverExpanded` (gecici flyout) DEGIL - tiklamanin GERCEKTE ne
+           * yapacagini (sabitleyerek genislet/daralt) dogru yansitmasi icin. */}
           <button type="button" className="sidebar-collapse-btn" onClick={() => setCollapsed((v) => !v)}>
             {collapsed ? <ChevronRight size={14} strokeWidth={2.25} /> : <ChevronLeft size={14} strokeWidth={2.25} />}
-            {!collapsed && <span>Menüyü Daralt</span>}
+            {effectiveExpanded && <span>{collapsed ? 'Menüyü Sabitle' : 'Menüyü Daralt'}</span>}
           </button>
         </aside>
+        </div>
         <div className="main-area">
           <TopBar menuTitleByRoute={menuTitleByRoute} onToggleSidebar={() => setCollapsed((v) => !v)} />
           <main className="content">

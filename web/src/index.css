@@ -30,7 +30,11 @@
   --color-surface: #ffffff;
   --color-border: #e2e8f0;
   --color-border-strong: #cbd5e1;
-  --color-text: #0f172a;
+  /* bkz. kullanıcının "Tipografi ve Renk Paleti" spesifikasyonu - "çok koyu siyah yerine,
+   * antrasit veya koyu gri (#333333 gibi) tonlar tercih edilmeli" - eskiden #0f172a
+   * (slate-900, neredeyse siyah lacivert) idi, bu projenin paletindeki slate-700'e
+   * (#334155, #333333'e çok yakın bir "antrasit") yumuşatıldı. */
+  --color-text: #334155;
   --color-text-muted: #64748b;
   /* bkz. "GLOBAL LİSTE EKRANLARI UI/UX STANDARTLAŞTIRMASI (DESIGN SYSTEM)" master prompt
    * bölüm 1.C "İşlemler Kolonu... ikonlar pasif durur (text-slate-400)" - bu değişken
@@ -90,19 +94,20 @@
  * Eski düz `--color-bg` (#f8fafc) dolgusunun YERİNE geçti - sabit
  * (`background-attachment:fixed`) tutulur ki sayfa kaydırıldığında gradyan
  * "kaymaz", her zaman viewport'a göre sabit bir "tuval" hissi verir. */
-/* bkz. kullanıcı geri bildirimi ("arka plandaki sanatsallık lütfen aynı tema unsuru
- * olsun") - önceki sürüm cok soluk/algilanmasi zor bir gradyandi; bu surumde renk
- * cesitliligi (mavi+indigo+mor+pembe/fuşya) ve doygunluk artirildi, ozellikle icerigin
- * az oldugu bos alanlarda (sayfa altinda/kenarlarda) gradyanin GORUNUR bir "sanat eseri"
- * hissi vermesi hedeflendi - camsi (glassmorphism) yuzeyler (topbar/sidebar/filtreler)
- * bu zeminin ustunde YARI SAYDAM durdugundan gradyan onlarin ARDINDAN da hafifce sizar. */
+/* bkz. kullanıcı geri bildirimi ("sen mor renk tonlarınıda ağırlıklı kullanmışsın") -
+ * bir önceki sürüm mor/pembe-fuşya katmanı fazla baskındı; kullanıcının paylaştığı
+ * referans görsel BASKIN MAVİ/İNDİGO bir yıkama gösteriyor (mor sadece marka rengi
+ * vurgularında, zeminde DEĞİL) - fuşya katmanı KALDIRILDI, geri kalan katmanlar
+ * mavi/indigo ağırlıklı hale getirildi. Camsı (glassmorphism) yuzeyler (topbar/sidebar/
+ * filtreler) bu zeminin ustunde YARI SAYDAM durdugundan gradyan onlarin ARDINDAN da
+ * hafifce sizar. */
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background:
-    radial-gradient(900px circle at -5% -10%, rgba(129, 140, 248, 0.55), transparent 55%),
-    radial-gradient(800px circle at 105% -5%, rgba(199, 210, 254, 0.6), transparent 50%),
-    radial-gradient(1000px circle at 100% 105%, rgba(232, 121, 249, 0.4), transparent 55%),
+    radial-gradient(1000px circle at -5% -10%, rgba(96, 130, 246, 0.55), transparent 55%),
+    radial-gradient(850px circle at 105% -5%, rgba(129, 140, 248, 0.45), transparent 50%),
+    radial-gradient(950px circle at 100% 105%, rgba(99, 102, 241, 0.3), transparent 55%),
     radial-gradient(900px circle at -10% 100%, rgba(96, 165, 250, 0.4), transparent 55%),
     radial-gradient(1400px circle at 50% 50%, rgba(238, 242, 255, 0.9), transparent 60%),
     #f4f6fd;
@@ -754,6 +759,26 @@ select:disabled {
 /* bkz. kullanıcı geri bildirimi ("camsı yapısı... aynı tema unsuru olsun") - sidebar
  * artik DUZ beyaz degil, topbar/filtre kontrolleriyle AYNI camsi (glassmorphism) ailesi:
  * yari saydam beyaz + guclu blur, boylece arkadaki sanatsal gradyan hafifce sizar. */
+/* bkz. kullanıcının "Sidebar Mimarisi" spesifikasyonu - "varsayılan olarak sadece
+ * ikonların göründüğü, üzerine gelindiğinde ... yana doğru genişleyen (flyout) dinamik
+ * bir yapı". Bu "ray" (rail-slot) `.app-shell`in gerçek flex çocuğudur ve HER ZAMAN
+ * `collapsed`e göre SABİT genişlik ayırır - `.sidebar`in kendisi (aşağıda) fare üzerine
+ * geldiğinde bu sabit ray dışına (`position:absolute`, bkz. `.sidebar-flyout`) taşarak
+ * ana içeriği YENİDEN DÜZENLEMEDEN üzerine kaplar. `overflow:visible` bu taşmaya izin
+ * verir - taşan `<aside>` yine bu wrapper'ın DOM çocuğu olduğundan mouseenter/mouseleave
+ * event'leri (wrapper'a bağlı) fare gerçekte neyin üzerindeyse ona göre doğru tetiklenir.
+ */
+.sidebar-rail-slot {
+  flex-shrink: 0;
+  height: 100%;
+  position: relative;
+  overflow: visible;
+  width: 248px;
+  transition: width 0.18s ease;
+}
+.sidebar-rail-slot-collapsed {
+  width: 68px;
+}
 .sidebar {
   width: 248px;
   height: 100%;
@@ -772,6 +797,17 @@ select:disabled {
   overflow: hidden;
   position: relative;
   z-index: 50;
+}
+/* bkz. yukarıdaki `.sidebar-rail-slot` yorumu - dar raya (collapsed) fare geldiğinde
+ * `<aside>` kendi rayının SINIRLARINI aşıp (`position:absolute`, sabit genişlik 248px)
+ * içeriğin ÜZERİNE bir "flyout" panel olarak açılır; ray'in kendisi (68px) yerinde
+ * SABİT kaldığından `.main-area` ASLA kaymaz. Belirgin bir gölge, panelin "yüzdüğünü"
+ * hissettirir. */
+.sidebar-flyout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28), 0 8px 20px rgba(15, 23, 42, 0.12);
 }
 /* bkz. referans görsel - "Menüyü Daralt" butonu HER ZAMAN sidebar'in en
  * altinda sabit kalmali; menu uzun oldugunda (bu projede 10+ modul var,
@@ -1382,18 +1418,24 @@ select:disabled {
 /* bkz. GÖREV bölüm 4 (PageHeader) - eski ham "<h2>Basliklar</h2> + Ekle"
  * satirinin yerini alir. Solda soluk breadcrumb + kurumsal baslik, sagda
  * ozet rozeti + sayfa aksiyonlari (orn. "+ Ekle"). */
+/* bkz. kullanıcı geri bildirimi ("sayfa isminin bulunduğu alanlarda camsı özelliği
+ * katmamışsın") - eskiden bu alan sadece ince bir alt-kenarlıkla sayfa zeminine
+ * yarı-saydam bir "şerit" gibi karışıyordu; artık topbar/sidebar ile AYNI camsı
+ * kart ailesine (kenarlık+radius+blur+gölge) katıldı - kendi başına duran, yuvarlak
+ * köşeli bir kart. */
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   width: 100%;
-  /* bkz. GÖREV bölüm 6 (UI/UX Hataları) - ust/alt dolgu (once 0.9rem/1rem, asimetrik)
-   * esitlendi: breadcrumb ile ust kenar arasindaki bosluk, baslik ile alt kenar
-   * arasindaki boslukla artik AYNI (py-4 esdegeri). */
-  padding: 1rem 0.25rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--color-border);
-  background: rgba(248, 250, 252, 0.4);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-md);
   gap: 1rem;
 }
 .page-header-left {
