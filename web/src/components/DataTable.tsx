@@ -1,4 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
@@ -464,15 +465,18 @@ export function DataTable<T>({
   return (
     <div className="data-table" role="table">
       <div className="data-table-toolbar">
-        <input
-          className="data-table-search"
-          placeholder={searchPlaceholder ?? 'Ara...'}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setPage(0)
-          }}
-        />
+        <div className="data-table-search-wrap">
+          <Search size={15} className="data-table-search-icon" aria-hidden="true" />
+          <input
+            className="data-table-search"
+            placeholder={searchPlaceholder ?? 'Ara...'}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setPage(0)
+            }}
+          />
+        </div>
         {selectable && selectedIds.size > 0 && <span className="data-table-selected-count">{selectedIds.size} kayit secildi</span>}
       </div>
 
@@ -726,13 +730,21 @@ export function DataTable<T>({
       </div>
 
       <div className="data-table-pagination">
-        <button type="button" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+        <button type="button" className="data-table-page-btn" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
           &laquo; Onceki
         </button>
-        <span>
-          Sayfa {safePage + 1} / {pageCount} ({sortedRows.length} kayit)
+        {/* bkz. "GLOBAL LİSTE EKRANLARI UI/UX STANDARTLAŞTIRMASI" master prompt bölüm 1.D
+         * "Aktif kayıt durumu" - eski "Sayfa X / Y (Z kayıt)" ifadesi GÖREV'in istediği
+         * "1 - 13 / 13 kayıt" (görünen aralık) formatına çevrildi. */}
+        <span className="data-table-page-info">
+          {sortedRows.length === 0 ? 0 : safePage * pageSize + 1} - {Math.min((safePage + 1) * pageSize, sortedRows.length)} / {sortedRows.length} kayit
         </span>
-        <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}>
+        <button
+          type="button"
+          className="data-table-page-btn data-table-page-btn-primary"
+          disabled={safePage >= pageCount - 1}
+          onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+        >
           Sonraki &raquo;
         </button>
       </div>

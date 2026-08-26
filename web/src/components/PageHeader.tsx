@@ -13,15 +13,28 @@ export interface PageHeaderBadge {
  * yaratiyordu. Bu bilesen onun yerine gecer: solda ince bir breadcrumb +
  * kurumsal baslik, sagda (opsiyonel) bir ozet rozeti (orn. "42 Aktif Urun")
  * ve sayfa aksiyonlari (orn. "+ Ekle").
+ *
+ * <p>bkz. "GLOBAL LİSTE EKRANLARI UI/UX STANDARTLAŞTIRMASI (DESIGN SYSTEM)"
+ * master prompt bölüm 1.A - GÖREV "ortak bir bileşen... oluştur VEYA MEVCUT
+ * OLANLARI bu tasarıma %100 uyacak şekilde güncelle" diyor; bu bileşen 45+
+ * sayfada ZATEN kullanıldığından (bkz. PROGRESS.md madde 93) İKİNCİ yol
+ * seçildi - yeniden kullanılabilir bir sayfa başlığı zaten TEK, paylaşılan
+ * bir yerde tanımlıydı, yeniden inşa etmeye gerek yoktu. Değişenler: ekmek
+ * kırıntısı ayracı "/" -> "›" (GÖREV'in "aralarda `>` ayraç" istediği),
+ * başlık artık gerçek bir `<h1>` (sayfanın semantik ana başlığı), YENİ
+ * opsiyonel `subtitle` (başlığın altında 1 satırlık gri açıklama) eklendi.
  */
 export function PageHeader({
   breadcrumb,
   title,
+  subtitle,
   badge,
   actions,
 }: {
   breadcrumb: string[]
   title: string
+  /** bkz. GÖREV bölüm 1.A "Alt Açıklama Metni" - opsiyonel, verilmezse hiç render edilmez. */
+  subtitle?: string
   badge?: PageHeaderBadge
   actions?: ReactNode
 }) {
@@ -29,8 +42,9 @@ export function PageHeader({
   return (
     <div className="page-header">
       <div className="page-header-left">
-        <div className="page-header-breadcrumb">{breadcrumb.join(' / ')}</div>
-        <h2 className="page-header-title">{title}</h2>
+        <div className="page-header-breadcrumb">{breadcrumb.join(' › ')}</div>
+        <h1 className="page-header-title">{title}</h1>
+        {subtitle && <div className="page-header-subtitle">{subtitle}</div>}
       </div>
       <div className="page-header-right">
         {badge && (
