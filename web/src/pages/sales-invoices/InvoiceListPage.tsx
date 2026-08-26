@@ -333,24 +333,13 @@ export function InvoiceListPage() {
       accessor: (i) => customerName(i.customerId),
       filterType: 'text',
       width: 'minmax(200px, 1.8fr)',
-      // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE
-      // İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 3 - Cari ismine tıklayınca Salt Okunur
-      // cari detayına gider (`?readOnly=true`, bkz. CustomerFormPage.tsx).
-      render: (i) =>
-        i.customerId ? (
-          <a
-            href="#"
-            className="table-link"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/sales/customers/${i.customerId}/edit?readOnly=true`)
-            }}
-          >
-            {customerName(i.customerId)}
-          </a>
-        ) : (
-          customerName(i.customerId)
-        ),
+      // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+      // bölüm 3 - "Unvan/İsim üzerindeki linkler TAMAMEN KALDIRILACAK, tıklanabilir
+      // yönlendirme SADECE Belge/Kayıt Numaralarında (Fatura No vb.) kalacak". Eskiden
+      // Cari ismine tıklayınca Salt Okunur cari detayına gidiliyordu (`?readOnly=true`) -
+      // bu YÖNLENDİRME KALDIRILDI, `render` de bu yüzden GEREKSİZLEŞTİ - `accessor`ın
+      // döndürdüğü düz metin (`customerName`) artık DataTable'ın varsayılan hücre
+      // render'ıyla gösteriliyor.
     },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'dateRange', width: 'minmax(100px, 0.7fr)' },
     {

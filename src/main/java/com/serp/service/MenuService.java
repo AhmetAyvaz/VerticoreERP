@@ -169,9 +169,18 @@ public class MenuService {
             // JournalEntryListPage.tsx). Manuel olusturulanlarin YANI SIRA e-Fatura GİB
             // onayinda otomatik olusan fisler de (bkz. madde 46) bu AYNI listede gorunur.
             MenuEntryDefinition.always("/accounting/journal-entries", "Yevmiye Fiş Listesi", "ACCOUNTING"),
+            // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+            // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
+            // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -
+            // rota DEĞİŞMEDİ, sadece AppLayout.tsx'in categorize() fonksiyonu bu rotayı artık
+            // SETUP degil KURULUM'a yerlestiriyor.
             MenuEntryDefinition.always(
                     "/accounting/posting-rules", "Otomatik Yevmiye Entegrasyon Kurallari", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
+            // bkz. yukarıdaki GÖREV bölüm 4.A - "Muhasebe Hareketleri" MUHASEBE -> İŞLEMLER'den
+            // MUHASEBE -> RAPORLAR'a taşındı; madde 90'ın Satış/Satın Alma/Stok Hareketleri'nde
+            // kullandığı AYNI teknik (rota adına "/reports/" eklemek, AppLayout.tsx'teki
+            // categorize()'ın "route.includes('/reports')" kuralı otomatik yerleştirir).
+            MenuEntryDefinition.always("/accounting/reports/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
             // bkz. PHASE 1 (Muhasebe Altyapısı) - Mali Yıl (Fiscal Year) yönetimi.
             MenuEntryDefinition.always("/accounting/fiscal-years", "Mali Yıl", "ACCOUNTING"),
             // bkz. AGENT_PROGRESS.md "Raporlarin Ayri Sayfalara Bolunmesi" (kullanici talebi) -

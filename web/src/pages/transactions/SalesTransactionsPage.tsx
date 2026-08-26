@@ -368,15 +368,12 @@ export function SalesTransactionsPage() {
       },
     },
     {
+      // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+      // bölüm 3 - unvan/isim linki KALDIRILDI, düz metin.
       key: 'party',
       header: 'Musteri (Cari)',
       accessor: (r) => r.party,
       filterType: 'text',
-      render: (r) => (
-        <span className="cell-link" onClick={() => navigate(`/sales/customers/${r.partyId}/edit?readOnly=true`)}>
-          {r.party}
-        </span>
-      ),
     },
     {
       key: 'evrakTipi',

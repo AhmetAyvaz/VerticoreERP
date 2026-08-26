@@ -906,8 +906,16 @@ select:disabled {
   opacity: 0;
   max-width: 0;
 }
+/* bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm
+ * 4.B - "Ana modül grupları arasına yatay ince ayırıcı çizgiler". İLK gruptan ÖNCE
+ * çizgi İSTENMEDİĞİ için `+` bitişik-kardeş seçici (yalnızca İKİNCİ ve sonraki gruplar). */
 .sidebar-group {
   margin-bottom: 0.6rem;
+}
+.sidebar-group + .sidebar-group {
+  border-top: 1px solid rgba(226, 232, 240, 0.6);
+  padding-top: 0.6rem;
+  margin-top: 0.1rem;
 }
 .sidebar-group-title {
   font-size: 0.7rem;
@@ -971,12 +979,18 @@ select:disabled {
 .sidebar-subgroup-title-open .sidebar-subgroup-chevron {
   transform: rotate(90deg);
 }
+/* bkz. GÖREV bölüm 4.B "Alt Modül Girintisi & Dikey Kılavuz Çizgisi" - açılan akordiyonun
+ * alt elemanları sağa girintili VE solunda hiyerarşiyi belli eden ince bir dikey çizgi
+ * var (indigo-100 tonunda, marka rengiyle TUTARLI bir vurgu). */
 .sidebar-subgroup-items {
   display: flex;
   flex-direction: column;
+  margin-left: 0.85rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid #e0e7ff;
 }
 .sidebar-subgroup-items a {
-  padding-left: 1.75rem;
+  padding-left: 0.6rem;
 }
 .sidebar a {
   display: flex;
@@ -2053,7 +2067,7 @@ tbody tr:last-child td {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
+  z-index: 200;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -2109,7 +2123,7 @@ tbody tr:last-child td {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 20;
+  z-index: 200;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -2189,8 +2203,14 @@ tbody tr:last-child td {
    * kaydirma cubuguyla birlikte (senkron) kayar - ayrica bir sarmalayici
    * div gerekmez. CSS Grid'de position:sticky, madde 39'daki <table>
    * ozgu Chrome kisitlamalarindan (table-layout/overflow etkilesimi)
-   * etkilenmez, bu yuzden ek bir onlem gerekmiyor. */
+   * etkilenmez, bu yuzden ek bir onlem gerekmiyor.
+   * bkz. "TABLO SCROLL VE TAŞMA DÜZELTMELERİ" master promptu bölüm 1.A - `overflow-y:
+   * hidden` BİLİNÇLİ olarak eklendi: `overflow-x:auto` TEK BAŞINA verildiğinde CSS
+   * spesifikasyonu geregi `overflow-y` de kendiliğinden `auto`ya hesaplaniyordu (Chrome'da
+   * `getComputedStyle` ile doğrulandı) - dikey kaydırma sorumluluğu SADECE içerideki
+   * `.data-table-scroll`a ait olmalı, bu eleman yalnızca YATAY eksende kaymalı. */
   overflow-x: auto;
+  overflow-y: hidden;
 }
 /* bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı & Tablo
  * Layout Refactoring" master prompt bölüm 4 - eskiden bu govde eleman'inin yuksekligi
@@ -2205,8 +2225,18 @@ tbody tr:last-child td {
  * kardes eleman oldugundan scrollbar'dan ETKILENMEZ) - gutter alani HER ZAMAN (scrollbar
  * gorunur olsun ya da olmasin) ayrildigindan, govde genisligi header'la HER ZAMAN BIREBIR
  * hizali kalir (scrollbar'in gorunup kaybolmasiyla olusan kayma onlenir). */
+/* bkz. "TABLO SCROLL VE TAŞMA DÜZELTMELERİ" master promptu bölüm 1.A - GERÇEK bir hata,
+ * `getComputedStyle` ile Chrome'da doğrulandı: `overflow-y:auto` TEK BAŞINA verildiğinde,
+ * CSS Overflow spesifikasyonunun "biri visible değilse diğeri de auto'ya hesaplanır"
+ * kuralı yüzünden bu elemanın `overflow-x`'i de KENDİLİĞİNDEN `auto` oluyordu - bu da
+ * `.data-table-container`ın (header+gövdeyi SENKRONİZE kaydırması gereken TEK kapsayıcı,
+ * bkz. yukarıdaki yorum) yanında, gövde için AYRI, senkronsuz İKİNCİ bir yatay scrollbar
+ * yaratıyordu (header ve satırlar bağımsız kayabiliyordu). `overflow-x: hidden` bu
+ * kendiliğinden-auto olmayı ENGELLER - yatay kaydırma artık SADECE `.data-table-container`
+ * üzerinden, header+gövde için TEK, senkron bir scrollbar ile olur. */
 .data-table-scroll {
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   max-height: calc(100vh - var(--topbar-height) - 300px);
   min-height: 48px;
@@ -2477,12 +2507,43 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
   font-weight: 500;
 }
+/* bkz. "TABLO SAYFALAMA VE SAYFA BAŞINA KAYIT DROPDOWN'I" master promptu bölüm 2 -
+ * "Sayfa Boyutu" seçici, "Sonraki" butonunun HEMEN SOLUNDA, aynı sağ grupta. */
+.data-table-pagination-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.data-table-page-size {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.data-table-page-size select {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
 
 /* AdvancedDataGrid (bkz. AdvancedDataGrid.tsx, PROGRESS.md madde 37) - Musteri/
  * Tedarikci listeleri icin TanStack Table tabanli, kolon gorunurlugu + surukle-
  * birak siralamali gelismis tablo. */
 /* bkz. diğer popover'lardaki (`.data-table-more-filters-popover` vb.) AYNI camsı yorum -
- * kolon görünürlüğü menüsü de aynı ailede olmalı. */
+ * kolon görünürlüğü menüsü de aynı ailede olmalı. bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR
+ * HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm 1.B - `z-index` 20'den 200'e yükseltildi
+ * (DataTable.tsx'te `position:'fixed'` inline stille zaten UYGULANIYOR, bu yalnızca DİĞER
+ * yüksek z-index'li katmanların (sidebar/topbar z-index:40-50) ALTINDA KALMAMASINI garanti
+ * eder - tablo kapsayıcısının `overflow-x:auto`sundan zaten bağımsızdı, kesilme riski YOKTU,
+ * ama GÖREV'in "z-50" isteğiyle tutarlı olması için bilinçli olarak artırıldı). */
 .grid-columns-menu {
   position: absolute;
   right: 0;
@@ -2494,7 +2555,7 @@ tbody tr:last-child td {
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 0.5rem;
-  z-index: 20;
+  z-index: 200;
   min-width: 220px;
   max-height: 320px;
   overflow-y: auto;

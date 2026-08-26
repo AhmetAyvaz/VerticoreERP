@@ -142,7 +142,7 @@ export function DataTable<T>({
   onDelete,
   renderRowActions,
   actionsWidth,
-  pageSize = 50,
+  pageSize: initialPageSize = 50,
   searchPlaceholder,
   storageKey,
   defaultPinnedKeys,
@@ -155,6 +155,11 @@ export function DataTable<T>({
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null)
   const [filters, setFilters] = useState<Record<string, FilterValue>>({})
   const [page, setPage] = useState(0)
+  // bkz. "TABLO SAYFALAMA VE SAYFA BAŞINA KAYIT DROPDOWN'I" master promptu bölüm 2 -
+  // `pageSize` eskiden SADECE bir prop'tu (sayfa yazarı sabit belirliyordu), kullanıcının
+  // sayfalama alanindan degistirebilmesi icin dahili, mutable bir state'e cevrildi
+  // (baslangic degeri hala `pageSize` prop'undan/varsayilan 50'den gelir).
+  const [pageSize, setPageSize] = useState(initialPageSize)
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
   // bkz. kullanıcının paylaştığı referans tasarım görseli - "Gelişmiş Filtreleme Barı":
@@ -900,14 +905,36 @@ export function DataTable<T>({
         <span className="data-table-page-info">
           {sortedRows.length === 0 ? 0 : safePage * pageSize + 1} - {Math.min((safePage + 1) * pageSize, sortedRows.length)} / {sortedRows.length} kayit
         </span>
-        <button
-          type="button"
-          className="data-table-page-btn data-table-page-btn-primary"
-          disabled={safePage >= pageCount - 1}
-          onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-        >
-          Sonraki &raquo;
-        </button>
+        <div className="data-table-pagination-right">
+          {/* bkz. "TABLO SAYFALAMA VE SAYFA BAŞINA KAYIT DROPDOWN'I" master promptu bölüm 2 -
+           * "Sol: Önceki, Orta: 1-20/120 kayıt, Sağ: [Sayfa Boyutu ∨][Sonraki]". Secim
+           * degisince hem `pageSize` state'i hem de mevcut sayfa 0'a resetlenir (aksi halde
+           * kullanici buyuk bir sayfa boyutuna gecince o an bulundugu sayfa indexi artik
+           * GECERSIZ/bos bir araliga isaret edebilirdi). */}
+          <label className="data-table-page-size">
+            <span>Sayfa Boyutu:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value))
+                setPage(0)
+              }}
+            >
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+              <option value={500}>500</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="data-table-page-btn data-table-page-btn-primary"
+            disabled={safePage >= pageCount - 1}
+            onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+          >
+            Sonraki &raquo;
+          </button>
+        </div>
       </div>
     </div>
   )

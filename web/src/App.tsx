@@ -151,7 +151,7 @@ function App() {
           <Route path="purchases/reports/movements" element={<PurchaseTransactionsPage />} />
           <Route path="inventory/reports/movements" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
-          <Route path="accounting/transactions" element={<AccountingTransactionsPage />} />
+          <Route path="accounting/reports/transactions" element={<AccountingTransactionsPage />} />
           {/* bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
            * EKRANININ EKLENMESİ" (madde 69) - eski, tekil "Satış Raporu" (/sales/reports,
            * SalesReportsPage.tsx + SalesReportController.java) TAMAMEN kaldırıldı; yerine

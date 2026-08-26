@@ -47,7 +47,12 @@ export function AccountingTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe Yonetimi', 'Islemler', 'Muhasebe Hareketleri']}
+        // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+        // bölüm 4.A - sayfa MUHASEBE > İŞLEMLER'den MUHASEBE > RAPORLAR'a taşındı (route
+        // /accounting/transactions -> /accounting/reports/transactions, madde 90'ın
+        // Satış/Satın Alma/Stok Hareketleri'nde kullandığı AYNI "rota adı REPORTS'a
+        // otomatik yerleştirir" mekanizması).
+        breadcrumb={['Muhasebe Yonetimi', 'Raporlar', 'Muhasebe Hareketleri']}
         title="Muhasebe Hareketleri"
         badge={{ icon: Repeat, text: `Toplam: ${rows.length} Hareket` }}
       />

@@ -41,25 +41,29 @@ export function SupplierListPage() {
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   const columns: ColumnDef<Supplier>[] = [
-    { key: 'supplierCode', header: 'Tedarikci Kodu', accessor: (s) => s.supplierCode ?? '-', filterType: 'text', width: '140px' },
     {
-      key: 'companyName',
-      header: 'Unvan',
-      accessor: (s) => s.companyName,
+      // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+      // bölüm 3 - tıklanabilir yönlendirme "Unvan" DEĞİL, "Tedarikci Kodu" (bir "kod/numara"
+      // alanı) üzerinde standart `.table-link` stiliyle.
+      key: 'supplierCode',
+      header: 'Tedarikci Kodu',
+      accessor: (s) => s.supplierCode ?? '-',
       filterType: 'text',
-      width: '220px',
+      width: '140px',
       render: (s) => (
         <a
           href="#"
+          className="table-link"
           onClick={(e) => {
             e.preventDefault()
             navigate(`/purchases/suppliers/${s.id}/edit?readOnly=true`)
           }}
         >
-          {s.companyName}
+          {s.supplierCode ?? '-'}
         </a>
       ),
     },
+    { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, filterType: 'text', width: '220px' },
     { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
     { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {

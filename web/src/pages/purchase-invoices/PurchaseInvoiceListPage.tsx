@@ -258,25 +258,12 @@ export function PurchaseInvoiceListPage() {
       ),
     },
     {
+      // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+      // bölüm 3 - unvan/isim linki KALDIRILDI, düz metin.
       key: 'supplier',
       header: 'Cari',
       accessor: (i) => supplierName(i.supplierId),
       filterType: 'text',
-      render: (i) =>
-        i.supplierId ? (
-          <a
-            href="#"
-            className="table-link"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/purchases/suppliers/${i.supplierId}/edit?readOnly=true`)
-            }}
-          >
-            {supplierName(i.supplierId)}
-          </a>
-        ) : (
-          supplierName(i.supplierId)
-        ),
     },
     { key: 'invoiceDate', header: 'Tarih', accessor: (i) => i.invoiceDate, filterType: 'text' },
     {

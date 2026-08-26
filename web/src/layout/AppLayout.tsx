@@ -157,7 +157,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/journal-entries': NotebookPen,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/posting-rules': Link2,
-  '/accounting/transactions': Repeat,
+  '/accounting/reports/transactions': Repeat,
   '/accounting/reports/trial-balance': Scale,
   '/accounting/reports/balance-sheet': Columns2,
   '/accounting/reports/income-statement': TrendingUp,
@@ -239,7 +239,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/reports/movements',
   '/inventory/counting/list',
   '/finance/transactions',
-  '/accounting/transactions',
+  '/accounting/reports/transactions',
   '/inventory/reports/current-status',
   '/inventory/reports/reorder-alerts',
   '/inventory/reports/audit-trail',
@@ -311,22 +311,35 @@ const IMPLEMENTED_ROUTES = new Set([
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
 const SIDEBAR_OPEN_GROUPS_KEY = 'sidebar_open_subgroups'
 
-type SubCategory = 'OPERATIONS' | 'REPORTS' | 'SETUP'
+// bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm 4.A -
+// YENİ, dördüncü bir alt kategori: "KURULUM" - mevcut "SETUP" (etiketi "Tanımlamalar")
+// BİLİNÇLİ olarak yeniden ADLANDIRILMADI/BİRLEŞTİRİLMEDİ, çünkü GÖREV'in kendisi "KURULUM"u
+// "TANIMLAMALAR"tan AYRI, RAPORLAR'ın ALTINA yerleşen YENİ bir akordiyon olarak tarif
+// ediyor - iki kavram (Tanımlamalar=genel parametre/master-data sayfaları, Kurulum=entegrasyon/
+// otomasyon kuralları) KASITLI olarak ayrı tutuldu.
+type SubCategory = 'OPERATIONS' | 'REPORTS' | 'SETUP' | 'KURULUM'
 
 // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master prompt bölüm 1 -
 // "KURULUM" -> "TANIMLAMALAR" olarak yeniden adlandırıldı, sıralama TANIMLAMALAR -> İŞLEMLER ->
-// RAPORLAR standardına geçti (eskiden İşlemler -> Raporlar -> Kurulum idi).
+// RAPORLAR standardına geçti (eskiden İşlemler -> Raporlar -> Kurulum idi). Yukarıdaki YENİ
+// "KURULUM" alt kategorisi bu eski isimlendirmeyle KARIŞMASIN diye BİLİNÇLİ olarak farklı bir
+// anahtar (`KURULUM`, `SETUP` DEĞİL) kullanır.
 const SUBCATEGORY_LABELS: Record<SubCategory, string> = {
   OPERATIONS: 'Islemler',
   REPORTS: 'Raporlar',
   SETUP: 'Tanimlamalar',
+  KURULUM: 'Kurulum',
 }
 const SUBCATEGORY_ICONS: Record<SubCategory, LucideIcon> = {
   OPERATIONS: ListChecks,
   REPORTS: BarChart3,
   SETUP: SlidersHorizontal,
+  KURULUM: Wrench,
 }
-const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS']
+// bkz. GÖREV bölüm 4.A "KURULUM akordiyonunu RAPORLAR'ın ALTINA yerleştir" - sıralamanın EN
+// SONUNA eklendi. Şu an yalnızca MUHASEBE modülünde (posting-rules rotası) dolu olduğundan
+// diğer modüllerde bu akordiyon hiç RENDER EDİLMEZ (bkz. asagida "bySub[sub].length > 0" filtresi).
+const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS', 'KURULUM']
 
 // bkz. GÖREV bölüm 1.2 (Modul Ici Hiyerarsik Yapilandirma) - her modul
 // Islemler/Raporlar/Kurulum alt kategorilerine ayrilir. Yalnizca birden
@@ -338,6 +351,12 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS']
 const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR'])
 
 function categorize(route: string): SubCategory {
+  // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm
+  // 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" (posting-rules) artık MUHASEBE ->
+  // TANIMLAMALAR (SETUP) DEĞİL, YENİ, ayrı MUHASEBE -> KURULUM akordiyonuna gider - bu kontrol
+  // aşağıdaki genel `/reports`/SETUP kontrollerinden ÖNCE gelir (posting-rules rotası hiçbiriyle
+  // eşleşmiyor zaten, ama açıklık için en üstte).
+  if (route.includes('posting-rules')) return 'KURULUM'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),
@@ -345,8 +364,7 @@ function categorize(route: string): SubCategory {
   if (
     route.includes('/settings') ||
     route.includes('/setup') ||
-    route.includes('chart-of-accounts') ||
-    route.includes('posting-rules')
+    route.includes('chart-of-accounts')
   ) {
     return 'SETUP'
   }
@@ -493,7 +511,7 @@ export function AppLayout() {
                     })
                   ) : useSubcategories
                     ? (() => {
-                        const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [] }
+                        const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [], KURULUM: [] }
                         for (const item of items) bySub[categorize(item.route)].push(item)
                         return SUBCATEGORY_ORDER.filter((sub) => bySub[sub].length > 0).map((sub) => {
                           const groupKey = `${module}::${sub}`

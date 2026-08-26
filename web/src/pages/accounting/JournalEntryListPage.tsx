@@ -126,7 +126,7 @@ export function JournalEntryListPage() {
         return (
           <a
             href={route}
-            style={{ color: 'var(--color-primary)' }}
+            className="table-link"
             onClick={(ev) => {
               ev.preventDefault()
               navigate(route)

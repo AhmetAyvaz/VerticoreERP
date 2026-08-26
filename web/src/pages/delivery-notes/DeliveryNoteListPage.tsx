@@ -346,25 +346,12 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         ),
       },
       {
+        // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
+        // bölüm 3 - unvan/isim linki KALDIRILDI, düz metin.
         key: 'party',
         header: 'Cari',
         accessor: (n) => partyName(n.partyId),
         filterType: 'text',
-        render: (n) => (
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(
-                direction === 'SALES'
-                  ? `/sales/customers/${n.partyId}/edit?readOnly=true`
-                  : `/purchases/suppliers/${n.partyId}/edit?readOnly=true`,
-              )
-            }}
-          >
-            {partyName(n.partyId)}
-          </a>
-        ),
       },
       { key: 'deliveryDate', header: 'Tarih', accessor: (n) => n.deliveryDate, filterType: 'text' },
       { key: 'actualShipDate', header: 'Fiili Sevk', accessor: (n) => n.actualShipDate ?? '-', filterType: 'text' },
