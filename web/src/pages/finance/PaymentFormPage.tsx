@@ -38,6 +38,10 @@ export function PaymentFormPage() {
   const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME' | 'VIRMAN'>(prefillPartyType === 'SUPPLIER' ? 'ODEME' : 'TAHSILAT')
   const { getBoolean: getSystemBoolean } = useSystemSettings()
   const internalTransferEnabled = getSystemBoolean('FIN_ENABLE_INTERNAL_TRANSFER', true)
+  // bkz. CheckNoteController#create'in AYNI parametresi - modül kapalıyken "Çek/Senet" seçeneği
+  // dropdown'da GÖRÜNMEZ (eskiden yalnızca menü seviyesinde gizleniyordu, formun kendisine hiç
+  // yansımıyordu - bkz. AUDIT_REPORT.md v5 bulgu 2.1'in aynı ilkesi burada da uygulanır).
+  const checkNoteTrackingEnabled = getSystemBoolean('FIN_CHECK_NOTE_TRACKING_ENABLED', true)
   const [internalSourceAccountId, setInternalSourceAccountId] = useState('')
   const [internalTargetAccountId, setInternalTargetAccountId] = useState('')
   const [internalDescription, setInternalDescription] = useState('')
@@ -53,6 +57,17 @@ export function PaymentFormPage() {
   const [bankFeeVatRate, setBankFeeVatRate] = useState('20')
   const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())
   const [matchedInvoiceId] = useState<number | undefined>(searchParams.get('invoiceId') ? Number(searchParams.get('invoiceId')) : undefined)
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 4 -
+  // Ödeme Yöntemi = "Çek/Senet" (bkz. V17 master data PAYMENT_TYPE.CEK_SENET) seçildiğinde
+  // dinamik render olan alanlar - eski bağımsız CheckNoteFormPage.tsx'in TAŞINMIŞ hali. Yön
+  // (ALINAN/VERILEN) burada AYRI bir alan DEĞİL, zaten seçilmiş olan `paymentType`den türetilir
+  // (TAHSILAT->ALINAN, ODEME->VERILEN) - eski standalone formdaki gereksiz tekrar kaldırıldı.
+  const [instrumentType, setInstrumentType] = useState<'CEK' | 'SENET'>('CEK')
+  const [instrumentNumber, setInstrumentNumber] = useState('')
+  const [checkBankName, setCheckBankName] = useState('')
+  const [checkDueDate, setCheckDueDate] = useState(() => todayLocalDate())
+  const [checkAmount, setCheckAmount] = useState('0')
+  const [checkCashBankAccountId, setCheckCashBankAccountId] = useState('')
 
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
@@ -147,6 +162,41 @@ export function PaymentFormPage() {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Cari seçiniz' })
       return
     }
+
+    // bkz. GÖREV bölüm 4 - "Çek/Senet" seçiliyken kayıt AYRI bir belge türüdür (backend
+    // DEĞİŞTİRİLMEDİ, mevcut `/api/finance/checks` uç noktasına gönderilir - bkz.
+    // PaymentListPage.tsx'teki `checkNoteToPaymentRow` adaptörü bu kaydı listede geri gösterir).
+    if (paymentMethod === 'CEK_SENET') {
+      if (!partyId || !checkDueDate) {
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Cari ve vade tarihi zorunlu' })
+        return
+      }
+      setSaving(true)
+      try {
+        await apiClient.post(
+          '/api/finance/checks',
+          {
+            instrumentType,
+            direction: paymentType === 'ODEME' ? 'VERILEN' : 'ALINAN',
+            partyType,
+            partyId: Number(partyId),
+            instrumentNumber: instrumentNumber || undefined,
+            bankName: checkBankName || undefined,
+            dueDate: checkDueDate,
+            amount: Number(checkAmount),
+            cashBankAccountId: checkCashBankAccountId ? Number(checkCashBankAccountId) : undefined,
+          },
+          { headers: { 'Idempotency-Key': idempotencyKey } },
+        )
+        showNotification({ type: 'success', title: 'Çek/Senet Kaydedildi', message: 'Çek/Senet başarıyla kaydedildi.' })
+        navigate(BACK_ROUTE)
+      } catch (err: any) {
+        showNotification({ type: 'error', title: 'Çek/Senet Kaydedilemedi', message: err.response?.data?.message ?? 'Cek/Senet kaydedilemedi' })
+        setSaving(false)
+      }
+      return
+    }
+
     if (!cashBankAccountId) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kasa/Banka/POS hesabı seçiniz' })
       return
@@ -219,6 +269,7 @@ export function PaymentFormPage() {
                   <option value="KREDI_KARTI">Kredi Kartı / Sanal POS</option>
                   {withPreservedValue(paymentTypeItems, paymentMethod)
                     .filter((it) => !['NAKIT', 'HAVALE_EFT', 'KREDI_KARTI'].includes(masterDataValue(it)))
+                    .filter((it) => masterDataValue(it) !== 'CEK_SENET' || checkNoteTrackingEnabled)
                     .map((it) => (
                       <option key={masterDataValue(it)} value={masterDataValue(it)}>
                         {it.name}
@@ -429,6 +480,49 @@ export function PaymentFormPage() {
               <label>
                 Net Hesaba Geçecek Tutar
                 <input value={money(posCalc?.net)} disabled title="Brüt - Komisyon - Komisyon KDV; elle girilemez" style={{ fontWeight: 700 }} />
+              </label>
+            </div>
+          )}
+
+          {/* bkz. GÖREV bölüm 4 "Dinamik Form Alanları" - eski CheckNoteFormPage.tsx'in TAŞINMIŞ
+           * alanları. Cari/Cari Tipi zaten üstteki ortak bloktan gelir - burada TEKRARLANMAZ. */}
+          {paymentType !== 'VIRMAN' && paymentMethod === 'CEK_SENET' && (
+            <div className="card-field-grid">
+              <label>
+                Enstrüman Tipi
+                <select value={instrumentType} onChange={(e) => setInstrumentType(e.target.value as 'CEK' | 'SENET')}>
+                  <option value="CEK">Çek</option>
+                  <option value="SENET">Senet</option>
+                </select>
+              </label>
+              <label>
+                Enstrüman No
+                <input value={instrumentNumber} onChange={(e) => setInstrumentNumber(e.target.value)} />
+              </label>
+              <label>
+                Kesideci Banka
+                <input value={checkBankName} onChange={(e) => setCheckBankName(e.target.value)} />
+              </label>
+              <label>
+                Vade Tarihi{checkDueDate === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <input type="date" value={checkDueDate} onChange={(e) => setCheckDueDate(e.target.value)} required />
+              </label>
+              <label>
+                Tutar
+                <input type="number" value={checkAmount} onChange={(e) => setCheckAmount(e.target.value)} required />
+              </label>
+              <label>
+                Kasa/Banka Hesabı (opsiyonel)
+                <select value={checkCashBankAccountId} onChange={(e) => setCheckCashBankAccountId(e.target.value)}>
+                  <option value="">Seçiniz</option>
+                  {accounts
+                    .filter((a) => a.accountType !== 'POS')
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountName}
+                      </option>
+                    ))}
+                </select>
               </label>
             </div>
           )}

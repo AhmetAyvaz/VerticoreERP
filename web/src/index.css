@@ -2587,20 +2587,14 @@ tbody tr:last-child td {
   cursor: pointer;
 }
 
-/* AdvancedDataGrid (bkz. AdvancedDataGrid.tsx, PROGRESS.md madde 37) - Musteri/
- * Tedarikci listeleri icin TanStack Table tabanli, kolon gorunurlugu + surukle-
- * birak siralamali gelismis tablo. */
-/* bkz. diğer popover'lardaki (`.data-table-more-filters-popover` vb.) AYNI camsı yorum -
- * kolon görünürlüğü menüsü de aynı ailede olmalı. bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR
- * HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm 1.B - `z-index` 20'den 200'e yükseltildi
- * (DataTable.tsx'te `position:'fixed'` inline stille zaten UYGULANIYOR, bu yalnızca DİĞER
- * yüksek z-index'li katmanların (sidebar/topbar z-index:40-50) ALTINDA KALMAMASINI garanti
- * eder - tablo kapsayıcısının `overflow-x:auto`sundan zaten bağımsızdı, kesilme riski YOKTU,
- * ama GÖREV'in "z-50" isteğiyle tutarlı olması için bilinçli olarak artırıldı). */
-.grid-columns-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 0.35rem);
+/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 5/7 -
+ * PortalMenu.tsx'in `document.body`ye taşıdığı TÜM dropdown/popover menüler (Toplu İşlemler,
+ * Görünüm Ayarları vb.) için TEK, paylaşılan görsel stil. `position:fixed` JS'ten (bkz.
+ * PortalMenu.tsx) `top`/`left`/`right` inline olarak set edilir; z-index burada, ToastContainer
+ * ile AYNI en üst katmanda (9999) sabittir - portalla taşındığı için artık hiçbir ata
+ * z-index'iyle rekabet etmez. */
+.portal-menu {
+  z-index: 9999;
   background: var(--glass-bg-strong);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -2608,11 +2602,14 @@ tbody tr:last-child td {
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
   padding: 0.5rem;
-  z-index: 200;
   min-width: 220px;
-  max-height: 320px;
+  max-height: min(320px, calc(100vh - 5rem));
   overflow-y: auto;
 }
+
+/* bkz. yukarıdaki `.portal-menu` yorumu - Görünüm Ayarları (Çark) menüsü artık PortalMenu.tsx
+ * üzerinden `.portal-menu` sınıfıyla render edilir; bu sınıf yalnızca menü İÇİNDEKİ checkbox
+ * SATIRLARININ stilini taşımaya devam eder. */
 .grid-columns-menu-item {
   display: flex !important;
   flex-direction: row !important;
@@ -2828,12 +2825,21 @@ tbody tr:last-child td {
   margin: 0 auto;
 }
 /* bkz. GÖREV bölüm 3.1 - Sticky Header: geri don + baslik + Kaydet/Vazgec,
- * sayfa kaydirilsa dahi .topbar'in HEMEN ALTINDA sabit kalir (z-index onun
- * altinda, 30 < 40) - iki sticky header ust uste binmez, .topbar'in tam
- * yuksekligi kadar asagida "yapisir". */
+ * sayfa kaydirilsa dahi `.content`in (kendi ic scroll kutusu, bkz. yukarida
+ * `.topbar`in artik sticky DEGIL, `.main-area`nin sabit flex cocugu oldugu
+ * yorum) EN USTUNE yapisir. bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE
+ * FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 5 "Form Header (Sticky/Overlap)
+ * Sorunu" - eski `top: var(--topbar-height)` degeri, topbar HALA kendisi
+ * sticky/ust-uste-binen bir cubukken yazilmis KALINTI bir degerdi; topbar
+ * artik `.content`in DISINDA, kendi sabit flex alanini kaplayan AYRI bir
+ * kardes oldugundan (topbar'in yuksekligi zaten .content'in gorunur
+ * alaninin DISINDA tutuluyor), bu ekstra ofset GEREKSIZ ve YANLIS hale
+ * gelmisti (form basligi, .content'in gercek ustunden `--topbar-height`
+ * kadar asagida "yapisiyor", bu da uzerinde bosluk/hizalama sorununa yol
+ * aciyordu) - `top: 0` ile duzeltildi. */
 .form-page-header {
   position: sticky;
-  top: var(--topbar-height);
+  top: 0;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -2902,7 +2908,7 @@ tbody tr:last-child td {
    * kalmayacak sekilde durmasi icin kart bazinda offset (input alanlarina
    * da ayrica verilir - bkz. asagisi - kart genis oldugunda yalnizca kart
    * ustune degil, gercek input'a odaklanildiginda da yeterli olsun diye). */
-  scroll-margin-top: calc(var(--topbar-height) + 76px);
+  scroll-margin-top: 90px;
 }
 .form-section-card + .form-section-card {
   margin-top: 0;
@@ -2935,7 +2941,7 @@ tbody tr:last-child td {
 .form-page-body input,
 .form-page-body select,
 .form-page-body textarea {
-  scroll-margin-top: calc(var(--topbar-height) + 76px);
+  scroll-margin-top: 90px;
 }
 .form-page-body .field-error {
   border-color: var(--color-danger) !important;

@@ -772,8 +772,6 @@ export interface Invoice {
   /** bkz. PROGRESS.md madde 39 - fatura Para Birimi + e-Faturada gorunecek Not/Aciklama. */
   currency?: string
   notes?: string
-  /** Yalnizca istek alani - kalici degil (bkz. SalesInvoiceController "Nihai Tuketici"). */
-  retailCustomer?: boolean
   /** bkz. GÖREV bölüm 3/4 (madde 48) - "📄 Faturalaştır" akışı; yalnızca istek alanı, kalıcı değil. */
   sourceDeliveryNoteIds?: number[]
   items: InvoiceItem[]

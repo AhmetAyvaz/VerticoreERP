@@ -472,8 +472,12 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         getRowId={(n) => n.id!}
         searchPlaceholder="Irsaliye ara..."
         actionsWidth="230px"
+        // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
+        // "İrsaliye Seçim Kutucukları: TÜM satırların en soluna (statüye bakılmaksızın) checkbox
+        // ekle." - eski `isRowSelectable={(n) => n.status === 'OPEN'}` kısıtı KALDIRILDI; Toplu
+        // İşlemler zaten sunucu tarafında uygun olmayan satırları `failed` listesinde reddeder
+        // (bkz. BulkActionResult), bu yüzden istemci tarafında ÖNCEDEN kısıtlamak GEREKMEZ.
         selectable={mode !== 'sent'}
-        isRowSelectable={(n) => n.status === 'OPEN'}
         onSelectionChange={setSelectedIds}
         renderRowActions={(n) => {
           // bkz. GÖREV bölüm 3 "Frontend Action Matrix" - bu render GÖREV'in tablosunu BİREBİR

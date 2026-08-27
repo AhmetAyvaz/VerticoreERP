@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { PortalMenu } from './PortalMenu'
 
 export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
 
@@ -161,7 +162,6 @@ export function DataTable<T>({
   // (baslangic degeri hala `pageSize` prop'undan/varsayilan 50'den gelir).
   const [pageSize, setPageSize] = useState(initialPageSize)
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false)
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
   // bkz. kullanıcının paylaştığı referans tasarım görseli - "Gelişmiş Filtreleme Barı":
   // dateRange/enum türündeki sütun filtreleri arama kutusunun YANINDA HER ZAMAN GÖRÜNÜR
   // kontroller olarak da eklendi (GÖREV'in kendi "Fatura Tipi ⌄"/"Durum ⌄"/"📅 Tarih Aralığı"
@@ -177,7 +177,6 @@ export function DataTable<T>({
   const moreFiltersRef = useRef<HTMLDivElement>(null)
   const dateFilterRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
-  const menuRef = useRef<HTMLDivElement>(null)
   const gearBtnRef = useRef<HTMLButtonElement>(null)
   const onSelectionChangeRef = useRef(onSelectionChange)
   onSelectionChangeRef.current = onSelectionChange
@@ -238,10 +237,10 @@ export function DataTable<T>({
   }, [storageKey, visibility, pinned, columnOrder, columnWidths])
 
   useEffect(() => {
+    // bkz. PortalMenu.tsx - Görünüm Ayarları (Çark) menüsü artık kendi disina-tiklama
+    // kapanmasini KENDISI yönetir (portal ile body'e tasindigi icin buradaki eski
+    // `menuRef`-tabanli kontrol GEÇERSİZDİ - artık gerekli değil).
     const onClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setColumnsMenuOpen(false)
-      }
       if (moreFiltersRef.current && !moreFiltersRef.current.contains(e.target as Node)) {
         setMoreFiltersOpen(false)
       }
@@ -799,38 +798,30 @@ export function DataTable<T>({
         {showActionsColumn && (
           <div role="columnheader" className="data-table-th data-table-th-actions data-table-th-pinned-right">
             <span className="data-table-actions-label">Islemler</span>
-            <div ref={menuRef} style={{ position: 'relative', display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ position: 'relative', display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 ref={gearBtnRef}
                 type="button"
                 className="data-table-gear-btn"
                 title="Kolonlar"
-                onClick={() => {
-                  const rect = gearBtnRef.current?.getBoundingClientRect()
-                  if (rect) setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right })
-                  setColumnsMenuOpen((v) => !v)
-                }}
+                onClick={() => setColumnsMenuOpen((v) => !v)}
               >
                 &#9881;
               </button>
-              {columnsMenuOpen && menuPos && (
-                // bkz. yorum - position:fixed (ekran koordinatlarindan hesaplanan) kullanilir;
-                // .data-table-container'in overflow-x:auto'su CSS geregi overflow-y'yi de
-                // 'visible' disi (auto) yapip popover'i asagidan kirpiyordu (bkz. PROGRESS.md
-                // madde 40) - fixed konumlandirma bu kirpmadan bagimsizdir.
-                <div className="grid-columns-menu" style={{ position: 'fixed', top: menuPos.top, right: menuPos.right }}>
-                  {columns.map((c) => (
-                    <label key={c.key} className="grid-columns-menu-item">
-                      <input
-                        type="checkbox"
-                        checked={visibility[c.key] !== false}
-                        onChange={(e) => setVisibility((v) => ({ ...v, [c.key]: e.target.checked }))}
-                      />
-                      {c.header}
-                    </label>
-                  ))}
-                </div>
-              )}
+              {/* bkz. PortalMenu.tsx sınıf yorumu - `document.body`ye taşınan, ata zincirinin
+               * overflow/sticky sınırlarından tamamen bağımsız açılır menü (bkz. GÖREV bölüm 7). */}
+              <PortalMenu open={columnsMenuOpen} anchorRef={gearBtnRef} onClose={() => setColumnsMenuOpen(false)}>
+                {columns.map((c) => (
+                  <label key={c.key} className="grid-columns-menu-item">
+                    <input
+                      type="checkbox"
+                      checked={visibility[c.key] !== false}
+                      onChange={(e) => setVisibility((v) => ({ ...v, [c.key]: e.target.checked }))}
+                    />
+                    {c.header}
+                  </label>
+                ))}
+              </PortalMenu>
             </div>
           </div>
         )}

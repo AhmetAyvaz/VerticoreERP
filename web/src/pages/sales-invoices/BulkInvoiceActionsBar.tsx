@@ -1,8 +1,10 @@
 import { CheckCircle2, ChevronDown, FileSpreadsheet, Mail, Search, Send, Wallet, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Invoice } from '../../api/types'
 import { Modal } from '../../components/Modal'
+import { PortalMenu } from '../../components/PortalMenu'
+import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 
 interface BulkActionResult {
@@ -34,13 +36,14 @@ export function BulkInvoiceActionsBar({
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [resultMessage, setResultMessage] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [paymentModal, setPaymentModal] = useState(false)
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [amount, setAmount] = useState('')
   const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())
   const [cashBankAccountId, setCashBankAccountId] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('NAKIT')
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const ids = [...selectedIds].map(Number)
   const count = ids.length
@@ -50,19 +53,30 @@ export function BulkInvoiceActionsBar({
     if (res.failed.length > 0) {
       parts.push(`${res.failed.length} kayıt başarısız (${res.failed.map((f) => `#${f.id}: ${f.reason}`).join('; ')})`)
     }
-    setResultMessage(parts.join(' — '))
+    showNotification({ type: res.failed.length > 0 ? 'warning' : 'success', title: 'Toplu İşlem Tamamlandı', message: parts.join(' — ') })
+  }
+
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 3 -
+  // "Toplu İşlem Uyarısı": tetikleyici buton artık HİÇBİR ZAMAN disabled DEĞİL (aksi halde
+  // hiçbir tıklama olayı ateşlenmez, toast GÖSTERİLEMEZ) - seçim yoksa dropdown açmak yerine
+  // derhal uyarı toast'ı fırlatılır.
+  const onTriggerClick = () => {
+    if (count === 0) {
+      showNotification({ type: 'warning', title: 'Seçim Gerekli', message: 'Lütfen önce tablodan en az bir satır seçiniz.' })
+      return
+    }
+    setOpen((v) => !v)
   }
 
   const runBulk = async (path: string, label: string) => {
     setOpen(false)
     setBusy(true)
-    setResultMessage(null)
     try {
       const res = await apiClient.post<BulkActionResult>(`/api/sales/invoices/bulk/${path}`, { ids })
       describeResult(label, res.data)
       onDone()
     } catch (err: any) {
-      setResultMessage(err.response?.data?.message ?? 'Toplu işlem sırasında hata oluştu')
+      showNotification({ type: 'error', title: 'Toplu İşlem Başarısız', message: err.response?.data?.message ?? 'Toplu işlem sırasında hata oluştu' })
     } finally {
       setBusy(false)
     }
@@ -84,11 +98,15 @@ export function BulkInvoiceActionsBar({
         { invoiceIds: ids, amount: Number(amount), paymentDate, cashBankAccountId: cashBankAccountId ? Number(cashBankAccountId) : undefined, paymentMethod },
         { headers: { 'Idempotency-Key': `bulk-payment-${Date.now()}-${ids.join('-')}` } },
       )
-      setResultMessage(`${(res.data as { count: number }).count} fatura için tahsilat oluşturuldu (FIFO dağıtım)`)
+      showNotification({
+        type: 'success',
+        title: 'Toplu Tahsilat Oluşturuldu',
+        message: `${(res.data as { count: number }).count} fatura için tahsilat oluşturuldu (FIFO dağıtım).`,
+      })
       setPaymentModal(false)
       onDone()
     } catch (err: any) {
-      setResultMessage(err.response?.data?.message ?? 'Toplu tahsilat oluşturulamadı')
+      showNotification({ type: 'error', title: 'Toplu Tahsilat Oluşturulamadı', message: err.response?.data?.message ?? 'Toplu tahsilat oluşturulamadı' })
     } finally {
       setBusy(false)
     }
@@ -96,26 +114,10 @@ export function BulkInvoiceActionsBar({
 
   return (
     <div className="no-print" style={{ position: 'relative', display: 'inline-block' }}>
-      <button type="button" className="btn btn-secondary" disabled={count === 0 || busy} onClick={() => setOpen((v) => !v)}>
+      <button ref={triggerRef} type="button" className="btn btn-secondary" disabled={busy} onClick={onTriggerClick}>
         Toplu İşlemler {count > 0 && `(${count})`} <ChevronDown size={14} />
       </button>
-      {open && count > 0 && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '110%',
-            left: 0,
-            zIndex: 50,
-            background: 'var(--glass-bg-strong)',
-            backdropFilter: 'var(--glass-blur)',
-            WebkitBackdropFilter: 'var(--glass-blur)',
-            border: '1px solid var(--glass-border)',
-            borderRadius: 'var(--radius)',
-            boxShadow: 'var(--shadow-md)',
-            minWidth: 260,
-            padding: '0.4rem',
-          }}
-        >
+      <PortalMenu open={open && count > 0} anchorRef={triggerRef} onClose={() => setOpen(false)} align="left" minWidth={260}>
           <button type="button" className="dropdown-item" onClick={() => runBulk('approve', 'onaylandı')}>
             <CheckCircle2 size={14} /> Toplu Fatura Kesme / Onaylama
           </button>
@@ -147,13 +149,7 @@ export function BulkInvoiceActionsBar({
           >
             <Mail size={14} /> Toplu Müşteriye E-Posta Gönderme
           </button>
-        </div>
-      )}
-      {resultMessage && (
-        <p className="form-hint" style={{ position: 'absolute', top: '100%', left: 0, whiteSpace: 'nowrap' }}>
-          {resultMessage}
-        </p>
-      )}
+      </PortalMenu>
 
       {paymentModal && (
         <Modal title={`Toplu Tahsilat Girişi (${count} fatura)`} onClose={() => setPaymentModal(false)}>

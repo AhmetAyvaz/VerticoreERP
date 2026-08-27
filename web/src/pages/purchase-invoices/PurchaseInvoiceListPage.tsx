@@ -1,13 +1,30 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CreditNote, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import type { CompanyProfile, CreditNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { EInvoiceOfficialTemplate } from '../sales-invoices/EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
 import { useNotification } from '../../layout/NotificationContext'
+
+/** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
+ * EInvoiceOfficialTemplate.tsx (Satış Fatura Listesi'nin resmi e-Belge şablonu) burada da
+ * "aynısı" olarak kullanılır; bileşen `Invoice` tipine göre yazıldığından (bkz. o dosyanın sınıf
+ * yorumu), `PurchaseInvoice`nin YAPISAL OLARAK BENZER ama ayrı alan adlarına sahip (`supplierId`
+ * vs `customerId`, iskonto alanları YOK vb.) şekli, `creditNoteToInvoiceRow` ile AYNI ilkeyle
+ * (bu dosyanın kendi adaptör deseni) minimal bir `Invoice`-uyumlu nesneye çevrilir. */
+function purchaseInvoiceToEBelgeShape(pi: PurchaseInvoice): Invoice {
+  return {
+    ...pi,
+    customerId: pi.supplierId,
+    customerTaxNumber: pi.supplierTaxNumber,
+    customerTaxOffice: pi.supplierTaxOffice,
+    items: pi.items.map((it) => ({ ...it, discount1: 0, discount2: 0 })),
+  }
+}
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
  * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - InvoiceListPage.tsx (Satış) ile SİMETRİK
@@ -88,9 +105,12 @@ export function PurchaseInvoiceListPage() {
   const invoiceNoFilter = searchParams.get('invoice_no')
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
   const { showNotification } = useNotification()
   const [detail, setDetail] = useState<PurchaseInvoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
+  // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü.
+  const [eBelgeInvoice, setEBelgeInvoice] = useState<PurchaseInvoice | null>(null)
 
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü (master-data tabanlı senaryo
   // etiketi).
@@ -116,6 +136,7 @@ export function PurchaseInvoiceListPage() {
   useEffect(() => {
     load()
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
+    apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompanyProfile(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -413,9 +434,6 @@ export function PurchaseInvoiceListPage() {
           if (isReturnRow(invoice)) {
             return (
               <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                  <Eye size={16} />
-                </button>
                 {state === 'TASLAK' && (
                   <button
                     type="button"
@@ -450,11 +468,8 @@ export function PurchaseInvoiceListPage() {
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
               {eState === 'TASLAK' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(invoice)}>
-                    <Send size={16} />
+                    <Save size={16} />
                   </button>
                   <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
                     <Copy size={16} />
@@ -469,9 +484,6 @@ export function PurchaseInvoiceListPage() {
               )}
               {eState === 'KAYDEDILDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   <button type="button" title="Onayla" onClick={() => onApprove(invoice)}>
                     <CheckCircle2 size={16} />
                   </button>
@@ -482,9 +494,6 @@ export function PurchaseInvoiceListPage() {
               )}
               {eState === 'ONAYLANDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   {invoice.efaturaSendError && (
                     <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => window.alert(invoice.efaturaSendError)}>
                       <AlertTriangle size={16} />
@@ -505,17 +514,14 @@ export function PurchaseInvoiceListPage() {
                     {sorgulaBusyId === invoice.id ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
                   </button>
                   {odemeEkleButton}
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                 </>
               )}
               {eState === 'GIB_ONAYLANDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
+                  <button type="button" title="E-Belge Gör" onClick={() => setEBelgeInvoice(invoice)}>
+                    <FileScan size={16} />
                   </button>
-                  <button type="button" title="PDF / XML İndir (E-Belge Gör)" onClick={() => onPrint(invoice)}>
+                  <button type="button" title="PDF İndir / Yazdır" onClick={() => onPrint(invoice)}>
                     <Download size={16} />
                   </button>
                   <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
@@ -541,14 +547,9 @@ export function PurchaseInvoiceListPage() {
                 </>
               )}
               {eState === 'IPTAL_EDILDI' && (
-                <>
-                  <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
-                  <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
-                    <Copy size={16} />
-                  </button>
-                </>
+                <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
+                  <Copy size={16} />
+                </button>
               )}
             </div>
           )
@@ -671,6 +672,16 @@ export function PurchaseInvoiceListPage() {
               </div>
             )}
           </div>
+        </Modal>
+      )}
+      {eBelgeInvoice && (
+        <Modal title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`} onClose={() => setEBelgeInvoice(null)} wide>
+          <EInvoiceOfficialTemplate
+            invoice={purchaseInvoiceToEBelgeShape(eBelgeInvoice)}
+            direction="PURCHASE"
+            company={companyProfile}
+            party={suppliers.find((s) => s.id === eBelgeInvoice.supplierId)}
+          />
         </Modal>
       )}
     </div>

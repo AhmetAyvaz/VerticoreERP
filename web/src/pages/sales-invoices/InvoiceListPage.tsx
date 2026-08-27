@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CreditNote, Customer, Invoice } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import type { CompanyProfile, CreditNote, Customer, Invoice } from '../../api/types'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
+import { EInvoiceOfficialTemplate } from './EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
 import { useNotification } from '../../layout/NotificationContext'
 
@@ -114,9 +115,17 @@ export function InvoiceListPage() {
   const invoiceNoFilter = searchParams.get('invoice_no')
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
   const { showNotification } = useNotification()
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
+  // GIB_ONAYLANDI fatura satırındaki YENİ "E-Belge Gör" ikonu (bkz. EInvoiceOfficialTemplate.tsx)
+  // - mevcut `detail`/`openDetail` (İade satırları/GIB_REDDEDILDI/IPTAL_EDILDI'nin salt-okunur
+  // özet modalı) ile KASITLI olarak AYRI bir state: o modal İade satırları için hâlâ gerçek
+  // fatura alanlarına birebir sahip olmayan, adapte edilmiş CreditNote nesneleri gösterebilir -
+  // resmi UBL şablonu yalnızca GERÇEK fatura verisiyle çağrılır.
+  const [eBelgeInvoice, setEBelgeInvoice] = useState<Invoice | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
 
   // bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm 2
@@ -165,6 +174,7 @@ export function InvoiceListPage() {
   useEffect(() => {
     load()
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
+    apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompanyProfile(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -526,9 +536,6 @@ export function InvoiceListPage() {
           if (isReturnRow(invoice)) {
             return (
               <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                  <Eye size={16} />
-                </button>
                 {state === 'TASLAK' && (
                   <button
                     type="button"
@@ -566,11 +573,8 @@ export function InvoiceListPage() {
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
               {eState === 'TASLAK' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(invoice)}>
-                    <Send size={16} />
+                    <Save size={16} />
                   </button>
                   <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
                     <Copy size={16} />
@@ -585,9 +589,6 @@ export function InvoiceListPage() {
               )}
               {eState === 'KAYDEDILDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   <button type="button" title="Onayla" onClick={() => onApprove(invoice)}>
                     <CheckCircle2 size={16} />
                   </button>
@@ -598,9 +599,6 @@ export function InvoiceListPage() {
               )}
               {eState === 'ONAYLANDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                   {invoice.efaturaSendError && (
                     <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => window.alert(invoice.efaturaSendError)}>
                       <AlertTriangle size={16} />
@@ -621,17 +619,14 @@ export function InvoiceListPage() {
                     {sorgulaBusyId === invoice.id ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
                   </button>
                   {tahsilatEkleButton}
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
                 </>
               )}
               {eState === 'GIB_ONAYLANDI' && (
                 <>
-                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
+                  <button type="button" title="E-Belge Gör" onClick={() => setEBelgeInvoice(invoice)}>
+                    <FileScan size={16} />
                   </button>
-                  <button type="button" title="PDF / XML İndir (E-Belge Gör)" onClick={() => onPrint(invoice)}>
+                  <button type="button" title="PDF İndir / Yazdır" onClick={() => onPrint(invoice)}>
                     <Download size={16} />
                   </button>
                   <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
@@ -661,14 +656,9 @@ export function InvoiceListPage() {
                 </>
               )}
               {eState === 'IPTAL_EDILDI' && (
-                <>
-                  <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
-                    <Eye size={16} />
-                  </button>
-                  <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
-                    <Copy size={16} />
-                  </button>
-                </>
+                <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
+                  <Copy size={16} />
+                </button>
               )}
             </div>
           )
@@ -798,6 +788,16 @@ export function InvoiceListPage() {
               </div>
             )}
           </div>
+        </Modal>
+      )}
+      {eBelgeInvoice && (
+        <Modal title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`} onClose={() => setEBelgeInvoice(null)} wide>
+          <EInvoiceOfficialTemplate
+            invoice={eBelgeInvoice}
+            direction="SALES"
+            company={companyProfile}
+            party={customers.find((c) => c.id === eBelgeInvoice.customerId)}
+          />
         </Modal>
       )}
     </div>

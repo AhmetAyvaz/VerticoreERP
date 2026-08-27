@@ -15,8 +15,6 @@ import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPag
 import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
 import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage'
-import { CheckNoteFormPage } from './pages/finance/CheckNoteFormPage'
-import { CheckNoteListPage } from './pages/finance/CheckNoteListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PaymentListPage } from './pages/finance/PaymentListPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
@@ -139,8 +137,12 @@ function App() {
           <Route path="finance/accounts" element={<CashBankAccountListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />
-          <Route path="finance/checks/form" element={<CheckNoteFormPage />} />
-          <Route path="finance/checks" element={<CheckNoteListPage />} />
+          {/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 4 -
+              bağımsız Çek/Senet sayfaları KALDIRILDI, Tahsilat/Ödeme modülüne birleştirildi (bkz.
+              PaymentListPage.tsx/PaymentFormPage.tsx) - eski rotalar kırık link/yer imi bırakmasın
+              diye buraya yönlendirilir. */}
+          <Route path="finance/checks/form" element={<Navigate to="/finance/transactions/form" replace />} />
+          <Route path="finance/checks" element={<Navigate to="/finance/transactions" replace />} />
           {/* bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
               prompt bölüm 1 - eski /sales|purchases|inventory/transactions rotaları RAPORLAR
               akordiyonuna taşınmayı yansıtacak şekilde /reports/movements'a taşındı. */}

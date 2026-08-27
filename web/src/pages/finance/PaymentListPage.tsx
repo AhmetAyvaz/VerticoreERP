@@ -1,31 +1,111 @@
-import { Plus, Repeat } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CheckCircle2, ChevronDown, Clock, Plus, Repeat, RotateCcw, ShieldCheck, Wallet, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CashBankAccount, Customer, Payment, Supplier } from '../../api/types'
+import type { CashBankAccount, CheckNote, Customer, Payment, Supplier } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+const CHECK_STATUS_LABELS: Record<string, string> = {
+  PORTFOYDE: 'Portföyde',
+  TAHSILDE: 'Tahsilde',
+  TEMINATA_VERILDI: 'Teminata Verildi',
+  TAHSIL_EDILDI: 'Tahsil Edildi',
+  CIRO_EDILDI: 'Ciro Edildi',
+  KARSILIKSIZ: 'Karşılıksız',
+  IADE_EDILDI: 'İade Edildi',
+}
+
+/** bkz. sınıf yorumu (checkNoteToPaymentRow) - Çek/Senet istasyon geçişleri (bkz. eski
+ * CheckNoteListPage.tsx `NEXT_STATUSES`) BİREBİR - yalnızca ikon+tooltip biçimine çevrildi
+ * (bkz. GÖREV bölüm 4.D). */
+const NEXT_STATUSES: Record<string, string[]> = {
+  PORTFOYDE: ['TAHSILDE', 'TEMINATA_VERILDI', 'CIRO_EDILDI', 'IADE_EDILDI'],
+  TAHSILDE: ['TAHSIL_EDILDI', 'KARSILIKSIZ'],
+  TEMINATA_VERILDI: ['PORTFOYDE', 'TAHSILDE'],
+  TAHSIL_EDILDI: [],
+  CIRO_EDILDI: [],
+  KARSILIKSIZ: ['TAHSILDE'],
+  IADE_EDILDI: [],
+}
+
+const STATUS_ICON: Record<string, typeof Wallet> = {
+  PORTFOYDE: Wallet,
+  TAHSILDE: Clock,
+  TEMINATA_VERILDI: ShieldCheck,
+  TAHSIL_EDILDI: CheckCircle2,
+  CIRO_EDILDI: Repeat,
+  KARSILIKSIZ: XCircle,
+  IADE_EDILDI: RotateCcw,
+}
+
+/** bkz. sınıf yorumu (checkNoteToPaymentRow) - bu sayfanın satır tipi, gerçek `Payment`
+ * kayıtlarıyla adapte edilmiş Çek/Senet kayıtlarını AYNI tabloda birleştirmek için `status`u
+ * (Payment'ın kendi dar 'ACTIVE'|'CANCELLED' birleşiminden) genişletir ve `checkNoteId` taşır -
+ * bkz. InvoiceListPage.tsx'teki `creditNoteToInvoiceRow`/`isReturnRow` ile AYNI, bu projede
+ * zaten yerleşik "negatif id ile adapte satır" deseni. */
+interface PaymentRow extends Omit<Payment, 'status'> {
+  status?: string
+}
+
+function isCheckRow(p: PaymentRow): boolean {
+  return (p.id ?? 0) < 0
+}
+function realCheckNoteId(p: PaymentRow): number {
+  return -(p.id ?? 0)
+}
+
+function checkNoteToPaymentRow(c: CheckNote): PaymentRow {
+  return {
+    id: c.id ? -c.id : undefined,
+    paymentType: c.direction === 'ALINAN' ? 'TAHSILAT' : 'ODEME',
+    paymentMethod: 'CEK_SENET',
+    partyType: c.partyType,
+    partyId: c.partyId,
+    cashBankAccountId: c.cashBankAccountId,
+    amount: c.amount,
+    paymentDate: c.dueDate,
+    status: c.status,
+    journalEntryId: c.journalEntryId,
+    journalEntryNumber: c.journalEntryNumber,
+  }
+}
+
 /**
- * bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
- * prompt bölüm 3 - "Tahsilat/Ödeme Giriş Listesi": eskiden `PaymentFormPage.tsx`nin İÇİNE
- * gömülü form + liste ayrıştırıldı - bu sayfa YALNIZCA listeyi + `[ + Yeni Tahsilat/Ödeme
- * Ekle ]` butonunu gösterir (ayrı forma yönlendirir), İptal Et aksiyonu burada kalır (liste
- * satırına özgü bir işlem, form ekranına ait değil).
+ * bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 4 -
+ * "Tahsilat / Ödeme ve Çek-Senet Modül Birleştirmesi": eski bağımsız "Çek/Senet Listesi"
+ * sayfası (`CheckNoteListPage.tsx`/`/finance/checks`) TAMAMEN KALDIRILDI - Çek/Senet kayıtları
+ * artık `/api/finance/checks`den çekilip (backend DEĞİŞMEDİ, yalnızca GÖRÜNÜM katmanında
+ * birleştirme yapılır - bkz. InvoiceListPage.tsx'teki İade/CreditNote birleştirmesiyle AYNI
+ * ilke) bu listede "Ödeme Yöntemi: Çek/Senet" olan satırlar olarak görünür; durum geçiş
+ * aksiyonları (Portföyde/Tahsilde/Teminata Ver/Tahsil Et/Ciro/İade/Karşılıksız) "İşlemler"
+ * kolonuna ikon+tooltip olarak taşındı (bkz. GÖREV bölüm 4.C/4.D, bölüm 8 "yalnızca Çek/Senet
+ * satırında görünür" kuralı - doğal olarak sağlanır, bu ikonlar YALNIZCA adapte edilmiş
+ * satırlarda render edilir).
  */
 export function PaymentListPage() {
   const navigate = useNavigate()
   const [payments, setPayments] = useState<Payment[]>([])
+  const [checks, setChecks] = useState<CheckNote[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
+  const [collectingCheck, setCollectingCheck] = useState<PaymentRow | null>(null)
+  const [collectionAccountId, setCollectionAccountId] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const bulkTriggerRef = useRef<HTMLButtonElement>(null)
+  const [detailRow, setDetailRow] = useState<PaymentRow | null>(null)
   const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<Payment[]>('/api/finance/payments').then((res) => setPayments(res.data))
+    apiClient.get<CheckNote[]>('/api/finance/checks').then((res) => setChecks(res.data))
   }
 
   useEffect(() => {
@@ -35,8 +115,11 @@ export function PaymentListPage() {
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((res) => setAccounts(res.data))
   }, [])
 
+  const rows: PaymentRow[] = [...payments, ...checks.map(checkNoteToPaymentRow)]
+
   const partyName = (id: number) => [...customers, ...suppliers].find((p) => p.id === id)?.companyName ?? `#${id}`
   const accountName = (id?: number) => accounts.find((a) => a.id === id)?.accountName ?? '-'
+  const checkAccounts = accounts.filter((a) => a.accountType !== 'POS')
 
   const onCancelPayment = async (id?: number) => {
     if (!id || !window.confirm('Bu ödeme iptal edilsin mi? Ters kayıt atılacak.')) return
@@ -49,9 +132,107 @@ export function PaymentListPage() {
     }
   }
 
-  const columns: ColumnDef<Payment>[] = [
+  const changeCheckStatus = async (row: PaymentRow, status: string) => {
+    if (status === 'TAHSIL_EDILDI') {
+      setCollectingCheck(row)
+      setCollectionAccountId('')
+      return
+    }
+    try {
+      await apiClient.patch(`/api/finance/checks/${realCheckNoteId(row)}/status`, null, { params: { status } })
+      showNotification({ type: 'success', title: 'Durum Güncellendi', message: `Çek/Senet durumu ${CHECK_STATUS_LABELS[status]} olarak güncellendi.` })
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Durum Güncellenemedi', message: err.response?.data?.message ?? 'Çek/Senet durumu güncellenemedi' })
+    }
+  }
+
+  const confirmCollection = async () => {
+    if (!collectingCheck || !collectionAccountId) return
+    try {
+      await apiClient.patch(`/api/finance/checks/${realCheckNoteId(collectingCheck)}/status`, null, {
+        params: { status: 'TAHSIL_EDILDI', collectionCashBankAccountId: Number(collectionAccountId) },
+      })
+      showNotification({ type: 'success', title: 'Tahsilat İşlendi', message: 'Çek/Senet tahsil edildi.' })
+      setCollectingCheck(null)
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Tahsilat İşlenemedi', message: err.response?.data?.message ?? 'Tahsilat islenemedi' })
+    }
+  }
+
+  // bkz. GÖREV bölüm 7 "Çek/Senet Toplu İşlem Validasyonu" - seçilen satırlar arasında
+  // Çek/Senet harici bir ödeme tipi varsa işlem TAMAMEN engellenir, tam GÖREV metniyle uyarı
+  // verilir. Bölüm 4/8 - yalnızca "Toplu Tahsilde İşaretle"/"Toplu Ciro Et" sunulur (TAHSIL_EDILDI
+  // her satır için AYRI bir Kasa/Banka seçimi gerektirdiğinden - bkz. `confirmCollection` -
+  // tek bir ortak hesapla toplu işlenemez; bilinçli kapsam kararı, tekil satırdan yapılmaya
+  // devam eder, tıpkı diğer Toplu İşlem çubuklarındaki "kapsam dışı" aksiyonlar gibi).
+  const selectedRows = rows.filter((r) => selectedIds.has(r.id!))
+  const onBulkTriggerClick = () => {
+    if (selectedRows.length === 0) {
+      showNotification({ type: 'warning', title: 'Seçim Gerekli', message: 'Lütfen önce tablodan en az bir satır seçiniz.' })
+      return
+    }
+    setBulkOpen((v) => !v)
+  }
+  const runBulkCheckStatus = async (status: string) => {
+    setBulkOpen(false)
+    if (selectedRows.some((r) => !isCheckRow(r))) {
+      showNotification({ type: 'error', title: 'Geçersiz Seçim', message: 'Seçilen kayıtlar arasında Çek/Senet harici ödeme tipleri bulunmaktadır.' })
+      return
+    }
+    let succeeded = 0
+    const failed: string[] = []
+    for (const row of selectedRows) {
+      try {
+        await apiClient.patch(`/api/finance/checks/${realCheckNoteId(row)}/status`, null, { params: { status } })
+        succeeded++
+      } catch (err: any) {
+        failed.push(err.response?.data?.message ?? `#${realCheckNoteId(row)}`)
+      }
+    }
+    showNotification({
+      type: failed.length > 0 ? 'warning' : 'success',
+      title: 'Toplu İşlem Tamamlandı',
+      message: `${succeeded} kayıt ${CHECK_STATUS_LABELS[status]} olarak güncellendi.${failed.length > 0 ? ` ${failed.length} kayıt başarısız (${failed.join('; ')}).` : ''}`,
+    })
+    load()
+  }
+
+  const statusLabel = (p: PaymentRow) => {
+    if (isCheckRow(p)) return CHECK_STATUS_LABELS[p.status ?? ''] ?? p.status ?? '-'
+    return p.status === 'CANCELLED' ? 'İptal' : 'Aktif'
+  }
+
+  const columns: ColumnDef<PaymentRow>[] = [
+    {
+      key: 'paymentNumber',
+      header: 'Tahsilat No',
+      accessor: (p) => `#${Math.abs(p.id ?? 0)}`,
+      filterType: 'text',
+      // bkz. GÖREV bölüm 6 "Tahsilat No Linki" - tıklanınca ilgili kaydın detay modalını açar
+      // (bu ekranın kendi salt-okunur özet penceresi - ayrı bir sayfa/rota GEREKMEZ, Payment'ın
+      // zaten düzenlenebilir bir formu YOK, yalnızca İptal Et aksiyonu var).
+      render: (p) => (
+        <a
+          href="#"
+          className="table-link"
+          onClick={(e) => {
+            e.preventDefault()
+            setDetailRow(p)
+          }}
+        >
+          #{Math.abs(p.id ?? 0)}
+        </a>
+      ),
+    },
     { key: 'paymentType', header: 'Tip', accessor: (p) => (p.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat'), filterType: 'enum', enumOptions: ['TAHSILAT', 'ODEME'] },
-    { key: 'paymentMethod', header: 'Yöntem', accessor: (p) => p.paymentMethod ?? '-', filterType: 'text' },
+    {
+      key: 'paymentMethod',
+      header: 'Yöntem',
+      accessor: (p) => (p.paymentMethod === 'CEK_SENET' ? 'Çek/Senet' : p.paymentMethod ?? '-'),
+      filterType: 'text',
+    },
     { key: 'party', header: 'Cari', accessor: (p) => partyName(p.partyId), filterType: 'text' },
     { key: 'account', header: 'Hesap', accessor: (p) => accountName(p.cashBankAccountId), filterType: 'text' },
     { key: 'amount', header: 'Tutar', accessor: (p) => p.grossAmount ?? p.amount, render: (p) => money(p.grossAmount ?? p.amount), filterType: 'numberRange' },
@@ -59,12 +240,37 @@ export function PaymentListPage() {
     {
       key: 'status',
       header: 'Durum',
-      accessor: (p) => (p.status === 'CANCELLED' ? 'İptal' : 'Aktif'),
+      accessor: (p) => statusLabel(p),
       filterType: 'enum',
-      enumOptions: ['ACTIVE', 'CANCELLED'],
-      render: (p) => <span className={`status-badge ${p.status === 'CANCELLED' ? 'status-cancelled' : 'status-approved'}`}>{p.status === 'CANCELLED' ? 'İptal' : 'Aktif'}</span>,
+      enumOptions: ['Aktif', 'İptal', ...Object.values(CHECK_STATUS_LABELS)],
+      render: (p) => (
+        <span className={`status-badge ${p.status === 'CANCELLED' || p.status === 'KARSILIKSIZ' ? 'status-cancelled' : p.status === 'TAHSIL_EDILDI' || p.status === undefined ? 'status-approved' : 'status-default'}`}>
+          {statusLabel(p)}
+        </span>
+      ),
     },
-    { key: 'journalEntryNumber', header: 'Fiş No', accessor: (p) => p.journalEntryNumber ?? '-', filterType: 'text' },
+    {
+      key: 'journalEntryNumber',
+      header: 'Yevmiye Fişi No',
+      accessor: (p) => p.journalEntryNumber ?? '-',
+      filterType: 'text',
+      // bkz. GÖREV bölüm 6 "Yevmiye Fişi Linki".
+      render: (p) =>
+        p.journalEntryNumber && p.journalEntryId ? (
+          <a
+            href="#"
+            className="table-link"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(`/accounting/journal-entries/view/${p.journalEntryId}`)
+            }}
+          >
+            {p.journalEntryNumber}
+          </a>
+        ) : (
+          '-'
+        ),
+    },
   ]
 
   return (
@@ -72,27 +278,122 @@ export function PaymentListPage() {
       <PageHeader
         breadcrumb={['Finans Yönetimi', 'İşlemler', 'Tahsilat/Ödeme Giriş Listesi']}
         title="Tahsilat/Ödeme Giriş Listesi"
-        badge={{ icon: Repeat, text: `Toplam: ${payments.length} Kayıt` }}
+        badge={{ icon: Repeat, text: `Toplam: ${rows.length} Kayıt` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/transactions/form')}>
-            <Plus size={16} /> Yeni Tahsilat/Ödeme Ekle
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div style={{ position: 'relative', display: 'inline-block' }}>
+              <button ref={bulkTriggerRef} type="button" className="btn btn-secondary" onClick={onBulkTriggerClick}>
+                Çek/Senet Toplu İşlemler {selectedRows.length > 0 && `(${selectedRows.length})`} <ChevronDown size={14} />
+              </button>
+              <PortalMenu open={bulkOpen && selectedRows.length > 0} anchorRef={bulkTriggerRef} onClose={() => setBulkOpen(false)} align="left" minWidth={240}>
+                <button type="button" className="dropdown-item" onClick={() => runBulkCheckStatus('TAHSILDE')}>
+                  <Clock size={14} /> Toplu Tahsilde İşaretle
+                </button>
+                <button type="button" className="dropdown-item" onClick={() => runBulkCheckStatus('CIRO_EDILDI')}>
+                  <Repeat size={14} /> Toplu Ciro Et
+                </button>
+              </PortalMenu>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/transactions/form')}>
+              <Plus size={16} /> Yeni Tahsilat/Ödeme Ekle
+            </button>
+          </div>
         }
       />
       <DataTable
-        rows={payments}
+        rows={rows}
         columns={columns}
         getRowId={(p) => p.id!}
         searchPlaceholder="Tahsilat/Ödeme ara..."
-        actionsWidth="100px"
-        renderRowActions={(p) =>
-          p.status !== 'CANCELLED' ? (
-            <button className="icon-btn" onClick={() => onCancelPayment(p.id)} title="İptal Et / Ters Kayıt">
-              İptal Et
-            </button>
-          ) : null
-        }
+        actionsWidth="220px"
+        selectable
+        onSelectionChange={setSelectedIds}
+        renderRowActions={(p) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+            {/* bkz. GÖREV bölüm 8 "İşlem Kolonu Koşullu İkon Render Mantığı" - bu ikonlar
+             * YALNIZCA Çek/Senet satırlarında render edilir (Nakit/Havale/Kredi Kartı satırları
+             * bu bloğa hiç GİRMEZ, isCheckRow kontrolü doğal bir koşuldur). */}
+            {isCheckRow(p) &&
+              (NEXT_STATUSES[p.status ?? ''] ?? []).map((s) => {
+                const Icon = STATUS_ICON[s]
+                return (
+                  <button key={s} type="button" title={CHECK_STATUS_LABELS[s]} onClick={() => changeCheckStatus(p, s)}>
+                    <Icon size={16} />
+                  </button>
+                )
+              })}
+            {!isCheckRow(p) && p.status !== 'CANCELLED' && (
+              <button type="button" title="İptal Et / Ters Kayıt" onClick={() => onCancelPayment(p.id)}>
+                <XCircle size={16} />
+              </button>
+            )}
+          </div>
+        )}
       />
+
+      {detailRow && (
+        <Modal title={`Tahsilat/Ödeme Detayı - #${Math.abs(detailRow.id ?? 0)}`} onClose={() => setDetailRow(null)}>
+          <div className="form-grid-2">
+            <div>
+              <strong>Tip:</strong> {detailRow.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat'}
+            </div>
+            <div>
+              <strong>Yöntem:</strong> {detailRow.paymentMethod === 'CEK_SENET' ? 'Çek/Senet' : detailRow.paymentMethod ?? '-'}
+            </div>
+            <div>
+              <strong>Cari:</strong> {partyName(detailRow.partyId)}
+            </div>
+            <div>
+              <strong>Hesap:</strong> {accountName(detailRow.cashBankAccountId)}
+            </div>
+            <div>
+              <strong>Tutar:</strong> {money(detailRow.grossAmount ?? detailRow.amount)}
+            </div>
+            <div>
+              <strong>Tarih:</strong> {detailRow.paymentDate}
+            </div>
+            <div>
+              <strong>Durum:</strong> {statusLabel(detailRow)}
+            </div>
+            <div>
+              <strong>Yevmiye Fişi:</strong> {detailRow.journalEntryNumber ?? '-'}
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {collectingCheck && (
+        // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - VERILEN yönünde (kendi verdiğimiz çek/senedin
+        // bankaca tahsil edilmesi) para hesaptan ÇIKAR, ALINAN'da GİRER - metin yöne göre değişir.
+        <Modal
+          title={`${collectingCheck.paymentType === 'ODEME' ? 'Odeme' : 'Tahsilat'} Bankasi Sec - #${Math.abs(collectingCheck.id ?? 0)}`}
+          onClose={() => setCollectingCheck(null)}
+        >
+          <p className="form-hint">
+            {money(collectingCheck.amount)} tutarindaki cek/senet, paranin {collectingCheck.paymentType === 'ODEME' ? 'cikacagi' : 'girecegi'} Kasa/Banka
+            hesabi secildiginde otomatik olarak {collectingCheck.paymentType === 'ODEME' ? 'odenecek' : 'tahsil edilecek'} ve ilgili yevmiye fisi kesilecektir.
+          </p>
+          <label>
+            {collectingCheck.paymentType === 'ODEME' ? 'Odeme Bankasi' : 'Tahsilat Bankasi'}
+            <select value={collectionAccountId} onChange={(e) => setCollectionAccountId(e.target.value)} required>
+              <option value="">Seciniz</option>
+              {checkAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.accountName} ({money(a.currentBalance)} {a.currency})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="card-actions" style={{ marginTop: '1rem' }}>
+            <button type="button" className="btn btn-primary" disabled={!collectionAccountId} onClick={confirmCollection}>
+              Tahsilati Onayla
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setCollectingCheck(null)}>
+              Vazgec
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

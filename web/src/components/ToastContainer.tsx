@@ -20,8 +20,8 @@ export function ToastContainer() {
     <div
       style={{
         position: 'fixed',
-        left: '1.5rem',
-        bottom: '1.5rem',
+        right: '1.5rem',
+        top: '1.5rem',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.75rem',

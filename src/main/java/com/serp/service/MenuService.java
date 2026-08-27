@@ -161,8 +161,12 @@ public class MenuService {
             MenuEntryDefinition.always("/finance/reports/supplier-aging", "Tedarikçi Borç ve Yaşlandırma Raporu", "FINANCE"),
             MenuEntryDefinition.always("/finance/reports/cash-bank-balances", "Kasa & Banka Anlık Bakiye Raporu", "FINANCE"),
             MenuEntryDefinition.always("/finance/reports/profit-loss-statement", "Gelir - Gider ve Özet Gelir Tablosu", "FINANCE"),
-            MenuEntryDefinition.booleanGated(
-                    "/finance/checks", "Cek/Senet Listesi", "FINANCE", "FIN_CHECK_NOTE_TRACKING_ENABLED"),
+            // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 4
+            // - eski bağımsız "Çek/Senet Listesi" menü kaydı KALDIRILDI; Çek/Senet artık
+            // Tahsilat/Ödeme Giriş Listesi'nin (yukarıdaki "/finance/transactions") İÇİNDE, ayrı
+            // bir menü maddesi GEREKTİRMEDEN yönetilir (bkz. PaymentListPage.tsx/
+            // PaymentFormPage.tsx) - `FIN_CHECK_NOTE_TRACKING_ENABLED` parametresi hala mevcut,
+            // yalnızca kendi ayrı sayfası/menüsü yok.
             // bkz. SATIS'taki AYNI yorum - "Finans Kurulumu" menü kaydı KALDIRILDI.
 
             // MUHASEBE (SS9)

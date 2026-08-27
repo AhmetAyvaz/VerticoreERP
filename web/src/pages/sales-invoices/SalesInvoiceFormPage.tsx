@@ -77,7 +77,6 @@ export function SalesInvoiceFormPage() {
   const [products, setProducts] = useState<Product[]>([])
 
   const [customerId, setCustomerId] = useState<number | ''>('')
-  const [retailCustomer, setRetailCustomer] = useState(false)
   const [billingAddresses, setBillingAddresses] = useState<PartyAddress[]>([])
   const [billingAddressId, setBillingAddressId] = useState<number | ''>('')
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
@@ -186,11 +185,14 @@ export function SalesInvoiceFormPage() {
   }, [customerId])
 
   // bkz. PROGRESS.md madde 39 - Musteri-Senaryo Otomasyonu: e-Fatura mukellefi degilse
-  // (ya da Nihai Tuketici isaretliyse) fatura profili otomatik EARSIV atanir ve
-  // kilitlenir; mukellefse varsayilan TICARI_FATURA gelir ama TEMEL_FATURA'ya
-  // serbestce degistirilebilir (manuel secim tamamen kapatilmaz).
+  // fatura profili otomatik EARSIV atanir ve kilitlenir; mukellefse varsayilan
+  // TICARI_FATURA gelir ama TEMEL_FATURA'ya serbestce degistirilebilir (manuel secim
+  // tamamen kapatilmaz). bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 1 - eski "Nihai Tüketici" checkbox'ı KALDIRILDI; aynı senaryo artık
+  // müşteri listesindeki dedike "Nihai Tüketici" kaydının (bkz. PosReceiptsPage.tsx
+  // RETAIL_CUSTOMER_TAX_NUMBER, isEfaturaUser=false) normal şekilde SEÇİLMESİYLE elde edilir.
   const selectedCustomer = customers.find((c) => c.id === customerId)
-  const isMukellef = !retailCustomer && !!selectedCustomer?.isEfaturaUser
+  const isMukellef = !!selectedCustomer?.isEfaturaUser
   const profileLocked = !isMukellef
   useEffect(() => {
     if (profileLocked) {
@@ -319,8 +321,7 @@ export function SalesInvoiceFormPage() {
     }
     try {
       const payload = {
-        customerId: customerIdActive && !retailCustomer ? customerId || undefined : undefined,
-        retailCustomer: retailCustomer || undefined,
+        customerId: customerIdActive ? customerId || undefined : undefined,
         billingAddressId: billingAddressIdActive ? billingAddressId || undefined : undefined,
         invoiceDate,
         dueDate: dueDate || undefined,
@@ -381,12 +382,11 @@ export function SalesInvoiceFormPage() {
           <div className="card-field-grid">
             {customerIdActive && (
               <label>
-                Musteri{customerIdRequired && !retailCustomer && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select
                   value={customerId}
                   onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
-                  required={customerIdRequired && !retailCustomer}
-                  disabled={retailCustomer}
+                  required={customerIdRequired}
                 >
                   <option value="">Seciniz</option>
                   {customers.map((c) => (
@@ -397,20 +397,7 @@ export function SalesInvoiceFormPage() {
                 </select>
               </label>
             )}
-            {customerIdActive && (
-              <label className="field-checkbox">
-                <input
-                  type="checkbox"
-                  checked={retailCustomer}
-                  onChange={(e) => {
-                    setRetailCustomer(e.target.checked)
-                    if (e.target.checked) setCustomerId('')
-                  }}
-                />
-                Nihai Tuketici (perakende)
-              </label>
-            )}
-            {billingAddressIdActive && customerIdActive && !retailCustomer && customerId && (
+            {billingAddressIdActive && customerIdActive && customerId && (
               <label>
                 Fatura Adresi
                 <select value={billingAddressId} onChange={(e) => setBillingAddressId(e.target.value ? Number(e.target.value) : '')}>
