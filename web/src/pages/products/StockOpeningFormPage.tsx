@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Product, Warehouse } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 interface Line {
   productId: string
@@ -21,8 +22,7 @@ export function StockOpeningFormPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [lines, setLines] = useState<Line[]>([emptyLine()])
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
+  const { showNotification } = useNotification()
 
   useEffect(() => {
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data.filter((p) => p.productType !== 'HIZMET')))
@@ -37,8 +37,6 @@ export function StockOpeningFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
-    setSuccess(false)
     try {
       await apiClient.post('/api/inventory/stock-movements/opening', {
         lines: lines
@@ -50,10 +48,10 @@ export function StockOpeningFormPage() {
             unitCost: l.unitCost ? Number(l.unitCost) : 0,
           })),
       })
-      setSuccess(true)
+      showNotification({ type: 'success', title: 'Stok Açılış Fişi Kaydedildi', message: 'Stok açılış fişi başarıyla kaydedildi.' })
       setLines([emptyLine()])
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Stok acilis fisi kaydedilemedi')
+      showNotification({ type: 'error', title: 'Stok Açılış Fişi Kaydedilemedi', message: err.response?.data?.message ?? 'Stok acilis fisi kaydedilemedi' })
     }
   }
 
@@ -66,8 +64,6 @@ export function StockOpeningFormPage() {
           ayrı bir "AÇILIŞ" tipi stok hareketi oluşturur.
         </p>
         <form id="stock-opening-form" onSubmit={onSubmit} className="card">
-          {error && <p className="form-error">{error}</p>}
-          {success && <p style={{ color: 'var(--color-success)' }}>Stok açılış fişi kaydedildi.</p>}
         <table className="items-table">
           <thead>
             <tr>

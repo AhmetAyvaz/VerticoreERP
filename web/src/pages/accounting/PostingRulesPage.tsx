@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import { PageHeader } from '../../components/PageHeader'
 import type { ChartOfAccount, PostingRule } from '../../api/types'
 import { PostingRuleModal } from './PostingRuleModal'
@@ -25,7 +26,7 @@ export function PostingRulesPage() {
   const [rules, setRules] = useState<PostingRule[]>([])
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [modalRule, setModalRule] = useState<PostingRule | null | undefined>(undefined)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<PostingRule[]>('/api/accounting/posting-rules').then((res) => setRules(res.data))
@@ -77,9 +78,10 @@ export function PostingRulesPage() {
     if (!window.confirm(`"${rule.name}" kuralini silmek istediginize emin misiniz?`)) return
     try {
       await apiClient.delete(`/api/accounting/posting-rules/${rule.id}`)
+      showNotification({ type: 'success', title: 'Kural Silindi', message: `"${rule.name}" kuralı silindi.` })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kural silinemedi.')
+      showNotification({ type: 'error', title: 'Kural Silinemedi', message: err.response?.data?.message ?? 'Kural silinemedi.' })
     }
   }
 
@@ -105,7 +107,6 @@ export function PostingRulesPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
       {rules.length === 0 && <div className="dynamic-row-empty">Henuz kural tanimlanmadi.</div>}
       <div className="posting-rule-card-list">
         {rules
@@ -179,8 +180,9 @@ export function PostingRulesPage() {
           onSave={async (payload) => {
             try {
               await onSave(payload)
+              showNotification({ type: 'success', title: 'Kural Kaydedildi', message: `"${payload.name}" kuralı başarıyla kaydedildi.` })
             } catch (err: any) {
-              setError(err.response?.data?.message ?? 'Kural kaydedilemedi.')
+              showNotification({ type: 'error', title: 'Kural Kaydedilemedi', message: err.response?.data?.message ?? 'Kural kaydedilemedi.' })
               throw err
             }
           }}

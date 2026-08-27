@@ -2,6 +2,7 @@ import { CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
@@ -71,7 +72,7 @@ export function CustomerFormPage() {
   // (Adresler/İletişim Kişileri ile AYNI desen - Kaydet'e basılana kadar yerel state).
   const [bankAccounts, setBankAccounts] = useState<PartyBankAccount[]>([])
   const [communicationChannels, setCommunicationChannels] = useState<PartyCommunicationChannel[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
 
@@ -174,42 +175,41 @@ export function CustomerFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (readOnly) return
-    setError(null)
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
-      setError('Ticaret Unvani / Musteri Adi Soyadi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvani / Musteri Adi Soyadi alani zorunludur' })
       scrollToAndFocus(companyNameRef.current)
       return
     }
     if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
-      setError('VKN/TCKN alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alani zorunludur' })
       scrollToAndFocus(taxNumberRef.current)
       return
     }
     if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
-      setError('Vergi Dairesi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alani zorunludur' })
       scrollToAndFocus(taxOfficeRef.current)
       return
     }
     if (salesmanActive && salesmanRequired && !salesmanCode.trim()) {
-      setError('Plasiyer Kodu alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Plasiyer Kodu alani zorunludur' })
       scrollToAndFocus(salesmanCodeRef.current)
       return
     }
     if (riskLimitActive && riskLimitConstraints.max != null && Number(riskLimit) > riskLimitConstraints.max) {
-      setError(`Risk Limiti en fazla ${riskLimitConstraints.max} olabilir`)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: `Risk Limiti en fazla ${riskLimitConstraints.max} olabilir` })
       scrollToAndFocus(riskLimitRef.current)
       return
     }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
-        setError('Iletisim Kisileri bolumunde Ad Soyad alani zorunludur')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
         scrollToAndFocus(contactsCardRef.current)
         return
       }
     }
     for (const a of addresses) {
       if (!a.title?.trim() || !a.fullAddress?.trim()) {
-        setError('Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur' })
         scrollToAndFocus(addressesCardRef.current)
         return
       }
@@ -245,9 +245,10 @@ export function CustomerFormPage() {
       } else {
         await apiClient.post('/api/sales/customers', payload)
       }
+      showNotification({ type: 'success', title: 'Müşteri Kaydedildi', message: `${companyName} başarıyla kaydedildi.` })
       navigate('/sales/customers')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Musteri kaydedilemedi')
+      showNotification({ type: 'error', title: 'Müşteri Kaydedilemedi', message: err.response?.data?.message ?? 'Musteri kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -268,8 +269,6 @@ export function CustomerFormPage() {
           hideSave={readOnly}
         />
         <div className="form-page-body">
-          {error && <p className="form-error">{error}</p>}
-
           <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
           <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">

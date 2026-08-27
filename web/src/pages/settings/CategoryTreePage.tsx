@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import type { Category, CategoryRollup } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 const API_BASE = '/api/inventory/categories'
 
@@ -23,7 +24,6 @@ export function CategoryTreePage() {
   )
   const [rollups, setRollups] = useState<Record<number, CategoryRollup>>({})
   const [dragId, setDragId] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   const load = () => {
     apiClient.get<Category[]>(API_BASE).then((res) => setCategories(res.data))
@@ -54,12 +54,10 @@ export function CategoryTreePage() {
   }
 
   const openCreate = (parentId: number | null) => {
-    setError(null)
     setModalState({ mode: 'create', parentId })
   }
 
   const openEdit = (category: Category) => {
-    setError(null)
     setModalState({ mode: 'edit', parentId: category.parentId ?? null, category })
   }
 
@@ -133,7 +131,6 @@ export function CategoryTreePage() {
         }
       />
       <div className="card">
-        {error && <p className="form-error">{error}</p>}
         <div
           className="category-tree-root-drop"
           onDragOver={(e) => e.preventDefault()}
@@ -309,7 +306,7 @@ function CategoryForm({
   const [name, setName] = useState(category?.name ?? '')
   const [code, setCode] = useState(category?.code ?? '')
   const [selectedParentId, setSelectedParentId] = useState<string>(parentId != null ? String(parentId) : '')
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   // bkz. GÖREV bölüm 3.C.1 - dongusel baglanti son savunmasi sunucuda; burada yalnizca
@@ -318,9 +315,8 @@ function CategoryForm({
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!name.trim()) {
-      setError('Kategori Adi zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kategori Adi zorunludur' })
       return
     }
     setSaving(true)
@@ -335,9 +331,10 @@ function CategoryForm({
       } else {
         await apiClient.post(API_BASE, payload)
       }
+      showNotification({ type: 'success', title: 'Kategori Kaydedildi', message: `${name.trim()} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kategori kaydedilemedi')
+      showNotification({ type: 'error', title: 'Kategori Kaydedilemedi', message: err.response?.data?.message ?? 'Kategori kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -345,7 +342,6 @@ function CategoryForm({
 
   return (
     <form onSubmit={onSubmit}>
-      {error && <p className="form-error">{error}</p>}
       <div className="form-grid-2">
         <label>
           Kategori Adi <span style={{ color: 'var(--color-danger)' }}>*</span>

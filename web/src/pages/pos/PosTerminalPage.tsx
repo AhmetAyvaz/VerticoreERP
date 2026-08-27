@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, PosReceipt, Product, Warehouse } from '../../api/types'
 import { Modal } from '../../components/Modal'
+import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 
 const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
@@ -111,7 +112,7 @@ export function PosTerminalPage() {
   const [splitCash, setSplitCash] = useState('')
   const [splitCard, setSplitCard] = useState('')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [receiptToPrint, setReceiptToPrint] = useState<PosReceipt | null>(null)
   const barcodeInputRef = useRef<HTMLInputElement>(null)
 
@@ -286,7 +287,6 @@ export function PosTerminalPage() {
   const completeSale = async () => {
     if (!canComplete || !warehouseId || !customer?.id || !paymentMode) return
     setSaving(true)
-    setError(null)
     try {
       const cashPortion = paymentMode === 'KREDI_KARTI' ? 0 : paymentMode === 'PARCALI' ? Number(splitCash) || 0 : totals.grand;
       const cardPortion = paymentMode === 'NAKIT' ? 0 : paymentMode === 'PARCALI' ? Number(splitCard) || 0 : totals.grand
@@ -340,9 +340,11 @@ export function PosTerminalPage() {
           cardPaymentId = r.data.id
         }
       } catch (payErr: any) {
-        setError(
-          `Fiş ${receipt.receiptNumber} oluşturuldu ancak Tahsilat Fişi kaydedilemedi: ${payErr.response?.data?.message ?? 'bilinmeyen hata'}. Lütfen Finans modülünden manuel kontrol edin.`,
-        )
+        showNotification({
+          type: 'error',
+          title: 'Tahsilat Fişi Kaydedilemedi',
+          message: `Fiş ${receipt.receiptNumber} oluşturuldu ancak Tahsilat Fişi kaydedilemedi: ${payErr.response?.data?.message ?? 'bilinmeyen hata'}. Lütfen Finans modülünden manuel kontrol edin.`,
+        })
       }
 
       const finalReceipt =
@@ -351,9 +353,10 @@ export function PosTerminalPage() {
           : receipt
 
       setReceiptToPrint(finalReceipt)
+      showNotification({ type: 'success', title: 'Satış Tamamlandı', message: `${finalReceipt.receiptNumber} numaralı fiş oluşturuldu.` })
       resetSale()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Satış tamamlanamadı')
+      showNotification({ type: 'error', title: 'Satış Tamamlanamadı', message: err.response?.data?.message ?? 'Satış tamamlanamadı' })
     } finally {
       setSaving(false)
     }
@@ -422,8 +425,6 @@ export function PosTerminalPage() {
           <Lock size={18} />
         </button>
       </div>
-
-      {error && <p className="form-error" style={{ margin: '0 1rem' }}>{error}</p>}
 
       <div className="pos-body">
         <div className="pos-left">

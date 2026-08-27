@@ -1,6 +1,7 @@
 import { type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../api/client'
+import { useNotification } from '../layout/NotificationContext'
 import type { PartyGroup } from '../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from './DataTable'
 import { Modal } from './Modal'
@@ -124,7 +125,7 @@ function PartyGroupForm({
   const [name, setName] = useState(group?.name ?? '')
   const [isMainGroup, setIsMainGroup] = useState(group?.isMainGroup ?? true)
   const [parentId, setParentId] = useState<string>(group?.parentId != null ? String(group.parentId) : '')
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   // bkz. GÖREV bölüm 2.B.1 - "Ana Grup Mu?" isaretlenmemisse dinamik olarak Ana Grup
@@ -133,13 +134,12 @@ function PartyGroupForm({
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!name.trim()) {
-      setError('Grup Adi zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Grup Adi zorunludur' })
       return
     }
     if (!isMainGroup && !parentId) {
-      setError('Alt Grup icin Ana Grup Secimi zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Alt Grup icin Ana Grup Secimi zorunludur' })
       return
     }
     setSaving(true)
@@ -154,9 +154,10 @@ function PartyGroupForm({
       } else {
         await apiClient.post(apiBase, payload)
       }
+      showNotification({ type: 'success', title: 'Grup Kaydedildi', message: `${name} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Grup kaydedilemedi')
+      showNotification({ type: 'error', title: 'Grup Kaydedilemedi', message: err.response?.data?.message ?? 'Grup kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -164,7 +165,6 @@ function PartyGroupForm({
 
   return (
     <form onSubmit={onSubmit}>
-      {error && <p className="form-error">{error}</p>}
       <div className="form-grid-2">
         <label className="form-col-span-2">
           Grup Adi <span style={{ color: 'var(--color-danger)' }}>*</span>

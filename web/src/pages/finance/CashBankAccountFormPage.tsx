@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -40,7 +41,7 @@ export function CashBankAccountFormPage() {
   const { items: currencyItems } = useMasterData('CURRENCY')
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [form, setForm] = useState(emptyForm)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   const accountNameActive = isFieldActive(fields, 'account_name')
@@ -83,7 +84,6 @@ export function CashBankAccountFormPage() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError(null)
     setSaving(true)
     try {
       const payload = {
@@ -107,9 +107,10 @@ export function CashBankAccountFormPage() {
       } else {
         await apiClient.post('/api/finance/accounts', payload)
       }
+      showNotification({ type: 'success', title: 'Hesap Kaydedildi', message: `${form.accountName} başarıyla kaydedildi.` })
       navigate(BACK_ROUTE)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Hesap kaydedilemedi')
+      showNotification({ type: 'error', title: 'Hesap Kaydedilemedi', message: err.response?.data?.message ?? 'Hesap kaydedilemedi' })
       setSaving(false)
     }
   }
@@ -124,7 +125,6 @@ export function CashBankAccountFormPage() {
         saving={saving}
       />
       <div className="form-page-body">
-        {error && <p className="form-error">{error}</p>}
         <form id="cash-bank-account-form" onSubmit={onSubmit}>
           <div className="card-field-grid">
             {accountTypeActive && (

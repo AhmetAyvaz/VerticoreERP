@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { StockCounting, StockCountingLine } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
 
@@ -58,6 +59,7 @@ export function StockCountingScannerPage() {
   const [errorToast, setErrorToast] = useState<string | null>(null)
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { showNotification } = useNotification()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const load = () => {
@@ -130,7 +132,7 @@ export function StockCountingScannerPage() {
       navigate(`/inventory/counting/diff-analysis/${id}`)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setErrorToast(message ?? 'Sayim tamamlanamadi')
+      showNotification({ type: 'error', title: 'Sayım Tamamlanamadı', message: message ?? 'Sayim tamamlanamadi' })
       setShowCompleteModal(false)
     } finally {
       setSaving(false)

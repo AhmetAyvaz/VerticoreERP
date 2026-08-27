@@ -5,6 +5,7 @@ import type { Numerator } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 /**
  * bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi (`/settings/numerators`,
@@ -181,7 +182,7 @@ function NumeratorForm({
   const [padding, setPadding] = useState(String(numerator?.padding ?? 6))
   const [yearlyReset, setYearlyReset] = useState(numerator?.yearlyReset ?? false)
   const [isEan13, setIsEan13] = useState(numerator?.isEan13 ?? false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   const paddingNum = Number(padding) || 0
@@ -209,21 +210,20 @@ function NumeratorForm({
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!label.trim()) {
-      setError('Etiket zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Etiket zorunludur' })
       return
     }
     if (!objectType) {
-      setError('Modül/Nesne türü zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Modül/Nesne türü zorunludur' })
       return
     }
     if (paddingNum < 1 || paddingNum > 15) {
-      setError('Sayaç hane sayısı 1-15 arasında olmalıdır')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sayaç hane sayısı 1-15 arasında olmalıdır' })
       return
     }
     if (ean13Error) {
-      setError(ean13Error)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: ean13Error })
       return
     }
     setSaving(true)
@@ -242,9 +242,10 @@ function NumeratorForm({
       } else {
         await apiClient.post('/api/numerators', payload)
       }
+      showNotification({ type: 'success', title: 'Numaratör Kaydedildi', message: `${label.trim()} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Numaratör kaydedilemedi')
+      showNotification({ type: 'error', title: 'Numaratör Kaydedilemedi', message: err.response?.data?.message ?? 'Numaratör kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -252,7 +253,6 @@ function NumeratorForm({
 
   return (
     <form onSubmit={onSubmit}>
-      {error && <p className="form-error">{error}</p>}
       <div className="form-grid-2">
         <label className="form-col-span-2">
           Modül / Nesne Türü <span style={{ color: 'var(--color-danger)' }}>*</span>

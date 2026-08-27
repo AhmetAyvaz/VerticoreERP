@@ -2,6 +2,7 @@ import { AlertOctagon, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, 
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { StockCounting, StockCountingLine, StockCountingParticipantItem } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -37,7 +38,7 @@ export function StockCountingDiffAnalysisPage() {
   const id = Number(idParam)
   const navigate = useNavigate()
   const [counting, setCounting] = useState<StockCounting | null>(null)
-  const [error, setError] = useState('')
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [showApproveModal, setShowApproveModal] = useState(false)
   const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set())
@@ -51,14 +52,14 @@ export function StockCountingDiffAnalysisPage() {
   const approve = async () => {
     if (!counting) return
     setSaving(true)
-    setError('')
     try {
       await apiClient.post(`/api/inventory/counting/${counting.id}/approve`)
+      showNotification({ type: 'success', title: 'Sayım Onaylandı', message: 'Stok sayımı başarıyla onaylandı.' })
       setShowApproveModal(false)
       navigate('/inventory/counting/list')
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setError(message ?? 'Sayim onaylanamadi')
+      showNotification({ type: 'error', title: 'Sayım Onaylanamadı', message: message ?? 'Sayim onaylanamadi' })
       setShowApproveModal(false)
     } finally {
       setSaving(false)
@@ -107,7 +108,6 @@ export function StockCountingDiffAnalysisPage() {
         title={`Sayim Fark ve Onay Ekrani (${counting.countingNumber})`}
         badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status}` }}
       />
-      {error && <p className="form-error">{error}</p>}
 
       <div className="kpi-grid">
         <div className="kpi-card">

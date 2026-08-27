@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../../components/Modal'
+import { useNotification } from '../../layout/NotificationContext'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import type { ChartOfAccount, PostingRule, PostingRuleCondition, PostingRuleLine } from '../../api/types'
 import {
@@ -97,7 +98,7 @@ export function PostingRuleModal({
           { _key: nextKey(), accountCode: '', side: 'CREDIT', amountBasis: 'NET_TOTAL' },
         ],
   )
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   const addCondition = () =>
@@ -118,17 +119,16 @@ export function PostingRuleModal({
   const balance = useMemo(() => checkBalance(lines), [lines])
 
   const save = async () => {
-    setError(null)
     if (!name.trim()) {
-      setError('Kural Adı zorunludur.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kural Adı zorunludur.' })
       return
     }
     if (lines.some((l) => !l.accountCode)) {
-      setError('Tüm yevmiye satırlarında Hesap seçimi zorunludur.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Tüm yevmiye satırlarında Hesap seçimi zorunludur.' })
       return
     }
     if (!balance.balanced) {
-      setError(balance.message ?? 'Borç/Alacak dengesi hatalı.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: balance.message ?? 'Borç/Alacak dengesi hatalı.' })
       return
     }
     const payload: PostingRule = {
@@ -143,8 +143,10 @@ export function PostingRuleModal({
     setSaving(true)
     try {
       await onSave(payload)
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kural kaydedilemedi.')
+    } catch {
+      // bkz. çağıranın (PostingRulesPage.tsx) kendi onSave sarmalayıcısı - hata orada zaten
+      // showNotification ile toast'a bağlanıp yeniden fırlatılıyor; burada modal AÇIK kalsın
+      // (kullanıcı düzeltip tekrar deneyebilsin) diye yalnızca saving state resetlenir.
     } finally {
       setSaving(false)
     }
@@ -290,7 +292,6 @@ export function PostingRuleModal({
         </div>
       </div>
 
-      {error && <p className="form-error">{error}</p>}
       <div className="card-actions">
         <button type="button" className="btn btn-secondary" onClick={onClose}>
           Vazgeç

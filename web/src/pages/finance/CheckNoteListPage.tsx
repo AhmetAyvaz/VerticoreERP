@@ -2,6 +2,7 @@ import { FileSignature } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount, CheckNote, Customer, Supplier } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
@@ -45,7 +46,7 @@ export function CheckNoteListPage() {
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [collectingCheck, setCollectingCheck] = useState<CheckNote | null>(null)
   const [collectionAccountId, setCollectionAccountId] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<CheckNote[]>('/api/finance/checks').then((res) => setChecks(res.data))
@@ -72,21 +73,26 @@ export function CheckNoteListPage() {
       setCollectionAccountId('')
       return
     }
-    await apiClient.patch(`/api/finance/checks/${checkNote.id}/status`, null, { params: { status } })
-    load()
+    try {
+      await apiClient.patch(`/api/finance/checks/${checkNote.id}/status`, null, { params: { status } })
+      load()
+      showNotification({ type: 'success', title: 'Durum Güncellendi', message: `${checkNote.instrumentNumber ?? 'Çek/Senet'} durumu güncellendi.` })
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Durum Güncellenemedi', message: err.response?.data?.message ?? 'Çek/Senet durumu güncellenemedi' })
+    }
   }
 
   const confirmCollection = async () => {
     if (!collectingCheck || !collectionAccountId) return
-    setError(null)
     try {
       await apiClient.patch(`/api/finance/checks/${collectingCheck.id}/status`, null, {
         params: { status: 'TAHSIL_EDILDI', collectionCashBankAccountId: Number(collectionAccountId) },
       })
+      showNotification({ type: 'success', title: 'Tahsilat İşlendi', message: `${collectingCheck.instrumentNumber ?? 'Çek/Senet'} tahsil edildi.` })
       setCollectingCheck(null)
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Tahsilat islenemedi')
+      showNotification({ type: 'error', title: 'Tahsilat İşlenemedi', message: err.response?.data?.message ?? 'Tahsilat islenemedi' })
     }
   }
 
@@ -162,7 +168,6 @@ export function CheckNoteListPage() {
             {collectingCheck.direction === 'VERILEN' ? 'cikacagi' : 'girecegi'} Kasa/Banka hesabi secildiginde otomatik olarak{' '}
             {collectingCheck.direction === 'VERILEN' ? 'odenecek' : 'tahsil edilecek'} ve ilgili yevmiye fisi kesilecektir.
           </p>
-          {error && <p className="form-error">{error}</p>}
           <label>
             {collectingCheck.direction === 'VERILEN' ? 'Odeme Bankasi' : 'Tahsilat Bankasi'}
             <select value={collectionAccountId} onChange={(e) => setCollectionAccountId(e.target.value)} required>

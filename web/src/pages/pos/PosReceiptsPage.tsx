@@ -1,6 +1,7 @@
 import { AlertTriangle, Ban, CreditCard, Eye, FileText, Moon, ReceiptText, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, PosReceipt, Warehouse } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
@@ -36,7 +37,7 @@ export function PosReceiptsPage() {
   const [detailReceipt, setDetailReceipt] = useState<PosReceipt | null>(null)
   const [convertReceipt, setConvertReceipt] = useState<PosReceipt | null>(null)
   const [showZReport, setShowZReport] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<PosReceipt[]>('/api/sales/pos-receipts').then((res) => setReceipts(res.data))
@@ -59,14 +60,14 @@ export function PosReceiptsPage() {
 
   const cancelReceipt = async (r: PosReceipt) => {
     if (!window.confirm(`${r.receiptNumber} numaralı fiş iptal edilsin mi? Stok geri eklenecek ve tahsilat ters kayıtla düşülecektir.`)) return
-    setError(null)
     try {
       await apiClient.post(`/api/sales/pos-receipts/${r.id}/cancel`)
       if (r.cashPaymentId) await apiClient.post(`/api/finance/payments/${r.cashPaymentId}/cancel`)
       if (r.cardPaymentId) await apiClient.post(`/api/finance/payments/${r.cardPaymentId}/cancel`)
+      showNotification({ type: 'success', title: 'Fiş İptal Edildi', message: `${r.receiptNumber} numaralı fiş iptal edildi.` })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fiş iptal edilemedi')
+      showNotification({ type: 'error', title: 'Fiş İptal Edilemedi', message: err.response?.data?.message ?? 'Fiş iptal edilemedi' })
     }
   }
 
@@ -123,7 +124,6 @@ export function PosReceiptsPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
 
       <div className="kpi-grid">
         <div className="kpi-card">
@@ -232,15 +232,14 @@ function ConvertToInvoiceModal({
   const [taxOffice, setTaxOffice] = useState('')
   const [address, setAddress] = useState('')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const submit = async () => {
     if (!companyName.trim()) {
-      setError('Müşteri Unvanı zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Müşteri Unvanı zorunludur' })
       return
     }
     setSaving(true)
-    setError(null)
     try {
       // bkz. GÖREV bölüm 3.B - Invoice her zaman gerçek bir Customer FK'sine ihtiyaç duyar
       // (customerTaxNumber/customerTaxOffice sunucu tarafında Customer'dan TÜRETİLİR, bkz.
@@ -275,9 +274,10 @@ function ConvertToInvoiceModal({
       })
       await apiClient.post(`/api/sales/invoices/${invoiceRes.data.id}/approve`)
       await apiClient.post(`/api/sales/pos-receipts/${receipt.id}/link-invoice`, { invoiceId: invoiceRes.data.id })
+      showNotification({ type: 'success', title: 'Fatura Oluşturuldu', message: `${receipt.receiptNumber} numaralı fiş faturalandırıldı.` })
       onDone()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura oluşturulamadı')
+      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura oluşturulamadı' })
     } finally {
       setSaving(false)
     }
@@ -285,7 +285,6 @@ function ConvertToInvoiceModal({
 
   return (
     <Modal title={`Faturaya Dönüştür - ${receipt.receiptNumber}`} onClose={onClose}>
-      {error && <p className="form-error">{error}</p>}
       <div className="card-field-grid">
         <label>
           Müşteri Unvanı *
@@ -333,7 +332,7 @@ function ZReportModal({
   const [warehouseId, setWarehouseId] = useState<number | ''>(warehouses[0]?.id ?? '')
   const [pending, setPending] = useState<PosReceipt[] | null>(null)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [result, setResult] = useState<{ count: number; total: number; cash: number; card: number; vat: number; invoiceNumber?: string } | null>(null)
 
   useEffect(() => {
@@ -357,7 +356,6 @@ function ZReportModal({
   const runZReport = async () => {
     if (!pending || pending.length === 0) return
     setSaving(true)
-    setError(null)
     try {
       // bkz. GÖREV bölüm 3.C.2/3 - "sistem durum Faturalanmadı olan tüm perakende fişleri TEK bir
       // sepette birleştirir" + "Nihai Tüketici adına TEK BİR Toplu e-Arşiv Satış Faturası keser".
@@ -391,8 +389,9 @@ function ZReportModal({
         invoiceId: invoiceRes.data.id,
       })
       setResult({ ...summary, invoiceNumber: invoiceRes.data.invoiceNumber })
+      showNotification({ type: 'success', title: 'Gün Sonu Tamamlandı', message: `${pending.length} fiş faturalandırıldı (${invoiceRes.data.invoiceNumber}).` })
     } catch (err: any) {
-      setError(err.response?.data?.message ?? err.message ?? 'Gün sonu işlemi tamamlanamadı')
+      showNotification({ type: 'error', title: 'Gün Sonu İşlemi Tamamlanamadı', message: err.response?.data?.message ?? err.message ?? 'Gün sonu işlemi tamamlanamadı' })
     } finally {
       setSaving(false)
     }
@@ -433,7 +432,6 @@ function ZReportModal({
 
   return (
     <Modal title="Gün Sonu Yap ve Faturalandır" onClose={onClose}>
-      {error && <p className="form-error">{error}</p>}
       <div className="card-field-grid">
         <label>
           Tarih

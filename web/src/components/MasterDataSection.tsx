@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../api/client'
 import type { MasterDataItem } from '../api/types'
+import { useNotification } from '../layout/NotificationContext'
 import { Modal } from './Modal'
 
 /**
@@ -41,7 +42,6 @@ export function MasterDataSection({
   const [items, setItems] = useState<MasterDataItem[]>([])
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<MasterDataItem | undefined>(undefined)
-  const [error, setError] = useState<string | undefined>(undefined)
 
   const load = () => {
     apiClient.get<MasterDataItem[]>('/api/master-data', { params: { category } }).then((res) => setItems(res.data))
@@ -51,13 +51,11 @@ export function MasterDataSection({
 
   const openNew = () => {
     setEditing(undefined)
-    setError(undefined)
     setModalOpen(true)
   }
 
   const openEdit = (item: MasterDataItem) => {
     setEditing(item)
-    setError(undefined)
     setModalOpen(true)
   }
 
@@ -128,8 +126,6 @@ export function MasterDataSection({
             codeLabel={codeLabel}
             extraLabel={extraLabel}
             extraOptions={extraOptions}
-            error={error}
-            setError={setError}
             onSaved={() => {
               setModalOpen(false)
               load()
@@ -148,8 +144,6 @@ function MasterDataItemForm({
   codeLabel,
   extraLabel,
   extraOptions,
-  error,
-  setError,
   onSaved,
 }: {
   category: string
@@ -158,8 +152,6 @@ function MasterDataItemForm({
   codeLabel?: string
   extraLabel?: string
   extraOptions?: string[]
-  error?: string
-  setError: (e: string | undefined) => void
   onSaved: () => void
 }) {
   const [code, setCode] = useState(item?.code ?? '')
@@ -167,10 +159,10 @@ function MasterDataItemForm({
   const [extraText, setExtraText] = useState(item?.extraText ?? extraOptions?.[0] ?? '')
   const [isActive, setIsActive] = useState(item?.isActive ?? true)
   const [saving, setSaving] = useState(false)
+  const { showNotification } = useNotification()
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(undefined)
     setSaving(true)
     try {
       const payload = { category, code: code || undefined, name, extraText: extraText || undefined, isActive }
@@ -179,9 +171,10 @@ function MasterDataItemForm({
       } else {
         await apiClient.post('/api/master-data', payload)
       }
+      showNotification({ type: 'success', title: 'Kayıt Kaydedildi', message: `${name} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kayit basarisiz oldu')
+      showNotification({ type: 'error', title: 'Kayıt Başarısız', message: err.response?.data?.message ?? 'Kayit basarisiz oldu' })
     } finally {
       setSaving(false)
     }
@@ -189,7 +182,6 @@ function MasterDataItemForm({
 
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
-      {error && <p className="form-error">{error}</p>}
       {showCode && (
         <label>
           {codeLabel ?? 'Kod'}

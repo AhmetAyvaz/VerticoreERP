@@ -2,6 +2,7 @@ import { Barcode, Boxes, DollarSign, Package, Ruler } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -62,7 +63,7 @@ export function ProductFormPage() {
   const [secondaryUnitMultiplier, setSecondaryUnitMultiplier] = useState('')
   const [shelfLocationCode, setShelfLocationCode] = useState('')
   const [isActive, setIsActive] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
 
@@ -184,21 +185,20 @@ export function ProductFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (productNameActive && productNameRequired && !productName.trim()) {
-      setError('Urun Adi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Urun Adi alani zorunludur' })
       scrollToAndFocus(productNameRef.current)
       return
     }
     // bkz. GÖREV bölüm 3.1 (madde 45) - asenkron Sistem Barkodu uretimi surerken ya da mevcut
     // manuel barkod satirlarindan biri cakisma icindeyken Kaydet ENGELLENIR.
     if (barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying') {
-      setError('Sistem Barkodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sistem Barkodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.' })
       scrollToAndFocus(barcodeCardRef.current)
       return
     }
     if (Object.keys(barcodeConflicts).length > 0) {
-      setError('Mukerrer barkod hatasi cozulmeden kaydedilemez.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Mukerrer barkod hatasi cozulmeden kaydedilemez.' })
       scrollToAndFocus(barcodeCardRef.current)
       return
     }
@@ -233,9 +233,10 @@ export function ProductFormPage() {
       } else {
         await apiClient.post('/api/inventory/products', payload)
       }
+      showNotification({ type: 'success', title: 'Ürün Kaydedildi', message: `${productName} başarıyla kaydedildi.` })
       navigate('/inventory/products')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Urun kaydedilemedi')
+      showNotification({ type: 'error', title: 'Ürün Kaydedilemedi', message: err.response?.data?.message ?? 'Urun kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -256,8 +257,6 @@ export function ProductFormPage() {
           savingLabel={barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying' ? 'Barkod Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
-          {error && <p className="form-error">{error}</p>}
-
           <FormSectionCard icon={Package} title="Genel Bilgiler">
             <div className="form-grid-2">
               <label>

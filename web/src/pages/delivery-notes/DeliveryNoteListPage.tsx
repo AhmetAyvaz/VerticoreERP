@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
 import { AlertTriangle, CheckCircle2, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
@@ -112,7 +113,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   // Gönderen bloğu (Company) ve kalem KDV oranı türetimi (Product) için.
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
   const [products, setProducts] = useState<Product[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
@@ -146,13 +147,15 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
 
   const partyName = (id: number) => parties.find((p) => p.id === id)?.companyName ?? `#${id}`
 
-  const withError = async (action: () => Promise<void>, fallback: string) => {
-    setError(null)
+  const withError = async (action: () => Promise<void>, fallback: string, successMessage?: string) => {
     try {
       await action()
       load()
+      if (successMessage) {
+        showNotification({ type: 'success', title: 'Başarılı', message: successMessage })
+      }
     } catch (err: any) {
-      setError(err.response?.data?.message ?? fallback)
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? fallback })
     }
   }
 
@@ -160,14 +163,14 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     if (!window.confirm(`${note.deliveryNoteNumber} numarali irsaliye iptal edilsin mi? Stok otomatik olarak geri alinacak.`)) return
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/cancel`)
-    }, 'Irsaliye iptal edilemedi')
+    }, 'Irsaliye iptal edilemedi', `${note.deliveryNoteNumber} numaralı irsaliye iptal edildi.`)
   }
 
   const onDelete = (note: DeliveryNote) => {
     if (!window.confirm(`${note.deliveryNoteNumber} numarali irsaliye silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/delivery-notes/${note.id}`)
-    }, 'Irsaliye silinemedi')
+    }, 'Irsaliye silinemedi', `${note.deliveryNoteNumber} numaralı irsaliye silindi.`)
   }
 
   /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]": stoğa DOKUNMAZ,
@@ -175,14 +178,14 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const onSubmitForApproval = (note: DeliveryNote) =>
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/submit-for-approval`)
-    }, 'İrsaliye kaydedilemedi')
+    }, 'İrsaliye kaydedilemedi', `${note.deliveryNoteNumber} numaralı irsaliye kaydedildi.`)
 
   /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "KAYDEDILDI: [Onayla]": KAYDEDILDI
    * -&gt; ONAYLANDI, stok BURADA uygulanır. */
   const onApprove = (note: DeliveryNote) =>
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/approve`)
-    }, 'İrsaliye onaylanamadı')
+    }, 'İrsaliye onaylanamadı', `${note.deliveryNoteNumber} numaralı irsaliye onaylandı.`)
 
   /** bkz. sınıf yorumu - "Taslağa Geri Al"/"Reddet": KAYDEDILDI'dan (stok YOK) ya da
    * ONAYLANDI/HATA_ALINDI'dan (stok VAR) TASLAK'a döner (backend "stockWasApplied" ilkesiyle
@@ -192,7 +195,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     if (!reason) return
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/reject-approval`, { reason })
-    }, 'İrsaliye taslağa geri alınamadı')
+    }, 'İrsaliye taslağa geri alınamadı', `${note.deliveryNoteNumber} numaralı irsaliye taslağa geri alındı.`)
   }
 
   /** bkz. kullanıcının "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimatı -
@@ -204,13 +207,13 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const onSendToGib = async (note: DeliveryNote) => {
     if (note.id == null || sorgulaLoadingIds.has(note.id)) return
     setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
-    setError(null)
     try {
       await apiClient.post(`/api/delivery-notes/${note.id}/send-to-gib`)
       const res = await apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction } })
       setNotes(res.data)
+      showNotification({ type: 'success', title: "GİB'e Gönderildi", message: `${note.deliveryNoteNumber} numaralı irsaliye entegratöre gönderildi.` })
     } catch (err: any) {
-      setError(err.response?.data?.message ?? "İrsaliye GİB'e gönderilemedi")
+      showNotification({ type: 'error', title: "GİB'e Gönderilemedi", message: err.response?.data?.message ?? "İrsaliye GİB'e gönderilemedi" })
     } finally {
       setSorgulaLoadingIds((prev) => {
         const next = new Set(prev)
@@ -226,13 +229,13 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const onSorgula = async (note: DeliveryNote) => {
     if (note.id == null || sorgulaLoadingIds.has(note.id)) return
     setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
-    setError(null)
     try {
       await apiClient.post(`/api/delivery-notes/${note.id}/sorgula`)
       const res = await apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction } })
       setNotes(res.data)
+      showNotification({ type: 'success', title: 'Sorgulandı', message: `${note.deliveryNoteNumber} numaralı irsaliyenin durumu güncellendi.` })
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'İrsaliye sorgulanamadı')
+      showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'İrsaliye sorgulanamadı' })
     } finally {
       setSorgulaLoadingIds((prev) => {
         const next = new Set(prev)
@@ -335,7 +338,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const mergeSelected = () =>
     withError(async () => {
       if (combinationGuardError) {
-        setError(combinationGuardError)
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: combinationGuardError })
         return
       }
       await apiClient.post(convertEndpoint, {
@@ -448,7 +451,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
           )
         }
       />
-      {error && <p className="form-error">{error}</p>}
       {despatchNoFilter && (
         <p className="form-hint">
           "{despatchNoFilter}" ile filtreleniyor.{' '}

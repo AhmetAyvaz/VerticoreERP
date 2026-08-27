@@ -7,6 +7,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { useNotification } from '../../layout/NotificationContext'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -54,7 +55,7 @@ export function PurchaseInvoiceFormPage() {
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48).
   const [showWaybillInfo, setShowWaybillInfo] = useState(false)
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
@@ -189,13 +190,12 @@ export function PurchaseInvoiceFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
-    setError(null)
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
-      setError('Fatura Senaryosu alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alani zorunludur' })
       return
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
-      setError('Fatura Tipi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alani zorunludur' })
       return
     }
     try {
@@ -216,10 +216,12 @@ export function PurchaseInvoiceFormPage() {
       }
       if (editId) {
         await apiClient.put(`/api/purchases/invoices/${editId}`, payload)
+        showNotification({ type: 'success', title: 'Fatura Güncellendi', message: 'Satın alma faturası başarıyla güncellendi.' })
         navigate('/purchases/invoices')
         return
       }
       await apiClient.post('/api/purchases/invoices', payload)
+      showNotification({ type: 'success', title: 'Fatura Oluşturuldu', message: 'Satın alma faturası başarıyla oluşturuldu.' })
       setItems([{ ...emptyItem }])
       setWaybillNumber('')
       setWaybillDate('')
@@ -230,7 +232,7 @@ export function PurchaseInvoiceFormPage() {
       setShowWaybillInfo(false)
       setSourceDeliveryNoteIds(undefined)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
+      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
     }
   }
 
@@ -518,7 +520,6 @@ export function PurchaseInvoiceFormPage() {
           )}
           </fieldset>
 
-          {error && <p className="form-error">{error}</p>}
           <div className="card-actions">
             {isReadOnly ? (
               <>

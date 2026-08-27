@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ReturnPrefill } from '../../api/types'
+import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 
 interface Line {
@@ -57,7 +58,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   const [lines, setLines] = useState<Line[]>([])
   const [reason, setReason] = useState('')
   const [creditNoteDate, setCreditNoteDate] = useState(() => todayLocalDate())
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [success, setSuccess] = useState<{ id: number; creditNoteNumber?: string } | null>(null)
 
@@ -128,7 +129,6 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
 
   const onSubmit = async () => {
     if (!prefill || !originalInvoiceId) return
-    setError(null)
     setSaving(true)
     try {
       const createRes = await apiClient.post('/api/returns', {
@@ -149,8 +149,9 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
           })),
       })
       setSuccess({ id: createRes.data.id, creditNoteNumber: createRes.data.creditNoteNumber })
+      showNotification({ type: 'success', title: 'İade Kaydedildi', message: `İade taslak olarak kaydedildi (${createRes.data.creditNoteNumber ?? `#${createRes.data.id}`}).` })
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'İade kaydedilemedi')
+      showNotification({ type: 'error', title: 'İade Kaydedilemedi', message: err.response?.data?.message ?? 'İade kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -158,12 +159,12 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
 
   const onApprove = async () => {
     if (!success) return
-    setError(null)
     try {
       await apiClient.post(`/api/returns/${success.id}/approve`)
+      showNotification({ type: 'success', title: 'İade Onaylandı', message: 'İade onaylandı, muhasebe kaydı oluşturuldu.' })
       navigate(direction === 'SALES' ? '/sales/invoices' : '/purchases/invoices')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'İade onaylanamadı')
+      showNotification({ type: 'error', title: 'İade Onaylanamadı', message: err.response?.data?.message ?? 'İade onaylanamadı' })
     }
   }
 
@@ -195,7 +196,6 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
       </div>
 
       <div className="form-page-body">
-        {error && <p className="form-error">{error}</p>}
         {success && (
           <p className="saved-hint">
             İade taslak olarak kaydedildi ({success.creditNoteNumber ?? `#${success.id}`}). Muhasebe kaydının oluşması için "Onayla" butonuna basın.

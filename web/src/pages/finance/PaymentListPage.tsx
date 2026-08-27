@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, Payment, Supplier } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -21,7 +22,7 @@ export function PaymentListPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<Payment[]>('/api/finance/payments').then((res) => setPayments(res.data))
@@ -39,12 +40,12 @@ export function PaymentListPage() {
 
   const onCancelPayment = async (id?: number) => {
     if (!id || !window.confirm('Bu ödeme iptal edilsin mi? Ters kayıt atılacak.')) return
-    setError(null)
     try {
       await apiClient.post(`/api/finance/payments/${id}/cancel`)
+      showNotification({ type: 'success', title: 'Ödeme İptal Edildi', message: 'Ödeme iptal edildi, ters kayıt oluşturuldu.' })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Ödeme iptal edilemedi')
+      showNotification({ type: 'error', title: 'Ödeme İptal Edilemedi', message: err.response?.data?.message ?? 'Ödeme iptal edilemedi' })
     }
   }
 
@@ -78,7 +79,6 @@ export function PaymentListPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
       <DataTable
         rows={payments}
         columns={columns}

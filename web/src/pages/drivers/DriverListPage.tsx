@@ -1,6 +1,7 @@
 import { Truck } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Driver } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
@@ -120,7 +121,7 @@ function DriverForm({ driver, onSaved }: { driver?: Driver; onSaved: () => void 
   const [carrierTitle, setCarrierTitle] = useState(driver?.carrierTitle ?? '')
   const [carrierTaxOrNationalId, setCarrierTaxOrNationalId] = useState(driver?.carrierTaxOrNationalId ?? '')
   const [isActive, setIsActive] = useState(driver?.isActive ?? true)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   // bkz. GÖREV bölüm 6.C "Senaryo B (Taşıyıcı Tipi = Şahıs Nakliyecisi)" - Taşıyıcı Firma
@@ -153,33 +154,32 @@ function DriverForm({ driver, onSaved }: { driver?: Driver; onSaved: () => void 
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!driverFullName.trim()) {
-      setError('Şoför Adı Soyadı zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Şoför Adı Soyadı zorunludur' })
       return
     }
     if (nameError) {
-      setError(nameError)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: nameError })
       return
     }
     if (!driverNationalId.trim()) {
-      setError('Şoför TCKN/Pasaport No zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Şoför TCKN/Pasaport No zorunludur' })
       return
     }
     if (nationalIdError) {
-      setError(nationalIdError)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: nationalIdError })
       return
     }
     if (!defaultPlate.trim()) {
-      setError('Varsayılan Plaka zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Varsayılan Plaka zorunludur' })
       return
     }
     if (!carrierTitle.trim()) {
-      setError('Taşıyıcı Ünvanı zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Taşıyıcı Ünvanı zorunludur' })
       return
     }
     if (vknGuardError) {
-      setError(vknGuardError)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: vknGuardError })
       return
     }
     setSaving(true)
@@ -198,9 +198,10 @@ function DriverForm({ driver, onSaved }: { driver?: Driver; onSaved: () => void 
       } else {
         await apiClient.post('/api/inventory/drivers', payload)
       }
+      showNotification({ type: 'success', title: 'Şoför Kaydedildi', message: `${driverFullName} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Şoför kaydedilemedi')
+      showNotification({ type: 'error', title: 'Şoför Kaydedilemedi', message: err.response?.data?.message ?? 'Şoför kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -208,7 +209,6 @@ function DriverForm({ driver, onSaved }: { driver?: Driver; onSaved: () => void 
 
   return (
     <form onSubmit={onSubmit}>
-      {error && <p className="form-error">{error}</p>}
       <div className="form-grid-2">
         <label className="form-col-span-2">
           Şoför Adı Soyadı <span style={{ color: 'var(--color-danger)' }}>*</span>

@@ -32,7 +32,6 @@ export function StockTransferModal({
   const [notes, setNotes] = useState('')
   const [rows, setRows] = useState<Row[]>([{ ...emptyRow }])
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const { showNotification } = useNotification()
 
   useEffect(() => {
@@ -77,7 +76,6 @@ export function StockTransferModal({
   const onSubmit = async () => {
     if (!canSubmit) return
     setSaving(true)
-    setError(null)
     try {
       const payload: StockTransfer = {
         transferDate: new Date(transferDate).toISOString(),
@@ -103,7 +101,6 @@ export function StockTransferModal({
       onSaved()
     } catch (e) {
       const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Transfer kaydedilemedi.'
-      setError(message)
       showNotification({ type: 'error', title: 'Transfer Fişi Kaydedilemedi', message })
     } finally {
       setSaving(false)
@@ -112,11 +109,6 @@ export function StockTransferModal({
 
   return (
     <div>
-      {error && (
-        <div className="form-error" style={{ marginBottom: 'var(--space-3)' }}>
-          {error}
-        </div>
-      )}
       <div className="form-grid-2">
         <label>
           Evrak No

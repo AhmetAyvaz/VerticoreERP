@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
+import { useNotification } from '../../layout/NotificationContext'
 import { JournalEntryForm } from './JournalEntryForm'
 
 const LEGAL_TYPE_LABELS: Record<string, string> = {
@@ -33,7 +34,7 @@ export function JournalEntryDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [entry, setEntry] = useState<JournalEntry | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const load = () => {
     apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${id}`).then((res) => setEntry(res.data))
@@ -46,29 +47,35 @@ export function JournalEntryDetailPage() {
 
   const onPost = () => {
     if (!entry || !window.confirm(`${entry.entryNumber} numaralı fiş POSTALANSIN mı? Postalandıktan sonra doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt (Storno) ile düzeltilebilir.`)) return
-    setError(null)
     apiClient
       .post(`/api/accounting/journal-entries/${entry.id}/post`)
-      .then(load)
-      .catch((err) => setError(err.response?.data?.message ?? 'Fiş postalanamadı'))
+      .then(() => {
+        load()
+        showNotification({ type: 'success', title: 'Fiş Postalandı', message: `${entry.entryNumber} numaralı fiş başarıyla postalandı.` })
+      })
+      .catch((err) => showNotification({ type: 'error', title: 'Fiş Postalanamadı', message: err.response?.data?.message ?? 'Fiş postalanamadı' }))
   }
 
   const onReverse = () => {
     if (!entry || !window.confirm(`${entry.entryNumber} numaralı fişin Ters Kaydı (Storno) oluşturulsun mu?`)) return
-    setError(null)
     apiClient
       .post(`/api/accounting/journal-entries/${entry.id}/reverse`)
-      .then(() => navigate('/accounting/journal-entries'))
-      .catch((err) => setError(err.response?.data?.message ?? 'Ters kayıt (Storno) oluşturulamadı'))
+      .then(() => {
+        showNotification({ type: 'success', title: 'Ters Kayıt Oluşturuldu', message: `${entry.entryNumber} numaralı fişin storno kaydı oluşturuldu.` })
+        navigate('/accounting/journal-entries')
+      })
+      .catch((err) => showNotification({ type: 'error', title: 'Ters Kayıt Oluşturulamadı', message: err.response?.data?.message ?? 'Ters kayıt (Storno) oluşturulamadı' }))
   }
 
   const onDelete = () => {
     if (!entry || !window.confirm(`${entry.entryNumber} numaralı yevmiye fişi silinsin mi?`)) return
-    setError(null)
     apiClient
       .delete(`/api/accounting/journal-entries/${entry.id}`)
-      .then(() => navigate('/accounting/journal-entries'))
-      .catch((err) => setError(err.response?.data?.message ?? 'Yevmiye fişi silinemedi'))
+      .then(() => {
+        showNotification({ type: 'success', title: 'Fiş Silindi', message: `${entry.entryNumber} numaralı yevmiye fişi silindi.` })
+        navigate('/accounting/journal-entries')
+      })
+      .catch((err) => showNotification({ type: 'error', title: 'Yevmiye Fişi Silinemedi', message: err.response?.data?.message ?? 'Yevmiye fişi silinemedi' }))
   }
 
   const onPrint = () => window.print()
@@ -141,7 +148,6 @@ export function JournalEntryDetailPage() {
       </div>
 
       <div className="form-page-body">
-        {error && <p className="form-error">{error}</p>}
 
         {editable ? (
           <JournalEntryForm onSaved={onSaved} editEntry={entry} />

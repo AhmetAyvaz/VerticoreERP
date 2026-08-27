@@ -2,6 +2,7 @@ import { Info, Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import type { Warehouse } from '../../api/types'
@@ -44,7 +45,7 @@ export function WarehouseFormPage() {
   const [responsibleEmail, setResponsibleEmail] = useState('')
   const [isDefault, setIsDefault] = useState(false)
   const [isActive, setIsActive] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
   const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle')
@@ -84,9 +85,8 @@ export function WarehouseFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (codeStatus === 'loading') {
-      setError('Depo Kodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo Kodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.' })
       return
     }
     const payload = {
@@ -107,9 +107,10 @@ export function WarehouseFormPage() {
       } else {
         await apiClient.post('/api/inventory/warehouses', payload)
       }
+      showNotification({ type: 'success', title: 'Depo Kaydedildi', message: `${warehouseName} başarıyla kaydedildi.` })
       navigate('/inventory/warehouses')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Depo kaydedilemedi')
+      showNotification({ type: 'error', title: 'Depo Kaydedilemedi', message: err.response?.data?.message ?? 'Depo kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -130,7 +131,6 @@ export function WarehouseFormPage() {
           savingLabel={codeStatus === 'loading' ? 'Depo Kodu Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
-          {error && <p className="form-error">{error}</p>}
 
           <FormSectionCard icon={WarehouseIcon} title="Genel Bilgiler">
             <div className="form-grid-2">

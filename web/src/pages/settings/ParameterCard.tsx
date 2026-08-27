@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { SystemParameter } from '../../api/types'
+import { useNotification } from '../../layout/NotificationContext'
 
 /**
  * bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 3.B "Görsel Parametre Kartı Bileşeni".
@@ -15,7 +16,7 @@ import type { SystemParameter } from '../../api/types'
 export function ParameterCard({ param, onSave }: { param: SystemParameter; onSave: (paramKey: string, value: string) => Promise<void> }) {
   const [value, setValue] = useState(param.paramValue)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const title = param.displayTitle || prettifyKey(param.paramKey)
   const enumOptions = param.enumOptions ? param.enumOptions.split(',').map((o) => o.trim()).filter(Boolean) : []
@@ -23,11 +24,10 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
   const save = async (next: string) => {
     setValue(next)
     setSaving(true)
-    setError(null)
     try {
       await onSave(param.paramKey, next)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kaydedilemedi')
+      showNotification({ type: 'error', title: 'Parametre Kaydedilemedi', message: err.response?.data?.message ?? 'Kaydedilemedi' })
       setValue(param.paramValue)
     } finally {
       setSaving(false)
@@ -43,7 +43,6 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
         </div>
         {param.description && <div className="parameter-card-description">{param.description}</div>}
         <code className="parameter-card-key">{param.paramKey}</code>
-        {error && <div className="parameter-card-error">{error}</div>}
       </div>
       <div className="parameter-card-right">
         {param.dataType === 'BOOLEAN' ? (

@@ -6,6 +6,7 @@ import type { CreditNote, DeliveryNote, JournalEntry, PurchaseInvoice, Supplier,
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
 
 type RowType = 'Fatura' | 'Irsaliye' | 'Iade'
@@ -222,7 +223,7 @@ export function PurchaseTransactionsPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [traceRow, setTraceRow] = useState<Row | null>(null)
 
   const load = () => {
@@ -311,12 +312,12 @@ export function PurchaseTransactionsPage() {
 
   const onApprove = async (id?: number) => {
     if (!id) return
-    setError(null)
     try {
       await apiClient.post(`/api/purchases/invoices/${id}/approve`)
+      showNotification({ type: 'success', title: 'Fatura Onaylandı', message: 'Fatura başarıyla onaylandı.' })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura onaylanamadi')
+      showNotification({ type: 'error', title: 'Fatura Onaylanamadı', message: err.response?.data?.message ?? 'Fatura onaylanamadi' })
     }
   }
 
@@ -415,7 +416,6 @@ export function PurchaseTransactionsPage() {
         title="Satin Alma Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
       />
-      {error && <p className="form-error">{error}</p>}
 
       <div className="kpi-grid">
         <div className="kpi-card">

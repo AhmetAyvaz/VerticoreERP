@@ -2,6 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Driver, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
@@ -58,8 +59,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   // `editable` mantığıyla AYNI ilke - ayrı bir Modal/sayfa DEĞİL, AYNI form disabled olur).
   const [noteState, setNoteState] = useState<string | undefined>(undefined)
   const [deliveryNoteNumber, setDeliveryNoteNumber] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
+  const { showNotification } = useNotification()
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const partyType = direction === 'SALES' ? 'CUSTOMER' : 'SUPPLIER'
@@ -188,10 +188,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
-    setError(null)
-    setSuccess(false)
     if (vknGuardWarning) {
-      setError(vknGuardWarning)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: vknGuardWarning })
       return
     }
     try {
@@ -221,14 +219,15 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       }
       if (editId) {
         await apiClient.put(`/api/delivery-notes/${editId}`, payload)
+        showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye başarıyla güncellendi.' })
         navigate(direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')
         return
       }
       await apiClient.post('/api/delivery-notes', payload)
-      setSuccess(true)
+      showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye kaydedildi, stok güncellendi.' })
       setLines([emptyLine()])
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Irsaliye kaydedilemedi')
+      showNotification({ type: 'error', title: 'İrsaliye Kaydedilemedi', message: err.response?.data?.message ?? 'Irsaliye kaydedilemedi' })
     }
   }
 
@@ -246,8 +245,6 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         <h2 style={{ margin: 0 }}>{editId ? `${title} - ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : title}</h2>
       </div>
       <div className="card">
-        {error && <p className="form-error">{error}</p>}
-        {success && <p className="saved-hint">Irsaliye kaydedildi, stok guncellendi</p>}
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
             {partyIdActive && (

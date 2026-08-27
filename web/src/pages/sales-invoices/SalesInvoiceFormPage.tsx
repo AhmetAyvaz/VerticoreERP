@@ -7,6 +7,7 @@ import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinition
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { useNotification } from '../../layout/NotificationContext'
 
 const SCREEN_KEY = 'sales.invoices.form'
 
@@ -90,7 +91,7 @@ export function SalesInvoiceFormPage() {
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   // bkz. GÖREV bölüm 4 (madde 48) - "[ ] İrsaliye Bilgisi Ekle" toggle'ı: kapalıyken Irsaliye
   // No/Tarihi alanları gizlenir. Faturalaştır akışından geldiyse (bkz. sourceDeliveryNoteIds)
   // OTOMATİK açılır ve alanlar salt-okunur/geri-linkli gösterilir (bkz. render altında).
@@ -304,17 +305,16 @@ export function SalesInvoiceFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
-    setError(null)
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
-      setError('Fatura Senaryosu alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alani zorunludur' })
       return
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
-      setError('Fatura Tipi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alani zorunludur' })
       return
     }
     if (invoiceDate < minInvoiceDate) {
-      setError('Fatura Tarihi yasal olarak bugunden en fazla 7 gun geriye secilebilir')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tarihi yasal olarak bugunden en fazla 7 gun geriye secilebilir' })
       return
     }
     try {
@@ -338,10 +338,12 @@ export function SalesInvoiceFormPage() {
       }
       if (editId) {
         await apiClient.put(`/api/sales/invoices/${editId}`, payload)
+        showNotification({ type: 'success', title: 'Fatura Güncellendi', message: 'Satış faturası başarıyla güncellendi.' })
         navigate('/sales/invoices')
         return
       }
       await apiClient.post('/api/sales/invoices', payload)
+      showNotification({ type: 'success', title: 'Fatura Oluşturuldu', message: 'Satış faturası başarıyla oluşturuldu.' })
       setItems([{ ...emptyItem }])
       setWaybillNumber('')
       setWaybillDate('')
@@ -355,7 +357,7 @@ export function SalesInvoiceFormPage() {
       setShowWaybillInfo(false)
       setSourceDeliveryNoteIds(undefined)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura olusturulamadi')
+      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
     }
   }
 
@@ -733,7 +735,6 @@ export function SalesInvoiceFormPage() {
           )}
           </fieldset>
 
-          {error && <p className="form-error">{error}</p>}
           <div className="card-actions">
             {isReadOnly ? (
               <>

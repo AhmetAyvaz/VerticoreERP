@@ -1,6 +1,7 @@
 import { BookOpen, ChevronDown, ChevronRight, Download, Pencil, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { ChartOfAccount, ChartOfAccountImportResult } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -71,7 +72,7 @@ export function ChartOfAccountsPage() {
   const [accountCode, setAccountCode] = useState('')
   const [accountName, setAccountName] = useState('')
   const [parentCode, setParentCode] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -145,46 +146,45 @@ export function ChartOfAccountsPage() {
     setAccountCode('')
     setAccountName('')
     setParentCode('')
-    setError(null)
     setModalOpen(true)
   }
 
   const onCreate = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     try {
       await apiClient.post('/api/accounting/chart-of-accounts', { accountCode, accountName, parentCode })
+      showNotification({ type: 'success', title: 'Hesap Oluşturuldu', message: `${accountCode} - ${accountName} başarıyla oluşturuldu.` })
       setModalOpen(false)
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Hesap olusturulamadi')
+      showNotification({ type: 'error', title: 'Hesap Oluşturulamadı', message: err.response?.data?.message ?? 'Hesap olusturulamadi' })
     }
   }
 
   const onEditSave = async (e: FormEvent) => {
     e.preventDefault()
     if (!editing) return
-    setError(null)
     try {
       await apiClient.put(`/api/accounting/chart-of-accounts/${editing.id}`, {
         accountName: editing.accountName,
         isActive: editing.isActive,
       })
+      showNotification({ type: 'success', title: 'Hesap Güncellendi', message: `${editing.accountCode} başarıyla güncellendi.` })
       setEditing(null)
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Hesap güncellenemedi')
+      showNotification({ type: 'error', title: 'Hesap Güncellenemedi', message: err.response?.data?.message ?? 'Hesap güncellenemedi' })
     }
   }
 
   const onDelete = async (a: ChartOfAccount) => {
     if (!window.confirm(`${a.accountCode} - ${a.accountName} silinsin mi?`)) return
-    setError(null)
     try {
       await apiClient.delete(`/api/accounting/chart-of-accounts/${a.id}`)
+      showNotification({ type: 'success', title: 'Hesap Silindi', message: `${a.accountCode} - ${a.accountName} silindi.` })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Hesap silinemedi')
+      showNotification({ type: 'error', title: 'Hesap Silinemedi', message: err.response?.data?.message ?? 'Hesap silinemedi' })
     }
   }
 
@@ -248,10 +248,17 @@ export function ChartOfAccountsPage() {
       )
       setWizardResult(res.data)
       setWizardStep('done')
-      if (res.data.errors.length === 0) load()
+      if (res.data.errors.length === 0) {
+        load()
+        showNotification({ type: 'success', title: 'İçe Aktarım Tamamlandı', message: `${res.data.importedCount} hesap başarıyla içe aktarıldı.` })
+      } else {
+        showNotification({ type: 'warning', title: 'İçe Aktarım Kısmen Başarısız', message: `${res.data.errors.length} satırda hata var - detaylar aşağıda listelendi.` })
+      }
     } catch (err: any) {
-      setWizardResult({ importedCount: 0, errors: [{ row: 0, message: err.response?.data?.message ?? 'Excel dosyasi ice aktarilamadi' }] })
+      const message = err.response?.data?.message ?? 'Excel dosyasi ice aktarilamadi'
+      setWizardResult({ importedCount: 0, errors: [{ row: 0, message }] })
       setWizardStep('done')
+      showNotification({ type: 'error', title: 'İçe Aktarım Başarısız', message })
     } finally {
       setWizardBusy(false)
     }
@@ -279,7 +286,6 @@ export function ChartOfAccountsPage() {
           </>
         }
       />
-      {error && <p className="form-error">{error}</p>}
 
       {/* bkz. GÖREV bölüm 17 - Action Bar: Search + Financial Statement Filter. */}
       <div style={{ display: 'flex', gap: '0.6rem', marginBottom: 'var(--space-3)', flexWrap: 'wrap' }}>
@@ -393,7 +399,6 @@ export function ChartOfAccountsPage() {
             ile eklenebilir.
           </p>
           <form onSubmit={onCreate}>
-            {error && <p className="form-error">{error}</p>}
             <div className="form-grid-2">
               <label>
                 Üst Hesap (Ana Hesap) <span style={{ color: 'var(--color-danger)' }}>*</span>
@@ -431,7 +436,6 @@ export function ChartOfAccountsPage() {
       {editing && (
         <Modal title={`Hesabı Düzenle - ${editing.accountCode}`} onClose={() => setEditing(null)}>
           <form onSubmit={onEditSave}>
-            {error && <p className="form-error">{error}</p>}
             <p className="form-hint">
               Hesap Kodu/Üst Hesap/Seviye değiştirilemez (hiyerarşi bütünlüğü için) - yalnızca Hesap Adı ve Aktif/Pasif durumu
               düzenlenebilir.

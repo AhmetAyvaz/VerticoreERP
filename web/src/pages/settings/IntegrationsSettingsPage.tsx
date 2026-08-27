@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Save, ShieldCheck, TestTube2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 
 /**
@@ -22,9 +23,8 @@ const KEYS = {
 
 export function IntegrationsSettingsPage() {
   const { parameters, loading, refresh } = useSystemSettings()
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [savedAt, setSavedAt] = useState<number | null>(null)
 
   const byKey = (key: string) => parameters.find((p) => p.paramKey === key)
 
@@ -40,7 +40,6 @@ export function IntegrationsSettingsPage() {
 
   const onSave = async () => {
     setSaving(true)
-    setError(null)
     try {
       await Promise.all([
         apiClient.put(`/api/settings/parameters/${KEYS.baseUrl}`, { value: currentBaseUrl.trim() }),
@@ -49,9 +48,9 @@ export function IntegrationsSettingsPage() {
         apiClient.put(`/api/settings/parameters/${KEYS.testMode}`, { value: String(currentTestMode) }),
       ])
       await refresh()
-      setSavedAt(Date.now())
+      showNotification({ type: 'success', title: 'Ayarlar Kaydedildi', message: 'Entegrasyon ayarları başarıyla kaydedildi.' })
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Entegrasyon ayarları kaydedilemedi')
+      showNotification({ type: 'error', title: 'Ayarlar Kaydedilemedi', message: err.response?.data?.message ?? 'Entegrasyon ayarları kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -71,7 +70,6 @@ export function IntegrationsSettingsPage() {
         bildirimlerinin kullandığı entegratör bağlantı bilgileri. Adres boş bırakılırsa hiçbir dış çağrı
         yapılmaz (gönderim/sorgu aksiyonları hata döner).
       </p>
-      {error && <p className="form-error">{error}</p>}
 
       <div className="form-grid-2" style={{ maxWidth: '640px' }}>
         <label className="form-col-span-2">
@@ -110,7 +108,6 @@ export function IntegrationsSettingsPage() {
           <button type="button" className="btn btn-primary" disabled={saving} onClick={onSave}>
             <Save size={16} /> {saving ? 'Kaydediliyor...' : 'Kaydet'}
           </button>
-          {savedAt && <span className="form-hint">Kaydedildi.</span>}
         </div>
       </div>
     </div>

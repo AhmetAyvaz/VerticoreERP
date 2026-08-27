@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, Supplier } from '../../api/types'
+import { useNotification } from '../../layout/NotificationContext'
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
 
@@ -21,7 +22,7 @@ export function CheckNoteFormPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [idempotencyKey] = useState(() => uuid())
 
@@ -35,9 +36,8 @@ export function CheckNoteFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!partyId || !dueDate) {
-      setError('Cari ve vade tarihi zorunlu')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Cari ve vade tarihi zorunlu' })
       return
     }
     setSaving(true)
@@ -57,9 +57,10 @@ export function CheckNoteFormPage() {
         },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
+      showNotification({ type: 'success', title: 'Çek/Senet Kaydedildi', message: 'Çek/Senet başarıyla kaydedildi.' })
       navigate('/finance/checks')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Cek/Senet kaydedilemedi')
+      showNotification({ type: 'error', title: 'Çek/Senet Kaydedilemedi', message: err.response?.data?.message ?? 'Cek/Senet kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -76,7 +77,6 @@ export function CheckNoteFormPage() {
         </div>
       </div>
       <div className="form-page-body">
-        {error && <p className="form-error">{error}</p>}
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">
             <label>

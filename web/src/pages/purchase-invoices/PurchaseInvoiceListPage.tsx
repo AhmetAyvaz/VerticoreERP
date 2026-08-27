@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useMasterData } from '../../hooks/useMasterData'
+import { useNotification } from '../../layout/NotificationContext'
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
  * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - InvoiceListPage.tsx (Satış) ile SİMETRİK
@@ -87,7 +88,7 @@ export function PurchaseInvoiceListPage() {
   const invoiceNoFilter = searchParams.get('invoice_no')
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [detail, setDetail] = useState<PurchaseInvoice | null>(null)
   const [printMode, setPrintMode] = useState(false)
 
@@ -125,32 +126,32 @@ export function PurchaseInvoiceListPage() {
   const statusBadgeClass = (invoice: PurchaseInvoice) => UI_STATE_BADGE_CLASS[classify(invoice)]
   const statusLabel = (invoice: PurchaseInvoice) => UI_STATE_LABELS[classify(invoice)]
 
-  const withError = async (action: () => Promise<void>, fallback: string) => {
-    setError(null)
+  const withError = async (action: () => Promise<void>, fallback: string, successMessage?: string) => {
     try {
       await action()
+      if (successMessage) showNotification({ type: 'success', title: 'Başarılı', message: successMessage })
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? fallback)
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? fallback })
     }
   }
 
   const onSubmitForApproval = (invoice: PurchaseInvoice) =>
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/submit-for-approval`)
-    }, 'Fatura onaya gönderilemedi')
+    }, 'Fatura onaya gönderilemedi', `${invoice.invoiceNumber} numaralı fatura onaya gönderildi.`)
 
   const onApprove = (invoice: PurchaseInvoice) =>
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/approve`)
-    }, 'Fatura onaylanamadi')
+    }, 'Fatura onaylanamadi', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
 
   const onRejectApproval = (invoice: PurchaseInvoice) => {
     const reason = window.prompt(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
     if (!reason) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/reject-approval`, { reason })
-    }, 'Fatura reddedilemedi')
+    }, 'Fatura reddedilemedi', `${invoice.invoiceNumber} numaralı fatura reddedildi.`)
   }
 
   /** bkz. InvoiceListPage.tsx onSendToGib ile AYNI - eski ayrı "Sorgula" -&gt;
@@ -159,7 +160,7 @@ export function PurchaseInvoiceListPage() {
   const onSendToGib = (invoice: PurchaseInvoice) =>
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/send-to-gib`)
-    }, "Fatura GİB'e gönderilemedi")
+    }, "Fatura GİB'e gönderilemedi", `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.`)
 
   /** bkz. InvoiceListPage.tsx onSorgula ile AYNI (E-Dönüşüm master promptu bölüm 3/4). */
   const [sorgulaBusyId, setSorgulaBusyId] = useState<number | null>(null)
@@ -168,9 +169,10 @@ export function PurchaseInvoiceListPage() {
     setSorgulaBusyId(invoice.id)
     try {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/sorgula`)
+      showNotification({ type: 'success', title: 'Sorgulandı', message: `${invoice.invoiceNumber} numaralı faturanın durumu güncellendi.` })
       await load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Fatura sorgulanamadı')
+      showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'Fatura sorgulanamadı' })
     } finally {
       setSorgulaBusyId(null)
     }
@@ -180,14 +182,14 @@ export function PurchaseInvoiceListPage() {
     if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel`)
-    }, 'Fatura iptal edilemedi')
+    }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
   const onCancelBeforeGib = (invoice: PurchaseInvoice) => {
     if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi?`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel-before-gib`)
-    }, 'Fatura iptal edilemedi')
+    }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
   const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
@@ -196,7 +198,7 @@ export function PurchaseInvoiceListPage() {
     if (!window.confirm(`${invoice.invoiceNumber} numarali taslak fatura silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/purchases/invoices/${invoice.id}`)
-    }, 'Fatura silinemedi')
+    }, 'Fatura silinemedi', `${invoice.invoiceNumber} numaralı fatura silindi.`)
   }
 
   const onDuplicate = (invoice: PurchaseInvoice) =>
@@ -211,7 +213,7 @@ export function PurchaseInvoiceListPage() {
         notes: full.notes,
         items: full.items.map((it) => ({ ...it, lineTotal: undefined })),
       })
-    }, 'Fatura kopyalanamadi')
+    }, 'Fatura kopyalanamadi', `${invoice.invoiceNumber} numaralı fatura kopyalandı.`)
 
   const openDetail = async (invoice: PurchaseInvoice) => {
     if (isReturnRow(invoice)) {
@@ -383,7 +385,6 @@ export function PurchaseInvoiceListPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
       {invoiceNoFilter && (
         <p className="form-hint">
           "{invoiceNoFilter}" ile filtreleniyor.{' '}

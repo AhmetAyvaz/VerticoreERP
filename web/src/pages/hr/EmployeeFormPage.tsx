@@ -2,6 +2,7 @@ import { Download, Eye, MapPin, Paperclip, Trash2, Upload, User } from 'lucide-r
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Employee, EmployeeAddress, EmployeeDocument } from '../../api/types'
 import { EmployeeAddressManager } from '../../components/EmployeeAddressManager'
 import { FormPageHeader } from '../../components/FormPageHeader'
@@ -58,7 +59,7 @@ export function EmployeeFormPage() {
   const [documents, setDocuments] = useState<EmployeeDocument[]>([])
   const [stagedDocs, setStagedDocs] = useState<{ docType: string; file: File }[]>([])
   const [uploadDocType, setUploadDocType] = useState('SOZLESME')
-  const [error, setError] = useState('')
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
 
@@ -89,14 +90,13 @@ export function EmployeeFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError('')
     if (!form.fullName.trim()) {
-      setError('Ad Soyad alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ad Soyad alani zorunludur' })
       scrollToAndFocus(fullNameRef.current)
       return
     }
     if (!form.hireDate) {
-      setError('Ise Giris Tarihi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ise Giris Tarihi alani zorunludur' })
       scrollToAndFocus(hireDateRef.current)
       return
     }
@@ -119,10 +119,11 @@ export function EmployeeFormPage() {
           await apiClient.post(`/api/hr/employees/${employeeId}/documents`, formData)
         }
       }
+      showNotification({ type: 'success', title: 'Personel Kaydedildi', message: `${form.fullName} başarıyla kaydedildi.` })
       navigate('/hr/operations/employees')
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setError(message ?? 'Personel kaydedilemedi')
+      showNotification({ type: 'error', title: 'Personel Kaydedilemedi', message: message ?? 'Personel kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -164,7 +165,6 @@ export function EmployeeFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
-          {error && <p className="form-error">{error}</p>}
 
           <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">

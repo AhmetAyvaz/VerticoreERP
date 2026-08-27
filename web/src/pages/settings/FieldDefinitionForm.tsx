@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { FieldDefinition } from '../../api/types'
+import { useNotification } from '../../layout/NotificationContext'
 import { screensForModule } from './screenRegistry'
 
 const SCOPE_LABELS: Record<FieldDefinition['fieldScope'], string> = {
@@ -43,11 +44,10 @@ export function FieldDefinitionForm({
   const [exactLength, setExactLength] = useState(existing?.exactLength?.toString() ?? '')
   const [formatPattern, setFormatPattern] = useState(existing?.formatPattern ?? '')
   const [showInReport, setShowInReport] = useState(existing?.showInReport ?? true)
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     const payload = {
       description: description || undefined,
       dropdownOptions: fieldType === 'DROPDOWN' ? dropdownOptions : undefined,
@@ -65,15 +65,15 @@ export function FieldDefinitionForm({
       } else {
         await apiClient.post('/api/field-definitions', { screenKey, fieldLabel, fieldScope, fieldType, ...payload })
       }
+      showNotification({ type: 'success', title: 'Alan Tanımı Kaydedildi', message: `${fieldLabel} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Alan tanimi kaydedilemedi')
+      showNotification({ type: 'error', title: 'Alan Tanımı Kaydedilemedi', message: err.response?.data?.message ?? 'Alan tanimi kaydedilemedi' })
     }
   }
 
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
-      {error && <p className="form-error">{error}</p>}
       <label>
         Alan Adi
         <input value={fieldLabel} onChange={(e) => setFieldLabel(e.target.value)} disabled={!!existing} required />

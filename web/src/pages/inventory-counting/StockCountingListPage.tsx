@@ -2,6 +2,7 @@ import { Eye, ListOrdered, Play, ScanLine } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { StockCounting, StockCountingSummary, Warehouse } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -36,7 +37,7 @@ export function StockCountingListPage() {
   const [responsibleName, setResponsibleName] = useState('')
   const [description, setDescription] = useState('')
   const [isBlindCounting, setIsBlindCounting] = useState(true)
-  const [error, setError] = useState('')
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   const load = () => {
@@ -53,17 +54,15 @@ export function StockCountingListPage() {
     setResponsibleName('')
     setDescription('')
     setIsBlindCounting(true)
-    setError('')
     setShowModal(true)
   }
 
   const startCounting = async () => {
     if (!warehouseId) {
-      setError('Depo seciniz')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo seciniz' })
       return
     }
     setSaving(true)
-    setError('')
     try {
       const res = await apiClient.post<StockCounting>('/api/inventory/counting', {
         warehouseId: Number(warehouseId),
@@ -77,7 +76,7 @@ export function StockCountingListPage() {
       navigate(`/inventory/counting/scanner/${res.data.id}`)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setError(message ?? 'Sayim baslatilamadi')
+      showNotification({ type: 'error', title: 'Sayım Başlatılamadı', message: message ?? 'Sayim baslatilamadi' })
     } finally {
       setSaving(false)
     }
@@ -171,7 +170,6 @@ export function StockCountingListPage() {
 
       {showModal && (
         <Modal title="Yeni Sayim Baslat" onClose={() => setShowModal(false)}>
-          {error && <p className="form-error">{error}</p>}
           <div className="form-grid-2">
             <label>
               Depo *

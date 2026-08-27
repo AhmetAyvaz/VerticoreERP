@@ -4,6 +4,7 @@ import type { Employee, LeaveRequest } from '../../api/types'
 import { CheckCircle2, Palmtree, XCircle } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
 const STATUS_LABELS: Record<string, string> = { BEKLIYOR: 'Bekliyor', ONAYLANDI: 'Onaylandı', REDDEDILDI: 'Reddedildi' }
@@ -24,7 +25,7 @@ const emptyForm = { employeeId: 0, leaveType: '', startDate: '', endDate: '', re
 export function LeaveRequestsPage() {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
-  const [error, setError] = useState('')
+  const { showNotification } = useNotification()
 
   const [showModal, setShowModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -43,35 +44,45 @@ export function LeaveRequestsPage() {
 
   const openNew = () => {
     setForm(emptyForm)
-    setError('')
     setShowModal(true)
   }
 
   const closeModal = () => {
     setShowModal(false)
-    setError('')
   }
 
   const save = async () => {
-    setError('')
     try {
       await apiClient.post('/api/hr/leave-requests', form)
+      showNotification({ type: 'success', title: 'İzin Talebi Oluşturuldu', message: 'İzin talebi başarıyla oluşturuldu.' })
       closeModal()
       load()
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setError(message ?? 'İzin talebi oluşturulamadı')
+      showNotification({ type: 'error', title: 'İzin Talebi Oluşturulamadı', message: message ?? 'İzin talebi oluşturulamadı' })
     }
   }
 
   const approve = async (lr: LeaveRequest) => {
-    await apiClient.post(`/api/hr/leave-requests/${lr.id}/approve`)
-    load()
+    try {
+      await apiClient.post(`/api/hr/leave-requests/${lr.id}/approve`)
+      showNotification({ type: 'success', title: 'İzin Talebi Onaylandı', message: 'İzin talebi onaylandı.' })
+      load()
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      showNotification({ type: 'error', title: 'İzin Talebi Onaylanamadı', message: message ?? 'İzin talebi onaylanamadı' })
+    }
   }
 
   const reject = async (lr: LeaveRequest) => {
-    await apiClient.post(`/api/hr/leave-requests/${lr.id}/reject`)
-    load()
+    try {
+      await apiClient.post(`/api/hr/leave-requests/${lr.id}/reject`)
+      showNotification({ type: 'success', title: 'İzin Talebi Reddedildi', message: 'İzin talebi reddedildi.' })
+      load()
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      showNotification({ type: 'error', title: 'İzin Talebi Reddedilemedi', message: message ?? 'İzin talebi reddedilemedi' })
+    }
   }
 
   return (
@@ -142,7 +153,6 @@ export function LeaveRequestsPage() {
 
       {showModal && (
         <Modal title="Yeni Izin Talebi" onClose={closeModal}>
-          {error && <p className="form-error">{error}</p>}
           <div className="card-field-grid">
             <label>
               Personel *

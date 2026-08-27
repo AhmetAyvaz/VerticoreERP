@@ -2,6 +2,7 @@ import { Briefcase, CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
@@ -59,7 +60,7 @@ export function SupplierFormPage() {
   // CustomerFormPage.tsx aynı yorum.
   const [bankAccounts, setBankAccounts] = useState<PartyBankAccount[]>([])
   const [communicationChannels, setCommunicationChannels] = useState<PartyCommunicationChannel[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
 
@@ -154,37 +155,36 @@ export function SupplierFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (readOnly) return
-    setError(null)
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
-      setError('Ticaret Unvani alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvani alani zorunludur' })
       scrollToAndFocus(companyNameRef.current)
       return
     }
     if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
-      setError('VKN/TCKN alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alani zorunludur' })
       scrollToAndFocus(taxNumberRef.current)
       return
     }
     if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
-      setError('Vergi Dairesi alani zorunludur')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alani zorunludur' })
       scrollToAndFocus(taxOfficeRef.current)
       return
     }
     if (ibanRequired && bankAccounts.length === 0) {
-      setError('En az bir Banka Hesabi/IBAN girilmelidir')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir Banka Hesabi/IBAN girilmelidir' })
       scrollToAndFocus(bankAccountsCardRef.current)
       return
     }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
-        setError('Iletisim Kisileri bolumunde Ad Soyad alani zorunludur')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
         scrollToAndFocus(contactsCardRef.current)
         return
       }
     }
     for (const a of addresses) {
       if (!a.title?.trim() || !a.fullAddress?.trim()) {
-        setError('Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur' })
         scrollToAndFocus(addressesCardRef.current)
         return
       }
@@ -218,9 +218,10 @@ export function SupplierFormPage() {
       } else {
         await apiClient.post('/api/purchases/suppliers', payload)
       }
+      showNotification({ type: 'success', title: 'Tedarikçi Kaydedildi', message: `${companyName} başarıyla kaydedildi.` })
       navigate('/purchases/suppliers')
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Tedarikci kaydedilemedi')
+      showNotification({ type: 'error', title: 'Tedarikçi Kaydedilemedi', message: err.response?.data?.message ?? 'Tedarikci kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -241,7 +242,6 @@ export function SupplierFormPage() {
           hideSave={readOnly}
         />
         <div className="form-page-body">
-          {error && <p className="form-error">{error}</p>}
           <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
 
           <FormSectionCard icon={User} title="Genel Bilgiler">

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { ChartOfAccount, Customer, JournalEntry, JournalEntryLine, Supplier } from '../../api/types'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { todayLocalDate } from '../../utils/date'
@@ -65,7 +66,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
   const [lines, setLines] = useState<FormLine[]>(
     editEntry?.lines?.length ? editEntry.lines.map((l) => ({ ...l, _key: ++lineKeySeq })) : [emptyLine(), emptyLine()],
   )
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
 
   // bkz. PHASE 3 (Muhasebe Altyapısı) - GÖREV bölüm 14: fişte yalnızca Alt Hesap (isSelectable)
@@ -134,9 +135,12 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
     if (!canSave) {
-      setError('Fis dengelenmeden, en az 2 gecerli satir olmadan, toplam sifirken veya Hesap Kodu eksik bir satir varken kaydedilemez.')
+      showNotification({
+        type: 'error',
+        title: 'Doğrulama Hatası',
+        message: 'Fis dengelenmeden, en az 2 gecerli satir olmadan, toplam sifirken veya Hesap Kodu eksik bir satir varken kaydedilemez.',
+      })
       return
     }
     setSaving(true)
@@ -155,9 +159,10 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
       } else {
         await apiClient.post('/api/accounting/journal-entries', payload)
       }
+      showNotification({ type: 'success', title: 'Yevmiye Fişi Kaydedildi', message: 'Yevmiye fişi başarıyla kaydedildi.' })
       onSaved()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Yevmiye fisi kaydedilemedi')
+      showNotification({ type: 'error', title: 'Yevmiye Fişi Kaydedilemedi', message: err.response?.data?.message ?? 'Yevmiye fisi kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -168,7 +173,6 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
   return (
     <div className="card">
       <form onSubmit={onSubmit}>
-      {error && <p className="form-error">{error}</p>}
       <div className="card-field-grid">
         <label>
           Fiş Tipi <span style={{ color: 'var(--color-danger)' }}>*</span>

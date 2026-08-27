@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount, Customer, Supplier } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -56,7 +57,7 @@ export function PaymentFormPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [idempotencyKey] = useState(() => uuid())
 
@@ -109,20 +110,19 @@ export function PaymentFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setError(null)
 
     // bkz. GÖREV bölüm 3 "İş Kural ve Kısıtları" - Kural 1 (Aynı Hesap Engeli) + zorunlu alanlar.
     if (paymentType === 'VIRMAN') {
       if (!internalSourceAccountId || !internalTargetAccountId) {
-        setError('Kaynak ve Hedef Hesap seçiniz')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kaynak ve Hedef Hesap seçiniz' })
         return
       }
       if (internalSourceAccountId === internalTargetAccountId) {
-        setError('Kaynak Hesap ile Hedef Hesap aynı olamaz')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kaynak Hesap ile Hedef Hesap aynı olamaz' })
         return
       }
       if (!amount || Number(amount) <= 0) {
-        setError('Tutar sıfırdan büyük olmalıdır')
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Tutar sıfırdan büyük olmalıdır' })
         return
       }
       setSaving(true)
@@ -134,28 +134,29 @@ export function PaymentFormPage() {
           transferDate: paymentDate,
           description: internalDescription || undefined,
         })
+        showNotification({ type: 'success', title: 'Virman Kaydedildi', message: 'İç transfer başarıyla oluşturuldu.' })
         navigate(BACK_ROUTE)
       } catch (err: any) {
-        setError(err.response?.data?.message ?? 'Kayıt oluşturulamadı')
+        showNotification({ type: 'error', title: 'Kayıt Oluşturulamadı', message: err.response?.data?.message ?? 'Kayıt oluşturulamadı' })
         setSaving(false)
       }
       return
     }
 
     if (partyIdActive && partyIdRequired && !partyId) {
-      setError('Cari seçiniz')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Cari seçiniz' })
       return
     }
     if (!cashBankAccountId) {
-      setError('Kasa/Banka/POS hesabı seçiniz')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kasa/Banka/POS hesabı seçiniz' })
       return
     }
     if (paymentMethod === 'KREDI_KARTI' && (!posCalc || posCalc.gross <= 0)) {
-      setError('Brüt Tutar giriniz')
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Brüt Tutar giriniz' })
       return
     }
     if (amountActive && amountConstraints.max != null && Number(amount) > amountConstraints.max) {
-      setError(`Tutar en fazla ${amountConstraints.max} olabilir`)
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: `Tutar en fazla ${amountConstraints.max} olabilir` })
       return
     }
     setSaving(true)
@@ -179,9 +180,10 @@ export function PaymentFormPage() {
         },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
+      showNotification({ type: 'success', title: 'Kayıt Oluşturuldu', message: 'Tahsilat/Ödeme başarıyla kaydedildi.' })
       navigate(BACK_ROUTE)
     } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Kayıt oluşturulamadı')
+      showNotification({ type: 'error', title: 'Kayıt Oluşturulamadı', message: err.response?.data?.message ?? 'Kayıt oluşturulamadı' })
       setSaving(false)
     }
   }
@@ -190,7 +192,6 @@ export function PaymentFormPage() {
     <div className="form-page">
       <FormPageHeader backRoute={BACK_ROUTE} backLabel="Tahsilat/Ödeme Giriş Listesine Dön" title="Yeni Tahsilat/Ödeme Ekle" formId="payment-form" saving={saving} />
       <div className="form-page-body">
-        {error && <p className="form-error">{error}</p>}
         <form id="payment-form" onSubmit={onSubmit}>
           <div className="card-field-grid">
             {paymentTypeActive && (

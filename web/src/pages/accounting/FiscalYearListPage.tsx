@@ -5,6 +5,7 @@ import type { FiscalYear } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
 
 const STATUS_LABELS: Record<string, string> = { OPEN: 'Açık', CLOSED: 'Kapalı', LOCKED: 'Kilitli' }
 const STATUS_BADGE_CLASS: Record<string, string> = { OPEN: 'status-approved', CLOSED: 'status-draft', LOCKED: 'status-cancelled' }
@@ -20,8 +21,7 @@ const STATUS_BADGE_CLASS: Record<string, string> = { OPEN: 'status-approved', CL
  */
 export function FiscalYearListPage() {
   const [years, setYears] = useState<FiscalYear[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const { showNotification } = useNotification()
   const [modalOpen, setModalOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -33,13 +33,11 @@ export function FiscalYearListPage() {
   useEffect(load, [])
 
   const withError = async (action: () => Promise<void>, fallback: string) => {
-    setError(null)
-    setSuccessMessage(null)
     try {
       await action()
       load()
     } catch (err: any) {
-      setError(err.response?.data?.message ?? fallback)
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? fallback })
     }
   }
 
@@ -50,15 +48,19 @@ export function FiscalYearListPage() {
     withError(async () => {
       const res = await apiClient.post<FiscalYear>(`/api/accounting/fiscal-years/${fy.id}/close`)
       if (res.data.closingEntryNumber) {
-        setSuccessMessage(
-          `Mali Yıl kapatıldı. Kapanış fişi oluşturuldu: ${res.data.closingEntryNumber} (Dönem Net ${
+        showNotification({
+          type: 'success',
+          title: 'Mali Yıl Kapatıldı',
+          message: `Kapanış fişi oluşturuldu: ${res.data.closingEntryNumber} (Dönem Net ${
             (res.data.closingNetResult ?? 0) >= 0 ? 'Kârı' : 'Zararı'
           }: ${money(Math.abs(res.data.closingNetResult ?? 0))}).`,
-        )
+        })
       } else {
-        setSuccessMessage(
-          'Mali Yıl kapatıldı. Bir kapanış fişi OLUŞTURULMADI - ya bu dönemde Gelir/Gider hareketi yoktu, ya da bu Mali Yıl için (yeniden açılmadan önce) zaten bir kapanış fişi mevcuttu.',
-        )
+        showNotification({
+          type: 'success',
+          title: 'Mali Yıl Kapatıldı',
+          message: 'Bir kapanış fişi OLUŞTURULMADI - ya bu dönemde Gelir/Gider hareketi yoktu, ya da bu Mali Yıl için (yeniden açılmadan önce) zaten bir kapanış fişi mevcuttu.',
+        })
       }
     }, 'Mali Yıl kapatılamadı')
   }
@@ -110,8 +112,6 @@ export function FiscalYearListPage() {
           </button>
         }
       />
-      {error && <p className="form-error">{error}</p>}
-      {successMessage && <p className="saved-hint">{successMessage}</p>}
       <DataTable
         rows={years}
         columns={columns}

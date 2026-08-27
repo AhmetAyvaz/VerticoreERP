@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { useNotification } from '../../layout/NotificationContext'
 import type { Employee, MasterDataItem } from '../../api/types'
 import { Pencil, UserCheck, UserMinus, Users } from 'lucide-react'
 import { Modal } from '../../components/Modal'
@@ -43,7 +44,7 @@ export function PersonnelListPage() {
   const [terminatingEmployee, setTerminatingEmployee] = useState<Employee | null>(null)
   const [terminationDate, setTerminationDate] = useState('')
   const [terminationReason, setTerminationReason] = useState('')
-  const [terminationError, setTerminationError] = useState('')
+  const { showNotification } = useNotification()
 
   const { items: departmentItems } = useMasterData('HR_DEPARTMENT')
   const { items: titleItems } = useMasterData('HR_JOB_TITLE')
@@ -67,23 +68,22 @@ export function PersonnelListPage() {
     setTerminatingEmployee(e)
     setTerminationDate(new Date().toISOString().slice(0, 10))
     setTerminationReason('')
-    setTerminationError('')
   }
 
   const closeTerminate = () => setTerminatingEmployee(null)
 
   const confirmTerminate = async () => {
     if (!terminatingEmployee?.id) return
-    setTerminationError('')
     try {
       await apiClient.post(`/api/hr/employees/${terminatingEmployee.id}/terminate`, null, {
         params: { terminationDate: terminationDate || undefined, reason: terminationReason || undefined },
       })
+      showNotification({ type: 'success', title: 'Personel İşten Çıkarıldı', message: `${terminatingEmployee.fullName} işten çıkarıldı.` })
       closeTerminate()
       load()
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setTerminationError(message ?? 'Personel isten cikarilamadi')
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: message ?? 'Personel isten cikarilamadi' })
     }
   }
 
@@ -182,7 +182,6 @@ export function PersonnelListPage() {
 
       {terminatingEmployee && (
         <Modal title={`Isten Cikar - ${terminatingEmployee.fullName}`} onClose={closeTerminate}>
-          {terminationError && <p className="form-error">{terminationError}</p>}
           <div className="form-grid-2">
             <label>
               Isten Cikis Tarihi
