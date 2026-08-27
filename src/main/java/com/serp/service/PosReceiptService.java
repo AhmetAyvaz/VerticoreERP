@@ -92,6 +92,12 @@ public class PosReceiptService {
      * hesaplanır (istemcinin gönderdiği tutarlara GÜVENİLMEZ - bu projenin her yerdeki ilkesi). */
     @Transactional
     public PosReceipt create(Long companyId, Long cashierUserId, PosReceiptCreateRequestDto request) {
+        // bkz. AUDIT_REPORT.md v5 bulgu 2.1 - eskiden POS_ENABLED hiçbir yerde (ne menüde ne
+        // API'de) okunmuyordu - Kontrol Paneli'nden "kapatılan" POS modülü REST çağrılarıyla
+        // tam çalışır durumda kalıyordu.
+        if (!systemParameterService.getBoolean(companyId, "POS_ENABLED", true)) {
+            throw new BusinessRuleViolationException("POS Terminali modülü bu şirket için kapalı.");
+        }
         if (request.getWarehouseId() == null) throw new BusinessRuleViolationException("Depo seçiniz");
         if (request.getCustomerId() == null) throw new BusinessRuleViolationException("Müşteri seçiniz");
         if (request.getItems() == null || request.getItems().isEmpty()) throw new BusinessRuleViolationException("Sepet boş");

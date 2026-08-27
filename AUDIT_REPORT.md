@@ -1,3 +1,84 @@
+# 📄 SİSTEM GENELİ ERP, MUHASEBE VE RAPORLAMA DENETİM RAPORU (v5)
+
+**Denetim tarihi:** 2026-08-27 (v5 — uç senaryo matrisi: fatura varyasyonları/vergi kombinasyonları, kasa/banka yaşam döngüsü, bordro, stok/envanter raporları, muhasebe rapor çapraz kontrolü, çek/senet, parçalı sevkiyat, fiyat farkı faturaları, çoklu döviz aynı-cari, POS Z-Raporu)
+**Yöntem:** Tamamen statik kod inceleme (servis/controller/entity/migration okuma, çapraz referans, `psql` ile şema/seed-veri doğrulaması) — bu v5 turunda hiçbir gerçek API çağrısı/DB yazması yapılmadı; tüm bulgular kod okuması + veritabanı şeması incelemesiyle doğrulanmıştır. Kod tabanında **hiçbir değişiklik yapılmadı**.
+**Not — önceki tur (v4) bulgularının durumu:** Bu denetimden HEMEN ÖNCEKİ görev turunda, aşağıdaki (v4) raporun 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3 ve 3.2 maddeleri kullanıcı talimatıyla DÜZELTİLMİŞTİ (bkz. PROGRESS.md madde 104) — bu dosya "eski bulguları silme" kuralı gereği o maddeler AYNEN, değiştirilmeden korunmuştur; ama okuyucu bu v5 bölümünün ONLARI TEKRARLAMADIĞINI, yalnızca YENİ veya HÂLÂ AÇIK kalan konuları içerdiğini bilmelidir (yalnızca v4'ün kendi 3.1/3.3/3.4/3.5 maddeleri hâlâ gerçekten açık/bilinçli-kapsam-dışı).
+
+---
+
+## 1. 🚨 KRİTİK VERİ, YEVMİYE VE BALANS BOZULMALARI
+
+### 1.1 — Çek/Senet Tahsilatında Cari Bakiye HİÇ Kapatılmıyor; Karşılıksız/İade'de İKİ KEZ Yükleniyor (En Kritik Bulgu)
+- **İlgili Dosya & Satır No:** `web/CheckNoteController.java:84-110` (`create`), `:141-166` (`postCollection`), `:171-183` (`reinstatePartyDebt`)
+- **Etkilenen DB Tablosu / Rapor:** `customers.balance` / `suppliers.balance`, Cari Ekstre, Risk Limiti kontrolü (`SalesRuleValidationService#validateRiskLimit`)
+- **Test Senaryosu / Akış:** Müşteriye 1000 TL'lik fatura kesilir (`customer.balance += 1000`) → müşteriden 1000 TL'lik bir ÇEK alınır (`POST /api/finance/checks`, direction=ALINAN) → çek tahsil edilir (`PATCH /{id}/status?status=TAHSIL_EDILDI`) → (senaryo B) ya da çek karşılıksız çıkar (`status=KARSILIKSIZ`).
+- **Mevcut Hatalı Davranış:** `create()` (çek KABUL edilirken) `customerRepository`/`supplierRepository`'ye HİÇ dokunmuyor (grep ile doğrulandı — `customer.setBalance`/`supplier.setBalance` çağrısı bu dosyada SADECE `reinstatePartyDebt` içinde var). `postCollection()` (TAHSIL_EDİLDİ) de yalnızca Yevmiye Fişi (Banka DEBIT/101.01 CREDIT) postalıyor ve `CashBankAccount.currentBalance`'ı artırıyor — cari bakiyeye YİNE dokunmuyor. Sonuç: **1000 TL'lik alacak, çek GERÇEKTEN tahsil edildikten SONRA BİLE `customer.balance`'ta hâlâ 1000 TL borç olarak görünmeye devam ediyor** — Cari Ekstre/Risk Limiti kontrolü müşteriyi SONSUZA DEK "borçlu" sayıyor. Daha da kötüsü: **karşılıksız/iade senaryosunda `reinstatePartyDebt` bu HİÇ AZALTILMAMIŞ bakiyeye BİR KERE DAHA 1000 TL EKLİYOR** (`customer.balance += checkNote.getAmount()`) — çünkü kod, çek kabul edilirken bakiyenin ÖNCEDEN düşürüldüğünü VARSAYIYOR (fonksiyon adı "reinstate" = "geri yükle"), ama hiçbir yerde düşürülmemişti. Karşılıksız bir çek sonrası müşterinin bakiyesi GERÇEK borcunun **İKİ KATINA** çıkıyor.
+- **Olması Gereken:** Çek/senet TAHSİL edildiğinde (`postCollection`) ilgili cariden (120/320) çekin tutarı kadar DÜŞÜLMELİ (`customer.balance -= amount`); `reinstatePartyDebt` yalnızca bu durumda anlamlı hale gelir (gerçekten tahsil edilmiş/beklemede olan bir alacağı "geri yükler"). Alternatif/ek olarak, çek KABUL edildiği anda alacağın "nakit değeri" statüsüne geçtiği düşünülüyorsa `create()`'te düşürülmeli - ama şu anki kodda HİÇBİR aşamada düşürülmüyor, bu da yukarıdaki iki senaryonun İKİSİNİ DE (normal tahsilat ve karşılıksız) yanlış sonuçlandırıyor.
+
+### 1.2 — Kasa/Banka Hesabı Silme (Delete) Hiçbir Bakiye veya İlişkili-Kayıt Kontrolü Yapmıyor
+- **İlgili Dosya & Satır No:** `web/CashBankAccountController.java:80-90` (`delete`)
+- **Etkilenen DB Tablosu / Rapor:** `cash_bank_accounts`, `payments.cash_bank_account_id`, `cash_bank_accounts.linked_bank_account_id` (POS→Banka eşleştirmesi), Kasa/Banka listesi
+- **Test Senaryosu / Akış:** Yıllardır kullanılan, `currentBalance=50000` olan ve onlarca `Payment`/Yevmiye Fişi satırı tarafından referans edilen bir "Ana Kasa" hesabı `DELETE /api/finance/accounts/{id}` ile silinir; ya da bir Banka hesabı, ona bağlı (`linkedBankAccountId`) bir POS kartı VARKEN silinir.
+- **Mevcut Hatalı Davranış:** `delete()` metodu `Customer`/`Supplier`/`Product`/`Warehouse` silme akışlarının HEPSİNDE kullanılan `DeletePolicyService.checkDeletable(...)` desenini (bağlı hareket varsa BLOCK/WARN_AND_ALLOW/ALLOW) **HİÇ kullanmıyor** — `hasRelatedRecords` kontrolü YOK, bakiye sıfır mı kontrolü YOK. `account.setIsDeleted(true)` koşulsuz çalışır; hesap `GET /api/finance/accounts` listesinden (filtre: `!isDeleted`) ANINDA kaybolur. Sonuç: (a) 50000 TL'lik bir bakiye, hiçbir uyarı olmadan "görünmez" hale gelir (para KAYBOLMAZ - Yevmiye Fişi kayıtları durur - ama OPERASYONEL takip/mutabakat ekranından SİLİNİR), (b) o hesabı `linkedBankAccountId` ile referans eden POS kartları artık VAR OLMAYAN bir bankaya işaret eden yetim bir referans taşır.
+- **Olması Gereken:** `DeletePolicyService` (yeni bir `FIN_ACCOUNT_DELETE_WITH_BALANCE_ACTION` benzeri parametreyle) veya en azından koşulsuz bir `currentBalance != 0` / `existsByCashBankAccountId` / `existsByLinkedBankAccountId` kontrolü eklenmeli.
+
+---
+
+## 2. 🎛️ KONTROL PANELİ PARAMETRE UYUMSUZLUKLARI VE BYPASS AÇIKLARI
+
+### 2.1 — 5 "Modül Aktif mi?" Parametresi Yalnızca Menüde (veya Hiçbir Yerde) Kontrol Ediliyor - REST API'de TAMAMEN Bypass Edilebilir
+- **İlgili Dosya & Satır No:** `service/MenuService.java` (yalnızca menü görünürlüğü), `service/PresetWizardService.java` (yalnızca ilk kurulum seed'i) — ilgili controller'larda (`PosReceiptController`, Van Sales, `DeliveryNoteController`, `CheckNoteController`) SIFIR referans (kapsamlı grep ile doğrulandı).
+- **Parametre Kodu:** `POS_ENABLED`, `SALES_VAN_SALES_ENABLED`, `SALES_OPEN_DELIVERY_NOTE_ENABLED`, `PURCH_OPEN_DELIVERY_NOTE_ENABLED`, `FIN_CHECK_NOTE_TRACKING_ENABLED`
+- **Tespit Edilen Uyumsuzluk / Bypass Açığı:** `POS_ENABLED` ve `SALES_VAN_SALES_ENABLED` proje genelinde YALNIZCA `PresetWizardService`'te (ilk kurulum sırasında yazılan varsayılan değer) geçiyor — ne menüde ne API'de hiç OKUNMUYOR; bu iki parametrenin Kontrol Paneli'nden değiştirilmesinin **sıfır gerçek etkisi var**. Diğer üçü (`SALES/PURCH_OPEN_DELIVERY_NOTE_ENABLED`, `FIN_CHECK_NOTE_TRACKING_ENABLED`) yalnızca `MenuService`'te (sidebar'da menü öğesini gizler/gösterir) kontrol ediliyor - `DeliveryNoteController`/`CheckNoteController`'ın kendisinde HİÇ okunmuyor. Sonuç: bir yönetici "Çek/Senet Takibi"ni Kontrol Paneli'nden KAPATSA bile, `POST /api/finance/checks` ve `PATCH /api/finance/checks/{id}/status` uç noktaları TAM ÇALIŞIR durumda kalır - yalnızca sidebar linki kaybolur, zaten açık bir sekmesi olan/API'yi doğrudan çağıran biri özelliği KESİNTİSİZ kullanmaya devam eder.
+- **Olması Gereken:** Bu 5 parametrenin her biri, ilgili controller'ın ana yazma uç noktalarında (`create`/`updateStatus` vb.) `systemParameterService.getBoolean(...)` ile kontrol edilip kapalıyken `BusinessRuleViolationException` fırlatmalı - menü gizleme yalnızca İKİNCİL bir UX rahatlığı olmalı, TEK güvenlik katmanı olmamalı.
+
+---
+
+## 3. 🧩 YEVMİYE OTOMASYONU (`PostingRuleEngine`) VE HARD-CODED HESAP AÇIKLARI
+
+### 3.1 — Çek/Senet Tahsilatı `PostingRuleEngine`i Hiç Kullanmıyor; Hesap Kodu Hardcoded VE Enstrüman Tipi (Çek/Senet) Hiç Ayrıştırılmıyor
+- **İlgili Dosya & Satır No:** `web/CheckNoteController.java:159` (`Line.credit("101.01", checkNote.getAmount())`)
+- **Kural / İşlem Tipi:** `CHECK_NOTE_COLLECTED` (bkz. `PostingEventType`) — `FinanceJournalPostingService.post(...)`'a DOĞRUDAN inşa edilmiş bir `List<Line>` ile çağrılıyor (Payment akışındaki "kullanıcı-seçimli hesap" istisnasıyla AYNI desen, ama burada hesap kodu sabit).
+- **Hata Mantığı:** `"101.01"` (Alınan Çekler) Java string literal olarak sabit — bu hesap KONFİGÜRE EDİLEMEZ. Daha önemlisi: `checkNote.getInstrumentType()` (`CEK` ya da `SENET`) bu metotta HİÇ okunmuyor (grep ile doğrulandı - `instrumentType` yalnızca `create()`'te set ediliyor ve DTO'ya yazılıyor, hesap seçiminde hiç kullanılmıyor) - bir **SENET** (emre muharrer senet) tahsilatı da yanlışlıkla "101 Alınan Çekler"e postalanıyor; TDHP'nin ayrı öngördüğü **121 (Alacak Senetleri)** hesabı bu projede hiçbir Java kod satırında GEÇMİYOR (grep: sıfır eşleşme).
+- **Denge kontrolü:** Bu spesifik akışta Borç=Alacak korunuyor (2 satır, aynı tutar) — dengesizlik riski YOK, sorun yalnızca hesap kodu doğruluğu/esnekliği.
+
+### 3.2 — "Verilen" (VERILEN) Çek/Senet Tahsil Edildiğinde Hiçbir Yevmiye Fişi/Bakiye Güncellemesi Üretilmiyor - Özellik Yapısal Olarak Tek Yönlü
+- **İlgili Dosya & Satır No:** `web/CheckNoteController.java:125-130` (`updateStatus` — koşul yalnızca `checkNote.getDirection() == CheckDirection.ALINAN`)
+- **Kural / İşlem Tipi:** `CHECK_NOTE_COLLECTED`, `CheckDirection.VERILEN`
+- **Hata Mantığı:** `postCollection()` ve `reinstatePartyDebt()` çağrıları YALNIZCA `direction == ALINAN` iken tetikleniyor. Şirketin bir tedarikçiye VERDİĞİ bir çek bankada tahsil edildiğinde (yani şirket GERÇEKTEN ödeme yapmış olur - 103 Verilen Çekler BORÇ / [Banka] ALACAK gerekir) sistem `newStatus=TAHSIL_EDILDI`e geçişi kabul eder ama **HİÇBİR Yevmiye Fişi postalamaz, hiçbir kasa/banka bakiyesi güncellemez** - şirketin gerçekte bankasından çıkan para muhasebe kayıtlarında GÖRÜNMEZ. `103` (Verilen Çekler) hesabı da bu yüzden kod tabanında hiçbir yerde geçmiyor (grep: sıfır eşleşme).
+- **Denge kontrolü:** N/A - hiç fiş üretilmediği için bir denge/dengesizlik durumu bile oluşmuyor, sorun daha temel: işlem MUHASEBELEŞMİYOR.
+
+---
+
+## 4. 🔍 STOK, BORDRO, ÇEK/SENET VE MUHASEBE RAPOR TUTARSIZLIKLARI
+
+### 4.1 — Tevkifatlı Fatura (5/10, 7/10 vb.) Tamamen Kozmetik - Hiçbir Mali/Yevmiye Etkisi Yok
+- **İlgili Modül & Rapor:** Satış Faturası (`sales.invoices.form`), Yevmiye Fişi, KDV Beyannamesi mantığı
+- **Risk / Uyumsuzluk Mantığı:** `InvoiceItem.withholdingRate` alanı gerçek, kullanıcı tarafından girilebilir bir alan (`SalesInvoiceController.java:348`) VE `master_data_items` içinde `INVOICE_TYPE=TEVKIFAT` seçeneği gerçekten var (kullanıcı bir faturayı "Tevkifat" tipi olarak işaretleyebiliyor) - ama bu oran `PricingCalculator`da, `netTotal`/`vatTotal`/`grandTotal` hesaplamasında VEYA Yevmiye Fişi postalamasında (`PostingContext`/`JournalPostingService`) HİÇBİR YERDE okunmuyor (kapsamlı grep: sıfır eşleşme dışında). Sonuç: kullanıcı "%7/10 tevkifat" girse de girmese de fatura TUTARI, KDV'si ve Yevmiye kaydı BİREBİR AYNI çıkıyor - gerçek bir KDV tevkifatlı faturada olması gereken (alıcının tevkif ettiği KDV payının satıcıya ÖDENMEMESİ, dolayısıyla tahsil edilecek tutarın azalması) mali etki TAMAMEN EKSİK. `PurchaseInvoiceItem`'da bu alan ise HİÇ YOK (yalnızca satış tarafında kozmetik olarak var).
+- **Not:** İstisna Faturası (%0 KDV) İÇİN ayrı bir bulgu YOK - bu senaryo zaten var olan genel `vatRate` mekanizmasıyla (satıra `vatRate=0` girilerek) doğru çalışıyor, ayrı bir kod yolu gerektirmiyor.
+
+### 4.2 — Aynı Cariye Karışık (TRY + USD) Fatura Kesildiğinde Bakiye Döviz Kırılımı Gösterilmiyor (Tasarım Sınırlaması)
+- **İlgili Modül & Rapor:** `Customer.balance`/`Supplier.balance`, Cari Ekstre
+- **Risk / Uyumsuzluk Mantığı:** `customers.balance`/`suppliers.balance` TEK bir `BigDecimal` alan (`domain/sales/Customer.java:60`) - önceki turda yapılan kur düzeltmesi (madde 104) sayesinde bu tek toplam artık en azından DOĞRU/TUTARLI bir TL karşılığı (her faturanın KENDİ tarihindeki kuruyla) taşıyor, ama "bu müşteri bana 5000 TL + 200 USD borçlu" şeklinde AYRIŞTIRILMIŞ bir görünüm hiçbir ekranda YOK - yalnızca tek, karışık bir TL toplamı var. Döviz bazlı risk/pozisyon takibi isteyen bir şirket için bu bir görünürlük eksikliğidir (veri BOZUK değil, yalnızca EKSİK ayrıntı düzeyinde).
+
+### 4.3 — CheckStatus Modelinde "Teminata/Takasa Verildi" İçin Ayrı Bir Durum Yok
+- **İlgili Modül & Rapor:** `domain/finance/CheckStatus.java` (`PORTFOYDE, TAHSILDE, TAHSIL_EDILDI, CIRO_EDILDI, KARSILIKSIZ, IADE_EDILDI`)
+- **Risk / Uyumsuzluk Mantığı:** Denetim talimatının açıkça sorduğu "bankaya takasa/teminata verme" adımı için ayrı bir durum/aksiyon yok - yalnızca `TAHSILDE` (bankada tahsil sürecinde) var, ki bu "teminat" ile aynı şey değildir (teminata verilen bir çek genellikle HENÜZ tahsile girmemiştir, yalnızca bir kredi/limit için REHİN gösterilir). Küçük, orta öncelikli bir kapsam eksikliği.
+
+### 4.4 — Pozitif Doğrulama: Mizan/Bilanço/Gelir Tablosu/Muavin Defter Karşılıklı TUTARLI (Yeni Bir Tutarsızlık BULUNAMADI)
+- **İlgili Modül & Rapor:** `web/AccountingReportController.java` (`/trial-balance`, `/balance-sheet`, `/income-statement`, `/journal-book`, `/ledger`)
+- **Doğrulama:** Tüm 5 rapor da AYNI kaynaktan (`journalEntryRepository.findAll()`, yalnızca `JournalStatus.POSTED` filtreli) besleniyor (kod satırlarıyla doğrulandı) - bu nedenle birbirleriyle çapraz kontrolde TUTARSIZLIK YOK. Önceki turda eklenen düzeltmeler (döviz çevrimi, bordro/stok-sayımı postalaması) bu ORTAK kaynağa yazdığından TÜM 5 rapora otomatik, tutarlı şekilde yansıyor. **Stok Değerleme (FIFO/Ağırlıklı Ortalama)** raporu ise (önceki denetimden değişmeden) hâlâ gerçek bir maliyet motoru olmadan çalışıyor - `INV_VALUATION_METHOD` hâlâ ölü bir parametre (bu YENİ bir bulgu değil, önceki denetimin bulgusunun bu v5 turunda da hâlâ geçerli olduğunun teyididir).
+
+### 4.5 — "Tek Sipariş → Parçalı İrsaliye/Fatura" ve "Fiyat Farkı Faturası" Senaryoları Yapısal Olarak Test Edilemez (Önceki Bulgunun Teyidi)
+- **İlgili Modül & Rapor:** Sipariş (Order) modülü, Fiyat Farkı Faturası
+- **Risk / Uyumsuzluk Mantığı:** `domain/` altında bağımsız bir `SalesOrder`/`PurchaseOrder` varlığı bu turda da bulunamadı (önceki denetimin 3.5 bulgusunun teyidi) - "100 adetlik siparişin 30+40 ile parçalı sevki" senaryosu izlenecek bir sipariş kaydı olmadığından yapısal olarak temsil edilemiyor. Ayrıca ayrı bir "Fiyat Farkı Faturası" belge tipi/akışı da bu turda ARANDI ve yine bulunamadı (`fiyat.*fark`/`PriceDifference` grep'i yalnızca alakasız yorum satırlarına düşüyor) - stok maliyetine dokunmadan 602/611'e yansıyan böyle bir akış YOK.
+
+---
+
+*(Bu çizginin altında önceki denetimlerden kalan çözülmemiş eski bulgular yer almaktadır)*
+
+---
+
 # 📄 SİSTEM GENELİ ERP & MUHASEBE DENETİM RAPORU
 
 **Denetim tarihi:** 2026-08-27

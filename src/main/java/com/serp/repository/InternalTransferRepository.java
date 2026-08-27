@@ -5,4 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface InternalTransferRepository extends JpaRepository<InternalTransfer, Long> {
     long countByCompanyId(Long companyId);
+
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.2 - Kasa/Banka hesap silme guard'ı için. */
+    boolean existsBySourceAccountIdOrTargetAccountId(Long sourceAccountId, Long targetAccountId);
 }

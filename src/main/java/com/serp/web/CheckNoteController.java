@@ -17,8 +17,10 @@ import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.FinanceJournalPostingService;
 import com.serp.service.FinanceJournalPostingService.Line;
+import com.serp.service.SystemParameterService;
 import com.serp.web.dto.CheckNoteDto;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -30,14 +32,31 @@ import org.springframework.web.bind.annotation.*;
 /**
  * bkz. serp-spec.md SS4.5/SS4.6 (Cek/Senet Kayit ve Hareketleri).
  *
- * <p>bkz. "SERP Finans, Kasa/Banka, POS..." master prompt bolum 3 - "Status Lifecycle &amp;
- * Dynamic Virman": ALINAN yon icin TAHSIL_EDILDI'ye gecis artik ZORUNLU bir "Tahsilat
- * Bankasi" (collectionCashBankAccountId) ister ve otomatik [Secilen Kart] BORC / 101.01
- * Alinan Cekler ALACAK virmanini keser; KARSILIKSIZ/IADE_EDILDI ilgili carinin borcunu
- * yeniden yansitir. <b>Bilincli kapsam siniri:</b> bu otomasyon YALNIZCA ALINAN yon icindir
- * - GOREV metni literal olarak yalnizca bu senaryoyu tarif eder ("paranin GIRECEGI...");
- * VERILEN cek/senetlerin TAHSIL_EDILDI'ye (odendi) gecisinde henuz otomatik postalama YOK
- * (mevcut, degistirilmemis "Faz 2" davranisi - bkz. PROGRESS.md).
+ * <p>bkz. AUDIT_REPORT.md v5 bulgu 1.1/3.1/3.2 - TAMAMEN YENİDEN YAZILDI. Eski davranış: bir
+ * çek/senet KABUL edildiğinde (`create`) carinin (120/320) borcuna/alacağına HİÇ dokunulmuyordu;
+ * yalnızca TAHSIL_EDILDI'de bir Yevmiye Fişi kesiliyordu (ama o da cariye dokunmuyordu) - sonuç
+ * olarak carinin borcu çek tahsil edildikten SONRA BİLE kapanmıyordu, üstelik KARŞILIKSIZ/İADE
+ * durumunda mevcut (hiç azaltılmamış) bakiyeye BİR KERE DAHA aynı tutar ekleniyordu (çifte
+ * yükleme). Ayrıca otomasyon yalnızca ALINAN yön için vardı (VERILEN çek/senet tahsil
+ * edildiğinde/ödendiğinde hiçbir Yevmiye Fişi kesilmiyordu) ve hesap kodu ("101.01") Java
+ * kaynak kodunda sabitti, enstrüman tipi (ÇEK/SENET) hiç ayrıştırılmıyordu (bir SENET de
+ * yanlışlıkla 101'e - Alınan Çekler - postalanıyordu).
+ *
+ * <p><b>Yeni model (üç aşamalı, HER İKİ yön için de):</b>
+ * <ol>
+ *   <li><b>Kabul</b> ({@link #create}): ALINAN → [101/121] BORÇ / [120/320] ALACAK (cari
+ *       BURADA kapanır - çek "hazır değer" sayılır); VERILEN → [120/320] BORÇ / [103/321]
+ *       ALACAK (carinin borcu BURADA azalır). Hesap kodları artık Kontrol Paneli'nden
+ *       (`FIN_CEK_ALINAN_ACCOUNT`/`FIN_SENET_ALINAN_ACCOUNT`/`FIN_CEK_VERILEN_ACCOUNT`/
+ *       `FIN_SENET_VERILEN_ACCOUNT`) yönetilir, enstrüman tipine göre doğru hesap seçilir.</li>
+ *   <li><b>Tahsilat/Ödeme</b> ({@link #postCollection}, `TAHSIL_EDILDI`): ALINAN → [Seçilen
+ *       Kasa/Banka] BORÇ / [101/121] ALACAK (mevcut davranış); VERILEN → [103/321] BORÇ /
+ *       [Seçilen Kasa/Banka] ALACAK (YENİ - eskiden hiç postalanmıyordu).</li>
+ *   <li><b>Ters Kayıt</b> ({@link #reverseAndReinstate}, `KARSILIKSIZ`/`IADE_EDILDI`): hangi
+ *       aşamaya kadar ilerlemişse (yalnızca Kabul mü, yoksa Tahsilat da mı işlenmiş) O aşamanın
+ *       fişini/fişlerini BİREBİR ters kaydeder VE cari bakiyeyi (yalnızca Kabul'de azaltılan
+ *       kadar) yeniden yükler - artık "hiç azaltılmamışı azaltma" çelişkisi yok.</li>
+ * </ol>
  */
 @RestController
 @RequestMapping("/api/finance/checks")
@@ -49,6 +68,7 @@ public class CheckNoteController {
     private final SupplierRepository supplierRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final FinanceJournalPostingService financeJournalPostingService;
+    private final SystemParameterService systemParameterService;
 
     public CheckNoteController(
             CheckNoteRepository checkNoteRepository,
@@ -56,13 +76,15 @@ public class CheckNoteController {
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
             JournalEntryRepository journalEntryRepository,
-            FinanceJournalPostingService financeJournalPostingService) {
+            FinanceJournalPostingService financeJournalPostingService,
+            SystemParameterService systemParameterService) {
         this.checkNoteRepository = checkNoteRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.financeJournalPostingService = financeJournalPostingService;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -85,6 +107,12 @@ public class CheckNoteController {
     @Transactional
     public CheckNoteDto create(@RequestBody CheckNoteDto request, @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         Long companyId = CurrentUser.get().companyId();
+        // bkz. AUDIT_REPORT.md v5 bulgu 2.1 - eskiden bu parametre YALNIZCA menü görünürlüğünü
+        // kontrol ediyordu (bkz. MenuService), API'de HİÇ okunmuyordu - Kontrol Paneli'nden
+        // "kapatılan" bir modül REST çağrılarıyla tam çalışır durumda kalıyordu.
+        if (!systemParameterService.getBoolean(companyId, "FIN_CHECK_NOTE_TRACKING_ENABLED", true)) {
+            throw new BusinessRuleViolationException("Çek/Senet Takibi modülü bu şirket için kapalı.");
+        }
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             Optional<CheckNote> existing = checkNoteRepository.findByCompanyIdAndIdempotencyKey(companyId, idempotencyKey);
             if (existing.isPresent()) {
@@ -106,11 +134,69 @@ public class CheckNoteController {
         checkNote.setCreatedAt(LocalDateTime.now());
         checkNote.setCreatedBy(CurrentUser.get().userId());
         checkNote.setIdempotencyKey(idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey);
-        return toDto(checkNoteRepository.save(checkNote));
+        CheckNote saved = checkNoteRepository.save(checkNote);
+
+        // bkz. sınıf yorumu "Kabul" aşaması - AUDIT_REPORT.md v5 bulgu 1.1'in asıl düzeltmesi:
+        // carinin borcu/alacağı burada GERÇEKTEN kapanır (eskiden HİÇ kapanmıyordu).
+        postAcceptance(saved);
+        return toDto(checkNoteRepository.save(saved));
     }
 
-    /** bkz. sinif yorumu. `collectionCashBankAccountId` yalnizca ALINAN + TAHSIL_EDILDI
-     * gecisinde ZORUNLUDUR ("Tahsilat Bankasi" dropdown'u - bkz. GOREV bolum 3). */
+    /** bkz. sınıf yorumu "Kabul" - ALINAN: [instrüman hesabı] BORÇ / [cari hesabı] ALACAK
+     * (cari `balance`'ı azaltır, `applyPartyBalanceDelta(...,-amount)`); VERILEN: [cari hesabı]
+     * BORÇ / [instrüman hesabı] ALACAK (cari `balance`'ı YİNE azaltır - iki yönde de bu aşama
+     * "carinin bu tutar kadar hesabını KAPATIYOR" anlamına gelir, yön farkı yalnızca HANGİ
+     * hesabın borç/alacak tarafında olduğunu belirler). */
+    private void postAcceptance(CheckNote checkNote) {
+        Long companyId = checkNote.getCompanyId();
+        String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
+        String partyAccount = partyAccountCode(checkNote.getPartyType());
+        List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
+                ? List.of(
+                        Line.debit(instrumentAccount, checkNote.getAmount()),
+                        Line.creditParty(partyAccount, checkNote.getAmount(), checkNote.getPartyType(), checkNote.getPartyId()))
+                : List.of(
+                        Line.debitParty(partyAccount, checkNote.getAmount(), checkNote.getPartyType(), checkNote.getPartyId()),
+                        Line.credit(instrumentAccount, checkNote.getAmount()));
+        JournalEntry entry = financeJournalPostingService.post(
+                companyId,
+                LocalDate.now(),
+                PostingEventType.CHECK_NOTE_ACCEPTED,
+                checkNote.getId(),
+                "Çek/Senet Kabulü",
+                CurrentUser.get().userId(),
+                lines);
+        checkNote.setJournalEntryId(entry.getId());
+        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), checkNote.getAmount().negate());
+    }
+
+    /** bkz. sınıf yorumu - AUDIT_REPORT.md v5 bulgu 3.1: hesap kodu artık Kontrol Paneli'nden
+     * yönetilebilir (`FIN_*_ACCOUNT` parametreleri), enstrüman tipine (ÇEK/SENET) göre DOĞRU
+     * hesap seçilir (eskiden her ikisi de yanlışlıkla "101.01"e - Alınan Çekler - postalanıyordu). */
+    private String resolveInstrumentAccountCode(Long companyId, InstrumentType instrumentType, CheckDirection direction) {
+        String paramKey = switch (direction) {
+            case ALINAN -> instrumentType == InstrumentType.SENET ? "FIN_SENET_ALINAN_ACCOUNT" : "FIN_CEK_ALINAN_ACCOUNT";
+            case VERILEN -> instrumentType == InstrumentType.SENET ? "FIN_SENET_VERILEN_ACCOUNT" : "FIN_CEK_VERILEN_ACCOUNT";
+        };
+        String fallback = switch (direction) {
+            case ALINAN -> instrumentType == InstrumentType.SENET ? "121.01" : "101.01";
+            case VERILEN -> instrumentType == InstrumentType.SENET ? "321.01" : "103.01";
+        };
+        return systemParameterService.getString(companyId, paramKey, fallback);
+    }
+
+    private static String partyAccountCode(PartyType partyType) {
+        return partyType == PartyType.CUSTOMER ? "120.01" : "320.01";
+    }
+
+    /** bkz. sinif yorumu. `collectionCashBankAccountId` her iki yön için de TAHSIL_EDILDI
+     * gecisinde ZORUNLUDUR ("Tahsilat/Ödeme Bankası" dropdown'u - bkz. GOREV bolum 3, AUDIT_
+     * REPORT.md v5 bulgu 3.2 ile VERILEN yönüne de genişletildi). TEMINATA_VERILDI (bkz. v5
+     * bulgu 4.3) ve CIRO_EDILDI durum geçişlerinin BİLİNÇLİ OLARAK hiçbir mali etkisi yoktur -
+     * TEMINATA_VERILDI salt izlenebilirlik; CIRO_EDILDI'nin gerçek muhasebeleştirilmesi
+     * (çekin HANGİ ÜÇÜNCÜ TARAFA ciro edildiğinin seçilmesini gerektirir) bu ekranda henüz
+     * modellenmemiş yeni bir girdi alanı ister - kapsam dışı bırakıldı, bilinçli bir eksik
+     * olarak kaydedildi (bkz. PROGRESS.md). */
     @PatchMapping("/{id}/status")
     @Transactional
     public ResponseEntity<CheckNoteDto> updateStatus(
@@ -120,13 +206,13 @@ public class CheckNoteController {
                 .findById(id)
                 .filter(c -> companyId.equals(c.getCompanyId()))
                 .map(checkNote -> {
+                    CheckStatus oldStatus = checkNote.getStatus();
                     CheckStatus newStatus = CheckStatus.valueOf(status);
 
-                    if (checkNote.getDirection() == CheckDirection.ALINAN && newStatus == CheckStatus.TAHSIL_EDILDI) {
+                    if (newStatus == CheckStatus.TAHSIL_EDILDI) {
                         postCollection(checkNote, collectionCashBankAccountId);
-                    } else if (checkNote.getDirection() == CheckDirection.ALINAN
-                            && (newStatus == CheckStatus.KARSILIKSIZ || newStatus == CheckStatus.IADE_EDILDI)) {
-                        reinstatePartyDebt(checkNote);
+                    } else if (newStatus == CheckStatus.KARSILIKSIZ || newStatus == CheckStatus.IADE_EDILDI) {
+                        reverseAndReinstate(checkNote, oldStatus);
                     }
 
                     checkNote.setStatus(newStatus);
@@ -135,18 +221,23 @@ public class CheckNoteController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /** bkz. GOREV bolum 3 - "Seçim yapıldığı an sistem arka planda otomatik olarak [Seçilen
-     * Banka Kartı TDHP Alt Kodu] BORÇ / 101 Alınan Çekler ALACAK virman yevmiye fişini
-     * kesmelidir." */
+    /** bkz. sınıf yorumu "Tahsilat/Ödeme" - ALINAN: [Seçilen Kasa/Banka] BORÇ / [101/121]
+     * ALACAK (mevcut davranış); VERILEN: [103/321] BORÇ / [Seçilen Kasa/Banka] ALACAK (YENİ -
+     * AUDIT_REPORT.md v5 bulgu 3.2'nin düzeltmesi, eskiden VERILEN yönü için HİÇ postalama
+     * yapılmıyordu). */
     private void postCollection(CheckNote checkNote, Long collectionCashBankAccountId) {
         if (collectionCashBankAccountId == null) {
-            throw new BusinessRuleViolationException("Tahsil Edildi icin 'Tahsilat Bankasi' (paranin girecegi Kasa/Banka) secilmelidir");
+            throw new BusinessRuleViolationException("Tahsil Edildi icin 'Tahsilat/Odeme Bankasi' secilmelidir");
         }
         CashBankAccount account = cashBankAccountRepository
                 .findById(collectionCashBankAccountId)
-                .orElseThrow(() -> new BusinessRuleViolationException("Tahsilat Bankasi bulunamadi: id=" + collectionCashBankAccountId));
+                .orElseThrow(() -> new BusinessRuleViolationException("Tahsilat/Odeme Bankasi bulunamadi: id=" + collectionCashBankAccountId));
 
         Long companyId = checkNote.getCompanyId();
+        String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
+        List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
+                ? List.of(Line.debit(account.getAccountCode(), checkNote.getAmount()), Line.credit(instrumentAccount, checkNote.getAmount()))
+                : List.of(Line.debit(instrumentAccount, checkNote.getAmount()), Line.credit(account.getAccountCode(), checkNote.getAmount()));
         JournalEntry entry = financeJournalPostingService.post(
                 companyId,
                 java.time.LocalDate.now(),
@@ -156,27 +247,71 @@ public class CheckNoteController {
                 // zaten "Belge No / Kaynak" sütununda gösterildiğinden açıklamada tekrarlanmaz.
                 "Çek/Senet Tahsilatı",
                 CurrentUser.get().userId(),
-                List.of(Line.debit(account.getAccountCode(), checkNote.getAmount()), Line.credit("101.01", checkNote.getAmount())));
+                lines);
 
         checkNote.setCashBankAccountId(account.getId());
         checkNote.setJournalEntryId(entry.getId());
 
-        account.setCurrentBalance(account.getCurrentBalance().add(checkNote.getAmount()));
+        BigDecimal balanceDelta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount() : checkNote.getAmount().negate();
+        account.setCurrentBalance(account.getCurrentBalance().add(balanceDelta));
         cashBankAccountRepository.save(account);
     }
 
-    /** bkz. GOREV bolum 3 - "KARŞILIKSIZ/İADE seçilirse ilgili cari karta borç/alacak yükü
-     * otomatik yansıtılmalıdır." Cek artik "hazir deger" sayilmadigindan, temsil ettigi
-     * borç/alacak ilgili cariye GERI yansitilir. */
-    private void reinstatePartyDebt(CheckNote checkNote) {
-        if (checkNote.getPartyType() == PartyType.CUSTOMER) {
-            customerRepository.findById(checkNote.getPartyId()).ifPresent(customer -> {
-                customer.setBalance(nz(customer.getBalance()).add(checkNote.getAmount()));
+    /** bkz. sınıf yorumu "Ters Kayıt" - AUDIT_REPORT.md v5 bulgu 1.1'in ikinci yarısı: eskiden
+     * bu metot yalnızca cari bakiyeye "geri ekleme" yapıyordu (hiç azaltılmamış bir bakiyeye) -
+     * artık GERÇEKTEN postalanmış fiş(ler)i BİREBİR ters kaydeder VE yalnızca Kabul aşamasında
+     * azaltılan tutar kadar cari bakiyeyi yeniden yükler. `oldStatus==TAHSIL_EDILDI` ise (nadir
+     * ama gerçek senaryo - banka DAHA ÖNCE alacaklandırdığı bir tutarı SONRADAN ters çevirir)
+     * hem Tahsilat hem Kabul fişi ters kaydedilir; aksi halde yalnızca Kabul fişi. */
+    private void reverseAndReinstate(CheckNote checkNote, CheckStatus oldStatus) {
+        if (oldStatus == CheckStatus.TAHSIL_EDILDI) {
+            reverseJournalEntry(checkNote, PostingEventType.CHECK_NOTE_COLLECTED, "İptal - Çek/Senet Tahsilatı");
+            if (checkNote.getCashBankAccountId() != null) {
+                cashBankAccountRepository.findById(checkNote.getCashBankAccountId()).ifPresent(account -> {
+                    BigDecimal delta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount().negate() : checkNote.getAmount();
+                    account.setCurrentBalance(account.getCurrentBalance().add(delta));
+                    cashBankAccountRepository.save(account);
+                });
+            }
+        }
+        reverseJournalEntry(checkNote, PostingEventType.CHECK_NOTE_ACCEPTED, "İptal - Çek/Senet Kabulü");
+        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), checkNote.getAmount());
+    }
+
+    /** Kaynak olayına (`sourceEvent`) göre bulunan EN SON fişin satırlarını borç/alacak
+     * TERSİNE çevirip yeni bir Yevmiye Fişi olarak postalar (`SalesInvoiceService#cancelApproved`
+     * ile AYNI, kanıtlanmış desen) - `reversalOfEntryId` ile orijinaline bağlanır. */
+    private void reverseJournalEntry(CheckNote checkNote, PostingEventType sourceEvent, String description) {
+        journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(checkNote.getCompanyId(), sourceEvent, checkNote.getId())
+                .ifPresent(original -> {
+                    List<Line> reversedLines = original.getLines().stream()
+                            .map(l -> l.getDebit() != null && l.getDebit().compareTo(BigDecimal.ZERO) > 0
+                                    ? new Line(l.getAccountCode(), false, l.getDebit(), l.getPartyType(), l.getPartyId())
+                                    : new Line(l.getAccountCode(), true, l.getCredit(), l.getPartyType(), l.getPartyId()))
+                            .toList();
+                    JournalEntry reversal = financeJournalPostingService.post(
+                            checkNote.getCompanyId(),
+                            java.time.LocalDate.now(),
+                            PostingEventType.CHECK_NOTE_REVERSED,
+                            checkNote.getId(),
+                            description,
+                            CurrentUser.get().userId(),
+                            reversedLines);
+                    reversal.setReversalOfEntryId(original.getId());
+                    journalEntryRepository.save(reversal);
+                });
+    }
+
+    private void applyPartyBalanceDelta(PartyType partyType, Long partyId, BigDecimal delta) {
+        if (partyType == PartyType.CUSTOMER) {
+            customerRepository.findById(partyId).ifPresent(customer -> {
+                customer.setBalance(nz(customer.getBalance()).add(delta));
                 customerRepository.save(customer);
             });
-        } else if (checkNote.getPartyType() == PartyType.SUPPLIER) {
-            supplierRepository.findById(checkNote.getPartyId()).ifPresent(supplier -> {
-                supplier.setBalance(nz(supplier.getBalance()).add(checkNote.getAmount()));
+        } else if (partyType == PartyType.SUPPLIER) {
+            supplierRepository.findById(partyId).ifPresent(supplier -> {
+                supplier.setBalance(nz(supplier.getBalance()).add(delta));
                 supplierRepository.save(supplier);
             });
         }

@@ -18,8 +18,9 @@ public enum PostingEventType {
      * duz); {@code sourceDocumentId} ilgili {@code payments.id}'dir. */
     FINANCE_PAYMENT_POSTED,
     /** bkz. ayni GOREV bolum 3 - Cek/Senet'in TAHSIL_EDILDI'ye gecisinde uretilen otomatik
-     * virman fisi ([Secilen Kasa/Banka] BORC / 101 Alinan Cekler ALACAK);
-     * {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
+     * virman fisi (ALINAN: [Secilen Kasa/Banka] BORÇ / [101/121] ALACAK; VERILEN
+     * (AUDIT_REPORT.md v5 bulgu 3.2 ile eklendi): [103/321] BORÇ / [Secilen Kasa/Banka]
+     * ALACAK); {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
     CHECK_NOTE_COLLECTED,
     /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C - "[⚡ Finansa Tahakkuk
      * Ettir]" butonuyla üretilen Toplu Maaş Tahakkuk Fişi; {@code sourceDocumentId} ilgili
@@ -33,5 +34,15 @@ public enum PostingEventType {
     /** bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN) VE YEVMİYE OTOMASYONU ENTEGRASYONU" master
      * promptu - {@link com.serp.service.InternalTransferService#create}'in ürettiği otomatik
      * fiş; {@code sourceDocumentId} ilgili {@code internal_transfers.id}'dir. */
-    INTERNAL_TRANSFER_POSTED
+    INTERNAL_TRANSFER_POSTED,
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.1 - "Çek/Senet Tahsilatında Cari Bakiye Hiç
+     * Kapatılmıyor": {@link com.serp.web.CheckNoteController#create}'in ürettiği KABUL fişi
+     * (ALINAN: [101/121] BORÇ / [120/320] ALACAK; VERILEN: [120/320] BORÇ / [103/321]
+     * ALACAK) - carinin borcu/alacağı bu ANDA gerçekten kapanır; {@code sourceDocumentId}
+     * ilgili {@code checks_notes.id}'dir. */
+    CHECK_NOTE_ACCEPTED,
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.1 - KARŞILIKSIZ/İADE_EDİLDİ'de {@link
+     * com.serp.web.CheckNoteController}'ın ürettiği ters kayıt (KABUL ve/veya TAHSİLAT
+     * fişinin BİREBİR tersi); {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
+    CHECK_NOTE_REVERSED
 }

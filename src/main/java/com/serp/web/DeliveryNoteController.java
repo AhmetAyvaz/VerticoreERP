@@ -64,6 +64,7 @@ public class DeliveryNoteController {
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final com.serp.service.SystemParameterService systemParameterService;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -80,7 +81,8 @@ public class DeliveryNoteController {
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
             InvoiceRepository invoiceRepository,
-            PurchaseInvoiceRepository purchaseInvoiceRepository) {
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            com.serp.service.SystemParameterService systemParameterService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
@@ -96,6 +98,7 @@ public class DeliveryNoteController {
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -178,6 +181,12 @@ public class DeliveryNoteController {
     public DeliveryNoteDto create(@RequestBody DeliveryNoteDto request) {
         Long companyId = CurrentUser.get().companyId();
         Direction direction = Direction.valueOf(request.getDirection());
+        // bkz. AUDIT_REPORT.md v5 bulgu 2.1 - eskiden bu parametreler YALNIZCA menü
+        // görünürlüğünü kontrol ediyordu, API'de HİÇ okunmuyordu.
+        String enabledParamKey = direction == Direction.SALES ? "SALES_OPEN_DELIVERY_NOTE_ENABLED" : "PURCH_OPEN_DELIVERY_NOTE_ENABLED";
+        if (!systemParameterService.getBoolean(companyId, enabledParamKey, true)) {
+            throw new BusinessRuleViolationException("İrsaliye modülü bu şirket için kapalı.");
+        }
         // bkz. serp-spec.md SS0.1/SS1/SS4/SS13 - yalnizca SALES yonu (sales.delivery_notes.form) icin
         // alan kurallari tanimli; PURCHASE yonunde (purchases.delivery_notes.form) henuz hic satir
         // yok, bu yuzden validasyon bir no-op olur (davranis degismez).

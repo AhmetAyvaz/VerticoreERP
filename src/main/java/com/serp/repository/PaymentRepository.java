@@ -22,4 +22,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
      * Girişi'nde bir faturanın kalan açık bakiyesini hesaplamak için (bkz.
      * BulkInvoiceActionsService). */
     List<Payment> findByCompanyIdAndMatchedInvoiceIdAndStatus(Long companyId, Long matchedInvoiceId, String status);
+
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.2 - Kasa/Banka hesap silme guard'ı için. */
+    boolean existsByCashBankAccountId(Long cashBankAccountId);
 }

@@ -2,6 +2,7 @@ package com.serp.engine;
 
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.DocumentSource;
+import com.serp.domain.common.PartyType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -39,6 +40,16 @@ public class PostingContext {
      * com.serp.service.JournalPostingService#post} bu alan TRY dışıysa netTotal/vatTotal/
      * grandTotal/costTotal'ı ExchangeRateService ile TL karşılığına çevirir. */
     private final String currency;
+    /** bkz. AUDIT_REPORT.md v5 - doğrulama sırasında bulunan gerçek bir hata: {@link
+     * JournalPostingService} (PostingRuleEngine üzerinden otomatik postalama - Fatura/Bordro/
+     * Stok Sayımı/İç Transfer) satırlara ASLA `partyType`/`partyId` yazmıyordu ({@link
+     * com.serp.service.FinanceJournalPostingService}'in (Tahsilat/Ödeme/Çek-Senet) AKSİNE) -
+     * bu da `/api/accounting/reports/ledger`in yeni partyId filtresinin fatura kaynaklı
+     * 120/320 satırlarında (yani GERÇEK cari hacminin büyük çoğunluğunda) HİÇ İŞE YARAMAMASI
+     * anlamına geliyordu. `partyType`/`partyId` burada taşınır, {@link JournalPostingService}
+     * hesap kodu 120/320 ile başlayan HER satıra bunu otomatik damgalar. */
+    private final PartyType partyType;
+    private final Long partyId;
 
     @Builder.Default
     private final Map<String, Object> extraFields = new HashMap<>();

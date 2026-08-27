@@ -107,6 +107,16 @@ public class JournalPostingService {
                 line.setOriginalAmount(resolvedLine.amount().divide(exchangeRate, 2, RoundingMode.HALF_UP));
                 line.setExchangeRate(exchangeRate);
             }
+            // bkz. AUDIT_REPORT.md v5 - "Muavin Defter" party filtresi (bkz. AccountingReportController
+            // #ledger) eskiden yalnızca FinanceJournalPostingService (Tahsilat/Ödeme/Çek-Senet)
+            // kaynaklı satırlarda çalışıyordu; asıl 120/320 hacminin kaynağı olan Fatura/Bordro/vb.
+            // (BU servis) satırlarına partyType/partyId HİÇ yazılmıyordu. `JournalEntryController#
+            // applyLines`in (manuel fiş) KENDİ hesap-kodu-önekine-bakma deseniyle AYNI mantık.
+            if (context.getPartyId() != null && resolvedLine.accountCode() != null
+                    && (resolvedLine.accountCode().startsWith("120") || resolvedLine.accountCode().startsWith("320"))) {
+                line.setPartyType(context.getPartyType());
+                line.setPartyId(context.getPartyId());
+            }
             journalEntry.addLine(line);
         });
 

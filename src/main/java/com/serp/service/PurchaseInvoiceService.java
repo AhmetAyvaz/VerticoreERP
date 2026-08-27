@@ -251,6 +251,10 @@ public class PurchaseInvoiceService {
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
+                // bkz. AUDIT_REPORT.md v5 - JournalPostingService'in 320 satırına parti
+                // damgalaması için (Muavin Defter/Cari Ekstre filtresi).
+                .partyType(com.serp.domain.common.PartyType.SUPPLIER)
+                .partyId(invoice.getSupplierId())
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(confirmedByUserId)
                 // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü
@@ -393,6 +397,10 @@ public class PurchaseInvoiceService {
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
+                // bkz. AUDIT_REPORT.md v5 - JournalPostingService'in 320 satırına parti
+                // damgalaması için (Muavin Defter/Cari Ekstre filtresi).
+                .partyType(com.serp.domain.common.PartyType.SUPPLIER)
+                .partyId(invoice.getSupplierId())
                 .entryDate(java.time.LocalDate.now())
                 .createdBy(cancelledByUserId)
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı".

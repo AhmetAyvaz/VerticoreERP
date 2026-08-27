@@ -3,8 +3,12 @@ package com.serp.web;
 import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.repository.CashBankAccountRepository;
+import com.serp.repository.CheckNoteRepository;
+import com.serp.repository.InternalTransferRepository;
+import com.serp.repository.PaymentRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.DeletePolicyService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.CashBankAccountDto;
 import java.math.BigDecimal;
@@ -32,11 +36,24 @@ public class CashBankAccountController {
 
     private final CashBankAccountRepository cashBankAccountRepository;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final PaymentRepository paymentRepository;
+    private final CheckNoteRepository checkNoteRepository;
+    private final InternalTransferRepository internalTransferRepository;
+    private final DeletePolicyService deletePolicyService;
 
     public CashBankAccountController(
-            CashBankAccountRepository cashBankAccountRepository, FieldDefinitionValidationService fieldDefinitionValidationService) {
+            CashBankAccountRepository cashBankAccountRepository,
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            PaymentRepository paymentRepository,
+            CheckNoteRepository checkNoteRepository,
+            InternalTransferRepository internalTransferRepository,
+            DeletePolicyService deletePolicyService) {
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.paymentRepository = paymentRepository;
+        this.checkNoteRepository = checkNoteRepository;
+        this.internalTransferRepository = internalTransferRepository;
+        this.deletePolicyService = deletePolicyService;
     }
 
     @GetMapping
@@ -77,11 +94,29 @@ public class CashBankAccountController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.2 - "Kasa/Banka Hesabı Silme Hiçbir Bakiye veya
+     * İlişkili-Kayıt Kontrolü Yapmıyor": eskiden bu metot `Customer`/`Supplier`/`Product`/
+     * `Warehouse` silme akışlarının HEPSİNDE kullanılan {@link DeletePolicyService} desenini
+     * hiç kullanmıyordu - bakiyesi olan/onlarca Payment'ın referans ettiği bir hesap tek
+     * tıkla, hiçbir uyarı olmadan "kayboluyordu" (soft-delete sonrası listede görünmüyordu).
+     * Artık İKİ katmanlı korumalı: (1) sıfır olmayan bakiye HER ZAMAN (force ile bile)
+     * engellenir - para "görünmez" olamaz; (2) bağlı Payment/CheckNote/InternalTransfer/POS
+     * eşleştirmesi varsa `FIN_ACCOUNT_DELETE_WITH_HISTORY_ACTION` parametresi (BLOCK/
+     * WARN_AND_ALLOW/ALLOW) uygulanır - diğer modüllerle TUTARLI. */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean force) {
         return cashBankAccountRepository
                 .findById(id)
                 .map(account -> {
+                    if (account.getCurrentBalance() != null && account.getCurrentBalance().compareTo(BigDecimal.ZERO) != 0) {
+                        throw new BusinessRuleViolationException(
+                                "Bakiyesi sıfır olmayan bir Kasa/Banka/POS hesabı silinemez (mevcut bakiye: " + account.getCurrentBalance() + ").");
+                    }
+                    boolean hasRelatedRecords = paymentRepository.existsByCashBankAccountId(id)
+                            || checkNoteRepository.existsByCashBankAccountId(id)
+                            || internalTransferRepository.existsBySourceAccountIdOrTargetAccountId(id, id)
+                            || cashBankAccountRepository.existsByLinkedBankAccountId(id);
+                    deletePolicyService.checkDeletable(account.getCompanyId(), "FIN_ACCOUNT_DELETE_WITH_HISTORY_ACTION", hasRelatedRecords, force);
                     account.setIsDeleted(true);
                     cashBankAccountRepository.save(account);
                     return ResponseEntity.noContent().<Void>build();

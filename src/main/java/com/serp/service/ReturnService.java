@@ -139,6 +139,10 @@ public class ReturnService {
                 .costTotal(costTotal)
                 .entryDate(creditNote.getCreditNoteDate())
                 .createdBy(approvedByUserId)
+                // bkz. AUDIT_REPORT.md v5 - JournalPostingService'in 120/320 satırına parti
+                // damgalaması için (Muavin Defter/Cari Ekstre filtresi).
+                .partyType(creditNote.getPartyType())
+                .partyId(creditNote.getPartyId())
                 .description("Iade No: " + creditNote.getCreditNoteNumber())
                 .build();
         journalPostingService.post(context);

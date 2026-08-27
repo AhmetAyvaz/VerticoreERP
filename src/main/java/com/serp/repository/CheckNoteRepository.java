@@ -13,4 +13,7 @@ public interface CheckNoteRepository extends JpaRepository<CheckNote, Long> {
     List<CheckNote> findByCompanyIdAndIsDeletedFalse(Long companyId);
 
     List<CheckNote> findByCompanyIdAndStatusAndDueDateBetween(Long companyId, CheckStatus status, LocalDate start, LocalDate end);
+
+    /** bkz. AUDIT_REPORT.md v5 bulgu 1.2 - Kasa/Banka hesap silme guard'ı için. */
+    boolean existsByCashBankAccountId(Long cashBankAccountId);
 }

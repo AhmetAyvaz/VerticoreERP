@@ -62,6 +62,12 @@ public class VanSalesService {
                 .findById(vehicleId)
                 .orElseThrow(() -> new IllegalArgumentException("Arac bulunamadi: id=" + vehicleId));
 
+        // bkz. AUDIT_REPORT.md v5 bulgu 2.1 - eskiden SALES_VAN_SALES_ENABLED hiçbir yerde
+        // (ne menüde ne API'de) okunmuyordu.
+        if (!systemParameterService.getBoolean(vehicle.getCompanyId(), "SALES_VAN_SALES_ENABLED", true)) {
+            throw new BusinessRuleViolationException("Araç Üstü Satış (Van Sales) modülü bu şirket için kapalı.");
+        }
+
         String documentType =
                 systemParameterService.getString(vehicle.getCompanyId(), "SALES_VAN_SALES_DOCUMENT_TYPE", "OPEN_DELIVERY_NOTE");
 

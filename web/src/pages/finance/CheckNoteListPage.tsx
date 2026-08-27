@@ -10,6 +10,8 @@ import { PageHeader } from '../../components/PageHeader'
 const STATUS_LABELS: Record<string, string> = {
   PORTFOYDE: 'Portfoyde',
   TAHSILDE: 'Tahsilde',
+  // bkz. AUDIT_REPORT.md v5 bulgu 4.3 - "teminata verme" TAHSILDE'den ayrı bir durum.
+  TEMINATA_VERILDI: 'Teminata Verildi',
   TAHSIL_EDILDI: 'Tahsil Edildi',
   CIRO_EDILDI: 'Ciro Edildi',
   KARSILIKSIZ: 'Karsiliksiz',
@@ -17,8 +19,9 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const NEXT_STATUSES: Record<string, string[]> = {
-  PORTFOYDE: ['TAHSILDE', 'CIRO_EDILDI', 'IADE_EDILDI'],
+  PORTFOYDE: ['TAHSILDE', 'TEMINATA_VERILDI', 'CIRO_EDILDI', 'IADE_EDILDI'],
   TAHSILDE: ['TAHSIL_EDILDI', 'KARSILIKSIZ'],
+  TEMINATA_VERILDI: ['PORTFOYDE', 'TAHSILDE'],
   TAHSIL_EDILDI: [],
   CIRO_EDILDI: [],
   KARSILIKSIZ: ['TAHSILDE'],
@@ -61,10 +64,10 @@ export function CheckNoteListPage() {
   }
 
   const changeStatus = async (checkNote: CheckNote, status: string) => {
-    // bkz. sinif yorumu - yalnizca ALINAN + TAHSIL_EDILDI icin "Tahsilat Bankasi" modali
-    // zorunlu acilir; digerleri (CIRO_EDILDI/KARSILIKSIZ/IADE_EDILDI/VERILEN yonundeki TAHSIL
-    // EDILDI) dogrudan gecer.
-    if (checkNote.direction === 'ALINAN' && status === 'TAHSIL_EDILDI') {
+    // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - backend artık VERILEN yönü için de TAHSIL_EDILDI'de
+    // bir Kasa/Banka hesabı zorunlu kılıyor (eskiden yalnızca ALINAN'da modal açılıyordu, VERILEN
+    // hiç postalanmıyordu) - modal artık HER İKİ yön için de açılır.
+    if (status === 'TAHSIL_EDILDI') {
       setCollectingCheck(checkNote)
       setCollectionAccountId('')
       return
@@ -148,14 +151,20 @@ export function CheckNoteListPage() {
       />
 
       {collectingCheck && (
-        <Modal title={`Tahsilat Bankasi Sec - ${collectingCheck.instrumentNumber ?? '#' + collectingCheck.id}`} onClose={() => setCollectingCheck(null)}>
+        // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - VERILEN yönünde (kendi verdiğimiz çek/senedin
+        // bankaca tahsil edilmesi) para hesaptan ÇIKAR, ALINAN'da GİRER - metin yöne göre değişir.
+        <Modal
+          title={`${collectingCheck.direction === 'VERILEN' ? 'Odeme' : 'Tahsilat'} Bankasi Sec - ${collectingCheck.instrumentNumber ?? '#' + collectingCheck.id}`}
+          onClose={() => setCollectingCheck(null)}
+        >
           <p className="form-hint">
-            {money(collectingCheck.amount)} tutarindaki {collectingCheck.instrumentType === 'SENET' ? 'senet' : 'cek'}, paranin girecegi Kasa/Banka
-            hesabi secildiginde otomatik olarak tahsil edilecek ve ilgili virman yevmiye fisi kesilecektir.
+            {money(collectingCheck.amount)} tutarindaki {collectingCheck.instrumentType === 'SENET' ? 'senet' : 'cek'}, paranin{' '}
+            {collectingCheck.direction === 'VERILEN' ? 'cikacagi' : 'girecegi'} Kasa/Banka hesabi secildiginde otomatik olarak{' '}
+            {collectingCheck.direction === 'VERILEN' ? 'odenecek' : 'tahsil edilecek'} ve ilgili yevmiye fisi kesilecektir.
           </p>
           {error && <p className="form-error">{error}</p>}
           <label>
-            Tahsilat Bankasi
+            {collectingCheck.direction === 'VERILEN' ? 'Odeme Bankasi' : 'Tahsilat Bankasi'}
             <select value={collectionAccountId} onChange={(e) => setCollectionAccountId(e.target.value)} required>
               <option value="">Seciniz</option>
               {accounts.map((a) => (
