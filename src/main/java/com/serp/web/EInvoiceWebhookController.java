@@ -120,8 +120,11 @@ public class EInvoiceWebhookController {
     }
 
     private void applyInvoiceStatus(Long id, String status, boolean sales) {
+        // bkz. bulunan gerçek uyumsuzluk - kullanıcının kendi test entegratör paneli
+        // "ACCEPTED" yerine "APPROVED" gönderiyordu; gerçek entegratörler arasında da bu iki
+        // sözcük birbirinin yerine kullanılabiliyor, ikisi de kabul edilir.
         switch (status) {
-            case "ACCEPTED" -> {
+            case "ACCEPTED", "APPROVED" -> {
                 if (sales) {
                     salesInvoiceService.confirmEfatura(id, null);
                 } else {

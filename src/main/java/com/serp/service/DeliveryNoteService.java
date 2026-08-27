@@ -378,8 +378,10 @@ public class DeliveryNoteService {
      * yoksa entegratörün İTTİĞİ bir webhook mu olması; iş sonucu (state geçişi, Karantina stok
      * hareketi) BİREBİR AYNIDIR. */
     public DeliveryNote applyRemoteStatus(DeliveryNote dn, String status) {
+        // bkz. EInvoiceWebhookController#applyInvoiceStatus ile AYNI - "ACCEPTED"/"APPROVED"
+        // gerçek dünyada entegratöre göre değişen eşanlamlı sözcükler.
         return switch (status) {
-            case "ACCEPTED" -> resolveAccepted(dn, true);
+            case "ACCEPTED", "APPROVED" -> resolveAccepted(dn, true);
             case "PARTIAL" -> resolveAccepted(dn, false);
             case "REJECTED" -> resolveRejected(dn);
             case "PENDING" -> deliveryNoteRepository.save(dn);

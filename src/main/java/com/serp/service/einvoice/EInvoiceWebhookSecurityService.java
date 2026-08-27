@@ -11,10 +11,14 @@ import org.springframework.stereotype.Service;
 /**
  * bkz. kullanıcının E-Dönüşüm master promptu bölüm 4 - "Header üzerindeki X-Signature veya
  * Bearer token kontrolünü E_INTEGRATION_WEBHOOK_SECRET ile doğrula. Doğrulanmayan istekleri
- * HTTP 401 ile reddet." {@code X-Signature}: HMAC-SHA256(ham gövde, gizli anahtar) hex - gerçek
- * entegratörlerin yaygın kullandığı standart imza yöntemi. {@code Authorization: Bearer}: gizli
- * anahtarın doğrudan kendisi (daha basit entegratörler için). İkisi de sabit-zamanlı
- * ({@link MessageDigest#isEqual}) karşılaştırılır (zamanlama saldırısı önlemi).
+ * HTTP 401 ile reddet." {@code X-Signature}: ÖNCE HMAC-SHA256(ham gövde, gizli anahtar) hex
+ * olarak denenir (gerçek entegratörlerin yaygın kullandığı standart imza yöntemi); eşleşmezse
+ * gizli anahtarın DOĞRUDAN KENDİSİ olarak da denenir (bkz. gerçek dünyada bulunan bir örnek -
+ * kullanıcının kendi test entegratör panelinin `X-Signature` başlığına HMAC hesaplamadan ham
+ * paylaşılan anahtarı koyması - daha az sofistike entegratörlerde YAYGIN bir kalıp). {@code
+ * Authorization: Bearer}: gizli anahtarın doğrudan kendisi. Üçü de sabit-zamanlı ({@link
+ * MessageDigest#isEqual}) karşılaştırılır (zamanlama saldırısı önlemi) - hangi yol kullanılırsa
+ * kullanılsın, doğrulama HER ZAMAN AYNI yapılandırılmış gizli anahtara karşı yapılır.
  */
 @Service
 public class EInvoiceWebhookSecurityService {
@@ -33,8 +37,9 @@ public class EInvoiceWebhookSecurityService {
             throw new WebhookAuthException("Webhook doğrulaması yapılandırılmamış (E_INTEGRATION_WEBHOOK_SECRET boş).");
         }
         if (signatureHeader != null && !signatureHeader.isBlank()) {
-            String expected = hmacSha256Hex(rawBody, secret);
-            if (constantTimeEquals(expected, signatureHeader.trim())) {
+            String trimmed = signatureHeader.trim();
+            String expectedHmac = hmacSha256Hex(rawBody, secret);
+            if (constantTimeEquals(expectedHmac, trimmed) || constantTimeEquals(secret, trimmed)) {
                 return;
             }
             throw new WebhookAuthException("Geçersiz X-Signature.");
