@@ -323,6 +323,13 @@ public class PurchaseInvoiceController {
      * entegratör simülasyon butonu: efaturaStatus PENDING -> CONFIRMED, stok artar (fatura
      * henüz bir depoya bağlı değilse `targetWarehouseId` - "Hedef Depo" - ZORUNLUDUR) ve
      * Yevmiye Fişi kesilir. */
+    /** bkz. PurchaseInvoiceService#sorgula javadoc'u - E-Dönüşüm master promptu bölüm 3/4. */
+    @PostMapping("/{id}/sorgula")
+    public ResponseEntity<PurchaseInvoiceDto> sorgula(@PathVariable Long id) {
+        PurchaseInvoice result = purchaseInvoiceService.sorgula(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(enrich(purchaseInvoiceMapper.toDto(result)));
+    }
+
     @PostMapping("/{id}/efatura/confirm")
     public ResponseEntity<PurchaseInvoiceDto> confirmEfatura(@PathVariable Long id, @RequestBody(required = false) Map<String, Long> request) {
         Long targetWarehouseId = request == null ? null : request.get("targetWarehouseId");

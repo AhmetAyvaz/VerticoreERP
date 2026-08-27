@@ -69,6 +69,7 @@ import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
+import { IntegrationsSettingsPage } from './pages/settings/IntegrationsSettingsPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
@@ -76,10 +77,6 @@ import { AccountingTransactionsPage } from './pages/transactions/AccountingTrans
 import { InventoryTransactionsPage } from './pages/transactions/InventoryTransactionsPage'
 import { PurchaseTransactionsPage } from './pages/transactions/PurchaseTransactionsPage'
 import { SalesTransactionsPage } from './pages/transactions/SalesTransactionsPage'
-import { EDespatchInboxPage } from './pages/efatura/EDespatchInboxPage'
-import { EDespatchOutboxPage } from './pages/efatura/EDespatchOutboxPage'
-import { EInvoiceInboxPage } from './pages/efatura/EInvoiceInboxPage'
-import { EInvoiceOutboxPage } from './pages/efatura/EInvoiceOutboxPage'
 import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 import { DriverListPage } from './pages/drivers/DriverListPage'
@@ -235,6 +232,9 @@ function App() {
           <Route path="accounting/settings" element={<Navigate to="/system/control-panel" replace />} />
           <Route path="settings/system" element={<Navigate to="/system/control-panel" replace />} />
           <Route path="system/control-panel" element={<SystemControlPanelPage />} />
+          {/* bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altina...
+              Entegrasyonlar" yeni yonetim sayfasi (E_INTEGRATION_* parametreleri, V66). */}
+          <Route path="system/integrations" element={<IntegrationsSettingsPage />} />
           {/* bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
               KALDIRILMASI" master prompt bölüm 2.3 - eski "Sistem Tanımlamaları > Finans &
               Vergi Tanımları"/"Fatura & Satış Tanımları" (sekmeli) sayfaları TAMAMEN kaldırıldı
@@ -250,10 +250,6 @@ function App() {
           <Route path="accounting/setup/invoice-types" element={<InvoiceTypesPage />} />
           <Route path="accounting/setup/payment-types" element={<PaymentTypesPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
-          <Route path="efatura/outbox" element={<EInvoiceOutboxPage />} />
-          <Route path="efatura/inbox" element={<EInvoiceInboxPage />} />
-          <Route path="edespatch/outbox" element={<EDespatchOutboxPage />} />
-          <Route path="edespatch/inbox" element={<EDespatchInboxPage />} />
           {/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
               prompt - eski tekil `/sales/pos` (basit "sepeti doğrudan faturaya çevir" prototipi,
               PosPage.tsx) bu iki ekranla DEĞİŞTİRİLDİ (bkz. PROGRESS.md madde 91). */}

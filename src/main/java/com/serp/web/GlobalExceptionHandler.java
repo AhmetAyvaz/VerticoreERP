@@ -41,6 +41,11 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    @ExceptionHandler(com.serp.security.WebhookAuthException.class)
+    public ResponseEntity<Object> handleWebhookAuth(com.serp.security.WebhookAuthException ex) {
+        return body(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<Object> handleBusinessRuleViolation(BusinessRuleViolationException ex) {
         return body(HttpStatus.CONFLICT, ex.getMessage());

@@ -291,9 +291,20 @@ public class DeliveryNoteController {
     // TEK ve MERKEZİ 7 durumlu e-İrsaliye state machine'i (bkz. DeliveryNoteState.java).
     // =====================================================================================
 
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]": stoğa
+     * DOKUNMAZ, yalnızca TASLAK -&gt; KAYDEDILDI (onay bekliyor). */
     @PostMapping("/{id}/submit-for-approval")
     public ResponseEntity<DeliveryNoteDto> submitForApproval(@PathVariable Long id) {
         DeliveryNote dn = deliveryNoteService.submitForApproval(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "KAYDEDILDI: [Onayla]": KAYDEDILDI
+     * -&gt; ONAYLANDI, stok BURADA uygulanır (Invoice'un mevcut /approve uç noktasıyla
+     * SİMETRİK). */
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<DeliveryNoteDto> approve(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.approve(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
@@ -313,12 +324,11 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
-    /** bkz. DeliveryNoteService#simulateBuyerResponse javadoc'u - "GİB'e Gönder" artık gerçek
-     * entegratör gönderimidir (bkz. {@link #sendToGib}); alıcının kabul/kısmi kabul/red kararı
-     * gerçek bir webhook olmadığından bu AYRI, manuel "Sorgula" uç noktasıyla simüle edilir. */
+    /** bkz. DeliveryNoteService#sorgula javadoc'u - entegratörden belgenin GERÇEK son durumunu
+     * çeker (GET .../status), GIB_ONAYLANDI/KISMI_ONAYLANDI/GIB_REDDEDILDI'ye günceller. */
     @PostMapping("/{id}/sorgula")
     public ResponseEntity<DeliveryNoteDto> sorgula(@PathVariable Long id) {
-        DeliveryNote dn = deliveryNoteService.simulateBuyerResponse(id);
+        DeliveryNote dn = deliveryNoteService.sorgula(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 

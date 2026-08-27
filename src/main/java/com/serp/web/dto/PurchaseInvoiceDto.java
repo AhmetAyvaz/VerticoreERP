@@ -1,5 +1,6 @@
 package com.serp.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -66,4 +67,10 @@ public class PurchaseInvoiceDto {
     /** bkz. InvoiceDto.efaturaSendError/efaturaSentAt ile AYNI (V65). */
     private String efaturaSendError;
     private java.time.LocalDateTime efaturaSentAt;
+
+    /** bkz. InvoiceDto.eInvoiceState/isLocked ile AYNI (E-Dönüşüm master promptu bölüm 3) -
+     * @JsonProperty gerekçesi için InvoiceDto.java yorumuna bkz. */
+    @JsonProperty("eInvoiceState")
+    private String eInvoiceState;
+    private Boolean isLocked;
 }

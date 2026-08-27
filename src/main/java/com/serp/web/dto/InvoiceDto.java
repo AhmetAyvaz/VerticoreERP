@@ -1,5 +1,6 @@
 package com.serp.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -88,4 +89,17 @@ public class InvoiceDto {
      * yapılandırılmamışsa/erişilemezse kullanıcının "GİB'e Gönder" tekrar deneyebilmesi için. */
     private String efaturaSendError;
     private java.time.LocalDateTime efaturaSentAt;
+
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - {@link
+     * com.serp.domain.common.EInvoiceStateResolver}'dan türetilen, salt-okunur, 7 değerli TEK
+     * durum: TASLAK/KAYDEDILDI/ONAYLANDI/CEVAP_BEKLENIYOR/GIB_ONAYLANDI/GIB_REDDEDILDI/
+     * IPTAL_EDILDI. Frontend buton haritası artık bu alanı okur (eski `status`/`efaturaStatus`
+     * ikilisine dağıtılmış ad-hoc mantık YERİNE). */
+    // bkz. bulunan gercek hata - Lombok'un "eInvoiceState" alani icin urettigi getter
+    // (getEInvoiceState) Jackson tarafindan "einvoiceState" (BASINDAKI IKI BUYUK HARF birlikte
+    // kucultuluyor) olarak serilestiriliyordu - frontend'in bekledigi "eInvoiceState" ile
+    // ESLESMIYORDU. @JsonProperty ile JSON anahtari ACIKCA sabitlendi.
+    @JsonProperty("eInvoiceState")
+    private String eInvoiceState;
+    private Boolean isLocked;
 }

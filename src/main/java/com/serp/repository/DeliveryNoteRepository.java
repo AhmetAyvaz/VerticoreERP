@@ -13,4 +13,7 @@ public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long
             Long partyId, Direction direction, DeliveryNoteStatus status, LocalDate date);
 
     List<DeliveryNote> findByCompanyIdAndStatusAndDeliveryDateBefore(Long companyId, DeliveryNoteStatus status, LocalDate date);
+
+    /** bkz. InvoiceRepository#findByEfaturaUuid ile AYNI (E-Dönüşüm master promptu bölüm 4). */
+    java.util.Optional<DeliveryNote> findByEttn(String ettn);
 }

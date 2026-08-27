@@ -1,5 +1,7 @@
 package com.serp.service.einvoice;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serp.service.SystemParameterService;
 import java.io.IOException;
 import java.net.URI;
@@ -12,19 +14,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. kullanicinin "Bu XML verisi... E_INTEGRATOR_BASE_URL adresine POST/SOAP isteği olarak
- * gönderilsin" talimati. Taban adres/API anahtari/zaman asimi {@code EINV_INTEGRATOR_*}
- * system_parameters'indan (V65) sirket bazinda okunur - JDK'nin kendi {@link HttpClient}'i
- * kullanilir (yeni bir kutuphane bagimliligi EKLENMEDI). RabbitMqEventPublisher ile AYNI
- * "best-effort, hatayi yut/logla, is islemini asla ACID-kirici sekilde bozma" ilkesi burada da
- * gecerli - fark su ki burada sonuc (basarili/basarisiz) CAGIRANA donuk bir sekilde raporlanir
- * (bkz. IntegratorSendResult), cunku faturanin/irsaliyenin durumu bu sonuca gore guncellenir.
+ * bkz. kullanicinin "GİB'e Gönder... UBL-TR XML... E_INTEGRATION_BASE_URL adresine POST...
+ * HTTP 200/Success yanıtına göre... güncellensin" (V65) ve devamındaki "E-DÖNÜŞÜM MİMARİSİ VE
+ * ENTEGRASYON REFACTORING" master promptu bölüm 2/4 talimatları. Taban adres/API anahtarı/
+ * zaman aşımı {@code E_INTEGRATION_*} system_parameters'inden (V66 - V65'teki {@code
+ * EINV_INTEGRATOR_*} adlarından yeniden adlandırıldı) şirket bazında okunur - JDK'nin kendi
+ * {@link HttpClient}'i kullanılır (yeni bir kütüphane bağımlılığı EKLENMEDİ).
+ * RabbitMqEventPublisher ile AYNI "best-effort, hatayı yut/logla, iş işlemini asla ACID-kirici
+ * şekilde bozma" ilkesi burada da geçerli - fark şu ki burada sonuç (başarılı/başarısız)
+ * ÇAĞIRANA dönük bir şekilde raporlanır, çünkü faturanın/irsaliyenin durumu bu sonuca göre
+ * güncellenir.
  *
- * <p>{@code EINV_INTEGRATOR_BASE_URL} bos ise (varsayilan, gercek bir entegrator abonesi
- * girilmediyse) hicbir aga cikilmaz - dogrudan "yapilandirilmadi" basarisizligi doner. Bu,
- * eski davranistaki SESSIZ simulasyona (her zaman basarili varsayma) BILINCLI olarak
- * DONULMEDIGI anlamina gelir - kullanici gercek bir entegrasyon istedi, gercek olmayani
- * basariliymis gibi gostermek yaniltici olurdu.
+ * <p>{@code E_INTEGRATION_BASE_URL} boş ise (varsayılan, gerçek bir entegratör aboneliği
+ * girilmediyse) hiçbir ağa çıkılmaz - doğrudan "yapılandırılmadı" başarısızlığı döner. Bu,
+ * sessiz simülasyona (her zaman başarılı varsayma) BİLİNÇLİ olarak DÖNÜLMEDİĞİ anlamına gelir.
  */
 @Component
 public class EInvoiceIntegratorClient {
@@ -47,36 +50,54 @@ public class EInvoiceIntegratorClient {
         public static IntegratorSendResult notConfigured() {
             return new IntegratorSendResult(
                     false, null, null,
-                    "EINV_INTEGRATOR_BASE_URL parametresi tanimli degil - Kontrol Paneli > e-Fatura sekmesinden gercek entegrator adresi girilmeden gonderim yapilamaz.");
+                    "E_INTEGRATION_BASE_URL parametresi tanımlı değil - Sistem > Entegrasyonlar ekranından gerçek entegratör adresi girilmeden gönderim yapılamaz.");
         }
     }
 
-    private final SystemParameterService systemParameterService;
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 4 - "[Sorgula]: Entegratörden belgenin
+     * son UUID durumunu çeker". {@code status}: {@code ACCEPTED}/{@code REJECTED}/{@code
+     * PARTIAL}/{@code PENDING} (entegratörün ham JSON yanıtındaki {@code status} alanı) -
+     * çağıran (bkz. DeliveryNoteService#sorgula, SalesInvoiceService#sorgula) bunu kendi iş
+     * durumuna çevirir. */
+    public record IntegratorQueryResult(boolean success, String status, String errorMessage) {
+        public static IntegratorQueryResult notConfigured() {
+            return new IntegratorQueryResult(
+                    false, null,
+                    "E_INTEGRATION_BASE_URL parametresi tanımlı değil - Sistem > Entegrasyonlar ekranından gerçek entegratör adresi girilmeden sorgulanamaz.");
+        }
+    }
 
-    public EInvoiceIntegratorClient(SystemParameterService systemParameterService) {
+    private record Config(String baseUrl, String apiKey, int timeoutMs) {}
+
+    private final SystemParameterService systemParameterService;
+    private final ObjectMapper objectMapper;
+
+    public EInvoiceIntegratorClient(SystemParameterService systemParameterService, ObjectMapper objectMapper) {
         this.systemParameterService = systemParameterService;
+        this.objectMapper = objectMapper;
+    }
+
+    private Config readConfig(Long companyId) {
+        String baseUrl = systemParameterService.getString(companyId, "E_INTEGRATION_BASE_URL", "");
+        String apiKey = systemParameterService.getString(companyId, "E_INTEGRATION_API_KEY", "");
+        int timeoutMs = systemParameterService.getInteger(companyId, "E_INTEGRATION_TIMEOUT_MS", 15000);
+        return new Config(baseUrl, apiKey, timeoutMs);
     }
 
     public IntegratorSendResult send(Long companyId, DocumentKind kind, String xmlBody) {
-        String baseUrl = systemParameterService.getString(companyId, "EINV_INTEGRATOR_BASE_URL", "");
-        if (baseUrl == null || baseUrl.isBlank()) {
+        Config config = readConfig(companyId);
+        if (config.baseUrl() == null || config.baseUrl().isBlank()) {
             return IntegratorSendResult.notConfigured();
         }
-        String apiKey = systemParameterService.getString(companyId, "EINV_INTEGRATOR_API_KEY", "");
-        int timeoutMs = systemParameterService.getInteger(companyId, "EINV_INTEGRATOR_TIMEOUT_MS", 15000);
+        String url = joinUrl(config.baseUrl(), kind.pathSuffix);
 
-        String url = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        url = url + kind.pathSuffix;
-
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build();
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(config.timeoutMs())).build();
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .timeout(Duration.ofMillis(timeoutMs))
+                .timeout(Duration.ofMillis(config.timeoutMs()))
                 .header("Content-Type", "application/xml; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(xmlBody, java.nio.charset.StandardCharsets.UTF_8));
-        if (apiKey != null && !apiKey.isBlank()) {
-            requestBuilder.header("Authorization", "Bearer " + apiKey);
-        }
+        authorize(requestBuilder, config);
 
         try {
             HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
@@ -94,9 +115,60 @@ public class EInvoiceIntegratorClient {
                 Thread.currentThread().interrupt();
             }
             log.warn("e-Fatura/e-İrsaliye entegratörüne erişilemedi: url={} hata={}", url, e.toString());
-            String detail = e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.getClass().getSimpleName();
-            return new IntegratorSendResult(false, null, null, "Entegratöre erişilemedi: " + detail);
+            return new IntegratorSendResult(false, null, null, "Entegratöre erişilemedi: " + detail(e));
         }
+    }
+
+    /** bkz. sınıf yorumu - GET {@code {baseUrl}{kind}/{uuid}/status}, JSON yanıtındaki {@code
+     * status} alanını okur (jenerik entegratör sözleşmesi - belirli bir gerçek satıcının API'si
+     * DEĞİL, {@link UblXmlBuilder}/{@link #send} ile AYNI "genel amaçlı adaptör" ilkesi). */
+    public IntegratorQueryResult query(Long companyId, DocumentKind kind, String uuid) {
+        Config config = readConfig(companyId);
+        if (config.baseUrl() == null || config.baseUrl().isBlank()) {
+            return IntegratorQueryResult.notConfigured();
+        }
+        String url = joinUrl(config.baseUrl(), kind.pathSuffix) + "/" + uuid + "/status";
+
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(config.timeoutMs())).build();
+        HttpRequest.Builder requestBuilder =
+                HttpRequest.newBuilder().uri(URI.create(url)).timeout(Duration.ofMillis(config.timeoutMs())).GET();
+        authorize(requestBuilder, config);
+
+        try {
+            HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("e-Fatura/e-İrsaliye Sorgula başarısız yanıt döndü: url={} status={}", url, response.statusCode());
+                return new IntegratorQueryResult(
+                        false, null, "Entegratör HTTP " + response.statusCode() + " döndü: " + trim(response.body()));
+            }
+            JsonNode node = objectMapper.readTree(response.body());
+            String status = node.hasNonNull("status") ? node.get("status").asText() : null;
+            if (status == null || status.isBlank()) {
+                return new IntegratorQueryResult(false, null, "Entegratör yanıtında 'status' alanı yok: " + trim(response.body()));
+            }
+            return new IntegratorQueryResult(true, status.toUpperCase(java.util.Locale.ROOT), null);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("e-Fatura/e-İrsaliye Sorgula sırasında entegratöre erişilemedi: url={} hata={}", url, e.toString());
+            return new IntegratorQueryResult(false, null, "Entegratöre erişilemedi: " + detail(e));
+        }
+    }
+
+    private static void authorize(HttpRequest.Builder requestBuilder, Config config) {
+        if (config.apiKey() != null && !config.apiKey().isBlank()) {
+            requestBuilder.header("Authorization", "Bearer " + config.apiKey());
+        }
+    }
+
+    private static String joinUrl(String baseUrl, String suffix) {
+        String url = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        return url + suffix;
+    }
+
+    private static String detail(Exception e) {
+        return e.getMessage() != null && !e.getMessage().isBlank() ? e.getMessage() : e.getClass().getSimpleName();
     }
 
     private static String trim(String s) {

@@ -50,7 +50,12 @@ public class SecurityConfig {
             throws Exception {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**", "/graphql", "/error")
+                // bkz. kullanicinin E-Donusum master promptu bolum 4 - webhook uc noktalari
+                // harici entegrator tarafindan cagrilir (bizim bir kullanicimiz DEGIL), kendi
+                // kimlik dogrulamasini X-Signature/Bearer + E_INTEGRATION_WEBHOOK_SECRET ile
+                // yapar (bkz. EInvoiceWebhookSecurityService/EInvoiceWebhookController).
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                "/api/auth/**", "/graphql", "/error", "/api/v1/efatura/webhook", "/api/v1/eirsaliye/webhook")
                         .permitAll()
                         .anyRequest()
                         .authenticated())

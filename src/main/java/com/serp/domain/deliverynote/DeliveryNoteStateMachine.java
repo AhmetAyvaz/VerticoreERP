@@ -6,10 +6,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - {@link
- * DeliveryNoteState} javadoc'undaki 5-statülük sadeleşmiş akışın merkezi guard'ı (önceki
- * 7-statülük sürümüyle AYNI mimari ilke - frontend'in gizlediği aksiyonların TEKRAR, bağımsız
- * olarak backend'de doğrulandığı TEK yer).
+ * bkz. {@link DeliveryNoteState} javadoc'u - kullanıcının E-Dönüşüm master promptu bölüm 3
+ * "Backend Yetki Katmanında Birebir Uygula" talimatının merkezi guard'ı. Frontend'in gizlediği
+ * aksiyonların TEKRAR, bağımsız olarak backend'de doğrulandığı TEK yer.
  */
 public final class DeliveryNoteStateMachine {
 
@@ -18,24 +17,26 @@ public final class DeliveryNoteStateMachine {
     private static final Map<DeliveryNoteState, Set<DeliveryNoteState>> EDGES = new EnumMap<>(DeliveryNoteState.class);
 
     static {
-        EDGES.put(DeliveryNoteState.TASLAK, EnumSet.of(DeliveryNoteState.GONDERIME_HAZIR));
+        EDGES.put(DeliveryNoteState.TASLAK, EnumSet.of(DeliveryNoteState.KAYDEDILDI));
+        // KAYDEDILDI -> TASLAK (Reddet, stok YOK - reverseStock çağrılmaz) veya ONAYLANDI
+        // (Onayla, stok BURADA uygulanır).
+        EDGES.put(DeliveryNoteState.KAYDEDILDI, EnumSet.of(DeliveryNoteState.TASLAK, DeliveryNoteState.ONAYLANDI));
+        // ONAYLANDI -> TASLAK (Taslağa Geri Al, stok VAR - reverseStock çağrılır), HATA_ALINDI
+        // (gerçek entegratör HTTP hatası) veya doğrudan GİB sonuçlarından biri (Sorgula gerçek
+        // gönderim yapmadan da - ör. göç edilen eski veri - çağrılabilsin diye geniş tutuldu).
         EDGES.put(
-                DeliveryNoteState.GONDERIME_HAZIR,
+                DeliveryNoteState.ONAYLANDI,
                 EnumSet.of(
                         DeliveryNoteState.TASLAK,
-                        DeliveryNoteState.KESINLESTI,
-                        DeliveryNoteState.REDDEDILDI,
-                        // bkz. DeliveryNoteState javadoc'u (V65) - gerçek entegratör HTTP
-                        // çağrısı başarısız olursa buraya düşer.
-                        DeliveryNoteState.HATA_ALINDI));
-        // bkz. DeliveryNoteState javadoc'u (V65) - HATA_ALINDI artık GERÇEK bir üreticiye
-        // sahip: kullanıcı ya TASLAK'a çekip (stok geri alınır) belgeyi düzenler, ya da
-        // GONDERIME_HAZIR'a dönüp (stok TEKRAR uygulanmadan) gönderimi tekrar dener.
-        EDGES.put(
-                DeliveryNoteState.HATA_ALINDI,
-                EnumSet.of(DeliveryNoteState.TASLAK, DeliveryNoteState.GONDERIME_HAZIR));
-        // KESINLESTI/REDDEDILDI TERMİNAL durumlardır - bu state machine'in dışında AYRI belgeler
-        // (Faturalaştır) veya salt-okunur görünümler (Hatalı/Eksik Listesi) üretilir/açılır.
+                        DeliveryNoteState.HATA_ALINDI,
+                        DeliveryNoteState.GIB_ONAYLANDI,
+                        DeliveryNoteState.KISMI_ONAYLANDI,
+                        DeliveryNoteState.GIB_REDDEDILDI));
+        // HATA_ALINDI -> TASLAK (stok geri alınır) veya ONAYLANDI (stok TEKRAR uygulanmadan
+        // yeniden gönderim denemesi).
+        EDGES.put(DeliveryNoteState.HATA_ALINDI, EnumSet.of(DeliveryNoteState.TASLAK, DeliveryNoteState.ONAYLANDI));
+        // GIB_ONAYLANDI/KISMI_ONAYLANDI/GIB_REDDEDILDI TERMİNAL durumlardır - bu state
+        // machine'in dışında AYRI belgeler (Faturalaştır, Kopyala/Yeni Taslak) üretilir.
     }
 
     public static boolean canTransition(DeliveryNoteState from, DeliveryNoteState to) {

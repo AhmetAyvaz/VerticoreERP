@@ -1,0 +1,242 @@
+{
+  "info": {
+    "name": "SERP e-Dönüşüm (e-Fatura & e-İrsaliye) Entegrasyon Koleksiyonu",
+    "description": "bkz. kullanıcının \"MASTER PROMPT: E-DÖNÜŞÜM (E-FATURA & E-İRSALİYE) MİMARİSİ VE ENTEGRASYON REFACTORING\" bölüm 5. Bu koleksiyon SERP'in GİB'e Gönder/Sorgula aksiyonlarını VE entegratörün SERP'e geri bildirdiği webhook uç noktalarını test etmek içindir - örnek UBL-TR 2.1 gönderim XML'i, örnek Sorgula isteği/yanıtı ve örnek Webhook ONAY/RED/KISMI ONAY JSON gövdelerini içerir. baseUrl varsayılan http://localhost:8080'dir.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "invoiceId", "value": "1" },
+    { "key": "purchaseInvoiceId", "value": "1" },
+    { "key": "deliveryNoteId", "value": "1" },
+    { "key": "efaturaUuid", "value": "00000000-0000-0000-0000-000000000000" },
+    { "key": "eirsaliyeUuid", "value": "11111111-1111-1111-1111-111111111111" },
+    { "key": "webhookSecret", "value": "SUPER-SECRET-KEY" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Kimlik Doğrulama",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.token) { pm.collectionVariables.set('token', body.token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+            },
+            "auth": { "type": "noauth" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sistem > Entegrasyonlar Ayarları",
+      "item": [
+        {
+          "name": "Entegrasyon parametrelerini getir (module=SYSTEM)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/settings/parameters?module=SYSTEM" }
+        },
+        {
+          "name": "E_INTEGRATION_BASE_URL güncelle",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/settings/parameters/E_INTEGRATION_BASE_URL",
+            "body": { "mode": "raw", "raw": "{\n  \"value\": \"https://entegrator.ornek.com/api/v1\"\n}" }
+          }
+        },
+        {
+          "name": "E_INTEGRATION_WEBHOOK_SECRET güncelle",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/settings/parameters/E_INTEGRATION_WEBHOOK_SECRET",
+            "body": { "mode": "raw", "raw": "{\n  \"value\": \"{{webhookSecret}}\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Satış Faturası - GİB Yaşam Döngüsü",
+      "item": [
+        {
+          "name": "GİB'e Gönder (gerçek UBL-TR XML + entegratör POST)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/sales/invoices/{{invoiceId}}/send-to-gib",
+            "description": "Backend bu çağrı sırasında aşağıdaki 'Örnek Üretilen UBL-TR 2.1 XML' öğesindekine benzer bir gövdeyi entegratöre POST eder; başarılı (HTTP 2xx) yanıtta fatura CEVAP_BEKLENIYOR durumuna geçer."
+          }
+        },
+        {
+          "name": "Sorgula (CEVAP_BEKLENIYOR -> GIB_ONAYLANDI | GIB_REDDEDILDI)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/sales/invoices/{{invoiceId}}/sorgula" }
+        },
+        {
+          "name": "Örnek Üretilen UBL-TR 2.1 XML (dokümantasyon amaçlı)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/xml" }],
+            "url": "https://entegrator.ornek.com/api/v1/invoices",
+            "description": "SERP'in UblXmlBuilder.java tarafından gerçekten üretilen UBL-TR 2.1 Invoice XML örneği - bu istek entegratörün taban adresine, EInvoiceIntegratorClient tarafından otomatik POST edilir (yukarıdaki 'GİB'e Gönder' isteğinin arka planda yaptığı budur).",
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"\n         xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\n         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n  <cbc:ProfileID>TEMELFATURA</cbc:ProfileID>\n  <cbc:ID>FAT-2026-000030</cbc:ID>\n  <cbc:UUID>{{efaturaUuid}}</cbc:UUID>\n  <cbc:IssueDate>2026-08-27</cbc:IssueDate>\n  <cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>\n  <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>\n  <cbc:LineCountNumeric>1</cbc:LineCountNumeric>\n  <cac:AccountingSupplierParty>\n    <cac:Party>\n      <cac:PartyIdentification><cbc:ID schemeID=\"VKN\">1234567890</cbc:ID></cac:PartyIdentification>\n      <cac:PartyName><cbc:Name>Demo Ticaret A.S.</cbc:Name></cac:PartyName>\n      <cac:PostalAddress><cbc:StreetName>Ihsan Karaosmanoglu Cad. No:12 Kat:3, Sisli / Istanbul</cbc:StreetName></cac:PostalAddress>\n      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>Sisli Vergi Dairesi</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n    </cac:Party>\n  </cac:AccountingSupplierParty>\n  <cac:AccountingCustomerParty>\n    <cac:Party>\n      <cac:PartyIdentification><cbc:ID schemeID=\"VKN\">1950346288</cbc:ID></cac:PartyIdentification>\n      <cac:PartyName><cbc:Name>Demir Gida Sanayi Ticaret Limited Sirketi</cbc:Name></cac:PartyName>\n      <cac:PostalAddress><cbc:StreetName>-</cbc:StreetName></cac:PostalAddress>\n      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>Bornova Vergi Dairesi</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n    </cac:Party>\n  </cac:AccountingCustomerParty>\n  <cac:InvoiceLine>\n    <cbc:ID>1</cbc:ID>\n    <cbc:InvoicedQuantity unitCode=\"C62\">2</cbc:InvoicedQuantity>\n    <cbc:LineExtensionAmount currencyID=\"TRY\">100.00</cbc:LineExtensionAmount>\n    <cac:TaxTotal>\n      <cbc:TaxAmount currencyID=\"TRY\">20.00</cbc:TaxAmount>\n      <cac:TaxSubtotal>\n        <cbc:TaxableAmount currencyID=\"TRY\">100.00</cbc:TaxableAmount>\n        <cbc:TaxAmount currencyID=\"TRY\">20.00</cbc:TaxAmount>\n        <cbc:Percent>20</cbc:Percent>\n        <cac:TaxCategory><cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n      </cac:TaxSubtotal>\n    </cac:TaxTotal>\n    <cac:Item>\n      <cbc:Name>kalem</cbc:Name>\n      <cac:SellersItemIdentification><cbc:ID>URN-2026-000001</cbc:ID></cac:SellersItemIdentification>\n    </cac:Item>\n    <cac:Price>\n      <cbc:PriceAmount currencyID=\"TRY\">50.00</cbc:PriceAmount>\n      <cbc:BaseQuantity unitCode=\"C62\">1</cbc:BaseQuantity>\n    </cac:Price>\n  </cac:InvoiceLine>\n  <cac:TaxTotal>\n    <cbc:TaxAmount currencyID=\"TRY\">20.00</cbc:TaxAmount>\n  </cac:TaxTotal>\n  <cac:LegalMonetaryTotal>\n    <cbc:LineExtensionAmount currencyID=\"TRY\">100.00</cbc:LineExtensionAmount>\n    <cbc:TaxExclusiveAmount currencyID=\"TRY\">100.00</cbc:TaxExclusiveAmount>\n    <cbc:TaxInclusiveAmount currencyID=\"TRY\">120.00</cbc:TaxInclusiveAmount>\n    <cbc:PayableAmount currencyID=\"TRY\">120.00</cbc:PayableAmount>\n  </cac:LegalMonetaryTotal>\n</Invoice>\n"
+            }
+          }
+        },
+        {
+          "name": "Örnek Sorgula Yanıtı (entegratörün SERP'e döndüğü JSON)",
+          "request": {
+            "method": "GET",
+            "url": "https://entegrator.ornek.com/api/v1/invoices/{{efaturaUuid}}/status",
+            "description": "SERP'in EInvoiceIntegratorClient#query'nin beklediği yanıt şekli - 'status' alanı ACCEPTED | REJECTED | PENDING olabilir (fatura için PARTIAL geçerli değildir)."
+          },
+          "response": [
+            {
+              "name": "200 - Onaylandı",
+              "originalRequest": { "method": "GET", "url": "https://entegrator.ornek.com/api/v1/invoices/{{efaturaUuid}}/status" },
+              "code": 200,
+              "body": "{\n  \"status\": \"ACCEPTED\",\n  \"message\": \"GİB tarafından onaylandı.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. e-İrsaliye - GİB Yaşam Döngüsü",
+      "item": [
+        {
+          "name": "GİB'e Gönder (gerçek UBL-TR DespatchAdvice XML + entegratör POST)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/delivery-notes/{{deliveryNoteId}}/send-to-gib" }
+        },
+        {
+          "name": "Sorgula (ONAYLANDI -> GIB_ONAYLANDI | KISMI_ONAYLANDI | GIB_REDDEDILDI)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/delivery-notes/{{deliveryNoteId}}/sorgula" }
+        },
+        {
+          "name": "Örnek Üretilen UBL-TR 2.1 DespatchAdvice XML (dokümantasyon amaçlı)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/xml" }],
+            "url": "https://entegrator.ornek.com/api/v1/despatch-advices",
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DespatchAdvice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2\"\n         xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\n         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n  <cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>\n  <cbc:ID>IRS-2026-000035</cbc:ID>\n  <cbc:UUID>{{eirsaliyeUuid}}</cbc:UUID>\n  <cbc:IssueDate>2026-08-27</cbc:IssueDate>\n  <cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>\n  <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>\n  <cbc:LineCountNumeric>1</cbc:LineCountNumeric>\n  <cac:DespatchSupplierParty>\n    <cac:Party>\n      <cac:PartyIdentification><cbc:ID schemeID=\"VKN\">1234567890</cbc:ID></cac:PartyIdentification>\n      <cac:PartyName><cbc:Name>Demo Ticaret A.S.</cbc:Name></cac:PartyName>\n      <cac:PostalAddress><cbc:StreetName>-</cbc:StreetName></cac:PostalAddress>\n      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>Sisli Vergi Dairesi</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n    </cac:Party>\n  </cac:DespatchSupplierParty>\n  <cac:DeliveryCustomerParty>\n    <cac:Party>\n      <cac:PartyIdentification><cbc:ID schemeID=\"VKN\">1950346288</cbc:ID></cac:PartyIdentification>\n      <cac:PartyName><cbc:Name>Demir Gida Sanayi Ticaret Limited Sirketi</cbc:Name></cac:PartyName>\n      <cac:PostalAddress><cbc:StreetName>-</cbc:StreetName></cac:PostalAddress>\n      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>Bornova Vergi Dairesi</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n    </cac:Party>\n  </cac:DeliveryCustomerParty>\n  <cac:DespatchLine>\n    <cbc:ID>1</cbc:ID>\n    <cbc:DeliveredQuantity unitCode=\"C62\">4</cbc:DeliveredQuantity>\n    <cac:Item>\n      <cbc:Name>kalem</cbc:Name>\n      <cac:SellersItemIdentification><cbc:ID>URN-2026-000001</cbc:ID></cac:SellersItemIdentification>\n    </cac:Item>\n  </cac:DespatchLine>\n</DespatchAdvice>\n"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Webhook (Entegratörden SERP'e - permitAll, JWT gerekmez)",
+      "item": [
+        {
+          "name": "e-Fatura Webhook - ONAY",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{webhookSecret}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/efatura/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{efaturaUuid}}\",\n  \"status\": \"ACCEPTED\",\n  \"message\": \"Fatura GİB tarafından başarıyla onaylandı.\"\n}"
+            },
+            "description": "Kimlik doğrulama: X-Signature (HMAC-SHA256(gövde, E_INTEGRATION_WEBHOOK_SECRET) hex) VEYA (bu örnekteki gibi) Authorization: Bearer <secret>. Belge zaten CONFIRMED/REJECTED ise 200 OK + {result: ALREADY_PROCESSED} döner (idempotency)."
+          }
+        },
+        {
+          "name": "e-Fatura Webhook - RED",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{webhookSecret}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/efatura/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{efaturaUuid}}\",\n  \"status\": \"REJECTED\",\n  \"message\": \"Fatura formatı GİB şeması ile uyuşmuyor.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "e-İrsaliye Webhook - ONAY (Tam Kabul)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Signature", "value": "<hex(HMAC-SHA256(body, E_INTEGRATION_WEBHOOK_SECRET))>" }
+            ],
+            "url": "{{baseUrl}}/api/v1/eirsaliye/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{eirsaliyeUuid}}\",\n  \"status\": \"ACCEPTED\",\n  \"message\": \"Alıcı tüm kalemleri kabul etti.\"\n}"
+            },
+            "description": "Kimlik doğrulama örneği X-Signature ile: gerçek bir istekte bu değer hex(HMAC-SHA256(ham JSON gövde, E_INTEGRATION_WEBHOOK_SECRET)) olmalıdır (bkz. EInvoiceWebhookSecurityService.java)."
+          }
+        },
+        {
+          "name": "e-İrsaliye Webhook - KISMİ ONAY",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{webhookSecret}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/eirsaliye/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{eirsaliyeUuid}}\",\n  \"status\": \"PARTIAL\",\n  \"message\": \"Bir kalemde hasar tespit edildi, kısmi kabul.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "e-İrsaliye Webhook - RED",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{webhookSecret}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/eirsaliye/webhook",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{eirsaliyeUuid}}\",\n  \"status\": \"REJECTED\",\n  \"message\": \"Sevkiyat alıcı tarafından tamamen reddedildi, mal geri dönüyor.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Webhook - Yetkisiz İstek (401 beklenir)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/efatura/webhook",
+            "body": { "mode": "raw", "raw": "{\n  \"uuid\": \"{{efaturaUuid}}\",\n  \"status\": \"ACCEPTED\"\n}" },
+            "description": "X-Signature/Authorization başlığı YOK - E_INTEGRATION_WEBHOOK_SECRET boş ya da eşleşmiyorsa 401 döner (bkz. WebhookAuthException)."
+          }
+        }
+      ]
+    }
+  ]
+}

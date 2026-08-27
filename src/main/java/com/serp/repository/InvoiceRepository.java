@@ -14,6 +14,10 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     List<Invoice> findByCustomerIdAndStatusAndPaymentTypeAndDueDateBefore(
             Long customerId, DocumentStatus status, PaymentType paymentType, LocalDate date);
 
+    /** bkz. E-Dönüşüm master promptu bölüm 4 - webhook uç noktası belgeyi yalnızca UUID ile
+     * tanır (harici çağıran şirket/companyId bilmez - şirket bu kayıttan ÇÖZÜLÜR). */
+    java.util.Optional<Invoice> findByEfaturaUuid(String efaturaUuid);
+
     boolean existsByCustomerId(Long customerId);
 
     /** bkz. PROGRESS.md madde 37 - Musteri DataGrid'inde "Son Islem Tarihi" kolonu

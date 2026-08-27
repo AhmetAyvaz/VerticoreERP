@@ -120,7 +120,8 @@ public class DeliveryNoteService {
         // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - yeni 5
         // statülük modelde TEK stoksuz durum TASLAK'tır (eskiden TASLAK+ONAY_BEKLIYOR ikisi de
         // stoksuzdu, ONAY_BEKLIYOR artık ayrı bir statü olarak YOK - bkz. DeliveryNoteState).
-        boolean stockWasApplied = deliveryNote.getState() != DeliveryNoteState.TASLAK;
+        boolean stockWasApplied =
+                deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI;
         if (stockWasApplied) {
             reverseStock(deliveryNote);
         }
@@ -212,28 +213,38 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
     }
 
-    /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - "Taslak" -&gt;
-     * "Gönderime Hazır" TEK adımda (eski 2 adımlı "Onaya Gönder -&gt; Onayla" akışı BİRLEŞTİRİLDİ,
-     * ayrı bir "Onayla" uç noktası artık YOK). bkz. {@link #create} - stok BURADA (TASLAK -&gt;
-     * GONDERIME_HAZIR geçişinin TEK ve gerçek giriş noktası) uygulanır; devamındaki hiçbir aşama
-     * (sendToGib) stoğu TEKRAR etkilemez - bir irsaliye GONDERIME_HAZIR'a bir kez ulaştığında
-     * stoğu iptal edilene/faturaya dönüşene kadar "uygulanmış" kabul edilir (bkz. {@link #cancel}). */
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]" / "KAYDEDILDI:
+     * [Onayla],[Reddet]" satırları: eski "TEK adımlı Onaya Gönder+Onayla birleşik" tasarımı
+     * (bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master promptu) bu yeni, daha ayrıntılı
+     * durum haritasıyla BİLİNÇLİ olarak GERİ AYRIŞTIRILDI - "Kaydet" artık STOĞA DOKUNMAZ,
+     * yalnızca TASLAK -&gt; KAYDEDILDI (onay bekliyor) geçişidir; stok uygulaması {@link
+     * #approve}'a taşındı (Invoice'un mevcut submitForApproval/approve ikilisiyle SİMETRİK). */
     @Transactional
     public DeliveryNote submitForApproval(Long id) {
-        DeliveryNote saved = transitionTo(id, DeliveryNoteState.GONDERIME_HAZIR);
+        return transitionTo(id, DeliveryNoteState.KAYDEDILDI);
+    }
+
+    /** bkz. {@link #submitForApproval} javadoc'u - "Onayla": KAYDEDILDI -&gt; ONAYLANDI, stok
+     * BURADA (bu akışın TEK ve gerçek giriş noktası) uygulanır; devamındaki hiçbir aşama
+     * (sendToGib) stoğu TEKRAR etkilemez. */
+    @Transactional
+    public DeliveryNote approve(Long id) {
+        DeliveryNote saved = transitionTo(id, DeliveryNoteState.ONAYLANDI);
         applyStock(saved);
         return saved;
     }
 
-    /** bkz. sınıf yorumu - "Gönderime Hazır" -&gt; "Taslak" ("Taslağa Geri Al", eski "Reddet
-     * (ONAY_BEKLIYOR'da)" aksiyonunun yerini alır). Stok artık BURADA reverse edilir - eski
-     * modelde ONAY_BEKLIYOR'da hiç stok YOKTU, yeni modelde GONDERIME_HAZIR'a ulaşan HER
-     * irsaliyenin stoğu ZATEN uygulanmıştır (bkz. {@link #submitForApproval}). */
+    /** bkz. sınıf yorumu - "Taslağa Geri Al"/"Reddet": KAYDEDILDI'dan (stok HENÜZ YOK) ya da
+     * ONAYLANDI/HATA_ALINDI'dan (stok VAR) TASLAK'a döner - stok yalnızca İKİNCİ durumda ters
+     * kayıtla geri alınır (bkz. {@link #cancel}'daki AYNI "stockWasApplied" ilkesi). */
     @Transactional
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
         DeliveryNoteStateMachine.assertTransition(dn.getState(), DeliveryNoteState.TASLAK);
-        reverseStock(dn);
+        boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI;
+        if (stockWasApplied) {
+            reverseStock(dn);
+        }
         dn.setState(DeliveryNoteState.TASLAK);
         dn.setApprovalRejectionReason(reason);
         return deliveryNoteRepository.save(dn);
@@ -257,10 +268,10 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote sendToGib(Long id) {
         DeliveryNote dn = get(id);
-        if (dn.getState() != DeliveryNoteState.GONDERIME_HAZIR && dn.getState() != DeliveryNoteState.HATA_ALINDI) {
+        if (dn.getState() != DeliveryNoteState.ONAYLANDI && dn.getState() != DeliveryNoteState.HATA_ALINDI) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Yalnızca Gönderime Hazır veya Hata Alındı durumundaki irsaliye GİB'e gönderilebilir: id=" + id);
+                    "Yalnızca Onaylandı veya Hata Alındı durumundaki irsaliye GİB'e gönderilebilir: id=" + id);
         }
 
         Company company = companyRepository
@@ -300,7 +311,7 @@ public class DeliveryNoteService {
         dn.setEttn(uuid);
         dn.setIntegratorSentAt(LocalDateTime.now());
         if (result.success()) {
-            dn.setState(DeliveryNoteState.GONDERIME_HAZIR);
+            dn.setState(DeliveryNoteState.ONAYLANDI);
             dn.setGibErrorMessage(null);
         } else {
             dn.setState(DeliveryNoteState.HATA_ALINDI);
@@ -337,26 +348,52 @@ public class DeliveryNoteService {
                 null);
     }
 
-    /** bkz. sınıf yorumu ({@link #sendToGib} javadoc'u) - eski, {@code sendToGib} içine gömülü
-     * rastgele Kabul/Kısmi Kabul/Red simülasyonu (DAVRANIŞ DEĞİŞMEDEN) buraya taşındı: %70 Tam
-     * Kabul + %15 Kısmi Kabul (ikisi de KESINLESTI), %15 Red (REDDEDILDI). Yalnızca GERÇEKTEN
-     * gönderilmiş (integratorSentAt dolu) bir belge için anlamlıdır - state hâlâ
-     * GONDERIME_HAZIR olmalıdır (gönderim başarısızsa HATA_ALINDI'dadır, burada çağrılamaz). */
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 4 - "[Sorgula]: Entegratörden belgenin
+     * son UUID durumunu çeker; statüyü GIB_ONAYLANDI, GIB_REDDEDILDI veya KISMI_ONAYLANDI olarak
+     * günceller." Eski rastgele simülasyon (bkz. git geçmişi - %70/%15/%15) YERİNE artık GERÇEK
+     * bir {@link EInvoiceIntegratorClient#query} çağrısı yapılır; entegratör yapılandırılmamışsa
+     * (bkz. {@link #sendToGib} ile AYNI ilke) hata döner - sessiz simülasyona DÖNÜLMEDİ. Yalnızca
+     * GERÇEKTEN gönderilmiş (integratorSentAt dolu) bir belge için anlamlıdır. */
     @Transactional
-    public DeliveryNote simulateBuyerResponse(Long id) {
+    public DeliveryNote sorgula(Long id) {
         DeliveryNote dn = get(id);
-        if (!DeliveryNoteStateMachine.canTransition(dn.getState(), DeliveryNoteState.KESINLESTI) || dn.getIntegratorSentAt() == null) {
+        if (dn.getState() != DeliveryNoteState.ONAYLANDI || dn.getIntegratorSentAt() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Yalnızca gerçekten gönderilmiş (Gönderime Hazır + entegratöre iletilmiş) irsaliye sorgulanabilir: id=" + id);
+                    "Yalnızca gerçekten gönderilmiş (Onaylandı + entegratöre iletilmiş) irsaliye sorgulanabilir: id=" + id);
         }
-        double roll = ThreadLocalRandom.current().nextDouble();
-        DeliveryNote saved;
-        if (roll < 0.85) {
-            saved = resolveAccepted(dn, roll < 0.70);
-        } else {
-            saved = resolveRejected(dn);
+        EInvoiceIntegratorClient.IntegratorQueryResult result =
+                eInvoiceIntegratorClient.query(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, dn.getEttn());
+        if (!result.success()) {
+            throw new BusinessRuleViolationException("İrsaliye sorgulanamadı: " + result.errorMessage());
         }
+        DeliveryNote saved = applyRemoteStatus(dn, result.status());
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** bkz. {@link #sorgula} javadoc'u - ORTAK statü-uygulama mantığı; {@link
+     * com.serp.web.EInvoiceWebhookController} tarafından da (entegratörün kendi PUSH ettiği
+     * webhook bildirimi için) kullanılır - tek fark tetikleyicinin kendi ÇEKtiğimiz bir sorgu mu
+     * yoksa entegratörün İTTİĞİ bir webhook mu olması; iş sonucu (state geçişi, Karantina stok
+     * hareketi) BİREBİR AYNIDIR. */
+    public DeliveryNote applyRemoteStatus(DeliveryNote dn, String status) {
+        return switch (status) {
+            case "ACCEPTED" -> resolveAccepted(dn, true);
+            case "PARTIAL" -> resolveAccepted(dn, false);
+            case "REJECTED" -> resolveRejected(dn);
+            case "PENDING" -> deliveryNoteRepository.save(dn);
+            default -> throw new BusinessRuleViolationException("Entegratörden bilinmeyen durum döndü: " + status);
+        };
+    }
+
+    /** bkz. {@link com.serp.web.EInvoiceWebhookController} - webhook'un ETTN ile bulduğu belgeyi
+     * (halihazırda ONAYLANDI + gönderilmiş olmalı) sonuca uygular; zaten sonuçlanmışsa (idempotency,
+     * bkz. controller) buraya hiç ÇAĞRILMAZ. */
+    @Transactional
+    public DeliveryNote receiveWebhookStatus(Long id, String status) {
+        DeliveryNote dn = get(id);
+        DeliveryNote saved = applyRemoteStatus(dn, status);
         Hibernate.initialize(saved.getItems());
         return saved;
     }
@@ -370,12 +407,12 @@ public class DeliveryNoteService {
         return saved;
     }
 
-    /** bkz. sınıf yorumu - "GİB'e Gönder / Sorgula" simülasyonu: Tam Kabul (fullAcceptance=true)
-     * veya Kısmi Kabul (false, eski ayrı KISMI_KABUL durumunun yerini alan senaryo) - HER İKİSİ
-     * DE {@code KESINLESTI} yazar; kalem-bazlı accepted/rejected miktar ve Karantina stok
-     * hareketi mantığı (bkz. DeliveryNoteState "Kısmi Kabul'ün akıbeti" notu) DEĞİŞMEDEN çalışır. */
+    /** bkz. {@link #sorgula} javadoc'u - Tam Kabul (fullAcceptance=true) -&gt; GIB_ONAYLANDI,
+     * Kısmi Kabul (false) -&gt; KISMI_ONAYLANDI (bkz. DeliveryNoteState "KISMI_ONAYLANDI'nın
+     * geri gelmesi" notu - V45'te KESINLESTI'ye birleştirilmişti, bu master promptla AYRIŞTI);
+     * kalem-bazlı accepted/rejected miktar ve Karantina stok hareketi mantığı DEĞİŞMEDEN çalışır. */
     private DeliveryNote resolveAccepted(DeliveryNote dn, boolean fullAcceptance) {
-        dn.setState(DeliveryNoteState.KESINLESTI);
+        dn.setState(fullAcceptance ? DeliveryNoteState.GIB_ONAYLANDI : DeliveryNoteState.KISMI_ONAYLANDI);
         if (fullAcceptance) {
             for (DeliveryNoteItem item : dn.getItems()) {
                 item.setAcceptedQuantity(item.getQuantity());
@@ -396,7 +433,7 @@ public class DeliveryNoteService {
      * dönüyor) senaryosu somut olarak ele alınmıştır (Satın Alma tarafında "iade" zaten ayrı,
      * mevcut İade modülüyle - bkz. madde 61 - yönetilir). */
     private DeliveryNote resolveRejected(DeliveryNote dn) {
-        dn.setState(DeliveryNoteState.REDDEDILDI);
+        dn.setState(DeliveryNoteState.GIB_REDDEDILDI);
         if (dn.getDirection() == Direction.SALES) {
             for (DeliveryNoteItem item : dn.getItems()) {
                 item.setRejectedQuantity(item.getQuantity());
@@ -462,9 +499,13 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote copyAsNewDraft(Long originalId) {
         DeliveryNote original = get(originalId);
-        if (original.getState() != DeliveryNoteState.REDDEDILDI) {
+        // bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "[Kopyala/Yenile]" hem
+        // GIB_REDDEDILDI hem IPTAL_EDILDI (status=CANCELLED) satırlarında listeleniyor.
+        boolean copyable = original.getState() == DeliveryNoteState.GIB_REDDEDILDI
+                || original.getStatus() == DeliveryNoteStatus.CANCELLED;
+        if (!copyable) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Yalnızca Reddedildi durumundaki irsaliye kopyalanabilir: id=" + originalId);
+                    HttpStatus.BAD_REQUEST, "Yalnızca GİB Reddedildi veya İptal Edildi durumundaki irsaliye kopyalanabilir: id=" + originalId);
         }
         DeliveryNote copy = new DeliveryNote();
         copy.setCompanyId(original.getCompanyId());

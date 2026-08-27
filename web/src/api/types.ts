@@ -803,6 +803,11 @@ export interface Invoice {
    * denemesinin hata metni/zamanı (başarılı gönderimde `efaturaSendError` boşalır). */
   efaturaSendError?: string
   efaturaSentAt?: string
+  /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - EInvoiceStateResolver'dan türetilen,
+   * salt-okunur 7 değerli TEK durum: 'TASLAK' | 'KAYDEDILDI' | 'ONAYLANDI' |
+   * 'CEVAP_BEKLENIYOR' | 'GIB_ONAYLANDI' | 'GIB_REDDEDILDI' | 'IPTAL_EDILDI'. */
+  eInvoiceState?: string
+  isLocked?: boolean
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -872,6 +877,9 @@ export interface PurchaseInvoice {
   /** bkz. Invoice.efaturaSendError/efaturaSentAt ile AYNI. */
   efaturaSendError?: string
   efaturaSentAt?: string
+  /** bkz. Invoice.eInvoiceState/isLocked ile AYNI. */
+  eInvoiceState?: string
+  isLocked?: boolean
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/

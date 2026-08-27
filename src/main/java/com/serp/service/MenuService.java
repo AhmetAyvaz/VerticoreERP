@@ -244,11 +244,14 @@ public class MenuService {
             // yerine TEK, SISTEM modülü altında "Kontrol Paneli" kaydı geldi - GÖREV'in kendi
             // "Sidebar Konumu: SİSTEM akordiyonu altında" talimatıyla BİREBİR.
             MenuEntryDefinition.always("/system/control-panel", "Kontrol Paneli", "SYSTEM"),
+            // bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altinda...
+            // Entegrasyonlar" - E_INTEGRATION_* system_parameters (V66) icin dedike sayfa.
+            MenuEntryDefinition.always("/system/integrations", "Entegrasyonlar", "SYSTEM"),
             MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
-            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM")
 
             // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
             // KALDIRILMASI" master prompt bölüm 2.3 - eski "SISTEM TANIMLAMALARI / MASTER DATA"
@@ -259,23 +262,12 @@ public class MenuService {
             // (GÖREV'in "işlevi kalmayan Sistem Tanımlamaları modülü" gerekçesi) sidebar'dan da
             // silindi (bkz. AppLayout.tsx MODULE_LABELS/MODULE_ICONS).
 
-            // E-DONUSUM / E-FATURA YONETIMI (bkz. GÖREV bölüm 7, madde 46) - kendi basina, bagimsiz
-            // bir modul (SALES/PURCHASE'in alt kategorisi DEGIL - PRD'nin "Sol menuye ... altinda
-            // iki yeni sayfa" ifadesi ayri bir bolum olarak yorumlandi). Normal SALES/PURCHASE modul
-            // RBAC'ine tabidir (uc noktalar /api/sales/invoices/**, /api/purchases/invoices/** altinda
-            // kaldigindan RbacGuardInterceptor zaten dogru moduli cozer - ayri bir RBAC katmani
-            // GEREKMEZ, bkz. SalesInvoiceController/PurchaseInvoiceController).
-            // bkz. GÖREV bölüm 4 (madde 47) - PRD'nin istedigi BİREBİR menu agaci:
-            // E-DÖNÜŞÜM MODÜLÜ > E-Fatura Yönetimi > {Gelen Faturalar, Giden Faturalar}
-            // (bkz. AppLayout.tsx MODULE_STATIC_SUBGROUP_LABEL - "E-Fatura Yönetimi" statik
-            // alt-baslik olarak render edilir). Sira PRD'deki agacla AYNI (Gelen ONCE).
-            MenuEntryDefinition.always("/efatura/inbox", "Gelen Faturalar", "EFATURA"),
-            MenuEntryDefinition.always("/efatura/outbox", "Giden Faturalar", "EFATURA"),
-            // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
-            // master prompt bölüm 14 - "e-İrsaliye" YENİ, AYRI akordiyon grubu (bkz.
-            // AppLayout.tsx EFATURA_STATIC_SUBGROUPS - rota ön eki "/edespatch/" ile ayrışır).
-            MenuEntryDefinition.always("/edespatch/inbox", "Gelen İrsaliyeler", "EFATURA"),
-            MenuEntryDefinition.always("/edespatch/outbox", "Giden İrsaliyeler", "EFATURA"));
+            // bkz. kullanicinin E-Donusum master promptu bolum 1 - "Mevcut 'e-Dönüşüm' bağımsız
+            // modülünü ve yan sayfalarını (GİB yönlendirme sayfaları dahil) tamamen sistemden
+            // kaldır." Eski EFATURA modülü (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa,
+            // bkz. git geçmişi) BURADAN TAMAMEN SİLİNDİ; tüm GİB gönderim/sorgu/onay akışı artık
+            // ilgili Fatura/İrsaliye Listesi ekranının KENDİSİNDE (in-place, yönlendirmesiz).
+            );
 
     public MenuService(SystemParameterService systemParameterService) {
         this.systemParameterService = systemParameterService;

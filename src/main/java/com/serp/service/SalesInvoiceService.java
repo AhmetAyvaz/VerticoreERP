@@ -296,6 +296,32 @@ public class SalesInvoiceService {
         return saved;
     }
 
+    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3/4 - "CEVAP_BEKLENIYOR: [Sorgula]":
+     * entegratörden faturanın GERÇEK son durumunu çeker (GET .../status); ACCEPTED ise {@link
+     * #confirmEfatura}, REJECTED ise {@link #rejectEfatura} çağrılır (Yevmiye Fişi/ters kayıt
+     * mantığı DEĞİŞMEDEN, tek fark tetikleyicinin manuel simülasyon değil gerçek sorgu olması).
+     * PENDING dönerse (entegratör hâlâ karar vermedi) hiçbir şey değişmeden fatura döner. */
+    @Transactional
+    public Invoice sorgula(Long invoiceId, Long userId) {
+        Invoice invoice = invoiceRepository
+                .findById(invoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + invoiceId);
+        }
+        EInvoiceIntegratorClient.IntegratorQueryResult result = eInvoiceIntegratorClient.query(
+                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, invoice.getEfaturaUuid());
+        if (!result.success()) {
+            throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
+        }
+        return switch (result.status()) {
+            case "ACCEPTED" -> confirmEfatura(invoiceId, userId);
+            case "REJECTED" -> rejectEfatura(invoiceId, userId);
+            case "PENDING" -> invoice;
+            default -> throw new BusinessRuleViolationException("Entegratörden bilinmeyen durum döndü: " + result.status());
+        };
+    }
+
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Onaylandı' Olduğu AN": Yevmiye Fişi
      * BURADA (GİB onay simülasyonunda) kesilir; efaturaStatus PENDING -&gt; CONFIRMED. */
     @Transactional
@@ -360,7 +386,13 @@ public class SalesInvoiceService {
 
         reverseBusinessEffects(invoice);
 
-        invoice.setStatus(DocumentStatus.DRAFT);
+        // bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "GIB_REDDEDILDI: [Hata Mesajı
+        // Gör], [Kopyala/Yenile]" - artık KALICI/TERMİNAL bir durumdur (eskiden burada status
+        // DRAFT'a SIFIRLANIYOR, fatura sessizce yeniden düzenlenebilir hale geliyordu - gerçek
+        // e-Fatura akışında reddedilen bir UUID bir daha KULLANILAMAZ, düzeltme YENİ bir belge
+        // gerektirir). `status` BİLİNÇLİ olarak DEĞİŞTİRİLMEZ (APPROVED'da kalır) - DRAFT-only
+        // Düzenle/Sil guard'ı (SalesInvoiceController) bu sayede otomatik olarak REJECTED bir
+        // faturayı da engeller; ileri akış yalnızca "Kopyala/Yenile" (onDuplicate, frontend).
         invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
         invoiceRepository.save(invoice);
         Hibernate.initialize(invoice.getItems());

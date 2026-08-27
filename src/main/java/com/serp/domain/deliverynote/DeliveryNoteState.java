@@ -1,64 +1,54 @@
 package com.serp.domain.deliverynote;
 
 /**
- * bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
- * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - Fatura ve İrsaliye için ORTAK 5 statülük yeni
- * mimari. Eski 7 değerli ("e-İRSALİYE KESİN STATE MACHINE..." master promptunun kurduğu,
- * PROGRESS.md madde 63-68 zincirinde inşa edilen TASLAK/ONAY_BEKLIYOR/GONDERIME_HAZIR/
- * YOLDA_ALICI_ONAYI_BEKLENIYOR/KABUL_EDILDI/KISMI_KABUL/REDDEDILDI) makine BİLİNÇLİ olarak
- * (kullanıcıya AÇIKÇA soruldu, "literal DB-seviyesinde sadeleştir" onayı alındı) buraya
- * SIĞDIRILDI - V45 migration eski verileri şu eşlemeyle taşır:
+ * bkz. kullanıcının "MASTER PROMPT: E-DÖNÜŞÜM (E-FATURA &amp; E-İRSALİYE) MİMARİSİ VE
+ * ENTEGRASYON REFACTORING" bölüm 3 - İrsaliye Statü &amp; Buton Haritası, BİREBİR uygulanan
+ * 7 değerli state machine. Bu, önceki iki master promptun ("FATURA &amp; İRSALİYE STATÜ
+ * SADELEŞTİRMESİ..." ve "GİB'e Gönder gerçek entegrasyon", V65) verdiği kararların BİLİNÇLİ
+ * olarak KISMEN GERİ ALINMASIDIR - yeni master prompt daha AYRINTILI bir durum ayrımı istiyor:
  *
  * <pre>
- *   TASLAK                          -&gt; TASLAK
- *   ONAY_BEKLIYOR                   -&gt; GONDERIME_HAZIR   ("Onay Bekliyor/Gönderiliyor" grubu)
- *   GONDERIME_HAZIR                 -&gt; GONDERIME_HAZIR
- *   YOLDA_ALICI_ONAYI_BEKLENIYOR    -&gt; GONDERIME_HAZIR   (henüz KESİNLEŞMEMİŞ, "gönderiliyor")
- *   KABUL_EDILDI                    -&gt; KESINLESTI        ("Başarılı/Onaylandı" grubu)
- *   KISMI_KABUL                     -&gt; KESINLESTI        (aynı grup - bkz. aşağıdaki not)
- *   REDDEDILDI                      -&gt; REDDEDILDI
+ *   TASLAK          -&gt; TASLAK           (değişmedi)
+ *   (yeni)          -&gt; KAYDEDILDI       (YENİ - "Kaydet", onay bekliyor, stok HENÜZ YOK)
+ *   GONDERIME_HAZIR -&gt; ONAYLANDI        (yeniden adlandırıldı - "Onayla", stok UYGULANDI)
+ *   HATA_ALINDI     -&gt; HATA_ALINDI      (V65'te eklendi, DEĞİŞMEDİ - gerçek entegratör HTTP
+ *                                         gönderim hatası; bu master promptun 7 durumluk
+ *                                         listesinde AYRICA yer almaz ama teknik bir gönderim
+ *                                         hatası business-state'ten FARKLI bir kavram olduğundan
+ *                                         BİLİNÇLİ olarak KORUNDU, bkz. sınıf yorumunun devamı)
+ *   KESINLESTI      -&gt; GIB_ONAYLANDI    (yeniden adlandırıldı, yalnızca TAM kabul)
+ *   (yeni)          -&gt; KISMI_ONAYLANDI  (YENİDEN AYRIŞTIRILDI - V45'te "bilinçli, dokümante
+ *                                         edilmiş kayıp" olarak GIB_ONAYLANDI'ya birleştirilmişti,
+ *                                         bu master promptla o karar GEÇERSİZLEŞTİ)
+ *   REDDEDILDI      -&gt; GIB_REDDEDILDI   (yeniden adlandırıldı)
  * </pre>
  *
- * <p><b>Kısmi Kabul'ün akıbeti (bilinçli, dokümante edilmiş kayıp):</b> yeni 5 statüde "kısmi"
- * kavramı için ayrı bir kova YOK - bu üst-düzey STATÜ rozetinde artık Tam Kabul ile Kısmi Kabul
- * görsel olarak AYIRT EDİLEMEZ (ikisi de KESINLESTI). Alt-seviye veri KAYBOLMAZ: {@code
- * DeliveryNoteItem.acceptedQuantity}/{@code rejectedQuantity}/{@code rejectionReason} ve
- * Karantina stok hareketleri (KISMI_KABUL_KARANTINA) HİÇ DEĞİŞMEDEN çalışmaya devam eder -
- * "Hatalı/Eksik Listesi" ekranı artık {@code state==KISMI_KABUL} yerine doğrudan {@code
- * rejectedQuantity>0} kontrolüyle tetiklenir (bkz. DeliveryNoteListPage.tsx).
+ * <p><b>HATA_ALINDI'nın bu master promptun tablosunda görünmemesi:</b> master prompt, GİB/
+ * entegratör ile olan İŞ (business) durum makinesini tarif ediyor - "entegratöre ulaşamadık"
+ * gibi bir TRANSPORT/teknik hata bu iş akışının parçası değildir (V65'te build edilip test
+ * edilmiş, gerçek bir ihtiyaca karşılık gelen bir durum). Bilinçli kapsam kararı: HATA_ALINDI
+ * KORUNDU, {@code ONAYLANDI} durumunun bir "alt-durumu" (retry edilebilir, stok TEKRAR
+ * uygulanmadan) olarak davranmaya devam eder.
  *
- * <p><b>İş akışı sadeleşmesi:</b> eski 2 adımlı "Onaya Gönder -&gt; Onayla" TEK adıma
- * ("Gönderime Hazırla", {@code DeliveryNoteService#submitForApproval} artık doğrudan
- * TASLAK-&gt;GONDERIME_HAZIR yapıp stoğu da uygular - eski {@code approveInternal}/`/approve`
- * uç noktası KALDIRILDI); eski 2 adımlı "GİB'e Gönder -&gt; (ayrı, sonradan) Sorgula" TEK,
- * SENKRON adıma birleşmişti (`YOLDA_ALICI_ONAYI_BEKLENIYOR` ara-beklemesi kaldırılmıştı) - bu
- * birleşme, o zaman "gerçek bir GİB/alıcı sistemi entegrasyonu bu projenin kapsamında
- * olmadığından sonuç ağırlıklı RASTGELE bir simülasyonla ANINDA üretilir" varsayımına
- * dayanıyordu. Kullanıcının gerçek UBL-TR + entegratör HTTP entegrasyonu talimatıyla (V65) bu
- * varsayım GEÇERSİZLEŞTİ: gerçek bir entegratöre "gönderdik" bilgisi ile alıcının GERÇEKTEN o
- * belgeyi kabul/red ettiği bilgisi FARKLI, ASENKRON olaylardır (biri bizim entegratör
- * çağrımızın sonucu, diğeri karşı tarafın - burada hâlâ gerçek bir alıcı-sistemi webhook'u
- * olmadığından - simülasyonudur). Bu yüzden ikisi TEKRAR ayrıldı: {@code
- * DeliveryNoteService#sendToGib} artık SADECE gerçek entegratör gönderimini yapar (başarılıysa
- * GONDERIME_HAZIR'da KALIR - {@code integratorSentAt} doldurulmuş olmasıyla "gönderildi, sonuç
- * bekleniyor" alt-durumu ayırt edilir - başarısızsa HATA_ALINDI'ya düşer); eski rastgele
- * Kabul/Kısmi Kabul/Red simülasyonu KAYBOLMADI, ayrı bir uç noktaya (`POST
- * /api/delivery-notes/{id}/sorgula`, bkz. DeliveryNoteService#simulateBuyerResponse) taşındı -
- * "Sorgula" adı BİLİNÇLİ olarak eski, kullanıcının zaten bildiği terimle korundu.
+ * <p><b>KISMI_ONAYLANDI'nın geri gelmesi:</b> {@code DeliveryNoteItem.acceptedQuantity}/{@code
+ * rejectedQuantity} zaten satır bazlı gerçeği taşıyordu (V45'te bu veri hiç KAYBOLMADI, yalnızca
+ * ÜST-DÜZEY statü rozeti Tam Kabul ile ayırt edilemiyordu) - şimdi {@link
+ * DeliveryNoteService#simulateBuyerResponse} tam kabulde {@code GIB_ONAYLANDI}, kısmi kabulde
+ * {@code KISMI_ONAYLANDI} yazar (aynı %70/%15/%15 dağılımı, DAVRANIŞ DEĞİŞMEDEN).
  *
- * <p>{@code HATA_ALINDI}: kullanıcının "GİB'e Gönder... gerçek UBL-TR XML paketleme motoru...
- * entegratöre POST edilsin" talimatıyla (V65) artık GERÇEK bir üreticisi var - bu notun ilk
- * yazıldığı tarihte ("bugün onu üreten gerçek bir simüle teknik-hata akışı YOKTUR") henüz
- * gerçek bir dış entegrasyon bu projenin kapsamında değildi; entegratör HTTP çağrısı
- * başarısız olduğunda (bkz. DeliveryNoteService#sendToGib) belge buraya düşer, {@code
- * gibErrorMessage} hata metnini taşır, {@code HATA_ALINDI -&gt; TASLAK} (stoğu geri alarak,
- * bkz. {@link DeliveryNoteStateMachine}) veya doğrudan tekrar {@code sendToGib} ile (stok
- * TEKRAR uygulanmadan) yeniden deneme mümkündür.
+ * <p><b>Genişletilmiş akış:</b> TASLAK -[Kaydet]-&gt; KAYDEDILDI -[Onayla]-&gt; ONAYLANDI (stok
+ * BURADA uygulanır, bkz. {@link DeliveryNoteService#approve}) -[GİB'e Gönder]-&gt; ONAYLANDI
+ * (integratorSentAt dolar, "gönderildi/cevap bekleniyor" alt-durumu) -[Sorgula]-&gt;
+ * GIB_ONAYLANDI | KISMI_ONAYLANDI | GIB_REDDEDILDI. KAYDEDILDI -[Reddet]-&gt; TASLAK (stok
+ * YOKTUR, reverseStock ÇAĞRILMAZ); ONAYLANDI/HATA_ALINDI -[Taslağa Geri Al]-&gt; TASLAK (stok
+ * VARDIR, reverseStock çağrılır).
  */
 public enum DeliveryNoteState {
     TASLAK,
-    GONDERIME_HAZIR,
-    KESINLESTI,
+    KAYDEDILDI,
+    ONAYLANDI,
     HATA_ALINDI,
-    REDDEDILDI
+    GIB_ONAYLANDI,
+    KISMI_ONAYLANDI,
+    GIB_REDDEDILDI
 }

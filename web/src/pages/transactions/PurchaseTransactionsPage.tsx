@@ -38,11 +38,11 @@ function faturaDurum(status: string | undefined, efaturaStatus: string | undefin
   if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
   switch (efaturaStatus) {
     case 'CONFIRMED':
-      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+      return { label: 'GİB Onayladı', colorClass: 'status-badge-green' }
     case 'REJECTED':
-      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
+      return { label: 'GİB Reddetti', colorClass: 'status-badge-red' }
     case 'PENDING':
-      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
+      return { label: 'Cevap Bekleniyor', colorClass: 'status-badge-amber' }
     default:
       return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }
@@ -51,14 +51,18 @@ function irsaliyeDurum(status: string | undefined, state: string | undefined): {
   if (status === 'CANCELLED') return { label: 'İptal', colorClass: 'status-badge-red' }
   if (status === 'INVOICED') return { label: 'Faturalaştı', colorClass: 'status-badge-blue' }
   switch (state) {
-    case 'KESINLESTI':
-      return { label: 'Kesinleşti', colorClass: 'status-badge-green' }
+    case 'GIB_ONAYLANDI':
+      return { label: 'GİB Onayladı', colorClass: 'status-badge-green' }
+    case 'KISMI_ONAYLANDI':
+      return { label: 'Kısmi Onaylandı', colorClass: 'status-badge-green' }
     case 'HATA_ALINDI':
       return { label: 'Hata Alındı', colorClass: 'status-badge-red' }
-    case 'REDDEDILDI':
-      return { label: 'Reddedildi', colorClass: 'status-badge-red' }
-    case 'GONDERIME_HAZIR':
-      return { label: 'Gönderime Hazır', colorClass: 'status-badge-amber' }
+    case 'GIB_REDDEDILDI':
+      return { label: 'GİB Reddetti', colorClass: 'status-badge-red' }
+    case 'ONAYLANDI':
+      return { label: 'Onaylandı', colorClass: 'status-badge-amber' }
+    case 'KAYDEDILDI':
+      return { label: 'Kaydedildi', colorClass: 'status-badge-amber' }
     default:
       return { label: 'Taslak', colorClass: 'status-badge-amber' }
   }

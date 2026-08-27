@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CreditNote, Customer, Invoice } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -18,37 +18,39 @@ import { useMasterData } from '../../hooks/useMasterData'
  * (tek-kolonlu, PAYLAŞILMAYAN bir enum olduğundan DB seviyesinde GERÇEKTEN sadeleştirilen, bkz.
  * DeliveryNoteState.java) simetriği olarak, buradaki DERIVE edilmiş 7-değerli UI durumu 5
  * değere indirildi - kullanıcıya bu paylaşılan-enum bulgusu netleştikten sonra AÇIKÇA onaylatıldı. */
-type InvoiceUiState = 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' | 'HATA_ALINDI' | 'REDDEDILDI'
+// bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - Fatura Statü Haritası BİREBİR (backend
+// EInvoiceStateResolver ile AYNI 7 değer).
+type InvoiceUiState = 'TASLAK' | 'KAYDEDILDI' | 'ONAYLANDI' | 'CEVAP_BEKLENIYOR' | 'GIB_ONAYLANDI' | 'GIB_REDDEDILDI' | 'IPTAL_EDILDI'
 
 function classify(invoice: Invoice): InvoiceUiState {
   // bkz. sınıf yorumu (creditNoteToInvoiceRow) - İade satırlarının (adapte edilmiş CreditNote)
-  // kendi, çok daha basit 2 durumlu ömrü vardır (DRAFT/APPROVED, e-Fatura iletim fazı hiç YOK).
+  // kendi, çok daha basit 2 durumlu ömrü vardır (DRAFT/APPROVED, e-Fatura iletim fazı hiç YOK);
+  // eInvoiceState bu adapte satırlar için backend'de HESAPLANMAZ.
   if (invoice.invoiceType === 'IADE') {
-    if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
-    return invoice.status === 'APPROVED' ? 'KESINLESTI' : 'TASLAK'
+    if (invoice.status === 'CANCELLED') return 'IPTAL_EDILDI'
+    return invoice.status === 'APPROVED' ? 'GIB_ONAYLANDI' : 'TASLAK'
   }
-  if (invoice.status === 'CANCELLED') return 'REDDEDILDI'
-  if (invoice.status === 'PENDING_APPROVAL') return 'GONDERIME_HAZIR'
-  if (invoice.status === 'DRAFT') return invoice.efaturaStatus === 'REJECTED' ? 'HATA_ALINDI' : 'TASLAK'
-  // APPROVED
-  if (invoice.efaturaStatus === 'CONFIRMED') return 'KESINLESTI'
-  return 'GONDERIME_HAZIR' // efaturaStatus NONE (gönderime hazır, henüz gönderilmedi) veya PENDING (gönderiliyor)
+  return (invoice.eInvoiceState as InvoiceUiState) ?? 'TASLAK'
 }
 
 const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
   TASLAK: 'Taslak',
-  GONDERIME_HAZIR: 'Gönderime Hazır',
-  KESINLESTI: 'Kesinleşti',
-  HATA_ALINDI: 'Hata Alındı',
-  REDDEDILDI: 'Reddedildi / İptal',
+  KAYDEDILDI: 'Kaydedildi',
+  ONAYLANDI: 'Onaylandı',
+  CEVAP_BEKLENIYOR: 'Cevap Bekleniyor',
+  GIB_ONAYLANDI: 'GİB Onayladı',
+  GIB_REDDEDILDI: 'GİB Reddetti',
+  IPTAL_EDILDI: 'İptal Edildi',
 }
 const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
   TASLAK: 'status-draft',
+  KAYDEDILDI: 'status-default',
+  ONAYLANDI: 'status-default',
   // bkz. GÖREV bölüm 1 "Frontend Canlı Statü Animasyonu".
-  GONDERIME_HAZIR: 'status-default status-pulse',
-  KESINLESTI: 'status-approved',
-  HATA_ALINDI: 'status-cancelled',
-  REDDEDILDI: 'status-cancelled',
+  CEVAP_BEKLENIYOR: 'status-default status-pulse',
+  GIB_ONAYLANDI: 'status-approved',
+  GIB_REDDEDILDI: 'status-cancelled',
+  IPTAL_EDILDI: 'status-cancelled',
 }
 
 const INVOICE_TYPE_LABELS: Record<string, string> = {
@@ -210,6 +212,23 @@ export function InvoiceListPage() {
     withError(async () => {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/send-to-gib`)
     }, "Fatura GİB'e gönderilemedi")
+
+  /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3/4 - "CEVAP_BEKLENIYOR: [Sorgula]":
+   * entegratörden GERÇEK son durumu çeker; sayfa DEĞİŞTİRMEZ (eski ayrı Outbox/Inbox
+   * sayfalarındaki manuel Onaylandı/Reddedildi simülasyon butonları KALDIRILDI). */
+  const [sorgulaBusyId, setSorgulaBusyId] = useState<number | null>(null)
+  const onSorgula = async (invoice: Invoice) => {
+    if (invoice.id == null || sorgulaBusyId === invoice.id) return
+    setSorgulaBusyId(invoice.id)
+    try {
+      await apiClient.post(`/api/sales/invoices/${invoice.id}/sorgula`)
+      await load()
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'Fatura sorgulanamadı')
+    } finally {
+      setSorgulaBusyId(null)
+    }
+  }
 
   const onCancel = (invoice: Invoice) => {
     if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
@@ -461,7 +480,7 @@ export function InvoiceListPage() {
         subtitle="Tüm faturalarınızı görüntüleyin, yönetin ve takip edin."
         badge={{
           icon: FileText,
-          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'KESINLESTI').length} Kesinleşti`,
+          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,
         }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -536,27 +555,20 @@ export function InvoiceListPage() {
               <Wallet size={16} />
             </button>
           )
-          // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - `state`
-          // (5 değerli, sadeleşmiş) yalnızca rozet İÇİN kullanılır; buradaki aksiyon KİLİTLERİ
-          // (hangi düğmenin göründüğü) HALEN gerçek, DEĞİŞMEMİŞ `status`/`efaturaStatus`
-          // alanlarını okur - çünkü GONDERIME_HAZIR artık ÜÇ farklı gerçek backend durumunu
-          // (PENDING_APPROVAL / APPROVED+efatura=NONE / APPROVED+efatura=PENDING) tek bir
-          // etikette birleştiriyor, ama her biri FARKLI bir sonraki aksiyon gerektiriyor.
-          const isDraft = invoice.status === 'DRAFT' && invoice.efaturaStatus !== 'REJECTED'
-          const isPendingApproval = invoice.status === 'PENDING_APPROVAL'
-          const isApprovedNotSent = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'NONE'
-          const isGibPending = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'PENDING'
-          const isConfirmed = invoice.status === 'APPROVED' && invoice.efaturaStatus === 'CONFIRMED'
-          const isRejectedError = invoice.status === 'DRAFT' && invoice.efaturaStatus === 'REJECTED'
-          const isCancelled = invoice.status === 'CANCELLED'
+          // bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - Fatura Statü & Buton Haritası
+          // BİREBİR: backend'in türettiği tek, 7 değerli `eInvoiceState`
+          // (TASLAK/KAYDEDILDI/ONAYLANDI/CEVAP_BEKLENIYOR/GIB_ONAYLANDI/GIB_REDDEDILDI/
+          // IPTAL_EDILDI - bkz. EInvoiceStateResolver.java) okunur; eski `status`/`efaturaStatus`
+          // ikilisine dağıtılmış ad-hoc mantık YERİNE tek bir kaynak.
+          const eState = invoice.eInvoiceState
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-              {isDraft && (
+              {eState === 'TASLAK' && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
                   </button>
-                  <button type="button" title="Onaya Gönder" onClick={() => onSubmitForApproval(invoice)}>
+                  <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(invoice)}>
                     <Send size={16} />
                   </button>
                   <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
@@ -570,7 +582,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {isPendingApproval && (
+              {eState === 'KAYDEDILDI' && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -583,7 +595,7 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {isApprovedNotSent && (
+              {eState === 'ONAYLANDI' && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
@@ -602,20 +614,26 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {isGibPending && (
-                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
-                  <Eye size={16} />
-                </button>
+              {eState === 'CEVAP_BEKLENIYOR' && (
+                <>
+                  <button type="button" title="Sorgula" disabled={sorgulaBusyId === invoice.id} onClick={() => onSorgula(invoice)}>
+                    {sorgulaBusyId === invoice.id ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
+                  </button>
+                  {tahsilatEkleButton}
+                  <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                </>
               )}
-              {isConfirmed && (
+              {eState === 'GIB_ONAYLANDI' && (
                 <>
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
                   </button>
-                  <button type="button" title="PDF / XML İndir" onClick={() => onPrint(invoice)}>
+                  <button type="button" title="PDF / XML İndir (E-Belge Gör)" onClick={() => onPrint(invoice)}>
                     <Download size={16} />
                   </button>
-                  <button type="button" title="Mail Gönder" onClick={onMailSend}>
+                  <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
                     <Mail size={16} />
                   </button>
                   {tahsilatEkleButton}
@@ -631,20 +649,25 @@ export function InvoiceListPage() {
                   </button>
                 </>
               )}
-              {isRejectedError && (
+              {eState === 'GIB_REDDEDILDI' && (
                 <>
-                  <button type="button" title="Hata Detayı" onClick={() => openDetail(invoice)}>
+                  <button type="button" title={`Hata Mesajı Gör${invoice.efaturaSendError ? ': ' + invoice.efaturaSendError : ''}`} onClick={() => openDetail(invoice)}>
                     <AlertTriangle size={16} />
                   </button>
-                  <button type="button" title="Kopyala / Yeni Taslak" onClick={() => onDuplicate(invoice)}>
+                  <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
                     <Copy size={16} />
                   </button>
                 </>
               )}
-              {isCancelled && (
-                <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
-                  <Eye size={16} />
-                </button>
+              {eState === 'IPTAL_EDILDI' && (
+                <>
+                  <button type="button" title="Görüntüle" onClick={() => openDetail(invoice)}>
+                    <Eye size={16} />
+                  </button>
+                  <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
+                    <Copy size={16} />
+                  </button>
+                </>
               )}
             </div>
           )

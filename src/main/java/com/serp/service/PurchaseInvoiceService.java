@@ -280,6 +280,31 @@ public class PurchaseInvoiceService {
      * Depo"su; fatura henüz bir depoya bağlı değilse ZORUNLUDUR (aksi halde stok hangi depoya
      * girecek belli olmaz), zaten bağlıysa (orn. Taslak formunda seçilmişse) yok sayılır.
      */
+    /** bkz. SalesInvoiceService#sorgula ile AYNI ilke (E-Dönüşüm master promptu bölüm 3/4).
+     * {@code targetWarehouseId} yalnızca fatura henüz bir depoya bağlı değilse ZORUNLUDUR (bkz.
+     * {@link #confirmEfatura}) - Sorgula akışında kullanıcı formda seçemediğinden null geçilir;
+     * depo eksikse confirmEfatura AYNI (önceden var olan) hatayı fırlatır. */
+    @Transactional
+    public PurchaseInvoice sorgula(Long purchaseInvoiceId, Long userId) {
+        PurchaseInvoice invoice = purchaseInvoiceRepository
+                .findById(purchaseInvoiceId)
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
+            throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + purchaseInvoiceId);
+        }
+        EInvoiceIntegratorClient.IntegratorQueryResult result = eInvoiceIntegratorClient.query(
+                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE, invoice.getEfaturaUuid());
+        if (!result.success()) {
+            throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
+        }
+        return switch (result.status()) {
+            case "ACCEPTED" -> confirmEfatura(purchaseInvoiceId, userId, null);
+            case "REJECTED" -> rejectEfatura(purchaseInvoiceId, userId);
+            case "PENDING" -> invoice;
+            default -> throw new BusinessRuleViolationException("Entegratörden bilinmeyen durum döndü: " + result.status());
+        };
+    }
+
     @Transactional
     public PurchaseInvoice confirmEfatura(Long purchaseInvoiceId, Long confirmedByUserId, Long targetWarehouseId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
@@ -377,7 +402,8 @@ public class PurchaseInvoiceService {
         }
         reactivateLinkedDeliveryNotes(purchaseInvoiceId);
 
-        invoice.setStatus(DocumentStatus.DRAFT);
+        // bkz. SalesInvoiceService#rejectEfatura ile AYNI (E-Dönüşüm master promptu bölüm 3) -
+        // GIB_REDDEDILDI artık kalıcı/terminal; status BİLİNÇLİ olarak DRAFT'a SIFIRLANMAZ.
         invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
         purchaseInvoiceRepository.save(invoice);
         Hibernate.initialize(invoice.getItems());

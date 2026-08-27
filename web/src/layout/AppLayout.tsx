@@ -25,7 +25,6 @@ import {
   History,
   Hourglass,
   IdCard,
-  Inbox,
   Landmark,
   Link2,
   ListChecks,
@@ -42,7 +41,6 @@ import {
   Repeat,
   Scale,
   ScrollText,
-  Send,
   Settings,
   ShoppingBag,
   SlidersHorizontal,
@@ -75,26 +73,10 @@ const MODULE_LABELS: Record<string, string> = {
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
   SYSTEM: 'Sistem',
-  // bkz. GÖREV bölüm 7 (madde 46) - E-Dönüşüm / E-Fatura Yönetimi (yeni, bagimsiz bir modul -
-  // Giden/Gelen e-Fatura listeleri Satis/Satin Alma'nin ALT kategorisi degil, kendi basina bir
-  // bolum olarak istendi). bkz. "ERP Frontend UI/UX İyileştirmeleri" master prompt (bölüm 2) -
-  // modul basligi "E-Dönüşüm" olarak sadelestirildi (eskiden "E-Donusum Modulu"), alt-baslik
-  // "Fatura Yönetimi" (eskiden "E-Fatura Yönetimi") artik AÇILIR/KAPANIR bir akordiyon grubu
-  // (bkz. MODULE_STATIC_SUBGROUP_LABEL ve asagidaki render - useSubcategories dalindaki AYNI
-  // toggleGroup/isOpen mekanizmasini kullanir).
-  EFATURA: 'E-Dönüşüm',
+  // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
+  // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi
+  // artik ilgili Fatura/İrsaliye Listesi ekraninin KENDİSİNDE (bkz. git gecmisi).
 }
-
-// bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
-// prompt bölüm 14 - "E-Dönüşüm > {e-Fatura, e-İrsaliye}" iki AYRI akordiyon grubu (eskiden
-// EFATURA modülünün TEK bir "Fatura Yönetimi" statik alt-grubu vardı - bkz. bu satırların eski
-// hali için git geçmişi; artık rota ÖN EKİNE göre (route prefix) BİRDEN FAZLA statik alt-grup
-// türetilir, her biri İşlemler/Raporlar/Kurulum ile AYNI aç/kapa (toggleGroup+
-// manuallyOpenGroups) akordiyon davranışını kullanır).
-const EFATURA_STATIC_SUBGROUPS: { prefix: string; key: string; label: string; icon: LucideIcon }[] = [
-  { prefix: '/efatura/', key: 'EFATURA_INVOICE', label: 'e-Fatura', icon: FileText },
-  { prefix: '/edespatch/', key: 'EFATURA_DESPATCH', label: 'e-İrsaliye', icon: Truck },
-]
 
 // bkz. PROGRESS.md madde 41 - GÖREV bölüm 2 (Ikon Standartlastirmasi): emoji/
 // rengarenk ucuncu-taraf ikonlar kaldirildi, tek bir vektorel ikon
@@ -174,12 +156,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
+  '/system/integrations': Link2,
   '/settings/preset-wizard': Wand2,
   '/settings/numerators': ListTree,
-  '/efatura/outbox': Send,
-  '/efatura/inbox': Inbox,
-  '/edespatch/outbox': Send,
-  '/edespatch/inbox': Inbox,
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis': BarChart3,
@@ -197,7 +176,6 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   ACCOUNTING: Calculator,
   HR: Briefcase,
   SYSTEM: Settings,
-  EFATURA: Send,
 }
 
 // Bu Faz 1 iskeletinde gercekten uygulanmis (yonlendirilebilir) ekranlar;
@@ -296,11 +274,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/settings/categories',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
-  // bkz. GÖREV bölüm 7 (madde 46).
-  '/efatura/outbox',
-  '/efatura/inbox',
-  '/edespatch/outbox',
-  '/edespatch/inbox',
+  // bkz. kullanicinin E-Donusum master promptu bolum 2.
+  '/system/integrations',
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis',
@@ -488,30 +463,7 @@ export function AppLayout() {
                       MODULE_LABELS[module] ?? module
                     )}
                   </div>
-                  {module === 'EFATURA' && effectiveExpanded ? (
-                    EFATURA_STATIC_SUBGROUPS.map((subgroup) => {
-                      const subItems = items.filter((item) => item.route.startsWith(subgroup.prefix))
-                      if (subItems.length === 0) return null
-                      const groupKey = `${module}::${subgroup.key}`
-                      const hasActiveRoute = subItems.some((item) => location.pathname === item.route || location.pathname === `/soon${item.route}`)
-                      const isOpen = manuallyOpenGroups.has(groupKey) || hasActiveRoute
-                      const StaticIcon = subgroup.icon
-                      return (
-                        <div className="sidebar-subgroup" key={groupKey}>
-                          <button
-                            type="button"
-                            className={`sidebar-subgroup-title${isOpen ? ' sidebar-subgroup-title-open' : ''}`}
-                            onClick={() => toggleGroup(groupKey)}
-                          >
-                            <StaticIcon size={13} strokeWidth={2} className="sidebar-subgroup-icon" />
-                            <span>{subgroup.label}</span>
-                            <ChevronRight size={13} strokeWidth={2} className="sidebar-subgroup-chevron" />
-                          </button>
-                          {isOpen && <div className="sidebar-subgroup-items">{subItems.map(renderLink)}</div>}
-                        </div>
-                      )
-                    })
-                  ) : useSubcategories
+                  {useSubcategories
                     ? (() => {
                         const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [], KURULUM: [] }
                         for (const item of items) bySub[categorize(item.route)].push(item)

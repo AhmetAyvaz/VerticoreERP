@@ -425,6 +425,13 @@ public class SalesInvoiceController {
 
     /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Giden e-Faturalar listesindeki "Onaylandı"
      * entegratör simülasyon butonu: efaturaStatus PENDING -> CONFIRMED, Yevmiye Fişi kesilir. */
+    /** bkz. SalesInvoiceService#sorgula javadoc'u - E-Dönüşüm master promptu bölüm 3/4. */
+    @PostMapping("/{id}/sorgula")
+    public ResponseEntity<InvoiceDto> sorgula(@PathVariable Long id) {
+        Invoice result = salesInvoiceService.sorgula(id, CurrentUser.get().userId());
+        return ResponseEntity.ok(enrich(invoiceMapper.toDto(result)));
+    }
+
     @PostMapping("/{id}/efatura/confirm")
     public ResponseEntity<InvoiceDto> confirmEfatura(@PathVariable Long id) {
         Invoice confirmed = salesInvoiceService.confirmEfatura(id, CurrentUser.get().userId());

@@ -12,6 +12,9 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
 
     boolean existsBySupplierId(Long supplierId);
 
+    /** bkz. InvoiceRepository#findByEfaturaUuid ile AYNI (E-Dönüşüm master promptu bölüm 4). */
+    java.util.Optional<PurchaseInvoice> findByEfaturaUuid(String efaturaUuid);
+
     /** bkz. PROGRESS.md madde 37 - Tedarikci DataGrid'inde "Son Islem Tarihi" kolonu
      * icin TUM tedarikcilerin son fatura tarihini TEK gruplu sorguyla getirir. */
     @Query("SELECT p.supplierId, MAX(p.invoiceDate) FROM PurchaseInvoice p WHERE p.companyId = :companyId GROUP BY p.supplierId")

@@ -46,6 +46,8 @@ public class InvoiceMapper {
         dto.setRemainingBalance(invoice.getRemainingBalance());
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
+        dto.setEInvoiceState(com.serp.domain.common.EInvoiceStateResolver.resolve(invoice.getStatus(), invoice.getEfaturaStatus()));
+        dto.setIsLocked(com.serp.domain.common.EInvoiceStateResolver.isLocked(invoice.getStatus(), invoice.getEfaturaStatus()));
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();

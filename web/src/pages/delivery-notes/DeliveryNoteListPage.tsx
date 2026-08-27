@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
@@ -39,7 +39,11 @@ import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
  * BİREBİR eşleşir (eski 7-değerli sürümün AKSİNE - o yalnızca DERIVE edilmiş bir UI etiketiydi,
  * bu artık `note.state`in KENDİSİDİR). `FATURALASTIRILDI`/`IPTAL` backend'in AYRI, ortogonal
  * `status` (OPEN/INVOICED/CANCELLED) alanından türetilmeye devam eder - DEĞİŞMEDİ. */
-type DespatchUiState = 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' | 'HATA_ALINDI' | 'REDDEDILDI' | 'FATURALASTIRILDI' | 'IPTAL'
+// bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - İrsaliye Statü Haritası BİREBİR; bu tip
+// backend'in gerçek (DB'de saklanan) DeliveryNoteState enum'uyla BİREBİR eşleşir.
+// `FATURALASTIRILDI`/`IPTAL` backend'in AYRI, ortogonal `status` (OPEN/INVOICED/CANCELLED)
+// alanından türetilmeye devam eder - DEĞİŞMEDİ.
+type DespatchUiState = 'TASLAK' | 'KAYDEDILDI' | 'ONAYLANDI' | 'HATA_ALINDI' | 'GIB_ONAYLANDI' | 'KISMI_ONAYLANDI' | 'GIB_REDDEDILDI' | 'FATURALASTIRILDI' | 'IPTAL'
 
 function classifyDespatch(note: DeliveryNote): DespatchUiState {
   if (note.status === 'CANCELLED') return 'IPTAL'
@@ -49,34 +53,37 @@ function classifyDespatch(note: DeliveryNote): DespatchUiState {
 
 const DESPATCH_STATE_LABELS: Record<DespatchUiState, string> = {
   TASLAK: 'Taslak',
-  GONDERIME_HAZIR: 'Gönderime Hazır',
-  KESINLESTI: 'Kesinleşti',
+  KAYDEDILDI: 'Kaydedildi',
+  ONAYLANDI: 'Onaylandı',
   HATA_ALINDI: 'Hata Alındı',
-  REDDEDILDI: 'Reddedildi',
+  GIB_ONAYLANDI: 'GİB Onayladı',
+  KISMI_ONAYLANDI: 'Kısmi Onaylandı',
+  GIB_REDDEDILDI: 'GİB Reddetti',
   FATURALASTIRILDI: 'Faturalaştırıldı',
   IPTAL: 'İptal Edildi',
 }
 const DESPATCH_STATE_BADGE_CLASS: Record<DespatchUiState, string> = {
   TASLAK: 'status-draft',
-  // bkz. GÖREV bölüm 1 "Frontend Canlı Statü Animasyonu" - KESİNLEŞTİ'ye geçene kadar (yani
-  // GÖNDERİME HAZIR'dayken) yumuşak bir pulse/blink efekti (bkz. index.css `.status-pulse`).
-  GONDERIME_HAZIR: 'status-default status-pulse',
-  KESINLESTI: 'status-approved',
+  KAYDEDILDI: 'status-default',
+  // bkz. GÖREV bölüm 1 "Frontend Canlı Statü Animasyonu" - ONAYLANDI'dayken yumuşak bir
+  // pulse/blink efekti (bkz. index.css `.status-pulse`).
+  ONAYLANDI: 'status-default status-pulse',
   HATA_ALINDI: 'status-cancelled',
-  REDDEDILDI: 'status-cancelled',
+  GIB_ONAYLANDI: 'status-approved',
+  KISMI_ONAYLANDI: 'status-approved',
+  GIB_REDDEDILDI: 'status-cancelled',
   FATURALASTIRILDI: 'status-approved',
   IPTAL: 'status-cancelled',
 }
 
-/** bkz. GÖREV bölüm 3 "Frontend Action Matrix" - Taslak'ta Yazdır/GİB'e Gönder/İptal Et YOKTUR
- * (yalnızca Kaydet/Gönderime Hazırla/Sil); Yazdır DİĞER tüm durumlarda baseline bir aksiyondur.
- * İptal Et yalnızca HENÜZ sonuçlanmamış (Gönderime Hazır) durumda anlamlıdır - sonuçlanmış
- * (Kesinleşti/Reddedildi) durumların KENDİ özel çözüm aksiyonları vardır. */
+/** bkz. GÖREV bölüm 3 "Frontend Action Matrix" - Taslak'ta Yazdır/GİB'e Gönder/İptal Et YOKTUR;
+ * Yazdır DİĞER tüm durumlarda baseline bir aksiyondur. İptal Et yalnızca HENÜZ sonuçlanmamış
+ * (Kaydedildi/Onaylandı/Hata Alındı) durumlarda anlamlıdır. */
 function canPrint(state: DespatchUiState): boolean {
   return state !== 'TASLAK'
 }
 function canCancelDespatch(state: DespatchUiState): boolean {
-  return state === 'GONDERIME_HAZIR'
+  return state === 'KAYDEDILDI' || state === 'ONAYLANDI' || state === 'HATA_ALINDI'
 }
 
 /**
@@ -163,14 +170,23 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     }, 'Irsaliye silinemedi')
   }
 
+  /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]": stoğa DOKUNMAZ,
+   * yalnızca TASLAK -&gt; KAYDEDILDI (onay bekliyor). */
   const onSubmitForApproval = (note: DeliveryNote) =>
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/submit-for-approval`)
-    }, 'İrsaliye onaya gönderilemedi')
+    }, 'İrsaliye kaydedilemedi')
 
-  /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - eski "Reddet
-   * (Onay Bekliyor'da)" aksiyonu artık GONDERIME_HAZIR'dan çalışan "Taslağa Geri Al"a dönüştü
-   * (backend stoğu da geri alır, bkz. DeliveryNoteService#rejectApprovalInternal). */
+  /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "KAYDEDILDI: [Onayla]": KAYDEDILDI
+   * -&gt; ONAYLANDI, stok BURADA uygulanır. */
+  const onApprove = (note: DeliveryNote) =>
+    withError(async () => {
+      await apiClient.post(`/api/delivery-notes/${note.id}/approve`)
+    }, 'İrsaliye onaylanamadı')
+
+  /** bkz. sınıf yorumu - "Taslağa Geri Al"/"Reddet": KAYDEDILDI'dan (stok YOK) ya da
+   * ONAYLANDI/HATA_ALINDI'dan (stok VAR) TASLAK'a döner (backend "stockWasApplied" ilkesiyle
+   * doğru dallanır, bkz. DeliveryNoteService#rejectApprovalInternal). */
   const onRevertToDraft = (note: DeliveryNote) => {
     const reason = window.prompt(`${note.deliveryNoteNumber} numaralı irsaliye taslağa geri alınıyor. Gerekçe giriniz:`)
     if (!reason) return
@@ -396,7 +412,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   // bkz. sınıf yorumu - "sent" modu yalnızca GİB'e fiilen gönderilmiş (state artık TASLAK/
   // GONDERIME_HAZIR DEĞİL - bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt
   // bölüm 1) kayıtları gösterir.
-  const sentNotes = notes.filter((n) => n.state && !['TASLAK', 'GONDERIME_HAZIR'].includes(n.state))
+  const sentNotes = notes.filter((n) => n.state && !['TASLAK', 'KAYDEDILDI', 'ONAYLANDI'].includes(n.state))
   const baseRows = mode === 'sent' ? sentNotes : notes
 
   return (
@@ -471,20 +487,30 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               <button type="button" title="e-Belge" onClick={() => openDetail(n)}>
                 <FileText size={16} />
               </button>
-              {/* TASLAK: Gönderime Hazırla (eski "Onaya Gönder" - artık stoğu da uygulayıp
-               * doğrudan GONDERIME_HAZIR'a taşıyan TEK adım), Düzenle, Sil. */}
+              {/* TASLAK: Kaydet (TASLAK -&gt; KAYDEDILDI, stoğa DOKUNMAZ), Düzenle, Sil. */}
               {state === 'TASLAK' && (
-                <button type="button" title="Gönderime Hazırla" onClick={() => onSubmitForApproval(n)}>
+                <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(n)}>
                   <Send size={16} />
                 </button>
               )}
-              {/* GONDERIME_HAZIR: henüz gerçek entegratöre gönderilmemişse (integratorSentAt
-               * boş) "GİB'e Gönder" (gerçek UBL-TR XML + entegratör HTTP çağrısı); GERÇEKTEN
+              {/* KAYDEDILDI: Onayla (stok BURADA uygulanır) / Reddet (stok YOK, doğrudan TASLAK). */}
+              {state === 'KAYDEDILDI' && (
+                <>
+                  <button type="button" title="Onayla" onClick={() => onApprove(n)}>
+                    <CheckCircle2 size={16} />
+                  </button>
+                  <button type="button" title="Reddet" onClick={() => onRevertToDraft(n)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
+              )}
+              {/* ONAYLANDI: henüz gerçek entegratöre gönderilmemişse (integratorSentAt boş)
+               * "GİB'e Gönder" (gerçek UBL-TR XML + entegratör HTTP çağrısı); GERÇEKTEN
                * gönderilmişse (integratorSentAt dolu - "gönderildi, alıcı sonucu bekleniyor")
-               * "Sorgula" (alıcının kabul/kısmi kabul/red simülasyonu, bkz.
-               * DeliveryNoteService#simulateBuyerResponse); her iki alt-durumda da Taslağa
+               * "Sorgula" (alıcının kabul/kısmi kabul/red durumunu entegratörden GERÇEKTEN
+               * çeker, bkz. DeliveryNoteService#sorgula); her iki alt-durumda da Taslağa
                * Geri Al. */}
-              {state === 'GONDERIME_HAZIR' && (
+              {state === 'ONAYLANDI' && (
                 <>
                   {n.integratorSentAt ? (
                     <button type="button" title="Sorgula" disabled={sorgulaLoading} onClick={() => onSorgula(n)}>
@@ -518,26 +544,41 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* KESINLESTI: Faturalaştır; kısmi kabul edilmişse (bkz. rejectedQuantity>0 -
-               * DeliveryNoteState.java "Kısmi Kabul'ün akıbeti" notu) AYRICA Hatalı/Eksik
-               * Listesini Gör. */}
-              {state === 'KESINLESTI' && (
+              {/* GIB_ONAYLANDI (Tam Kabul): Faturalaştır + E-Belge Gör. */}
+              {state === 'GIB_ONAYLANDI' && (
+                <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
+                  <FileOutput size={16} />
+                </button>
+              )}
+              {/* KISMI_ONAYLANDI: Kabul Edileni Faturalaştır (aynı /convert-to-*-invoice akışı -
+               * bkz. DeliveryNoteToInvoiceService#effectiveQuantity, yalnızca acceptedQuantity
+               * kadarını faturalar) + Eksik/Hata Listesini Gör. */}
+              {state === 'KISMI_ONAYLANDI' && (
                 <>
-                  {n.items.some((it) => (it.rejectedQuantity ?? 0) > 0) && (
-                    <button type="button" title="Hatalı/Eksik Listesini Gör" onClick={() => setDiscrepancyNote(n)}>
-                      <ListChecks size={16} />
-                    </button>
-                  )}
-                  <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
+                  <button type="button" title="Eksik/Hata Listesini Gör" onClick={() => setDiscrepancyNote(n)}>
+                    <ListChecks size={16} />
+                  </button>
+                  <button type="button" title="Kabul Edileni Faturalaştır" onClick={() => onFaturalastir(n)}>
                     <FileOutput size={16} />
                   </button>
                 </>
               )}
-              {/* REDDEDILDI: Yeni İrsaliye Oluştur. */}
-              {state === 'REDDEDILDI' && (
-                <button type="button" title="Yeni İrsaliye Oluştur" onClick={() => onCreateFromRejected(n)}>
-                  <Plus size={16} />
-                </button>
+              {/* GIB_REDDEDILDI: Hata Mesajı Gör + Kopyala/Yenile (Yeni İrsaliye Oluştur). */}
+              {state === 'GIB_REDDEDILDI' && (
+                <>
+                  {n.items.some((it) => it.rejectionReason) && (
+                    <button
+                      type="button"
+                      title={`Hata Mesajı Gör: ${n.items.find((it) => it.rejectionReason)?.rejectionReason ?? ''}`}
+                      onClick={() => setDiscrepancyNote(n)}
+                    >
+                      <AlertTriangle size={16} />
+                    </button>
+                  )}
+                  <button type="button" title="Kopyala / Yenile" onClick={() => onCreateFromRejected(n)}>
+                    <Plus size={16} />
+                  </button>
+                </>
               )}
               {/* Baseline (Taslak/Kabul Edildi DIŞINDaki tüm durumlarda): Yazdır. */}
               {canPrint(state) && (

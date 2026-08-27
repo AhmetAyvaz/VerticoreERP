@@ -40,6 +40,8 @@ public class PurchaseInvoiceMapper {
         dto.setGibEttn(invoice.getEfaturaUuid());
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
+        dto.setEInvoiceState(com.serp.domain.common.EInvoiceStateResolver.resolve(invoice.getStatus(), invoice.getEfaturaStatus()));
+        dto.setIsLocked(com.serp.domain.common.EInvoiceStateResolver.isLocked(invoice.getStatus(), invoice.getEfaturaStatus()));
         List<PurchaseInvoiceItemDto> items = new ArrayList<>();
         for (PurchaseInvoiceItem item : invoice.getItems()) {
             PurchaseInvoiceItemDto itemDto = new PurchaseInvoiceItemDto();

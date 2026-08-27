@@ -1,0 +1,70 @@
+package com.serp.service.einvoice;
+
+import com.serp.security.WebhookAuthException;
+import com.serp.service.SystemParameterService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.stereotype.Service;
+
+/**
+ * bkz. kullanıcının E-Dönüşüm master promptu bölüm 4 - "Header üzerindeki X-Signature veya
+ * Bearer token kontrolünü E_INTEGRATION_WEBHOOK_SECRET ile doğrula. Doğrulanmayan istekleri
+ * HTTP 401 ile reddet." {@code X-Signature}: HMAC-SHA256(ham gövde, gizli anahtar) hex - gerçek
+ * entegratörlerin yaygın kullandığı standart imza yöntemi. {@code Authorization: Bearer}: gizli
+ * anahtarın doğrudan kendisi (daha basit entegratörler için). İkisi de sabit-zamanlı
+ * ({@link MessageDigest#isEqual}) karşılaştırılır (zamanlama saldırısı önlemi).
+ */
+@Service
+public class EInvoiceWebhookSecurityService {
+
+    private final SystemParameterService systemParameterService;
+
+    public EInvoiceWebhookSecurityService(SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
+    }
+
+    public void verify(Long companyId, String rawBody, String signatureHeader, String authorizationHeader) {
+        String secret = systemParameterService.getString(companyId, "E_INTEGRATION_WEBHOOK_SECRET", "");
+        if (secret == null || secret.isBlank()) {
+            // bkz. V66 migration yorumu - gizli anahtar tanımlı değilse TÜM webhook istekleri
+            // güvenli varsayılan olarak reddedilir (izin verilen bir "doğrulama yok" modu YOK).
+            throw new WebhookAuthException("Webhook doğrulaması yapılandırılmamış (E_INTEGRATION_WEBHOOK_SECRET boş).");
+        }
+        if (signatureHeader != null && !signatureHeader.isBlank()) {
+            String expected = hmacSha256Hex(rawBody, secret);
+            if (constantTimeEquals(expected, signatureHeader.trim())) {
+                return;
+            }
+            throw new WebhookAuthException("Geçersiz X-Signature.");
+        }
+        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
+            String token = authorizationHeader.substring("Bearer ".length()).trim();
+            if (constantTimeEquals(secret, token)) {
+                return;
+            }
+            throw new WebhookAuthException("Geçersiz Authorization token.");
+        }
+        throw new WebhookAuthException("X-Signature veya Authorization: Bearer başlığı zorunludur.");
+    }
+
+    private static String hmacSha256Hex(String data, String secret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] raw = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(raw.length * 2);
+            for (byte b : raw) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("HMAC hesaplanamadı", e);
+        }
+    }
+
+    private static boolean constantTimeEquals(String a, String b) {
+        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+    }
+}
