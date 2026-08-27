@@ -278,7 +278,13 @@ export function PaymentListPage() {
       <PageHeader
         breadcrumb={['Finans Yönetimi', 'İşlemler', 'Tahsilat/Ödeme Giriş Listesi']}
         title="Tahsilat/Ödeme Giriş Listesi"
-        badge={{ icon: Repeat, text: `Toplam: ${rows.length} Kayıt` }}
+        // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+        // REFACTORING" bölüm 2 - InvoiceListPage.tsx'teki "X Taslak / Y GİB Onayladı" statü
+        // sayaç rozetiyle AYNI desen; Payment'ın kendi durum modeli (ACTIVE/CANCELLED) üzerinden.
+        badge={{
+          icon: Repeat,
+          text: `${rows.filter((r) => r.status === 'CANCELLED').length} İptal / ${rows.filter((r) => r.status !== 'CANCELLED').length} Aktif`,
+        }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <div style={{ position: 'relative', display: 'inline-block' }}>

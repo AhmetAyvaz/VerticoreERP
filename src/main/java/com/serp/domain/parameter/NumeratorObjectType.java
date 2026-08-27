@@ -30,5 +30,13 @@ public enum NumeratorObjectType {
      * hâlâ eski sisteme bağlı), bu ikisi GERÇEKTEN `ReturnController.create()`te TÜKETİLİR
      * (numaratör tanımlı değilse eski `DocumentNumberingService`e GRACEFUL olarak düşer). */
     SALES_RETURN,
-    PURCHASE_RETURN
+    PURCHASE_RETURN,
+    /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+     * REFACTORING" bölüm 1 - Tahsilat/Ödeme Fişi. SALES_INVOICE/PURCHASE_INVOICE/JOURNAL_ENTRY
+     * ile AYNI bilinçli kapsam kararı (bkz. sınıf yorumu): admin ekranda TANIMLANABİLİR/
+     * ÖNİZLENEBİLİR, ama `Payment` entity'sinin kendi bir `paymentNumber` alanı henüz
+     * OLMADIĞINDAN (bkz. PaymentController/PaymentDto - kayıtlar şu an yalnızca DB id'siyle
+     * anılır) `PaymentController#create`e BAĞLANMADI - bu, geniş regresyon riski taşıyan ayrı
+     * bir görev (yeni alan + migration + tüm Tahsilat akışının numaratöre taşınması). */
+    PAYMENT
 }

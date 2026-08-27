@@ -29,6 +29,11 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
   CUSTOMER_CODE: 'Müşteri Kodu',
   SUPPLIER_CODE: 'Tedarikçi Kodu',
   WAREHOUSE_CODE: 'Depo Kodu',
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 1 - SALES_INVOICE/PURCHASE_INVOICE/JOURNAL_ENTRY ile AYNI bilinçli
+  // kapsam: tanımlanabilir/önizlenebilir, `Payment`in kendi numaratöre bağlı bir alanı
+  // olmadığından henüz gerçek akışa BAĞLANMADI (bkz. NumeratorObjectType.java PAYMENT yorumu).
+  PAYMENT: 'Tahsilat / Ödeme Fişi',
 }
 
 const ALL_OBJECT_TYPES = Object.keys(OBJECT_TYPE_LABELS)
