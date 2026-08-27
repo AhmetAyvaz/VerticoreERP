@@ -1,11 +1,13 @@
 // bkz. serp-spec.md ilgili DTO'lar (com.serp.web.dto) ile birebir alan adlari.
 
 export interface LoginResponse {
-  token: string
+  token: string | null
   userId: number
   companyId: number
   username: string
   role: string
+  requiresTotp: boolean
+  mustChangePassword: boolean
 }
 
 export interface MenuItem {
@@ -1572,4 +1574,79 @@ export interface StockCountingSummary {
   createdAt?: string
   status: StockCounting['status']
   totalQuantity?: number
+}
+
+/** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+ * REFACTORING" bölüm 9 - com.serp.web.dto.UserDto ile birebir. */
+export interface AppUser {
+  id?: number
+  companyId?: number
+  username: string
+  fullName?: string
+  phone?: string
+  title?: string
+  department?: string
+  avatarDataUrl?: string
+  password?: string
+  mustChangePassword?: boolean
+  role?: string
+  roleIds?: number[]
+  roleNames?: string[]
+  isActive?: boolean
+  status?: 'ACTIVE' | 'INACTIVE' | 'INVITED' | 'LOCKED'
+  totpEnabled?: boolean
+  lastLoginAt?: string
+  lastLoginIp?: string
+  createdAt?: string
+  /** {izin id (string) -> granted} - yalnızca rolden BAĞIMSIZ istisnalar. */
+  permissionOverrides?: Record<string, boolean>
+}
+
+export interface AppRole {
+  id?: number
+  code: string
+  name: string
+  description?: string
+  isSystem?: boolean
+  permissionKeys?: string[]
+}
+
+/** bkz. com.serp.web.dto.PermissionNodeDto - MODULE | PAGE | TAB | BUTTON 4 seviyeli ağaç. */
+export interface PermissionNode {
+  id: number
+  parentId?: number
+  level: 'MODULE' | 'PAGE' | 'TAB' | 'BUTTON'
+  key: string
+  label: string
+  module?: string
+  sortOrder?: number
+}
+
+export interface UserSessionInfo {
+  id: number
+  deviceLabel?: string
+  ipAddress?: string
+  createdAt?: string
+  lastSeenAt?: string
+  current: boolean
+}
+
+/** bkz. com.serp.web.dto.AuditLogDto. */
+export interface AuditLogEntry {
+  id: number
+  severity: 'INFO' | 'WARNING' | 'CRITICAL'
+  eventType: string
+  message: string
+  relatedEntity?: string
+  relatedId?: number
+  createdBy?: number
+  createdByUsername?: string
+  createdAt: string
+  ipAddress?: string
+  userAgent?: string
+  actionType?: string
+  module?: string
+  page?: string
+  entityBefore?: string
+  entityAfter?: string
 }

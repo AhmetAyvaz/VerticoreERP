@@ -241,6 +241,20 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
 
+            // KULLANICI YONETIMI (bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE
+            // KULLANICI YÖNETİMİ MODÜLÜ SYSTEM REFACTORING" bölüm 1 - "Sol Sidebar mimarisinde
+            // 'Kullanıcı Yönetimi' ana modülünü; İnsan Kaynakları modülünün hemen altına, en
+            // alttaki Sistem modülünün ise hemen üstüne konumlandır." - bu blok BİLEREK HR ile
+            // SISTEM arasına yerleştirildi; AppLayout.tsx'teki `grouped` sidebar gruplaması bu
+            // dizideki İLK-GÖRÜLME sırasını KORUDUĞUNDAN (bkz. o dosyanın `reduce` yorumu),
+            // buradaki konum sidebar'daki GÖRSEL konumu DOĞRUDAN belirler. Tüm sayfalar
+            // Admin/Manager tabanı gerektirir - CustomerGroupController/RoleController/
+            // UserController ile AYNI "protected setup screen" ilkesi.
+            MenuEntryDefinition.adminManagerOnly("/users", "Kullanıcı Listesi", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/roles", "Rol ve İzin Yönetimi", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/security-settings", "Şifre Politikası ve Güvenlik Ayarları", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/audit-logs", "Denetim İzi ve Güvenlik Hareket Logları", "USERS"),
+
             // SISTEM (SS10)
             // bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
             // promptu bölüm 1 - eskiden 6 modülün her birinde AYRI bir "X Kurulumu" menü kaydı

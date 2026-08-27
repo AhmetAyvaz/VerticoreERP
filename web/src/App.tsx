@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { AcceptInvitePage } from './auth/AcceptInvitePage'
 import { AuthProvider } from './auth/AuthContext'
 import { LoginPage } from './auth/LoginPage'
 import { ProtectedRoute } from './auth/ProtectedRoute'
+import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
 import { JournalEntryCreatePage } from './pages/accounting/JournalEntryCreatePage'
@@ -18,6 +20,12 @@ import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PaymentListPage } from './pages/finance/PaymentListPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { RequirePermission } from './hooks/usePermissions'
+import { AuditLogListPage } from './pages/users/AuditLogListPage'
+import { ForbiddenPage } from './pages/users/ForbiddenPage'
+import { RoleListPage } from './pages/users/RoleListPage'
+import { SecuritySettingsPage } from './pages/users/SecuritySettingsPage'
+import { UserListPage } from './pages/users/UserListPage'
 import { PosReceiptsPage } from './pages/pos/PosReceiptsPage'
 import { PosTerminalPage } from './pages/pos/PosTerminalPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
@@ -90,6 +98,10 @@ function App() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+            REFACTORING" bölüm 9.A - LoginPage.tsx ile AYNI, kimliksiz erişilebilir seviyede. */}
+        <Route path="/accept-invite" element={<AcceptInvitePage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route
           path="/"
           element={
@@ -234,6 +246,45 @@ function App() {
           <Route path="accounting/settings" element={<Navigate to="/system/control-panel" replace />} />
           <Route path="settings/system" element={<Navigate to="/system/control-panel" replace />} />
           <Route path="system/control-panel" element={<SystemControlPanelPage />} />
+          {/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ
+              SYSTEM REFACTORING" bölüm 9.B "UI Directives" - `<RequirePermission>` (bkz.
+              hooks/usePermissions.tsx) yetkisiz erişimde `/403-forbidden`e yönlendirir; backend
+              tarafında AYRICA `PermissionService.requireAdminOrManager` ile ZORUNLU kılınır
+              (bkz. UserController/RoleController/AuditLogController) - bu istemci-taraflı guard
+              yalnızca UX kolaylığıdır, gerçek yetkilendirme sunucuda yapılır. */}
+          <Route
+            path="users"
+            element={
+              <RequirePermission permission="USERS.LIST">
+                <UserListPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="roles"
+            element={
+              <RequirePermission permission="USERS.ROLES">
+                <RoleListPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="security-settings"
+            element={
+              <RequirePermission permission="USERS.SECURITY_SETTINGS">
+                <SecuritySettingsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="audit-logs"
+            element={
+              <RequirePermission permission="USERS.AUDIT_LOGS">
+                <AuditLogListPage />
+              </RequirePermission>
+            }
+          />
+          <Route path="403-forbidden" element={<ForbiddenPage />} />
           {/* bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altina...
               Entegrasyonlar" yeni yonetim sayfasi (E_INTEGRATION_* parametreleri, V66). */}
           <Route path="system/integrations" element={<IntegrationsSettingsPage />} />

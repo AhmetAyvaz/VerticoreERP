@@ -6,7 +6,11 @@ interface AuthState {
   token: string | null
   username: string | null
   role: string | null
-  login: (username: string, password: string) => Promise<void>
+  /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+   * REFACTORING" bölüm 9.C "2FA / MFA" - `totpCode` boş geçilirse ve kullanıcının 2FA'sı
+   * açıksa backend `requiresTotp:true` (token=null) döner; LoginPage bu durumda 6 haneli kod
+   * alanını gösterip AYNI username/password ile bu fonksiyonu TEKRAR çağırır. */
+  login: (username: string, password: string, totpCode?: string) => Promise<LoginResponse>
   logout: () => void
 }
 
@@ -17,17 +21,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(localStorage.getItem('serp.username'))
   const [role, setRole] = useState<string | null>(localStorage.getItem('serp.role'))
 
-  const login = async (loginUsername: string, password: string) => {
+  const login = async (loginUsername: string, password: string, totpCode?: string) => {
     const response = await apiClient.post<LoginResponse>('/api/auth/login', {
       username: loginUsername,
       password,
+      totpCode,
     })
+    if (response.data.requiresTotp || !response.data.token) {
+      return response.data
+    }
     localStorage.setItem(TOKEN_STORAGE_KEY, response.data.token)
     localStorage.setItem('serp.username', response.data.username)
     localStorage.setItem('serp.role', response.data.role)
     setToken(response.data.token)
     setUsername(response.data.username)
     setRole(response.data.role)
+    return response.data
   }
 
   const logout = () => {

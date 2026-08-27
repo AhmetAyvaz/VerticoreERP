@@ -1,6 +1,7 @@
 package com.serp.security;
 
 import com.serp.domain.user.UserRole;
+import com.serp.repository.UserSessionRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -8,6 +9,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -20,9 +22,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserSessionRepository userSessionRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserSessionRepository userSessionRepository) {
         this.jwtService = jwtService;
+        this.userSessionRepository = userSessionRepository;
     }
 
     @Override
@@ -33,11 +37,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = header.substring(BEARER_PREFIX.length());
             try {
                 Claims claims = jwtService.parseClaims(token);
+                Long sessionId = claims.get("sid", Long.class);
+                // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ
+                // MODÜLÜ SYSTEM REFACTORING" bölüm 9.C/9.E (UserSession.java sınıf yorumu) -
+                // oturum iptal edilmişse (revoked_at dolu) JWT'nin KENDİ süresi henüz
+                // dolmamış olsa bile istek reddedilir. `sessionId == null` - V67'DEN ÖNCE
+                // üretilmiş, geçiş dönemine ait eski bir token (henüz `sid` claim'i yok) -
+                // GERİYE DÖNÜK UYUMLULUK için (mevcut oturumları anında düşürmemek adına)
+                // bu tek durumda oturum kontrolü ATLANIR; token kendi doğal süresinde
+                // (varsayılan 8 saat) zaten geçersiz olacaktır.
+                if (sessionId != null && userSessionRepository.findByIdAndRevokedAtIsNull(sessionId).isEmpty()) {
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                if (sessionId != null) {
+                    userSessionRepository.findById(sessionId).ifPresent(s -> {
+                        s.setLastSeenAt(LocalDateTime.now());
+                        userSessionRepository.save(s);
+                    });
+                }
                 AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
                         claims.get("userId", Long.class),
                         claims.get("companyId", Long.class),
                         claims.getSubject(),
-                        UserRole.valueOf(claims.get("role", String.class)));
+                        UserRole.valueOf(claims.get("role", String.class)),
+                        sessionId);
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);

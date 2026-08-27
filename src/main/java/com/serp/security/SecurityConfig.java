@@ -66,7 +66,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtAuthenticationFilter jwtAuthenticationFilter(JwtService jwtService) {
-        return new JwtAuthenticationFilter(jwtService);
+    public JwtAuthenticationFilter jwtAuthenticationFilter(
+            JwtService jwtService, com.serp.repository.UserSessionRepository userSessionRepository) {
+        return new JwtAuthenticationFilter(jwtService, userSessionRepository);
     }
 }

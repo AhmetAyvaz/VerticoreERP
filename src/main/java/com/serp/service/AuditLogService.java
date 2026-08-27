@@ -15,6 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
  * bile, log satirinin KENDISI cagiran transaction'la birlikte "kaybolmamalidir" (audit
  * trail'in guvenilirligi asil islemden BAGIMSIZ olmalidir); ayrica cagiran islem herhangi
  * bir nedenle rollback olursa bile "bu olay YASANDI" izinin kalmasi istenir.
+ *
+ * <p>bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+ * REFACTORING" bölüm 9.D - {@link #record} YENİ, tam-alanlı çağrı yolu (IP/UA/eylem tipi/
+ * modül/JSON diff) - mevcut {@link #critical}/{@link #info} imzaları hiçbir mevcut çağrı
+ * sitesini (PaymentController vb.) ETKİLEMEDEN korunur, dahili olarak AYNI `write` metodunu
+ * paylaşırlar.
  */
 @Service
 public class AuditLogService {
@@ -27,12 +33,31 @@ public class AuditLogService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void critical(Long companyId, String eventType, String message, String relatedEntity, Long relatedId, Long createdBy) {
-        write(AuditSeverity.CRITICAL, companyId, eventType, message, relatedEntity, relatedId, createdBy);
+        write(AuditSeverity.CRITICAL, companyId, eventType, message, relatedEntity, relatedId, createdBy, null, null, null, null, null, null, null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void info(Long companyId, String eventType, String message, String relatedEntity, Long relatedId, Long createdBy) {
-        write(AuditSeverity.INFO, companyId, eventType, message, relatedEntity, relatedId, createdBy);
+        write(AuditSeverity.INFO, companyId, eventType, message, relatedEntity, relatedId, createdBy, null, null, null, null, null, null, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void record(
+            AuditSeverity severity,
+            Long companyId,
+            String eventType,
+            String message,
+            String relatedEntity,
+            Long relatedId,
+            Long createdBy,
+            String ipAddress,
+            String userAgent,
+            String actionType,
+            String module,
+            String page,
+            String entityBefore,
+            String entityAfter) {
+        write(severity, companyId, eventType, message, relatedEntity, relatedId, createdBy, ipAddress, userAgent, actionType, module, page, entityBefore, entityAfter);
     }
 
     private void write(
@@ -42,7 +67,14 @@ public class AuditLogService {
             String message,
             String relatedEntity,
             Long relatedId,
-            Long createdBy) {
+            Long createdBy,
+            String ipAddress,
+            String userAgent,
+            String actionType,
+            String module,
+            String page,
+            String entityBefore,
+            String entityAfter) {
         AuditLog log = new AuditLog();
         log.setCompanyId(companyId);
         log.setSeverity(severity);
@@ -52,6 +84,13 @@ public class AuditLogService {
         log.setRelatedId(relatedId);
         log.setCreatedBy(createdBy);
         log.setCreatedAt(LocalDateTime.now());
+        log.setIpAddress(ipAddress);
+        log.setUserAgent(userAgent);
+        log.setActionType(actionType);
+        log.setModule(module);
+        log.setPage(page);
+        log.setEntityBefore(entityBefore);
+        log.setEntityAfter(entityAfter);
         auditLogRepository.save(log);
     }
 }

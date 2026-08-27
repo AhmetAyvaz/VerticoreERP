@@ -24,6 +24,7 @@ import {
   History,
   Hourglass,
   IdCard,
+  KeyRound,
   Landmark,
   Link2,
   ListChecks,
@@ -41,6 +42,7 @@ import {
   Scale,
   ScrollText,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   TrendingUp,
@@ -71,6 +73,11 @@ const MODULE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Muhasebe',
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 1 - "Kullanıcı Yönetimi" ana modülü İK'nın hemen altına, Sistem'in
+  // hemen üstüne (bkz. MenuService.java'daki AYNI konumdaki ENTRIES yerleşimi - sidebar
+  // sırası, backend menü dizisinin İLK-GÖRÜLME sırasını izler).
+  USERS: 'Kullanıcı Yönetimi',
   SYSTEM: 'Sistem',
   // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
   // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi
@@ -131,6 +138,12 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/setup/titles': IdCard,
   '/hr/setup/employment-types': Clock,
   '/hr/setup/leave-types': Palmtree,
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 9.
+  '/users': Users,
+  '/roles': ShieldCheck,
+  '/security-settings': KeyRound,
+  '/audit-logs': History,
   '/accounting/chart-of-accounts': BookOpen,
   '/accounting/journal-entries': NotebookPen,
   '/accounting/fiscal-years': CalendarRange,
@@ -172,6 +185,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
   HR: Briefcase,
+  USERS: UserCog,
   SYSTEM: Settings,
 }
 
@@ -207,8 +221,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/finance/accounts',
   '/finance/accounts/form',
   '/finance/transactions/form',
-  '/finance/checks/form',
-  '/finance/checks',
   '/sales/reports/movements',
   '/purchases/reports/movements',
   '/inventory/reports/movements',
@@ -278,6 +290,12 @@ const IMPLEMENTED_ROUTES = new Set([
   '/reports/b2b-sales-analysis',
   '/reports/pos-sales-analysis',
   '/purchases/reports/supplier-purchase-analysis',
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 9.
+  '/users',
+  '/roles',
+  '/security-settings',
+  '/audit-logs',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'

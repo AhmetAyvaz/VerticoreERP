@@ -31,13 +31,18 @@ public class JwtService {
         this.expirationMillis = expirationMinutes * 60_000;
     }
 
-    public String generateToken(User user) {
+    /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+     * REFACTORING" bölüm 9.C/9.E (UserSession.java sınıf yorumu) - token'ın hangi
+     * {@code user_sessions} satırına ait olduğunu taşıyan `sid` claim'i, oturumun anlık
+     * iptalini (JWT'nin kendi süresi henüz dolmamış olsa bile) mümkün kılar. */
+    public String generateToken(User user, Long sessionId) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(user.getUsername())
                 .claim("userId", user.getId())
                 .claim("companyId", user.getCompanyId())
                 .claim("role", user.getRole().name())
+                .claim("sid", sessionId)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expirationMillis)))
                 .signWith(key)

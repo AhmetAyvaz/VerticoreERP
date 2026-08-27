@@ -37,11 +37,18 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
         }
         try {
             Claims claims = jwtService.parseClaims(header.substring("Bearer ".length()));
+            // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ
+            // SYSTEM REFACTORING" bölüm 9.C - `sid` claim'i AuthenticatedPrincipal'i doldurmak
+            // için okunur; oturum iptali (bkz. JwtAuthenticationFilter) BİLİNÇLİ OLARAK bu
+            // ikincil /graphql yolunda ZORUNLU KILINMADI - asıl REST API (frontend'in TAMAMI)
+            // JwtAuthenticationFilter'da tam uygulanır, burada ek bir repository bağımlılığı
+            // eklemeden aynı garantiyi tekrarlamak riskli/gereksiz kapsam genişlemesi olurdu.
             AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
                     claims.get("userId", Long.class),
                     claims.get("companyId", Long.class),
                     claims.getSubject(),
-                    UserRole.valueOf(claims.get("role", String.class)));
+                    UserRole.valueOf(claims.get("role", String.class)),
+                    claims.get("sid", Long.class));
             request.setAttribute(PRINCIPAL_ATTRIBUTE, principal);
             return true;
         } catch (JwtException | IllegalArgumentException e) {

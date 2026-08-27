@@ -71,7 +71,13 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/api/accounting/")) {
             return ErpModule.ACCOUNTING;
         }
-        if (uri.startsWith("/api/settings/") || uri.startsWith("/api/users")) {
+        // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+        // REFACTORING" bölüm 9 - yeni Kullanıcı Yönetimi uç noktaları da SYSTEM modülüne dahil.
+        if (uri.startsWith("/api/settings/")
+                || uri.startsWith("/api/users")
+                || uri.startsWith("/api/roles")
+                || uri.startsWith("/api/permissions")
+                || uri.startsWith("/api/audit-logs")) {
             return ErpModule.SYSTEM;
         }
         // /api/delivery-notes, /api/returns: yon (SALES/PURCHASE) govde icinde

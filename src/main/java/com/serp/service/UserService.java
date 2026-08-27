@@ -1,0 +1,197 @@
+package com.serp.service;
+
+import com.serp.domain.user.Role;
+import com.serp.domain.user.User;
+import com.serp.domain.user.UserPermissionOverride;
+import com.serp.domain.user.UserRole;
+import com.serp.domain.user.UserRoleAssignment;
+import com.serp.domain.user.UserStatus;
+import com.serp.repository.RoleRepository;
+import com.serp.repository.UserPermissionOverrideRepository;
+import com.serp.repository.UserRepository;
+import com.serp.repository.UserRoleAssignmentRepository;
+import com.serp.web.dto.UserDto;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+ * REFACTORING" bölüm 9.A - Kullanıcı Listesi ve Davet/Ekleme Yönetimi'nin iş mantığı.
+ *
+ * <p><b>"E-posta ile Davet Et" akışı hakkında bilinçli kapsam kararı:</b> bu projede HİÇBİR
+ * gerçek e-posta sağlayıcı entegrasyonu yoktur (bkz. InvoiceListPage.tsx `onMailSend` - "E-posta
+ * gönderimi bu sürümde simüle edilmemiştir" ile AYNI, önceden kurulmuş ilke). Davet/şifre
+ * sıfırlama token'ı ve BAĞLANTISI GERÇEKTEN üretilir (kriptografik olarak rastgele, süresi
+ * dolan) - yalnızca son adım (bağlantıyı e-postaya KOYUP göndermek) simüle edilmez; bağlantı
+ * admin'e panelde gösterilir/kopyalanabilir, admin bunu istediği kanaldan iletir.
+ */
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final UserRoleAssignmentRepository userRoleAssignmentRepository;
+    private final UserPermissionOverrideRepository userPermissionOverrideRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicyService passwordPolicyService;
+
+    public UserService(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            UserRoleAssignmentRepository userRoleAssignmentRepository,
+            UserPermissionOverrideRepository userPermissionOverrideRepository,
+            PasswordEncoder passwordEncoder,
+            PasswordPolicyService passwordPolicyService) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.userRoleAssignmentRepository = userRoleAssignmentRepository;
+        this.userPermissionOverrideRepository = userPermissionOverrideRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.passwordPolicyService = passwordPolicyService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserDto> list(Long companyId) {
+        return userRepository.findByCompanyId(companyId).stream().map(this::toDto).toList();
+    }
+
+    /** GÖREV bölüm 9.A "1. E-posta ile Davet Et" - kullanıcı INVITED durumunda, şifresiz
+     * oluşturulur; dönen `inviteToken` frontend'de tam bağlantıya (`/accept-invite?token=...`)
+     * çevrilip admin'e gösterilir. */
+    @Transactional
+    public UserDto invite(Long companyId, UserDto req) {
+        User user = new User();
+        user.setCompanyId(companyId);
+        applyProfileFields(user, req);
+        user.setRole(req.getRoleIds() == null || req.getRoleIds().isEmpty() ? UserRole.SATIS_PERSONELI : primaryLegacyRole(req.getRoleIds()));
+        user.setStatus(UserStatus.INVITED);
+        user.setIsActive(true);
+        user.setMustChangePassword(true);
+        user.setInviteToken(UUID.randomUUID().toString());
+        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(7));
+        user.setCreatedAt(LocalDateTime.now());
+        user = userRepository.save(user);
+        assignRoles(user.getId(), req.getRoleIds());
+        return toDto(userRepository.findById(user.getId()).orElseThrow());
+    }
+
+    /** GÖREV bölüm 9.A "2. Manuel Şifre Tanımla". */
+    @Transactional
+    public UserDto createWithTempPassword(Long companyId, UserDto req) {
+        List<String> violations = passwordPolicyService.validate(companyId, req.getPassword());
+        if (!violations.isEmpty()) {
+            throw new IllegalArgumentException(String.join(" ", violations));
+        }
+        User user = new User();
+        user.setCompanyId(companyId);
+        applyProfileFields(user, req);
+        user.setRole(req.getRoleIds() == null || req.getRoleIds().isEmpty() ? UserRole.SATIS_PERSONELI : primaryLegacyRole(req.getRoleIds()));
+        user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
+        user.setStatus(UserStatus.ACTIVE);
+        user.setIsActive(true);
+        user.setMustChangePassword(Boolean.TRUE.equals(req.getMustChangePassword()));
+        user.setPasswordChangedAt(LocalDateTime.now());
+        user.setCreatedAt(LocalDateTime.now());
+        user = userRepository.save(user);
+        assignRoles(user.getId(), req.getRoleIds());
+        return toDto(userRepository.findById(user.getId()).orElseThrow());
+    }
+
+    @Transactional
+    public UserDto update(Long companyId, Long id, UserDto req) {
+        User user = userRepository
+                .findById(id)
+                .filter(u -> companyId.equals(u.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Kullanıcı bulunamadı"));
+        applyProfileFields(user, req);
+        if (req.getRoleIds() != null) {
+            user.setRole(req.getRoleIds().isEmpty() ? user.getRole() : primaryLegacyRole(req.getRoleIds()));
+            assignRoles(id, req.getRoleIds());
+        }
+        if (req.getPermissionOverrides() != null) {
+            userPermissionOverrideRepository.deleteByUserId(id);
+            for (Map.Entry<String, Boolean> entry : req.getPermissionOverrides().entrySet()) {
+                // bkz. UserController - anahtar burada permission KEY değil id'dir (frontend
+                // önce /api/permissions'tan key->id eşlemesini çözer, id string'e çevrilip yollar).
+                UserPermissionOverride override = new UserPermissionOverride();
+                override.setUserId(id);
+                override.setPermissionId(Long.valueOf(entry.getKey()));
+                override.setGranted(entry.getValue());
+                userPermissionOverrideRepository.save(override);
+            }
+        }
+        return toDto(userRepository.save(user));
+    }
+
+    private void applyProfileFields(User user, UserDto req) {
+        if (req.getUsername() != null) user.setUsername(req.getUsername());
+        if (req.getFullName() != null) user.setFullName(req.getFullName());
+        if (req.getPhone() != null) user.setPhone(req.getPhone());
+        if (req.getTitle() != null) user.setTitle(req.getTitle());
+        if (req.getDepartment() != null) user.setDepartment(req.getDepartment());
+        if (req.getAvatarDataUrl() != null) user.setAvatarDataUrl(req.getAvatarDataUrl());
+    }
+
+    private void assignRoles(Long userId, List<Long> roleIds) {
+        userRoleAssignmentRepository.deleteByUserId(userId);
+        if (roleIds == null) return;
+        for (Long roleId : roleIds) {
+            UserRoleAssignment assignment = new UserRoleAssignment();
+            assignment.setUserId(userId);
+            assignment.setRoleId(roleId);
+            userRoleAssignmentRepository.save(assignment);
+        }
+    }
+
+    /** bkz. UserDto sınıf yorumu - eski, tekil {@code UserRole} enum alanı (mevcut RBAC'ın
+     * kaynağı) hâlâ dolu tutulmalıdır; birden fazla dinamik rol seçildiyse İLK seçilenin
+     * `Role.code`u enum'a çevrilmeye çalışılır (eşleşmezse mevcut/varsayılan rol korunur). */
+    private UserRole primaryLegacyRole(List<Long> roleIds) {
+        String code = roleRepository.findById(roleIds.get(0)).map(Role::getCode).orElse(null);
+        if (code == null) {
+            return UserRole.SATIS_PERSONELI;
+        }
+        try {
+            return UserRole.valueOf(code);
+        } catch (IllegalArgumentException e) {
+            return UserRole.SATIS_PERSONELI;
+        }
+    }
+
+    public UserDto toDto(User user) {
+        UserDto dto = new UserDto();
+        dto.setId(user.getId());
+        dto.setCompanyId(user.getCompanyId());
+        dto.setUsername(user.getUsername());
+        dto.setFullName(user.getFullName());
+        dto.setPhone(user.getPhone());
+        dto.setTitle(user.getTitle());
+        dto.setDepartment(user.getDepartment());
+        dto.setAvatarDataUrl(user.getAvatarDataUrl());
+        dto.setRole(user.getRole() == null ? null : user.getRole().name());
+        dto.setIsActive(user.getIsActive());
+        dto.setStatus(user.getStatus() == null ? null : user.getStatus().name());
+        dto.setTotpEnabled(user.getTotpEnabled());
+        dto.setLastLoginAt(user.getLastLoginAt());
+        dto.setLastLoginIp(user.getLastLoginIp());
+        dto.setCreatedAt(user.getCreatedAt());
+        dto.setMustChangePassword(user.getMustChangePassword());
+
+        List<UserRoleAssignment> assignments = userRoleAssignmentRepository.findByUserId(user.getId());
+        List<Long> roleIds = assignments.stream().map(UserRoleAssignment::getRoleId).toList();
+        dto.setRoleIds(roleIds);
+        dto.setRoleNames(roleIds.stream().map(rid -> roleRepository.findById(rid).map(Role::getName).orElse(null)).filter(java.util.Objects::nonNull).toList());
+
+        Map<String, Boolean> overrides = new java.util.LinkedHashMap<>();
+        for (UserPermissionOverride o : userPermissionOverrideRepository.findByUserId(user.getId())) {
+            overrides.put(String.valueOf(o.getPermissionId()), o.getGranted());
+        }
+        dto.setPermissionOverrides(overrides);
+        return dto;
+    }
+}

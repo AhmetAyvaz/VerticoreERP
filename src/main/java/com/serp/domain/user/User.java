@@ -38,4 +38,63 @@ public class User {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+    // REFACTORING" bölüm 9 (V67 migration) - profil/davet/kilitleme/2FA/oturum alanları.
+    @Column(length = 30)
+    private String phone;
+
+    @Column(length = 100)
+    private String title;
+
+    @Column(length = 100)
+    private String department;
+
+    @Column(name = "avatar_data_url", columnDefinition = "TEXT")
+    private String avatarDataUrl;
+
+    /** ACTIVE | INACTIVE | INVITED | LOCKED - bkz. UserStatus. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserStatus status = UserStatus.ACTIVE;
+
+    @Column(name = "invite_token", length = 100)
+    private String inviteToken;
+
+    @Column(name = "invite_token_expires_at")
+    private LocalDateTime inviteTokenExpiresAt;
+
+    @Column(name = "reset_token", length = 100)
+    private String resetToken;
+
+    @Column(name = "reset_token_expires_at")
+    private LocalDateTime resetTokenExpiresAt;
+
+    @Column(name = "must_change_password", nullable = false)
+    private Boolean mustChangePassword = false;
+
+    @Column(name = "failed_login_attempts", nullable = false)
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
+
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
+    @Column(name = "last_login_ip", length = 64)
+    private String lastLoginIp;
+
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
+
+    @Column(name = "totp_secret", length = 64)
+    private String totpSecret;
+
+    @Column(name = "totp_enabled", nullable = false)
+    private Boolean totpEnabled = false;
+
+    /** JSON dizi olarak BCrypt-hash'lenmiş tek-kullanımlık kurtarma kodları. */
+    @Column(name = "totp_backup_codes", columnDefinition = "TEXT")
+    private String totpBackupCodes;
 }

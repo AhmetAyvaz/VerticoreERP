@@ -10,4 +10,10 @@ import lombok.Setter;
 public class LoginRequest {
     private String username;
     private String password;
+
+    /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+     * REFACTORING" bölüm 9.C "2FA / MFA" - 2FA açık bir kullanıcı için 2. adımda gönderilen
+     * 6 haneli TOTP kodu (ilk denemede boş bırakılır, backend `requiresTotp:true` ile
+     * bildirir - bkz. AuthController#login). */
+    private String totpCode;
 }

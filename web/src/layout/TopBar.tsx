@@ -1,10 +1,13 @@
-import { Bell, Building2, CheckCircle2, ChevronDown, FileText, Info, Plus, Search, Trash2, Truck, Users, XCircle, AlertTriangle } from 'lucide-react'
+import { Bell, Building2, CheckCircle2, ChevronDown, FileText, Info, LogOut, Plus, Search, Smartphone, Trash2, Truck, UserCircle2, Users, XCircle, AlertTriangle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { apiClient } from '../api/client'
+import type { UserSessionInfo } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useAppSelection } from './AppSelectionContext'
 import { GlobalSearchModal } from './GlobalSearchModal'
 import { useNotification, type NotificationType } from './NotificationContext'
+import { ProfileModal } from './ProfileModal'
 
 const TITLE_OVERRIDES: Record<string, string> = {
   '/sales/customers/form': 'Yeni Musteri',
@@ -18,7 +21,6 @@ const TITLE_OVERRIDES: Record<string, string> = {
   '/purchases/returns/form': 'Iade Olusturma (Satin Alma)',
   '/finance/accounts/form': 'Kasa/Banka Kart Tanimlama',
   '/finance/transactions/form': 'Tahsilat/Odeme Girisi',
-  '/finance/checks/form': 'Cek/Senet Kaydi',
   '/sales/customers/new': 'Yeni Musteri',
   '/purchases/suppliers/new': 'Yeni Tedarikci',
   '/inventory/products/new': 'Yeni Urun',
@@ -55,13 +57,16 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   const navigate = useNavigate()
   const location = useLocation()
   const { warehouses, activeWarehouseId, setActiveWarehouseId, activeYear, setActiveYear, years } = useAppSelection()
-  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll } = useNotification()
+  const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, showNotification } = useNotification()
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [warehouseMenuOpen, setWarehouseMenuOpen] = useState(false)
   const [yearMenuOpen, setYearMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 9.E - "Sağ Üst Profil & Hızlı Hesabım Menüsü".
+  const [profileModalTab, setProfileModalTab] = useState<'PROFILE' | 'SECURITY' | 'SESSIONS' | null>(null)
 
   const createRef = useRef<HTMLDivElement>(null)
   const warehouseRef = useRef<HTMLDivElement>(null)
@@ -97,6 +102,39 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     logout()
     navigate('/login')
   }
+
+  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+  // REFACTORING" bölüm 9.D "Alarm & Takip - eşzamanlı farklı IP girişlerinde anlık sağ üst
+  // Toast bildirimi". Bu projede WebSocket/SSE altyapısı YOK (bilinçli kapsam kararı - yeni
+  // bir gerçek-zamanlı taşıma katmanı eklemek bu görevin çok ötesine geçerdi); bunun yerine
+  // `/api/users/me/sessions`i periyodik olarak (60sn) yoklayıp, bir önceki yoklamada
+  // GÖRÜLMEMİŞ ve mevcut oturumdan FARKLI bir IP'den açılmış yeni bir oturum belirirse
+  // anında uyarı toast'ı fırlatılır - "neredeyse anlık" (60sn içinde), gerçek push olmadan.
+  useEffect(() => {
+    let knownIds: Set<number> | null = null
+    const poll = () => {
+      apiClient.get<UserSessionInfo[]>('/api/users/me/sessions').then((res) => {
+        const sessions = res.data
+        if (knownIds) {
+          const currentIp = sessions.find((s) => s.current)?.ipAddress
+          for (const s of sessions) {
+            if (!s.current && !knownIds.has(s.id) && s.ipAddress && s.ipAddress !== currentIp) {
+              showNotification({
+                type: 'warning',
+                title: 'Yeni Cihazdan Giriş Algılandı',
+                message: `Hesabınıza farklı bir IP adresinden (${s.ipAddress}) yeni bir oturum açıldı. Siz değilseniz "Hesabım > Aktif Cihazlar" bölümünden oturumu kapatın.`,
+              })
+            }
+          }
+        }
+        knownIds = new Set(sessions.map((s) => s.id))
+      })
+    }
+    poll()
+    const interval = setInterval(poll, 60_000)
+    return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const pageTitle =
     menuTitleByRoute[location.pathname] ??
@@ -250,8 +288,28 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
           </button>
           {userMenuOpen && (
             <div className="topbar-menu">
-              <button type="button" className="topbar-menu-item" onClick={onLogout}>
-                Cikis Yap
+              <button
+                type="button"
+                className="topbar-menu-item"
+                onClick={() => {
+                  setProfileModalTab('PROFILE')
+                  setUserMenuOpen(false)
+                }}
+              >
+                <UserCircle2 size={15} /> Kişisel Bilgilerim & Güvenlik
+              </button>
+              <button
+                type="button"
+                className="topbar-menu-item"
+                onClick={() => {
+                  setProfileModalTab('SESSIONS')
+                  setUserMenuOpen(false)
+                }}
+              >
+                <Smartphone size={15} /> Aktif Oturumlarım
+              </button>
+              <button type="button" className="topbar-menu-item topbar-menu-item-danger" onClick={onLogout}>
+                <LogOut size={15} /> Cikis Yap
               </button>
             </div>
           )}
@@ -259,6 +317,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
       </div>
 
       {searchOpen && <GlobalSearchModal onClose={() => setSearchOpen(false)} />}
+      {profileModalTab && <ProfileModal initialTab={profileModalTab} onClose={() => setProfileModalTab(null)} />}
     </header>
   )
 }

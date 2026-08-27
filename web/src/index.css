@@ -725,6 +725,18 @@ select:disabled {
   font-size: 0.85rem;
   margin: 0;
 }
+/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+ * REFACTORING" bölüm 9.C - 2FA adımındaki "Geri Dön" ikincil butonu. */
+.login-secondary {
+  background: none !important;
+  color: var(--color-text-muted);
+  box-shadow: none !important;
+  font-weight: 500 !important;
+}
+.login-secondary:hover {
+  background: var(--color-bg) !important;
+  color: var(--color-text);
+}
 
 /* Shell */
 /* bkz. PROGRESS.md madde 41 - GÖREV bölüm 5 (Cam Efekti/Katman Mimarisi):
@@ -1304,6 +1316,17 @@ select:disabled {
   color: var(--color-primary);
   font-weight: 600;
   background: var(--color-primary-bg-soft);
+}
+/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+ * REFACTORING" bölüm 9.E - "Çıkış Yap (Red Button)". */
+.topbar-menu-item-danger {
+  color: var(--color-danger);
+  border-top: 1px solid var(--color-border);
+  margin-top: 0.25rem;
+  padding-top: 0.65rem;
+}
+.topbar-menu-item-danger:hover {
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 .topbar-menu-empty {
   padding: 0.6rem;
