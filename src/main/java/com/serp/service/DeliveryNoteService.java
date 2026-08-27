@@ -1,25 +1,38 @@
 package com.serp.service;
 
 import com.serp.domain.common.Direction;
+import com.serp.domain.common.PartyType;
+import com.serp.domain.company.Company;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteState;
 import com.serp.domain.deliverynote.DeliveryNoteStateMachine;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.purchase.Supplier;
+import com.serp.domain.sales.Customer;
+import com.serp.repository.CompanyRepository;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.PartyAddressRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.SupplierRepository;
+import com.serp.service.einvoice.EInvoiceIntegratorClient;
+import com.serp.service.einvoice.UblXmlBuilder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import org.hibernate.Hibernate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import com.serp.repository.DeliveryNoteRepository;
 
 /**
  * Acik irsaliye onayi (stok hareketi) ve iptali (otomatik ters stok kaydi)
@@ -35,16 +48,37 @@ public class DeliveryNoteService {
     private final StockMovementService stockMovementService;
     private final SalesRuleValidationService salesRuleValidationService;
     private final DocumentNumberingService documentNumberingService;
+    private final CompanyRepository companyRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
+    private final ProductRepository productRepository;
+    private final PartyAddressRepository partyAddressRepository;
+    private final UblXmlBuilder ublXmlBuilder;
+    private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
             StockMovementService stockMovementService,
             SalesRuleValidationService salesRuleValidationService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            CompanyRepository companyRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository,
+            ProductRepository productRepository,
+            PartyAddressRepository partyAddressRepository,
+            UblXmlBuilder ublXmlBuilder,
+            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.stockMovementService = stockMovementService;
         this.salesRuleValidationService = salesRuleValidationService;
         this.documentNumberingService = documentNumberingService;
+        this.companyRepository = companyRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
+        this.productRepository = productRepository;
+        this.partyAddressRepository = partyAddressRepository;
+        this.ublXmlBuilder = ublXmlBuilder;
+        this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
     }
 
     /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
@@ -205,21 +239,116 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.save(dn);
     }
 
-    /** bkz. sınıf yorumu - "Gönderime Hazır" -&gt; "Kesinleşti"/"Reddedildi" TEK, SENKRON adımda
-     * ("GİB'e Gönder / Sorgula" BİRLEŞTİRİLDİ - eski ayrı "YOLDA_ALICI_ONAYI_BEKLENIYOR" ara-
-     * beklemesi ve sonradan tıklanan ayrı "Sorgula" uç noktası KALDIRILDI, bkz. DeliveryNoteState
-     * javadoc'u). Gerçek bir GİB/alıcı sistemi entegrasyonu bu projenin kapsamında olmadığından
-     * sonuç ağırlıklı RASTGELE bir simülasyonla ANINDA üretilir: %70 Tam Kabul + %15 Kısmi
-     * Kabul (ikisi de KESINLESTI - bkz. DeliveryNoteState "Kısmi Kabul'ün akıbeti" notu), %15
-     * Red (REDDEDILDI). "Double-click ile mükerrer istek" guard'ı: bu metod tek bir
-     * @Transactional içinde state'i DEĞİŞTİRİR - state ARTIK GONDERIME_HAZIR olmadığından art
-     * arda gelen ikinci bir çağrı state machine guard'ına TAKILIP 400 döner. */
+    /** bkz. kullanıcının "GİB'e Gönder... tam bir UBL-TR 2.1 XML paketleme motoru...
+     * entegratöre POST... HTTP 200/Success yanıtına göre... güncellensin" talimatı (V65) - bkz.
+     * DeliveryNoteState.java javadoc'u "İş akışı sadeleşmesi" notu: eski TEK-SENKRON-adım
+     * (gönder+rastgele-sonuç-üret birleşik) tasarımı, gerçek bir dış entegrasyon olmadığı
+     * varsayımına dayanıyordu - artık bu varsayım geçersiz. Bu metod ARTIK SADECE gerçek
+     * entegratör gönderimini yapar: UBL-TR DespatchAdvice XML'i (Taraf VKN/Unvan, Kalemler,
+     * UUID) inşa edilir, {@link EInvoiceIntegratorClient} ile POST edilir. Başarılıysa
+     * (HTTP 2xx) state GONDERIME_HAZIR'da KALIR ({@code integratorSentAt} doldurulmuş olması
+     * "gönderildi, alıcı sonucu bekleniyor" alt-durumunu ayırt eder - bkz.
+     * DeliveryNoteListPage.tsx), başarısızsa HATA_ALINDI'ya düşer ve hata {@code
+     * gibErrorMessage}'a yazılır - state HATA_ALINDI'dan da (stok TEKRAR uygulanmadan) tekrar
+     * çağrılabilir (yeniden deneme). Alıcının GERÇEKTEN kabul/red kararı - bu projede hâlâ
+     * gerçek bir alıcı-sistemi webhook'u olmadığından - ayrı, manuel {@link
+     * #simulateBuyerResponse} çağrısıyla (eski rastgele Kabul/Kısmi Kabul/Red mantığı DEĞİŞMEDEN
+     * oraya taşındı) simüle edilmeye devam eder. */
     @Transactional
     public DeliveryNote sendToGib(Long id) {
         DeliveryNote dn = get(id);
-        if (!DeliveryNoteStateMachine.canTransition(dn.getState(), DeliveryNoteState.KESINLESTI)) {
+        if (dn.getState() != DeliveryNoteState.GONDERIME_HAZIR && dn.getState() != DeliveryNoteState.HATA_ALINDI) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Yalnızca Gönderime Hazır durumundaki irsaliye GİB'e gönderilebilir: id=" + id);
+                    HttpStatus.BAD_REQUEST,
+                    "Yalnızca Gönderime Hazır veya Hata Alındı durumundaki irsaliye GİB'e gönderilebilir: id=" + id);
+        }
+
+        Company company = companyRepository
+                .findById(dn.getCompanyId())
+                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + dn.getCompanyId()));
+        UblXmlBuilder.Party companyParty =
+                new UblXmlBuilder.Party(company.getTaxNumber(), company.getName(), company.getTaxOffice(), company.getAddress());
+        UblXmlBuilder.Party counterpartyParty = resolveCounterparty(dn);
+
+        Map<Long, Product> productsById = new HashMap<>();
+        for (DeliveryNoteItem item : dn.getItems()) {
+            if (item.getProductId() != null && !productsById.containsKey(item.getProductId())) {
+                productRepository.findById(item.getProductId()).ifPresent(p -> productsById.put(p.getId(), p));
+            }
+        }
+        List<UblXmlBuilder.Line> lines = new ArrayList<>();
+        for (DeliveryNoteItem item : dn.getItems()) {
+            Product product = productsById.get(item.getProductId());
+            lines.add(new UblXmlBuilder.Line(
+                    product == null ? null : product.getStockCode(),
+                    product == null ? null : product.getProductName(),
+                    product == null ? null : product.getUnit(),
+                    item.getQuantity(), item.getUnitPrice(), null, null, null));
+        }
+
+        String uuid = dn.getEttn() != null ? dn.getEttn() : UblXmlBuilder.newUuid();
+        boolean weAreSender = dn.getDirection() == Direction.SALES;
+        String xml = ublXmlBuilder.buildDespatchAdviceXml(
+                dn.getDeliveryNoteNumber(), uuid, dn.getDeliveryDate(), "TRY",
+                weAreSender ? companyParty : counterpartyParty,
+                weAreSender ? counterpartyParty : companyParty,
+                lines);
+
+        EInvoiceIntegratorClient.IntegratorSendResult result =
+                eInvoiceIntegratorClient.send(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, xml);
+
+        dn.setEttn(uuid);
+        dn.setIntegratorSentAt(LocalDateTime.now());
+        if (result.success()) {
+            dn.setState(DeliveryNoteState.GONDERIME_HAZIR);
+            dn.setGibErrorMessage(null);
+        } else {
+            dn.setState(DeliveryNoteState.HATA_ALINDI);
+            dn.setGibErrorMessage(result.errorMessage());
+        }
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
+    /** bkz. {@code DeliveryNote.partyType/partyId}'e göre karşı tarafı (Müşteri/Tedarikçi)
+     * UBL {@code Party} şekline çözer - {@link #sendToGib}'in hem SALES hem PURCHASE yönü için
+     * ORTAK kullandığı yardımcı. */
+    private UblXmlBuilder.Party resolveCounterparty(DeliveryNote dn) {
+        if (dn.getPartyType() == PartyType.CUSTOMER) {
+            Customer customer = dn.getPartyId() == null ? null : customerRepository.findById(dn.getPartyId()).orElse(null);
+            String address = dn.getShippingAddressId() == null
+                    ? null
+                    : partyAddressRepository
+                            .findByIdAndCompanyIdAndIsDeletedFalse(dn.getShippingAddressId(), dn.getCompanyId())
+                            .map(com.serp.domain.common.PartyAddress::getFullAddress)
+                            .orElse(null);
+            return new UblXmlBuilder.Party(
+                    customer == null ? null : customer.getTaxNumber(),
+                    customer == null ? null : customer.getCompanyName(),
+                    customer == null ? null : customer.getTaxOffice(),
+                    address);
+        }
+        Supplier supplier = dn.getPartyId() == null ? null : supplierRepository.findById(dn.getPartyId()).orElse(null);
+        return new UblXmlBuilder.Party(
+                supplier == null ? null : supplier.getTaxNumber(),
+                supplier == null ? null : supplier.getCompanyName(),
+                supplier == null ? null : supplier.getTaxOffice(),
+                null);
+    }
+
+    /** bkz. sınıf yorumu ({@link #sendToGib} javadoc'u) - eski, {@code sendToGib} içine gömülü
+     * rastgele Kabul/Kısmi Kabul/Red simülasyonu (DAVRANIŞ DEĞİŞMEDEN) buraya taşındı: %70 Tam
+     * Kabul + %15 Kısmi Kabul (ikisi de KESINLESTI), %15 Red (REDDEDILDI). Yalnızca GERÇEKTEN
+     * gönderilmiş (integratorSentAt dolu) bir belge için anlamlıdır - state hâlâ
+     * GONDERIME_HAZIR olmalıdır (gönderim başarısızsa HATA_ALINDI'dadır, burada çağrılamaz). */
+    @Transactional
+    public DeliveryNote simulateBuyerResponse(Long id) {
+        DeliveryNote dn = get(id);
+        if (!DeliveryNoteStateMachine.canTransition(dn.getState(), DeliveryNoteState.KESINLESTI) || dn.getIntegratorSentAt() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Yalnızca gerçekten gönderilmiş (Gönderime Hazır + entegratöre iletilmiş) irsaliye sorgulanabilir: id=" + id);
         }
         double roll = ThreadLocalRandom.current().nextDouble();
         DeliveryNote saved;

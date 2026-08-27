@@ -55,6 +55,21 @@ public class PurchaseInvoice {
     @Column(name = "efatura_status", length = 20)
     private EfaturaStatus efaturaStatus = EfaturaStatus.NONE;
 
+    /** bkz. kullanicinin "GİB'e Gönder... gerçek UBL-TR XML" talimati (V65) - satis tarafindaki
+     * Invoice.efaturaProvider/efaturaUuid/efaturaSendError/efaturaSentAt ile SİMETRİK (onceden
+     * bu alanlarin alis faturasi karsiligi hic yoktu). */
+    @Column(name = "efatura_provider", length = 30)
+    private String efaturaProvider;
+
+    @Column(name = "efatura_uuid", length = 100)
+    private String efaturaUuid;
+
+    @Column(name = "efatura_send_error", columnDefinition = "TEXT")
+    private String efaturaSendError;
+
+    @Column(name = "efatura_sent_at")
+    private LocalDateTime efaturaSentAt;
+
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal;
 

@@ -3,17 +3,28 @@ package com.serp.service;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.DocumentStatus;
 import com.serp.domain.common.EfaturaStatus;
+import com.serp.domain.common.PartyAddress;
+import com.serp.domain.company.Company;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.purchase.Supplier;
 import com.serp.engine.PostingContext;
+import com.serp.repository.CompanyRepository;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
+import com.serp.service.einvoice.EInvoiceIntegratorClient;
+import com.serp.service.einvoice.UblXmlBuilder;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +69,10 @@ public class PurchaseInvoiceService {
     private final InvoicePaymentStatusService invoicePaymentStatusService;
     private final ExchangeRateService exchangeRateService;
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
+    private final CompanyRepository companyRepository;
+    private final PartyAddressRepository partyAddressRepository;
+    private final UblXmlBuilder ublXmlBuilder;
+    private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -70,7 +85,11 @@ public class PurchaseInvoiceService {
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             InvoicePaymentStatusService invoicePaymentStatusService,
             ExchangeRateService exchangeRateService,
-            com.serp.repository.DeliveryNoteRepository deliveryNoteRepository) {
+            com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
+            CompanyRepository companyRepository,
+            PartyAddressRepository partyAddressRepository,
+            UblXmlBuilder ublXmlBuilder,
+            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -82,6 +101,10 @@ public class PurchaseInvoiceService {
         this.invoicePaymentStatusService = invoicePaymentStatusService;
         this.exchangeRateService = exchangeRateService;
         this.deliveryNoteRepository = deliveryNoteRepository;
+        this.companyRepository = companyRepository;
+        this.partyAddressRepository = partyAddressRepository;
+        this.ublXmlBuilder = ublXmlBuilder;
+        this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
     }
 
     /** bkz. AUDIT_REPORT.md bulgu 1.1 - SalesInvoiceService#tlEquivalent ile AYNI mantık. */
@@ -171,8 +194,9 @@ public class PurchaseInvoiceService {
         return invoice;
     }
 
-    /** bkz. GÖREV bölüm 11 (madde 63) - AYNI "Onayla"/"GİB'e Gönder" ayrımı (bkz.
-     * SalesInvoiceService#sendToGib AYNI yorum). */
+    /** bkz. SalesInvoiceService#sendToGib AYNI ilke/gerekçe (kullanıcının gerçek UBL-TR +
+     * entegratör HTTP talimatı) - biz burada Alis Faturasi'nda AccountingCustomerParty'yiz,
+     * tedarikçi AccountingSupplierParty. */
     @Transactional
     public PurchaseInvoice sendToGib(Long purchaseInvoiceId, Long sentByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
@@ -182,7 +206,68 @@ public class PurchaseInvoiceService {
             throw new IllegalStateException(
                     "Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + purchaseInvoiceId);
         }
-        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+
+        Company buyerCompany = companyRepository
+                .findById(invoice.getCompanyId())
+                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
+        Supplier supplier = invoice.getSupplierId() == null ? null : supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+        String supplierAddress = invoice.getSupplierId() == null
+                ? null
+                : partyAddressRepository
+                        .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
+                                invoice.getCompanyId(), com.serp.domain.common.PartyType.SUPPLIER, invoice.getSupplierId())
+                        .stream()
+                        .findFirst()
+                        .map(PartyAddress::getFullAddress)
+                        .orElse(null);
+
+        UblXmlBuilder.Party supplierParty = new UblXmlBuilder.Party(
+                supplier == null ? null : supplier.getTaxNumber(),
+                supplier == null ? null : supplier.getCompanyName(),
+                supplier == null ? null : supplier.getTaxOffice(),
+                supplierAddress);
+        UblXmlBuilder.Party customerParty =
+                new UblXmlBuilder.Party(buyerCompany.getTaxNumber(), buyerCompany.getName(), buyerCompany.getTaxOffice(), buyerCompany.getAddress());
+
+        Map<Long, Product> productsById = new HashMap<>();
+        for (PurchaseInvoiceItem item : invoice.getItems()) {
+            if (item.getProductId() != null && !productsById.containsKey(item.getProductId())) {
+                productRepository.findById(item.getProductId()).ifPresent(p -> productsById.put(p.getId(), p));
+            }
+        }
+        List<UblXmlBuilder.Line> lines = new ArrayList<>();
+        for (PurchaseInvoiceItem item : invoice.getItems()) {
+            Product product = productsById.get(item.getProductId());
+            PricingCalculator.LineTotals totals = PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),
+                    item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier());
+            lines.add(new UblXmlBuilder.Line(
+                    product == null ? null : product.getStockCode(),
+                    product == null ? null : product.getProductName(),
+                    product == null ? null : product.getUnit(),
+                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat()));
+        }
+
+        String uuid = invoice.getEfaturaUuid() != null ? invoice.getEfaturaUuid() : UblXmlBuilder.newUuid();
+        String xml = ublXmlBuilder.buildInvoiceXml(
+                invoice.getInvoiceNumber(), uuid, invoice.getInvoiceDate(),
+                invoice.getInvoiceType() == null ? "SATIS" : invoice.getInvoiceType(),
+                invoice.getInvoiceProfile(), invoice.getCurrency(),
+                supplierParty, customerParty, lines,
+                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal());
+
+        EInvoiceIntegratorClient.IntegratorSendResult result =
+                eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE, xml);
+
+        invoice.setEfaturaUuid(uuid);
+        invoice.setEfaturaSentAt(LocalDateTime.now());
+        if (result.success()) {
+            invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+            invoice.setEfaturaSendError(null);
+            invoice.setEfaturaProvider("EINV_INTEGRATOR_HTTP");
+        } else {
+            invoice.setEfaturaSendError(result.errorMessage());
+        }
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         Hibernate.initialize(saved.getItems());
         return saved;

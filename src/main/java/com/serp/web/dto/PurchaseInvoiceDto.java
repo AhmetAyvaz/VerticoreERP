@@ -62,4 +62,8 @@ public class PurchaseInvoiceDto {
     private List<Long> linkedDeliveryNoteIds;
     /** bkz. InvoiceDto.linkedDeliveryNoteNumbers ile AYNI (master prompt bölüm 4.1/4.3). */
     private List<String> linkedDeliveryNoteNumbers;
+
+    /** bkz. InvoiceDto.efaturaSendError/efaturaSentAt ile AYNI (V65). */
+    private String efaturaSendError;
+    private java.time.LocalDateTime efaturaSentAt;
 }

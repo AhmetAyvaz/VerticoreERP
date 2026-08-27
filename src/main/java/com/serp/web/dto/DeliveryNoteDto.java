@@ -51,4 +51,11 @@ public class DeliveryNoteDto {
     /** bkz. GÖREV bölüm 3 ("Bağlı Fatura Bağlantısı") - FATURALASTIRILDI durumundaysa dolar. */
     private Long linkedInvoiceId;
     private String linkedInvoiceNumber;
+
+    /** bkz. kullanıcının "gerçek UBL-TR XML... entegratöre POST" talimatı (V65) - InvoiceDto ile
+     * AYNI ilke: son gönderim denemesinin hata metni/zamanı. {@code integratorSentAt} dolu ama
+     * state hâlâ GONDERIME_HAZIR ise "gönderildi, alıcı sonucu bekleniyor" anlamına gelir (bkz.
+     * DeliveryNoteListPage.tsx). */
+    private String gibErrorMessage;
+    private java.time.LocalDateTime integratorSentAt;
 }

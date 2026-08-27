@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
@@ -179,10 +179,12 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     }, 'İrsaliye taslağa geri alınamadı')
   }
 
-  /** bkz. sınıf yorumu - eski ayrı "GİB'e Gönder" + "Sorgula" (Strict Async & Click Guard) İKİ
-   * aksiyonu TEK, SENKRON bir aksiyona BİRLEŞTİRİLDİ (bkz. DeliveryNoteService#sendToGib, artık
-   * TEK çağrıda KESINLESTI/REDDEDILDI sonucunu doğrudan üretir) - double-click guard deseni
-   * (id SENKRON olarak `sorgulaLoadingIds`e eklenir) AYNEN KORUNDU. */
+  /** bkz. kullanıcının "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimatı -
+   * backend artık burada GERÇEK bir HTTP çağrısı yapar (bkz. DeliveryNoteService#sendToGib):
+   * başarılıysa GONDERIME_HAZIR'da kalır (integratorSentAt dolar - "gönderildi, sonuç
+   * bekleniyor"), başarısızsa HATA_ALINDI'ya düşer (gibErrorMessage dolar). Alıcının kabul/red
+   * kararının simülasyonu artık AYRI {@link onSorgula}'dadır - double-click guard deseni AYNEN
+   * korundu (aynı `sorgulaLoadingIds` seti iki aksiyon arasında paylaşılır). */
   const onSendToGib = async (note: DeliveryNote) => {
     if (note.id == null || sorgulaLoadingIds.has(note.id)) return
     setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
@@ -193,6 +195,28 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       setNotes(res.data)
     } catch (err: any) {
       setError(err.response?.data?.message ?? "İrsaliye GİB'e gönderilemedi")
+    } finally {
+      setSorgulaLoadingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(note.id!)
+        return next
+      })
+    }
+  }
+
+  /** bkz. DeliveryNoteService#simulateBuyerResponse - eski rastgele Kabul/Kısmi Kabul/Red
+   * simülasyonu (DAVRANIŞ DEĞİŞMEDEN) buraya taşındı; artık sayfa DEĞİŞTİRMEZ (Invoice
+   * listelerindeki eski /efatura/outbox|inbox yönlendirmesiyle AYNI kaldırma ilkesi). */
+  const onSorgula = async (note: DeliveryNote) => {
+    if (note.id == null || sorgulaLoadingIds.has(note.id)) return
+    setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
+    setError(null)
+    try {
+      await apiClient.post(`/api/delivery-notes/${note.id}/sorgula`)
+      const res = await apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction } })
+      setNotes(res.data)
+    } catch (err: any) {
+      setError(err.response?.data?.message ?? 'İrsaliye sorgulanamadı')
     } finally {
       setSorgulaLoadingIds((prev) => {
         const next = new Set(prev)
@@ -454,10 +478,39 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   <Send size={16} />
                 </button>
               )}
-              {/* GONDERIME_HAZIR: GİB'e Gönder (senkron sonuç üretir), Taslağa Geri Al. */}
+              {/* GONDERIME_HAZIR: henüz gerçek entegratöre gönderilmemişse (integratorSentAt
+               * boş) "GİB'e Gönder" (gerçek UBL-TR XML + entegratör HTTP çağrısı); GERÇEKTEN
+               * gönderilmişse (integratorSentAt dolu - "gönderildi, alıcı sonucu bekleniyor")
+               * "Sorgula" (alıcının kabul/kısmi kabul/red simülasyonu, bkz.
+               * DeliveryNoteService#simulateBuyerResponse); her iki alt-durumda da Taslağa
+               * Geri Al. */}
               {state === 'GONDERIME_HAZIR' && (
                 <>
-                  <button type="button" title="GİB'e Gönder" disabled={sorgulaLoading} onClick={() => onSendToGib(n)}>
+                  {n.integratorSentAt ? (
+                    <button type="button" title="Sorgula" disabled={sorgulaLoading} onClick={() => onSorgula(n)}>
+                      {sorgulaLoading ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
+                    </button>
+                  ) : (
+                    <button type="button" title="GİB'e Gönder" disabled={sorgulaLoading} onClick={() => onSendToGib(n)}>
+                      {sorgulaLoading ? <Loader2 size={16} className="spin" /> : <Send size={16} />}
+                    </button>
+                  )}
+                  <button type="button" title="Taslağa Geri Al" onClick={() => onRevertToDraft(n)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
+              )}
+              {/* HATA_ALINDI: gerçek entegratör HTTP çağrısı başarısız oldu (bkz.
+               * DeliveryNoteService#sendToGib) - hata metnini göster, stok TEKRAR
+               * uygulanmadan Tekrar Gönder, ya da Taslağa Geri Al (stok geri alınır). */}
+              {state === 'HATA_ALINDI' && (
+                <>
+                  {n.gibErrorMessage && (
+                    <button type="button" title={`Gönderim Hatası: ${n.gibErrorMessage}`} onClick={() => window.alert(n.gibErrorMessage)}>
+                      <AlertTriangle size={16} />
+                    </button>
+                  )}
+                  <button type="button" title="Tekrar Gönder" disabled={sorgulaLoading} onClick={() => onSendToGib(n)}>
                     {sorgulaLoading ? <Loader2 size={16} className="spin" /> : <Send size={16} />}
                   </button>
                   <button type="button" title="Taslağa Geri Al" onClick={() => onRevertToDraft(n)}>

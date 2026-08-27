@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CreditNote, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Eye, FileText, Mail, Pencil, Printer, RotateCcw, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -151,12 +151,13 @@ export function PurchaseInvoiceListPage() {
     }, 'Fatura reddedilemedi')
   }
 
+  /** bkz. InvoiceListPage.tsx onSendToGib ile AYNI - eski ayrı "Sorgula" -&gt;
+   * /efatura/inbox yönlendirmesi KALDIRILDI, backend gerçek entegratör gönderimini SENKRON
+   * yapar. */
   const onSendToGib = (invoice: PurchaseInvoice) =>
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/send-to-gib`)
     }, "Fatura GİB'e gönderilemedi")
-
-  const onSorgula = () => navigate('/efatura/inbox')
 
   const onCancel = (invoice: PurchaseInvoice) => {
     if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
@@ -472,7 +473,12 @@ export function PurchaseInvoiceListPage() {
                   <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
                     <Eye size={16} />
                   </button>
-                  <button type="button" title="GİB'e Gönder" onClick={() => onSendToGib(invoice)}>
+                  {invoice.efaturaSendError && (
+                    <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => window.alert(invoice.efaturaSendError)}>
+                      <AlertTriangle size={16} />
+                    </button>
+                  )}
+                  <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
                     <Send size={16} />
                   </button>
                   {odemeEkleButton}
@@ -482,8 +488,8 @@ export function PurchaseInvoiceListPage() {
                 </>
               )}
               {isGibPending && (
-                <button type="button" title="Sorgula" onClick={onSorgula}>
-                  <Search size={16} />
+                <button type="button" title="Detay / Görüntüle" onClick={() => openDetail(invoice)}>
+                  <Eye size={16} />
                 </button>
               )}
               {isConfirmed && (

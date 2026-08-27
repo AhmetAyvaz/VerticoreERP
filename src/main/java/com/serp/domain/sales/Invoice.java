@@ -120,6 +120,16 @@ public class Invoice {
     @Column(name = "efatura_uuid", length = 100)
     private String efaturaUuid;
 
+    /** bkz. kullanicinin "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimati (V65) -
+     * son gonderim denemesinin HTTP hatasi/istisna metni (basarili gonderimde temizlenir). */
+    @Column(name = "efatura_send_error", columnDefinition = "TEXT")
+    private String efaturaSendError;
+
+    /** bkz. ayni talimat (V65) - entegratore GERCEKTEN gonderildigi an (basarili/basarisiz
+     * fark etmeksizin en son deneme zamani); denetim izi icindir. */
+    @Column(name = "efatura_sent_at")
+    private LocalDateTime efaturaSentAt;
+
     @Column(name = "created_by")
     private Long createdBy;
 

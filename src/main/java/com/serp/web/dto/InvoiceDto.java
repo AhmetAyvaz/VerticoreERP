@@ -82,4 +82,10 @@ public class InvoiceDto {
      * (numara) karşılığıdır, aynı sırada.
      */
     private List<String> linkedDeliveryNoteNumbers;
+
+    /** bkz. kullanıcının "gerçek UBL-TR XML... entegratöre POST" talimatı (V65) - son gönderim
+     * denemesinin hata metni (basarili gonderimde null) ve zamani; entegrator adresi
+     * yapılandırılmamışsa/erişilemezse kullanıcının "GİB'e Gönder" tekrar deneyebilmesi için. */
+    private String efaturaSendError;
+    private java.time.LocalDateTime efaturaSentAt;
 }

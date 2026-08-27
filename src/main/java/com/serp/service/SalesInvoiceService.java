@@ -15,17 +15,25 @@ import com.serp.domain.sales.InvoiceItem;
 import com.serp.domain.sales.PaymentType;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import com.serp.domain.company.Company;
+import com.serp.domain.common.PartyAddress;
 import com.serp.engine.PostingContext;
 import com.serp.repository.CashBankAccountRepository;
+import com.serp.repository.CompanyRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.PaymentRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.service.einvoice.EInvoiceIntegratorClient;
+import com.serp.service.einvoice.UblXmlBuilder;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
@@ -69,6 +77,10 @@ public class SalesInvoiceService {
     private final InvoicePaymentStatusService invoicePaymentStatusService;
     private final ExchangeRateService exchangeRateService;
     private final DeliveryNoteRepository deliveryNoteRepository;
+    private final CompanyRepository companyRepository;
+    private final PartyAddressRepository partyAddressRepository;
+    private final UblXmlBuilder ublXmlBuilder;
+    private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -84,7 +96,11 @@ public class SalesInvoiceService {
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             InvoicePaymentStatusService invoicePaymentStatusService,
             ExchangeRateService exchangeRateService,
-            DeliveryNoteRepository deliveryNoteRepository) {
+            DeliveryNoteRepository deliveryNoteRepository,
+            CompanyRepository companyRepository,
+            PartyAddressRepository partyAddressRepository,
+            UblXmlBuilder ublXmlBuilder,
+            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -99,6 +115,10 @@ public class SalesInvoiceService {
         this.exchangeRateService = exchangeRateService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
+        this.companyRepository = companyRepository;
+        this.partyAddressRepository = partyAddressRepository;
+        this.ublXmlBuilder = ublXmlBuilder;
+        this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
     }
 
     /** "Onayla &amp; GİB'e Gönder" (bkz. GÖREV bölüm 7.B.1) - iş onayı (stok/cari/tahsilat)
@@ -191,9 +211,19 @@ public class SalesInvoiceService {
         return invoice;
     }
 
-    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" (APPROVED+NONE) bir
-     * faturayı GİB'e gönderir (efaturaStatus NONE -&gt; PENDING); {@link #approve}'dan AYRILAN
-     * ikinci adım - HİÇBİR ek iş/stok/cari etkisi YOKTUR, yalnızca statü geçişidir. */
+    /** bkz. kullanıcının "GİB'e Gönder butonuna basıldığında... sayfalarına yapılan
+     * yönlendirmeleri kaldır... tam bir UBL-TR 2.1 XML paketleme motoru... entegratöre POST...
+     * HTTP 200/Success yanıtına göre... güncellensin" talimatı - eskiden bu metod SADECE bir
+     * statü geçişiydi (hiç ağa çıkmazdı); artık GERÇEK işi burada yapılır: faturanın UBL-TR
+     * Invoice XML'i (VKN, Cari, Kalemler, Matrah, KDV, UUID) inşa edilir, {@link
+     * EInvoiceIntegratorClient} ile yapılandırılmış entegratör adresine POST edilir. Başarılıysa
+     * (HTTP 2xx) efaturaStatus PENDING'e geçer (Yevmiye Fişi HALA burada kesilmez - o {@link
+     * #confirmEfatura}'da, GERÇEK GİB "Onaylandı" bildirimi henüz bu projede simüle edilen bir
+     * webhook/anket akışı olmadığından Gelen/Giden e-Faturalar ekranındaki manuel simülasyon
+     * BUTONUYLA tetiklenmeye devam eder). Başarısızsa efaturaStatus NONE'da KALIR (kullanıcı
+     * aynı butona tekrar basarak yeniden deneyebilir), hata metni {@code efaturaSendError}'a
+     * yazılıp fatura NORMAL (200) döner - istisna FIRLATILMAZ, çünkü bu iş kuralı ihlali değil,
+     * dış bir sistemin geçici erişilemezliğidir (bkz. RabbitMqEventPublisher ile AYNI ilke). */
     @Transactional
     public Invoice sendToGib(Long invoiceId, Long sentByUserId) {
         Invoice invoice = invoiceRepository
@@ -202,7 +232,65 @@ public class SalesInvoiceService {
         if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
             throw new IllegalStateException("Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + invoiceId);
         }
-        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+
+        Company seller = companyRepository
+                .findById(invoice.getCompanyId())
+                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
+        Customer customer = invoice.getCustomerId() == null ? null : customerRepository.findById(invoice.getCustomerId()).orElse(null);
+        String customerAddress = invoice.getBillingAddressId() == null
+                ? null
+                : partyAddressRepository
+                        .findByIdAndCompanyIdAndIsDeletedFalse(invoice.getBillingAddressId(), invoice.getCompanyId())
+                        .map(PartyAddress::getFullAddress)
+                        .orElse(null);
+
+        UblXmlBuilder.Party sellerParty = new UblXmlBuilder.Party(seller.getTaxNumber(), seller.getName(), seller.getTaxOffice(), seller.getAddress());
+        UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
+                customer == null ? null : customer.getTaxNumber(),
+                customer == null ? null : customer.getCompanyName(),
+                customer == null ? null : customer.getTaxOffice(),
+                customerAddress);
+
+        Map<Long, Product> productsById = new HashMap<>();
+        for (InvoiceItem item : invoice.getItems()) {
+            if (item.getProductId() != null && !productsById.containsKey(item.getProductId())) {
+                productRepository.findById(item.getProductId()).ifPresent(p -> productsById.put(p.getId(), p));
+            }
+        }
+        List<UblXmlBuilder.Line> lines = new ArrayList<>();
+        for (InvoiceItem item : invoice.getItems()) {
+            Product product = productsById.get(item.getProductId());
+            PricingCalculator.LineTotals totals = PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), item.getDiscount1(), item.getDiscount2(),
+                    item.getDiscountAmount(), item.getVatRate(),
+                    item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier());
+            lines.add(new UblXmlBuilder.Line(
+                    product == null ? null : product.getStockCode(),
+                    product == null ? null : product.getProductName(),
+                    product == null ? null : product.getUnit(),
+                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat()));
+        }
+
+        String uuid = invoice.getEfaturaUuid() != null ? invoice.getEfaturaUuid() : UblXmlBuilder.newUuid();
+        String xml = ublXmlBuilder.buildInvoiceXml(
+                invoice.getInvoiceNumber(), uuid, invoice.getInvoiceDate(),
+                invoice.getInvoiceType() == null ? "SATIS" : invoice.getInvoiceType(),
+                invoice.getInvoiceProfile(), invoice.getCurrency(),
+                sellerParty, customerParty, lines,
+                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal());
+
+        EInvoiceIntegratorClient.IntegratorSendResult result =
+                eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, xml);
+
+        invoice.setEfaturaUuid(uuid);
+        invoice.setEfaturaSentAt(LocalDateTime.now());
+        if (result.success()) {
+            invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+            invoice.setEfaturaSendError(null);
+            invoice.setEfaturaProvider("EINV_INTEGRATOR_HTTP");
+        } else {
+            invoice.setEfaturaSendError(result.errorMessage());
+        }
         Invoice saved = invoiceRepository.save(invoice);
         Hibernate.initialize(saved.getItems());
         return saved;

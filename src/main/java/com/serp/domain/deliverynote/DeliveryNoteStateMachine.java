@@ -21,10 +21,19 @@ public final class DeliveryNoteStateMachine {
         EDGES.put(DeliveryNoteState.TASLAK, EnumSet.of(DeliveryNoteState.GONDERIME_HAZIR));
         EDGES.put(
                 DeliveryNoteState.GONDERIME_HAZIR,
-                EnumSet.of(DeliveryNoteState.TASLAK, DeliveryNoteState.KESINLESTI, DeliveryNoteState.REDDEDILDI));
-        // bkz. DeliveryNoteState javadoc'u - HATA_ALINDI bugün hiçbir simülasyon tarafından
-        // ÜRETİLMEZ ama tanımı gereği (kullanıcı belgeyi TASLAK'a çekebilmeli) geçişi tanımlıdır.
-        EDGES.put(DeliveryNoteState.HATA_ALINDI, EnumSet.of(DeliveryNoteState.TASLAK));
+                EnumSet.of(
+                        DeliveryNoteState.TASLAK,
+                        DeliveryNoteState.KESINLESTI,
+                        DeliveryNoteState.REDDEDILDI,
+                        // bkz. DeliveryNoteState javadoc'u (V65) - gerçek entegratör HTTP
+                        // çağrısı başarısız olursa buraya düşer.
+                        DeliveryNoteState.HATA_ALINDI));
+        // bkz. DeliveryNoteState javadoc'u (V65) - HATA_ALINDI artık GERÇEK bir üreticiye
+        // sahip: kullanıcı ya TASLAK'a çekip (stok geri alınır) belgeyi düzenler, ya da
+        // GONDERIME_HAZIR'a dönüp (stok TEKRAR uygulanmadan) gönderimi tekrar dener.
+        EDGES.put(
+                DeliveryNoteState.HATA_ALINDI,
+                EnumSet.of(DeliveryNoteState.TASLAK, DeliveryNoteState.GONDERIME_HAZIR));
         // KESINLESTI/REDDEDILDI TERMİNAL durumlardır - bu state machine'in dışında AYRI belgeler
         // (Faturalaştır) veya salt-okunur görünümler (Hatalı/Eksik Listesi) üretilir/açılır.
     }

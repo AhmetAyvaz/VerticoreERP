@@ -107,6 +107,19 @@ public class DeliveryNote {
     @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
     private String approvalRejectionReason;
 
+    /** bkz. kullanicinin "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimati (V65) -
+     * V36'da dusurulen gib_error_message'in GERI DONUSU: artik HATA_ALINDI durumunun gercek bir
+     * ureticisi var (basarisiz entegrator cagrisi), bkz. DeliveryNoteState.java. */
+    @Column(name = "gib_error_message", columnDefinition = "TEXT")
+    private String gibErrorMessage;
+
+    /** bkz. ayni talimat (V65) - Invoice.efaturaSentAt ile AYNI ilke: son gonderim denemesinin
+     * zamani (basarili/basarisiz fark etmeksizin); GONDERIME_HAZIR durumunun "henuz hic
+     * gonderilmedi" ile "gonderildi, sonuc bekleniyor" alt-anlamlarini ayirt etmek icin de
+     * kullanilir (bkz. DeliveryNoteService#sendToGib). */
+    @Column(name = "integrator_sent_at")
+    private LocalDateTime integratorSentAt;
+
     /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - reddedilen belge
      * DEĞİŞTİRİLMEDEN kopyalanıp yeni bir TASLAK irsaliye oluşturulduğunda, kopyanın orijinaline
      * geri işaret eden soy (lineage) alanı; kendine referanslı, nullable (yalnızca kopya

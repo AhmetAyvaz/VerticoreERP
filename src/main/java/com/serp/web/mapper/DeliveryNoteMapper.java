@@ -35,6 +35,8 @@ public class DeliveryNoteMapper {
         dto.setOriginalDeliveryNoteId(deliveryNote.getOriginalDeliveryNoteId());
         dto.setSource(deliveryNote.getSource().name());
         dto.setEttn(deliveryNote.getEttn());
+        dto.setGibErrorMessage(deliveryNote.getGibErrorMessage());
+        dto.setIntegratorSentAt(deliveryNote.getIntegratorSentAt());
         List<DeliveryNoteItemDto> items = new ArrayList<>();
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
             DeliveryNoteItemDto itemDto = new DeliveryNoteItemDto();

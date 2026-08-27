@@ -44,6 +44,8 @@ public class InvoiceMapper {
         dto.setGibEttn(invoice.getEfaturaUuid());
         dto.setPaymentStatus(invoice.getPaymentStatus());
         dto.setRemainingBalance(invoice.getRemainingBalance());
+        dto.setEfaturaSendError(invoice.getEfaturaSendError());
+        dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
         List<InvoiceItemDto> items = new ArrayList<>();
         for (InvoiceItem item : invoice.getItems()) {
             InvoiceItemDto itemDto = new InvoiceItemDto();

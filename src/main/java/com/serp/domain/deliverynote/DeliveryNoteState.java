@@ -31,15 +31,29 @@ package com.serp.domain.deliverynote;
  * ("Gönderime Hazırla", {@code DeliveryNoteService#submitForApproval} artık doğrudan
  * TASLAK-&gt;GONDERIME_HAZIR yapıp stoğu da uygular - eski {@code approveInternal}/`/approve`
  * uç noktası KALDIRILDI); eski 2 adımlı "GİB'e Gönder -&gt; (ayrı, sonradan) Sorgula" TEK,
- * SENKRON adıma birleşti ({@code DeliveryNoteService#sendToGib} artık aynı çağrıda simülasyonu
- * çalıştırıp doğrudan KESINLESTI/REDDEDILDI döner - eski ayrı {@code sorgula()}/`/sorgula` uç
- * noktası KALDIRILDI, `YOLDA_ALICI_ONAYI_BEKLENIYOR` ara-beklemesi hiç YOKTUR artık).
+ * SENKRON adıma birleşmişti (`YOLDA_ALICI_ONAYI_BEKLENIYOR` ara-beklemesi kaldırılmıştı) - bu
+ * birleşme, o zaman "gerçek bir GİB/alıcı sistemi entegrasyonu bu projenin kapsamında
+ * olmadığından sonuç ağırlıklı RASTGELE bir simülasyonla ANINDA üretilir" varsayımına
+ * dayanıyordu. Kullanıcının gerçek UBL-TR + entegratör HTTP entegrasyonu talimatıyla (V65) bu
+ * varsayım GEÇERSİZLEŞTİ: gerçek bir entegratöre "gönderdik" bilgisi ile alıcının GERÇEKTEN o
+ * belgeyi kabul/red ettiği bilgisi FARKLI, ASENKRON olaylardır (biri bizim entegratör
+ * çağrımızın sonucu, diğeri karşı tarafın - burada hâlâ gerçek bir alıcı-sistemi webhook'u
+ * olmadığından - simülasyonudur). Bu yüzden ikisi TEKRAR ayrıldı: {@code
+ * DeliveryNoteService#sendToGib} artık SADECE gerçek entegratör gönderimini yapar (başarılıysa
+ * GONDERIME_HAZIR'da KALIR - {@code integratorSentAt} doldurulmuş olmasıyla "gönderildi, sonuç
+ * bekleniyor" alt-durumu ayırt edilir - başarısızsa HATA_ALINDI'ya düşer); eski rastgele
+ * Kabul/Kısmi Kabul/Red simülasyonu KAYBOLMADI, ayrı bir uç noktaya (`POST
+ * /api/delivery-notes/{id}/sorgula`, bkz. DeliveryNoteService#simulateBuyerResponse) taşındı -
+ * "Sorgula" adı BİLİNÇLİ olarak eski, kullanıcının zaten bildiği terimle korundu.
  *
- * <p>{@code HATA_ALINDI}: GÖREV'in istediği 5. değer olarak ENUM'da TANIMLIDIR (durum makinesi
- * {@code HATA_ALINDI -&gt; TASLAK} geçişini de tanımının gereği olarak destekler) ancak bu
- * ERP'nin İrsaliye tarafında bugün onu ÜRETEN gerçek bir simüle teknik-hata akışı YOKTUR (Sorgula
- * simülasyonu yalnızca Kabul/Kısmi Kabul/Red üretir) - yeni bir simülasyon icat etmek bu GÖREV'in
- * kapsamı dışıdır, bilinçli kapsam kararı olarak dokümante edilmiştir.
+ * <p>{@code HATA_ALINDI}: kullanıcının "GİB'e Gönder... gerçek UBL-TR XML paketleme motoru...
+ * entegratöre POST edilsin" talimatıyla (V65) artık GERÇEK bir üreticisi var - bu notun ilk
+ * yazıldığı tarihte ("bugün onu üreten gerçek bir simüle teknik-hata akışı YOKTUR") henüz
+ * gerçek bir dış entegrasyon bu projenin kapsamında değildi; entegratör HTTP çağrısı
+ * başarısız olduğunda (bkz. DeliveryNoteService#sendToGib) belge buraya düşer, {@code
+ * gibErrorMessage} hata metnini taşır, {@code HATA_ALINDI -&gt; TASLAK} (stoğu geri alarak,
+ * bkz. {@link DeliveryNoteStateMachine}) veya doğrudan tekrar {@code sendToGib} ile (stok
+ * TEKRAR uygulanmadan) yeniden deneme mümkündür.
  */
 public enum DeliveryNoteState {
     TASLAK,

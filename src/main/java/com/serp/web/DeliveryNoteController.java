@@ -313,6 +313,15 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
+    /** bkz. DeliveryNoteService#simulateBuyerResponse javadoc'u - "GİB'e Gönder" artık gerçek
+     * entegratör gönderimidir (bkz. {@link #sendToGib}); alıcının kabul/kısmi kabul/red kararı
+     * gerçek bir webhook olmadığından bu AYRI, manuel "Sorgula" uç noktasıyla simüle edilir. */
+    @PostMapping("/{id}/sorgula")
+    public ResponseEntity<DeliveryNoteDto> sorgula(@PathVariable Long id) {
+        DeliveryNote dn = deliveryNoteService.simulateBuyerResponse(id);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
     /** bkz. GÖREV bölüm 3 "REDDEDILDI (Yeni İrsaliye Oluştur)" - eski belgeyi DEĞİŞTİRMEDEN
      * kopyalar, {@code originalDeliveryNoteId} ilişkisiyle YENİ bir TASLAK irsaliye üretir. */
     @PostMapping("/{id}/copy-as-new-draft")

@@ -451,6 +451,13 @@ export interface DeliveryNote {
   shippingAddressText?: string
   linkedInvoiceId?: number
   linkedInvoiceNumber?: string
+
+  /** bkz. kullanıcının "gerçek UBL-TR XML... entegratöre POST" talimatı - son gönderim
+   * denemesinin hata metni/zamanı. `integratorSentAt` dolu ama state hâlâ GONDERIME_HAZIR ise
+   * "gönderildi, alıcı sonucu bekleniyor" anlamına gelir (henüz hiç gönderilmemiş TASLAK/
+   * GONDERIME_HAZIR'dan ayırt etmek için). */
+  gibErrorMessage?: string
+  integratorSentAt?: string
 }
 
 export interface CreditNoteItem {
@@ -792,6 +799,10 @@ export interface Invoice {
    * 3 (V48) - salt-okunur, 'ACIK' | 'KAPALI' (bkz. InvoicePaymentStatusService). */
   paymentStatus?: 'ACIK' | 'KAPALI'
   remainingBalance?: number
+  /** bkz. kullanıcının "gerçek UBL-TR XML... entegratöre POST" talimatı - son gönderim
+   * denemesinin hata metni/zamanı (başarılı gönderimde `efaturaSendError` boşalır). */
+  efaturaSendError?: string
+  efaturaSentAt?: string
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -858,6 +869,9 @@ export interface PurchaseInvoice {
   /** bkz. Invoice.paymentStatus/remainingBalance ile AYNI (V48). */
   paymentStatus?: 'ACIK' | 'KAPALI'
   remainingBalance?: number
+  /** bkz. Invoice.efaturaSendError/efaturaSentAt ile AYNI. */
+  efaturaSendError?: string
+  efaturaSentAt?: string
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/
