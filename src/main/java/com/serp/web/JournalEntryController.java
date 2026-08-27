@@ -346,6 +346,15 @@ public class JournalEntryController {
                     : com.serp.domain.accounting.JournalDocumentType.valueOf(lineDto.getDocumentType()));
             line.setDocumentDate(lineDto.getDocumentDate());
             line.setDocumentNumber(lineDto.getDocumentNumber());
+            // bkz. AUDIT_REPORT.md bulgu 1.1 - manuel fiş formunda kullanıcı bir satıra döviz
+            // cinsi/tutar/kur girebilir (bkz. JournalEntryForm.tsx "Kur Getir"); debit/credit'e
+            // DOKUNULMAZ (istemci zaten TL karşılığını debit/credit'e yazar) - bu 3 alan salt
+            // izlenebilirlik amaçlıdır.
+            if (lineDto.getOriginalCurrency() != null && !lineDto.getOriginalCurrency().isBlank()) {
+                line.setOriginalCurrency(lineDto.getOriginalCurrency().toUpperCase());
+                line.setOriginalAmount(lineDto.getOriginalAmount());
+                line.setExchangeRate(lineDto.getExchangeRate());
+            }
             // bkz. GÖREV bölüm 3.B.6 - Cari alanı yalnızca 120/320 önekli hesaplarda anlamlıdır;
             // baska bir hesapta gonderilse dahi (istemci zaten kilitliyor, burasi ikinci savunma
             // katmanidir) sessizce yok sayilir.
@@ -509,6 +518,9 @@ public class JournalEntryController {
         dto.setDocumentNumber(line.getDocumentNumber());
         dto.setPartyType(line.getPartyType() == null ? null : line.getPartyType().name());
         dto.setPartyId(line.getPartyId());
+        dto.setOriginalCurrency(line.getOriginalCurrency());
+        dto.setOriginalAmount(line.getOriginalAmount());
+        dto.setExchangeRate(line.getExchangeRate());
         ChartOfAccount account =
                 chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, line.getAccountCode()).orElse(null);
         dto.setAccountName(account == null ? null : account.getAccountName());

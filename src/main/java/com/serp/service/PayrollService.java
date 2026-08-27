@@ -1,9 +1,6 @@
 package com.serp.service;
 
 import com.serp.domain.accounting.JournalEntry;
-import com.serp.domain.accounting.JournalEntryLine;
-import com.serp.domain.accounting.JournalEntryType;
-import com.serp.domain.accounting.JournalStatus;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
@@ -12,8 +9,8 @@ import com.serp.domain.hr.LeaveStatus;
 import com.serp.domain.hr.PayrollLine;
 import com.serp.domain.hr.PayrollPeriod;
 import com.serp.domain.hr.PayrollPeriodStatus;
+import com.serp.engine.PostingContext;
 import com.serp.repository.EmployeeRepository;
-import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.LeaveRequestRepository;
 import com.serp.repository.PayrollLineRepository;
 import com.serp.repository.PayrollPeriodRepository;
@@ -52,9 +49,7 @@ public class PayrollService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveCalendarService leaveCalendarService;
     private final SystemParameterService systemParameterService;
-    private final JournalEntryRepository journalEntryRepository;
-    private final DocumentSequenceService documentSequenceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final JournalPostingService journalPostingService;
 
     public PayrollService(
             PayrollPeriodRepository payrollPeriodRepository,
@@ -63,18 +58,14 @@ public class PayrollService {
             LeaveRequestRepository leaveRequestRepository,
             LeaveCalendarService leaveCalendarService,
             SystemParameterService systemParameterService,
-            JournalEntryRepository journalEntryRepository,
-            DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService) {
+            JournalPostingService journalPostingService) {
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.payrollLineRepository = payrollLineRepository;
         this.employeeRepository = employeeRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveCalendarService = leaveCalendarService;
         this.systemParameterService = systemParameterService;
-        this.journalEntryRepository = journalEntryRepository;
-        this.documentSequenceService = documentSequenceService;
-        this.documentNumberingService = documentNumberingService;
+        this.journalPostingService = journalPostingService;
     }
 
     public List<PayrollPeriod> listPeriods(Long companyId) {
@@ -228,51 +219,34 @@ public class PayrollService {
         BigDecimal totalTax = lines.stream().map(PayrollLine::getTaxWithholding).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalEmployerCost = lines.stream().map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        JournalEntry entry = new JournalEntry();
-        entry.setCompanyId(companyId);
-        entry.setEntryNumber(nextEntryNumber(companyId));
-        entry.setEntryDate(YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth());
-        entry.setEntryType(JournalEntryType.OTOMATIK);
-        entry.setSourceEvent(PostingEventType.HR_PAYROLL_POSTED);
-        entry.setSourceDocumentId(period.getId());
-        entry.setDescription("Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")");
-        entry.setCreatedBy(actingUserId);
-        entry.setCreatedAt(LocalDateTime.now());
-        entry.setStatus(JournalStatus.POSTED);
-
-        // bkz. GÖREV bölüm 3.C - Borçlu 770.01 (Personel Giderleri, Brüt İşveren Maliyeti),
-        // Alacaklı 335.01 (Personele Borçlar, Net Ödenecek) + 361.01 (SGK) + 360.01 (Vergi).
-        addLineIfNonZero(entry, "770.01", "Toplu Maaş Tahakkuku - İşveren Maliyeti", totalEmployerCost, null);
-        addLineIfNonZero(entry, "335.01", "Toplu Maaş Tahakkuku - Personele Borçlar", null, totalNetPayable);
-        addLineIfNonZero(entry, "361.01", "Toplu Maaş Tahakkuku - SGK İşveren Payı", null, totalSgk);
-        addLineIfNonZero(entry, "360.01", "Toplu Maaş Tahakkuku - Gelir/Damga Vergisi", null, totalTax);
-
-        JournalEntry saved = journalEntryRepository.save(entry);
+        // bkz. AUDIT_REPORT.md bulgu 1.3/2.2 - "PayrollService Muhasebe Kilit Kontrolünü ve
+        // Parametrik Hesap Planını Tamamen Bypass Ediyor": eskiden burada `JournalEntry`
+        // DOĞRUDAN inşa edilip kaydediliyordu - ne AccountingPeriodLockService (kapalı
+        // dönem koruması) ne de PostingRuleEngine (Kontrol Paneli'nden yönetilebilir hesap
+        // kodları) devreye giriyordu. Artık TÜM diğer modüllerle AYNI merkezi
+        // JournalPostingService kullanılıyor (bkz. V59 migration - HR_PAYROLL_POSTED kuralı,
+        // 770.01/335.01/361.01/360.01 artık /accounting/posting-rules ekranından
+        // değiştirilebilir). PostingContext'in 4 genel tutar alanı bordronun 4 bağımsız
+        // tutarını taşımak için yeniden kullanılır (bkz. V59 yorumu): netTotal=işveren
+        // maliyeti, vatTotal=SGK, grandTotal=net ödenecek, costTotal=vergi.
+        PostingContext context = PostingContext.builder()
+                .companyId(companyId)
+                .eventType(PostingEventType.HR_PAYROLL_POSTED)
+                .sourceDocumentId(period.getId())
+                .netTotal(totalEmployerCost)
+                .vatTotal(totalSgk)
+                .grandTotal(totalNetPayable)
+                .costTotal(totalTax)
+                .entryDate(YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth())
+                .createdBy(actingUserId)
+                .description("Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")")
+                .build();
+        JournalEntry saved = journalPostingService.post(context);
 
         period.setStatus(PayrollPeriodStatus.POSTED_TO_FINANCE);
         period.setPostedJournalEntryId(saved.getId());
         period.setPostedAt(LocalDateTime.now());
         return payrollPeriodRepository.save(period);
-    }
-
-    private void addLineIfNonZero(JournalEntry entry, String accountCode, String description, BigDecimal debit, BigDecimal credit) {
-        BigDecimal amount = debit != null ? debit : credit;
-        if (amount == null || amount.signum() == 0) {
-            return;
-        }
-        JournalEntryLine line = new JournalEntryLine();
-        line.setAccountCode(accountCode);
-        line.setDescription(description);
-        line.setDebit(debit == null ? BigDecimal.ZERO : debit);
-        line.setCredit(credit == null ? BigDecimal.ZERO : credit);
-        entry.addLine(line);
-    }
-
-    /** bkz. FiscalYearClosingService.nextEntryNumber() - AYNI paylaşılan "ACCT_JOURNAL"
-     * sayacı (tek numaralandırma akışı). */
-    private String nextEntryNumber(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "ACCT_JOURNAL");
-        return documentNumberingService.generate(companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
     }
 
     private static BigDecimal nz(BigDecimal value) {

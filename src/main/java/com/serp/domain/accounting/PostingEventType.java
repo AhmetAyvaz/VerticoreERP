@@ -24,5 +24,14 @@ public enum PostingEventType {
     /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C - "[⚡ Finansa Tahakkuk
      * Ettir]" butonuyla üretilen Toplu Maaş Tahakkuk Fişi; {@code sourceDocumentId} ilgili
      * {@code payroll_periods.id}'dir. */
-    HR_PAYROLL_POSTED
+    HR_PAYROLL_POSTED,
+    /** bkz. AUDIT_REPORT.md bulgu 1.5 - "Stok Sayım Fark Fişleri Hiçbir Yevmiye Kaydı
+     * Üretmiyor". {@link com.serp.service.StockCountingService#approve} onaylanmış bir sayımın
+     * ürün bazlı farkları (Sayılan-Sistem) için üretir; {@code sourceDocumentId} ilgili
+     * {@code stock_countings.id}'dir. */
+    STOCK_COUNT_ADJUSTED,
+    /** bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN) VE YEVMİYE OTOMASYONU ENTEGRASYONU" master
+     * promptu - {@link com.serp.service.InternalTransferService#create}'in ürettiği otomatik
+     * fiş; {@code sourceDocumentId} ilgili {@code internal_transfers.id}'dir. */
+    INTERNAL_TRANSFER_POSTED
 }

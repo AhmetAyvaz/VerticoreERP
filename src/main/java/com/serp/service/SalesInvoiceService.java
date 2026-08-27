@@ -13,9 +13,12 @@ import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
 import com.serp.domain.sales.PaymentType;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.engine.PostingContext;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PaymentRepository;
@@ -64,6 +67,8 @@ public class SalesInvoiceService {
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
+    private final ExchangeRateService exchangeRateService;
+    private final DeliveryNoteRepository deliveryNoteRepository;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -77,7 +82,9 @@ public class SalesInvoiceService {
             CustomerRepository customerRepository,
             SystemParameterService systemParameterService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
-            InvoicePaymentStatusService invoicePaymentStatusService) {
+            InvoicePaymentStatusService invoicePaymentStatusService,
+            ExchangeRateService exchangeRateService,
+            DeliveryNoteRepository deliveryNoteRepository) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -89,6 +96,8 @@ public class SalesInvoiceService {
         this.customerRepository = customerRepository;
         this.systemParameterService = systemParameterService;
         this.journalEntryRepository = journalEntryRepository;
+        this.exchangeRateService = exchangeRateService;
+        this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
     }
 
@@ -156,7 +165,11 @@ public class SalesInvoiceService {
         if (invoice.getCustomerId() != null) {
             Customer customer = customerRepository.findById(invoice.getCustomerId()).orElse(null);
             if (customer != null) {
-                customer.setBalance(nz(customer.getBalance()).add(invoice.getGrandTotal()));
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - Customer.balance de Yevmiye Fişi ile AYNI
+                // döviz hatasını taşıyordu (invoice.getGrandTotal() ham/dövizli tutar olarak
+                // hiç çevrilmeden ekleniyordu) - artık TL karşılığı kullanılıyor, cari bakiye
+                // ile Yevmiye Fişi'nin TL tutarları TUTARLI kalır.
+                customer.setBalance(nz(customer.getBalance()).add(tlEquivalent(invoice)));
                 customerRepository.save(customer);
             }
         }
@@ -219,6 +232,9 @@ public class SalesInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
+                // tutarları otomatik TL karşılığına çevirir.
+                .currency(invoice.getCurrency())
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(confirmedByUserId)
                 // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü
@@ -269,15 +285,29 @@ public class SalesInvoiceService {
         payment.setPartyType(PartyType.CUSTOMER);
         payment.setPartyId(invoice.getCustomerId());
         payment.setCashBankAccountId(account.getId());
-        payment.setAmount(invoice.getGrandTotal());
+        // bkz. AUDIT_REPORT.md bulgu 1.1 - peşin (CASH) faturalarda kasa/banka bakiyesi de
+        // TL karşılığıyla güncellenir (ham/dövizli tutar DEĞİL).
+        BigDecimal tlAmount = tlEquivalent(invoice);
+        payment.setAmount(tlAmount);
         payment.setPaymentDate(invoice.getInvoiceDate());
         payment.setMatchedInvoiceId(invoice.getId());
         payment.setCreatedBy(approvedByUserId);
         payment.setCreatedAt(LocalDateTime.now());
         paymentRepository.save(payment);
 
-        account.setCurrentBalance(account.getCurrentBalance().add(invoice.getGrandTotal()));
+        account.setCurrentBalance(account.getCurrentBalance().add(tlAmount));
         cashBankAccountRepository.save(account);
+    }
+
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 - faturanın `currency` alanı TRY dışıysa fatura
+     * TARİHİNDEKİ TCMB satış kuruyla TL karşılığını döner; TRY ise (veya kur tanımsızsa)
+     * `grandTotal`'ı olduğu gibi döner - geriye dönük tam uyumlu. */
+    private BigDecimal tlEquivalent(Invoice invoice) {
+        if (invoice.getCurrency() == null || "TRY".equalsIgnoreCase(invoice.getCurrency())) {
+            return invoice.getGrandTotal();
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(invoice.getCurrency(), invoice.getInvoiceDate());
+        return invoice.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" durumundaki (APPROVED +
@@ -355,6 +385,9 @@ public class SalesInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
+                // tutarları otomatik TL karşılığına çevirir.
+                .currency(invoice.getCurrency())
                 .entryDate(java.time.LocalDate.now())
                 .createdBy(cancelledByUserId)
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı": otomatik fiş resmi bir
@@ -386,7 +419,8 @@ public class SalesInvoiceService {
      * ikisi de AYNI etkiyi geri alır, yalnızca Yevmiye Fişi ile ilgili adım (storno postalama)
      * farklıdır (reject hiç kesilmemiş bir fişi geri almaz, cancel gerçek bir stornoyu postalar). */
     private void reverseBusinessEffects(Invoice invoice) {
-        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId()).isEmpty();
+        var linkedDeliveryNotes = invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId());
+        boolean fromDeliveryNote = !linkedDeliveryNotes.isEmpty();
         if (!fromDeliveryNote) {
             for (InvoiceItem item : invoice.getItems()) {
                 stockMovementService.recordIn(
@@ -398,12 +432,27 @@ public class SalesInvoiceService {
                         baseUnitQuantity(item),
                         item.getUnitPrice());
             }
+        } else {
+            // bkz. AUDIT_REPORT.md bulgu 1.2 - "İrsaliyeden Dönüştürülen Bir Fatura İptal
+            // Edilince İrsaliye Kalıcı Olarak Askıda Kalıyor": stok zaten irsaliye ONAYINDA
+            // (fiziksel sevkiyat anında) düşmüştü/arttı - o hâlâ GEÇERLİ (mal gerçekten
+            // teslim edildi/alındı), bu yüzden burada TEKRAR dokunulmaz. Ama irsaliyenin
+            // `status`u artık geçersiz bir (iptal edilmiş) faturaya işaret ediyordu ve
+            // kullanıcının onu ne yeniden faturalandırmasına ne de iptal etmesine imkan
+            // yoktu - kullanıcı talimatıyla artık OPEN'a döndürülüyor ki aynı sevkiyat
+            // DOĞRU bir faturayla yeniden faturalandırılabilsin.
+            linkedDeliveryNotes.forEach(link -> deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
+                if (dn.getStatus() == DeliveryNoteStatus.INVOICED) {
+                    dn.setStatus(DeliveryNoteStatus.OPEN);
+                    deliveryNoteRepository.save(dn);
+                }
+            }));
         }
 
         if (invoice.getCustomerId() != null) {
             Customer customer = customerRepository.findById(invoice.getCustomerId()).orElse(null);
             if (customer != null) {
-                customer.setBalance(nz(customer.getBalance()).subtract(invoice.getGrandTotal()));
+                customer.setBalance(nz(customer.getBalance()).subtract(tlEquivalent(invoice)));
                 customerRepository.save(customer);
             }
         }
@@ -411,7 +460,7 @@ public class SalesInvoiceService {
         if (invoice.getPaymentType() == PaymentType.CASH) {
             CashBankAccount account =
                     cashBankAccountResolverService.resolveSalesCashAccount(invoice.getCompanyId(), invoice.getSource());
-            account.setCurrentBalance(account.getCurrentBalance().subtract(invoice.getGrandTotal()));
+            account.setCurrentBalance(account.getCurrentBalance().subtract(tlEquivalent(invoice)));
             cashBankAccountRepository.save(account);
 
             // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.1 - "Hayalet Tahsilat Kaydı": kasa/banka

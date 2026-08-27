@@ -53,4 +53,18 @@ public class JournalEntryLine {
 
     @Column(name = "party_id")
     private Long partyId;
+
+    // bkz. AUDIT_REPORT.md bulgu 1.1 - kullanıcı talimatı: "yevmiye fişinde satırlara
+    // seçilebilmesi için para birimi getirilmesi ve otomatik kur hesaplansın". debit/credit
+    // HER ZAMAN TL (ledger para birimi, Mizan/Bilanço bunları kullanır) - original_* alanları
+    // yalnızca izlenebilirlik/görüntüleme amaçlıdır (bkz. JournalPostingService#convertToTry,
+    // PaymentController#applyExchangeRateDifference).
+    @Column(name = "original_currency", length = 3)
+    private String originalCurrency;
+
+    @Column(name = "original_amount", precision = 18, scale = 2)
+    private BigDecimal originalAmount;
+
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
 }

@@ -56,6 +56,8 @@ public class PurchaseInvoiceService {
 
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
+    private final ExchangeRateService exchangeRateService;
+    private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -66,7 +68,9 @@ public class PurchaseInvoiceService {
             ProductRepository productRepository,
             SupplierRepository supplierRepository,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
-            InvoicePaymentStatusService invoicePaymentStatusService) {
+            InvoicePaymentStatusService invoicePaymentStatusService,
+            ExchangeRateService exchangeRateService,
+            com.serp.repository.DeliveryNoteRepository deliveryNoteRepository) {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -76,6 +80,32 @@ public class PurchaseInvoiceService {
         this.supplierRepository = supplierRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
+        this.exchangeRateService = exchangeRateService;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+    }
+
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 - SalesInvoiceService#tlEquivalent ile AYNI mantık. */
+    private BigDecimal tlEquivalent(PurchaseInvoice invoice) {
+        if (invoice.getCurrency() == null || "TRY".equalsIgnoreCase(invoice.getCurrency())) {
+            return invoice.getGrandTotal();
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(invoice.getCurrency(), invoice.getInvoiceDate());
+        return invoice.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** bkz. AUDIT_REPORT.md bulgu 1.2 - SalesInvoiceService#reverseBusinessEffects'teki AYNI
+     * düzeltme: irsaliyeden gelen bir satın alma faturası reddedilince/iptal edilince, bağlı
+     * irsaliye(ler) `INVOICED`den `OPEN`e döndürülür ki aynı sevkiyat DOĞRU bir faturayla
+     * yeniden faturalandırılabilsin (stoka TEKRAR dokunulmaz - mal zaten fiziksel olarak kabul
+     * edilmişti, bu hâlâ geçerlidir). */
+    private void reactivateLinkedDeliveryNotes(Long purchaseInvoiceId) {
+        purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).forEach(link ->
+                deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
+                    if (dn.getStatus() == com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED) {
+                        dn.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN);
+                        deliveryNoteRepository.save(dn);
+                    }
+                }));
     }
 
     /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Strict Binding" - GERÇEK bir
@@ -124,7 +154,8 @@ public class PurchaseInvoiceService {
         if (invoice.getSupplierId() != null) {
             Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
             if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).add(invoice.getGrandTotal()));
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - TL karşılığı kullanılır (bkz. tlEquivalent).
+                supplier.setBalance(nz(supplier.getBalance()).add(tlEquivalent(invoice)));
                 supplierRepository.save(supplier);
             }
         }
@@ -197,9 +228,16 @@ public class PurchaseInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
-                if (updateBuyPrice) {
-                    updateProductBuyPrice(item);
-                }
+            }
+        }
+        // bkz. AUDIT_REPORT.md bulgu 1.4 - "Alış İrsaliyesi → Alış Faturası Akışında Maliyet
+        // Güncellemesi HİÇBİR ZAMAN Çalışmıyor": eskiden bu döngü `!fromDeliveryNote &&
+        // autoStockEntry`nin İÇİNDEYDİ - stok hareketinin TEKRARINI önleme kararıyla YANLIŞLIKLA
+        // AYNI koşula bağlanmıştı. Maliyet güncellemesi artık BAĞIMSIZ: fatura irsaliyeden
+        // gelse de gelmese de, parametre açıksa GÜNCEL fatura fiyatı ürün kartına yazılır.
+        if (updateBuyPrice) {
+            for (PurchaseInvoiceItem item : invoice.getItems()) {
+                updateProductBuyPrice(item);
             }
         }
 
@@ -210,6 +248,9 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
+                // tutarları otomatik TL karşılığına çevirir.
+                .currency(invoice.getCurrency())
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(confirmedByUserId)
                 // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü
@@ -241,10 +282,11 @@ public class PurchaseInvoiceService {
         if (invoice.getSupplierId() != null) {
             Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
             if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(invoice)));
                 supplierRepository.save(supplier);
             }
         }
+        reactivateLinkedDeliveryNotes(purchaseInvoiceId);
 
         invoice.setStatus(DocumentStatus.DRAFT);
         invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
@@ -269,10 +311,11 @@ public class PurchaseInvoiceService {
         if (invoice.getSupplierId() != null) {
             Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
             if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(invoice)));
                 supplierRepository.save(supplier);
             }
         }
+        reactivateLinkedDeliveryNotes(purchaseInvoiceId);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
@@ -321,12 +364,17 @@ public class PurchaseInvoiceService {
                         baseUnitQuantity(item),
                         item.getUnitPrice());
             }
+        } else if (fromDeliveryNote) {
+            // bkz. AUDIT_REPORT.md bulgu 1.2 - SalesInvoiceService#reverseBusinessEffects AYNI
+            // düzeltme: stoka dokunulmaz (mal fiziksel olarak zaten kabul edilmişti), yalnızca
+            // irsaliye yeniden faturalandırılabilir hale getirilir.
+            reactivateLinkedDeliveryNotes(purchaseInvoiceId);
         }
 
         if (invoice.getSupplierId() != null) {
             Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
             if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(invoice.getGrandTotal()));
+                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(invoice)));
                 supplierRepository.save(supplier);
             }
         }
@@ -342,6 +390,9 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
+                // tutarları otomatik TL karşılığına çevirir.
+                .currency(invoice.getCurrency())
                 .entryDate(java.time.LocalDate.now())
                 .createdBy(cancelledByUserId)
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı".

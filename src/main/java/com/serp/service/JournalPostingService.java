@@ -8,6 +8,8 @@ import com.serp.engine.PostingContext;
 import com.serp.engine.PostingRuleEngine;
 import com.serp.engine.ResolvedPosting;
 import com.serp.repository.JournalEntryRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,18 +25,21 @@ public class JournalPostingService {
     private final DocumentNumberingService documentNumberingService;
     private final DocumentSequenceService documentSequenceService;
     private final AccountingPeriodLockService accountingPeriodLockService;
+    private final ExchangeRateService exchangeRateService;
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
             DocumentSequenceService documentSequenceService,
-            AccountingPeriodLockService accountingPeriodLockService) {
+            AccountingPeriodLockService accountingPeriodLockService,
+            ExchangeRateService exchangeRateService) {
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.documentSequenceService = documentSequenceService;
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.exchangeRateService = exchangeRateService;
     }
 
     @Transactional
@@ -46,8 +51,27 @@ public class JournalPostingService {
         // (örn. SalesInvoiceService#confirmEfatura) bu istisnayla birlikte TAMAMEN rollback olur.
         accountingPeriodLockService.assertNotLocked(context.getCompanyId(), context.getEntryDate());
 
+        // bkz. AUDIT_REPORT.md bulgu 1.1 - "Döviz Kuru, Otomatik Yevmiye Postalamasında HİÇ
+        // Uygulanmıyor": kaynak belge (fatura vb.) TRY dışında bir para biriminde ise, kural
+        // motoruna GEÇMEDEN ÖNCE net/vat/grand/cost tutarları o belgenin TARİHİNDEKİ TCMB satış
+        // kuruyla TL karşılığına çevrilir - 120/320/600/391 vb. hesaplara ARTIK yanlış "ham"
+        // döviz rakamı değil, doğru TL tutarı yazılır. `exchangeRate=null` (TRY/tanımsız),
+        // eski davranışla TAM geriye dönük uyumludur (çevrim atlanır).
+        boolean isForeignCurrency = context.getCurrency() != null && !"TRY".equalsIgnoreCase(context.getCurrency());
+        BigDecimal exchangeRate = isForeignCurrency
+                ? exchangeRateService.sellingRateInTry(context.getCurrency(), context.getEntryDate())
+                : null;
+        PostingContext effectiveContext = isForeignCurrency
+                ? context.toBuilder()
+                        .netTotal(convert(context.getNetTotal(), exchangeRate))
+                        .vatTotal(convert(context.getVatTotal(), exchangeRate))
+                        .grandTotal(convert(context.getGrandTotal(), exchangeRate))
+                        .costTotal(convert(context.getCostTotal(), exchangeRate))
+                        .build()
+                : context;
+
         ResolvedPosting resolvedPosting = postingRuleEngine
-                .resolve(context)
+                .resolve(effectiveContext)
                 .orElseThrow(() -> new IllegalStateException(
                         "'" + context.getEventType() + "' olayi icin eslesen aktif bir posting_rule bulunamadi "
                                 + "(company " + context.getCompanyId() + ")"));
@@ -75,10 +99,22 @@ public class JournalPostingService {
             } else {
                 line.setCredit(resolvedLine.amount());
             }
+            // bkz. AUDIT_REPORT.md bulgu 1.1 - "para biriminin satırlara getirilmesi": TL'ye
+            // çevrilmiş her satırın ORİJİNAL döviz tutarı + kullanılan kur, izlenebilirlik için
+            // ayrıca saklanır (debit/credit alanları HER ZAMAN TL kalır, raporlar etkilenmez).
+            if (isForeignCurrency && resolvedLine.amount().signum() != 0) {
+                line.setOriginalCurrency(context.getCurrency().toUpperCase());
+                line.setOriginalAmount(resolvedLine.amount().divide(exchangeRate, 2, RoundingMode.HALF_UP));
+                line.setExchangeRate(exchangeRate);
+            }
             journalEntry.addLine(line);
         });
 
         return journalEntryRepository.save(journalEntry);
+    }
+
+    private static BigDecimal convert(BigDecimal amount, BigDecimal rate) {
+        return amount == null ? null : amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
     }
 
     /** bkz. PHASE 3 (Muhasebe Altyapısı) - eskiden `countByCompanyId()+1` (yarış durumu, bkz.

@@ -6,6 +6,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
+import { useSystemSettings } from '../../layout/SystemSettingsContext'
 
 const SCREEN_KEY = 'finance.transactions.form'
 const BACK_ROUTE = '/finance/transactions'
@@ -31,7 +32,14 @@ export function PaymentFormPage() {
   const { items: paymentTypeItems } = useMasterData('PAYMENT_TYPE')
   const prefillPartyType = searchParams.get('partyType') === 'SUPPLIER' ? 'SUPPLIER' : searchParams.get('partyType') === 'CUSTOMER' ? 'CUSTOMER' : null
 
-  const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME'>(prefillPartyType === 'SUPPLIER' ? 'ODEME' : 'TAHSILAT')
+  // bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN)..." master promptu bölüm 2 - "İşlem Tipi Dropdown
+  // Güncellemesi": Tahsilat/Ödeme'nin yanına cariden BAĞIMSIZ 3. bir seçenek eklendi.
+  const [paymentType, setPaymentType] = useState<'TAHSILAT' | 'ODEME' | 'VIRMAN'>(prefillPartyType === 'SUPPLIER' ? 'ODEME' : 'TAHSILAT')
+  const { getBoolean: getSystemBoolean } = useSystemSettings()
+  const internalTransferEnabled = getSystemBoolean('FIN_ENABLE_INTERNAL_TRANSFER', true)
+  const [internalSourceAccountId, setInternalSourceAccountId] = useState('')
+  const [internalTargetAccountId, setInternalTargetAccountId] = useState('')
+  const [internalDescription, setInternalDescription] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('NAKIT')
   const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>(prefillPartyType ?? 'CUSTOMER')
   const [partyId, setPartyId] = useState(searchParams.get('partyId') ?? '')
@@ -102,6 +110,38 @@ export function PaymentFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+
+    // bkz. GÖREV bölüm 3 "İş Kural ve Kısıtları" - Kural 1 (Aynı Hesap Engeli) + zorunlu alanlar.
+    if (paymentType === 'VIRMAN') {
+      if (!internalSourceAccountId || !internalTargetAccountId) {
+        setError('Kaynak ve Hedef Hesap seçiniz')
+        return
+      }
+      if (internalSourceAccountId === internalTargetAccountId) {
+        setError('Kaynak Hesap ile Hedef Hesap aynı olamaz')
+        return
+      }
+      if (!amount || Number(amount) <= 0) {
+        setError('Tutar sıfırdan büyük olmalıdır')
+        return
+      }
+      setSaving(true)
+      try {
+        await apiClient.post('/api/finance/internal-transfers', {
+          sourceAccountId: Number(internalSourceAccountId),
+          targetAccountId: Number(internalTargetAccountId),
+          amount: Number(amount),
+          transferDate: paymentDate,
+          description: internalDescription || undefined,
+        })
+        navigate(BACK_ROUTE)
+      } catch (err: any) {
+        setError(err.response?.data?.message ?? 'Kayıt oluşturulamadı')
+        setSaving(false)
+      }
+      return
+    }
+
     if (partyIdActive && partyIdRequired && !partyId) {
       setError('Cari seçiniz')
       return
@@ -156,34 +196,39 @@ export function PaymentFormPage() {
             {paymentTypeActive && (
               <label>
                 İşlem Tipi
-                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'TAHSILAT' | 'ODEME')}>
+                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'TAHSILAT' | 'ODEME' | 'VIRMAN')}>
                   <option value="TAHSILAT">Tahsilat</option>
                   <option value="ODEME">Ödeme</option>
+                  {internalTransferEnabled && <option value="VIRMAN">İç Transfer (Virman)</option>}
                 </select>
               </label>
             )}
-            <label>
-              Ödeme Yöntemi
-              <select
-                value={paymentMethod}
-                onChange={(e) => {
-                  setPaymentMethod(e.target.value)
-                  setCashBankAccountId('')
-                }}
-              >
-                <option value="NAKIT">Nakit</option>
-                <option value="HAVALE_EFT">Havale / EFT</option>
-                <option value="KREDI_KARTI">Kredi Kartı / Sanal POS</option>
-                {withPreservedValue(paymentTypeItems, paymentMethod)
-                  .filter((it) => !['NAKIT', 'HAVALE_EFT', 'KREDI_KARTI'].includes(masterDataValue(it)))
-                  .map((it) => (
-                    <option key={masterDataValue(it)} value={masterDataValue(it)}>
-                      {it.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {partyTypeActive && (
+            {paymentType !== 'VIRMAN' && (
+              <label>
+                Ödeme Yöntemi
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value)
+                    setCashBankAccountId('')
+                  }}
+                >
+                  <option value="NAKIT">Nakit</option>
+                  <option value="HAVALE_EFT">Havale / EFT</option>
+                  <option value="KREDI_KARTI">Kredi Kartı / Sanal POS</option>
+                  {withPreservedValue(paymentTypeItems, paymentMethod)
+                    .filter((it) => !['NAKIT', 'HAVALE_EFT', 'KREDI_KARTI'].includes(masterDataValue(it)))
+                    .map((it) => (
+                      <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                        {it.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {/* bkz. GÖREV bölüm 2 "Dinamik Form Davranışı" - İç Transfer seçiliyken Cari Seçim
+                Alanı TAMAMEN gizlenir (customer_id/supplier_id backend'e hiç gönderilmez). */}
+            {paymentType !== 'VIRMAN' && partyTypeActive && (
               <label>
                 Cari Tipi
                 <select
@@ -199,7 +244,7 @@ export function PaymentFormPage() {
                 </select>
               </label>
             )}
-            {partyIdActive && (
+            {paymentType !== 'VIRMAN' && partyIdActive && (
               <label>
                 Cari{partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select
@@ -227,7 +272,7 @@ export function PaymentFormPage() {
             )}
           </div>
 
-          {selectedParty && (
+          {paymentType !== 'VIRMAN' && selectedParty && (
             <div style={{ background: 'var(--color-surface-alt, #f8fafc)', padding: '0.9rem', borderRadius: 'var(--radius)', margin: '0.75rem 0' }}>
               <div className="form-grid-2">
                 <div>
@@ -244,7 +289,52 @@ export function PaymentFormPage() {
             </div>
           )}
 
-          {paymentMethod === 'NAKIT' && (
+          {paymentType === 'VIRMAN' && (
+            // bkz. GÖREV bölüm 2 "Dinamik Form Davranışı" - Kaynak Hesap (Çıkan)/Hedef Hesap
+            // (Giren) dropdown'ları (Kasa VEYA Banka hesapları), Tutar/Tarih/Açıklama.
+            <div className="card-field-grid">
+              <label>
+                Kaynak Hesap (Çıkan){internalSourceAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={internalSourceAccountId} onChange={(e) => setInternalSourceAccountId(e.target.value)} required>
+                  <option value="">Seçiniz</option>
+                  {[...kasaAccounts, ...bankaAccounts].map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.accountName} ({money(a.currentBalance)} {a.currency})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Hedef Hesap (Giren){internalTargetAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <select value={internalTargetAccountId} onChange={(e) => setInternalTargetAccountId(e.target.value)} required>
+                  <option value="">Seçiniz</option>
+                  {[...kasaAccounts, ...bankaAccounts].map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.accountName} ({money(a.currentBalance)} {a.currency})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {internalSourceAccountId !== '' && internalSourceAccountId === internalTargetAccountId && (
+                // Kural 1 - Aynı Hesap Engeli: canlı uyarı.
+                <div className="form-error form-col-span-2">Kaynak Hesap ile Hedef Hesap aynı olamaz.</div>
+              )}
+              <label>
+                Tutar
+                <input type="number" step="0.01" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              </label>
+              <label>
+                Tarih
+                <input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required />
+              </label>
+              <label className="form-col-span-2">
+                Açıklama
+                <input value={internalDescription} onChange={(e) => setInternalDescription(e.target.value)} placeholder="Opsiyonel..." />
+              </label>
+            </div>
+          )}
+
+          {paymentType !== 'VIRMAN' && paymentMethod === 'NAKIT' && (
             <div className="card-field-grid">
               <label>
                 Kasa{cashBankAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
@@ -266,7 +356,7 @@ export function PaymentFormPage() {
             </div>
           )}
 
-          {paymentMethod === 'HAVALE_EFT' && (
+          {paymentType !== 'VIRMAN' && paymentMethod === 'HAVALE_EFT' && (
             <div className="card-field-grid">
               <label>
                 Bizim Banka Hesabımız
@@ -309,7 +399,7 @@ export function PaymentFormPage() {
             </div>
           )}
 
-          {paymentMethod === 'KREDI_KARTI' && (
+          {paymentType !== 'VIRMAN' && paymentMethod === 'KREDI_KARTI' && (
             <div className="card-field-grid">
               <label>
                 POS Cihazı

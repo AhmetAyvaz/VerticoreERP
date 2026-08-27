@@ -16,7 +16,7 @@ import lombok.Getter;
  * bakilarak cozumlenir (orn. "payment_type").
  */
 @Getter
-@Builder
+@Builder(toBuilder = true)
 public class PostingContext {
 
     private final Long companyId;
@@ -34,6 +34,11 @@ public class PostingContext {
     private final LocalDate entryDate;
     private final Long createdBy;
     private final String description;
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 - kaynak belgenin (fatura vb.) para birimi; null/"TRY"
+     * ise hiçbir çevrim uygulanmaz (geriye dönük tam uyumlu). {@link
+     * com.serp.service.JournalPostingService#post} bu alan TRY dışıysa netTotal/vatTotal/
+     * grandTotal/costTotal'ı ExchangeRateService ile TL karşılığına çevirir. */
+    private final String currency;
 
     @Builder.Default
     private final Map<String, Object> extraFields = new HashMap<>();

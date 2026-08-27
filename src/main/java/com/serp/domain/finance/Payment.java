@@ -50,6 +50,15 @@ public class Payment {
     @Column(name = "payment_date", nullable = false)
     private LocalDate paymentDate;
 
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 "kur farkı" - dövizli bir faturaya eşleştiğinde carinin
+     * (120/320) GERÇEKTEN azaltıldığı/arttırıldığı tutar `amount`den FARKLI olabilir (bkz.
+     * PaymentController#resolveKurFarkiAdjustment - booked TL tutarı kullanılır, `amount` ise
+     * GERÇEKTE hareket eden kasa/banka tutarını taşımaya devam eder). Null ise `amount` ile
+     * AYNIDIR (kur farkı yoksa) - {@link com.serp.web.PaymentController#cancel} bu alanı
+     * `amount` yerine kullanarak cari bakiyeyi TAM DOĞRU tersine çevirir. */
+    @Column(name = "party_applied_amount", precision = 18, scale = 2)
+    private BigDecimal partyAppliedAmount;
+
     @Column(name = "matched_invoice_id")
     private Long matchedInvoiceId;
 

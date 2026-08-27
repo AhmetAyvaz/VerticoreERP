@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.ProductBarcode;
 import com.serp.domain.inventory.StockCounting;
@@ -7,6 +8,7 @@ import com.serp.domain.inventory.StockCountingItem;
 import com.serp.domain.inventory.StockCountingSnapshot;
 import com.serp.domain.inventory.StockCountingStatus;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.engine.PostingContext;
 import com.serp.repository.ProductBarcodeRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockCountingItemRepository;
@@ -44,6 +46,7 @@ public class StockCountingService {
     private final StockMovementService stockMovementService;
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
+    private final JournalPostingService journalPostingService;
 
     public StockCountingService(
             StockCountingRepository stockCountingRepository,
@@ -54,7 +57,8 @@ public class StockCountingService {
             StockMovementRepository stockMovementRepository,
             StockMovementService stockMovementService,
             DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            JournalPostingService journalPostingService) {
         this.stockCountingRepository = stockCountingRepository;
         this.stockCountingItemRepository = stockCountingItemRepository;
         this.stockCountingSnapshotRepository = stockCountingSnapshotRepository;
@@ -64,6 +68,7 @@ public class StockCountingService {
         this.stockMovementService = stockMovementService;
         this.documentSequenceService = documentSequenceService;
         this.documentNumberingService = documentNumberingService;
+        this.journalPostingService = journalPostingService;
     }
 
     public List<StockCounting> list(Long companyId) {
@@ -293,6 +298,11 @@ public class StockCountingService {
         }
 
         Map<Long, BigDecimal> consolidated = consolidatedQuantities(id);
+        // bkz. AUDIT_REPORT.md bulgu 1.5 - "Stok Sayım Fark Fişleri Hiçbir Yevmiye Kaydı
+        // Üretmiyor": stok hareketi (aşağıda) yanında artık fark tutarı (diff × unitCost) da
+        // biriktirilip onay sonunda TEK bir Yevmiye Fişi'ne (153/679/689) postalanır.
+        BigDecimal totalSurplusValue = BigDecimal.ZERO;
+        BigDecimal totalDeficitValue = BigDecimal.ZERO;
         for (StockCountingSnapshot snapshot : stockCountingSnapshotRepository.findByStockCountingId(id)) {
             BigDecimal countedQty = consolidated.getOrDefault(snapshot.getProductId(), BigDecimal.ZERO);
             BigDecimal diff = countedQty.subtract(snapshot.getSystemQuantity());
@@ -301,13 +311,32 @@ public class StockCountingService {
             }
             Product product = productRepository.findById(snapshot.getProductId()).orElse(null);
             BigDecimal unitCost = product == null ? null : product.getPurchasePrice();
+            BigDecimal diffValue = diff.abs().multiply(unitCost == null ? BigDecimal.ZERO : unitCost);
             if (diff.signum() < 0) {
                 stockMovementService.recordOut(
                         companyId, snapshot.getProductId(), counting.getWarehouseId(), StockMovementType.SAYIM, counting.getId(), diff.abs(), unitCost);
+                totalDeficitValue = totalDeficitValue.add(diffValue);
             } else {
                 stockMovementService.recordIn(
                         companyId, snapshot.getProductId(), counting.getWarehouseId(), StockMovementType.SAYIM, counting.getId(), diff, unitCost);
+                totalSurplusValue = totalSurplusValue.add(diffValue);
             }
+        }
+
+        if (totalSurplusValue.signum() > 0 || totalDeficitValue.signum() > 0) {
+            PostingContext context = PostingContext.builder()
+                    .companyId(companyId)
+                    .eventType(PostingEventType.STOCK_COUNT_ADJUSTED)
+                    .sourceDocumentId(counting.getId())
+                    // bkz. V60 migration yorumu - netTotal=sayım FAZLASI değeri (679'a),
+                    // vatTotal=sayım EKSİĞİ değeri (689'dan) - PayrollService#postToFinance ile
+                    // AYNI, genel PostingContext alanlarının bilinçli yeniden kullanım deseni.
+                    .netTotal(totalSurplusValue)
+                    .vatTotal(totalDeficitValue)
+                    .entryDate(LocalDateTime.now().toLocalDate())
+                    .description("Stok Sayım Fark Fişi (" + counting.getCountingNumber() + ")")
+                    .build();
+            journalPostingService.post(context);
         }
 
         counting.setStatus(StockCountingStatus.TAMAMLANDI);

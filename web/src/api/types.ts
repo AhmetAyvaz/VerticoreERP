@@ -366,6 +366,20 @@ export interface StockTransfer {
   items: StockTransferItem[]
 }
 
+// bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN) VE YEVMİYE OTOMASYONU ENTEGRASYONU" master promptu.
+export interface InternalTransfer {
+  id?: number
+  transferNumber?: string
+  transferDate: string
+  sourceAccountId: number
+  targetAccountId: number
+  sourceAccountName?: string
+  targetAccountName?: string
+  amount: number
+  description?: string
+  status?: 'COMPLETED' | 'CANCELLED'
+}
+
 export interface Vehicle {
   id?: number
   companyId?: number

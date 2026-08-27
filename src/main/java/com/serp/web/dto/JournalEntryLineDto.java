@@ -24,4 +24,11 @@ public class JournalEntryLineDto {
     /** bkz. GÖREV bölüm 3.B.6 - "CUSTOMER" | "SUPPLIER" (hesap kodu 120/320 önekine göre). */
     private String partyType;
     private Long partyId;
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 - "para biriminin satırlara getirilmesi/seçilebilmesi".
+     * originalCurrency/originalAmount otomatik postalamada (dövizli fatura/tahsilat) sistem
+     * tarafından; manuel fiş formunda ise kullanıcı tarafından "Kur Getir" ile doldurulabilir -
+     * debit/credit HER ZAMAN TL kalır, bu 3 alan yalnızca izlenebilirlik/görüntüleme amaçlıdır. */
+    private String originalCurrency;
+    private BigDecimal originalAmount;
+    private BigDecimal exchangeRate;
 }

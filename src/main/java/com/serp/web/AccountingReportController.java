@@ -737,7 +737,14 @@ public class AccountingReportController {
     public LedgerResponseDto ledger(
             @RequestParam String accountCode,
             @RequestParam(required = false) LocalDate startDate,
-            @RequestParam(required = false) LocalDate endDate) {
+            @RequestParam(required = false) LocalDate endDate,
+            // bkz. AUDIT_REPORT.md bulgu 3.2 - "Gerçek, Tam ve Cari-Bazlı Bir Muavin Defter/
+            // Cari Ekstre Görünümü Şu An Hiçbir Ekrandan Üretilemiyor": JournalEntryLine.partyId/
+            // partyType ZATEN dolu yazılıyordu (bkz. FinanceJournalPostingService) ama bu uç nokta
+            // hiç filtrelemiyordu - "120.01"deki TÜM müşteriler karışık görünüyordu. Artık
+            // opsiyonel partyId(+partyType) ile TEK bir carinin GERÇEK, tam ekstresi çekilebilir.
+            @RequestParam(required = false) Long partyId,
+            @RequestParam(required = false) String partyType) {
         Long companyId = CurrentUser.get().companyId();
         LocalDate effectiveEnd = endDate == null ? LocalDate.now() : endDate;
         LocalDate effectiveStart = startDate == null ? LocalDate.of(effectiveEnd.getYear(), 1, 1) : startDate;
@@ -754,6 +761,8 @@ public class AccountingReportController {
                 .filter(e -> e.getStatus() == JournalStatus.POSTED)
                 .flatMap(e -> e.getLines().stream()
                         .filter(l -> accountCode.equals(l.getAccountCode()))
+                        .filter(l -> partyId == null || partyId.equals(l.getPartyId()))
+                        .filter(l -> partyType == null || partyType.equals(l.getPartyType() == null ? null : l.getPartyType().name()))
                         .map(l -> new MatchedLine(e, l)))
                 .toList();
 

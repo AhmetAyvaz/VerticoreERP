@@ -21,6 +21,7 @@ import com.serp.service.PricingCalculator.LineTotals;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,12 @@ public class DeliveryNoteToInvoiceService {
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final DocumentNumberingService documentNumberingService;
     private final ProductRepository productRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final SalesRuleValidationService salesRuleValidationService;
+    private final PurchaseInvoiceService purchaseInvoiceService;
+
+    private static final String SALES_SCREEN_KEY = "sales.invoices.form";
+    private static final String PURCHASE_SCREEN_KEY = "purchases.invoices.form";
 
     public DeliveryNoteToInvoiceService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -57,7 +64,10 @@ public class DeliveryNoteToInvoiceService {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
             DocumentNumberingService documentNumberingService,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            SalesRuleValidationService salesRuleValidationService,
+            PurchaseInvoiceService purchaseInvoiceService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
@@ -65,6 +75,9 @@ public class DeliveryNoteToInvoiceService {
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.documentNumberingService = documentNumberingService;
         this.productRepository = productRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.salesRuleValidationService = salesRuleValidationService;
+        this.purchaseInvoiceService = purchaseInvoiceService;
     }
 
     /**
@@ -81,6 +94,17 @@ public class DeliveryNoteToInvoiceService {
                 .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
         BigDecimal fallback = forSales ? product.getSalesPrice() : product.getPurchasePrice();
         return fallback == null ? BigDecimal.ZERO : fallback;
+    }
+
+    /** bkz. AUDIT_REPORT.md bulgu 1.1/2.1 - "DN→Fatura Dönüşümünde Sabit %20 KDV": eskiden
+     * `delivery_note_items`'ta KDV oranı tutulmadığı gerekçesiyle HER satır koşulsuz %20 KDV
+     * ile faturalanıyordu - ürünün KENDİ `salesVatRate`/`purchaseVatRate` alanı (ki bu alan
+     * gerçekten var ve normal fatura akışında kullanılıyor) hiç okunmuyordu. Artık önce
+     * ürünün kendi oranına bakılır, yalnızca o da null ise (çok nadir, veri eksikliği) %20
+     * varsayılanına düşülür. */
+    private BigDecimal resolveVatRate(Product product, boolean forSales) {
+        BigDecimal productRate = forSales ? product.getSalesVatRate() : product.getPurchaseVatRate();
+        return productRate == null ? DEFAULT_VAT_RATE : productRate;
     }
 
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
@@ -119,16 +143,33 @@ public class DeliveryNoteToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
+                Product product = productRepository
+                        .findById(dnItem.getProductId())
+                        .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + dnItem.getProductId()));
+                // bkz. AUDIT_REPORT.md bulgu 2.1 - normal Fatura Girişi'nde (SalesInvoiceController#
+                // create) her satır için çağrılan AYNI doğrulama - bu dönüşüm yolu eskiden bunu
+                // TAMAMEN atlıyordu (zorunlu alan kontrolleri hiç uygulanmıyordu).
                 BigDecimal unitPrice = resolveUnitPrice(dnItem, true);
-                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, DEFAULT_VAT_RATE);
+                // bkz. yukarıdaki yorum - `resolveUnitPrice`in ÇÖZÜMLENMİŞ (fallback uygulanmış)
+                // değeri doğrulanır, irsaliyenin HAM (genelde boş - "irsaliye tutar içermez")
+                // değeri DEĞİL; aksi halde fiyatsız irsaliyeler dönüştürülemez hale gelirdi.
+                fieldDefinitionValidationService.validateLineItemCreate(
+                        first.getCompanyId(),
+                        SALES_SCREEN_KEY,
+                        Map.of(
+                                "product_id", dnItem.getProductId() == null ? "" : dnItem.getProductId(),
+                                "quantity", effectiveQuantity(dnItem) == null ? "" : effectiveQuantity(dnItem),
+                                "unit_price", unitPrice));
+                BigDecimal vatRate = resolveVatRate(product, true);
+                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, vatRate);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(effectiveQuantity(dnItem));
                 invoiceItem.setUnitPrice(unitPrice);
                 // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış
                 // ANINDAKİ ürün maliyeti snapshot'ı (SalesInvoiceController#create ile AYNI ilke).
-                invoiceItem.setUnitCost(productRepository.findById(dnItem.getProductId()).map(Product::getPurchasePrice).orElse(null));
-                invoiceItem.setVatRate(DEFAULT_VAT_RATE);
+                invoiceItem.setUnitCost(product.getPurchasePrice());
+                invoiceItem.setVatRate(vatRate);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setInvoice(invoice);
                 // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing
@@ -144,6 +185,10 @@ public class DeliveryNoteToInvoiceService {
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+
+        // bkz. AUDIT_REPORT.md bulgu 2.1 - normal Fatura Girişi'nde ZATEN çağrılan risk limiti
+        // kontrolü (bkz. SalesInvoiceController#create) - bu yol eskiden bunu atlıyordu.
+        salesRuleValidationService.validateRiskLimit(first.getCompanyId(), invoice.getCustomerId(), invoice.getGrandTotal());
 
         Invoice savedInvoice = invoiceRepository.save(invoice);
 
@@ -176,13 +221,26 @@ public class DeliveryNoteToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
+                Product product = productRepository
+                        .findById(dnItem.getProductId())
+                        .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + dnItem.getProductId()));
                 BigDecimal unitPrice = resolveUnitPrice(dnItem, false);
-                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, DEFAULT_VAT_RATE);
+                // bkz. AUDIT_REPORT.md bulgu 2.1 - convertToSalesInvoice ile AYNI düzeltme
+                // (ÇÖZÜMLENMİŞ unitPrice doğrulanır, irsaliyenin HAM değeri DEĞİL).
+                fieldDefinitionValidationService.validateLineItemCreate(
+                        first.getCompanyId(),
+                        PURCHASE_SCREEN_KEY,
+                        Map.of(
+                                "product_id", dnItem.getProductId() == null ? "" : dnItem.getProductId(),
+                                "quantity", effectiveQuantity(dnItem) == null ? "" : effectiveQuantity(dnItem),
+                                "unit_price", unitPrice));
+                BigDecimal vatRate = resolveVatRate(product, false);
+                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, vatRate);
                 PurchaseInvoiceItem invoiceItem = new PurchaseInvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(effectiveQuantity(dnItem));
                 invoiceItem.setUnitPrice(unitPrice);
-                invoiceItem.setVatRate(DEFAULT_VAT_RATE);
+                invoiceItem.setVatRate(vatRate);
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
                 invoiceItem.setSourceDespatchId(deliveryNote.getId());
@@ -194,6 +252,10 @@ public class DeliveryNoteToInvoiceService {
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+
+        // bkz. AUDIT_REPORT.md bulgu 2.1 - normal Fatura Girişi'nde ZATEN çağrılan mükerrer
+        // belge no kontrolü (bkz. PurchaseInvoiceController#create) - bu yol eskiden bunu atlıyordu.
+        purchaseInvoiceService.validateDuplicateDocumentNumber(first.getCompanyId(), invoice.getSupplierId(), invoice.getInvoiceNumber());
 
         PurchaseInvoice savedInvoice = purchaseInvoiceRepository.save(invoice);
 
