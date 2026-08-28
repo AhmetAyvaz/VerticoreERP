@@ -114,18 +114,17 @@ public class UserController {
 
     private ResponseEntity<UserDto> setStatus(Long id, UserStatus status, boolean active) {
         Long companyId = CurrentUser.get().companyId();
-        return userRepository
-                .findById(id)
-                .filter(u -> companyId.equals(u.getCompanyId()))
-                .map(user -> {
-                    user.setStatus(status);
-                    user.setIsActive(active);
-                    if (!active) {
-                        sessionService.revokeAllExcept(user.getId(), -1L);
-                    }
-                    return ResponseEntity.ok(userService.toDto(userRepository.save(user)));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        java.util.Optional<User> existing = userRepository.findById(id).filter(u -> companyId.equals(u.getCompanyId()));
+        if (existing.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        User user = existing.get();
+        user.setStatus(status);
+        user.setIsActive(active);
+        if (!active) {
+            sessionService.revokeAllExcept(user.getId(), -1L);
+        }
+        return ResponseEntity.ok(userService.toDto(userRepository.save(user)));
     }
 
     /** GÖREV bölüm 9.A "Toplu İşlemler: Pasife alma, rol değiştirme veya davet linkini

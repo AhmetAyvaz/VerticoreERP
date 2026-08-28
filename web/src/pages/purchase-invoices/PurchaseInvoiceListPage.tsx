@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { EInvoiceOfficialTemplate } from '../sales-invoices/EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 
 /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
@@ -111,6 +112,7 @@ export function PurchaseInvoiceListPage() {
   const [printMode, setPrintMode] = useState(false)
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<PurchaseInvoice | null>(null)
+  const { hasPermission } = usePermissions()
 
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü (master-data tabanlı senaryo
   // etiketi).
@@ -477,9 +479,11 @@ export function PurchaseInvoiceListPage() {
                   <button type="button" title="Düzenle" onClick={() => navigate(`/purchases/invoices/form?editId=${invoice.id}`)}>
                     <Pencil size={16} />
                   </button>
-                  <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
-                    <Trash2 size={16} />
-                  </button>
+                  {hasPermission('BTN_INVOICE_DELETE') && (
+                    <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </>
               )}
               {eState === 'KAYDEDILDI' && (
@@ -499,9 +503,11 @@ export function PurchaseInvoiceListPage() {
                       <AlertTriangle size={16} />
                     </button>
                   )}
-                  <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
-                    <Send size={16} />
-                  </button>
+                  {hasPermission('BTN_INVOICE_SEND_GIB') && (
+                    <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
+                      <Send size={16} />
+                    </button>
+                  )}
                   {odemeEkleButton}
                   <button type="button" title="İptal Et" onClick={() => onCancelBeforeGib(invoice)}>
                     <Ban size={16} />

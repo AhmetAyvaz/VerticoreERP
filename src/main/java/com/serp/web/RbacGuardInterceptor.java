@@ -77,7 +77,8 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/api/users")
                 || uri.startsWith("/api/roles")
                 || uri.startsWith("/api/permissions")
-                || uri.startsWith("/api/audit-logs")) {
+                || uri.startsWith("/api/audit-logs")
+                || uri.startsWith("/api/system/")) {
             return ErpModule.SYSTEM;
         }
         // /api/delivery-notes, /api/returns: yon (SALES/PURCHASE) govde icinde

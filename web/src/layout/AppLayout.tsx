@@ -30,6 +30,8 @@ import {
   ListChecks,
   ListOrdered,
   ListTree,
+  Mail,
+  MessageSquare,
   NotebookPen,
   Package,
   PackageSearch,
@@ -73,11 +75,6 @@ const MODULE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Muhasebe',
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
-  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
-  // REFACTORING" bölüm 1 - "Kullanıcı Yönetimi" ana modülü İK'nın hemen altına, Sistem'in
-  // hemen üstüne (bkz. MenuService.java'daki AYNI konumdaki ENTRIES yerleşimi - sidebar
-  // sırası, backend menü dizisinin İLK-GÖRÜLME sırasını izler).
-  USERS: 'Kullanıcı Yönetimi',
   SYSTEM: 'Sistem',
   // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
   // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi
@@ -144,6 +141,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/roles': ShieldCheck,
   '/security-settings': KeyRound,
   '/audit-logs': History,
+  '/system/email-settings': Mail,
+  '/system/sms-settings': MessageSquare,
   '/accounting/chart-of-accounts': BookOpen,
   '/accounting/journal-entries': NotebookPen,
   '/accounting/fiscal-years': CalendarRange,
@@ -185,7 +184,6 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
   HR: Briefcase,
-  USERS: UserCog,
   SYSTEM: Settings,
 }
 
@@ -296,6 +294,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/roles',
   '/security-settings',
   '/audit-logs',
+  '/system/email-settings',
+  '/system/sms-settings',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'

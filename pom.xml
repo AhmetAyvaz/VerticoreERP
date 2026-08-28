@@ -31,6 +31,14 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <!-- bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3 -
+             gerçek SMTP gönderimi için (EmailService.java, JavaMailSenderImpl'i DB'den okunan
+             parametrelerle PROGRAMATİK olarak kurar - application.yml'de statik spring.mail.*
+             AYARI YOKTUR, bilinçli tercih). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>

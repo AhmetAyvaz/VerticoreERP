@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -100,6 +101,8 @@ export function PaymentListPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
   const bulkTriggerRef = useRef<HTMLButtonElement>(null)
+  // bkz. kullanıcının "Buton seviyesinde yetkilendirme (Retrofitting)" talimatı.
+  const { hasPermission } = usePermissions()
   const [detailRow, setDetailRow] = useState<PaymentRow | null>(null)
   const { showNotification } = useNotification()
 
@@ -328,7 +331,7 @@ export function PaymentListPage() {
                   </button>
                 )
               })}
-            {!isCheckRow(p) && p.status !== 'CANCELLED' && (
+            {!isCheckRow(p) && p.status !== 'CANCELLED' && hasPermission('BTN_PAYMENT_CANCEL') && (
               <button type="button" title="İptal Et / Ters Kayıt" onClick={() => onCancelPayment(p.id)}>
                 <XCircle size={16} />
               </button>

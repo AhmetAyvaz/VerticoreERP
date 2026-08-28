@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { JournalEntryForm } from './JournalEntryForm'
 
@@ -35,6 +36,7 @@ export function JournalEntryDetailPage() {
   const navigate = useNavigate()
   const [entry, setEntry] = useState<JournalEntry | null>(null)
   const { showNotification } = useNotification()
+  const { hasPermission } = usePermissions()
 
   const load = () => {
     apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${id}`).then((res) => setEntry(res.data))
@@ -109,7 +111,7 @@ export function JournalEntryDetailPage() {
               <Trash2 size={14} /> Sil
             </button>
           )}
-          {editable && (
+          {editable && hasPermission('BTN_JOURNAL_POST') && (
             <button type="button" className="btn btn-primary" onClick={onPost}>
               <CheckCircle2 size={14} /> Postala
             </button>

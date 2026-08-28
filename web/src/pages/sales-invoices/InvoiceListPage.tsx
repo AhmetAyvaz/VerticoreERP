@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
 import { EInvoiceOfficialTemplate } from './EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
@@ -127,6 +128,10 @@ export function InvoiceListPage() {
   // resmi UBL şablonu yalnızca GERÇEK fatura verisiyle çağrılır.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<Invoice | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
+  // bkz. kullanıcının "Buton seviyesinde yetkilendirme (Retrofitting)" talimatı - Rol/İzin
+  // ekranında tanımlanan BTN_INVOICE_DELETE/BTN_INVOICE_SEND_GIB anahtarları burada gerçekten
+  // tüketilir (bkz. hooks/usePermissions.tsx).
+  const { hasPermission } = usePermissions()
 
   // bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm 2
   // (Fatura Senaryosu Enum Dönüşüm Düzeltmesi) - eskiden tabloda `invoiceProfile` ham enum
@@ -582,9 +587,11 @@ export function InvoiceListPage() {
                   <button type="button" title="Düzenle" onClick={() => navigate(`/sales/invoices/form?editId=${invoice.id}`)}>
                     <Pencil size={16} />
                   </button>
-                  <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
-                    <Trash2 size={16} />
-                  </button>
+                  {hasPermission('BTN_INVOICE_DELETE') && (
+                    <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </>
               )}
               {eState === 'KAYDEDILDI' && (
@@ -604,9 +611,11 @@ export function InvoiceListPage() {
                       <AlertTriangle size={16} />
                     </button>
                   )}
-                  <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
-                    <Send size={16} />
-                  </button>
+                  {hasPermission('BTN_INVOICE_SEND_GIB') && (
+                    <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
+                      <Send size={16} />
+                    </button>
+                  )}
                   {tahsilatEkleButton}
                   <button type="button" title="İptal Et" onClick={() => onCancelBeforeGib(invoice)}>
                     <Ban size={16} />

@@ -75,7 +75,9 @@ import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
+import { EmailSettingsPage } from './pages/settings/EmailSettingsPage'
 import { IntegrationsSettingsPage } from './pages/settings/IntegrationsSettingsPage'
+import { SmsSettingsPage } from './pages/settings/SmsSettingsPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
 import { SupplierFormPage } from './pages/suppliers/SupplierFormPage'
 import { SupplierListPage } from './pages/suppliers/SupplierListPage'
@@ -288,6 +290,13 @@ function App() {
           {/* bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altina...
               Entegrasyonlar" yeni yonetim sayfasi (E_INTEGRATION_* parametreleri, V66). */}
           <Route path="system/integrations" element={<IntegrationsSettingsPage />} />
+          {/* bkz. kullanicinin "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimati
+              bolum 3 - "Sistem" basligi altina E-Mail (SMTP)/SMS ayarlari yonetim sayfalari
+              (V68, system_parameters). `system/integrations` ile AYNI, RequirePermission
+              SARMALAYICISIZ desen (menude zaten adminManagerOnly ile korunuyor - bkz.
+              MenuService.java). */}
+          <Route path="system/email-settings" element={<EmailSettingsPage />} />
+          <Route path="system/sms-settings" element={<SmsSettingsPage />} />
           {/* bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
               KALDIRILMASI" master prompt bölüm 2.3 - eski "Sistem Tanımlamaları > Finans &
               Vergi Tanımları"/"Fatura & Satış Tanımları" (sekmeli) sayfaları TAMAMEN kaldırıldı

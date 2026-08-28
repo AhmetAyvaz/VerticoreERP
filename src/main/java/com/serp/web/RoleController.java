@@ -93,31 +93,31 @@ public class RoleController {
     public ResponseEntity<RoleDto> update(@PathVariable Long id, @RequestBody RoleDto req) {
         permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
-        return roleRepository
-                .findByIdAndCompanyId(id, companyId)
-                .map(role -> {
-                    role.setName(req.getName());
-                    role.setDescription(req.getDescription());
-                    return ResponseEntity.ok(toDto(roleRepository.save(role)));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        java.util.Optional<Role> existing = roleRepository.findByIdAndCompanyId(id, companyId);
+        if (existing.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Role role = existing.get();
+        role.setName(req.getName());
+        role.setDescription(req.getDescription());
+        return ResponseEntity.ok(toDto(roleRepository.save(role)));
     }
 
     @DeleteMapping("/api/roles/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
-        return roleRepository
-                .findByIdAndCompanyId(id, companyId)
-                .map(role -> {
-                    if (Boolean.TRUE.equals(role.getIsSystem())) {
-                        throw new com.serp.service.BusinessRuleViolationException("Sistem rolleri (7 varsayılan rol) silinemez.");
-                    }
-                    rolePermissionRepository.deleteByRoleId(id);
-                    roleRepository.delete(role);
-                    return ResponseEntity.<Void>noContent().build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+        java.util.Optional<Role> existing = roleRepository.findByIdAndCompanyId(id, companyId);
+        if (existing.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Role role = existing.get();
+        if (Boolean.TRUE.equals(role.getIsSystem())) {
+            throw new com.serp.service.BusinessRuleViolationException("Sistem rolleri (7 varsayılan rol) silinemez.");
+        }
+        rolePermissionRepository.deleteByRoleId(id);
+        roleRepository.delete(role);
+        return ResponseEntity.noContent().build();
     }
 
     /** GÖREV bölüm 9.B "Ağaç Yapılı İzin Matrisi" - bir rolün TÜM izin kümesini TEK istekte

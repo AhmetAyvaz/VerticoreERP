@@ -23,12 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
  * REFACTORING" bölüm 9.A - Kullanıcı Listesi ve Davet/Ekleme Yönetimi'nin iş mantığı.
  *
- * <p><b>"E-posta ile Davet Et" akışı hakkında bilinçli kapsam kararı:</b> bu projede HİÇBİR
- * gerçek e-posta sağlayıcı entegrasyonu yoktur (bkz. InvoiceListPage.tsx `onMailSend` - "E-posta
- * gönderimi bu sürümde simüle edilmemiştir" ile AYNI, önceden kurulmuş ilke). Davet/şifre
- * sıfırlama token'ı ve BAĞLANTISI GERÇEKTEN üretilir (kriptografik olarak rastgele, süresi
- * dolan) - yalnızca son adım (bağlantıyı e-postaya KOYUP göndermek) simüle edilmez; bağlantı
- * admin'e panelde gösterilir/kopyalanabilir, admin bunu istediği kanaldan iletir.
+ * <p><b>"E-posta ile Davet Et" akışı:</b> davet token'ı/bağlantısı GERÇEKTEN üretilir
+ * (kriptografik olarak rastgele, süresi dolan) VE (bkz. "PARAMETRİK SMTP E-MAİL VE SMS
+ * AYARLARI MODÜLÜ" talimatı bölüm 3) SMTP ayarları yapılandırılmışsa {@link EmailService} ile
+ * GERÇEKTEN e-postayla gönderilir; ayrıca UserController#invite yanıtında bağlantı YİNE de
+ * admin'e gösterilir/kopyalanabilir (SMTP yapılandırılmamışsa veya gönderim başarısız olursa
+ * admin'in elle iletebilmesi için bir yedek yol - sessizce kaybolmaz).
  */
 @Service
 public class UserService {
@@ -39,6 +39,8 @@ public class UserService {
     private final UserPermissionOverrideRepository userPermissionOverrideRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyService passwordPolicyService;
+    private final EmailService emailService;
+    private final SystemParameterService systemParameterService;
 
     public UserService(
             UserRepository userRepository,
@@ -46,13 +48,17 @@ public class UserService {
             UserRoleAssignmentRepository userRoleAssignmentRepository,
             UserPermissionOverrideRepository userPermissionOverrideRepository,
             PasswordEncoder passwordEncoder,
-            PasswordPolicyService passwordPolicyService) {
+            PasswordPolicyService passwordPolicyService,
+            EmailService emailService,
+            SystemParameterService systemParameterService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleAssignmentRepository = userRoleAssignmentRepository;
         this.userPermissionOverrideRepository = userPermissionOverrideRepository;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyService = passwordPolicyService;
+        this.emailService = emailService;
+        this.systemParameterService = systemParameterService;
     }
 
     @Transactional(readOnly = true)
@@ -77,7 +83,25 @@ public class UserService {
         user.setCreatedAt(LocalDateTime.now());
         user = userRepository.save(user);
         assignRoles(user.getId(), req.getRoleIds());
+        sendInviteEmail(user);
         return toDto(userRepository.findById(user.getId()).orElseThrow());
+    }
+
+    /** bkz. sınıf yorumu - SMTP yapılandırılmamışsa veya gönderim başarısız olursa sessizce
+     * yutulur (davet kaydı zaten oluşturuldu, admin bağlantıyı panelden kopyalayıp iletebilir -
+     * bkz. UserController#invite). */
+    private void sendInviteEmail(User user) {
+        String baseUrl = systemParameterService.getString(user.getCompanyId(), "APP_PUBLIC_BASE_URL", "");
+        String link = baseUrl.isBlank()
+                ? null
+                : (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl) + "/accept-invite?token=" + user.getInviteToken();
+        String body = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
+                + "<p>VertiCore SERP sistemine davet edildiniz. Hesabınız için bir şifre belirlemek üzere aşağıdaki bağlantıyı kullanın:</p>"
+                + (link != null
+                        ? "<p><a href=\"" + link + "\">" + link + "</a></p>"
+                        : "<p>Davet kodunuz: <strong>" + user.getInviteToken() + "</strong></p>")
+                + "<p>Bu bağlantı 7 gün geçerlidir.</p>";
+        emailService.send(user.getCompanyId(), user.getUsername(), "VertiCore SERP - Hesap Daveti", body);
     }
 
     /** GÖREV bölüm 9.A "2. Manuel Şifre Tanımla". */

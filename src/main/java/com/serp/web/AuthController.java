@@ -8,8 +8,10 @@ import com.serp.security.InvalidCredentialsException;
 import com.serp.security.JwtService;
 import com.serp.security.TotpService;
 import com.serp.service.AuditLogService;
+import com.serp.service.EmailService;
 import com.serp.service.PasswordPolicyService;
 import com.serp.service.SessionService;
+import com.serp.service.SystemParameterService;
 import com.serp.web.dto.LoginRequest;
 import com.serp.web.dto.LoginResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +45,8 @@ public class AuthController {
     private final TotpService totpService;
     private final PasswordPolicyService passwordPolicyService;
     private final AuditLogService auditLogService;
+    private final EmailService emailService;
+    private final SystemParameterService systemParameterService;
 
     public AuthController(
             UserRepository userRepository,
@@ -51,7 +55,9 @@ public class AuthController {
             SessionService sessionService,
             TotpService totpService,
             PasswordPolicyService passwordPolicyService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            EmailService emailService,
+            SystemParameterService systemParameterService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -59,6 +65,8 @@ public class AuthController {
         this.totpService = totpService;
         this.passwordPolicyService = passwordPolicyService;
         this.auditLogService = auditLogService;
+        this.emailService = emailService;
+        this.systemParameterService = systemParameterService;
     }
 
     @PostMapping("/login")
@@ -106,7 +114,21 @@ public class AuthController {
         int limit = passwordPolicyService.concurrentSessionLimit(user.getCompanyId());
         sessionService.enforceConcurrentLimit(user.getId(), limit);
 
-        auditLogService.info(user.getCompanyId(), "LOGIN_SUCCESS", user.getUsername() + " giriş yaptı.", "User", user.getId(), user.getId());
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.INFO,
+                user.getCompanyId(),
+                "LOGIN_SUCCESS",
+                user.getUsername() + " giriş yaptı.",
+                "User",
+                user.getId(),
+                user.getId(),
+                ip,
+                httpRequest.getHeader("User-Agent"),
+                "LOGIN",
+                null,
+                null,
+                null,
+                null);
 
         String token = jwtService.generateToken(user, session.getId());
         return new LoginResponse(
@@ -149,6 +171,7 @@ public class AuthController {
             user.setResetToken(java.util.UUID.randomUUID().toString());
             user.setResetTokenExpiresAt(LocalDateTime.now().plusHours(2));
             userRepository.save(user);
+            sendResetEmail(user);
         });
         return Map.of("success", true, "message", "Bu kullanıcı adına kayıtlı bir hesap varsa şifre sıfırlama bağlantısı oluşturuldu.");
     }
@@ -183,18 +206,55 @@ public class AuthController {
         if (attempts >= max) {
             user.setLockedUntil(LocalDateTime.now().plusMinutes(passwordPolicyService.lockoutMinutes(user.getCompanyId())));
             user.setStatus(UserStatus.LOCKED);
-            auditLogService.critical(
+            auditLogService.record(
+                    com.serp.domain.audit.AuditSeverity.CRITICAL,
                     user.getCompanyId(),
                     "ACCOUNT_LOCKED",
-                    user.getUsername() + " hesabı " + attempts + " hatalı denemeden sonra kilitlendi (IP: " + ip + ").",
+                    user.getUsername() + " hesabı " + attempts + " hatalı denemeden sonra kilitlendi.",
                     "User",
                     user.getId(),
+                    null,
+                    ip,
+                    null,
+                    "LOGIN_FAILED",
+                    null,
+                    null,
+                    null,
                     null);
         } else {
-            auditLogService.info(
-                    user.getCompanyId(), "LOGIN_FAILED", user.getUsername() + " için hatalı giriş denemesi (IP: " + ip + ").", "User", user.getId(), null);
+            auditLogService.record(
+                    com.serp.domain.audit.AuditSeverity.WARNING,
+                    user.getCompanyId(),
+                    "LOGIN_FAILED",
+                    user.getUsername() + " için hatalı giriş denemesi.",
+                    "User",
+                    user.getId(),
+                    null,
+                    ip,
+                    null,
+                    "LOGIN_FAILED",
+                    null,
+                    null,
+                    null,
+                    null);
         }
         userRepository.save(user);
+    }
+
+    /** bkz. "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3 - şifre sıfırlama
+     * bağlantısı GERÇEKTEN e-postayla gönderilir (SMTP yapılandırılmamışsa sessizce yutulur -
+     * admin yine de UserController#generateResetLink ile aynı bağlantıyı panelden üretebilir). */
+    private void sendResetEmail(User user) {
+        String baseUrl = systemParameterService.getString(user.getCompanyId(), "APP_PUBLIC_BASE_URL", "");
+        if (baseUrl.isBlank()) {
+            return;
+        }
+        String link = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl) + "/reset-password?token=" + user.getResetToken();
+        String body = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
+                + "<p>Şifrenizi sıfırlamak için aşağıdaki bağlantıyı kullanın:</p>"
+                + "<p><a href=\"" + link + "\">" + link + "</a></p>"
+                + "<p>Bu bağlantı 2 saat geçerlidir. Bu talebi siz yapmadıysanız bu e-postayı yok sayabilirsiniz.</p>";
+        emailService.send(user.getCompanyId(), user.getUsername(), "VertiCore SERP - Şifre Sıfırlama", body);
     }
 
     private String clientIp(HttpServletRequest request) {

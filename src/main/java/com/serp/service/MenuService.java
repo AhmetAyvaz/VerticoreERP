@@ -241,20 +241,6 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
 
-            // KULLANICI YONETIMI (bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE
-            // KULLANICI YÖNETİMİ MODÜLÜ SYSTEM REFACTORING" bölüm 1 - "Sol Sidebar mimarisinde
-            // 'Kullanıcı Yönetimi' ana modülünü; İnsan Kaynakları modülünün hemen altına, en
-            // alttaki Sistem modülünün ise hemen üstüne konumlandır." - bu blok BİLEREK HR ile
-            // SISTEM arasına yerleştirildi; AppLayout.tsx'teki `grouped` sidebar gruplaması bu
-            // dizideki İLK-GÖRÜLME sırasını KORUDUĞUNDAN (bkz. o dosyanın `reduce` yorumu),
-            // buradaki konum sidebar'daki GÖRSEL konumu DOĞRUDAN belirler. Tüm sayfalar
-            // Admin/Manager tabanı gerektirir - CustomerGroupController/RoleController/
-            // UserController ile AYNI "protected setup screen" ilkesi.
-            MenuEntryDefinition.adminManagerOnly("/users", "Kullanıcı Listesi", "USERS"),
-            MenuEntryDefinition.adminManagerOnly("/roles", "Rol ve İzin Yönetimi", "USERS"),
-            MenuEntryDefinition.adminManagerOnly("/security-settings", "Şifre Politikası ve Güvenlik Ayarları", "USERS"),
-            MenuEntryDefinition.adminManagerOnly("/audit-logs", "Denetim İzi ve Güvenlik Hareket Logları", "USERS"),
-
             // SISTEM (SS10)
             // bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
             // promptu bölüm 1 - eskiden 6 modülün her birinde AYRI bir "X Kurulumu" menü kaydı
@@ -269,7 +255,19 @@ public class MenuService {
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
-            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM")
+            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
+            // bkz. kullanıcının "Lütfen aşağıdaki tüm eksiklikleri ve yeni sistem modülü
+            // gereksinimlerini... tamamla" talimatı bölüm 2/3 - Kullanıcı Yönetimi ekranları
+            // (önceki turda İK/Sistem arasında AYRI bir modül olarak eklenmişti) BU TALİMATLA
+            // AÇIKÇA "Sistem Modülü altına" taşındı; SMTP/SMS parametrik ayar ekranları da
+            // (bölüm 3) AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda gömülmeden eklendi (bkz.
+            // EmailSmsSettingsController/V68 migration - system_parameters tablosunda saklanır).
+            MenuEntryDefinition.adminManagerOnly("/users", "Kullanıcı Listesi", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/roles", "Rol ve İzin Yönetimi", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/security-settings", "Şifre Politikası ve Güvenlik Ayarları", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/audit-logs", "Denetim İzi ve Güvenlik Hareket Logları", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/system/email-settings", "E-Mail (SMTP) Ayarları", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/system/sms-settings", "SMS Ayarları", "SYSTEM")
 
             // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
             // KALDIRILMASI" master prompt bölüm 2.3 - eski "SISTEM TANIMLAMALARI / MASTER DATA"
