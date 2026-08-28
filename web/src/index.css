@@ -725,6 +725,76 @@ select:disabled {
   font-size: 0.85rem;
   margin: 0;
 }
+/* bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 2 - Şifre
+ * Göster/Gizle göz ikonu, input'un SAĞ İÇ kısmına mutlak konumlandırılır (input'un kendi
+ * padding'i sağdan ikonun genişliği kadar boşluk bırakır, metin ikonun ALTINA girmez). */
+.login-password-field {
+  position: relative;
+  display: flex;
+}
+.login-password-field input {
+  flex: 1;
+  padding-right: 2.2rem;
+}
+.login-password-toggle {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: 0.2rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+.login-password-toggle:hover {
+  color: var(--color-text);
+  background: none;
+}
+/* bkz. AYNI bölüm - "Beni Hatırla" ve "Şifremi Unuttum?" Parola alanı ile Giriş Yap butonu
+ * arasında, flex space-between hizalamasıyla AYNI satırda. */
+.login-form-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -0.25rem;
+}
+.login-remember-me {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.login-remember-me input {
+  padding: 0;
+  width: auto;
+  cursor: pointer;
+}
+.login-forgot-link {
+  background: none !important;
+  border: none;
+  box-shadow: none !important;
+  padding: 0;
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 500 !important;
+  cursor: pointer;
+  text-decoration: none;
+}
+.login-forgot-link:hover {
+  text-decoration: underline;
+  background: none !important;
+}
 /* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
  * REFACTORING" bölüm 9.C - 2FA adımındaki "Geri Dön" ikincil butonu. */
 .login-secondary {

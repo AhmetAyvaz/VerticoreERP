@@ -1,15 +1,30 @@
+import { Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { apiClient, getRememberedUsername, setRememberedUsername } from '../api/client'
 import { useAuth } from './AuthContext'
 import { ForcedPasswordChangePage } from './ForcedPasswordChangePage'
 
 export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
-  const [username, setUsername] = useState('admin')
+  const [username, setUsername] = useState(getRememberedUsername() || 'admin')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 2 - "Şifre
+  // Göster / Gizle" - salt istemci tarafı bir UI durumu, sunucuya hiçbir etkisi yok.
+  const [showPassword, setShowPassword] = useState(false)
+  // bkz. AYNI bölüm - "Beni Hatırla" - varsayılan, önceden hatırlanmış bir kullanıcı adı VARSA
+  // işaretli başlar (bir önceki oturumda da işaretlenmiş olduğunun doğal göstergesi).
+  const [rememberMe, setRememberMe] = useState(() => Boolean(getRememberedUsername()))
+  // bkz. AYNI bölüm - "Şifremi Unuttum?" - AuthController#forgotPassword'u (mevcut, GERÇEK
+  // e-posta gönderen uç nokta - bkz. PROGRESS.md madde 112) tetikleyen KİMLİKSİZ mini akış;
+  // requiresTotp adımıyla AYNI "formu yerinde değiştir" deseniyle, ayrı bir rota AÇILMADI.
+  const [forgotPasswordMode, setForgotPasswordMode] = useState(false)
+  const [forgotUsername, setForgotUsername] = useState('')
+  const [forgotSubmitting, setForgotSubmitting] = useState(false)
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null)
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
   // REFACTORING" bölüm 9.C "2FA / MFA" - backend `requiresTotp:true` dönerse (bkz.
   // AuthContext#login) kullanıcı adı/şifre alanları gizlenip 6 haneli kod adımına geçilir.
@@ -24,11 +39,12 @@ export function LoginPage() {
     setError(null)
     setLoading(true)
     try {
-      const result = await login(username, password, requiresTotp ? totpCode : undefined)
+      const result = await login(username, password, requiresTotp ? totpCode : undefined, rememberMe)
       if (result.requiresTotp) {
         setRequiresTotp(true)
         return
       }
+      setRememberedUsername(username, rememberMe)
       if (result.mustChangePassword) {
         setMustChangePassword(true)
         return
@@ -41,8 +57,62 @@ export function LoginPage() {
     }
   }
 
+  const onForgotPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setForgotSubmitting(true)
+    setForgotMessage(null)
+    try {
+      const res = await apiClient.post<{ message?: string }>('/api/auth/forgot-password', { username: forgotUsername })
+      setForgotMessage(res.data.message ?? 'Bu kullanıcı adına kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.')
+    } catch {
+      // bkz. AuthController#forgotPassword yorumu - backend zaten kullanıcı-adı numaralandırmasını
+      // önlemek için HER ZAMAN 200/success döner; buraya düşülmesi yalnızca ağ/sunucu hatası
+      // anlamına gelir.
+      setForgotMessage('İstek gönderilemedi, lütfen daha sonra tekrar deneyin.')
+    } finally {
+      setForgotSubmitting(false)
+    }
+  }
+
   if (mustChangePassword) {
     return <ForcedPasswordChangePage currentPassword={password} />
+  }
+
+  if (forgotPasswordMode) {
+    return (
+      <div className="login-page">
+        <form className="login-form" onSubmit={onForgotPasswordSubmit}>
+          <h1>VertiCore</h1>
+          <p className="login-subtitle">Şifre Sıfırlama</p>
+          {!forgotMessage ? (
+            <>
+              <label>
+                Kullanici adi
+                <input value={forgotUsername} onChange={(e) => setForgotUsername(e.target.value)} autoFocus />
+              </label>
+              <button type="submit" disabled={forgotSubmitting || !forgotUsername.trim()}>
+                {forgotSubmitting ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}
+              </button>
+            </>
+          ) : (
+            <p className="login-subtitle" style={{ margin: 0 }}>
+              {forgotMessage}
+            </p>
+          )}
+          <button
+            type="button"
+            className="login-secondary"
+            onClick={() => {
+              setForgotPasswordMode(false)
+              setForgotUsername('')
+              setForgotMessage(null)
+            }}
+          >
+            Girişe Dön
+          </button>
+        </form>
+      </div>
+    )
   }
 
   return (
@@ -58,8 +128,32 @@ export function LoginPage() {
             </label>
             <label>
               Parola
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="login-password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </label>
+            <div className="login-form-options">
+              <label className="login-remember-me">
+                <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+                Beni Hatırla
+              </label>
+              <button type="button" className="login-forgot-link" onClick={() => setForgotPasswordMode(true)}>
+                Şifremi Unuttum?
+              </button>
+            </div>
           </>
         ) : (
           <label>

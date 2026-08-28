@@ -75,6 +75,11 @@ const MODULE_LABELS: Record<string, string> = {
   ACCOUNTING: 'Muhasebe',
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
+  // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - "İK
+  // modülünün hemen altında, SİSTEM modülünün hemen üstünde" AYRI bir ana modül (bkz.
+  // MenuService.java'daki module="USERS" bloğu ve o dosyanın yorumu - önceki turda GEÇİCİ
+  // olarak SİSTEM'e taşınmıştı, bu talimatla GERİ ayrıştırıldı).
+  USERS: 'Kullanıcı Yönetimi',
   SYSTEM: 'Sistem',
   // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
   // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi
@@ -184,6 +189,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
   HR: Briefcase,
+  USERS: UserCog,
   SYSTEM: Settings,
 }
 
@@ -338,7 +344,7 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS', 'KUR
 // oldugundan bolme yapay bir bosluk yaratir, duz listelenir (bkz. "MUHASEBE
 // KURULUM SEKMELERİ REFACTORING..." master prompt - eski MASTER_DATA modulu
 // TAMAMEN kaldirildi, artik burada anilmasina gerek yok).
-const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR'])
+const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR', 'USERS'])
 
 function categorize(route: string): SubCategory {
   // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm
@@ -347,6 +353,13 @@ function categorize(route: string): SubCategory {
   // aşağıdaki genel `/reports`/SETUP kontrollerinden ÖNCE gelir (posting-rules rotası hiçbiriyle
   // eşleşmiyor zaten, ama açıklık için en üstte).
   if (route.includes('posting-rules')) return 'KURULUM'
+  // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - Kullanıcı
+  // Yönetimi modülünün TANIMLAMALAR/RAPORLAR akordiyonlarına giren 2 sayfasının rotaları genel
+  // "/settings"/"/reports" desenine UYMUYOR ("/security-settings", "/audit-logs") - bu yüzden
+  // (posting-rules ile AYNI ilkeyle) açık özel-durum kontrolleri gerekti. Kullanıcı Listesi
+  // (/users) ve Rol ve İzin Yönetimi (/roles) ise zaten varsayılan İŞLEMLER (OPERATIONS)'a düşer.
+  if (route === '/security-settings') return 'SETUP'
+  if (route === '/audit-logs') return 'REPORTS'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),

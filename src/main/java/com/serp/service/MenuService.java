@@ -241,6 +241,22 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
 
+            // KULLANICI YONETIMI (bkz. kullanicinin "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE
+            // LOGİN EKRANI YENİLEMESİ" talimati bolum 1 - bu 4 sayfa bir onceki turda GECICI
+            // olarak SISTEM akordiyonuna tasinmisti; bu talimat ACIKCA "İNSAN KAYNAKLARI'nin
+            // hemen altinda, SİSTEM'in hemen üstünde" AYRI bir ana modul istiyor - module="USERS"
+            // ile GERI ayristirildi. Modul SIRASI (HR ile SISTEM arasinda) AppLayout.tsx'teki
+            // `grouped` map'inin bu ENTRIES dizisindeki ILK-GORULME sirasini izlemesiyle saglanir
+            // (bkz. o dosyanin yorumu) - bu blok HR'DAN SONRA, SISTEM'DEN ONCE yerlestirildi.
+            // Alt kategori (TANIMLAMALAR/ISLEMLER/RAPORLAR) gruplamasi AppLayout.tsx'teki
+            // categorize() fonksiyonuna eklenen 2 ozel-durum kontrolüyle saglanir (Sifre
+            // Politikasi->SETUP, Denetim Izi->REPORTS; Kullanici Listesi/Rol Yonetimi zaten
+            // varsayilan OPERATIONS'a duser).
+            MenuEntryDefinition.adminManagerOnly("/security-settings", "Şifre Politikası ve Güvenlik Ayarları", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/users", "Kullanıcı Listesi", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/roles", "Rol ve İzin Yönetimi", "USERS"),
+            MenuEntryDefinition.adminManagerOnly("/audit-logs", "Denetim İzi ve Güvenlik Hareket Logları", "USERS"),
+
             // SISTEM (SS10)
             // bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
             // promptu bölüm 1 - eskiden 6 modülün her birinde AYRI bir "X Kurulumu" menü kaydı
@@ -256,16 +272,13 @@ public class MenuService {
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
             MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
-            // bkz. kullanıcının "Lütfen aşağıdaki tüm eksiklikleri ve yeni sistem modülü
-            // gereksinimlerini... tamamla" talimatı bölüm 2/3 - Kullanıcı Yönetimi ekranları
-            // (önceki turda İK/Sistem arasında AYRI bir modül olarak eklenmişti) BU TALİMATLA
-            // AÇIKÇA "Sistem Modülü altına" taşındı; SMTP/SMS parametrik ayar ekranları da
-            // (bölüm 3) AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda gömülmeden eklendi (bkz.
-            // EmailSmsSettingsController/V68 migration - system_parameters tablosunda saklanır).
-            MenuEntryDefinition.adminManagerOnly("/users", "Kullanıcı Listesi", "SYSTEM"),
-            MenuEntryDefinition.adminManagerOnly("/roles", "Rol ve İzin Yönetimi", "SYSTEM"),
-            MenuEntryDefinition.adminManagerOnly("/security-settings", "Şifre Politikası ve Güvenlik Ayarları", "SYSTEM"),
-            MenuEntryDefinition.adminManagerOnly("/audit-logs", "Denetim İzi ve Güvenlik Hareket Logları", "SYSTEM"),
+            // bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3
+            // - SMTP/SMS parametrik ayar ekranları AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda
+            // gömülmeden eklendi (bkz. EmailSmsSettingsController/V68 migration -
+            // system_parameters tablosunda saklanır). Kullanıcı Yönetimi ekranları (Kullanıcı
+            // Listesi/Rol Yönetimi/Güvenlik Ayarları/Denetim İzi) ARTIK BURADA DEĞİL - "MASTER
+            // PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" talimatıyla yukarıdaki
+            // ayrı "KULLANICI YONETIMI" (module="USERS") bloğuna taşındı.
             MenuEntryDefinition.adminManagerOnly("/system/email-settings", "E-Mail (SMTP) Ayarları", "SYSTEM"),
             MenuEntryDefinition.adminManagerOnly("/system/sms-settings", "SMS Ayarları", "SYSTEM")
 
