@@ -23,6 +23,18 @@ public class Payment {
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 
+    /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik üretilen fiş no
+     * (TAH-{YYYY}-000001). Numaratör tanımlı değilse NULL kalır (graceful) ve liste ekranı
+     * kaydı #<id> ile gösterir. */
+    @Column(name = "payment_number", length = 50)
+    private String paymentNumber;
+
+    /** bkz. PROGRESS madde 114 bölüm 3 - "Cari Bakiyeden Fatura Kapama (Mahsup)" ile üretilen
+     * Payment kaydı; nakit akışı YOKTUR (cashBankAccountId=null), yalnızca cari bakiye ve
+     * fatura kapama etkisi vardır. */
+    @Column(name = "is_balance_offset", nullable = false)
+    private Boolean isBalanceOffset = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_type", length = 20)
     private FinancePaymentType paymentType;

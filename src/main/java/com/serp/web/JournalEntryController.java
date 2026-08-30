@@ -5,8 +5,11 @@ import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.JournalEntryType;
 import com.serp.domain.accounting.JournalStatus;
+import com.serp.domain.accounting.JournalVoucherType;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.finance.CashBankAccount;
+import com.serp.repository.CashBankAccountRepository;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.user.User;
@@ -58,6 +61,7 @@ public class JournalEntryController {
     private final DocumentSequenceService documentSequenceService;
     private final CariMovementService cariMovementService;
     private final AccountingPeriodLockService accountingPeriodLockService;
+    private final CashBankAccountRepository cashBankAccountRepository;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -70,7 +74,8 @@ public class JournalEntryController {
             SystemParameterService systemParameterService,
             DocumentSequenceService documentSequenceService,
             CariMovementService cariMovementService,
-            AccountingPeriodLockService accountingPeriodLockService) {
+            AccountingPeriodLockService accountingPeriodLockService,
+            CashBankAccountRepository cashBankAccountRepository) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -82,6 +87,7 @@ public class JournalEntryController {
         this.documentSequenceService = documentSequenceService;
         this.cariMovementService = cariMovementService;
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.cashBankAccountRepository = cashBankAccountRepository;
     }
 
     @GetMapping
@@ -138,6 +144,9 @@ public class JournalEntryController {
                                 documentSequenceService.next(companyId, "ACCT_JOURNAL")));
         entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
         entry.setEntryType(entryType);
+        // bkz. PROGRESS madde 114 bölüm 5 - manuel fişte VUK Fiş Tipi = seçilen entryType.
+        entry.setVoucherType(toVoucherType(entryType));
+        assertKasaSufficientForTediye(companyId, entry.getVoucherType(), validLines);
         entry.setDescription(request.getDescription());
         entry.setCreatedBy(CurrentUser.get().userId());
         entry.setCreatedAt(LocalDateTime.now());
@@ -217,6 +226,8 @@ public class JournalEntryController {
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
         entry.setEntryDate(request.getEntryDate() == null ? entry.getEntryDate() : request.getEntryDate());
         entry.setEntryType(request.getEntryType() == null ? entry.getEntryType() : JournalEntryType.valueOf(request.getEntryType()));
+        entry.setVoucherType(toVoucherType(entry.getEntryType()));
+        assertKasaSufficientForTediye(companyId, entry.getVoucherType(), validLines);
         entry.setDescription(request.getDescription());
         entry.getLines().clear();
         applyLines(entry, validLines);
@@ -416,6 +427,10 @@ public class JournalEntryController {
                 documentSequenceService.next(companyId, "ACCT_JOURNAL")));
         reversal.setEntryDate(java.time.LocalDate.now());
         reversal.setEntryType(original.getEntryType());
+        // bkz. PROGRESS madde 114 bölüm 5 - storno satırları Borç/Alacak yer değiştirdiğinden
+        // Fiş Tipi de ters yönde olabilir (TAHSIL storno -> nakit ÇIKIŞ); satırlara bakıp
+        // yeniden belirlenir (100* yoksa MAHSUP - manuel/banka fişlerinin storno'su için doğru).
+        reversal.setVoucherType(toVoucherType(original.getEntryType()));
         reversal.setDescription("Ters Kayıt (Storno) - " + original.getEntryNumber()
                 + (original.getDescription() != null ? ": " + original.getDescription() : ""));
         reversal.setCreatedBy(CurrentUser.get().userId());
@@ -449,6 +464,7 @@ public class JournalEntryController {
         dto.setEntryNumber(entry.getEntryNumber());
         dto.setEntryDate(entry.getEntryDate());
         dto.setEntryType(entry.getEntryType() == null ? null : entry.getEntryType().name());
+        dto.setVoucherType(entry.getVoucherType() == null ? null : entry.getVoucherType().name());
         dto.setStatus(entry.getStatus() == null ? null : entry.getStatus().name());
         dto.setDescription(entry.getDescription());
         dto.setLines(entry.getLines().stream().map(line -> toLineDto(line, companyId)).toList());
@@ -525,6 +541,47 @@ public class JournalEntryController {
                 chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, line.getAccountCode()).orElse(null);
         dto.setAccountName(account == null ? null : account.getAccountName());
         return dto;
+    }
+
+    /** bkz. PROGRESS madde 114 bölüm 5 - manuel {@link JournalEntryType} -> VUK {@link
+     * JournalVoucherType}. OTOMATIK bu uç noktaya asla ulaşmaz (create() guard'ı). */
+    private static JournalVoucherType toVoucherType(JournalEntryType entryType) {
+        return switch (entryType) {
+            case ACILIS -> JournalVoucherType.ACILIS;
+            case TAHSIL -> JournalVoucherType.TAHSIL;
+            case TEDIYE -> JournalVoucherType.TEDIYE;
+            case KAPANIS -> JournalVoucherType.KAPANIS;
+            case MAHSUP, OTOMATIK -> JournalVoucherType.MAHSUP;
+        };
+    }
+
+    /** bkz. PROGRESS madde 114 bölüm 5.B (VUK 359 Control) - TEDIYE (nakit çıkış) fişinde
+     * 100* (Kasa) hesabının ALACAK toplamı, o Kasa kartının mevcut bakiyesini AŞAMAZ. Kasa
+     * kartı (cash_bank_accounts) satırın hesap koduyla eşleşmiyorsa kontrol atlanır. */
+    private void assertKasaSufficientForTediye(Long companyId, JournalVoucherType voucherType, List<JournalEntryLineDto> lines) {
+        if (voucherType != JournalVoucherType.TEDIYE) {
+            return;
+        }
+        Map<String, BigDecimal> creditByCode = new java.util.HashMap<>();
+        for (JournalEntryLineDto line : lines) {
+            String code = line.getAccountCode();
+            if (code != null && code.startsWith("100") && nz(line.getCredit()).signum() > 0) {
+                creditByCode.merge(code, nz(line.getCredit()), BigDecimal::add);
+            }
+        }
+        for (Map.Entry<String, BigDecimal> e : creditByCode.entrySet()) {
+            CashBankAccount account = cashBankAccountRepository
+                    .findFirstByCompanyIdAndAccountCodeAndIsDeletedFalse(companyId, e.getKey())
+                    .orElse(null);
+            if (account == null) {
+                continue;
+            }
+            if (nz(account.getCurrentBalance()).subtract(e.getValue()).signum() < 0) {
+                throw new BusinessRuleViolationException(
+                        "Yetersiz Kasa Bakiyesi (VUK 359): '" + account.getAccountName() + "' kasasının bakiyesi ("
+                                + nz(account.getCurrentBalance()) + ") çıkış tutarından (" + e.getValue() + ") küçük. Tediye Fişi kaydedilemez.");
+            }
+        }
     }
 
     private static BigDecimal nz(BigDecimal value) {

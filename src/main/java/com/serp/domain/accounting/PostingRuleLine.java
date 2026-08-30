@@ -28,8 +28,9 @@ public class PostingRuleLine {
     @Column(nullable = false, length = 10)
     private PostingSide side;
 
+    /** bkz. PROGRESS madde 114 bölüm 4 - V70 ile 20 -> 30 (COMMISSION_VAT_AMOUNT 21 karakter). */
     @Enumerated(EnumType.STRING)
-    @Column(name = "amount_basis", nullable = false, length = 20)
+    @Column(name = "amount_basis", nullable = false, length = 30)
     private AmountBasis amountBasis;
 
     @Column(name = "line_order")

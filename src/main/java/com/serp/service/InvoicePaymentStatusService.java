@@ -78,20 +78,22 @@ public class InvoicePaymentStatusService {
         }
 
         Map<Long, List<Payment>> matchedByInvoice = new LinkedHashMap<>();
-        BigDecimal pool = BigDecimal.ZERO;
         for (Payment p : paymentRepository.findByCompanyIdAndPartyTypeAndStatusOrderByPartyIdAscPaymentDateAsc(
                 companyId, PartyType.CUSTOMER, "ACTIVE")) {
             if (!customerId.equals(p.getPartyId())) {
                 continue;
             }
+            // bkz. PROGRESS madde 114 bölüm 3 - "Fatura onayı artık cariyi OTOMATİK kapatmaz":
+            // yalnızca DOĞRUDAN eşlenmiş (matchedInvoiceId) ödemeler VE Cari Bakiye Mahsup
+            // kayıtları faturayı kapatır. Eşlenmemiş "serbest avans havuzu" ARTIK bir faturaya
+            // kendiliğinden yapışmaz - kullanıcı bunu açıkça "Bakiyeden Öde (Mahsup Et)"
+            // aksiyonuyla (BalanceOffsetController) bir eşlenmiş kayda dönüştürmelidir.
             if (p.getMatchedInvoiceId() != null) {
                 matchedByInvoice.computeIfAbsent(p.getMatchedInvoiceId(), k -> new ArrayList<>()).add(p);
-            } else {
-                pool = pool.add(nz(p.getAmount()));
             }
         }
 
-        applyFifo(invoices, remaining, matchedByInvoice, pool, Invoice::getId);
+        applyFifo(invoices, remaining, matchedByInvoice, BigDecimal.ZERO, Invoice::getId);
 
         for (Invoice inv : invoices) {
             BigDecimal rem = remaining.get(inv.getId()).setScale(2, RoundingMode.HALF_UP);
@@ -118,20 +120,18 @@ public class InvoicePaymentStatusService {
         }
 
         Map<Long, List<Payment>> matchedByInvoice = new LinkedHashMap<>();
-        BigDecimal pool = BigDecimal.ZERO;
         for (Payment p : paymentRepository.findByCompanyIdAndPartyTypeAndStatusOrderByPartyIdAscPaymentDateAsc(
                 companyId, PartyType.SUPPLIER, "ACTIVE")) {
             if (!supplierId.equals(p.getPartyId())) {
                 continue;
             }
+            // bkz. PROGRESS madde 114 bölüm 3 - bkz. recomputeForCustomer AYNI yorum.
             if (p.getMatchedInvoiceId() != null) {
                 matchedByInvoice.computeIfAbsent(p.getMatchedInvoiceId(), k -> new ArrayList<>()).add(p);
-            } else {
-                pool = pool.add(nz(p.getAmount()));
             }
         }
 
-        applyFifo(invoices, remaining, matchedByInvoice, pool, PurchaseInvoice::getId);
+        applyFifo(invoices, remaining, matchedByInvoice, BigDecimal.ZERO, PurchaseInvoice::getId);
 
         for (PurchaseInvoice inv : invoices) {
             BigDecimal rem = remaining.get(inv.getId()).setScale(2, RoundingMode.HALF_UP);

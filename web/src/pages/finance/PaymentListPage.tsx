@@ -211,7 +211,9 @@ export function PaymentListPage() {
     {
       key: 'paymentNumber',
       header: 'Tahsilat No',
-      accessor: (p) => `#${Math.abs(p.id ?? 0)}`,
+      // bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no
+      // (TAH-{YYYY}-000001); yoksa (eski kayıt / Çek-Senet satırı) #<id>'ye düşer.
+      accessor: (p) => p.paymentNumber ?? `#${Math.abs(p.id ?? 0)}`,
       filterType: 'text',
       // bkz. GÖREV bölüm 6 "Tahsilat No Linki" - tıklanınca ilgili kaydın detay modalını açar
       // (bu ekranın kendi salt-okunur özet penceresi - ayrı bir sayfa/rota GEREKMEZ, Payment'ın
@@ -225,7 +227,7 @@ export function PaymentListPage() {
             setDetailRow(p)
           }}
         >
-          #{Math.abs(p.id ?? 0)}
+          {p.paymentNumber ?? `#${Math.abs(p.id ?? 0)}`}
         </a>
       ),
     },

@@ -1,12 +1,15 @@
 package com.serp.web;
 
 import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.common.PartyType;
 import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.finance.FinancePaymentType;
 import com.serp.domain.finance.Payment;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.engine.PostingContext;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
@@ -22,11 +25,14 @@ import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.FinanceJournalPostingService;
 import com.serp.service.FinanceJournalPostingService.Line;
 import com.serp.service.InvoicePaymentStatusService;
+import com.serp.service.JournalPostingService;
+import com.serp.service.NumeratorService;
 import com.serp.service.SystemParameterService;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +71,8 @@ public class PaymentController {
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final ExchangeRateService exchangeRateService;
+    private final JournalPostingService journalPostingService;
+    private final NumeratorService numeratorService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -79,7 +87,9 @@ public class PaymentController {
             SystemParameterService systemParameterService,
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
-            ExchangeRateService exchangeRateService) {
+            ExchangeRateService exchangeRateService,
+            JournalPostingService journalPostingService,
+            NumeratorService numeratorService) {
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -93,6 +103,8 @@ public class PaymentController {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.exchangeRateService = exchangeRateService;
+        this.journalPostingService = journalPostingService;
+        this.numeratorService = numeratorService;
     }
 
     @GetMapping
@@ -161,36 +173,24 @@ public class PaymentController {
                             + ") kucuk");
         }
 
-        // bkz. sinif yorumu (c) - fis satirlari yontem/yon'e gore degisir (bkz.
-        // #buildLines); her durumda SUM(Debit)==SUM(Credit) FinanceJournalPostingService
-        // tarafindan ZORLANIR (bkz. o sinifin bolum 6/ACID notlari).
-        List<Line> lines = buildLines(paymentType, request.getPaymentMethod(), account, partyType, request.getPartyId(), computed);
-
-        // bkz. AUDIT_REPORT.md bulgu 1.1 - kullanıcı talimatı: "kur farkı otomatik
-        // hesaplanarak yevmiyeleştirilebilsin". matchedInvoiceId dövizli bir faturaya işaret
-        // ediyorsa, cari (120/320) satırı faturanın KENDİ tarihindeki kurla booked edilmiş TL
-        // tutarına sabitlenir (receivable/payable BİREBİR sıfırlanır), fark 646 (Kambiyo Karı)/
-        // 656 (Kambiyo Zararı) hesabına otomatik bir satırla yevmiyeleştirilir. Kasa/Banka
-        // bacağı GERÇEKTE hareket eden TL tutarı olarak (değişmeden) kalır.
+        // bkz. PROGRESS madde 114 bölüm 4 - "Yevmiye Otomasyonu TAM RIP-OUT": Tahsilat/Ödeme
+        // fişi artık koda gömülü satırlardan (#buildLines) DEĞİL, posting_rules tablosundan
+        // (FINANCE_PAYMENT_POSTED kuralları, bkz. V70) türetilir. İş kuralı hesabı
+        // (komisyon/masraf kırılımı) yine SUNUCUDA yapılır (#computeAmounts) - yalnızca hesap
+        // kodu ve satır EŞLEMESİ artık parametrik/DB tabanlıdır. Eşleşen aktif kural yoksa fiş
+        // OLUŞTURULMAZ, kayıt yine kaydedilir ve kullanıcıya toast uyarısı döner (bölüm 4.3).
         BigDecimal partyAmountForBalance = computed.partyAmount;
-        KurFarkiAdjustment kurFarki = resolveKurFarkiAdjustment(request.getMatchedInvoiceId(), partyType, computed.partyAmount, lines);
-        if (kurFarki != null) {
-            lines = kurFarki.lines();
-            partyAmountForBalance = kurFarki.bookedTl();
-        }
+        String warning = null;
 
         Payment payment = new Payment();
         payment.setCompanyId(companyId);
+        payment.setPaymentNumber(generatePaymentNumber(companyId));
         payment.setPaymentType(paymentType);
         payment.setPaymentMethod(request.getPaymentMethod());
         payment.setPartyType(partyType);
         payment.setPartyId(request.getPartyId());
         payment.setCashBankAccountId(request.getCashBankAccountId());
         payment.setAmount(computed.partyAmount);
-        // bkz. AUDIT_REPORT.md bulgu 1.1 doğrulaması sırasında bulunan GERÇEK hata - Payment.
-        // amount her zaman "gerçekte hareket eden" tutardır (kur farkı varsa cariye uygulanan
-        // tutardan FARKLI olabilir); cancel()'ın doğru tersine çevirebilmesi için ayrıca saklanır.
-        payment.setPartyAppliedAmount(partyAmountForBalance);
         payment.setGrossAmount(computed.grossAmount);
         payment.setCommissionAmount(computed.commissionAmount);
         payment.setCommissionVatAmount(computed.commissionVatAmount);
@@ -207,18 +207,32 @@ public class PaymentController {
         payment.setIdempotencyKey(idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey);
         Payment saved = paymentRepository.save(payment);
 
-        if (!lines.isEmpty()) {
-            JournalEntry entry = financeJournalPostingService.post(
-                    companyId,
-                    request.getPaymentDate(),
-                    PostingEventType.FINANCE_PAYMENT_POSTED,
-                    saved.getId(),
-                    describePayment(paymentType, request.getPaymentMethod(), saved),
-                    CurrentUser.get().userId(),
-                    lines);
-            saved.setJournalEntryId(entry.getId());
-            saved = paymentRepository.save(saved);
+        // Hesap seçilmemiş (opsiyonel alan açıklıkta / Çek-Senet gibi ayrı ekrandan yönetilen
+        // akış) - fiş KESİLMEZ, yalnızca cari hareket işlenir (mevcut #buildLines davranışı).
+        if (account != null) {
+            PostingContext context = buildPaymentPostingContext(
+                    companyId, saved, paymentType, request.getPaymentMethod(), account, partyType, computed);
+            Optional<JournalEntry> entryOpt = journalPostingService.postOrWarn(context);
+            if (entryOpt.isEmpty()) {
+                warning = "Uygun yevmiye otomasyon kuralı bulunamadı";
+            } else {
+                JournalEntry entry = entryOpt.get();
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - "kur farkı" istisnası kural motorunun
+                // ÜSTÜNE, post-resolution katmanı olarak uygulanır (değişken işaret/tutar bir
+                // statik kural satırı ile ifade edilemez - bilinçli sınır).
+                BigDecimal bookedTl = applyKurFarkiToEntry(entry, request.getMatchedInvoiceId(), partyType, computed.partyAmount);
+                if (bookedTl != null) {
+                    partyAmountForBalance = bookedTl;
+                    journalEntryRepository.save(entry);
+                }
+                saved.setJournalEntryId(entry.getId());
+            }
         }
+
+        // bkz. AUDIT_REPORT.md bulgu 1.1 - Payment.amount "gerçekte hareket eden" tutar;
+        // partyAppliedAmount ise cariye uygulanan (kur farkı varsa farklı) tutar.
+        saved.setPartyAppliedAmount(partyAmountForBalance);
+        saved = paymentRepository.save(saved);
 
         if (account != null) {
             account.setCurrentBalance(account.getCurrentBalance().add(computed.cashDelta));
@@ -237,7 +251,9 @@ public class PaymentController {
         // YENİDEN hesaplanır (bkz. InvoicePaymentStatusService).
         recomputeInvoicePaymentStatus(partyType, saved.getPartyId());
 
-        return toDto(saved);
+        PaymentDto dto = toDto(saved);
+        dto.setWarning(warning);
+        return dto;
     }
 
     /** bkz. GOREV bolum 5 - "Iptal/Reversal Istisnasi Guard": bakiye ENGELI YOKTUR (negatife
@@ -405,15 +421,73 @@ public class PaymentController {
         return new ComputedAmounts(amount, amount.multiply(sign), null, null, null, null, null, null);
     }
 
-    private record KurFarkiAdjustment(List<Line> lines, BigDecimal bookedTl) {}
+    /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no. Numaratör
+     * tanımlı değilse (IllegalStateException) NULL döner (graceful; SALES_RETURN deseniyle aynı). */
+    private String generatePaymentNumber(Long companyId) {
+        try {
+            return numeratorService.generate(companyId, NumeratorObjectType.PAYMENT, null);
+        } catch (IllegalStateException ex) {
+            return null;
+        }
+    }
 
-    /** bkz. AUDIT_REPORT.md bulgu 1.1 "kur farkı otomatik hesaplanarak yevmiyeleştirilebilsin".
-     * Yalnızca YALIN (komisyonsuz/masrafsız) 2 satırlı NAKİT/HAVALE_EFT akışında uygulanır -
-     * bkz. sınıf yorumu; POS komisyonu/banka masrafı ile kur farkı matematiğini AYNI ANDA
-     * karıştırmak GERÇEK bir hata riski taşırdı, bu yüzden BİLİNÇLİ olarak dar tutuldu (diğer
-     * akışlarda `lines` DEĞİŞTİRİLMEDEN döner - {@code null}). */
-    private KurFarkiAdjustment resolveKurFarkiAdjustment(Long matchedInvoiceId, PartyType partyType, BigDecimal collectedTl, List<Line> lines) {
-        if (matchedInvoiceId == null || lines.size() != 2) {
+    /** bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme'nin FINANCE_PAYMENT_POSTED kural
+     * motoru bağlamı. İş kuralı tutarları (#computeAmounts) + kullanıcının SEÇTİĞİ Kasa/Banka/
+     * POS kartının gerçek TDHP kodları extraFields'a yazılır; kural satırları bunları
+     * {SELECTED_CASH_ACCOUNT}/{PARTY_ACCOUNT}/... token'ları ve GROSS_AMOUNT/NET_CASH_AMOUNT/...
+     * amount_basis'leri ile çözer. */
+    private PostingContext buildPaymentPostingContext(
+            Long companyId,
+            Payment saved,
+            FinancePaymentType paymentType,
+            String method,
+            CashBankAccount account,
+            PartyType partyType,
+            ComputedAmounts c) {
+        boolean hasBankFee = c.bankFeeAmount != null && c.bankFeeAmount.compareTo(BigDecimal.ZERO) > 0;
+        BigDecimal gross = c.grossAmount != null ? c.grossAmount : c.partyAmount;
+
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("payment_method", method);
+        extra.put("payment_direction", paymentType.name());
+        extra.put("account_type", account.getAccountType() == null ? null : account.getAccountType().name());
+        extra.put("has_bank_fee", hasBankFee ? "true" : "false");
+        // hesap kodları (token çözümü)
+        extra.put("party_account_code", partyType == PartyType.CUSTOMER ? "120.01" : "320.01");
+        extra.put("selected_account_code", account.getAccountCode());
+        extra.put("commission_expense_account_code", account.getCommissionExpenseAccountCode());
+        extra.put("commission_vat_account_code", account.getCommissionVatAccountCode());
+        extra.put("bank_fee_expense_account_code", "770.03");
+        extra.put("bank_fee_vat_account_code", "191." + vatRateSuffix(c.bankFeeVatRate));
+        // tutarlar (amount_basis çözümü)
+        extra.put("gross_amount", gross);
+        extra.put("net_cash_amount", c.cashDelta.abs());
+        extra.put("commission_amount", nz(c.commissionAmount));
+        extra.put("commission_vat_amount", nz(c.commissionVatAmount));
+        extra.put("bank_fee_amount", nz(c.bankFeeAmount));
+        extra.put("bank_fee_vat_amount", nz(c.bankFeeVatAmount));
+
+        return PostingContext.builder()
+                .companyId(companyId)
+                .eventType(PostingEventType.FINANCE_PAYMENT_POSTED)
+                .sourceDocumentId(saved.getId())
+                .entryDate(saved.getPaymentDate())
+                .createdBy(CurrentUser.get().userId())
+                .description(describePayment(paymentType, method, saved))
+                .partyType(partyType)
+                .partyId(saved.getPartyId())
+                .extraFields(extra)
+                .build();
+    }
+
+    /** bkz. AUDIT_REPORT.md bulgu 1.1 "kur farkı" - kural motorunun ürettiği fiş ÜZERİNE
+     * uygulanan post-resolution katmanı. Yalnızca YALIN (2 satırlı) NAKİT/HAVALE akışında,
+     * matchedInvoiceId dövizli bir faturaya işaret ediyorsa: cari (120/320) satırı faturanın
+     * KENDİ tarihindeki kurla booked TL tutarına sabitlenir, fark 646 (Kambiyo Karı)/656
+     * (Kambiyo Zararı) satırıyla dengelenir. Döndürülen değer null değilse cari bakiyeye
+     * uygulanacak tutar (booked TL). */
+    private BigDecimal applyKurFarkiToEntry(JournalEntry entry, Long matchedInvoiceId, PartyType partyType, BigDecimal collectedTl) {
+        if (matchedInvoiceId == null || entry.getLines().size() != 2) {
             return null;
         }
         String currency;
@@ -441,69 +515,30 @@ public class PaymentController {
         if (difference.signum() == 0) {
             return null;
         }
-        // TAHSILAT'ta partyLine CREDIT'tir (120 azalır); ODEME'de DEBIT'tir (320 azalır) -
-        // hangisi olursa olsun partyLine'ın tutarı booked TL'ye SABİTLENİR, fark 646/656 ile dengelenir.
-        List<Line> adjusted = new java.util.ArrayList<>();
-        for (Line line : lines) {
-            if (line.partyId() != null) {
-                adjusted.add(new Line(line.accountCode(), line.debit(), bookedTl, line.partyType(), line.partyId()));
-            } else {
-                adjusted.add(line);
-            }
+        JournalEntryLine partyLine = entry.getLines().stream()
+                .filter(l -> l.getPartyId() != null)
+                .findFirst()
+                .orElse(null);
+        if (partyLine == null) {
+            return null;
         }
-        boolean partyLineIsCredit = lines.stream().filter(l -> l.partyId() != null).findFirst().map(l -> !l.debit()).orElse(true);
-        // partyLineIsCredit==true -> TAHSILAT deseni (120 CREDIT); false -> ODEME deseni (320 DEBIT).
+        boolean partyLineIsCredit = nz(partyLine.getCredit()).signum() > 0;
+        if (partyLineIsCredit) {
+            partyLine.setCredit(bookedTl);
+        } else {
+            partyLine.setDebit(bookedTl);
+        }
         boolean gain = partyLineIsCredit ? difference.signum() > 0 : difference.signum() < 0;
         BigDecimal absDifference = difference.abs();
-        adjusted.add(gain
-                // Kambiyo Karı: TAHSILAT'ta partyLine'ı DENGELEMEK için CREDIT, ODEME'de de
-                // partyLine (DEBIT, azalan) ile dengelemek için CREDIT.
-                ? Line.credit("646.01", absDifference)
-                : Line.debit("656.01", absDifference));
-        return new KurFarkiAdjustment(adjusted, bookedTl);
-    }
-
-    private List<Line> buildLines(
-            FinancePaymentType paymentType, String method, CashBankAccount account, PartyType partyType, Long partyId, ComputedAmounts c) {
-        if (account == null) {
-            // Hesap secilmemis (opsiyonel alan aciklikta birakilmis eski kayitlar/CEK_SENET
-            // yontemi gibi bu ekrandan degil Cek/Senet ekranindan yonetilen akislar) - fis
-            // KESILMEZ, yalnizca cari hareket + (varsa) manuel mutabakat beklenir.
-            return List.of();
+        JournalEntryLine fxLine = new JournalEntryLine();
+        fxLine.setAccountCode(gain ? "646.01" : "656.01");
+        if (gain) {
+            fxLine.setCredit(absDifference);
+        } else {
+            fxLine.setDebit(absDifference);
         }
-        String partyAccountCode = partyType == PartyType.CUSTOMER ? "120.01" : "320.01";
-
-        if (("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) && account.getAccountType() == AccountType.POS) {
-            // bkz. GOREV bolum 4 - "Komisyonlu Sanal POS Tahsilati (4 Ayakli Dengeli Fis)".
-            return List.of(
-                    Line.debit(account.getAccountCode(), c.cashDelta),
-                    Line.debit(account.getCommissionExpenseAccountCode(), c.commissionAmount),
-                    Line.debit(account.getCommissionVatAccountCode(), c.commissionVatAmount),
-                    Line.creditParty(partyAccountCode, c.grossAmount, partyType, partyId));
-        }
-
-        if ("HAVALE_EFT".equals(method) && c.bankFeeAmount != null && c.bankFeeAmount.compareTo(BigDecimal.ZERO) > 0) {
-            if (paymentType == FinancePaymentType.ODEME) {
-                // bkz. GOREV bolum 4 - "Masrafli Banka Havale/EFT Odemesi".
-                return List.of(
-                        Line.debitParty(partyAccountCode, c.partyAmount, partyType, partyId),
-                        Line.debit("770.03", c.bankFeeAmount),
-                        Line.debit("191." + vatRateSuffix(c.bankFeeVatRate), c.bankFeeVatAmount),
-                        Line.credit(account.getAccountCode(), c.partyAmount.add(c.bankFeeAmount).add(c.bankFeeVatAmount)));
-            }
-            // Simetrik (bilinclia genisletme): masrafli TAHSILAT.
-            return List.of(
-                    Line.debit(account.getAccountCode(), c.partyAmount.subtract(c.bankFeeAmount).subtract(c.bankFeeVatAmount)),
-                    Line.debit("770.03", c.bankFeeAmount),
-                    Line.debit("191." + vatRateSuffix(c.bankFeeVatRate), c.bankFeeVatAmount),
-                    Line.creditParty(partyAccountCode, c.partyAmount, partyType, partyId));
-        }
-
-        // Duz (masrafsiz) Nakit/Havale - 2 satirli basit hareket.
-        if (paymentType == FinancePaymentType.ODEME) {
-            return List.of(Line.debitParty(partyAccountCode, c.partyAmount, partyType, partyId), Line.credit(account.getAccountCode(), c.partyAmount));
-        }
-        return List.of(Line.debit(account.getAccountCode(), c.partyAmount), Line.creditParty(partyAccountCode, c.partyAmount, partyType, partyId));
+        entry.addLine(fxLine);
+        return bookedTl;
     }
 
     /** bkz. GOREV bolum 5 - KDV oran-bazli ALT_HESAP kodlamasi (191.01=%1, 191.10=%10,
@@ -575,6 +610,8 @@ public class PaymentController {
     private PaymentDto toDto(Payment payment) {
         PaymentDto dto = new PaymentDto();
         dto.setId(payment.getId());
+        dto.setPaymentNumber(payment.getPaymentNumber());
+        dto.setIsBalanceOffset(Boolean.TRUE.equals(payment.getIsBalanceOffset()));
         dto.setPaymentType(payment.getPaymentType() == null ? null : payment.getPaymentType().name());
         dto.setPaymentMethod(payment.getPaymentMethod());
         dto.setPartyType(payment.getPartyType() == null ? null : payment.getPartyType().name());

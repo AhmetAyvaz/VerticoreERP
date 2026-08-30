@@ -490,6 +490,13 @@ export interface CreditNote {
 
 export interface Payment {
   id?: number
+  /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no (TAH-{YYYY}-000001);
+   * eski kayıtlarda undefined - liste #<id> gösterir. */
+  paymentNumber?: string
+  /** bkz. PROGRESS madde 114 bölüm 3 - "Cari Bakiyeden Fatura Kapama (Mahsup)" kaydı. */
+  isBalanceOffset?: boolean
+  /** bkz. PROGRESS madde 114 bölüm 4.3 - "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca create yanıtı). */
+  warning?: string
   paymentType: 'TAHSILAT' | 'ODEME'
   paymentMethod?: string
   partyType: 'CUSTOMER' | 'SUPPLIER'
@@ -630,7 +637,19 @@ export interface PostingRuleCondition {
 export interface PostingRuleLine {
   accountCode: string
   side: 'DEBIT' | 'CREDIT'
-  amountBasis: 'NET_TOTAL' | 'VAT_TOTAL' | 'GRAND_TOTAL' | 'COST_TOTAL'
+  amountBasis:
+    | 'NET_TOTAL'
+    | 'VAT_TOTAL'
+    | 'GRAND_TOTAL'
+    | 'COST_TOTAL'
+    // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme + Cari Mahsup kural motoru tutar bazları.
+    | 'GROSS_AMOUNT'
+    | 'NET_CASH_AMOUNT'
+    | 'COMMISSION_AMOUNT'
+    | 'COMMISSION_VAT_AMOUNT'
+    | 'BANK_FEE_AMOUNT'
+    | 'BANK_FEE_VAT_AMOUNT'
+    | 'OFFSET_AMOUNT'
   lineOrder: number
 }
 
@@ -668,6 +687,9 @@ export interface JournalEntry {
   entryDate: string
   /** bkz. GÖREV bölüm 3.A (madde 47) - 'ACILIS' | 'TAHSIL' | 'TEDIYE' | 'MAHSUP' | 'KAPANIS' | 'OTOMATIK'. */
   entryType?: string
+  /** bkz. PROGRESS madde 114 bölüm 5 - VUK 225 Fiş Tipi:
+   * 'ACILIS' | 'TAHSIL' | 'TEDIYE' | 'MAHSUP' | 'KAPANIS'. "Fiş Tipi" sütunu bunu okur. */
+  voucherType?: string
   /** PHASE 1 (Muhasebe Altyapısı) - 'DRAFT' | 'POSTED' | 'CANCELLED'. */
   status?: string
   description?: string
@@ -808,6 +830,9 @@ export interface Invoice {
    * 'CEVAP_BEKLENIYOR' | 'GIB_ONAYLANDI' | 'GIB_REDDEDILDI' | 'IPTAL_EDILDI'. */
   eInvoiceState?: string
   isLocked?: boolean
+  /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
+   * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
+  journalWarning?: string
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -880,6 +905,9 @@ export interface PurchaseInvoice {
   /** bkz. Invoice.eInvoiceState/isLocked ile AYNI. */
   eInvoiceState?: string
   isLocked?: boolean
+  /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
+   * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
+  journalWarning?: string
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/

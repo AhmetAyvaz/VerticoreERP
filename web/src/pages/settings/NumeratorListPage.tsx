@@ -29,10 +29,9 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
   CUSTOMER_CODE: 'Müşteri Kodu',
   SUPPLIER_CODE: 'Tedarikçi Kodu',
   WAREHOUSE_CODE: 'Depo Kodu',
-  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
-  // REFACTORING" bölüm 1 - SALES_INVOICE/PURCHASE_INVOICE/JOURNAL_ENTRY ile AYNI bilinçli
-  // kapsam: tanımlanabilir/önizlenebilir, `Payment`in kendi numaratöre bağlı bir alanı
-  // olmadığından henüz gerçek akışa BAĞLANMADI (bkz. NumeratorObjectType.java PAYMENT yorumu).
+  // bkz. PROGRESS madde 114 bölüm 1 - Payment.paymentNumber alanı + V70 ile GERÇEK üretime
+  // bağlandı: PaymentController.create her kayıtta NumeratorService.generate ile TAH-{YYYY}-000001
+  // üretir (numaratör tanımlı değilse graceful olarak boş bırakır, liste #<id> gösterir).
   PAYMENT: 'Tahsilat / Ödeme Fişi',
 }
 
@@ -142,17 +141,25 @@ export function NumeratorListPage() {
         title="Numaratör Yönetimi"
         badge={{ icon: Hash, text: `Toplam: ${numerators.length} Numaratör` }}
         actions={
-          availableObjectTypes.length > 0 ? (
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-              + Yeni Numaratör Tanımı
-            </button>
-          ) : undefined
+          // bkz. PROGRESS madde 114 bölüm 1 - "+ Yeni Ekle butonu hiçbir senaryoda
+          // kaybolmamalı": tüm nesne türleri tanımlıyken de görünür kalır (tıklanınca form
+          // "tüm türler tanımlı" bilgisini gösterir), modül parametrik/güncellenebilir kalır.
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openNew}
+            disabled={availableObjectTypes.length === 0}
+            title={availableObjectTypes.length === 0 ? 'Tüm nesne türleri için numaratör zaten tanımlı - mevcut satırları "İşlemler > Düzenle" ile güncelleyin.' : undefined}
+          >
+            + Yeni Numaratör Tanımı
+          </button>
         }
       />
       <p className="form-hint">
         Her modül/nesne türü için önek, ayraç, dolgu ve sayaç biçimini burada tanımlayın. Önekte <code>{'{CATEGORY_CODE}'}</code>,{' '}
         <code>{'{YYYY}'}</code> ve <code>{'{YY}'}</code> dinamik tokenları kullanılabilir. Yalnızca <strong>Stok Kartı Kodu</strong> ve{' '}
-        <strong>Ürün Barkodu</strong> şu an gerçek üretime bağlıdır; diğerleri ileriki bir fazda mevcut akışlara bağlanacaktır.
+        <strong>Ürün Barkodu</strong>, <strong>Depo Kodu</strong>, <strong>Satış/Satın Alma İadesi</strong> ve <strong>Tahsilat / Ödeme Fişi</strong> şu an
+        gerçek üretime bağlıdır; diğerleri ileriki bir fazda mevcut akışlara bağlanacaktır.
       </p>
       <DataTable
         rows={numerators}

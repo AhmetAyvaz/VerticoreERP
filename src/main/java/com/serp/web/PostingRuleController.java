@@ -40,8 +40,17 @@ public class PostingRuleController {
     /** bkz. AccountCodeResolver'ın DESTEKLEDİĞİ gerçek token'lar (bkz. DefaultCashAccountTokenStrategy/
      * DefaultPaymentAccountTokenStrategy) - kural satırı `account_code`si TDHP kodu DEĞİLSE
      * SADECE bu iki değerden biri olabilir, aksi halde motor rotayı bulamaz. */
-    private static final List<String> KNOWN_ACCOUNT_TOKENS =
-            List.of(DefaultCashAccountTokenStrategy.TOKEN, DefaultPaymentAccountTokenStrategy.TOKEN);
+    private static final List<String> KNOWN_ACCOUNT_TOKENS = List.of(
+            DefaultCashAccountTokenStrategy.TOKEN,
+            DefaultPaymentAccountTokenStrategy.TOKEN,
+            // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme + Cari Mahsup kural motoru
+            // token'ları (işleme özgü - kullanıcının SEÇTİĞİ Kasa/Banka/POS kartından çözülür).
+            com.serp.engine.token.PartyAccountTokenStrategy.TOKEN,
+            com.serp.engine.token.SelectedCashAccountTokenStrategy.TOKEN,
+            com.serp.engine.token.SelectedCommissionExpenseAccountTokenStrategy.TOKEN,
+            com.serp.engine.token.SelectedCommissionVatAccountTokenStrategy.TOKEN,
+            com.serp.engine.token.BankFeeExpenseAccountTokenStrategy.TOKEN,
+            com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN);
 
     /** bkz. sınıf yorumu bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - gerçek fatura
      * tutarları bu aşamada (kural TASARIM zamanı, henüz hiçbir belge YOK) bilinmediğinden,
@@ -65,6 +74,12 @@ public class PostingRuleController {
                 w.put("vat", 1);
             }
             case COST_TOTAL -> w.put("cost", 1);
+            // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme tutar bazları BİLİNÇLİ olarak
+            // BOŞ ağırlık taşır: GROSS = NET_CASH + KOMİSYON + KOMİSYON_KDV gibi kimlikler
+            // SEMBOLİK olarak ifade edilemez (aynı anda hem düz 2-satırlı hem 4-satırlı POS
+            // kuralını doğru kabul edecek tek bir vektör modeli YOK). Bu bazların dengesi
+            // ÇALIŞMA ZAMANINDA PostingRuleEngine.assertBalanced ile garanti edilir.
+            default -> { /* GROSS_AMOUNT / NET_CASH_AMOUNT / COMMISSION_* / BANK_FEE_* / OFFSET_AMOUNT */ }
         }
         return w;
     }

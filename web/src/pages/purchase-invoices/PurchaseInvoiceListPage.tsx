@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
 import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { EInvoiceOfficialTemplate } from '../sales-invoices/EInvoiceOfficialTemplate'
@@ -106,6 +107,8 @@ export function PurchaseInvoiceListPage() {
   const invoiceNoFilter = searchParams.get('invoice_no')
   const [invoices, setInvoices] = useState<PurchaseInvoice[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  // bkz. PROGRESS madde 114 bölüm 3 - "Ödeme Ekle"de cari alacaklıysa Mahsup/Manuel modalı.
+  const [offsetInvoice, setOffsetInvoice] = useState<PurchaseInvoice | null>(null)
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null)
   const { showNotification } = useNotification()
   const [detail, setDetail] = useState<PurchaseInvoice | null>(null)
@@ -191,8 +194,11 @@ export function PurchaseInvoiceListPage() {
     if (invoice.id == null || sorgulaBusyId === invoice.id) return
     setSorgulaBusyId(invoice.id)
     try {
-      await apiClient.post(`/api/purchases/invoices/${invoice.id}/sorgula`)
+      const resp = await apiClient.post<PurchaseInvoice>(`/api/purchases/invoices/${invoice.id}/sorgula`)
       showNotification({ type: 'success', title: 'Sorgulandı', message: `${invoice.invoiceNumber} numaralı faturanın durumu güncellendi.` })
+      if (resp.data?.journalWarning) {
+        showNotification({ type: 'warning', title: 'Yevmiye Fişi Oluşturulmadı', message: resp.data.journalWarning })
+      }
       await load()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'Fatura sorgulanamadı' })
@@ -455,13 +461,20 @@ export function PurchaseInvoiceListPage() {
           // bkz. InvoiceListPage.tsx'teki AYNI açıklama - eInvoiceState (backend
           // EInvoiceStateResolver'dan) TEK kaynak.
           const eState = invoice.eInvoiceState
+          // bkz. PROGRESS madde 114 bölüm 3 - tedarikçi içeride alacaklıysa (balance < 0, biz
+          // fazla ödeme yaptık) önce Mahsup/Manuel seçenek modalı.
+          const suppBalance = suppliers.find((s) => s.id === invoice.supplierId)?.balance ?? 0
           const odemeEkleButton = (
             <button
               type="button"
               title="Ödeme Ekle"
-              onClick={() =>
-                navigate(`/finance/transactions/form?partyType=SUPPLIER&partyId=${invoice.supplierId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`)
-              }
+              onClick={() => {
+                if (suppBalance < 0 && (invoice.remainingBalance ?? invoice.grandTotal ?? 0) > 0) {
+                  setOffsetInvoice(invoice)
+                } else {
+                  navigate(`/finance/transactions/form?partyType=SUPPLIER&partyId=${invoice.supplierId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`)
+                }
+              }}
             >
               <Wallet size={16} />
             </button>
@@ -689,6 +702,27 @@ export function PurchaseInvoiceListPage() {
             party={suppliers.find((s) => s.id === eBelgeInvoice.supplierId)}
           />
         </Modal>
+      )}
+      {offsetInvoice && offsetInvoice.supplierId != null && (
+        <BalanceOffsetModal
+          partyType="SUPPLIER"
+          partyId={offsetInvoice.supplierId}
+          partyName={supplierName(offsetInvoice.supplierId)}
+          invoiceId={offsetInvoice.id!}
+          invoiceNumber={offsetInvoice.invoiceNumber ?? '-'}
+          invoiceRemaining={offsetInvoice.remainingBalance ?? offsetInvoice.grandTotal ?? 0}
+          availableCredit={Math.abs(Math.min(0, suppliers.find((s) => s.id === offsetInvoice.supplierId)?.balance ?? 0))}
+          onClose={() => setOffsetInvoice(null)}
+          onManual={() => {
+            const inv = offsetInvoice
+            setOffsetInvoice(null)
+            navigate(`/finance/transactions/form?partyType=SUPPLIER&partyId=${inv.supplierId}&invoiceId=${inv.id}&amount=${inv.grandTotal}`)
+          }}
+          onDone={() => {
+            setOffsetInvoice(null)
+            load()
+          }}
+        />
       )}
     </div>
   )

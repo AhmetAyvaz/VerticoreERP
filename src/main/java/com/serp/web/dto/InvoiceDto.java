@@ -88,6 +88,10 @@ public class InvoiceDto {
      * denemesinin hata metni (basarili gonderimde null) ve zamani; entegrator adresi
      * yapılandırılmamışsa/erişilemezse kullanıcının "GİB'e Gönder" tekrar deneyebilmesi için. */
     private String efaturaSendError;
+
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı
+     * bulunamadığında frontend'in toast göstermesi için (yalnızca confirm-efatura yanıtında). */
+    private String journalWarning;
     private java.time.LocalDateTime efaturaSentAt;
 
     /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - {@link

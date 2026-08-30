@@ -50,7 +50,7 @@ class RbacGuardInterceptorTest {
         user.setFullName("Test " + role);
         user.setRole(role);
         User saved = userRepository.save(user);
-        return jwtService.generateToken(saved);
+        return jwtService.generateToken(saved, null);
     }
 
     @Test

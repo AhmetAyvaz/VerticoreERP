@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Customer, Invoice } from '../../api/types'
 import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -127,6 +128,8 @@ export function InvoiceListPage() {
   // fatura alanlarına birebir sahip olmayan, adapte edilmiş CreditNote nesneleri gösterebilir -
   // resmi UBL şablonu yalnızca GERÇEK fatura verisiyle çağrılır.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<Invoice | null>(null)
+  // bkz. PROGRESS madde 114 bölüm 3 - "Tahsilat Ekle"de cari alacaklıysa açılan Mahsup/Manuel modalı.
+  const [offsetInvoice, setOffsetInvoice] = useState<Invoice | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   // bkz. kullanıcının "Buton seviyesinde yetkilendirme (Retrofitting)" talimatı - Rol/İzin
   // ekranında tanımlanan BTN_INVOICE_DELETE/BTN_INVOICE_SEND_GIB anahtarları burada gerçekten
@@ -237,8 +240,13 @@ export function InvoiceListPage() {
     if (invoice.id == null || sorgulaBusyId === invoice.id) return
     setSorgulaBusyId(invoice.id)
     try {
-      await apiClient.post(`/api/sales/invoices/${invoice.id}/sorgula`)
+      const resp = await apiClient.post<Invoice>(`/api/sales/invoices/${invoice.id}/sorgula`)
       showNotification({ type: 'success', title: 'Sorgulandı', message: `${invoice.invoiceNumber} numaralı faturanın durumu güncellendi.` })
+      // bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
+      // onay tamamlanır ama fiş üretilmez; kullanıcıya toast uyarısı.
+      if (resp.data?.journalWarning) {
+        showNotification({ type: 'warning', title: 'Yevmiye Fişi Oluşturulmadı', message: resp.data.journalWarning })
+      }
       await load()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'Fatura sorgulanamadı' })
@@ -557,13 +565,22 @@ export function InvoiceListPage() {
               </div>
             )
           }
+          const goManualPayment = () =>
+            navigate(`/finance/transactions/form?partyType=CUSTOMER&partyId=${invoice.customerId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`)
+          // bkz. PROGRESS madde 114 bölüm 3 - cari içeride alacaklıysa (balance < 0) önce
+          // Mahsup/Manuel seçenek modalı; borçluysa doğrudan manuel tahsilat.
+          const custBalance = customers.find((c) => c.id === invoice.customerId)?.balance ?? 0
           const tahsilatEkleButton = (
             <button
               type="button"
               title="Tahsilat Ekle"
-              onClick={() =>
-                navigate(`/finance/transactions/form?partyType=CUSTOMER&partyId=${invoice.customerId}&invoiceId=${invoice.id}&amount=${invoice.grandTotal}`)
-              }
+              onClick={() => {
+                if (custBalance < 0 && (invoice.remainingBalance ?? invoice.grandTotal ?? 0) > 0) {
+                  setOffsetInvoice(invoice)
+                } else {
+                  goManualPayment()
+                }
+              }}
             >
               <Wallet size={16} />
             </button>
@@ -808,6 +825,27 @@ export function InvoiceListPage() {
             party={customers.find((c) => c.id === eBelgeInvoice.customerId)}
           />
         </Modal>
+      )}
+      {offsetInvoice && offsetInvoice.customerId != null && (
+        <BalanceOffsetModal
+          partyType="CUSTOMER"
+          partyId={offsetInvoice.customerId}
+          partyName={customerName(offsetInvoice.customerId)}
+          invoiceId={offsetInvoice.id!}
+          invoiceNumber={offsetInvoice.invoiceNumber ?? '-'}
+          invoiceRemaining={offsetInvoice.remainingBalance ?? offsetInvoice.grandTotal ?? 0}
+          availableCredit={Math.abs(Math.min(0, customers.find((c) => c.id === offsetInvoice.customerId)?.balance ?? 0))}
+          onClose={() => setOffsetInvoice(null)}
+          onManual={() => {
+            const inv = offsetInvoice
+            setOffsetInvoice(null)
+            navigate(`/finance/transactions/form?partyType=CUSTOMER&partyId=${inv.customerId}&invoiceId=${inv.id}&amount=${inv.grandTotal}`)
+          }}
+          onDone={() => {
+            setOffsetInvoice(null)
+            load()
+          }}
+        />
       )}
     </div>
   )

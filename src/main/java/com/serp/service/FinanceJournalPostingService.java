@@ -48,16 +48,19 @@ public class FinanceJournalPostingService {
     private final DocumentNumberingService documentNumberingService;
     private final DocumentSequenceService documentSequenceService;
     private final AccountingPeriodLockService accountingPeriodLockService;
+    private final JournalVoucherTypeResolver journalVoucherTypeResolver;
 
     public FinanceJournalPostingService(
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
             DocumentSequenceService documentSequenceService,
-            AccountingPeriodLockService accountingPeriodLockService) {
+            AccountingPeriodLockService accountingPeriodLockService,
+            JournalVoucherTypeResolver journalVoucherTypeResolver) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.documentSequenceService = documentSequenceService;
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.journalVoucherTypeResolver = journalVoucherTypeResolver;
     }
 
     /** Bir yevmiye fisi satirini temsil eder; {@code partyType}/{@code partyId} yalnizca
@@ -118,6 +121,9 @@ public class FinanceJournalPostingService {
             entryLine.setPartyId(line.partyId());
             journalEntry.addLine(entryLine);
         }
+
+        // bkz. PROGRESS madde 114 bölüm 5 - VUK 225 Fiş Tipi (Smart Routing).
+        journalEntry.setVoucherType(journalVoucherTypeResolver.resolve(journalEntry.getLines()));
 
         return journalEntryRepository.save(journalEntry);
     }

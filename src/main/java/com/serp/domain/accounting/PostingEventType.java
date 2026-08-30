@@ -44,5 +44,12 @@ public enum PostingEventType {
     /** bkz. AUDIT_REPORT.md v5 bulgu 1.1 - KARŞILIKSIZ/İADE_EDİLDİ'de {@link
      * com.serp.web.CheckNoteController}'ın ürettiği ters kayıt (KABUL ve/veya TAHSİLAT
      * fişinin BİREBİR tersi); {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
-    CHECK_NOTE_REVERSED
+    CHECK_NOTE_REVERSED,
+
+    /** bkz. PROGRESS madde 114 (System Refactoring) bölüm 3 - "Cari Bakiyeden Fatura Kapama /
+     * Otomatik Mahsup Fişi". Firmanın önceden fazla tahsilat/ödeme aldığı (içeride bakiyesi
+     * olan) bir carinin yeni faturası, nakit akışı OLMADAN, carinin fazla bakiyesinden mahsup
+     * edilir. {@link com.serp.web.BalanceOffsetController} tetikler; {@code sourceDocumentId}
+     * mahsup edilen fatura id'sidir. Fişte 100/102 hesabı YER ALMAZ => voucher_type = MAHSUP. */
+    CUSTOMER_BALANCE_OFFSET
 }

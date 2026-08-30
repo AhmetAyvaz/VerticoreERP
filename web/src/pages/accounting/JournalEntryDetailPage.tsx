@@ -14,9 +14,12 @@ const LEGAL_TYPE_LABELS: Record<string, string> = {
   MAHSUP: 'Mahsup Fişi',
   KAPANIS: 'Kapanış Fişi',
 }
-function fisTipiLabel(entryType?: string): string {
-  if (!entryType || entryType === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
-  return LEGAL_TYPE_LABELS[entryType] ?? entryType
+/** bkz. PROGRESS madde 114 bölüm 5 - VUK 225 Fiş Tipi: `voucherType` (backend smart-routing)
+ * öncelikli; yoksa eski `entryType`'a düşülür (OTOMATIK -> Mahsup). */
+function fisTipiLabel(entry: { voucherType?: string; entryType?: string }): string {
+  const t = entry.voucherType ?? entry.entryType
+  if (!t || t === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
+  return LEGAL_TYPE_LABELS[t] ?? t
 }
 const STATUS_LABELS: Record<string, string> = { DRAFT: 'Taslak', POSTED: 'Kesinleşti', CANCELLED: 'İptal' }
 const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POSTED: 'status-approved', CANCELLED: 'status-cancelled' }
@@ -92,14 +95,14 @@ export function JournalEntryDetailPage() {
   const editable = !isOtomatik && isDraft
 
   return (
-    <div className="form-page">
+    <div className="form-page" style={editable ? undefined : { maxWidth: 'none' }}>
       <div className="form-page-header">
         <div className="form-page-header-left">
           <button type="button" className="form-page-back" onClick={() => navigate('/accounting/journal-entries')}>
             <ArrowLeft size={16} /> Listeye Dön
           </button>
           <h2 className="form-page-title">
-            Yevmiye Fişi {editable ? 'Düzenle' : 'İncele'} - {entry.entryNumber}
+            {editable ? `Yevmiye Fişi Düzenle - ${entry.entryNumber}` : `Yevmiye Fişi İncele (Salt Okunur) - ${entry.entryNumber}`}
           </h2>
         </div>
         <div className="form-page-actions">
@@ -154,87 +157,139 @@ export function JournalEntryDetailPage() {
         {editable ? (
           <JournalEntryForm onSaved={onSaved} editEntry={entry} />
         ) : (
-          <div className="card" style={{ maxWidth: '960px', margin: '0 auto' }}>
-            <div className="form-grid-2">
-              <div>
-                <strong>Fiş No:</strong> {entry.entryNumber}
-              </div>
-              <div>
-                <strong>Tarih:</strong> {entry.entryDate}
-              </div>
-              <div>
-                <strong>Tür:</strong> {fisTipiLabel(entry.entryType)}
-              </div>
-              <div>
-                <strong>Durum:</strong>{' '}
-                <span className={`status-badge ${STATUS_BADGE_CLASS[entry.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[entry.status ?? ''] ?? entry.status}</span>
-              </div>
-              <div className="form-col-span-2">
-                <strong>Genel Açıklama:</strong> {entry.description ?? '-'}
-              </div>
-              {entry.reversalOfEntryNumber && (
-                <div className="form-col-span-2">
-                  <strong>Ters Kaydı Olduğu Fiş:</strong> {entry.reversalOfEntryNumber}
-                </div>
-              )}
-              {entry.isReversed && (
-                <div className="form-col-span-2">
-                  <span className="status-badge status-cancelled">Bu fişin Ters Kaydı (Storno) oluşturulmuştur</span>
-                </div>
-              )}
-            </div>
-
-            <div className="table-scroll-x" style={{ marginTop: '1rem' }}>
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Hesap Kodu</th>
-                    <th>Hesap Adı</th>
-                    <th>Satır Açıklaması</th>
-                    <th>Borç</th>
-                    <th>Alacak</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entry.lines.map((line, idx) => (
-                    <tr key={idx}>
-                      <td>{idx + 1}</td>
-                      <td>{line.accountCode}</td>
-                      <td>{line.accountName ?? '-'}</td>
-                      <td>{line.description ?? '-'}</td>
-                      <td>{money(Number(line.debit) || 0)}</td>
-                      <td>{money(Number(line.credit) || 0)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {(() => {
-              const totalDebit = entry.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
-              const totalCredit = entry.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
-              const balanced = Math.round((totalDebit - totalCredit) * 100) / 100 === 0
-              return (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem' }}>
-                  <div>
-                    <div>Toplam Borç: {money(totalDebit)}</div>
-                    <div>Toplam Alacak: {money(totalCredit)}</div>
-                  </div>
-                  <span className={`status-badge ${balanced ? 'status-approved' : 'status-cancelled'}`}>
-                    {balanced ? '✓ BORÇ / ALACAK EŞİT (DENGELİ)' : '✗ DENGESİZ'}
-                  </span>
-                </div>
-              )
-            })()}
-
-            <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
-              <div>Oluşturan: {entry.createdByName ?? '-'}</div>
-              <div>Oluşturma Tarihi/Saati: {entry.createdAt ? new Date(entry.createdAt).toLocaleString('tr-TR') : '-'}</div>
-            </div>
-          </div>
+          <ReadOnlyJournalView entry={entry} money={money} onBack={() => navigate('/accounting/journal-entries')} onPrint={onPrint} />
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * bkz. PROGRESS madde 114 bölüm 2 - "Yevmiye Fişi İncele" ekranının Fatura İncele ekranına
+ * (%100 uyumlu) UI/UX standardı: geniş container, üst özet-rozet şeridi (Fiş No / Tarih / Fiş
+ * Tipi / Kesinleşti rozeti), Fatura kalemleri gibi geniş/okunur grid, altta Borç-Alacak
+ * özeti + "Borç / Alacak Eşit (Dengeli)" onay rozeti + alt aksiyon çubuğu.
+ * bkz. bölüm 6 - kesinleşmiş/otomatik fişte hiçbir düzenleme/satır/silme kontrolü render EDİLMEZ.
+ */
+function ReadOnlyJournalView({
+  entry,
+  money,
+  onBack,
+  onPrint,
+}: {
+  entry: JournalEntry
+  money: (n?: number) => string
+  onBack: () => void
+  onPrint: () => void
+}) {
+  const totalDebit = entry.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
+  const totalCredit = entry.lines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
+  const balanced = Math.round((totalDebit - totalCredit) * 100) / 100 === 0
+  const statusLabel = STATUS_LABELS[entry.status ?? ''] ?? entry.status ?? '-'
+  const statusClass = STATUS_BADGE_CLASS[entry.status ?? ''] ?? 'status-default'
+
+  return (
+    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+      {/* Üst özet-rozet şeridi */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 'var(--space-4) var(--space-6)',
+          alignItems: 'center',
+          paddingBottom: 'var(--space-3)',
+          borderBottom: '1px solid var(--color-border)',
+        }}
+      >
+        <SummaryItem label="Fiş No" value={entry.entryNumber ?? '-'} strong />
+        <SummaryItem label="Fiş Tarihi" value={entry.entryDate ?? '-'} />
+        <SummaryItem label="Fiş Tipi" value={fisTipiLabel(entry)} />
+        {entry.sourceDocumentNumber && <SummaryItem label="Kaynak Belge" value={entry.sourceDocumentNumber} />}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+          {entry.entryType === 'OTOMATIK' && <span className="status-badge status-default">Sistem (Otomatik)</span>}
+          <span className={`status-badge ${statusClass}`}>{statusLabel}</span>
+        </div>
+      </div>
+
+      {entry.description && (
+        <div>
+          <strong>Genel Açıklama:</strong> {entry.description}
+        </div>
+      )}
+      {entry.reversalOfEntryNumber && (
+        <div className="status-badge status-default">Ters Kaydı Olduğu Fiş: {entry.reversalOfEntryNumber}</div>
+      )}
+      {entry.isReversed && <div className="status-badge status-cancelled">Bu fişin Ters Kaydı (Storno) oluşturulmuştur</div>}
+
+      {/* Grid - Fatura kalemleri gibi geniş/okunur */}
+      <div className="table-scroll-x">
+        <table className="items-table">
+          <thead>
+            <tr>
+              <th style={{ width: '3rem' }}>#</th>
+              <th style={{ width: '9rem' }}>Hesap Kodu</th>
+              <th>Hesap Adı</th>
+              <th>Satır Açıklaması</th>
+              <th style={{ textAlign: 'right', width: '10rem' }}>Borç</th>
+              <th style={{ textAlign: 'right', width: '10rem' }}>Alacak</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entry.lines.map((line, idx) => (
+              <tr key={idx}>
+                <td>{idx + 1}</td>
+                <td>
+                  <code>{line.accountCode}</code>
+                </td>
+                <td>{line.accountName ?? '-'}</td>
+                <td>{line.description ?? '-'}</td>
+                <td style={{ textAlign: 'right' }}>{Number(line.debit) ? money(Number(line.debit)) : '-'}</td>
+                <td style={{ textAlign: 'right' }}>{Number(line.credit) ? money(Number(line.credit)) : '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600 }}>
+                Toplam
+              </td>
+              <td style={{ textAlign: 'right', fontWeight: 600 }}>{money(totalDebit)}</td>
+              <td style={{ textAlign: 'right', fontWeight: 600 }}>{money(totalCredit)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Denge rozeti */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <span className={`status-badge ${balanced ? 'status-approved' : 'status-cancelled'}`} style={{ fontSize: '0.85rem' }}>
+          {balanced ? '✓ BORÇ / ALACAK EŞİT (DENGELİ)' : '✗ BORÇ / ALACAK DENGESİZ'}
+        </span>
+      </div>
+
+      <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+        <div>Oluşturan: {entry.createdByName ?? '-'}</div>
+        <div>Oluşturma Tarihi/Saati: {entry.createdAt ? new Date(entry.createdAt).toLocaleString('tr-TR') : '-'}</div>
+      </div>
+
+      {/* Alt aksiyon çubuğu (Fatura İncele ekranıyla paralel) */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-3)' }}>
+        <button type="button" className="btn btn-secondary" onClick={onPrint}>
+          <Printer size={14} /> Yazdır / e-Belge
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={onBack}>
+          <ArrowLeft size={14} /> Kapat / Geri Dön
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SummaryItem({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+      <span style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{label}</span>
+      <span style={{ fontWeight: strong ? 700 : 500 }}>{value}</span>
     </div>
   )
 }

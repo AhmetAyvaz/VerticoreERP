@@ -45,6 +45,9 @@ public class PurchaseInvoiceDto {
     private String paymentStatus;
     private BigDecimal remainingBalance;
 
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - bkz. InvoiceDto.journalWarning. */
+    private String journalWarning;
+
     /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları.
      * `gibEttn`: PurchaseInvoice entity'sinde henüz karşılığı yok (gelen e-Fatura GİB entegrasyonu/
      * ingestion akışı bu görevin kapsamı dışında) - şimdilik daima null döner, ileride eklenecek

@@ -55,7 +55,7 @@ class GraphQlQueryControllerTest {
         customer.setCreatedAt(LocalDateTime.now());
         customerRepository.save(customer);
 
-        String token = jwtService.generateToken(persistUser("graphql.test.user"));
+        String token = jwtService.generateToken(persistUser("graphql.test.user"), null);
 
         // Ayni token ile art arda iki cagri: async dispatch sonrasi baglamin
         // kaybolmadigini (regresyon) dogrulamak icin.

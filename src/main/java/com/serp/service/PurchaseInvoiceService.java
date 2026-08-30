@@ -372,7 +372,10 @@ public class PurchaseInvoiceService {
                 // için açıklamada TEKRAR edilmez; yalnızca standart işlem türü etiketi yazılır.
                 .description("Alış Faturası")
                 .build();
-        journalPostingService.post(context);
+        // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif kural yoksa onay AKIŞI ROLLBACK OLMAZ.
+        if (journalPostingService.postOrWarn(context).isEmpty()) {
+            invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı");
+        }
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         purchaseInvoiceRepository.save(invoice);

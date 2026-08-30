@@ -45,6 +45,7 @@ public class InvoiceMapper {
         dto.setPaymentStatus(invoice.getPaymentStatus());
         dto.setRemainingBalance(invoice.getRemainingBalance());
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
+        dto.setJournalWarning(invoice.getJournalWarning());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
         dto.setEInvoiceState(com.serp.domain.common.EInvoiceStateResolver.resolve(invoice.getStatus(), invoice.getEfaturaStatus()));
         dto.setIsLocked(com.serp.domain.common.EInvoiceStateResolver.isLocked(invoice.getStatus(), invoice.getEfaturaStatus()));

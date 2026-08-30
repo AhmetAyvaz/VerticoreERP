@@ -124,4 +124,8 @@ public class PurchaseInvoice {
 
     @OneToMany(mappedBy = "purchaseInvoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PurchaseInvoiceItem> items = new ArrayList<>();
+
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - bkz. Invoice.journalWarning (persist EDİLMEZ). */
+    @Transient
+    private String journalWarning;
 }

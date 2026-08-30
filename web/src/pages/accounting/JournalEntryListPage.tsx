@@ -21,9 +21,13 @@ const LEGAL_TYPE_LABELS: Record<string, string> = {
   MAHSUP: 'Mahsup Fişi',
   KAPANIS: 'Kapanış Fişi',
 }
-function fisTipiLabel(entryType?: string): string {
-  if (!entryType || entryType === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
-  return LEGAL_TYPE_LABELS[entryType] ?? entryType
+/** bkz. PROGRESS madde 114 bölüm 5 - VUK 225 Smart Routing: artık `voucherType` (100 KASA
+ * hesabının Borç/Alacak konumuna göre backend'in belirlediği TAHSIL/TEDIYE/MAHSUP) okunur.
+ * `voucherType` yoksa (çok eski kayıt) eski davranışa (OTOMATIK -> Mahsup) düşülür. */
+function fisTipiLabel(entry: { voucherType?: string; entryType?: string }): string {
+  const t = entry.voucherType ?? entry.entryType
+  if (!t || t === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
+  return LEGAL_TYPE_LABELS[t] ?? t
 }
 
 const REQUIRED_OTOMATIK_WARNING =
@@ -106,12 +110,12 @@ export function JournalEntryListPage() {
     {
       key: 'entryType',
       header: 'Fiş Tipi',
-      accessor: (e) => fisTipiLabel(e.entryType),
+      accessor: (e) => fisTipiLabel(e),
       filterType: 'enum',
       enumOptions: Object.values(LEGAL_TYPE_LABELS),
       render: (e) => (
         <span title={e.entryType === 'OTOMATIK' ? REQUIRED_OTOMATIK_WARNING : undefined}>
-          <span className="status-badge status-approved">{fisTipiLabel(e.entryType)}</span>
+          <span className="status-badge status-approved">{fisTipiLabel(e)}</span>
         </span>
       ),
     },

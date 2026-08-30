@@ -15,6 +15,10 @@ public class JournalEntryDto {
     private String entryNumber;
     private LocalDate entryDate;
     private String entryType;
+    /** bkz. PROGRESS madde 114 bölüm 5 - VUK 225 Fiş Tipi:
+     * 'ACILIS' | 'TAHSIL' | 'TEDIYE' | 'MAHSUP' | 'KAPANIS'. Frontend "Fiş Tipi" sütunu bunu
+     * okur (yoksa eski entryType'a düşer). */
+    private String voucherType;
     /** bkz. PHASE 1 (Muhasebe Altyapısı) - 'DRAFT' | 'POSTED' | 'CANCELLED'. */
     private String status;
     private String description;

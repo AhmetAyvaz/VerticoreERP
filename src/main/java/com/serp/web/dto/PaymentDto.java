@@ -11,6 +11,15 @@ import lombok.Setter;
 @NoArgsConstructor
 public class PaymentDto {
     private Long id;
+    /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no
+     * (TAH-{YYYY}-000001). Eski kayıtlarda null - liste #<id> gösterir. Salt-okunur. */
+    private String paymentNumber;
+    /** bkz. PROGRESS madde 114 bölüm 3 - "Cari Bakiyeden Fatura Kapama (Mahsup)" kaydı. */
+    private Boolean isBalanceOffset;
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif yevmiye otomasyon kuralı bulunamadığında
+     * ("Uygun yevmiye otomasyon kuralı bulunamadı") frontend'in toast göstermesi için;
+     * yalnızca create yanıtında dolar. */
+    private String warning;
     private String paymentType;
     private String paymentMethod;
     private String partyType;

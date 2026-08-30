@@ -211,7 +211,7 @@ export function PaymentFormPage() {
     }
     setSaving(true)
     try {
-      await apiClient.post(
+      const resp = await apiClient.post<{ warning?: string; paymentNumber?: string }>(
         '/api/finance/payments',
         {
           paymentType: paymentTypeActive ? paymentType : undefined,
@@ -230,7 +230,18 @@ export function PaymentFormPage() {
         },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       )
-      showNotification({ type: 'success', title: 'Kayıt Oluşturuldu', message: 'Tahsilat/Ödeme başarıyla kaydedildi.' })
+      showNotification({
+        type: 'success',
+        title: 'Kayıt Oluşturuldu',
+        message: resp.data?.paymentNumber
+          ? `${resp.data.paymentNumber} numaralı Tahsilat/Ödeme fişi oluşturuldu.`
+          : 'Tahsilat/Ödeme başarıyla kaydedildi.',
+      })
+      // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif yevmiye otomasyon kuralı yoksa
+      // kayıt oluşur ama fiş üretilmez; kullanıcıya bunu bildiren toast.
+      if (resp.data?.warning) {
+        showNotification({ type: 'warning', title: 'Yevmiye Fişi Oluşturulmadı', message: resp.data.warning })
+      }
       navigate(BACK_ROUTE)
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Kayıt Oluşturulamadı', message: err.response?.data?.message ?? 'Kayıt oluşturulamadı' })

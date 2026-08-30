@@ -44,7 +44,7 @@ class GlobalExceptionHandlerTest {
         user.setUsername("exception.test.user");
         user.setFullName("Exception Test");
         user.setRole(UserRole.ADMIN);
-        String token = jwtService.generateToken(userRepository.save(user));
+        String token = jwtService.generateToken(userRepository.save(user), null);
 
         // warehouseType gecersiz bir enum degeri -> IllegalArgumentException fırlatir.
         mockMvc.perform(post("/api/inventory/warehouses")

@@ -33,6 +33,16 @@ public class JournalEntry {
     @Column(name = "entry_type", length = 30)
     private JournalEntryType entryType;
 
+    /** bkz. PROGRESS madde 114 (System Refactoring) bölüm 5 - VUK 225 Fiş Tipi (Journal Voucher
+     * Type): ACILIS / TAHSIL / TEDIYE / MAHSUP / KAPANIS. {@code entryType}'dan AYRI tutulur -
+     * {@code entryType==OTOMATIK} guard'ları (düzenleme/silme/storno kilidi) korunur; bu alan
+     * yalnızca "Fiş Tipi" sütununu ve smart-routing'i (100 KASA hesabının Borç/Alacak konumuna
+     * göre) besler. Manuel fişte {@code entryType} ile aynıdır; otomatik fişte {@link
+     * com.serp.service.JournalVoucherTypeResolver} tarafından satırlara bakılarak hesaplanır. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "voucher_type", length = 20)
+    private JournalVoucherType voucherType;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "source_event", length = 50)
     private PostingEventType sourceEvent;

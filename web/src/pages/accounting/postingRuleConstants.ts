@@ -18,6 +18,8 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   FINANCE_PAYMENT_POSTED: 'Tahsilat/Ödeme Kaydedildiğinde',
   CHECK_NOTE_COLLECTED: 'Çek/Senet Tahsil Edildiğinde',
   HR_PAYROLL_POSTED: 'Bordro Tahakkuk Ettirildiğinde',
+  // bkz. PROGRESS madde 114 bölüm 3/4 - Cari Bakiyeden Fatura Kapama (Mahsup).
+  CUSTOMER_BALANCE_OFFSET: 'Cari Bakiyeden Fatura Kapatıldığında',
 }
 
 export const EVENT_TYPE_ICONS: Record<string, string> = {
@@ -31,6 +33,7 @@ export const EVENT_TYPE_ICONS: Record<string, string> = {
   FINANCE_PAYMENT_POSTED: '💰',
   CHECK_NOTE_COLLECTED: '🧾',
   HR_PAYROLL_POSTED: '👥',
+  CUSTOMER_BALANCE_OFFSET: '🔁',
 }
 
 export type ConditionFieldType = 'enum' | 'number'
@@ -51,6 +54,43 @@ export const CONDITION_FIELDS: Record<string, ConditionFieldDef> = {
     options: [
       { value: 'CASH', label: 'Nakit' },
       { value: 'CREDIT', label: 'Kredi / Vadeli' },
+    ],
+  },
+  // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme (FINANCE_PAYMENT_POSTED) kural motoru
+  // koşul alanları; PaymentController PostingContext.extraFields'a yazar.
+  payment_direction: {
+    label: 'İşlem Yönü',
+    type: 'enum',
+    options: [
+      { value: 'TAHSILAT', label: 'Tahsilat' },
+      { value: 'ODEME', label: 'Ödeme' },
+    ],
+  },
+  account_type: {
+    label: 'Hesap Türü (Kasa/Banka/POS)',
+    type: 'enum',
+    options: [
+      { value: 'KASA', label: 'Kasa' },
+      { value: 'BANKA', label: 'Banka' },
+      { value: 'POS', label: 'POS' },
+    ],
+  },
+  has_bank_fee: {
+    label: 'Banka Masrafı Var mı?',
+    type: 'enum',
+    options: [
+      { value: 'true', label: 'Evet' },
+      { value: 'false', label: 'Hayır' },
+    ],
+  },
+  payment_method: {
+    label: 'Ödeme Aracı',
+    type: 'enum',
+    options: [
+      { value: 'NAKIT', label: 'Nakit' },
+      { value: 'HAVALE_EFT', label: 'Havale / EFT' },
+      { value: 'KREDI_KARTI', label: 'Kredi Kartı' },
+      { value: 'SANAL_POS', label: 'Sanal POS' },
     ],
   },
   source: {
@@ -84,6 +124,14 @@ export const AMOUNT_BASIS_LABELS: Record<string, string> = {
   VAT_TOTAL: 'KDV Tutarı',
   GRAND_TOTAL: 'Genel Toplam',
   COST_TOTAL: 'Maliyet Tutarı',
+  // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme kural motoru tutar bazları.
+  GROSS_AMOUNT: 'Brüt Tutar (Cari)',
+  NET_CASH_AMOUNT: 'Net Kasa/Banka Tutarı',
+  COMMISSION_AMOUNT: 'Komisyon Tutarı',
+  COMMISSION_VAT_AMOUNT: 'Komisyon KDV',
+  BANK_FEE_AMOUNT: 'Banka Masrafı',
+  BANK_FEE_VAT_AMOUNT: 'Banka Masrafı KDV',
+  OFFSET_AMOUNT: 'Mahsup Tutarı',
 }
 
 export const SIDE_LABELS: Record<string, string> = {
@@ -97,6 +145,13 @@ export const SIDE_LABELS: Record<string, string> = {
 export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{DEFAULT_CASH_ACCOUNT}', label: '{DEFAULT_CASH_ACCOUNT} - Varsayılan Kasa/Banka (Satış)' },
   { code: '{DEFAULT_PAYMENT_ACCOUNT}', label: '{DEFAULT_PAYMENT_ACCOUNT} - Varsayılan Ödeme Hesabı (Alış)' },
+  // bkz. PROGRESS madde 114 bölüm 4 - işleme özgü (kullanıcının SEÇTİĞİ kart) hesap token'ları.
+  { code: '{PARTY_ACCOUNT}', label: '{PARTY_ACCOUNT} - Cari Hesabı (120.01 / 320.01)' },
+  { code: '{SELECTED_CASH_ACCOUNT}', label: '{SELECTED_CASH_ACCOUNT} - Seçilen Kasa/Banka/POS Kartı' },
+  { code: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT}', label: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT} - POS Komisyon Gideri' },
+  { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: '{SELECTED_COMMISSION_VAT_ACCOUNT} - POS Komisyon KDV' },
+  { code: '{BANK_FEE_EXPENSE_ACCOUNT}', label: '{BANK_FEE_EXPENSE_ACCOUNT} - Banka Masrafı Gideri (770.03)' },
+  { code: '{BANK_FEE_VAT_ACCOUNT}', label: '{BANK_FEE_VAT_ACCOUNT} - Banka Masrafı KDV (191.xx)' },
 ]
 
 /** bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - her `AmountBasis`in

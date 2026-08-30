@@ -111,6 +111,8 @@ public class FiscalYearClosingService {
         entry.setEntryNumber(nextEntryNumber(companyId));
         entry.setEntryDate(fiscalYear.getEndDate());
         entry.setEntryType(JournalEntryType.KAPANIS);
+        // bkz. PROGRESS madde 114 bölüm 5 - Kapanış Fişi (31 Aralık); smart-routing'e uğramaz.
+        entry.setVoucherType(com.serp.domain.accounting.JournalVoucherType.KAPANIS);
         entry.setSourceEvent(PostingEventType.FISCAL_YEAR_CLOSED);
         entry.setSourceDocumentId(fiscalYearId);
         entry.setDescription("Mali Yıl Kapanışı (" + fiscalYear.getStartDate() + " — " + fiscalYear.getEndDate() + ") - Dönem Net "

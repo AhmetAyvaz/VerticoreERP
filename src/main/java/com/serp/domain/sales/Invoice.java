@@ -155,4 +155,11 @@ public class Invoice {
 
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InvoiceItem> items = new ArrayList<>();
+
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayı (confirmEfatura) sırasında eşleşen aktif
+     * bir yevmiye otomasyon kuralı bulunamazsa, onay AKIŞI ROLLBACK OLMAZ; bunun yerine bu
+     * geçici (persist EDİLMEYEN) alan doldurulur ve frontend "Uygun yevmiye otomasyon kuralı
+     * bulunamadı" toast'unu gösterir. */
+    @Transient
+    private String journalWarning;
 }

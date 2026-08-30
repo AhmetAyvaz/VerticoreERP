@@ -361,7 +361,11 @@ public class SalesInvoiceService {
                 .description("Satış Faturası")
                 .extraFields(extraFields)
                 .build();
-        journalPostingService.post(context);
+        // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif kural yoksa onay AKIŞI ROLLBACK
+        // OLMAZ; fiş üretilmez, kullanıcıya toast uyarısı döner.
+        if (journalPostingService.postOrWarn(context).isEmpty()) {
+            invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı");
+        }
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         invoiceRepository.save(invoice);
