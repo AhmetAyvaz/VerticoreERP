@@ -94,6 +94,11 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/api/accounting/")) {
             return ErpModule.ACCOUNTING;
         }
+        // bkz. PROGRESS madde 115 QA bulgusu (FINDING-15) - /api/hr/** (personel/bordro/izin)
+        // eskiden guard kapsamı dışındaydı.
+        if (uri.startsWith("/api/hr/")) {
+            return ErpModule.HR;
+        }
         // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
         // REFACTORING" bölüm 9 - yeni Kullanıcı Yönetimi uç noktaları da SYSTEM modülüne dahil.
         if (uri.startsWith("/api/settings/")

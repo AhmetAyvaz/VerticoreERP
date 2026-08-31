@@ -93,12 +93,18 @@ public class UserPermissionService {
      * onurlandırması için (union / "herhangi biri izin veriyorsa geç"). Böylece yeni Rol
      * Yönetimi ekranından yapılan granular atamalar GERÇEK API erişimini de etkiler.
      *
-     * <p>Bir kullanıcının {@code moduleKey} ({@link com.serp.domain.user.ErpModule} adı, ör.
-     * "ACCOUNTING") modülüne yeni sistemde erişimi: (a) doğrudan MODULE düğümü grant'ı varsa
-     * TÜM seviyelere (VIEW/EDIT/APPROVE) erişir - bu, kasıtlı olarak verilebilecek EN GENİŞ
-     * yetkidir ve eski "modül satırı = view+edit" davranışıyla tutarlıdır; (b) yalnızca
-     * {@code moduleKey + "."} önekli bir alt düğüm (PAGE/BUTTON) grant'ı varsa YALNIZCA
-     * {@code VIEW} verilir (yazma/onay eski sistemde kalır). Bilinmeyen/eşleşmeyen → false.
+     * <p>{@code RbacGuardInterceptor} yalnızca MODÜL granülerliğinde çalıştığından (sayfa/buton
+     * değil), eşleme kaçınılmaz olarak yaklaşıktır. Kural:
+     * <ul>
+     *   <li><b>MODULE düğümü</b> grant'ı ({@code keys.contains(moduleKey)}) → TÜM seviyeler
+     *       (VIEW/EDIT/APPROVE) - kasıtlı verilebilecek en geniş yetki.</li>
+     *   <li>Yalnızca <b>alt düğüm</b> ({@code moduleKey + "."} önekli PAGE/BUTTON) grant'ı:
+     *       VIEW ve EDIT verilir (o modülü "yöneten" bir role sayfa anahtarı atamak yazma
+     *       anlamına gelir; ayrıca eski davranışta HR gibi guard'sız modüllerde herkes
+     *       yazabiliyordu - regresyon olmasın). APPROVE ise YALNIZCA modül düğümü veya
+     *       açık {@code .APPROVE}/{@code .POST} buton anahtarıyla verilir.</li>
+     * </ul>
+     * Bilinmeyen/eşleşmeyen → false.
      */
     public boolean grantsModuleAccess(Long userId, String moduleKey, com.serp.domain.user.PermissionLevel level) {
         if (moduleKey == null) {
@@ -108,10 +114,11 @@ public class UserPermissionService {
         if (keys.contains(moduleKey)) {
             return true;
         }
-        if (level == com.serp.domain.user.PermissionLevel.VIEW) {
-            String prefix = moduleKey + ".";
-            return keys.stream().anyMatch(k -> k.startsWith(prefix));
+        String prefix = moduleKey + ".";
+        if (level == com.serp.domain.user.PermissionLevel.APPROVE) {
+            return keys.stream().anyMatch(k -> k.startsWith(prefix) && (k.endsWith(".APPROVE") || k.endsWith(".POST")));
         }
-        return false;
+        // VIEW + EDIT: modüle ait herhangi bir alt anahtar yeterli.
+        return keys.stream().anyMatch(k -> k.startsWith(prefix));
     }
 }
