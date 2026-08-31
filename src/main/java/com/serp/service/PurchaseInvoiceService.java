@@ -358,6 +358,7 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .vatBreakdown(vatBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
@@ -508,6 +509,7 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .vatBreakdown(vatBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
@@ -551,5 +553,20 @@ public class PurchaseInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - alış faturası kalemlerini KDV oranına
+     * göre gruplayıp matrah/KDV kırılımı üretir; {@link com.serp.engine.VatRateAccountRouter}
+     * yevmiye fişinde 153.xx / 191.xx satırlarını doğru KDV alt hesabına böler. Onay ve iptal
+     * akışları AYNI kırılımı kullanır (simetri). Alış kaleminde satır indirimi yoktur. */
+    private java.util.List<com.serp.engine.VatBreakdownLine> vatBreakdownOf(PurchaseInvoice invoice) {
+        java.util.List<VatBreakdownFactory.Line> lines = new java.util.ArrayList<>();
+        for (PurchaseInvoiceItem it : invoice.getItems()) {
+            PricingCalculator.LineTotals t = PricingCalculator.computeLine(
+                    it.getQuantity(), it.getUnitPrice(), null, null, null, it.getVatRate(),
+                    it.getUnitMultiplier() == null ? BigDecimal.ONE : it.getUnitMultiplier());
+            lines.add(new VatBreakdownFactory.Line(it.getVatRate(), t.net(), t.vat(), BigDecimal.ZERO));
+        }
+        return VatBreakdownFactory.from(lines);
     }
 }

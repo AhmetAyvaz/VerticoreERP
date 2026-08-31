@@ -96,7 +96,14 @@ public class ReturnService {
         StockMovementType movementType =
                 creditNote.getDirection() == Direction.SALES ? StockMovementType.IADE_GIRIS : StockMovementType.IADE_CIKIS;
         BigDecimal costTotal = BigDecimal.ZERO;
+        // bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - iade kalemlerini KDV oranına göre
+        // gruplayıp matrah/KDV/maliyet kırılımı üretilir (VatRateAccountRouter: 610.xx / 391.xx /
+        // 153.xx satırları doğru KDV alt hesabına bölünür). Satış ve alış iadesi AYNI yardımcı.
+        java.util.List<VatBreakdownFactory.Line> breakdownLines = new java.util.ArrayList<>();
         for (CreditNoteItem item : creditNote.getItems()) {
+            PricingCalculator.LineTotals lineTotals = PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), null, null, item.getVatRate());
+            BigDecimal lineCost = BigDecimal.ZERO;
             if (creditNote.getDirection() == Direction.SALES) {
                 // bkz. GÖREV bölüm 2 "Envanter Giriş Maliyeti Kuralları" - stoğa DÖNEN malın
                 // maliyeti, iadenin (satış/kredi) fiyatı DEĞİL, ürünün GERÇEK maliyetidir.
@@ -104,12 +111,15 @@ public class ReturnService {
                 stockMovementService.recordIn(
                         creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
                         creditNote.getId(), item.getQuantity(), unitCost);
-                costTotal = costTotal.add(item.getQuantity().multiply(unitCost));
+                lineCost = item.getQuantity().multiply(unitCost);
+                costTotal = costTotal.add(lineCost);
             } else {
                 stockMovementService.recordOut(
                         creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
                         creditNote.getId(), item.getQuantity(), item.getUnitPrice());
             }
+            breakdownLines.add(new VatBreakdownFactory.Line(
+                    item.getVatRate(), lineTotals.net(), lineTotals.vat(), lineCost));
         }
 
         creditNote.setStatus(DocumentStatus.APPROVED);
@@ -133,6 +143,7 @@ public class ReturnService {
                 .netTotal(creditNote.getNetTotal())
                 .vatTotal(creditNote.getVatTotal())
                 .grandTotal(creditNote.getGrandTotal())
+                .vatBreakdown(VatBreakdownFactory.from(breakdownLines))
                 // bkz. sınıf yorumu (c) - yalnızca SALES_RETURN_APPROVED'ın posting_rule'ı
                 // (id=3, V44) bu bazı kullanır; PURCHASE_RETURN_APPROVED (id=5) hiç referans
                 // etmez, 0 gönderilmesi ZARARSIZDIR.

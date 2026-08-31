@@ -1,6 +1,9 @@
 package com.serp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
 
 import com.serp.domain.common.DocumentSource;
 import com.serp.domain.common.DocumentStatus;
@@ -20,12 +23,14 @@ import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
 import com.serp.repository.UserRepository;
 import com.serp.repository.WarehouseRepository;
+import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.serp.domain.accounting.JournalEntry;
@@ -33,13 +38,17 @@ import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.inventory.StockMovement;
 
 /**
- * V1 (sema) + V2 (SS9.3 seed posting_rules) migration'larinin uygulandigi
- * gercek bir PostgreSQL'e karsi calisan uctan uca dogrulama: fatura onayi
- * -> stok hareketi + otomatik yevmiye kaydi (bkz. SS15 madde 3).
+ * Gerçek bir PostgreSQL'e karşı çalışan uçtan uca doğrulama: Satış Faturası tam e-Fatura
+ * yaşam döngüsü (onay → GİB'e gönder → GİB onayı) sonunda stok hareketi + DENGELİ otomatik
+ * yevmiye kaydı üretilir (bkz. SS15 madde 3, GÖREV bölüm 7 - yevmiye onay anında DEĞİL GİB
+ * onayında kesilir).
  *
- * <p>Calistirmak icin gercek bir PostgreSQL gerekir; SERP_DB_URL/USER/
- * PASSWORD ortam degiskenleriyle {@code application.yml} uzerinden
- * yapilandirilir (bkz. CLAUDE.md gelistirme notlari).
+ * <p>bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - yevmiye satırları kalemlerin KDV
+ * oranına göre {@code 600.xx}/{@code 391.xx} alt hesaplarına bölünür (matris matrah/KDV).
+ *
+ * <p>Çalıştırmak için gerçek bir PostgreSQL gerekir; SERP_DB_URL/USER/PASSWORD ortam
+ * değişkenleriyle {@code application.yml} üzerinden yapılandırılır. Entegratör HTTP çağrısı
+ * {@link EInvoiceIntegratorClient} mock'lanır (harici mock sunucusuna bağımlılık YOK).
  */
 @SpringBootTest
 @Transactional
@@ -71,37 +80,23 @@ class SalesInvoiceApprovalIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
+    @MockBean
+    private EInvoiceIntegratorClient eInvoiceIntegratorClient;
+
     @Test
-    void creditInvoiceApprovalPostsBalancedJournalEntryAndDeductsStock() {
+    void creditInvoiceLifecyclePostsBalancedJournalEntryAndDeductsStock() {
+        mockIntegratorSuccess();
         User approver = persistUser("test.approver");
         Customer customer = persistCustomer("MUS-001");
         Product product = persistProduct("URN-001", new BigDecimal("50"));
         Warehouse warehouse = persistWarehouse();
 
-        Invoice invoice = new Invoice();
-        invoice.setCompanyId(COMPANY_ID);
-        invoice.setInvoiceNumber("FAT-TEST-001");
-        invoice.setCustomerId(customer.getId());
-        invoice.setWarehouseId(warehouse.getId());
-        invoice.setInvoiceDate(LocalDate.now());
-        invoice.setPaymentType(PaymentType.CREDIT);
-        invoice.setSource(DocumentSource.STANDARD);
-        invoice.setNetTotal(new BigDecimal("100.00"));
-        invoice.setVatTotal(new BigDecimal("20.00"));
-        invoice.setGrandTotal(new BigDecimal("120.00"));
-
-        InvoiceItem item = new InvoiceItem();
-        item.setProductId(product.getId());
-        item.setQuantity(new BigDecimal("2"));
-        item.setUnitPrice(new BigDecimal("50.00"));
-        item.setVatRate(new BigDecimal("20"));
-        item.setLineTotal(new BigDecimal("120.00"));
-        item.setInvoice(invoice);
-        invoice.getItems().add(item);
-
+        Invoice invoice = baseInvoice("FAT-TEST-001", customer, warehouse, PaymentType.CREDIT,
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00"));
+        addItem(invoice, product, "2", "50.00", "20");
         Invoice saved = invoiceRepository.save(invoice);
 
-        salesInvoiceService.approve(saved.getId(), approver.getId());
+        JournalEntry entry = postViaFullLifecycle(saved.getId(), approver.getId());
 
         Invoice approved = invoiceRepository.findById(saved.getId()).orElseThrow();
         assertThat(approved.getStatus()).isEqualTo(DocumentStatus.APPROVED);
@@ -111,67 +106,99 @@ class SalesInvoiceApprovalIntegrationTest {
             assertThat(m.getSourceDocumentId()).isEqualTo(saved.getId());
             assertThat(m.getQuantityOut()).isEqualByComparingTo("2");
         });
-
-        Product reloaded = productRepository.findById(product.getId()).orElseThrow();
-        assertThat(reloaded.getCurrentStock()).isEqualByComparingTo("8"); // 10 - 2
-
-        List<JournalEntry> entries = journalEntryRepository.findAll();
-        JournalEntry entry = entries.stream()
-                .filter(e -> saved.getId().equals(e.getSourceDocumentId()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi"));
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getCurrentStock())
+                .isEqualByComparingTo("8"); // 10 - 2
 
         List<JournalEntryLine> lines = entry.getLines();
-        assertThat(lines).hasSize(3);
         assertThat(sumDebit(lines)).isEqualByComparingTo("120.00");
         assertThat(sumCredit(lines)).isEqualByComparingTo("120.00");
-        assertThat(lines).anySatisfy(l -> {
-            assertThat(l.getAccountCode()).isEqualTo("120.01");
-            assertThat(l.getDebit()).isEqualByComparingTo("120.00");
-        });
+        assertLine(lines, "120.01", "120.00", null);
+        // FINDING-26: %20 KDV → 600.20 / 391.20 (eskiden 600.01 / 391.01'e yazılıyordu).
+        assertLine(lines, "600.20", null, "100.00");
+        assertLine(lines, "391.20", null, "20.00");
+        assertThat(lines).noneMatch(l -> "600.01".equals(l.getAccountCode()) || "391.01".equals(l.getAccountCode()));
     }
 
     @Test
-    void cashInvoiceApprovalResolvesDefaultCashAccountToken() {
+    void cashInvoiceLifecycleResolvesDefaultCashAccountToken() {
+        mockIntegratorSuccess();
         User approver = persistUser("test.approver2");
         Customer customer = persistCustomer("MUS-002");
         Product product = persistProduct("URN-002", new BigDecimal("25"));
         Warehouse warehouse = persistWarehouse();
 
-        Invoice invoice = new Invoice();
-        invoice.setCompanyId(COMPANY_ID);
-        invoice.setInvoiceNumber("FAT-TEST-002");
-        invoice.setCustomerId(customer.getId());
-        invoice.setWarehouseId(warehouse.getId());
-        invoice.setInvoiceDate(LocalDate.now());
-        invoice.setPaymentType(PaymentType.CASH);
-        invoice.setSource(DocumentSource.STANDARD);
-        invoice.setNetTotal(new BigDecimal("50.00"));
-        invoice.setVatTotal(new BigDecimal("10.00"));
-        invoice.setGrandTotal(new BigDecimal("60.00"));
-
-        InvoiceItem item = new InvoiceItem();
-        item.setProductId(product.getId());
-        item.setQuantity(new BigDecimal("2"));
-        item.setUnitPrice(new BigDecimal("25.00"));
-        item.setVatRate(new BigDecimal("20"));
-        item.setLineTotal(new BigDecimal("60.00"));
-        item.setInvoice(invoice);
-        invoice.getItems().add(item);
-
+        Invoice invoice = baseInvoice("FAT-TEST-002", customer, warehouse, PaymentType.CASH,
+                new BigDecimal("50.00"), new BigDecimal("10.00"), new BigDecimal("60.00"));
+        addItem(invoice, product, "2", "25.00", "20");
         Invoice saved = invoiceRepository.save(invoice);
 
-        salesInvoiceService.approve(saved.getId(), approver.getId());
+        JournalEntry entry = postViaFullLifecycle(saved.getId(), approver.getId());
 
-        JournalEntry entry = journalEntryRepository.findAll().stream()
-                .filter(e -> saved.getId().equals(e.getSourceDocumentId()))
+        assertThat(sumDebit(entry.getLines())).isEqualByComparingTo("60.00");
+        assertThat(sumCredit(entry.getLines())).isEqualByComparingTo("60.00");
+        // {DEFAULT_CASH_ACCOUNT} -> SALES_INV_DEFAULT_CASH_ACCOUNT_ID=1 -> cash_bank_accounts(1).account_code
+        assertLine(entry.getLines(), "100.01", "60.00", null);
+        assertLine(entry.getLines(), "600.20", null, "50.00");
+        assertLine(entry.getLines(), "391.20", null, "10.00");
+    }
+
+    @Test
+    void multiRateInvoiceSplitsJournalLinesByVatRate() {
+        mockIntegratorSuccess();
+        User approver = persistUser("test.approver3");
+        Customer customer = persistCustomer("MUS-003");
+        Product tenPct = persistProduct("URN-010", new BigDecimal("100"));
+        Product twentyPct = persistProduct("URN-020", new BigDecimal("200"));
+        Warehouse warehouse = persistWarehouse();
+
+        // %10: 1 × 100 = 100 matrah + 10 KDV;  %20: 2 × 100 = 200 matrah + 40 KDV
+        Invoice invoice = baseInvoice("FAT-TEST-003", customer, warehouse, PaymentType.CREDIT,
+                new BigDecimal("300.00"), new BigDecimal("50.00"), new BigDecimal("350.00"));
+        addItem(invoice, tenPct, "1", "100.00", "10");
+        addItem(invoice, twentyPct, "2", "100.00", "20");
+        Invoice saved = invoiceRepository.save(invoice);
+
+        JournalEntry entry = postViaFullLifecycle(saved.getId(), approver.getId());
+        List<JournalEntryLine> lines = entry.getLines();
+
+        assertThat(sumDebit(lines)).isEqualByComparingTo("350.00");
+        assertThat(sumCredit(lines)).isEqualByComparingTo("350.00");
+        assertLine(lines, "120.01", "350.00", null);
+        assertLine(lines, "600.10", null, "100.00");
+        assertLine(lines, "600.20", null, "200.00");
+        assertLine(lines, "391.10", null, "10.00");
+        assertLine(lines, "391.20", null, "40.00");
+        // Tek bir "toplam" satırı KALMAMALI - matris kayıt.
+        assertThat(lines).filteredOn(l -> l.getAccountCode().startsWith("600.")).hasSize(2);
+        assertThat(lines).filteredOn(l -> l.getAccountCode().startsWith("391.")).hasSize(2);
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private JournalEntry postViaFullLifecycle(Long invoiceId, Long userId) {
+        salesInvoiceService.approve(invoiceId, userId);
+        salesInvoiceService.sendToGib(invoiceId, userId);
+        salesInvoiceService.confirmEfatura(invoiceId, userId);
+        return journalEntryRepository.findAll().stream()
+                .filter(e -> invoiceId.equals(e.getSourceDocumentId()))
                 .findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi (source=" + invoiceId + ")"));
+    }
 
-        assertThat(entry.getLines()).anySatisfy(l -> {
-            // {DEFAULT_CASH_ACCOUNT} -> SALES_INV_DEFAULT_CASH_ACCOUNT_ID=1 -> cash_bank_accounts(1).account_code
-            assertThat(l.getAccountCode()).isEqualTo("100.01");
-            assertThat(l.getDebit()).isEqualByComparingTo("60.00");
+    private void mockIntegratorSuccess() {
+        when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+                .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
+    }
+
+    private static void assertLine(List<JournalEntryLine> lines, String account, String debit, String credit) {
+        assertThat(lines).anySatisfy(l -> {
+            assertThat(l.getAccountCode()).isEqualTo(account);
+            if (debit != null) {
+                assertThat(l.getDebit()).isEqualByComparingTo(debit);
+            }
+            if (credit != null) {
+                assertThat(l.getCredit()).isEqualByComparingTo(credit);
+            }
         });
     }
 
@@ -181,6 +208,37 @@ class SalesInvoiceApprovalIntegrationTest {
 
     private BigDecimal sumCredit(List<JournalEntryLine> lines) {
         return lines.stream().map(JournalEntryLine::getCredit).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private Invoice baseInvoice(
+            String number, Customer customer, Warehouse warehouse, PaymentType paymentType,
+            BigDecimal net, BigDecimal vat, BigDecimal grand) {
+        Invoice invoice = new Invoice();
+        invoice.setCompanyId(COMPANY_ID);
+        invoice.setInvoiceNumber(number);
+        invoice.setCustomerId(customer.getId());
+        invoice.setWarehouseId(warehouse.getId());
+        invoice.setInvoiceDate(LocalDate.now());
+        invoice.setPaymentType(paymentType);
+        invoice.setSource(DocumentSource.STANDARD);
+        invoice.setInvoiceProfile("TEMEL_FATURA");
+        invoice.setInvoiceType("SATIS");
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(grand);
+        return invoice;
+    }
+
+    private void addItem(Invoice invoice, Product product, String qty, String unitPrice, String vatRate) {
+        InvoiceItem item = new InvoiceItem();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal(qty));
+        item.setUnitPrice(new BigDecimal(unitPrice));
+        item.setVatRate(new BigDecimal(vatRate));
+        BigDecimal net = new BigDecimal(qty).multiply(new BigDecimal(unitPrice));
+        item.setLineTotal(net.add(net.multiply(new BigDecimal(vatRate)).movePointLeft(2)));
+        item.setInvoice(invoice);
+        invoice.getItems().add(item);
     }
 
     private User persistUser(String username) {

@@ -26,16 +26,19 @@ public class PostingRuleEngine {
     private final ConditionEvaluator conditionEvaluator;
     private final AmountBasisResolver amountBasisResolver;
     private final AccountCodeResolver accountCodeResolver;
+    private final VatRateAccountRouter vatRateAccountRouter;
 
     public PostingRuleEngine(
             PostingRuleRepository postingRuleRepository,
             ConditionEvaluator conditionEvaluator,
             AmountBasisResolver amountBasisResolver,
-            AccountCodeResolver accountCodeResolver) {
+            AccountCodeResolver accountCodeResolver,
+            VatRateAccountRouter vatRateAccountRouter) {
         this.postingRuleRepository = postingRuleRepository;
         this.conditionEvaluator = conditionEvaluator;
         this.amountBasisResolver = amountBasisResolver;
         this.accountCodeResolver = accountCodeResolver;
+        this.vatRateAccountRouter = vatRateAccountRouter;
     }
 
     public Optional<ResolvedPosting> resolve(PostingContext context) {
@@ -44,12 +47,16 @@ public class PostingRuleEngine {
 
         for (PostingRule rule : candidates) {
             if (conditionEvaluator.evaluate(rule.getConditionJson(), context)) {
+                // bkz. PROGRESS madde 115 QA (FINDING-26) - her kural satırı, KDV oran kırılımına
+                // göre oran-bazlı alt hesaplara BÖLÜNEBİLİR (kırılım yoksa 1:1 döner, tam uyumlu).
                 List<ResolvedPostingLine> lines = rule.getLines().stream()
                         .sorted(Comparator.comparing(PostingRuleLine::getLineOrder))
-                        .map(line -> new ResolvedPostingLine(
+                        .flatMap(line -> vatRateAccountRouter.route(
                                 accountCodeResolver.resolve(line.getAccountCode(), context),
                                 line.getSide(),
-                                amountBasisResolver.resolve(line.getAmountBasis(), context)))
+                                amountBasisResolver.resolve(line.getAmountBasis(), context),
+                                line.getAmountBasis(),
+                                context).stream())
                         .toList();
                 assertBalanced(rule, lines);
                 return Optional.of(new ResolvedPosting(rule, lines));

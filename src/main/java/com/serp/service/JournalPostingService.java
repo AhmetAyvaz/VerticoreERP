@@ -77,6 +77,9 @@ public class JournalPostingService {
                         .vatTotal(convert(context.getVatTotal(), exchangeRate))
                         .grandTotal(convert(context.getGrandTotal(), exchangeRate))
                         .costTotal(convert(context.getCostTotal(), exchangeRate))
+                        // bkz. PROGRESS madde 115 QA (FINDING-26) - VatRateAccountRouter kırılım
+                        // tutarlarını da TRY üzerinden çalıştırabilsin diye burada çevrilir.
+                        .vatBreakdown(convertBreakdown(context.getVatBreakdown(), exchangeRate))
                         .build()
                 : context;
 
@@ -128,6 +131,20 @@ public class JournalPostingService {
 
     private static BigDecimal convert(BigDecimal amount, BigDecimal rate) {
         return amount == null ? null : amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static java.util.List<com.serp.engine.VatBreakdownLine> convertBreakdown(
+            java.util.List<com.serp.engine.VatBreakdownLine> breakdown, BigDecimal rate) {
+        if (breakdown == null || breakdown.isEmpty()) {
+            return java.util.List.of();
+        }
+        return breakdown.stream()
+                .map(e -> new com.serp.engine.VatBreakdownLine(
+                        e.vatRatePercent(),
+                        convert(e.netAmount(), rate),
+                        convert(e.vatAmount(), rate),
+                        convert(e.costAmount(), rate)))
+                .toList();
     }
 
     /** bkz. PHASE 3 (Muhasebe Altyapısı) - atomik sayaç. */

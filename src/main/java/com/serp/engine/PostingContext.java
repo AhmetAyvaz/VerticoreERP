@@ -6,6 +6,7 @@ import com.serp.domain.common.PartyType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.Builder;
 import lombok.Getter;
@@ -53,6 +54,16 @@ public class PostingContext {
 
     @Builder.Default
     private final Map<String, Object> extraFields = new HashMap<>();
+
+    /**
+     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - belgenin KDV oranına göre kırılmış
+     * matrah/KDV/maliyet toplamı. Yalnızca Satış/Satın Alma Faturası (onay+iptal) ve İade
+     * akışları doldurur; boşsa {@link VatRateAccountRouter} hiçbir satırı bölmez (tam geriye
+     * uyumlu). {@code net/vat/cost} tutarları belge para birimindedir; {@link
+     * com.serp.service.JournalPostingService} TRY dışı belgelerde bu listeyi de çevirir.
+     */
+    @Builder.Default
+    private final List<VatBreakdownLine> vatBreakdown = List.of();
 
     public Object getField(String fieldName) {
         return switch (fieldName) {
