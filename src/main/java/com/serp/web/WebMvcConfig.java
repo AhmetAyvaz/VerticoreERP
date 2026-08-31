@@ -20,7 +20,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new RbacGuardInterceptor(permissionService)).addPathPatterns("/api/**");
+        registry.addInterceptor(new RbacGuardInterceptor(permissionService))
+                .addPathPatterns("/api/**")
+                // bkz. PROGRESS madde 115 QA bulgusu (BUG-5): "kendi hesabım" uç noktaları
+                // (profil, kendi izinlerim, kendi oturumlarım, ZORUNLU ilk şifre değişimi, 2FA)
+                // kullanıcı YÖNETİMİ değildir - SYSTEM modül yetkisi istememeli; aksi halde
+                // SYSTEM yetkisi olmayan her kullanıcı ilk girişte şifre değiştiremeyip
+                // tamamen kilitlenir.
+                .excludePathPatterns("/api/users/me", "/api/users/me/**");
         registry.addInterceptor(new GraphQlAuthInterceptor(jwtService)).addPathPatterns("/graphql");
     }
 }
