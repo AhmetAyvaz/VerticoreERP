@@ -202,22 +202,22 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
         </label>
       </div>
 
-      {/* bkz. sınıf yorumu - `table-layout: fixed` + yüzdesel genişlikler tablonun konteyner
-          içine KESİN sığmasını garanti eder (w-full overflow-x-hidden eşdeğeri, yatay scroll
-          OLUŞMAZ); "Satır Açıklaması" en büyük payı alır, "Hesap Kodu"/"Borç"/"Alacak" minimal
-          sabit genişlikte kalır. */}
-      <div style={{ width: '100%', overflowX: 'hidden' }}>
-        <table className="items-table journal-entry-table">
+      {/* bkz. sınıf yorumu + PROGRESS madde 115 QA (BUG-13) - `table-layout: fixed` + yüzdesel
+          genişlikler; "Satır Açıklaması" en büyük payı alır. BORÇ/ALACAK sütunları %8→%11'e
+          çıkarıldı (6+ haneli tutarların kırpılmaması için) ve konteyner dar kalırsa yatay
+          scroll'a izin verilir (min-width ile). */}
+      <div style={{ width: '100%', overflowX: 'auto' }}>
+        <table className="items-table journal-entry-table" style={{ minWidth: '1100px' }}>
           <thead>
             <tr>
-              <th style={{ width: '15%' }}>Hesap Kodu *</th>
-              <th style={{ width: '11%' }}>Hesap Adı</th>
-              <th style={{ width: '21%' }}>Satır Açıklaması</th>
+              <th style={{ width: '14%' }}>Hesap Kodu *</th>
+              <th style={{ width: '10%' }}>Hesap Adı</th>
+              <th style={{ width: '18%' }}>Satır Açıklaması</th>
               <th style={{ width: '9%' }}>Belge Tipi</th>
               <th style={{ width: '11%' }}>Belge Tarihi &amp; No</th>
-              <th style={{ width: '14%' }}>Cari / VKN-TCKN</th>
-              <th style={{ width: '8%' }}>Borç (TL)</th>
-              <th style={{ width: '8%' }}>Alacak (TL)</th>
+              <th style={{ width: '13%' }}>Cari / VKN-TCKN</th>
+              <th style={{ width: '11%' }}>Borç (TL)</th>
+              <th style={{ width: '11%' }}>Alacak (TL)</th>
               <th style={{ width: '3%' }}></th>
             </tr>
           </thead>

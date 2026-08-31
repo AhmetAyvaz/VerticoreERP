@@ -94,8 +94,12 @@ export function JournalEntryDetailPage() {
   const isPosted = entry.status === 'POSTED'
   const editable = !isOtomatik && isDraft
 
+  // bkz. PROGRESS madde 115 QA bulgusu (BUG-13): DÜZENLEME modu da (salt-okunur gibi) TAM
+  // GENİŞLİK kullanır. `.form-page`'in 960px max-width'inde 9 sütunlu `table-layout:fixed`
+  // yevmiye grid'i sıkışıp BORÇ/ALACAK input'larını ~40px'e indiriyor, tutarları kırpıyordu
+  // ("500" → görünen "5"). Oluşturma sayfası zaten tam genişlik kullanıyordu.
   return (
-    <div className="form-page" style={editable ? undefined : { maxWidth: 'none' }}>
+    <div className="form-page" style={{ maxWidth: 'none' }}>
       <div className="form-page-header">
         <div className="form-page-header-left">
           <button type="button" className="form-page-back" onClick={() => navigate('/accounting/journal-entries')}>
