@@ -4,6 +4,7 @@ import com.serp.domain.user.ErpModule;
 import com.serp.domain.user.PermissionLevel;
 import com.serp.security.AuthenticatedPrincipal;
 import com.serp.service.PermissionService;
+import com.serp.service.UserPermissionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -20,9 +21,11 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class RbacGuardInterceptor implements HandlerInterceptor {
 
     private final PermissionService permissionService;
+    private final UserPermissionService userPermissionService;
 
-    public RbacGuardInterceptor(PermissionService permissionService) {
+    public RbacGuardInterceptor(PermissionService permissionService, UserPermissionService userPermissionService) {
         this.permissionService = permissionService;
+        this.userPermissionService = userPermissionService;
     }
 
     @Override
@@ -39,13 +42,33 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
 
         PermissionLevel level = resolveLevel(request.getMethod(), request.getRequestURI());
 
-        if (!permissionService.hasPermission(principal.companyId(), principal.role(), module, level)) {
-            return reject(
-                    response,
-                    HttpServletResponse.SC_FORBIDDEN,
-                    "Bu islem icin yetkiniz yok: role=" + principal.role() + ", module=" + module + ", level=" + level);
+        // (1) ESKI role_module_permissions denetimi (ADMIN her zaman geçer).
+        if (permissionService.hasPermission(principal.companyId(), principal.role(), module, level)) {
+            return true;
         }
-        return true;
+        // (2) bkz. PROGRESS madde 115 QA (FINDING-9) - YENİ dinamik izin ağacı da onurlandırılır
+        // (union): Rol Yönetimi'nden granular atama yapılmış bir kullanıcı da geçebilmeli.
+        // /api/users|roles|audit-logs|permissions eski haritada SYSTEM'e düşer ama yeni katalogda
+        // USERS modülündedir - her iki anahtar da denenir.
+        for (String catalogModule : catalogModules(request.getRequestURI(), module)) {
+            if (userPermissionService.grantsModuleAccess(principal.userId(), catalogModule, level)) {
+                return true;
+            }
+        }
+        return reject(
+                response,
+                HttpServletResponse.SC_FORBIDDEN,
+                "Bu islem icin yetkiniz yok: role=" + principal.role() + ", module=" + module + ", level=" + level);
+    }
+
+    /** Eski {@link ErpModule} → yeni izin kataloğu modül anahtar(lar)ı. */
+    private java.util.List<String> catalogModules(String uri, ErpModule legacyModule) {
+        if (legacyModule == ErpModule.SYSTEM
+                && (uri.startsWith("/api/users") || uri.startsWith("/api/roles")
+                        || uri.startsWith("/api/permissions") || uri.startsWith("/api/audit-logs"))) {
+            return java.util.List.of("USERS", "SYSTEM");
+        }
+        return java.util.List.of(legacyModule.name());
     }
 
     private boolean reject(HttpServletResponse response, int status, String message) throws java.io.IOException {

@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { API_FORBIDDEN_EVENT } from '../api/client'
 
 /**
  * bkz. "GLOBAL NOTIFICATION & TOAST POPUP SYSTEM ARCHITECTURE" master promptu bölüm 4 - tüm
@@ -102,6 +103,27 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const clearAll = useCallback(() => {
     setNotifications([])
   }, [])
+
+  // bkz. PROGRESS madde 115 QA bulgusu (FINDING-8) - apiClient'ın 403'te yayınladığı global
+  // olayı yakalayıp kullanıcıya görünür bir uyarı gösterir (aksi halde yetki hatası sessizce
+  // yutuluyordu). Kısa sürede gelen çoklu 403 (bir sayfanın paralel istekleri) tek toast'a
+  // indirgenir.
+  const lastForbiddenAt = useRef(0)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const now = Date.now()
+      if (now - lastForbiddenAt.current < 3000) return
+      lastForbiddenAt.current = now
+      const detail = (e as CustomEvent<string>).detail
+      showNotification({
+        type: 'warning',
+        title: 'Yetkiniz Yok',
+        message: typeof detail === 'string' && detail ? detail : 'Bu işlem için yetkiniz yok.',
+      })
+    }
+    window.addEventListener(API_FORBIDDEN_EVENT, handler)
+    return () => window.removeEventListener(API_FORBIDDEN_EVENT, handler)
+  }, [showNotification])
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.isRead).length, [notifications])
 

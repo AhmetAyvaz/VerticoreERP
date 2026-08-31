@@ -86,4 +86,32 @@ public class UserPermissionService {
     public boolean hasPermission(Long userId, String permissionKey) {
         return effectivePermissionKeys(userId).contains(permissionKey);
     }
+
+    /**
+     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-9) - {@code RbacGuardInterceptor}'ın ESKİ
+     * {@code role_module_permissions} denetimine EK olarak bu YENİ dinamik izin ağacını da
+     * onurlandırması için (union / "herhangi biri izin veriyorsa geç"). Böylece yeni Rol
+     * Yönetimi ekranından yapılan granular atamalar GERÇEK API erişimini de etkiler.
+     *
+     * <p>Bir kullanıcının {@code moduleKey} ({@link com.serp.domain.user.ErpModule} adı, ör.
+     * "ACCOUNTING") modülüne yeni sistemde erişimi: (a) doğrudan MODULE düğümü grant'ı varsa
+     * TÜM seviyelere (VIEW/EDIT/APPROVE) erişir - bu, kasıtlı olarak verilebilecek EN GENİŞ
+     * yetkidir ve eski "modül satırı = view+edit" davranışıyla tutarlıdır; (b) yalnızca
+     * {@code moduleKey + "."} önekli bir alt düğüm (PAGE/BUTTON) grant'ı varsa YALNIZCA
+     * {@code VIEW} verilir (yazma/onay eski sistemde kalır). Bilinmeyen/eşleşmeyen → false.
+     */
+    public boolean grantsModuleAccess(Long userId, String moduleKey, com.serp.domain.user.PermissionLevel level) {
+        if (moduleKey == null) {
+            return false;
+        }
+        Set<String> keys = effectivePermissionKeys(userId);
+        if (keys.contains(moduleKey)) {
+            return true;
+        }
+        if (level == com.serp.domain.user.PermissionLevel.VIEW) {
+            String prefix = moduleKey + ".";
+            return keys.stream().anyMatch(k -> k.startsWith(prefix));
+        }
+        return false;
+    }
 }

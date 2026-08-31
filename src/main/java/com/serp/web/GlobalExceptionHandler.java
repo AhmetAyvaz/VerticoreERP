@@ -87,7 +87,22 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        // bkz. PROGRESS madde 115 QA bulgusu (FINDING-6) - alan sınırından uzun metin (SQLState
+        // 22001 / "value too long") jenerik "veri bütünlüğü" mesajıyla anlaşılmaz kalıyordu.
+        String root = rootMessage(ex).toLowerCase(java.util.Locale.ROOT);
+        if (root.contains("value too long") || root.contains("22001")) {
+            return body(HttpStatus.BAD_REQUEST,
+                    "Girdiğiniz bir metin alanı izin verilen uzunluğu aşıyor. Lütfen daha kısa bir değer girin.");
+        }
         return body(HttpStatus.BAD_REQUEST, "Veri butunlugu ihlali: eksik zorunlu alan ya da tekil kisit catismasi");
+    }
+
+    private static String rootMessage(Throwable ex) {
+        Throwable cur = ex;
+        while (cur.getCause() != null && cur.getCause() != cur) {
+            cur = cur.getCause();
+        }
+        return cur.getMessage() != null ? cur.getMessage() : "";
     }
 
     @ExceptionHandler(Exception.class)

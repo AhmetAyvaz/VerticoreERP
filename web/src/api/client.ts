@@ -76,14 +76,32 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
+/**
+ * bkz. PROGRESS madde 115 QA bulgusu (FINDING-8) - yetki hatası (403) dönen bir istek
+ * sessizce yutulup sayfa "0 kayıt" gösteriyordu. Interceptor artık global bir olay
+ * yayınlar; `NotificationProvider` bunu dinleyip kullanıcıya bir uyarı toast'ı gösterir
+ * (apiClient React ağacının DIŞINDA olduğu için doğrudan `useNotification` çağıramaz).
+ */
+export const API_FORBIDDEN_EVENT = 'serp:api-forbidden'
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status
+    if (status === 401) {
       clearToken()
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
       }
+    } else if (status === 403) {
+      // Kullanıcıya gösterilecek mesaj bilinçli olarak jeneriktir - backend'in teknik RBAC
+      // dizesini ("role=..., module=..., level=...") toast'a sızdırmayız; ayrıntı yine
+      // Network sekmesinde/console'da görünür.
+      window.dispatchEvent(
+        new CustomEvent(API_FORBIDDEN_EVENT, {
+          detail: 'Bu sayfadaki bazı bilgilere erişim yetkiniz yok. Lütfen sistem yöneticinizle görüşün.',
+        }),
+      )
     }
     return Promise.reject(error)
   },
