@@ -1,17 +1,18 @@
 package com.serp.domain.parameter;
 
 /**
- * bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi'nin "Modül / Nesne"
- * seçimi. {@link #PRODUCT_STOCK_CODE}, {@link #PRODUCT_BARCODE} (madde 45) ve
- * {@link #WAREHOUSE_CODE} (madde 46) bu görevlerde gerçek üretim akışlarına
- * BAĞLANDI; kalanlar PRD'nin "Fatura, Sipariş, İrsaliye vb." örnekleriyle
- * tutarlı olarak ekranda TANIMLANABİLİR (admin bir numaratör oluşturup
- * canlı önizlemeyi görebilir) ama mevcut Fatura/İrsaliye/Yevmiye oluşturma
- * akışları bu görevde BİLİNÇLİ OLARAK eski `system_parameters`
- * (`*_NUMBERING_FORMAT`, `DocumentNumberingService`) tabanlı sistemde
- * bırakıldı - geniş regresyon riski taşıyan, bu PRD'nin somut/test edilebilir
- * kapsamı (asenkron barkod üretimi + EAN-13) dışında bir refactor olurdu
- * (bkz. PROGRESS.md madde 45.G, Faz 2 notu).
+ * Numaratör Yönetimi'nin "Modül / Nesne" seçimi.
+ *
+ * <p>bkz. PROGRESS madde 115 (Numaratör Konsolidasyonu - Single Source of Truth):
+ * {@link #SALES_INVOICE}, {@link #PURCHASE_INVOICE}, {@link #SALES_DELIVERY_NOTE},
+ * {@link #PURCHASE_DELIVERY_NOTE}, {@link #JOURNAL_ENTRY}, {@link #CUSTOMER_CODE},
+ * {@link #SUPPLIER_CODE} ARTIK gerçek üretim akışlarına bağlıdır ({@link
+ * com.serp.service.DocumentNumberGenerator} üzerinden - numaratör tanımlı değilse eski
+ * `*_NUMBERING_FORMAT`/`DocumentNumberingService` + atomik sequence fallback'ine graceful
+ * düşer). Kontrol Paneli'ndeki karşılık gelen `*_NUMBERING_FORMAT`/`*_AUTO_CODE_FORMAT`
+ * parametreleri V71 ile KALDIRILDI. {@link #PRODUCT_STOCK_CODE}/{@link #PRODUCT_BARCODE}/
+ * {@link #WAREHOUSE_CODE}/{@link #SALES_RETURN}/{@link #PURCHASE_RETURN}/{@link #PAYMENT}
+ * zaten önceki maddelerde bağlanmıştı - böylece TÜM türler gerçek akışa bağlıdır.
  */
 public enum NumeratorObjectType {
     PRODUCT_STOCK_CODE,
@@ -31,12 +32,7 @@ public enum NumeratorObjectType {
      * (numaratör tanımlı değilse eski `DocumentNumberingService`e GRACEFUL olarak düşer). */
     SALES_RETURN,
     PURCHASE_RETURN,
-    /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
-     * REFACTORING" bölüm 1 - Tahsilat/Ödeme Fişi. SALES_INVOICE/PURCHASE_INVOICE/JOURNAL_ENTRY
-     * ile AYNI bilinçli kapsam kararı (bkz. sınıf yorumu): admin ekranda TANIMLANABİLİR/
-     * ÖNİZLENEBİLİR, ama `Payment` entity'sinin kendi bir `paymentNumber` alanı henüz
-     * OLMADIĞINDAN (bkz. PaymentController/PaymentDto - kayıtlar şu an yalnızca DB id'siyle
-     * anılır) `PaymentController#create`e BAĞLANMADI - bu, geniş regresyon riski taşıyan ayrı
-     * bir görev (yeni alan + migration + tüm Tahsilat akışının numaratöre taşınması). */
+    /** bkz. PROGRESS madde 114 bölüm 1 - Tahsilat/Ödeme Fişi; `Payment.paymentNumber` +
+     * `PaymentController`/`BalanceOffsetController` üzerinden gerçek üretime bağlı. */
     PAYMENT
 }

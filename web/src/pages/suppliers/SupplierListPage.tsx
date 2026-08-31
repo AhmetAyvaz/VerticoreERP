@@ -5,6 +5,7 @@ import type { Supplier } from '../../api/types'
 import { Factory } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 
 /**
  * bkz. serp-spec.md SS2.1/SS2.2 (Tedarikci Tanimlama ve Listesi) ve
@@ -146,9 +147,11 @@ export function SupplierListPage() {
         title="Tedarikciler"
         badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayit` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
+          <PermissionGuard permission="PURCHASE.SUPPLIERS.CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
             + Ekle
           </button>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -157,7 +160,9 @@ export function SupplierListPage() {
         getRowId={(s) => s.id!}
         storageKey="table_supp_v1"
         onEdit={openEdit}
+        editPermission="PURCHASE.SUPPLIERS.UPDATE"
         onDelete={onDelete}
+        deletePermission="PURCHASE.SUPPLIERS.DELETE"
         selectable
         defaultPinnedKeys={['supplierCode', 'companyName']}
         defaultHiddenKeys={[

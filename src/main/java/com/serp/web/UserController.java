@@ -248,12 +248,24 @@ public class UserController {
     @PostMapping("/api/users/me/sessions/{sessionId}/revoke")
     public Map<String, Object> revokeMySession(@PathVariable Long sessionId) {
         sessionService.revoke(sessionId, "USER_LOGOUT_DEVICE");
+        // bkz. PROGRESS madde 115 - güvenlik hareket logu (UserSession entity'si audit
+        // listener'da IGNORE edildiğinden - her istekte lastSeenAt güncellenir - açıkça yazılır).
+        var actor = com.serp.audit.AuditContext.current();
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.INFO, actor.companyId(), "USER_LOGOUT",
+                "Bir cihaz oturumu kapatıldı (session #" + sessionId + ").", "UserSession", sessionId,
+                actor.userId(), actor.ipAddress(), actor.userAgent(), "LOGOUT", "USERS", actor.page(), null, null);
         return Map.of("success", true);
     }
 
     @PostMapping("/api/users/me/sessions/revoke-others")
     public Map<String, Object> revokeMyOtherSessions() {
         int count = sessionService.revokeAllExcept(CurrentUser.get().userId(), CurrentUser.get().sessionId());
+        var actor = com.serp.audit.AuditContext.current();
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.INFO, actor.companyId(), "USER_LOGOUT",
+                "Diğer tüm cihaz oturumları kapatıldı (" + count + " oturum).", "UserSession", null,
+                actor.userId(), actor.ipAddress(), actor.userAgent(), "LOGOUT", "USERS", actor.page(), null, null);
         return Map.of("count", count);
     }
 

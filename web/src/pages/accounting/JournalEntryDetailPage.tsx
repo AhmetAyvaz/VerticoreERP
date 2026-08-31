@@ -114,7 +114,7 @@ export function JournalEntryDetailPage() {
               <Trash2 size={14} /> Sil
             </button>
           )}
-          {editable && hasPermission('BTN_JOURNAL_POST') && (
+          {editable && hasPermission('ACCOUNTING.JOURNAL_ENTRIES.POST') && (
             <button type="button" className="btn btn-primary" onClick={onPost}>
               <CheckCircle2 size={14} /> Postala
             </button>

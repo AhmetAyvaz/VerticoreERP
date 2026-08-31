@@ -604,7 +604,7 @@ export function InvoiceListPage() {
                   <button type="button" title="Düzenle" onClick={() => navigate(`/sales/invoices/form?editId=${invoice.id}`)}>
                     <Pencil size={16} />
                   </button>
-                  {hasPermission('BTN_INVOICE_DELETE') && (
+                  {hasPermission('SALES.INVOICES.DELETE') && (
                     <button type="button" title="Sil" onClick={() => onDelete(invoice)}>
                       <Trash2 size={16} />
                     </button>
@@ -628,7 +628,7 @@ export function InvoiceListPage() {
                       <AlertTriangle size={16} />
                     </button>
                   )}
-                  {hasPermission('BTN_INVOICE_SEND_GIB') && (
+                  {hasPermission('SALES.INVOICES.SEND_GIB') && (
                     <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
                       <Send size={16} />
                     </button>

@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 
 const ACCOUNT_TYPE_LABELS: Record<string, string> = { KASA: 'Kasa', BANKA: 'Banka', POS: 'POS' }
 
@@ -63,9 +64,11 @@ export function CashBankAccountListPage() {
         title="Kasa/Banka Listesi"
         badge={{ icon: Wallet, text: `Toplam: ${accounts.length} Kart` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/accounts/form')}>
+          <PermissionGuard permission="FINANCE.ACCOUNTS.CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/accounts/form')}>
             <Plus size={16} /> Yeni Kart Ekle
           </button>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -75,9 +78,11 @@ export function CashBankAccountListPage() {
         searchPlaceholder="Kart ara..."
         actionsWidth="90px"
         renderRowActions={(a) => (
-          <button className="icon-btn" title="Düzenle" onClick={() => navigate(`/finance/accounts/form?id=${a.id}`)}>
-            Düzenle
-          </button>
+          <PermissionGuard permission="FINANCE.ACCOUNTS.UPDATE">
+            <button className="icon-btn" title="Düzenle" onClick={() => navigate(`/finance/accounts/form?id=${a.id}`)}>
+              Düzenle
+            </button>
+          </PermissionGuard>
         )}
       />
     </div>

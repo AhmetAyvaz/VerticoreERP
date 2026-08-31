@@ -333,7 +333,7 @@ export function PaymentListPage() {
                   </button>
                 )
               })}
-            {!isCheckRow(p) && p.status !== 'CANCELLED' && hasPermission('BTN_PAYMENT_CANCEL') && (
+            {!isCheckRow(p) && p.status !== 'CANCELLED' && hasPermission('FINANCE.TRANSACTIONS.CANCEL') && (
               <button type="button" title="İptal Et / Ters Kayıt" onClick={() => onCancelPayment(p.id)}>
                 <XCircle size={16} />
               </button>

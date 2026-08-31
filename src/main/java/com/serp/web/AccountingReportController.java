@@ -675,10 +675,10 @@ public class AccountingReportController {
      * POSTED fişler dahil edilir (GÖREV §9 - raporlar YALNIZCA kesinleşmiş kayıtları
      * içerir). Sıralama {@code entryDate} sonra {@code entryNumber} (fiş içinde satır EKLENİŞ
      * sırası korunur, {@code JournalEntry.lines} JPA tarafından sıralı bir liste olarak
-     * yönetilir) - bu, `entryNumber`in `YEV-YYYY-NNNNNN` (sıfır dolgulu 6 haneli) formatı
-     * sayesinde AYNI yıl içinde LEKSİKOGRAFİK sıralamanın SAYISAL sıralamayla ÖRTÜŞTÜĞÜ
-     * varsayımına dayanır (bkz. `DocumentNumberingService`) - farklı bir format
-     * parametresiyle DEĞİŞTİRİLİRSE bu varsayım YENİDEN GÖZDEN GEÇİRİLMELİDİR.
+     * yönetilir). bkz. PROGRESS madde 115 - yevmiye numarası artık Numaratör Yönetimi'nden
+     * geldiğinden (kullanıcı formatı değiştirebilir) `entryNumber` LEKSİKOGRAFİK sıralaması
+     * artık güvenli DEĞİLDİR; ikincil sıra anahtarı FORMAT-BAĞIMSIZ, monoton `id` alanına
+     * çevrildi (fiş oluşturma sırası = numara sırası).
      */
     @GetMapping("/journal-book")
     @Transactional(readOnly = true)
@@ -695,7 +695,8 @@ public class AccountingReportController {
                 .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
                 .filter(e -> e.getStatus() == JournalStatus.POSTED)
                 .filter(e -> !e.getEntryDate().isBefore(effectiveStart) && !e.getEntryDate().isAfter(effectiveEnd))
-                .sorted(Comparator.comparing(JournalEntry::getEntryDate).thenComparing(JournalEntry::getEntryNumber))
+                // bkz. PROGRESS madde 115 - format-bağımsız ikincil sıra: monoton id.
+                .sorted(Comparator.comparing(JournalEntry::getEntryDate).thenComparing(JournalEntry::getId))
                 .toList();
 
         List<JournalBookLineDto> lines = new ArrayList<>();

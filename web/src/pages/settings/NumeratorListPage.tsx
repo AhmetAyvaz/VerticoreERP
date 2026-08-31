@@ -158,8 +158,8 @@ export function NumeratorListPage() {
       <p className="form-hint">
         Her modül/nesne türü için önek, ayraç, dolgu ve sayaç biçimini burada tanımlayın. Önekte <code>{'{CATEGORY_CODE}'}</code>,{' '}
         <code>{'{YYYY}'}</code> ve <code>{'{YY}'}</code> dinamik tokenları kullanılabilir. Yalnızca <strong>Stok Kartı Kodu</strong> ve{' '}
-        <strong>Ürün Barkodu</strong>, <strong>Depo Kodu</strong>, <strong>Satış/Satın Alma İadesi</strong> ve <strong>Tahsilat / Ödeme Fişi</strong> şu an
-        gerçek üretime bağlıdır; diğerleri ileriki bir fazda mevcut akışlara bağlanacaktır.
+        <strong>tüm nesne türleri</strong> (Fatura, İrsaliye, Yevmiye Fişi, Müşteri/Tedarikçi Kodu, Ürün Kodu/Barkodu, Depo Kodu,
+        İade, Tahsilat/Ödeme) gerçek üretim akışlarına bağlıdır ve buradan tek merkezden yönetilir (bkz. PROGRESS madde 115).
       </p>
       <DataTable
         rows={numerators}

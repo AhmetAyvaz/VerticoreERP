@@ -2,26 +2,24 @@ import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { apiClient } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 
 /**
- * bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
- * REFACTORING" bölüm 9.B - "UI Directives: hasPermission('BTN_KEY') kontrolü ile yetkisiz
- * butonları DOM'dan kaldır veya disabled yap." `/api/users/me/permissions` (bkz.
- * UserPermissionService) TEK seferlik istekle çekilip modül-seviyesinde ÖNBELLEKLENİR
- * (SystemSettingsContext.tsx'teki AYNI "ağır bir kütüphane eklemek yerine tek, paylaşılan
- * cache" ilkesi) - her `usePermissions()` çağıran bileşen AYNI, tek isteği paylaşır.
+ * bkz. PROGRESS madde 115 (Full RBAC) - "Dinamik ve Tam Kapsamlı İstemci Yetkilendirme".
+ * `/api/users/me/permissions` (bkz. UserPermissionService) TEK seferlik istekle çekilip
+ * modül-seviyesinde ÖNBELLEKLENİR - her `usePermissions()` çağıran bileşen AYNI isteği paylaşır.
  *
- * <p><b>Bilinçli kapsam kararı:</b> bu hook/`<RequirePermission>` bileşeni bu görevde
- * SADECE Kullanıcı Yönetimi'nin KENDİ yeni sayfalarına (bkz. App.tsx rotaları) uygulandı -
- * uygulamadaki YÜZLERCE mevcut butonu tek tek `hasPermission()` ile sarmak, bu görevin
- * kapsamının çok ötesine geçen, ayrı ve büyük bir refactor olurdu (dürüstçe belgelenmiş,
- * bu projedeki diğer "Faz 2" kapsam kararlarıyla AYNI ilke).
+ * <p><b>ADMIN fail-open:</b> `hasPermission(key)` ADMIN için (AuthContext'ten `role`) DAİMA
+ * true döner - backend `UserPermissionService.effectivePermissionKeys`'in "ADMIN tüm anahtarlara
+ * sahiptir" ilkesiyle TUTARLI ve `permissionCatalog.ts`'e yeni eklenip HENÜZ `permissions`
+ * tablosuna sync edilmemiş bir anahtarın admin'den de gizlenmesini önler. ADMIN olmayanlar
+ * için bilinmeyen anahtar fail-CLOSED (görünmez).
  */
 let cachedPromise: Promise<Set<string>> | null = null
 
 function fetchPermissions(): Promise<Set<string>> {
   if (!cachedPromise) {
-    cachedPromise = apiClient.get<string[]>('/api/users/me/permissions').then((res) => new Set(res.data));
+    cachedPromise = apiClient.get<string[]>('/api/users/me/permissions').then((res) => new Set(res.data))
   }
   return cachedPromise
 }
@@ -30,7 +28,14 @@ export function invalidatePermissionsCache() {
   cachedPromise = null
 }
 
-export function usePermissions(): { keys: Set<string>; hasPermission: (key: string) => boolean; loading: boolean } {
+export function usePermissions(): {
+  keys: Set<string>
+  hasPermission: (key: string) => boolean
+  isAdmin: boolean
+  loading: boolean
+} {
+  const { role } = useAuth()
+  const isAdmin = role === 'ADMIN'
   const [keys, setKeys] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
 
@@ -48,7 +53,12 @@ export function usePermissions(): { keys: Set<string>; hasPermission: (key: stri
     }
   }, [])
 
-  return { keys, hasPermission: (key: string) => keys.has(key), loading }
+  return {
+    keys,
+    isAdmin,
+    hasPermission: (key: string) => isAdmin || keys.has(key),
+    loading,
+  }
 }
 
 /** Yetkisiz URL yönlendirmelerinde `/403-forbidden`e yönlendiren rota koruması. */

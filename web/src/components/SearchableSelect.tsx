@@ -1,26 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
- * bkz. GÖREV bölüm 3.B.2 - "Kullanıcı arama kutusuna 'İstiridye' yazdığında
- * sistem arka planda ID path'i çözerek tam yolu listeleyecek ve tek tıkla
- * seçtirecektir." Jenerik, tek-değerli bir Autocomplete/Searchable Select -
- * hem `ProductForm`daki Kategori seçiminde (bkz. CategorySelect.tsx, ince
- * bir sarmalayıcı) hem Fatura/İrsaliye ürün seçim satırlarında (bkz.
- * SalesInvoiceFormPage/PurchaseInvoiceFormPage/DeliveryNoteFormPage) aynı
- * bileşen kullanılır. Native `<select>`in yerini yalnızca bu 4 noktada
- * alır - diğer tüm `<select>` kullanımlarına dokunulmadı.
+ * Jenerik, tek-değerli Autocomplete/Searchable Select - Kategori seçimi (CategorySelect.tsx),
+ * Fatura/İrsaliye ürün seçim satırları ve Yevmiye Fişi hesap kodu hücresi bu bileşeni paylaşır.
  *
- * bkz. GÖREV bölüm 2 (UI/UX Hataları) - `tableCell` açıkken menü artık
- * `.searchable-select`in içine `position:absolute` ile DEĞİL, `position:fixed`
- * (ekran koordinatlarından, `getBoundingClientRect` ile hesaplanan) olarak
- * render edilir - DataTable'ın kendi kolon-gorunurlugu popover'i (bkz.
- * DataTable.tsx `grid-columns-menu`) ile AYNI teknik: `.items-table` gibi bir
- * tablo satırının/hücresinin `overflow` sınırından bağımsız olarak üst
- * katmanda (`z-index:9999`) açılır, altı kesilmez. Klavye ile Yukarı/Aşağı/
- * Enter/Escape desteği de bu görevle eklendi - ÖZELLİKLE Enter tuşu menü
- * açıkken `preventDefault()` ile yakalanır ki bir `<form>` içindeki bu
- * input'ta Enter'a basmak (satır seçmek amacıyla) formu ERKENDEN submit
- * ETMESİN (bkz. GÖREV "Form Submit Guard").
+ * bkz. PROGRESS madde 115 alan 4.A/4.B - "dropdown aşağı kayıyor" hatası: menü artık HER
+ * modda `document.body`'ye portal ile render edilir (hiçbir ata `overflow`/`transform`/`filter`
+ * kırpmasına takılmaz) ve konumu (a) açılışta `requestAnimationFrame` ile, (b) açıkken
+ * `scroll` (capture) + `resize` olaylarında YENİDEN hesaplanır (odaklanınca input viewport'a
+ * kayarken bayat `getBoundingClientRect` sorunu çözüldü); alt kenara sığmıyorsa yukarı açılır.
  */
 export function SearchableSelect<T>({
   options,
@@ -40,23 +29,43 @@ export function SearchableSelect<T>({
   onChange: (id: number) => void
   placeholder?: string
   required?: boolean
-  /** bkz. GÖREV bölüm 2 - tablo hücresi (satır yüksekliğine hapsolan) içinde kullanılıyorsa true. */
+  /** Tablo hücresi (satır yüksekliğine hapsolan) içinde kullanılıyorsa true - yalnızca menü
+   * genişliğini input'a eşitlemek için; konumlandırma artık her iki modda AYNIdır. */
   tableCell?: boolean
-  /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
-   * Salt Okunur (TASLAK olmayan belge) formlarında bu seçim de disabled olmalıdır. */
   disabled?: boolean
 }) {
   const selected = options.find((o) => getId(o) === value)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [highlighted, setHighlighted] = useState(0)
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number; dropUp: boolean } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  const MENU_MAX_HEIGHT = 240
+
+  const recomputePos = useCallback(() => {
+    const rect = inputRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const spaceBelow = window.innerHeight - rect.bottom
+    const menuHeight = Math.min(menuRef.current?.scrollHeight ?? MENU_MAX_HEIGHT, MENU_MAX_HEIGHT)
+    const dropUp = spaceBelow < menuHeight + 8 && rect.top > spaceBelow
+    setMenuPos({
+      top: dropUp ? rect.top - menuHeight - 2 : rect.bottom + 2,
+      left: rect.left,
+      width: rect.width,
+      dropUp,
+    })
+  }, [])
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        containerRef.current && !containerRef.current.contains(target) &&
+        menuRef.current && !menuRef.current.contains(target)
+      ) {
         setOpen(false)
         setQuery('')
       }
@@ -65,24 +74,31 @@ export function SearchableSelect<T>({
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
 
-  // bkz. yorum - DataTable.tsx'teki gerçek çark-popover kırpması düzeltmesiyle (bkz.
-  // PROGRESS.md madde 40) AYNI teknik: fixed konumlandırma, `overflow`lu bir
-  // kapsayıcının kırpmasından bağımsızdır.
+  // bkz. sınıf yorumu - açıkken scroll/resize'da yeniden konumla.
+  useEffect(() => {
+    if (!open) return
+    const handler = () => recomputePos()
+    window.addEventListener('scroll', handler, true)
+    window.addEventListener('resize', handler)
+    return () => {
+      window.removeEventListener('scroll', handler, true)
+      window.removeEventListener('resize', handler)
+    }
+  }, [open, recomputePos])
+
+  useLayoutEffect(() => {
+    if (open) {
+      requestAnimationFrame(recomputePos)
+    }
+  }, [open, query, recomputePos])
+
   const openMenu = () => {
     setOpen(true)
     setQuery('')
     setHighlighted(0)
-    if (tableCell) {
-      const rect = inputRef.current?.getBoundingClientRect()
-      if (rect) setMenuPos({ top: rect.bottom + 2, left: rect.left, width: rect.width })
-    }
   }
 
-  // bkz. DataTable.tsx'teki AYNI arama deseni - duz .toLowerCase() (varsayilan yerel ayar)
-  // kullanilir. `.toLocaleLowerCase('tr')` BILINCLI OLARAK KULLANILMADI: Turkce yerel
-  // ayarinda BUYUK 'I' kucuk 'i' DEGIL noktasiz 'ı'ya donusur (bkz. "Turkish I problem") -
-  // bu, ASCII 'I' ile yazilmis bir kategori adinin ('Istiridye' gibi) sade 'i' ile aranince
-  // ESLESMEMESINE yol acan gercek bir hataydi (Playwright/gercek Chrome ile bulundu).
+  // bkz. DataTable.tsx AYNI arama deseni - düz .toLowerCase() (Türkçe "I problem" için bilinçli).
   const filtered = options.filter((o) => getLabel(o).toLowerCase().includes(query.toLowerCase()))
 
   const selectAt = (index: number) => {
@@ -102,8 +118,7 @@ export function SearchableSelect<T>({
       e.preventDefault()
       setHighlighted((h) => Math.max(h - 1, 0))
     } else if (e.key === 'Enter') {
-      // bkz. GÖREV bölüm 2 (Form Submit Guard) - menü acikken Enter DAIMA burada
-      // tuketilir; formun kendi submit'i asla bu tusla erkenden tetiklenmez.
+      // bkz. Form Submit Guard - menü açıkken Enter DAİMA burada tüketilir.
       e.preventDefault()
       e.stopPropagation()
       if (filtered.length > 0) selectAt(highlighted)
@@ -113,27 +128,39 @@ export function SearchableSelect<T>({
     }
   }
 
-  const menu = open && (
-    <div
-      className="searchable-select-menu"
-      style={tableCell && menuPos ? { position: 'fixed', top: menuPos.top, left: menuPos.left, width: menuPos.width } : undefined}
-    >
-      {filtered.length === 0 && <div className="searchable-select-empty">Sonuc bulunamadi</div>}
-      {filtered.map((o, i) => (
-        <div
-          key={getId(o)}
-          className={`searchable-select-option${i === highlighted ? ' searchable-select-option-highlighted' : ''}`}
-          onMouseEnter={() => setHighlighted(i)}
-          onMouseDown={(e) => {
-            e.preventDefault()
-            selectAt(i)
-          }}
-        >
-          {getLabel(o)}
-        </div>
-      ))}
-    </div>
-  )
+  const menu =
+    open && menuPos
+      ? createPortal(
+          <div
+            ref={menuRef}
+            className={`searchable-select-menu${tableCell ? ' searchable-select-menu-cell' : ''}`}
+            style={{
+              position: 'fixed',
+              top: menuPos.top,
+              left: menuPos.left,
+              width: menuPos.width,
+              maxHeight: MENU_MAX_HEIGHT,
+              zIndex: 9999,
+            }}
+          >
+            {filtered.length === 0 && <div className="searchable-select-empty">Sonuç bulunamadı</div>}
+            {filtered.map((o, i) => (
+              <div
+                key={getId(o)}
+                className={`searchable-select-option${i === highlighted ? ' searchable-select-option-highlighted' : ''}`}
+                onMouseEnter={() => setHighlighted(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  selectAt(i)
+                }}
+              >
+                {getLabel(o)}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )
+      : null
 
   return (
     <div className={`searchable-select${tableCell ? ' searchable-select-table-cell' : ''}`} ref={containerRef}>

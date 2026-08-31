@@ -56,22 +56,19 @@ public class FiscalYearClosingService {
     private final ProfitLossCalculationService profitLossCalculationService;
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final JournalEntryRepository journalEntryRepository;
-    private final DocumentSequenceService documentSequenceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
 
     public FiscalYearClosingService(
             FiscalYearService fiscalYearService,
             ProfitLossCalculationService profitLossCalculationService,
             ChartOfAccountRepository chartOfAccountRepository,
             JournalEntryRepository journalEntryRepository,
-            DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberGenerator documentNumberGenerator) {
         this.fiscalYearService = fiscalYearService;
         this.profitLossCalculationService = profitLossCalculationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.journalEntryRepository = journalEntryRepository;
-        this.documentSequenceService = documentSequenceService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     /** Sonuç: kapanış sonrası {@link FiscalYear} + üretilen KAPANIŞ fişi (P&L hareketi
@@ -193,8 +190,9 @@ public class FiscalYearClosingService {
      * AYNI diziden numara alır, GÖREV'in "her fiş benzersiz numaralandırılmalı" kuralıyla
      * TUTARLI). */
     private String nextEntryNumber(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "ACCT_JOURNAL");
-        return documentNumberingService.generate(companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
+        return documentNumberGenerator.generate(
+                companyId, com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
+                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL");
     }
 
     /** @param closingEntry null ise (a) zaten kapatılmıştı (idempotency) ya da (b) net sonuç

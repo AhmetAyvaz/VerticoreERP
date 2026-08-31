@@ -5,6 +5,7 @@ import type { Customer } from '../../api/types'
 import { Users } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 
 /**
  * bkz. serp-spec.md SS1.1/SS1.2 (Musteri Tanimlama ve Listesi) ve
@@ -149,9 +150,11 @@ export function CustomerListPage() {
         title="Musteriler"
         badge={{ icon: Users, text: `Toplam: ${customers.length} Kayit` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
+          <PermissionGuard permission="SALES.CUSTOMERS.CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
             + Ekle
           </button>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -160,7 +163,9 @@ export function CustomerListPage() {
         getRowId={(c) => c.id!}
         storageKey="table_cust_v1"
         onEdit={openEdit}
+        editPermission="SALES.CUSTOMERS.UPDATE"
         onDelete={onDelete}
+        deletePermission="SALES.CUSTOMERS.DELETE"
         selectable
         defaultPinnedKeys={['customerCode', 'companyName']}
         defaultHiddenKeys={[

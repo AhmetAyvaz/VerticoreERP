@@ -2,13 +2,33 @@ import { useEffect, useState } from 'react'
 import { History } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import type { AuditLogEntry } from '../../api/types'
+import { AuditDiffModal } from '../../components/AuditDiffModal'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 
 const SEVERITY_LABELS: Record<string, string> = { INFO: 'Info', WARNING: 'Warning', CRITICAL: 'Critical' }
 const SEVERITY_BADGE: Record<string, string> = { INFO: 'status-default', WARNING: 'status-pending', CRITICAL: 'status-cancelled' }
-const ACTION_TYPES = ['CREATE', 'READ', 'UPDATE', 'DELETE', 'LOGIN_FAILED', 'EXPORT', 'BUTTON_CLICK']
+const ACTION_TYPES = ['CREATE', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'EXPORT']
+
+/** bkz. PROGRESS madde 115 - "İşlem Tipi (Ekleme/Silme/Güncelleme)" Türkçe rozet. */
+const ACTION_LABELS: Record<string, string> = {
+  CREATE: 'Ekleme',
+  UPDATE: 'Güncelleme',
+  DELETE: 'Silme',
+  LOGIN: 'Giriş',
+  LOGOUT: 'Çıkış',
+  LOGIN_FAILED: 'Başarısız Giriş',
+  EXPORT: 'Dışa Aktarma',
+}
+const ACTION_BADGE: Record<string, string> = {
+  CREATE: 'status-approved',
+  UPDATE: 'status-pending',
+  DELETE: 'status-cancelled',
+  LOGIN: 'status-default',
+  LOGOUT: 'status-default',
+  LOGIN_FAILED: 'status-cancelled',
+  EXPORT: 'status-default',
+}
 
 /** bkz. NumeratorListPage.tsx vb. - milisaniye hassasiyetli zaman damgası (GÖREV bölüm
  * 9.D "Milisaniye hassasiyetli Tarih/Saat"). */
@@ -41,12 +61,19 @@ export function AuditLogListPage() {
     { key: 'page', header: 'Sayfa', accessor: (l) => l.page ?? '-', filterType: 'text', width: '140px' },
     {
       key: 'actionType',
-      header: 'Eylem Tipi',
-      accessor: (l) => l.actionType ?? l.eventType,
+      header: 'İşlem Tipi',
+      accessor: (l) => ACTION_LABELS[l.actionType ?? ''] ?? l.actionType ?? l.eventType,
       filterType: 'enum',
-      enumOptions: ACTION_TYPES,
+      enumOptions: ACTION_TYPES.map((a) => ACTION_LABELS[a] ?? a),
       width: '130px',
+      render: (l) =>
+        l.actionType ? (
+          <span className={`status-badge ${ACTION_BADGE[l.actionType] ?? 'status-default'}`}>{ACTION_LABELS[l.actionType] ?? l.actionType}</span>
+        ) : (
+          <span>{l.eventType}</span>
+        ),
     },
+    { key: 'entity', header: 'Nesne', accessor: (l) => l.relatedEntity ?? '-', filterType: 'text', width: '120px' },
     { key: 'message', header: 'Mesaj', accessor: (l) => l.message, filterType: 'text', width: 'minmax(220px, 2fr)' },
     {
       key: 'severity',
@@ -75,40 +102,21 @@ export function AuditLogListPage() {
         actionsWidth="90px"
         renderRowActions={(l) =>
           l.entityBefore || l.entityAfter ? (
-            <button type="button" title="Değişiklik Detayını Gör (JSON Diff)" onClick={() => setDiffLog(l)}>
-              Diff
+            <button type="button" title="Değişiklik Detayını Gör" onClick={() => setDiffLog(l)}>
+              Detay
             </button>
           ) : null
         }
       />
 
       {diffLog && (
-        <Modal title={`Değişiklik Detayı - ${diffLog.eventType}`} onClose={() => setDiffLog(null)} wide>
-          <div className="form-grid-2">
-            <div>
-              <h4>Önceki Hâl</h4>
-              <pre style={{ background: 'var(--color-bg)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', overflow: 'auto', fontSize: '0.78rem' }}>
-                {formatJson(diffLog.entityBefore)}
-              </pre>
-            </div>
-            <div>
-              <h4>Yeni Hâl</h4>
-              <pre style={{ background: 'var(--color-bg)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', overflow: 'auto', fontSize: '0.78rem' }}>
-                {formatJson(diffLog.entityAfter)}
-              </pre>
-            </div>
-          </div>
-        </Modal>
+        <AuditDiffModal
+          title={`Değişiklik Detayı - ${ACTION_LABELS[diffLog.actionType ?? ''] ?? diffLog.eventType} (${diffLog.relatedEntity ?? ''})`}
+          before={diffLog.entityBefore}
+          after={diffLog.entityAfter}
+          onClose={() => setDiffLog(null)}
+        />
       )}
     </div>
   )
-}
-
-function formatJson(raw?: string): string {
-  if (!raw) return '(veri yok)'
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2)
-  } catch {
-    return raw
-  }
 }

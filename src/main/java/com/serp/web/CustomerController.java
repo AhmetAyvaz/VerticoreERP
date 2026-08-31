@@ -10,7 +10,8 @@ import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.PartyGroupRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
-import com.serp.service.DocumentNumberingService;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
@@ -37,7 +38,7 @@ public class CustomerController {
     private static final String SCREEN_KEY = "sales.customers.form";
 
     private final CustomerRepository customerRepository;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final InvoiceRepository invoiceRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
@@ -52,7 +53,7 @@ public class CustomerController {
 
     public CustomerController(
             CustomerRepository customerRepository,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             InvoiceRepository invoiceRepository,
             DeletePolicyService deletePolicyService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
@@ -66,7 +67,7 @@ public class CustomerController {
             PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.customerRepository = customerRepository;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.invoiceRepository = invoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -125,7 +126,7 @@ public class CustomerController {
         // POS-customerId sorununun ayni turu tekrar eder (asla dolu olmayan bir "zorunlu" alan).
         String customerCode = request.getCustomerCode() != null
                 ? request.getCustomerCode()
-                : documentNumberingService.generate(companyId, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", customerRepository.count() + 1);
+                : documentNumberGenerator.generate(companyId, NumeratorObjectType.CUSTOMER_CODE, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", "CUSTOMER_CODE");
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
 

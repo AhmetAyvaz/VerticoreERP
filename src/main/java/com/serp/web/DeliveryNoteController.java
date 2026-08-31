@@ -19,7 +19,8 @@ import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DeliveryNoteService;
 import com.serp.service.DeliveryNoteToInvoiceService;
-import com.serp.service.DocumentNumberingService;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.web.dto.ConvertDeliveryNotesRequest;
 import com.serp.web.dto.DeliveryNoteDto;
@@ -52,7 +53,7 @@ public class DeliveryNoteController {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final DeliveryNoteService deliveryNoteService;
     private final DeliveryNoteToInvoiceService deliveryNoteToInvoiceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final DeliveryNoteMapper deliveryNoteMapper;
     private final InvoiceMapper invoiceMapper;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
@@ -70,7 +71,7 @@ public class DeliveryNoteController {
             DeliveryNoteRepository deliveryNoteRepository,
             DeliveryNoteService deliveryNoteService,
             DeliveryNoteToInvoiceService deliveryNoteToInvoiceService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             DeliveryNoteMapper deliveryNoteMapper,
             InvoiceMapper invoiceMapper,
             PurchaseInvoiceMapper purchaseInvoiceMapper,
@@ -86,7 +87,7 @@ public class DeliveryNoteController {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.deliveryNoteMapper = deliveryNoteMapper;
         this.invoiceMapper = invoiceMapper;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
@@ -205,11 +206,16 @@ public class DeliveryNoteController {
         DeliveryNote deliveryNote = new DeliveryNote();
         deliveryNote.setCompanyId(companyId);
         deliveryNote.setDirection(direction);
-        String numberingFormatKey = direction == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
+        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (yön'e göre SALES/PURCHASE_DELIVERY_NOTE) tek kaynak.
+        NumeratorObjectType numeratorType =
+                direction == Direction.SALES ? NumeratorObjectType.SALES_DELIVERY_NOTE : NumeratorObjectType.PURCHASE_DELIVERY_NOTE;
+        String fallbackFormatKey = direction == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
         deliveryNote.setDeliveryNoteNumber(
                 request.getDeliveryNoteNumber() != null
                         ? request.getDeliveryNoteNumber()
-                        : documentNumberingService.generate(companyId, numberingFormatKey, "IRS", deliveryNoteRepository.count() + 1));
+                        : documentNumberGenerator.generate(
+                                companyId, numeratorType, fallbackFormatKey,
+                                direction == Direction.SALES ? "IRS" : "GIRS", numeratorType.name()));
         deliveryNote.setSource(request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource()));
         applyRequestToDeliveryNote(deliveryNote, request, companyId, screenKey);
 

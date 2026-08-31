@@ -12,8 +12,9 @@ import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PartyAddressRepository;
 import com.serp.security.CurrentUser;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.service.BusinessRuleViolationException;
-import com.serp.service.DocumentNumberingService;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.FieldDefinitionValidationService;
@@ -43,7 +44,7 @@ public class SalesInvoiceController {
     private final SalesInvoiceService salesInvoiceService;
     private final InvoiceMapper invoiceMapper;
     private final SalesRuleValidationService salesRuleValidationService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final DomainEventDispatcher domainEventDispatcher;
     private final SystemParameterService systemParameterService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
@@ -59,7 +60,7 @@ public class SalesInvoiceController {
             SalesInvoiceService salesInvoiceService,
             InvoiceMapper invoiceMapper,
             SalesRuleValidationService salesRuleValidationService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             DomainEventDispatcher domainEventDispatcher,
             SystemParameterService systemParameterService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
@@ -73,7 +74,7 @@ public class SalesInvoiceController {
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
         this.salesRuleValidationService = salesRuleValidationService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.domainEventDispatcher = domainEventDispatcher;
         this.systemParameterService = systemParameterService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -216,11 +217,13 @@ public class SalesInvoiceController {
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
+        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (SALES_INVOICE) tek kaynak; tanımlı
+        // değilse eski format param + atomik sequence fallback (bkz. DocumentNumberGenerator).
         invoice.setInvoiceNumber(
                 request.getInvoiceNumber() != null
                         ? request.getInvoiceNumber()
-                        : documentNumberingService.generate(
-                                companyId, "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
+                        : documentNumberGenerator.generate(
+                                companyId, NumeratorObjectType.SALES_INVOICE, "SALES_INV_NUMBERING_FORMAT", "FAT", "SALES_INVOICE"));
         invoice.setCreatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);

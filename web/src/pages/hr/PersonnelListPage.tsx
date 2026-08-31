@@ -6,6 +6,7 @@ import type { Employee, MasterDataItem } from '../../api/types'
 import { Pencil, UserCheck, UserMinus, Users } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 import { formatMoney } from '../../utils/reportExport'
 import { masterDataValue, useMasterData } from '../../hooks/useMasterData'
 
@@ -99,9 +100,11 @@ export function PersonnelListPage() {
         title="Personel Listesi"
         badge={{ icon: Users, text: 'Ozluk Yonetimi' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/hr/operations/employees/create')}>
-            + Yeni Ekle
-          </button>
+          <PermissionGuard permission="HR.EMPLOYEES.CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/hr/operations/employees/create')}>
+              + Yeni Ekle
+            </button>
+          </PermissionGuard>
         }
       />
 

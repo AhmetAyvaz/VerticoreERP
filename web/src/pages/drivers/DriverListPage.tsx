@@ -6,6 +6,7 @@ import type { Driver } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 import { isValidTcknMod11, sanitizePlate } from '../../utils/tckn'
 
 const CARRIER_TYPE_LABELS: Record<string, string> = { SIRKET: 'Şirket (Kurumsal)', SAHIS: 'Şahıs Nakliyecisi' }
@@ -90,9 +91,11 @@ export function DriverListPage() {
         title="Şoför Listesi"
         badge={{ icon: Truck, text: `Toplam: ${drivers.length} Şoför` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
+          <PermissionGuard permission="HR.DRIVERS.CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
             + Yeni Şoför Ekle
           </button>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -100,7 +103,9 @@ export function DriverListPage() {
         columns={columns}
         getRowId={(d) => d.id!}
         onEdit={openEdit}
+        editPermission="HR.DRIVERS.UPDATE"
         onDelete={onDelete}
+        deletePermission="HR.DRIVERS.DELETE"
         searchPlaceholder="Şoför ara..."
         storageKey="table_drivers_v1"
       />

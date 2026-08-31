@@ -104,6 +104,19 @@ export function SystemControlPanelPage() {
         ))}
       </div>
 
+      {/* bkz. PROGRESS madde 115 (Numaratör Konsolidasyonu - Single Source of Truth) - belge
+          numara/kod formatı parametreleri Kontrol Paneli'nden KALDIRILDI (V71); artık yalnızca
+          Numaratör Yönetimi'nden yönetilir. */}
+      {['SALES', 'PURCHASE', 'ACCOUNTING'].includes(activeTab) && (
+        <div className="dynamic-row-empty" style={{ textAlign: 'left', marginBottom: 'var(--space-4)' }}>
+          Fatura, İrsaliye, Yevmiye Fişi ve Cari (Müşteri/Tedarikçi) kodu numara biçimleri artık{' '}
+          <a href="/settings/numerators" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            Sistem → Numaratör Yönetimi
+          </a>{' '}
+          ekranından yönetilir (tek kaynak).
+        </div>
+      )}
+
       {loading ? (
         <p>Yükleniyor...</p>
       ) : paramsForTab.length === 0 ? (

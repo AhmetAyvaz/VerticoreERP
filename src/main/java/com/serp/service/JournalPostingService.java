@@ -30,8 +30,7 @@ public class JournalPostingService {
 
     private final PostingRuleEngine postingRuleEngine;
     private final JournalEntryRepository journalEntryRepository;
-    private final DocumentNumberingService documentNumberingService;
-    private final DocumentSequenceService documentSequenceService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final ExchangeRateService exchangeRateService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
@@ -39,15 +38,13 @@ public class JournalPostingService {
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
             JournalEntryRepository journalEntryRepository,
-            DocumentNumberingService documentNumberingService,
-            DocumentSequenceService documentSequenceService,
+            DocumentNumberGenerator documentNumberGenerator,
             AccountingPeriodLockService accountingPeriodLockService,
             ExchangeRateService exchangeRateService,
             JournalVoucherTypeResolver journalVoucherTypeResolver) {
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
-        this.documentNumberingService = documentNumberingService;
-        this.documentSequenceService = documentSequenceService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.exchangeRateService = exchangeRateService;
         this.journalVoucherTypeResolver = journalVoucherTypeResolver;
@@ -135,7 +132,10 @@ public class JournalPostingService {
 
     /** bkz. PHASE 3 (Muhasebe Altyapısı) - atomik sayaç. */
     private String nextEntryNumber(PostingContext context) {
-        long sequence = documentSequenceService.next(context.getCompanyId(), "ACCT_JOURNAL");
-        return documentNumberingService.generate(context.getCompanyId(), "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
+        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (JOURNAL_ENTRY) tek kaynak; tanımlı
+        // değilse eski ACCT_JOURNAL_NUMBERING_FORMAT + ACCT_JOURNAL atomik sequence fallback.
+        return documentNumberGenerator.generate(
+                context.getCompanyId(), com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
+                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL");
     }
 }

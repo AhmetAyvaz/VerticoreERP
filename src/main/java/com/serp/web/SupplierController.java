@@ -10,7 +10,8 @@ import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.DeletePolicyService;
-import com.serp.service.DocumentNumberingService;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.EfaturaMukellefiyetLookupService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PartyAddressUpsertService;
@@ -37,7 +38,7 @@ public class SupplierController {
     private static final String SCREEN_KEY = "purchases.suppliers.form";
 
     private final SupplierRepository supplierRepository;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final DeletePolicyService deletePolicyService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
@@ -52,7 +53,7 @@ public class SupplierController {
 
     public SupplierController(
             SupplierRepository supplierRepository,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             DeletePolicyService deletePolicyService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
@@ -66,7 +67,7 @@ public class SupplierController {
             PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.supplierRepository = supplierRepository;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deletePolicyService = deletePolicyService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -115,7 +116,7 @@ public class SupplierController {
         // supplier_code her zaman otomatik uretilir (bkz. CustomerController'daki ayni desen).
         String supplierCode = request.getSupplierCode() != null
                 ? request.getSupplierCode()
-                : documentNumberingService.generate(companyId, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", supplierRepository.count() + 1);
+                : documentNumberGenerator.generate(companyId, NumeratorObjectType.SUPPLIER_CODE, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", "SUPPLIER_CODE");
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
         partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
 

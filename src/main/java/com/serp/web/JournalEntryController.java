@@ -22,8 +22,8 @@ import com.serp.security.CurrentUser;
 import com.serp.service.AccountingPeriodLockService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.CariMovementService;
-import com.serp.service.DocumentNumberingService;
-import com.serp.service.DocumentSequenceService;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.SystemParameterService;
 import java.math.BigDecimal;
@@ -51,40 +51,37 @@ public class JournalEntryController {
     private static final String SCREEN_KEY = "accounting.journal_entries.form";
 
     private final JournalEntryRepository journalEntryRepository;
-    private final DocumentNumberingService documentNumberingService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final SystemParameterService systemParameterService;
-    private final DocumentSequenceService documentSequenceService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final CariMovementService cariMovementService;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final CashBankAccountRepository cashBankAccountRepository;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
-            DocumentNumberingService documentNumberingService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             ChartOfAccountRepository chartOfAccountRepository,
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             SystemParameterService systemParameterService,
-            DocumentSequenceService documentSequenceService,
+            DocumentNumberGenerator documentNumberGenerator,
             CariMovementService cariMovementService,
             AccountingPeriodLockService accountingPeriodLockService,
             CashBankAccountRepository cashBankAccountRepository) {
         this.journalEntryRepository = journalEntryRepository;
-        this.documentNumberingService = documentNumberingService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.systemParameterService = systemParameterService;
-        this.documentSequenceService = documentSequenceService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.cariMovementService = cariMovementService;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.cashBankAccountRepository = cashBankAccountRepository;
@@ -139,9 +136,9 @@ public class JournalEntryController {
         entry.setEntryNumber(
                 request.getEntryNumber() != null && !request.getEntryNumber().isBlank()
                         ? request.getEntryNumber()
-                        : documentNumberingService.generate(
-                                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV",
-                                documentSequenceService.next(companyId, "ACCT_JOURNAL")));
+                        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (JOURNAL_ENTRY) tek kaynak.
+                        : documentNumberGenerator.generate(
+                                companyId, NumeratorObjectType.JOURNAL_ENTRY, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
         entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
         entry.setEntryType(entryType);
         // bkz. PROGRESS madde 114 bölüm 5 - manuel fişte VUK Fiş Tipi = seçilen entryType.
@@ -422,9 +419,8 @@ public class JournalEntryController {
         JournalEntry reversal = new JournalEntry();
         reversal.setCompanyId(companyId);
         reversal.setStatus(JournalStatus.POSTED);
-        reversal.setEntryNumber(documentNumberingService.generate(
-                companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV",
-                documentSequenceService.next(companyId, "ACCT_JOURNAL")));
+        reversal.setEntryNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.JOURNAL_ENTRY, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
         reversal.setEntryDate(java.time.LocalDate.now());
         reversal.setEntryType(original.getEntryType());
         // bkz. PROGRESS madde 114 bölüm 5 - storno satırları Borç/Alacak yer değiştirdiğinden

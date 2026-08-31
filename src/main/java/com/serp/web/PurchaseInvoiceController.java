@@ -7,7 +7,8 @@ import com.serp.security.CurrentUser;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.PricingCalculator;
 import com.serp.service.PricingCalculator.LineTotals;
-import com.serp.service.DocumentNumberingService;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.PurchaseInvoiceService;
 import com.serp.web.dto.PurchaseInvoiceDto;
 import com.serp.web.dto.PurchaseInvoiceItemDto;
@@ -31,7 +32,7 @@ public class PurchaseInvoiceController {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceService purchaseInvoiceService;
     private final PurchaseInvoiceMapper purchaseInvoiceMapper;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final com.serp.repository.SupplierRepository supplierRepository;
     private final com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
@@ -43,7 +44,7 @@ public class PurchaseInvoiceController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceService purchaseInvoiceService,
             PurchaseInvoiceMapper purchaseInvoiceMapper,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             com.serp.repository.SupplierRepository supplierRepository,
             com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
@@ -53,7 +54,7 @@ public class PurchaseInvoiceController {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.supplierRepository = supplierRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
@@ -158,7 +159,9 @@ public class PurchaseInvoiceController {
         invoice.setInvoiceNumber(
                 request.getInvoiceNumber() != null
                         ? request.getInvoiceNumber()
-                        : documentNumberingService.next("ALS", java.time.LocalDate.now().getYear(), purchaseInvoiceRepository.count() + 1));
+                        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (PURCHASE_INVOICE) tek kaynak.
+                        : documentNumberGenerator.generate(
+                                companyId, NumeratorObjectType.PURCHASE_INVOICE, null, "ALS", "PURCHASE_INVOICE"));
         purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, request.getSupplierId(), invoice.getInvoiceNumber());
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));

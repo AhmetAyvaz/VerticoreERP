@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { usePermissions } from '../hooks/usePermissions'
 import { PortalMenu } from './PortalMenu'
 
 export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
@@ -64,6 +65,11 @@ interface DataTableProps<T> {
   onEdit?: (row: T) => void
   /** Verilirse satir sonunda cop kutusu (sil) ikonu gorunur. */
   onDelete?: (row: T) => void
+  /** bkz. PROGRESS madde 115 (Full RBAC) - verilirse Düzenle ikonu yalnızca kullanıcı bu
+   * izin anahtarına sahipse render edilir (`hasPermission`). Verilmezse eski davranış. */
+  editPermission?: string
+  /** bkz. editPermission - Sil ikonu için. */
+  deletePermission?: string
   /** Ekrana ozel satir aksiyonlari (orn. "Iptal Et", durum degistirme
    * butonlari) - verilirse edit/delete ikonlarinin yaninda/yerine render
    * edilir. Hicbir aksiyon (onEdit/onDelete/renderRowActions) verilmezse
@@ -141,6 +147,8 @@ export function DataTable<T>({
   getRowId,
   onEdit,
   onDelete,
+  editPermission,
+  deletePermission,
   renderRowActions,
   actionsWidth,
   pageSize: initialPageSize = 50,
@@ -303,7 +311,12 @@ export function DataTable<T>({
     })
   }
 
-  const hasActions = !!(onEdit || onDelete || renderRowActions)
+  // bkz. PROGRESS madde 115 (Full RBAC) - editPermission/deletePermission verilmişse
+  // ilgili ikon yalnızca yetki varsa gösterilir.
+  const { hasPermission } = usePermissions()
+  const canEdit = !!onEdit && (!editPermission || hasPermission(editPermission))
+  const canDelete = !!onDelete && (!deletePermission || hasPermission(deletePermission))
+  const hasActions = !!(canEdit || canDelete || renderRowActions)
   const resolvedActionsWidth = actionsWidth ?? (renderRowActions ? CUSTOM_ACTIONS_COLUMN_WIDTH : DEFAULT_ACTIONS_COLUMN_WIDTH)
   // bkz. yorum yukarida - aksiyon yoksa bile carh (gorunurluk) icin dar bir sutun.
   const showActionsColumn = hasActions || columns.length > 0
@@ -867,13 +880,13 @@ export function DataTable<T>({
                 {showActionsColumn && (
                   <div role="cell" className="data-table-td data-table-actions data-table-td-pinned-right">
                     {renderRowActions?.(row)}
-                    {onEdit && (
-                      <button type="button" title="Duzenle" onClick={() => onEdit(row)}>
+                    {canEdit && (
+                      <button type="button" title="Duzenle" onClick={() => onEdit!(row)}>
                         &#9998;
                       </button>
                     )}
-                    {onDelete && (
-                      <button type="button" title="Sil" onClick={() => onDelete(row)}>
+                    {canDelete && (
+                      <button type="button" title="Sil" onClick={() => onDelete!(row)}>
                         &#128465;
                       </button>
                     )}

@@ -5,6 +5,7 @@ import type { Product } from '../../api/types'
 import { ArrowLeftRight, Package, PackagePlus, Plus } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 import { Modal } from '../../components/Modal'
 import { StockTransferModal } from './StockTransferModal'
 
@@ -65,17 +66,19 @@ export function ProductListPage() {
           // gradyan, bkz. index.css) stilini paylaşıyor - eskiden "Stok Açılış Fişi Ekle"
           // `.btn-secondary` idi, GÖREV'in "TAMAMEN BİREBİR HİZALANACAK" talebiyle standardize
           // edildi. Sıralama GÖREV'in birebir istediği gibi: Açılış -> Transfer -> Yeni Stok.
-          <>
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/stock-opening')}>
-              <PackagePlus size={15} /> Stok Açılış Fişi Ekle
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => setTransferModalOpen(true)}>
-              <ArrowLeftRight size={15} /> Depo Transfer Fişi Ekle
-            </button>
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-              <Plus size={15} /> Yeni Stok Ekle
-            </button>
-          </>
+          <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
+            <>
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/stock-opening')}>
+                <PackagePlus size={15} /> Stok Açılış Fişi Ekle
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setTransferModalOpen(true)}>
+                <ArrowLeftRight size={15} /> Depo Transfer Fişi Ekle
+              </button>
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                <Plus size={15} /> Yeni Stok Ekle
+              </button>
+            </>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -83,7 +86,9 @@ export function ProductListPage() {
         columns={columns}
         getRowId={(p) => p.id!}
         onEdit={openEdit}
+        editPermission="INVENTORY.PRODUCTS.UPDATE"
         onDelete={onDelete}
+        deletePermission="INVENTORY.PRODUCTS.DELETE"
         selectable
         searchPlaceholder="Urun ara..."
         storageKey="table_product_v1"

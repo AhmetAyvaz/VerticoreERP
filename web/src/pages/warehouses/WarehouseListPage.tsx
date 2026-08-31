@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
@@ -75,9 +76,11 @@ export function WarehouseListPage() {
         title="Depo Listesi"
         badge={{ icon: WarehouseIcon, text: `Toplam: ${warehouses.length} Depo` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/warehouses/new')}>
+          <PermissionGuard permission="INVENTORY.WAREHOUSES.CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/warehouses/new')}>
             + Yeni Depo Ekle
           </button>
+          </PermissionGuard>
         }
       />
       <DataTable
@@ -85,7 +88,9 @@ export function WarehouseListPage() {
         columns={columns}
         getRowId={(w) => w.id!}
         onEdit={(w) => navigate(`/inventory/warehouses/${w.id}/edit`)}
+        editPermission="INVENTORY.WAREHOUSES.UPDATE"
         onDelete={onDelete}
+        deletePermission="INVENTORY.WAREHOUSES.DELETE"
         selectable
         searchPlaceholder="Depo ara..."
         storageKey="table_warehouse_v1"
