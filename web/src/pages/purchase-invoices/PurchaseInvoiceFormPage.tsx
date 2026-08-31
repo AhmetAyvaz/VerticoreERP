@@ -17,7 +17,8 @@ const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür. */
 function computeLineTotals(item: PurchaseInvoiceItem) {
   const multiplier = item.unitMultiplier || 1
-  const gross = (item.quantity || 0) * (item.unitPrice || 0) * multiplier
+  // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz satır.
+  const gross = Math.max(0, (item.quantity || 0) * (item.unitPrice || 0) * multiplier)
   const net = Math.round(gross * 100) / 100
   const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
   return { net, vat, grand: net + vat }
@@ -196,6 +197,20 @@ export function PurchaseInvoiceFormPage() {
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alani zorunludur' })
+      return
+    }
+    // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif miktar/fiyat.
+    const lineItems = items.filter((it) => it.productId)
+    if (lineItems.length === 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı eklemelisiniz.' })
+      return
+    }
+    if (lineItems.some((it) => !(Number(it.quantity) > 0))) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Her satırda Miktar 0’dan büyük olmalıdır.' })
+      return
+    }
+    if (lineItems.some((it) => Number(it.unitPrice) < 0)) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Fiyat negatif olamaz.' })
       return
     }
     try {

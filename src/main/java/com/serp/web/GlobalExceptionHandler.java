@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -129,6 +131,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Object> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
         return body(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Desteklenmeyen içerik tipi.");
+    }
+
+    /**
+     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-22) - okunamayan/hatalı biçimli istek gövdesi
+     * (ör. tarih alanına "not-a-date", sayı alanına metin) {@code HttpMessageNotReadableException}
+     * fırlatır; handler yoktu, 500 + ERROR log üretiyordu. İstemci hatası → 400.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Object> handleNotReadable(HttpMessageNotReadableException ex) {
+        return body(HttpStatus.BAD_REQUEST, "İstek gövdesi okunamadı: alan tipleri veya JSON biçimi hatalı olabilir.");
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Object> handleValidation(MethodArgumentNotValidException ex) {
+        String msg = ex.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(fe -> fe.getField() + ": " + fe.getDefaultMessage())
+                .orElse("Doğrulama hatası");
+        return body(HttpStatus.BAD_REQUEST, msg);
     }
 
     @ExceptionHandler(Exception.class)

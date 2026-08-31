@@ -38,7 +38,10 @@ function daysAgoIso(days: number): string {
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür ("Miktar × Birim Fiyat × Çarpan"). */
 function computeLineTotals(item: FormItem) {
   const multiplier = item.unitMultiplier || 1
-  const gross = (item.quantity || 0) * (item.unitPrice || 0) * multiplier
+  // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz bir
+  // satırdır; brüt tutar 0'a sabitlenir ki "Toplam İskonto" negatif görünmesin (submit ayrıca
+  // onSubmit'te engellenir).
+  const gross = Math.max(0, (item.quantity || 0) * (item.unitPrice || 0) * multiplier)
   const afterD1 = gross * (100 - (item.discount1 || 0)) / 100
   const afterD2 = afterD1 * (100 - (item.discount2 || 0)) / 100
   let net = afterD2 - (item.discountAmount || 0)
@@ -317,6 +320,22 @@ export function SalesInvoiceFormPage() {
     }
     if (invoiceDate < minInvoiceDate) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tarihi yasal olarak bugunden en fazla 7 gun geriye secilebilir' })
+      return
+    }
+    // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif
+    // miktar/fiyat zorunlu. Aksi halde negatif miktar "Toplam İskonto"yu bozuyor ve satırsız
+    // 0,00 TL taslak fatura oluşuyordu.
+    const lineItems = items.filter((it) => it.productId)
+    if (lineItems.length === 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı eklemelisiniz.' })
+      return
+    }
+    if (lineItems.some((it) => !(Number(it.quantity) > 0))) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Her satırda Miktar 0’dan büyük olmalıdır.' })
+      return
+    }
+    if (lineItems.some((it) => Number(it.unitPrice) < 0)) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Fiyat negatif olamaz.' })
       return
     }
     try {
