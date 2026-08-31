@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { BalanceSheetResponse, BalanceSheetRow } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
@@ -47,8 +47,10 @@ export function BalanceSheetPage() {
     const hasChildren = !!row.children && row.children.length > 0
     const isOpen = expanded.has(row.accountCode)
     return (
-      <>
-        <tr key={row.accountCode}>
+      // bkz. PROGRESS madde 115 QA bulgusu (FINDING-29) - `section.rows.map(renderRow)` map
+      // çıktısının key'i fragment üzerinde olmalı (kısa `<>` key alamıyordu).
+      <Fragment key={row.accountCode}>
+        <tr>
           <td>
             {hasChildren ? (
               <button type="button" className="icon-btn" onClick={() => toggleExpanded(row.accountCode)} style={{ marginRight: '0.3rem' }}>
@@ -76,7 +78,7 @@ export function BalanceSheetPage() {
               <td style={{ textAlign: 'right' }}>{money(child.amount)}</td>
             </tr>
           ))}
-      </>
+      </Fragment>
     )
   }
 
