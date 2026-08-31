@@ -16,8 +16,12 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   PURCHASE_INVOICE_CANCELLED: 'Alış Faturası İptal Edildiğinde',
   FISCAL_YEAR_CLOSED: 'Mali Yıl Kapatıldığında',
   FINANCE_PAYMENT_POSTED: 'Tahsilat/Ödeme Kaydedildiğinde',
+  CHECK_NOTE_ACCEPTED: 'Çek/Senet Kabul Edildiğinde',
   CHECK_NOTE_COLLECTED: 'Çek/Senet Tahsil Edildiğinde',
+  CHECK_NOTE_REVERSED: 'Çek/Senet Karşılıksız/İade Edildiğinde',
   HR_PAYROLL_POSTED: 'Bordro Tahakkuk Ettirildiğinde',
+  STOCK_COUNT_ADJUSTED: 'Stok Sayım Farkı Onaylandığında',
+  INTERNAL_TRANSFER_POSTED: 'Kasa/Banka İç Transfer (Virman) Yapıldığında',
   // bkz. PROGRESS madde 114 bölüm 3/4 - Cari Bakiyeden Fatura Kapama (Mahsup).
   CUSTOMER_BALANCE_OFFSET: 'Cari Bakiyeden Fatura Kapatıldığında',
 }
@@ -31,8 +35,12 @@ export const EVENT_TYPE_ICONS: Record<string, string> = {
   PURCHASE_INVOICE_CANCELLED: '⛔',
   FISCAL_YEAR_CLOSED: '📅',
   FINANCE_PAYMENT_POSTED: '💰',
+  CHECK_NOTE_ACCEPTED: '🧾',
   CHECK_NOTE_COLLECTED: '🧾',
+  CHECK_NOTE_REVERSED: '↩️',
   HR_PAYROLL_POSTED: '👥',
+  STOCK_COUNT_ADJUSTED: '📦',
+  INTERNAL_TRANSFER_POSTED: '🔀',
   CUSTOMER_BALANCE_OFFSET: '🔁',
 }
 
@@ -152,6 +160,14 @@ export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: '{SELECTED_COMMISSION_VAT_ACCOUNT} - POS Komisyon KDV' },
   { code: '{BANK_FEE_EXPENSE_ACCOUNT}', label: '{BANK_FEE_EXPENSE_ACCOUNT} - Banka Masrafı Gideri (770.03)' },
   { code: '{BANK_FEE_VAT_ACCOUNT}', label: '{BANK_FEE_VAT_ACCOUNT} - Banka Masrafı KDV (191.xx)' },
+  // bkz. PROGRESS madde 115 QA (FINDING-26) - Dinamik KDV alt-hesap yönlendirmesi: belgenin
+  // kalemlerindeki KDV oranına göre (.00/.01/.10/.20) motor otomatik böler. Kırılım yoksa
+  // güvenli fallback ".01". Çok-oranlı fatura → matris matrah/KDV kaydı.
+  { code: '{VAT_SUBACCOUNT_600}', label: '{VAT_SUBACCOUNT_600} - Yurtiçi Satışlar (KDV oranına göre 600.xx)' },
+  { code: '{VAT_SUBACCOUNT_391}', label: '{VAT_SUBACCOUNT_391} - Hesaplanan KDV (oranına göre 391.xx)' },
+  { code: '{VAT_SUBACCOUNT_153}', label: '{VAT_SUBACCOUNT_153} - Ticari Mallar (KDV oranına göre 153.xx)' },
+  { code: '{VAT_SUBACCOUNT_191}', label: '{VAT_SUBACCOUNT_191} - İndirilecek KDV (oranına göre 191.xx)' },
+  { code: '{VAT_SUBACCOUNT_610}', label: '{VAT_SUBACCOUNT_610} - Satıştan İadeler (KDV oranına göre 610.xx)' },
 ]
 
 /** bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - her `AmountBasis`in

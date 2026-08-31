@@ -40,17 +40,25 @@ public class PostingRuleController {
     /** bkz. AccountCodeResolver'ın DESTEKLEDİĞİ gerçek token'lar (bkz. DefaultCashAccountTokenStrategy/
      * DefaultPaymentAccountTokenStrategy) - kural satırı `account_code`si TDHP kodu DEĞİLSE
      * SADECE bu iki değerden biri olabilir, aksi halde motor rotayı bulamaz. */
-    private static final List<String> KNOWN_ACCOUNT_TOKENS = List.of(
-            DefaultCashAccountTokenStrategy.TOKEN,
-            DefaultPaymentAccountTokenStrategy.TOKEN,
-            // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme + Cari Mahsup kural motoru
-            // token'ları (işleme özgü - kullanıcının SEÇTİĞİ Kasa/Banka/POS kartından çözülür).
-            com.serp.engine.token.PartyAccountTokenStrategy.TOKEN,
-            com.serp.engine.token.SelectedCashAccountTokenStrategy.TOKEN,
-            com.serp.engine.token.SelectedCommissionExpenseAccountTokenStrategy.TOKEN,
-            com.serp.engine.token.SelectedCommissionVatAccountTokenStrategy.TOKEN,
-            com.serp.engine.token.BankFeeExpenseAccountTokenStrategy.TOKEN,
-            com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN);
+    private static final List<String> KNOWN_ACCOUNT_TOKENS;
+
+    static {
+        List<String> tokens = new ArrayList<>(List.of(
+                DefaultCashAccountTokenStrategy.TOKEN,
+                DefaultPaymentAccountTokenStrategy.TOKEN,
+                // bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme + Cari Mahsup kural motoru
+                // token'ları (işleme özgü - kullanıcının SEÇTİĞİ Kasa/Banka/POS kartından çözülür).
+                com.serp.engine.token.PartyAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.SelectedCashAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.SelectedCommissionExpenseAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.SelectedCommissionVatAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.BankFeeExpenseAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN));
+        // bkz. PROGRESS madde 115 QA (FINDING-26) - {VAT_SUBACCOUNT_600} vb. KDV oran alt-hesap
+        // token'ları (motor VatRateAccountRouter'da belgenin KDV kırılımına göre böler).
+        tokens.addAll(com.serp.engine.token.VatRateSubAccountToken.KNOWN);
+        KNOWN_ACCOUNT_TOKENS = List.copyOf(tokens);
+    }
 
     /** bkz. sınıf yorumu bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - gerçek fatura
      * tutarları bu aşamada (kural TASARIM zamanı, henüz hiçbir belge YOK) bilinmediğinden,

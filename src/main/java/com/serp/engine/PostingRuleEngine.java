@@ -3,9 +3,7 @@ package com.serp.engine;
 import com.serp.domain.accounting.PostingRule;
 import com.serp.domain.accounting.PostingRuleLine;
 import com.serp.domain.accounting.PostingSide;
-import com.serp.engine.amount.AmountBasisResolver;
 import com.serp.engine.condition.ConditionEvaluator;
-import com.serp.engine.token.AccountCodeResolver;
 import com.serp.repository.PostingRuleRepository;
 import java.math.BigDecimal;
 import java.util.Comparator;
@@ -24,20 +22,14 @@ public class PostingRuleEngine {
 
     private final PostingRuleRepository postingRuleRepository;
     private final ConditionEvaluator conditionEvaluator;
-    private final AmountBasisResolver amountBasisResolver;
-    private final AccountCodeResolver accountCodeResolver;
     private final VatRateAccountRouter vatRateAccountRouter;
 
     public PostingRuleEngine(
             PostingRuleRepository postingRuleRepository,
             ConditionEvaluator conditionEvaluator,
-            AmountBasisResolver amountBasisResolver,
-            AccountCodeResolver accountCodeResolver,
             VatRateAccountRouter vatRateAccountRouter) {
         this.postingRuleRepository = postingRuleRepository;
         this.conditionEvaluator = conditionEvaluator;
-        this.amountBasisResolver = amountBasisResolver;
-        this.accountCodeResolver = accountCodeResolver;
         this.vatRateAccountRouter = vatRateAccountRouter;
     }
 
@@ -47,16 +39,13 @@ public class PostingRuleEngine {
 
         for (PostingRule rule : candidates) {
             if (conditionEvaluator.evaluate(rule.getConditionJson(), context)) {
-                // bkz. PROGRESS madde 115 QA (FINDING-26) - her kural satırı, KDV oran kırılımına
-                // göre oran-bazlı alt hesaplara BÖLÜNEBİLİR (kırılım yoksa 1:1 döner, tam uyumlu).
+                // bkz. PROGRESS madde 115 QA (FINDING-26) - her kural satırının hesap/tutar
+                // çözümlemesi VatRateAccountRouter'da yapılır: {VAT_SUBACCOUNT_xxx} token'ı ise
+                // KDV oranına göre alt hesaplara BÖLÜNÜR, değilse tek satır olarak çözülür.
                 List<ResolvedPostingLine> lines = rule.getLines().stream()
                         .sorted(Comparator.comparing(PostingRuleLine::getLineOrder))
                         .flatMap(line -> vatRateAccountRouter.route(
-                                accountCodeResolver.resolve(line.getAccountCode(), context),
-                                line.getSide(),
-                                amountBasisResolver.resolve(line.getAmountBasis(), context),
-                                line.getAmountBasis(),
-                                context).stream())
+                                line.getAccountCode(), line.getSide(), line.getAmountBasis(), context).stream())
                         .toList();
                 assertBalanced(rule, lines);
                 return Optional.of(new ResolvedPosting(rule, lines));
