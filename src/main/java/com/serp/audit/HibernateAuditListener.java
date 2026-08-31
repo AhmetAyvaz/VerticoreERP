@@ -44,9 +44,11 @@ public class HibernateAuditListener
     private static final Logger log = LoggerFactory.getLogger(HibernateAuditListener.class);
 
     /** Loglanmayan entity'ler: audit tablosunun kendisi (sonsuz döngü), yüksek-hacimli/teknik
-     * kayıtlar (oturum, atomik sayaçlar). */
+     * kayıtlar (oturum, atomik sayaçlar) ve kod-tanımlı izin kataloğu senkronizasyonu (her
+     * admin girişinde ~240 satır gürültü üretirdi - bkz. PROGRESS madde 115 QA bulgusu). */
     private static final Set<String> IGNORED_SIMPLE_NAMES = Set.of(
-            "AuditLog", "UserSession", "Numerator", "DocumentSequence");
+            "AuditLog", "UserSession", "Numerator", "DocumentSequence",
+            "PermissionNode", "RolePermission", "UserPermissionOverride");
 
     private static final int MAX_JSON_LENGTH = 8000;
 

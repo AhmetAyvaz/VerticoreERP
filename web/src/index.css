@@ -739,9 +739,10 @@ select:disabled {
   /* bkz. PROGRESS madde 115 alan 4.C - göz ikonu metnin ALTINA girmesin. */
   padding-right: 2.5rem;
 }
-.login-password-toggle {
+/* bkz. PROGRESS madde 115 alan 4.C - `.login-form button` (0,0,1,1) purple gradient/padding/
+ * glow'unu EZMEK için seçici özgüllüğü artırıldı (button.login-password-toggle = 0,0,1,2). */
+.login-form button.login-password-toggle {
   position: absolute;
-  /* bkz. PROGRESS madde 115 alan 4.C - input kutusunun TAM İÇİNDE, sağ kenardan 12px. */
   right: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
@@ -759,7 +760,7 @@ select:disabled {
   cursor: pointer;
   box-shadow: none;
 }
-.login-password-toggle:hover {
+.login-form button.login-password-toggle:hover {
   color: var(--color-text);
   background: none;
 }
