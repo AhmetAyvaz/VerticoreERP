@@ -53,6 +53,7 @@ public class MasterDataController {
         if (req.getName() == null || req.getName().isBlank()) {
             throw new IllegalArgumentException("Ad zorunludur");
         }
+        validateCategoryRules(req.getCategory(), req.getCode());
 
         MasterDataItem item = new MasterDataItem();
         item.setCompanyId(companyId);
@@ -74,6 +75,7 @@ public class MasterDataController {
         return repository
                 .findByIdAndCompanyId(id, companyId)
                 .map(item -> {
+                    validateCategoryRules(item.getCategory(), req.getCode());
                     if (req.getName() != null && !req.getName().isBlank()) {
                         item.setName(req.getName().trim());
                     }
@@ -89,5 +91,20 @@ public class MasterDataController {
                     return ResponseEntity.ok(MasterDataItemMapper.toDto(repository.save(item)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-14) - jenerik Kurulum formu her kategori
+     * için serbest metin kod kabul ediyordu; "Para Birimleri"ne kodu/adı "p" olan bir kayıt
+     * eklenmiş ve tüm Müşteri/Fatura/Ödeme dropdown'larını kirletmişti. Para Birimi kodu
+     * ISO 4217 (3 harf) olmak zorundadır.
+     */
+    private void validateCategoryRules(String category, String code) {
+        if ("CURRENCY".equals(category)) {
+            if (code == null || !code.trim().matches("[A-Za-z]{3}")) {
+                throw new IllegalArgumentException(
+                        "Para Birimi kodu ISO 4217 standardında 3 harf olmalıdır (ör. TRY, USD, EUR).");
+            }
+        }
     }
 }
