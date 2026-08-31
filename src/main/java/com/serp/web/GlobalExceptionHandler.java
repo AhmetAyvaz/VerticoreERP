@@ -13,9 +13,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Servis katmanindaki dogrulama/durum hatalarini temiz JSON yanitlarina
@@ -103,6 +106,29 @@ public class GlobalExceptionHandler {
             cur = cur.getCause();
         }
         return cur.getMessage() != null ? cur.getMessage() : "";
+    }
+
+    /**
+     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-19) - Spring MVC'nin çatı-seviyesi
+     * yönlendirme istisnaları ({@code NoResourceFoundException} = rota yok,
+     * {@code HttpRequestMethodNotSupportedException} = yanlış HTTP metodu) aşağıdaki genel
+     * {@code Exception} yakalayıcısına düşüp 500 + "Beklenmeyen hata" logu üretiyordu.
+     * Bunlar istemci hatası; doğru durum kodlarıyla döndürülür ve ERROR seviyesinde
+     * loglanmaz.
+     */
+    @ExceptionHandler({NoResourceFoundException.class})
+    public ResponseEntity<Object> handleNotFound(Exception ex) {
+        return body(HttpStatus.NOT_FOUND, "İstenen kaynak bulunamadı.");
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Object> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex) {
+        return body(HttpStatus.METHOD_NOT_ALLOWED, "Bu uç nokta '" + ex.getMethod() + "' metodunu desteklemiyor.");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Object> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        return body(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Desteklenmeyen içerik tipi.");
     }
 
     @ExceptionHandler(Exception.class)
