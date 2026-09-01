@@ -76,6 +76,20 @@ public class Product {
     @Column(name = "current_stock", precision = 18, scale = 3)
     private BigDecimal currentStock = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 116 bölüm 6/7 - Onaylanmış Satış Siparişleri nedeniyle başka
+     * satışlarda kullanılması engellenen (taahhüt edilen) miktar. Kullanılabilir stok =
+     * {@code currentStock - qtyReserved}. İŞ KURALIYLA negatif olamaz ({@code
+     * StockReservationService} guard'ı). Satış Siparişi APPROVED → artar; iptal → kalan
+     * (sevk edilmemiş) kısım çözülür; İrsaliye onayı → hem currentStock hem qtyReserved düşer. */
+    @Column(name = "qty_reserved", precision = 18, scale = 3, nullable = false)
+    private BigDecimal qtyReserved = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 116 bölüm 6/17 - Onaylanmış Satın Alma Siparişleri nedeniyle
+     * gelmesi beklenen miktar. Satın Alma Siparişi APPROVED → artar; iptal → kalan çözülür;
+     * mal kabul → currentStock artar, qtyOnWay düşer. İŞ KURALIYLA negatif olamaz. */
+    @Column(name = "qty_on_way", precision = 18, scale = 3, nullable = false)
+    private BigDecimal qtyOnWay = BigDecimal.ZERO;
+
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
      * prompt bölüm 12 - Reddedilen/Kısmi Kabul'de eksik çıkan e-İrsaliye miktarları
      * SATILABİLİR {@link #currentStock}a değil buraya yazılır (bilinçli kapsam sınırı: bu

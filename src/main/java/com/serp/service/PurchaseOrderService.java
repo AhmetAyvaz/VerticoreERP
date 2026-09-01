@@ -1,0 +1,260 @@
+package com.serp.service;
+
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.PurchaseOrderStateMachine;
+import com.serp.domain.order.PurchaseOrderStatus;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
+import com.serp.repository.PurchaseOrderInvoiceRepository;
+import com.serp.repository.PurchaseOrderRepository;
+import com.serp.service.PricingCalculator.LineTotals;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 17/19 - Satın Alma Siparişi. {@link SalesOrderService} ile
+ * simetrik; rezervasyon yerine {@code qty_on_way} (beklenen tedarik). APPROVED tekrar
+ * uygulanamaz ({@link PurchaseOrderStateMachine} {@code from == to} reddeder) → çift artış YOK.
+ */
+@Service
+public class PurchaseOrderService {
+
+    private final PurchaseOrderRepository orderRepository;
+    private final StockReservationService stockReservationService;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository;
+    private final PurchaseOrderInvoiceRepository orderInvoiceRepository;
+
+    public PurchaseOrderService(
+            PurchaseOrderRepository orderRepository,
+            StockReservationService stockReservationService,
+            DocumentNumberGenerator documentNumberGenerator,
+            PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository,
+            PurchaseOrderInvoiceRepository orderInvoiceRepository) {
+        this.orderRepository = orderRepository;
+        this.stockReservationService = stockReservationService;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
+        this.orderInvoiceRepository = orderInvoiceRepository;
+    }
+
+    public List<PurchaseOrder> list(Long companyId) {
+        return orderRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId);
+    }
+
+    public PurchaseOrder get(Long companyId, Long id) {
+        return orderRepository
+                .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Satın alma siparişi bulunamadı: " + id));
+    }
+
+    @Transactional
+    public PurchaseOrder create(Long companyId, Long userId, PurchaseOrder draft) {
+        validate(draft);
+        draft.setId(null);
+        draft.setCompanyId(companyId);
+        draft.setCreatedBy(userId);
+        draft.setCreatedAt(LocalDateTime.now());
+        draft.setUpdatedAt(LocalDateTime.now());
+        draft.setStatus(PurchaseOrderStatus.DRAFT);
+        draft.setApprovalRejectionReason(null);
+        for (PurchaseOrderItem it : draft.getItems()) {
+            it.setReceivedQuantity(BigDecimal.ZERO);
+            it.setInvoicedQuantity(BigDecimal.ZERO);
+        }
+        draft.setOrderNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.PURCHASE_ORDER, null, "SAS", "PURCHASE_ORDER"));
+        recalc(draft);
+        return orderRepository.save(draft);
+    }
+
+    @Transactional
+    public PurchaseOrder update(Long companyId, Long id, PurchaseOrder updated) {
+        PurchaseOrder existing = get(companyId, id);
+        if (existing.getStatus() != PurchaseOrderStatus.DRAFT) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca TASLAK durumundaki sipariş düzenlenebilir (mevcut: " + existing.getStatus() + ").");
+        }
+        validate(updated);
+        existing.setSupplierId(updated.getSupplierId());
+        existing.setWarehouseId(updated.getWarehouseId());
+        existing.setOrderDate(updated.getOrderDate());
+        existing.setExpectedDeliveryDate(updated.getExpectedDeliveryDate());
+        existing.setSupplierReferenceNumber(updated.getSupplierReferenceNumber());
+        existing.setCurrency(updated.getCurrency());
+        existing.setPaymentType(updated.getPaymentType());
+        existing.setNotes(updated.getNotes());
+        existing.getItems().clear();
+        for (PurchaseOrderItem item : updated.getItems()) {
+            item.setId(null);
+            item.setOrder(existing);
+            item.setReceivedQuantity(BigDecimal.ZERO);
+            item.setInvoicedQuantity(BigDecimal.ZERO);
+            existing.getItems().add(item);
+        }
+        existing.setUpdatedAt(LocalDateTime.now());
+        recalc(existing);
+        return orderRepository.save(existing);
+    }
+
+    @Transactional
+    public PurchaseOrder submitForApproval(Long companyId, Long id) {
+        PurchaseOrder order = get(companyId, id);
+        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.PENDING_APPROVAL);
+        order.setStatus(PurchaseOrderStatus.PENDING_APPROVAL);
+        order.setUpdatedAt(LocalDateTime.now());
+        return orderRepository.save(order);
+    }
+
+    @Transactional
+    public PurchaseOrder rejectApproval(Long companyId, Long id, String reason) {
+        PurchaseOrder order = get(companyId, id);
+        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.DRAFT);
+        order.setStatus(PurchaseOrderStatus.DRAFT);
+        order.setApprovalRejectionReason(reason);
+        order.setUpdatedAt(LocalDateTime.now());
+        return orderRepository.save(order);
+    }
+
+    /** bkz. bölüm 17 - APPROVED: her kalem için {@code qty_on_way += quantity} (atomik). */
+    @Transactional
+    public PurchaseOrder approve(Long companyId, Long id) {
+        PurchaseOrder order = get(companyId, id);
+        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.APPROVED);
+        for (PurchaseOrderItem it : order.getItems()) {
+            stockReservationService.addOnWay(it.getProductId(), it.getQuantity());
+        }
+        order.setStatus(PurchaseOrderStatus.APPROVED);
+        order.setApprovalRejectionReason(null);
+        order.setUpdatedAt(LocalDateTime.now());
+        return orderRepository.save(order);
+    }
+
+    /** bkz. bölüm 19 - iptal edilen siparişin kalan {@code qty_on_way} miktarı çözülür. */
+    @Transactional
+    public PurchaseOrder cancel(Long companyId, Long id) {
+        PurchaseOrder order = get(companyId, id);
+        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.CANCELLED);
+        boolean hadOnWay = order.getStatus() == PurchaseOrderStatus.APPROVED
+                || order.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED
+                || order.getStatus() == PurchaseOrderStatus.FULFILLED;
+        if (hadOnWay) {
+            for (PurchaseOrderItem it : order.getItems()) {
+                BigDecimal remaining = nz(it.getQuantity()).subtract(nz(it.getReceivedQuantity()));
+                if (remaining.signum() > 0) {
+                    stockReservationService.releaseOnWay(it.getProductId(), remaining);
+                }
+            }
+        }
+        order.setStatus(PurchaseOrderStatus.CANCELLED);
+        order.setUpdatedAt(LocalDateTime.now());
+        return orderRepository.save(order);
+    }
+
+    @Transactional
+    public void softDelete(Long companyId, Long id) {
+        PurchaseOrder order = get(companyId, id);
+        if (order.getStatus() != PurchaseOrderStatus.DRAFT && order.getStatus() != PurchaseOrderStatus.CANCELLED) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca TASLAK veya İPTAL durumundaki sipariş silinebilir (mevcut: " + order.getStatus() + ").");
+        }
+        if (!orderDeliveryNoteRepository.findByIdOrderId(id).isEmpty()
+                || !orderInvoiceRepository.findByIdOrderId(id).isEmpty()) {
+            throw new BusinessRuleViolationException("Bağlı belge (İrsaliye/Fatura) olan sipariş silinemez.");
+        }
+        order.setIsDeleted(true);
+        order.setUpdatedAt(LocalDateTime.now());
+        orderRepository.save(order);
+    }
+
+    /** bkz. bölüm 19 - mal kabul {@code received_quantity}'yi güncelledikten sonra çağrılır. */
+    public void recomputeFulfillmentStatus(PurchaseOrder order) {
+        if (order.getStatus() == PurchaseOrderStatus.CANCELLED
+                || order.getStatus() == PurchaseOrderStatus.DRAFT
+                || order.getStatus() == PurchaseOrderStatus.PENDING_APPROVAL) {
+            return;
+        }
+        BigDecimal totalQty = BigDecimal.ZERO;
+        BigDecimal totalReceived = BigDecimal.ZERO;
+        for (PurchaseOrderItem it : order.getItems()) {
+            totalQty = totalQty.add(nz(it.getQuantity()));
+            totalReceived = totalReceived.add(nz(it.getReceivedQuantity()));
+        }
+        PurchaseOrderStatus target;
+        if (totalReceived.signum() <= 0) {
+            target = PurchaseOrderStatus.APPROVED;
+        } else if (totalReceived.compareTo(totalQty) < 0) {
+            target = PurchaseOrderStatus.PARTIALLY_RECEIVED;
+        } else {
+            target = PurchaseOrderStatus.FULFILLED;
+        }
+        if (target != order.getStatus()
+                && PurchaseOrderStateMachine.canTransition(order.getStatus(), target)) {
+            order.setStatus(target);
+            order.setUpdatedAt(LocalDateTime.now());
+        }
+    }
+
+    private void validate(PurchaseOrder order) {
+        if (order.getSupplierId() == null) {
+            throw new BusinessRuleViolationException("Tedarikçi zorunludur.");
+        }
+        if (order.getWarehouseId() == null) {
+            throw new BusinessRuleViolationException("Depo zorunludur.");
+        }
+        if (order.getOrderDate() == null) {
+            throw new BusinessRuleViolationException("Sipariş tarihi zorunludur.");
+        }
+        if (order.getExpectedDeliveryDate() != null
+                && order.getExpectedDeliveryDate().isBefore(order.getOrderDate())) {
+            throw new BusinessRuleViolationException("Beklenen teslim tarihi sipariş tarihinden önce olamaz.");
+        }
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            throw new BusinessRuleViolationException("En az bir kalem eklenmelidir.");
+        }
+        for (PurchaseOrderItem it : order.getItems()) {
+            if (it.getProductId() == null) {
+                throw new BusinessRuleViolationException("Kalem ürünü zorunludur.");
+            }
+            if (it.getQuantity() == null || it.getQuantity().signum() <= 0) {
+                throw new BusinessRuleViolationException("Miktar 0'dan büyük olmalıdır.");
+            }
+            if (it.getUnitPrice() == null || it.getUnitPrice().signum() < 0) {
+                throw new BusinessRuleViolationException("Birim fiyat negatif olamaz.");
+            }
+            if (it.getDiscountRate() != null && it.getDiscountRate().signum() < 0) {
+                throw new BusinessRuleViolationException("İskonto oranı negatif olamaz.");
+            }
+        }
+    }
+
+    private void recalc(PurchaseOrder order) {
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        BigDecimal grand = BigDecimal.ZERO;
+        BigDecimal discount = BigDecimal.ZERO;
+        for (PurchaseOrderItem it : order.getItems()) {
+            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getVatRate());
+            it.setLineTotal(t.net());
+            net = net.add(t.net());
+            vat = vat.add(t.vat());
+            grand = grand.add(t.grand());
+            discount = discount.add(OrderPricing.gross(it.getQuantity(), it.getUnitPrice()).subtract(t.net()));
+        }
+        order.setNetTotal(net);
+        order.setVatTotal(vat);
+        order.setGrandTotal(grand);
+        order.setDiscountTotal(discount);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}

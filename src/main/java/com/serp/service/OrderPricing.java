@@ -1,0 +1,29 @@
+package com.serp.service;
+
+import com.serp.service.PricingCalculator.LineTotals;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * bkz. PROGRESS madde 116 - Teklif/Sipariş kalem ve dip toplam hesabı. Fatura tarafındaki
+ * {@link PricingCalculator} motorunu kullanır (tek {@code discount_rate} → discount1).
+ */
+public final class OrderPricing {
+
+    private OrderPricing() {}
+
+    /** Tek satır: net (KDV hariç), vat, grand. */
+    public static LineTotals line(BigDecimal quantity, BigDecimal unitPrice, BigDecimal discountRate, BigDecimal vatRate) {
+        return PricingCalculator.computeLine(
+                nz(quantity), nz(unitPrice), nz(discountRate), null, null, nz(vatRate));
+    }
+
+    /** Brüt (iskonto öncesi) satır tutarı - "Toplam İskonto" dip toplamı için. */
+    public static BigDecimal gross(BigDecimal quantity, BigDecimal unitPrice) {
+        return nz(quantity).multiply(nz(unitPrice)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}

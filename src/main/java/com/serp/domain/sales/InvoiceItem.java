@@ -76,4 +76,10 @@ public class InvoiceItem {
      * numarası TEKRAR saklanmaz. Manuel oluşturulan faturalarda (irsaliyeden gelmeyen) null kalır. */
     @Column(name = "source_despatch_id")
     private Long sourceDespatchId;
+
+    /** bkz. PROGRESS madde 116 bölüm 21 - {@link #sourceDespatchId} ile AYNI ilke: Satış
+     * Siparişinden faturaya dönüşen satırın hangi {@code sales_order_items.id}'den geldiğini
+     * işaretler (denormalizasyon yok, yalnızca FK); manuel/irsaliyeden gelen satırlarda null. */
+    @Column(name = "source_order_item_id")
+    private Long sourceOrderItemId;
 }

@@ -56,4 +56,11 @@ public class DeliveryNoteItem {
 
     @Column(name = "rejection_reason", length = 255)
     private String rejectionReason;
+
+    /** bkz. PROGRESS madde 116 bölüm 10/21 - Sipariş (Satış/Satın Alma) → İrsaliye dönüşümünde
+     * bu satırın hangi {@code sales_order_items.id} / {@code purchase_order_items.id}'den
+     * geldiğini işaretler; irsaliye onayında sipariş satırının {@code dispatched_quantity} /
+     * {@code received_quantity}'si bu FK ile geri güncellenir. Manuel irsaliyede null. */
+    @Column(name = "source_order_item_id")
+    private Long sourceOrderItemId;
 }

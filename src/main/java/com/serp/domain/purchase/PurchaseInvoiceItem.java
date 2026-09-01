@@ -47,4 +47,9 @@ public class PurchaseInvoiceItem {
      * tarafının çoklu irsaliye birleştirme karşılığı. */
     @Column(name = "source_despatch_id")
     private Long sourceDespatchId;
+
+    /** bkz. PROGRESS madde 116 bölüm 21 - Satın Alma Siparişinden faturaya dönüşen satırın
+     * kaynak {@code purchase_order_items.id}'si (bkz. InvoiceItem.sourceOrderItemId ile AYNI). */
+    @Column(name = "source_order_item_id")
+    private Long sourceOrderItemId;
 }

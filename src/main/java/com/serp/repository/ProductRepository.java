@@ -2,10 +2,12 @@ package com.serp.repository;
 
 import com.serp.domain.inventory.Product;
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -31,4 +33,39 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     /** bkz. "PURCHASING MODULE REPORTING EXTENSION" master prompt (Rapor 2 - "Ürün/Malzeme
      * Kategorisi" filtresi için productId->categoryId eşlemesi). */
     List<Product> findByCompanyIdAndIsDeletedFalse(Long companyId);
+
+    // ------------------------------------------------------------------
+    // bkz. PROGRESS madde 116 bölüm 7/8/16 - stok rezervasyonu ATOMİK güncellemeleri.
+    // Tek bir native `UPDATE` (Postgres satır kilidi) - eşzamanlı iki sipariş onayı arasında
+    // stok aşımı YAPISAL OLARAK imkânsız (NumeratorRepository.incrementAndGet ile AYNI ilke).
+    // ------------------------------------------------------------------
+
+    /** Kullanılabilir stok ({@code current_stock - qty_reserved}) yeterliyse rezervasyonu
+     * artırır ve 1 döner; yetersizse HİÇBİR ŞEY yapmaz ve 0 döner (çağıran reddeder). */
+    @Modifying
+    @Query(value = """
+            UPDATE products SET qty_reserved = qty_reserved + :qty
+            WHERE id = :id AND (COALESCE(current_stock,0) - qty_reserved) >= :qty
+            """, nativeQuery = true)
+    int reserveIfAvailable(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /** Kullanılabilir stok kontrolü YAPMADAN rezervasyonu artırır (INV_ALLOW_NEGATIVE_STOCK=true). */
+    @Modifying
+    @Query(value = "UPDATE products SET qty_reserved = qty_reserved + :qty WHERE id = :id", nativeQuery = true)
+    int reserveUnconditional(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /** Rezervasyonu azaltır; negatife düşmez (bkz. §9/§16). */
+    @Modifying
+    @Query(value = "UPDATE products SET qty_reserved = GREATEST(0, qty_reserved - :qty) WHERE id = :id", nativeQuery = true)
+    int releaseReservation(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /** Beklenen tedariki artırır (Satın Alma Siparişi APPROVED). */
+    @Modifying
+    @Query(value = "UPDATE products SET qty_on_way = qty_on_way + :qty WHERE id = :id", nativeQuery = true)
+    int addOnWay(@Param("id") Long id, @Param("qty") BigDecimal qty);
+
+    /** Beklenen tedariki azaltır; negatife düşmez (mal kabul / iptal). */
+    @Modifying
+    @Query(value = "UPDATE products SET qty_on_way = GREATEST(0, qty_on_way - :qty) WHERE id = :id", nativeQuery = true)
+    int releaseOnWay(@Param("id") Long id, @Param("qty") BigDecimal qty);
 }

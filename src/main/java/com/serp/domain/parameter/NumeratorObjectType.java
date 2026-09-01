@@ -34,5 +34,12 @@ public enum NumeratorObjectType {
     PURCHASE_RETURN,
     /** bkz. PROGRESS madde 114 bölüm 1 - Tahsilat/Ödeme Fişi; `Payment.paymentNumber` +
      * `PaymentController`/`BalanceOffsetController` üzerinden gerçek üretime bağlı. */
-    PAYMENT
+    PAYMENT,
+    /** bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) - dördü de `DocumentNumberGenerator`
+     * üzerinden gerçek üretime bağlı (numaratör tanımlı değilse `DocumentNumberingService` +
+     * atomik sequence fallback). V75 seed: TEK-/STEK-/SIP-/SAS-{YYYY}, yıllık sıfırlamalı. */
+    SALES_OFFER,
+    PURCHASE_OFFER,
+    SALES_ORDER,
+    PURCHASE_ORDER
 }
