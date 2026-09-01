@@ -177,6 +177,10 @@ export interface Product {
   defaultDiscountRate?: number
   criticalStockLevel?: number
   currentStock?: number
+  /** bkz. PROGRESS madde 116 - Onaylı satış siparişleri nedeniyle taahhüt edilen miktar. */
+  qtyReserved?: number
+  /** bkz. PROGRESS madde 116 - Onaylı satın alma siparişleri nedeniyle beklenen tedarik. */
+  qtyOnWay?: number
   shelfLocationCode?: string
   isActive?: boolean
   /** bkz. GÖREV bölüm 2-3 (madde 45) - eski tekil `barcode` yerine Sistem+Harici barkodların dinamik dizisi. */
@@ -1677,4 +1681,89 @@ export interface AuditLogEntry {
   page?: string
   entityBefore?: string
   entityAfter?: string
+}
+
+// ── PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) ──────────────────────
+export interface OfferItem {
+  id?: number
+  productId?: number
+  productName?: string
+  quantity?: number
+  unit?: string
+  unitPrice?: number
+  vatRate?: number
+  discountRate?: number
+  lineTotal?: number
+}
+
+export interface Offer {
+  id?: number
+  offerNumber?: string
+  customerId?: number
+  supplierId?: number
+  partyName?: string
+  offerDate?: string
+  validUntilDate?: string
+  revisionNo?: number
+  status?: string
+  currency?: string
+  paymentType?: string
+  salesRepresentativeId?: number
+  notes?: string
+  terms?: string
+  convertedOrderId?: number
+  netTotal?: number
+  discountTotal?: number
+  vatTotal?: number
+  grandTotal?: number
+  items: OfferItem[]
+}
+
+export interface OrderItem {
+  id?: number
+  productId?: number
+  productName?: string
+  stockCode?: string
+  quantity?: number
+  unit?: string
+  unitPrice?: number
+  vatRate?: number
+  discountRate?: number
+  lineTotal?: number
+  dispatchedQuantity?: number
+  receivedQuantity?: number
+  invoicedQuantity?: number
+  remainingQuantity?: number
+  currentStock?: number
+  qtyReserved?: number
+  availableStock?: number
+  qtyOnWay?: number
+}
+
+export interface Order {
+  id?: number
+  orderNumber?: string
+  customerId?: number
+  supplierId?: number
+  partyName?: string
+  warehouseId?: number
+  orderDate?: string
+  promisedDeliveryDate?: string
+  expectedDeliveryDate?: string
+  customerPoNumber?: string
+  supplierReferenceNumber?: string
+  currency?: string
+  paymentType?: string
+  salesRepresentativeId?: number
+  status?: string
+  notes?: string
+  approvalRejectionReason?: string
+  sourceOfferId?: number
+  netTotal?: number
+  discountTotal?: number
+  vatTotal?: number
+  grandTotal?: number
+  items: OrderItem[]
+  linkedDeliveryNoteCount?: number
+  linkedInvoiceCount?: number
 }

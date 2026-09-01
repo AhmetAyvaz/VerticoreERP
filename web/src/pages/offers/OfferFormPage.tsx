@@ -1,0 +1,299 @@
+import { FileText, Package, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { Customer, Offer, Product, Supplier } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
+import { SearchableSelect } from '../../components/SearchableSelect'
+import { useNotification } from '../../layout/NotificationContext'
+import { todayLocalDate } from '../../utils/date'
+import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '../orders/orderShared'
+
+interface Line {
+  id?: number
+  productId: string
+  quantity: string
+  unit: string
+  unitPrice: string
+  vatRate: string
+  discountRate: string
+}
+
+const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0' })
+
+function lineNet(l: Line): number {
+  const gross = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
+  const afterDisc = gross * (1 - (Number(l.discountRate) || 0) / 100)
+  return Math.max(0, afterDisc)
+}
+function lineVat(l: Line): number {
+  return (lineNet(l) * (Number(l.vatRate) || 0)) / 100
+}
+
+/** bkz. PROGRESS madde 116 bölüm 32 - Satış/Satın Alma Teklifi Formu (ortak bileşen). */
+export function OfferFormPage({ kind }: { kind: ModuleKind }) {
+  const { id: idParam } = useParams()
+  const id = idParam ? Number(idParam) : undefined
+  const location = useLocation()
+  const editMode = location.pathname.endsWith('/edit')
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+
+  const base = kind === 'SALES' ? '/api/sales/offers' : '/api/purchases/offers'
+  const uiBase = kind === 'SALES' ? '/sales/offers' : '/purchases/offers'
+  const partyEndpoint = kind === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
+  const partyLabel = kind === 'SALES' ? 'Müşteri' : 'Tedarikçi'
+
+  const [parties, setParties] = useState<(Customer | Supplier)[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [partyId, setPartyId] = useState('')
+  const [offerDate, setOfferDate] = useState(todayLocalDate())
+  const [validUntilDate, setValidUntilDate] = useState('')
+  const [revisionNo, setRevisionNo] = useState('0')
+  const [currency, setCurrency] = useState('TRY')
+  const [paymentType, setPaymentType] = useState('')
+  const [terms, setTerms] = useState('')
+  const [notes, setNotes] = useState('')
+  const [lines, setLines] = useState<Line[]>([emptyLine()])
+  const [status, setStatus] = useState<string>('DRAFT')
+  const [offerNumber, setOfferNumber] = useState('')
+  const [loaded, setLoaded] = useState(!id)
+  const [saving, setSaving] = useState(false)
+
+  const readOnly = !!id && !editMode
+
+  useEffect(() => {
+    apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
+    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+  }, [partyEndpoint])
+
+  useEffect(() => {
+    if (!id) return
+    apiClient.get<Offer>(`${base}/${id}`).then((res) => {
+      const o = res.data
+      setOfferNumber(o.offerNumber ?? '')
+      setPartyId(String(o.customerId ?? o.supplierId ?? ''))
+      setOfferDate(o.offerDate ?? todayLocalDate())
+      setValidUntilDate(o.validUntilDate ?? '')
+      setRevisionNo(String(o.revisionNo ?? 0))
+      setCurrency(o.currency ?? 'TRY')
+      setPaymentType(o.paymentType ?? '')
+      setTerms(o.terms ?? '')
+      setNotes(o.notes ?? '')
+      setStatus(o.status ?? 'DRAFT')
+      setLines(
+        (o.items ?? []).map((it) => ({
+          id: it.id,
+          productId: String(it.productId ?? ''),
+          quantity: String(it.quantity ?? ''),
+          unit: it.unit ?? '',
+          unitPrice: String(it.unitPrice ?? ''),
+          vatRate: String(it.vatRate ?? '20'),
+          discountRate: String(it.discountRate ?? '0'),
+        })),
+      )
+      setLoaded(true)
+    })
+  }, [id, base])
+
+  const totals = useMemo(() => {
+    let net = 0
+    let vat = 0
+    for (const l of lines) {
+      net += lineNet(l)
+      vat += lineVat(l)
+    }
+    return { net, vat, grand: net + vat }
+  }, [lines])
+
+  const setLine = (i: number, patch: Partial<Line>) =>
+    setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)))
+
+  const onProductChange = (i: number, productId: number) => {
+    const p = products.find((x) => x.id === productId)
+    setLine(i, {
+      productId: String(productId),
+      unit: p?.unit ?? '',
+      unitPrice: p ? String(kind === 'SALES' ? (p.salesPrice ?? '') : (p.purchasePrice ?? '')) : '',
+      vatRate: p ? String(kind === 'SALES' ? (p.salesVatRate ?? 20) : (p.purchaseVatRate ?? 20)) : '20',
+    })
+  }
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!partyId) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: `${partyLabel} zorunludur.` })
+      return
+    }
+    const valid = lines.filter((l) => l.productId && Number(l.quantity) > 0)
+    if (valid.length === 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı ekleyin (Miktar > 0).' })
+      return
+    }
+    if (validUntilDate && validUntilDate < offerDate) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Son geçerlilik tarihi teklif tarihinden önce olamaz.' })
+      return
+    }
+    const payload = {
+      [kind === 'SALES' ? 'customerId' : 'supplierId']: Number(partyId),
+      offerDate,
+      validUntilDate: validUntilDate || undefined,
+      revisionNo: Number(revisionNo) || 0,
+      currency,
+      paymentType: paymentType || undefined,
+      terms: terms || undefined,
+      notes: notes || undefined,
+      items: valid.map((l) => ({
+        id: l.id,
+        productId: Number(l.productId),
+        quantity: Number(l.quantity),
+        unit: l.unit || undefined,
+        unitPrice: Number(l.unitPrice) || 0,
+        vatRate: Number(l.vatRate) || 0,
+        discountRate: Number(l.discountRate) || 0,
+      })),
+    }
+    setSaving(true)
+    try {
+      const res = id
+        ? await apiClient.put<Offer>(`${base}/${id}`, payload)
+        : await apiClient.post<Offer>(base, payload)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.offerNumber} kaydedildi.` })
+      navigate(uiBase)
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.error ?? err.response?.data?.message ?? 'Teklif kaydedilemedi.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!loaded) return <p className="form-hint">Yükleniyor...</p>
+
+  return (
+    <div className="form-page" style={{ maxWidth: 'none' }}>
+      <form id="offer-form" onSubmit={onSubmit}>
+        <FormPageHeader
+          backRoute={uiBase}
+          title={id ? (readOnly ? `Teklif: ${offerNumber}` : `Teklif Düzenle: ${offerNumber}`) : 'Yeni Teklif Oluştur'}
+          formId="offer-form"
+          saving={saving}
+          hideSave={readOnly}
+          extraActions={
+            id ? <span className={statusBadgeClass(status)}>{OFFER_STATUS_LABELS[status] ?? status}</span> : undefined
+          }
+        />
+        <div className="form-page-body">
+          <FormSectionCard icon={FileText} title="Teklif Bilgileri">
+            <div className="form-grid-2">
+              <label>
+                {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
+                <SearchableSelect
+                  options={parties}
+                  getId={(p) => p.id!}
+                  getLabel={(p) => (p as any).companyName}
+                  value={partyId ? Number(partyId) : ''}
+                  onChange={(v) => setPartyId(String(v))}
+                  placeholder={`${partyLabel} ara...`}
+                  disabled={readOnly}
+                />
+              </label>
+              <label>
+                Teklif Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
+                <input type="date" value={offerDate} onChange={(e) => setOfferDate(e.target.value)} disabled={readOnly} required />
+              </label>
+              <label>
+                Son Geçerlilik Tarihi
+                <input type="date" value={validUntilDate} onChange={(e) => setValidUntilDate(e.target.value)} disabled={readOnly} />
+              </label>
+              <label>
+                Revizyon No
+                <input type="number" min={0} value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} disabled={readOnly} />
+              </label>
+              <label>
+                Para Birimi
+                <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
+              </label>
+              <label>
+                Ödeme Tipi
+                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
+                  <option value="">- Seçiniz -</option>
+                  <option value="CASH">Peşin</option>
+                  <option value="CREDIT">Vadeli</option>
+                </select>
+              </label>
+              <label className="form-col-span-2">
+                Teklif Koşulları / Teslimat / Garanti
+                <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} />
+              </label>
+              <label className="form-col-span-2">
+                Notlar
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} disabled={readOnly} />
+              </label>
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard icon={Package} title="Kalemler">
+            <div style={{ width: '100%', overflowX: 'auto' }}>
+              <table className="items-table" style={{ minWidth: '900px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '30%' }}>ÜRÜN</th>
+                    <th>BİRİM</th>
+                    <th>MİKTAR</th>
+                    <th>BİRİM FİYAT</th>
+                    <th>KDV %</th>
+                    <th>İSK. %</th>
+                    <th>TUTAR</th>
+                    {!readOnly && <th></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => (
+                    <tr key={i}>
+                      <td>
+                        <SearchableSelect
+                          options={products}
+                          getId={(p) => p.id!}
+                          getLabel={(p) => `${p.productName} (${p.unit ?? '-'})`}
+                          value={l.productId ? Number(l.productId) : ''}
+                          onChange={(v) => onProductChange(i, v)}
+                          placeholder="Ürün ara..."
+                          tableCell
+                          disabled={readOnly}
+                        />
+                      </td>
+                      <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
+                      <td><input type="number" step="0.001" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} disabled={readOnly} style={{ width: '90px' }} /></td>
+                      <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly} style={{ width: '110px' }} /></td>
+                      <td><input type="number" step="0.01" value={l.vatRate} onChange={(e) => setLine(i, { vatRate: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
+                      <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
+                      <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
+                      {!readOnly && (
+                        <td>
+                          <button type="button" className="btn-icon" onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}>
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!readOnly && (
+              <button type="button" className="btn btn-secondary" style={{ marginTop: '0.5rem' }} onClick={() => setLines((prev) => [...prev, emptyLine()])}>
+                + Kalem Ekle
+              </button>
+            )}
+            <div className="form-totals" style={{ marginTop: '1rem', textAlign: 'right' }}>
+              <div>Ara Toplam (Net): <strong>{money(totals.net)} {currency}</strong></div>
+              <div>KDV: <strong>{money(totals.vat)} {currency}</strong></div>
+              <div style={{ fontSize: '1.1em' }}>Genel Toplam: <strong>{money(totals.grand)} {currency}</strong></div>
+            </div>
+          </FormSectionCard>
+        </div>
+      </form>
+    </div>
+  )
+}

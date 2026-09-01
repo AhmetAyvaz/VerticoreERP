@@ -77,6 +77,27 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
   }),
   page('SALES', 'SALES.DELIVERY_NOTES', 'İrsaliyeler'),
   ...buttons('SALES', 'SALES.DELIVERY_NOTES', 'İrsaliye', { extra: [{ action: 'APPROVE', label: 'Onayla' }] }),
+  // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) bölüm 27.
+  page('SALES', 'SALES.OFFERS', 'Satış Teklifleri'),
+  ...buttons('SALES', 'SALES.OFFERS', 'Satış Teklifi', {
+    extra: [
+      { action: 'SEND', label: 'Gönder' },
+      { action: 'ACCEPT', label: 'Kabul Et' },
+      { action: 'REJECT', label: 'Reddet' },
+      { action: 'CANCEL', label: 'İptal Et' },
+      { action: 'CONVERT_ORDER', label: 'Siparişe Dönüştür' },
+    ],
+  }),
+  page('SALES', 'SALES.ORDERS', 'Satış Siparişleri'),
+  ...buttons('SALES', 'SALES.ORDERS', 'Satış Siparişi', {
+    extra: [
+      { action: 'SUBMIT', label: 'Onaya Gönder' },
+      { action: 'APPROVE', label: 'Onayla' },
+      { action: 'CANCEL', label: 'İptal Et' },
+      { action: 'CONVERT_DESPATCH', label: 'İrsaliyeye Dönüştür' },
+      { action: 'CONVERT_INVOICE', label: 'Faturaya Dönüştür' },
+    ],
+  }),
 
   // --- PURCHASE ---
   page('PURCHASE', 'PURCHASE.SUPPLIERS', 'Tedarikçiler'),
@@ -89,6 +110,27 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
     extra: [
       { action: 'APPROVE', label: 'Onayla' },
       { action: 'CANCEL', label: 'İptal Et' },
+    ],
+  }),
+  // bkz. PROGRESS madde 116 bölüm 27.
+  page('PURCHASE', 'PURCHASE.OFFERS', 'Satın Alma Teklifleri'),
+  ...buttons('PURCHASE', 'PURCHASE.OFFERS', 'Satın Alma Teklifi', {
+    extra: [
+      { action: 'SEND', label: 'Gönder' },
+      { action: 'ACCEPT', label: 'Kabul Et' },
+      { action: 'REJECT', label: 'Reddet' },
+      { action: 'CANCEL', label: 'İptal Et' },
+      { action: 'CONVERT_ORDER', label: 'Siparişe Dönüştür' },
+    ],
+  }),
+  page('PURCHASE', 'PURCHASE.ORDERS', 'Satın Alma Siparişleri'),
+  ...buttons('PURCHASE', 'PURCHASE.ORDERS', 'Satın Alma Siparişi', {
+    extra: [
+      { action: 'SUBMIT', label: 'Onaya Gönder' },
+      { action: 'APPROVE', label: 'Onayla' },
+      { action: 'CANCEL', label: 'İptal Et' },
+      { action: 'CONVERT_DESPATCH', label: 'İrsaliyeye Dönüştür' },
+      { action: 'CONVERT_INVOICE', label: 'Faturaya Dönüştür' },
     ],
   }),
 

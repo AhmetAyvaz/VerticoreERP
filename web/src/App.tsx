@@ -15,6 +15,10 @@ import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
 import { DeliveryNoteListPage } from './pages/delivery-notes/DeliveryNoteListPage'
+import { OfferListPage } from './pages/offers/OfferListPage'
+import { OfferFormPage } from './pages/offers/OfferFormPage'
+import { OrderListPage } from './pages/orders/OrderListPage'
+import { OrderFormPage } from './pages/orders/OrderFormPage'
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
 import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
@@ -222,6 +226,24 @@ function App() {
           <Route path="accounting/journal-entries/create" element={<JournalEntryCreatePage />} />
           <Route path="accounting/journal-entries/view/:id" element={<JournalEntryDetailPage />} />
           <Route path="accounting/fiscal-years" element={<FiscalYearListPage />} />
+          {/* bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) - Teklif -> Sipariş ->
+           * İrsaliye -> Fatura zinciri. `direction` prop deseni (DeliveryNoteFormPage ile AYNI). */}
+          <Route path="sales/offers" element={<OfferListPage kind="SALES" />} />
+          <Route path="sales/offers/new" element={<OfferFormPage kind="SALES" />} />
+          <Route path="sales/offers/:id" element={<OfferFormPage kind="SALES" />} />
+          <Route path="sales/offers/:id/edit" element={<OfferFormPage kind="SALES" />} />
+          <Route path="sales/orders" element={<OrderListPage kind="SALES" />} />
+          <Route path="sales/orders/new" element={<OrderFormPage kind="SALES" />} />
+          <Route path="sales/orders/:id" element={<OrderFormPage kind="SALES" />} />
+          <Route path="sales/orders/:id/edit" element={<OrderFormPage kind="SALES" />} />
+          <Route path="purchases/offers" element={<OfferListPage kind="PURCHASE" />} />
+          <Route path="purchases/offers/new" element={<OfferFormPage kind="PURCHASE" />} />
+          <Route path="purchases/offers/:id" element={<OfferFormPage kind="PURCHASE" />} />
+          <Route path="purchases/offers/:id/edit" element={<OfferFormPage kind="PURCHASE" />} />
+          <Route path="purchases/orders" element={<OrderListPage kind="PURCHASE" />} />
+          <Route path="purchases/orders/new" element={<OrderFormPage kind="PURCHASE" />} />
+          <Route path="purchases/orders/:id" element={<OrderFormPage kind="PURCHASE" />} />
+          <Route path="purchases/orders/:id/edit" element={<OrderFormPage kind="PURCHASE" />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />
           <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
           <Route path="purchases/delivery-notes/form" element={<DeliveryNoteFormPage direction="PURCHASE" />} />

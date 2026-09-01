@@ -1,0 +1,337 @@
+import { ClipboardList, Package, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { Customer, Order, Product, Supplier, Warehouse } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
+import { SearchableSelect } from '../../components/SearchableSelect'
+import { useNotification } from '../../layout/NotificationContext'
+import { todayLocalDate } from '../../utils/date'
+import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
+
+interface Line {
+  id?: number
+  productId: string
+  quantity: string
+  unit: string
+  unitPrice: string
+  vatRate: string
+  discountRate: string
+  dispatchedQuantity?: number
+  receivedQuantity?: number
+  invoicedQuantity?: number
+}
+
+const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0' })
+
+const lineNet = (l: Line) =>
+  Math.max(0, (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * (1 - (Number(l.discountRate) || 0) / 100))
+const lineVat = (l: Line) => (lineNet(l) * (Number(l.vatRate) || 0)) / 100
+
+/** bkz. PROGRESS madde 116 bölüm 30/31 - Satış/Satın Alma Siparişi Formu (ortak bileşen). */
+export function OrderFormPage({ kind }: { kind: ModuleKind }) {
+  const { id: idParam } = useParams()
+  const id = idParam ? Number(idParam) : undefined
+  const location = useLocation()
+  const editMode = location.pathname.endsWith('/edit')
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+
+  const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
+  const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
+  const partyEndpoint = kind === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
+  const partyLabel = kind === 'SALES' ? 'Müşteri' : 'Tedarikçi'
+
+  const [parties, setParties] = useState<(Customer | Supplier)[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [partyId, setPartyId] = useState('')
+  const [warehouseId, setWarehouseId] = useState('')
+  const [orderDate, setOrderDate] = useState(todayLocalDate())
+  const [deliveryDate, setDeliveryDate] = useState('')
+  const [refNumber, setRefNumber] = useState('')
+  const [currency, setCurrency] = useState('TRY')
+  const [paymentType, setPaymentType] = useState('')
+  const [notes, setNotes] = useState('')
+  const [lines, setLines] = useState<Line[]>([emptyLine()])
+  const [status, setStatus] = useState('DRAFT')
+  const [orderNumber, setOrderNumber] = useState('')
+  const [loaded, setLoaded] = useState(!id)
+  const [saving, setSaving] = useState(false)
+
+  const readOnly = !!id && !editMode
+
+  useEffect(() => {
+    apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
+    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => {
+      setWarehouses(res.data)
+      if (!id) {
+        const def = res.data.find((w) => w.isDefault) ?? res.data[0]
+        if (def) setWarehouseId(String(def.id))
+      }
+    })
+  }, [partyEndpoint, id])
+
+  useEffect(() => {
+    if (!id) return
+    apiClient.get<Order>(`${base}/${id}`).then((res) => {
+      const o = res.data
+      setOrderNumber(o.orderNumber ?? '')
+      setPartyId(String(o.customerId ?? o.supplierId ?? ''))
+      setWarehouseId(String(o.warehouseId ?? ''))
+      setOrderDate(o.orderDate ?? todayLocalDate())
+      setDeliveryDate(o.promisedDeliveryDate ?? o.expectedDeliveryDate ?? '')
+      setRefNumber(o.customerPoNumber ?? o.supplierReferenceNumber ?? '')
+      setCurrency(o.currency ?? 'TRY')
+      setPaymentType(o.paymentType ?? '')
+      setNotes(o.notes ?? '')
+      setStatus(o.status ?? 'DRAFT')
+      setLines(
+        (o.items ?? []).map((it) => ({
+          id: it.id,
+          productId: String(it.productId ?? ''),
+          quantity: String(it.quantity ?? ''),
+          unit: it.unit ?? '',
+          unitPrice: String(it.unitPrice ?? ''),
+          vatRate: String(it.vatRate ?? '20'),
+          discountRate: String(it.discountRate ?? '0'),
+          dispatchedQuantity: it.dispatchedQuantity,
+          receivedQuantity: it.receivedQuantity,
+          invoicedQuantity: it.invoicedQuantity,
+        })),
+      )
+      setLoaded(true)
+    })
+  }, [id, base])
+
+  const totals = useMemo(() => {
+    let net = 0
+    let vat = 0
+    for (const l of lines) {
+      net += lineNet(l)
+      vat += lineVat(l)
+    }
+    return { net, vat, grand: net + vat }
+  }, [lines])
+
+  const setLine = (i: number, patch: Partial<Line>) =>
+    setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)))
+
+  const onProductChange = (i: number, productId: number) => {
+    const p = products.find((x) => x.id === productId)
+    setLine(i, {
+      productId: String(productId),
+      unit: p?.unit ?? '',
+      unitPrice: p ? String(kind === 'SALES' ? (p.salesPrice ?? '') : (p.purchasePrice ?? '')) : '',
+      vatRate: p ? String(kind === 'SALES' ? (p.salesVatRate ?? 20) : (p.purchaseVatRate ?? 20)) : '20',
+      discountRate: p && kind === 'SALES' ? String(p.defaultDiscountRate ?? 0) : '0',
+    })
+  }
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!partyId) return showNotification({ type: 'error', title: 'Doğrulama Hatası', message: `${partyLabel} zorunludur.` })
+    if (!warehouseId) return showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo zorunludur.' })
+    if (deliveryDate && deliveryDate < orderDate)
+      return showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Teslim tarihi sipariş tarihinden önce olamaz.' })
+    const valid = lines.filter((l) => l.productId && Number(l.quantity) > 0)
+    if (valid.length === 0)
+      return showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı ekleyin (Miktar > 0).' })
+
+    const payload: Record<string, unknown> = {
+      [kind === 'SALES' ? 'customerId' : 'supplierId']: Number(partyId),
+      warehouseId: Number(warehouseId),
+      orderDate,
+      currency,
+      paymentType: paymentType || undefined,
+      notes: notes || undefined,
+      items: valid.map((l) => ({
+        id: l.id,
+        productId: Number(l.productId),
+        quantity: Number(l.quantity),
+        unit: l.unit || undefined,
+        unitPrice: Number(l.unitPrice) || 0,
+        vatRate: Number(l.vatRate) || 0,
+        discountRate: Number(l.discountRate) || 0,
+      })),
+    }
+    if (kind === 'SALES') {
+      payload.promisedDeliveryDate = deliveryDate || undefined
+      payload.customerPoNumber = refNumber || undefined
+    } else {
+      payload.expectedDeliveryDate = deliveryDate || undefined
+      payload.supplierReferenceNumber = refNumber || undefined
+    }
+
+    setSaving(true)
+    try {
+      const res = id
+        ? await apiClient.put<Order>(`${base}/${id}`, payload)
+        : await apiClient.post<Order>(base, payload)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.orderNumber} kaydedildi.` })
+      navigate(uiBase)
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.error ?? err.response?.data?.message ?? 'Sipariş kaydedilemedi.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!loaded) return <p className="form-hint">Yükleniyor...</p>
+
+  const prod = (l: Line) => products.find((p) => p.id === Number(l.productId))
+  const available = (p?: Product) => (Number(p?.currentStock ?? 0) - Number(p?.qtyReserved ?? 0))
+
+  return (
+    <div className="form-page" style={{ maxWidth: 'none' }}>
+      <form id="order-form" onSubmit={onSubmit}>
+        <FormPageHeader
+          backRoute={uiBase}
+          title={id ? (readOnly ? `Sipariş: ${orderNumber}` : `Sipariş Düzenle: ${orderNumber}`) : 'Yeni Sipariş Oluştur'}
+          formId="order-form"
+          saving={saving}
+          hideSave={readOnly}
+          extraActions={id ? <span className={statusBadgeClass(status)}>{ORDER_STATUS_LABELS[status] ?? status}</span> : undefined}
+        />
+        <div className="form-page-body">
+          <FormSectionCard icon={ClipboardList} title="Sipariş Bilgileri">
+            <div className="form-grid-2">
+              <label>
+                {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
+                <SearchableSelect
+                  options={parties}
+                  getId={(p) => p.id!}
+                  getLabel={(p) => (p as any).companyName}
+                  value={partyId ? Number(partyId) : ''}
+                  onChange={(v) => setPartyId(String(v))}
+                  placeholder={`${partyLabel} ara...`}
+                  disabled={readOnly}
+                />
+              </label>
+              <label>
+                Depo <span style={{ color: 'var(--color-danger)' }}> *</span>
+                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
+                  <option value="">- Seçiniz -</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.warehouseName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Sipariş Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
+                <input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} disabled={readOnly} required />
+              </label>
+              <label>
+                {kind === 'SALES' ? 'Vaat Edilen Teslim Tarihi' : 'Beklenen Teslim Tarihi'}
+                <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} disabled={readOnly} />
+              </label>
+              <label>
+                {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
+                <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
+              </label>
+              <label>
+                Para Birimi
+                <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
+              </label>
+              <label>
+                Ödeme Tipi
+                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
+                  <option value="">- Seçiniz -</option>
+                  <option value="CASH">Peşin</option>
+                  <option value="CREDIT">Vadeli</option>
+                </select>
+              </label>
+              <label className="form-col-span-2">
+                Notlar
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} disabled={readOnly} />
+              </label>
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard icon={Package} title="Kalemler">
+            <div style={{ width: '100%', overflowX: 'auto' }}>
+              <table className="items-table" style={{ minWidth: '1100px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '24%' }}>ÜRÜN</th>
+                    <th>BİRİM</th>
+                    <th>FİİLİ STOK</th>
+                    <th>TAAHHÜT</th>
+                    <th>KULLANILABİLİR</th>
+                    {kind === 'PURCHASE' && <th>BEKLENEN TEDARİK</th>}
+                    <th>{kind === 'SALES' ? 'SİPARİŞ MİK.' : 'SİPARİŞ MİK.'}</th>
+                    {id && <th>{kind === 'SALES' ? 'SEVK' : 'ALINAN'}</th>}
+                    <th>BİRİM FİYAT</th>
+                    <th>KDV %</th>
+                    <th>İSK. %</th>
+                    <th>TUTAR</th>
+                    {!readOnly && <th></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => {
+                    const p = prod(l)
+                    return (
+                      <tr key={i}>
+                        <td>
+                          <SearchableSelect
+                            options={products}
+                            getId={(x) => x.id!}
+                            getLabel={(x) => `${x.productName} (${x.unit ?? '-'})`}
+                            value={l.productId ? Number(l.productId) : ''}
+                            onChange={(v) => onProductChange(i, v)}
+                            placeholder="Ürün ara..."
+                            tableCell
+                            disabled={readOnly}
+                          />
+                        </td>
+                        <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>
+                        <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyReserved) : '-'}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #7C3AED)' }}>
+                          {p ? qty(available(p)) : '-'}
+                        </td>
+                        {kind === 'PURCHASE' && <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyOnWay) : '-'}</td>}
+                        <td><input type="number" step="0.001" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} disabled={readOnly} style={{ width: '90px' }} /></td>
+                        {id && (
+                          <td style={{ textAlign: 'right' }}>
+                            {kind === 'SALES' ? qty(l.dispatchedQuantity) : qty(l.receivedQuantity)}
+                          </td>
+                        )}
+                        <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly} style={{ width: '100px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.vatRate} onChange={(e) => setLine(i, { vatRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
+                        {!readOnly && (
+                          <td>
+                            <button type="button" className="btn-icon" onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}>
+                              <Trash2 size={15} />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!readOnly && (
+              <button type="button" className="btn btn-secondary" style={{ marginTop: '0.5rem' }} onClick={() => setLines((prev) => [...prev, emptyLine()])}>
+                + Kalem Ekle
+              </button>
+            )}
+            <div className="form-totals" style={{ marginTop: '1rem', textAlign: 'right' }}>
+              <div>Ara Toplam (Net): <strong>{money(totals.net)} {currency}</strong></div>
+              <div>KDV: <strong>{money(totals.vat)} {currency}</strong></div>
+              <div style={{ fontSize: '1.1em' }}>Genel Toplam: <strong>{money(totals.grand)} {currency}</strong></div>
+            </div>
+          </FormSectionCard>
+        </div>
+      </form>
+    </div>
+  )
+}

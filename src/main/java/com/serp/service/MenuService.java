@@ -23,6 +23,11 @@ public class MenuService {
             // "+ Fatura Olustur", Irsaliye Listesi'ndeki "+ Irsaliye Olustur") butonlari uzerinden
             // yapilir - route'lar (App.tsx) DEGISMEDI, yalnizca sidebar'dan kaldirildi.
             MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
+            // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) - SATIŞ > İŞLEMLER.
+            // Rota "/reports"/"/settings" içermediğinden AppLayout.tsx categorize() otomatik
+            // olarak "İşlemler" alt kategorisine yerleştirir.
+            MenuEntryDefinition.always("/sales/offers", "Teklif Listesi", "SALES"),
+            MenuEntryDefinition.always("/sales/orders", "Siparis Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
             // prompt bölüm 1 - eski tekil "Hizli Satis (POS)" (/sales/pos) kaydı bu iki kayıtla
@@ -85,6 +90,9 @@ public class MenuService {
 
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikci Listesi", "PURCHASE"),
+            // bkz. PROGRESS madde 116 - SATIN ALMA > İŞLEMLER.
+            MenuEntryDefinition.always("/purchases/offers", "Satin Alma Teklifleri", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/orders", "Satin Alma Siparisleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports/movements", "Satin Alma Hareketleri", "PURCHASE"),
             // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
