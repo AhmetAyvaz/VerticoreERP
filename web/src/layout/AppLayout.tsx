@@ -260,6 +260,12 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/delivery-notes',
   '/purchases/delivery-notes/form',
   '/purchases/delivery-notes',
+  // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) + madde 117 (Plasiyer).
+  '/sales/offers',
+  '/sales/orders',
+  '/purchases/offers',
+  '/purchases/orders',
+  '/sales/representatives',
   '/sales/returns/form',
   '/purchases/returns/form',
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski 6 modül ayar rotası
