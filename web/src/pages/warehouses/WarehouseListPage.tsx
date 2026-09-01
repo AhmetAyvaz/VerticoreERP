@@ -94,7 +94,6 @@ export function WarehouseListPage() {
         selectable
         searchPlaceholder="Depo ara..."
         storageKey="table_warehouse_v1"
-        defaultPinnedKeys={['warehouseCode', 'warehouseName']}
       />
     </div>
   )

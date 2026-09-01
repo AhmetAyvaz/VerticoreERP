@@ -167,7 +167,6 @@ export function CustomerListPage() {
         onDelete={onDelete}
         deletePermission="SALES.CUSTOMERS.DELETE"
         selectable
-        defaultPinnedKeys={['customerCode', 'companyName']}
         defaultHiddenKeys={[
           'taxOffice',
           'isEfaturaUser',

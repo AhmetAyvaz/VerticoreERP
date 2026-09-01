@@ -218,17 +218,11 @@ export function PaymentListPage() {
       // bkz. GÖREV bölüm 6 "Tahsilat No Linki" - tıklanınca ilgili kaydın detay modalını açar
       // (bu ekranın kendi salt-okunur özet penceresi - ayrı bir sayfa/rota GEREKMEZ, Payment'ın
       // zaten düzenlenebilir bir formu YOK, yalnızca İptal Et aksiyonu var).
+      // bkz. PROGRESS madde 119 bölüm 1 - belge numarası ortak MAVİ `.doc-number-badge`.
       render: (p) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(e) => {
-            e.preventDefault()
-            setDetailRow(p)
-          }}
-        >
+        <button type="button" className="doc-number-badge" onClick={() => setDetailRow(p)}>
           {p.paymentNumber ?? `#${Math.abs(p.id ?? 0)}`}
-        </a>
+        </button>
       ),
     },
     { key: 'paymentType', header: 'Tip', accessor: (p) => (p.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat'), filterType: 'enum', enumOptions: ['TAHSILAT', 'ODEME'] },
@@ -262,16 +256,13 @@ export function PaymentListPage() {
       // bkz. GÖREV bölüm 6 "Yevmiye Fişi Linki".
       render: (p) =>
         p.journalEntryNumber && p.journalEntryId ? (
-          <a
-            href="#"
-            className="table-link"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`/accounting/journal-entries/view/${p.journalEntryId}`)
-            }}
+          <button
+            type="button"
+            className="doc-number-badge"
+            onClick={() => navigate(`/accounting/journal-entries/view/${p.journalEntryId}`)}
           >
             {p.journalEntryNumber}
-          </a>
+          </button>
         ) : (
           '-'
         ),

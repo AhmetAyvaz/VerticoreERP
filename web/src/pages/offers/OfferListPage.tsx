@@ -1,15 +1,17 @@
-import { CheckCircle2, FileText, Link2, Pencil, Send, ShoppingCart, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, FileText, Link2, Mail, Pencil, Printer, Save, ShoppingCart, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Offer } from '../../api/types'
+import type { CompanyProfile, Customer, Offer } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '../orders/orderShared'
+import { OfferOfficialTemplate } from './OfferOfficialTemplate'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Teklifi Listesi (ortak bileşen). */
 export function OfferListPage({ kind }: { kind: ModuleKind }) {
@@ -18,6 +20,13 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
   const { hasPermission } = usePermissions()
   const [rows, setRows] = useState<Offer[]>([])
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
+  // bkz. PROGRESS madde 119 bölüm 6 - Teklif kurumsal PDF/yazdırma + e-posta (yalnızca SATIŞ).
+  const [docOffer, setDocOffer] = useState<Offer | null>(null)
+  const [company, setCompany] = useState<CompanyProfile | null>(null)
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [emailReq, setEmailReq] = useState<
+    { offer: Offer; to: string; subject: string; message: string; pdfBase64: string; fileName: string; sending: boolean } | null
+  >(null)
 
   const base = kind === 'SALES' ? '/api/sales/offers' : '/api/purchases/offers'
   const uiBase = kind === 'SALES' ? '/sales/offers' : '/purchases/offers'
@@ -32,6 +41,42 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
   }, [base])
 
   useEffect(load, [load])
+
+  useEffect(() => {
+    if (kind !== 'SALES') return
+    apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompany(res.data)).catch(() => {})
+    apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data)).catch(() => {})
+  }, [kind])
+
+  /** Teklif belgesini (kalemler dahil) çekip kurumsal şablon modalını açar. */
+  const openDoc = async (o: Offer) => {
+    try {
+      const full = (await apiClient.get<Offer>(`${base}/${o.id}`)).data
+      setDocOffer(full)
+    } catch {
+      setDocOffer(o)
+    }
+  }
+
+  const sendEmail = async () => {
+    if (!emailReq) return
+    setEmailReq({ ...emailReq, sending: true })
+    try {
+      await apiClient.post(`${base}/${emailReq.offer.id}/send-email`, {
+        to: emailReq.to,
+        subject: emailReq.subject,
+        message: emailReq.message,
+        pdfBase64: emailReq.pdfBase64,
+        fileName: emailReq.fileName,
+      })
+      showNotification({ type: 'success', title: 'Gönderildi', message: `Teklif ${emailReq.to} adresine e-posta ile gönderildi.` })
+      setEmailReq(null)
+      setDocOffer(null)
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Gönderilemedi', message: err.response?.data?.message ?? err.response?.data?.error ?? 'E-posta gönderilemedi.' })
+      setEmailReq({ ...emailReq, sending: false })
+    }
+  }
 
   const act = async (o: Offer, action: string, confirmMsg?: string) => {
     if (confirmMsg && !window.confirm(confirmMsg)) return
@@ -111,9 +156,10 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
     )
     return (
       <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-        {icon('Görüntüle', FileText, () => navigate(`${uiBase}/${o.id}`))}
+        {/* bkz. PROGRESS madde 119 bölüm 5 - "Görüntüle" göz ikonu KALDIRILDI (mavi belge no
+         * rozeti zaten detaya götürüyor); Fatura listesindeki gibi disk/"Kaydet" ikonu. */}
         {s === 'DRAFT' && hasPermission(`${perm}.UPDATE`) && icon('Düzenle', Pencil, () => navigate(`${uiBase}/${o.id}/edit`))}
-        {s === 'DRAFT' && hasPermission(`${perm}.SEND`) && icon('Kaydet', Send, () => act(o, 'send'))}
+        {s === 'DRAFT' && hasPermission(`${perm}.SEND`) && icon('Kaydet', Save, () => act(o, 'send'))}
         {s === 'SENT' && hasPermission(`${perm}.ACCEPT`) && icon('Kabul Et', CheckCircle2, () => act(o, 'accept'))}
         {s === 'SENT' && hasPermission(`${perm}.REJECT`) && icon('Reddet', XCircle, () => act(o, 'reject'), true)}
         {s === 'ACCEPTED' &&
@@ -124,6 +170,9 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
           hasPermission(`${perm}.CANCEL`) &&
           icon('İptal Et', XCircle, () => act(o, 'cancel', 'Teklif iptal edilecek. Emin misiniz?'), true)}
         {s === 'DRAFT' && !o.convertedOrderId && hasPermission(`${perm}.DELETE`) && icon('Sil', Trash2, () => onDelete(o), true)}
+        {/* bkz. PROGRESS madde 119 bölüm 6 - kurumsal PDF/Yazdır + E-Posta (yalnızca Satış). */}
+        {kind === 'SALES' && icon('Yazdır / PDF', Printer, () => openDoc(o))}
+        {kind === 'SALES' && hasPermission(`${perm}.SEND`) && icon('E-Posta Gönder', Mail, () => openDoc(o))}
         {icon('Bağlı Belgeler', Link2, () => setChainDrawer({ type: chainType, id: o.id! }))}
       </div>
     )
@@ -148,13 +197,74 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
         columns={columns}
         getRowId={(o) => o.id!}
         renderRowActions={renderRowActions}
+        actionsWidth="300px"
         selectable
         searchPlaceholder="Teklif ara..."
         storageKey={`table_offer_${kind.toLowerCase()}_v2`}
-        defaultPinnedKeys={['offerNumber', 'partyName']}
       />
       {chainDrawer && (
         <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
+      )}
+      {docOffer && (
+        <Modal title={`Teklif Belgesi - ${docOffer.offerNumber ?? ''}`} onClose={() => setDocOffer(null)} wide>
+          <OfferOfficialTemplate
+            offer={docOffer}
+            company={company}
+            customer={customers.find((c) => c.id === docOffer.customerId)}
+            onRequestEmail={
+              hasPermission(`${perm}.SEND`)
+                ? (pdfBase64, fileName) => {
+                    const cust = customers.find((c) => c.id === docOffer.customerId)
+                    setEmailReq({
+                      offer: docOffer,
+                      to: cust?.email ?? '',
+                      subject: `${docOffer.offerNumber ?? 'Fiyat Teklifi'} - Fiyat Teklifi`,
+                      message: `Sayın ${cust?.companyName ?? docOffer.partyName ?? 'Yetkili'},\n\nTalebiniz doğrultusunda hazırladığımız ${docOffer.offerNumber ?? ''} numaralı fiyat teklifimiz ekte yer almaktadır.\n\nBilgilerinize sunarız.\n\nSaygılarımızla,\n${company?.name ?? ''}`,
+                      pdfBase64,
+                      fileName,
+                      sending: false,
+                    })
+                  }
+                : undefined
+            }
+          />
+        </Modal>
+      )}
+      {emailReq && (
+        <Modal title="Teklifi E-Posta ile Gönder" onClose={() => !emailReq.sending && setEmailReq(null)}>
+          <div className="form-grid" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <label>
+              Alıcı E-Posta
+              <input
+                type="email"
+                value={emailReq.to}
+                onChange={(e) => setEmailReq({ ...emailReq, to: e.target.value })}
+                placeholder="musteri@firma.com"
+              />
+            </label>
+            <label>
+              Konu
+              <input value={emailReq.subject} onChange={(e) => setEmailReq({ ...emailReq, subject: e.target.value })} />
+            </label>
+            <label>
+              Mesaj
+              <textarea
+                rows={7}
+                value={emailReq.message}
+                onChange={(e) => setEmailReq({ ...emailReq, message: e.target.value })}
+              />
+            </label>
+            <p className="form-hint">Ek: {emailReq.fileName} (PDF)</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary" disabled={emailReq.sending} onClick={() => setEmailReq(null)}>
+                Vazgeç
+              </button>
+              <button type="button" className="btn btn-primary" disabled={emailReq.sending || !emailReq.to.trim()} onClick={sendEmail}>
+                {emailReq.sending ? 'Gönderiliyor...' : 'Gönder'}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )

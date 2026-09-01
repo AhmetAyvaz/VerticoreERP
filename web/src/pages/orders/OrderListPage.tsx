@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, FileOutput, FileText, Link2, Pencil, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { CheckCircle2, ClipboardList, FileOutput, FileText, Link2, Pencil, Save, Trash2, Truck, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -147,9 +147,10 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
     )
     return (
       <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-        {icon('Görüntüle', FileText, () => navigate(`${uiBase}/${o.id}`))}
+        {/* bkz. PROGRESS madde 119 bölüm 5 - "Görüntüle" göz ikonu KALDIRILDI (mavi belge no
+         * rozeti zaten detaya götürüyor); Fatura listesindeki gibi disk/"Kaydet" ikonu. */}
         {s === 'DRAFT' && hasPermission(`${perm}.UPDATE`) && icon('Düzenle', Pencil, () => navigate(`${uiBase}/${o.id}/edit`))}
-        {s === 'DRAFT' && hasPermission(`${perm}.SUBMIT`) && icon('Kaydet', Send, () => act(o, 'submit-for-approval'))}
+        {s === 'DRAFT' && hasPermission(`${perm}.SUBMIT`) && icon('Kaydet', Save, () => act(o, 'submit-for-approval'))}
         {s === 'PENDING_APPROVAL' && hasPermission(`${perm}.APPROVE`) && icon('Onayla', CheckCircle2, () => act(o, 'approve'))}
         {s === 'PENDING_APPROVAL' &&
           hasPermission(`${perm}.APPROVE`) &&
@@ -194,10 +195,10 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         columns={columns}
         getRowId={(o) => o.id!}
         renderRowActions={renderRowActions}
+        actionsWidth="300px"
         selectable
         searchPlaceholder="Sipariş ara..."
         storageKey={`table_order_${kind.toLowerCase()}_v2`}
-        defaultPinnedKeys={['orderNumber', 'partyName']}
       />
       {convertModal && (
         <OrderConvertModal

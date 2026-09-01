@@ -86,7 +86,6 @@ export function SalesRepresentativeListPage() {
         selectable
         searchPlaceholder="Plasiyer ara..."
         storageKey="table_sales_reps_v1"
-        defaultPinnedKeys={['code', 'fullName']}
       />
     </div>
   )

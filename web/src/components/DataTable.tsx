@@ -55,6 +55,10 @@ interface StoredTableState {
   order: string[]
   /** bkz. GÖREV bölüm 5.3 - kullanicinin elle boyutlandirdigi/auto-fit yaptigi kolon genislikleri (px). */
   widths: Record<string, number>
+  /** bkz. PROGRESS madde 119 bölüm 3 - "hiçbir kolon varsayılan raptiyeli gelmez": eskiden
+   * `defaultPinnedKeys` ile otomatik sabitlenen kolonlari (localStorage'a yazilmis) TEK
+   * SEFER temizlemek icin isaret; kullanicinin KENDI elle sabitledikleri bundan sonra korunur. */
+  pinsResetV119?: boolean
 }
 
 interface DataTableProps<T> {
@@ -84,8 +88,6 @@ interface DataTableProps<T> {
    * otomatik varsayilana doner - bkz. AdvancedDataGrid'deki ayni self-healing
    * desen). Verilmezse durum yalnizca bellekte (sayfa yenilenince sifirlanir). */
   storageKey?: string
-  /** Ilk acilista (kayitli durum yoksa) sabit baslayacak kolonlar (en fazla 3). */
-  defaultPinnedKeys?: string[]
   /** Ilk acilista (kayitli durum yoksa) gizli baslayacak kolonlar (verilmezse tumu gorunur baslar). */
   defaultHiddenKeys?: string[]
   /** bkz. GÖREV bölüm 5.5 - verilirse en solda checkbox kolonu render edilir;
@@ -154,7 +156,6 @@ export function DataTable<T>({
   pageSize: initialPageSize = 50,
   searchPlaceholder,
   storageKey,
-  defaultPinnedKeys,
   defaultHiddenKeys,
   selectable,
   isRowSelectable,
@@ -192,11 +193,14 @@ export function DataTable<T>({
   const allKeys = useMemo(() => columns.map((c) => c.key), [columns])
 
   const loadStoredState = (): StoredTableState => {
+    // bkz. PROGRESS madde 119 bölüm 3 - hicbir kolon VARSAYILAN olarak raptiyeli (pinned)
+    // baslamaz; sabitleme tamamen kullaniciya birakilir.
     const defaultState: StoredTableState = {
       visibility: Object.fromEntries(allKeys.map((k) => [k, !defaultHiddenKeys?.includes(k)])),
-      pinned: (defaultPinnedKeys ?? []).filter((k) => allKeys.includes(k)).slice(0, MAX_PINNED_COLUMNS),
+      pinned: [],
       order: allKeys,
       widths: {},
+      pinsResetV119: true,
     }
     if (!storageKey) return defaultState
     try {
@@ -210,9 +214,12 @@ export function DataTable<T>({
           const missingFromOrder = allKeys.filter((k) => !parsedOrder.includes(k))
           return {
             visibility: parsed.visibility!,
-            pinned: parsed.pinned ?? [],
+            // Eski sürümlerde `defaultPinnedKeys` ile otomatik sabitlenen kolonlar bir kez
+            // temizlenir; kullanicinin sonradan KENDI sabitledikleri korunur.
+            pinned: parsed.pinsResetV119 ? parsed.pinned ?? [] : [],
             order: [...parsedOrder, ...missingFromOrder],
             widths: parsed.widths ?? {},
+            pinsResetV119: true,
           }
         }
       }
@@ -241,7 +248,7 @@ export function DataTable<T>({
 
   useEffect(() => {
     if (!storageKey) return
-    localStorage.setItem(storageKey, JSON.stringify({ visibility, pinned, order: columnOrder, widths: columnWidths }))
+    localStorage.setItem(storageKey, JSON.stringify({ visibility, pinned, order: columnOrder, widths: columnWidths, pinsResetV119: true }))
   }, [storageKey, visibility, pinned, columnOrder, columnWidths])
 
   useEffect(() => {
@@ -346,11 +353,18 @@ export function DataTable<T>({
   // basliginin YAKLASIK genisligini (karakter basina ~7.2px + dolgu) HER ZAMAN garanti
   // eder - bu TEK degisiklik `width` belirtmeyen TUM sayfalardaki tablolara otomatik
   // yayilir (bkz. DataTable'in paylasilan bilesen ilkesi).
+  // bkz. PROGRESS madde 119 bölüm 2 - kolon BAŞLIKLARI asla kesilmez: her track'in alt
+  // sınırı, başlık metninin yaklaşık genişliği (karakter başına ~7.2px + ikon/dolgu payı)
+  // kadar garanti edilir - `width` verilmiş kolonlarda bile.
+  const headerFloorPx = (col: ColumnDef<T>): number => Math.max(72, Math.round(col.header.length * 7.2) + 52)
   const widthFor = (col: ColumnDef<T>): string => {
     if (columnWidths[col.key] != null) return `${columnWidths[col.key]}px`
-    if (col.width) return col.width
-    const minPx = Math.max(96, Math.round(col.header.length * 7.2) + 40)
-    return `minmax(${minPx}px, 1fr)`
+    const floor = headerFloorPx(col)
+    if (col.width) {
+      const px = Number.parseInt(col.width, 10)
+      return Number.isFinite(px) && px >= floor ? col.width : `minmax(${floor}px, ${col.width})`
+    }
+    return `minmax(${Math.max(96, floor)}px, 1fr)`
   }
 
   const pinnedLeftOffsets = useMemo(() => {
@@ -374,6 +388,28 @@ export function DataTable<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [orderedColumns, showActionsColumn, actionsColumnWidth, columnWidths, selectable],
   )
+
+  // bkz. PROGRESS madde 119 bölüm 4 - header ve gövde satırları AYNI CSS Grid şablonunu
+  // paylaşır; tek scrollport'ta (bkz. .data-table-container) yatay kayarken hizalarının
+  // birebir kalması için ikisine de AYNI `min-width` (tüm track minimumlarının toplamı)
+  // verilir. Viewport bundan genişse `1fr` track'ler boşluğu paylaşır; darsa tablo taşar
+  // ve `.data-table-container` yatay kaydırılır - her iki durumda header == gövde genişliği.
+  const tableMinWidth = useMemo(() => {
+    const trackMinPx = (c: ColumnDef<T>): number => {
+      if (columnWidths[c.key] != null) return columnWidths[c.key]
+      const floor = headerFloorPx(c)
+      if (c.width) {
+        const px = Number.parseInt(c.width, 10)
+        return Number.isFinite(px) ? Math.max(px, floor) : floor
+      }
+      return Math.max(96, floor)
+    }
+    let total = selectable ? CHECKBOX_COLUMN_WIDTH_PX : 0
+    for (const c of orderedColumns) total += trackMinPx(c)
+    if (showActionsColumn) total += Number.parseInt(actionsColumnWidth, 10) || 60
+    return total
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderedColumns, showActionsColumn, actionsColumnWidth, columnWidths, selectable])
 
   const isFilterActive = (value: FilterValue): boolean => {
     if (value == null) return false
@@ -451,12 +487,28 @@ export function DataTable<T>({
     [sortedRows, safePage, pageSize],
   )
 
-  const scrollRef = useRef<HTMLDivElement>(null)
+  // bkz. PROGRESS madde 119 bölüm 4 - sanallaştırıcının kaydırma elemanı artık TEK
+  // scrollport olan `.data-table-container` (eskiden ayrı `.data-table-scroll`). Sticky
+  // header bu scrollport'un AKIŞINDA (spacer'dan önce) durduğundan, sanallaştırıcıya
+  // satırların başladığı ofset (`scrollMargin` = header yüksekliği) bildirilir.
+  const containerRef = useRef<HTMLDivElement>(null)
+  const headerRowRef = useRef<HTMLDivElement>(null)
+  const [headerHeight, setHeaderHeight] = useState(0)
+  useEffect(() => {
+    const el = headerRowRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = () => setHeaderHeight(el.offsetHeight)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const rowVirtualizer = useVirtualizer({
     count: pageRows.length,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => containerRef.current,
     estimateSize: () => 40,
     overscan: 8,
+    scrollMargin: headerHeight,
   })
 
   const toggleSort = (key: string) => {
@@ -472,7 +524,7 @@ export function DataTable<T>({
     setPage(0)
   }
 
-  const rowGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns }
+  const rowGridStyle: CSSProperties = { display: 'grid', gridTemplateColumns, minWidth: tableMinWidth }
 
   const thClass = (key: string) => `data-table-th${pinned.includes(key) ? ' data-table-th-pinned' : ''}`
   const thStyle = (key: string): CSSProperties | undefined =>
@@ -651,8 +703,8 @@ export function DataTable<T>({
         {selectable && selectedIds.size > 0 && <span className="data-table-selected-count">{selectedIds.size} kayit secildi</span>}
       </div>
 
-      <div className="data-table-container">
-      <div className="data-table-header-row" role="row" style={rowGridStyle}>
+      <div className="data-table-container" ref={containerRef}>
+      <div className="data-table-header-row" role="row" style={rowGridStyle} ref={headerRowRef}>
         {selectable && (
           <div role="columnheader" className="data-table-th data-table-th-checkbox">
             <input ref={headerCheckboxRef} type="checkbox" checked={allPageSelected} onChange={toggleSelectAllPage} />
@@ -840,12 +892,11 @@ export function DataTable<T>({
         )}
       </div>
 
-      {/* bkz. GÖREV bölüm 4 - eskiden buradaki sabit `height` inline style'ı (en fazla 12
-          satırlık bir tavan) `.data-table-scroll`in CSS `max-height`ine (viewport-orantılı,
-          bkz. index.css) TAŞINDI - govde artık icerik + mevcut ekran alanina gore dogal
-          olarak buyur, yalnizca gercekten tasarsa kendi ic scrollbar'ini gosterir. */}
-      <div className="data-table-scroll" ref={scrollRef}>
-        <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
+      {/* bkz. PROGRESS madde 119 bölüm 4 - kaydırma artık `.data-table-container`da (tek
+          scrollport); bu sarmalayıcı yalnızca sanallaştırıcının yükseklik-tutucusunu
+          barındırır. `minWidth` header ile birebir hizayı garanti eder. */}
+      <div className="data-table-scroll">
+        <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative', minWidth: tableMinWidth }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const row = pageRows[virtualRow.index]
             const rowId = getRowId(row)
@@ -862,7 +913,10 @@ export function DataTable<T>({
                   left: 0,
                   width: '100%',
                   height: virtualRow.size,
-                  transform: `translateY(${virtualRow.start}px)`,
+                  // bkz. madde 119 bölüm 4 - `virtualRow.start` scrollMargin'i (header
+                  // yüksekliği) İÇERİR; satırlar zaten header'dan SONRA başlayan spacer'ın
+                  // içinde konumlandığından bu ofset düşülür.
+                  transform: `translateY(${virtualRow.start - rowVirtualizer.options.scrollMargin}px)`,
                 }}
               >
                 {selectable && (
@@ -872,11 +926,23 @@ export function DataTable<T>({
                     )}
                   </div>
                 )}
-                {orderedColumns.map((col) => (
-                  <div key={col.key} role="cell" className={tdClass(col.key)} style={tdStyle(col.key)}>
-                    {col.render ? col.render(row) : String(col.accessor(row) ?? '-')}
-                  </div>
-                ))}
+                {orderedColumns.map((col) => {
+                  // bkz. PROGRESS madde 119 bölüm 2 - "Akıllı Metin Taşma": hücre içeriği kolon
+                  // genişliğinden uzunsa `...` ile kesilir (CSS) ve ÜZERİNE GELİNCE tam metin
+                  // tooltip'te görünür. Kısa içerikte tooltip verilmez (gereksiz görsel gürültü).
+                  const cellText = String(col.accessor(row) ?? '')
+                  return (
+                    <div
+                      key={col.key}
+                      role="cell"
+                      className={tdClass(col.key)}
+                      style={tdStyle(col.key)}
+                      title={cellText.length > 12 ? cellText : undefined}
+                    >
+                      {col.render ? col.render(row) : cellText || '-'}
+                    </div>
+                  )
+                })}
                 {showActionsColumn && (
                   <div role="cell" className="data-table-td data-table-actions data-table-td-pinned-right">
                     {renderRowActions?.(row)}

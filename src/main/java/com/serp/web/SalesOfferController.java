@@ -2,17 +2,20 @@ package com.serp.web;
 
 import com.serp.domain.order.OfferStatus;
 import com.serp.security.CurrentUser;
+import com.serp.service.EmailService;
 import com.serp.service.SalesOfferService;
 import com.serp.service.SalesOfferToOrderService;
 import com.serp.web.dto.OfferDto;
 import com.serp.web.dto.OrderDto;
 import com.serp.web.mapper.OfferOrderMapper;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 /** bkz. PROGRESS madde 116 bölüm 4/26 - Satış Teklifi REST API (`/api/sales/offers`). */
 @RestController
@@ -22,14 +25,17 @@ public class SalesOfferController {
     private final SalesOfferService offerService;
     private final SalesOfferToOrderService offerToOrderService;
     private final OfferOrderMapper mapper;
+    private final EmailService emailService;
 
     public SalesOfferController(
             SalesOfferService offerService,
             SalesOfferToOrderService offerToOrderService,
-            OfferOrderMapper mapper) {
+            OfferOrderMapper mapper,
+            EmailService emailService) {
         this.offerService = offerService;
         this.offerToOrderService = offerToOrderService;
         this.mapper = mapper;
+        this.emailService = emailService;
     }
 
     @GetMapping
@@ -100,5 +106,45 @@ public class SalesOfferController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         offerService.softDelete(CurrentUser.get().companyId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * bkz. PROGRESS madde 119 bölüm 6 - Teklifi müşteriye e-posta ile gönderir. PDF, istemcide
+     * (OfferOfficialTemplate + html2canvas/jsPDF) üretilir ve base64 olarak buraya gelir; ek
+     * olarak {@link EmailService} ile iletilir. SMTP ayarlanmadıysa 400 döner.
+     */
+    @PostMapping("/{id}/send-email")
+    @Transactional(readOnly = true)
+    public Map<String, Object> sendEmail(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Long companyId = CurrentUser.get().companyId();
+        OfferDto offer = mapper.toDto(offerService.get(companyId, id));
+        String to = body.getOrDefault("to", "").trim();
+        if (to.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Alıcı e-posta adresi zorunludur.");
+        }
+        String subject = body.getOrDefault("subject", "").isBlank()
+                ? (offer.getOfferNumber() + " - Fiyat Teklifi")
+                : body.get("subject");
+        String message = body.getOrDefault("message", "");
+        String bodyHtml = "<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#0f172a\">"
+                + message.replace("\n", "<br>")
+                + "</div>";
+        byte[] pdf = null;
+        String pdfBase64 = body.get("pdfBase64");
+        if (pdfBase64 != null && !pdfBase64.isBlank()) {
+            try {
+                pdf = Base64.getDecoder().decode(pdfBase64);
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Geçersiz PDF verisi.");
+            }
+        }
+        String fileName = body.getOrDefault("fileName", offer.getOfferNumber() + ".pdf");
+        EmailService.SendResult result = emailService.send(
+                companyId, to, subject, bodyHtml, pdf, fileName, "application/pdf");
+        if (!result.success()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    result.errorMessage() == null ? "E-posta gönderilemedi." : result.errorMessage());
+        }
+        return Map.of("success", true, "to", to);
     }
 }

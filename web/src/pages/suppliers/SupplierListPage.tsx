@@ -164,7 +164,6 @@ export function SupplierListPage() {
         onDelete={onDelete}
         deletePermission="PURCHASE.SUPPLIERS.DELETE"
         selectable
-        defaultPinnedKeys={['supplierCode', 'companyName']}
         defaultHiddenKeys={[
           'taxOffice',
           'isEfaturaUser',

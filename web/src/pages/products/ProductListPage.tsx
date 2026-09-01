@@ -111,7 +111,6 @@ export function ProductListPage() {
         selectable
         searchPlaceholder="Urun ara..."
         storageKey="table_product_v1"
-        defaultPinnedKeys={['stockCode', 'productName']}
       />
       {transferModalOpen && (
         <Modal title="Depo Transfer Fişi Ekle" onClose={() => setTransferModalOpen(false)} wide>

@@ -93,17 +93,15 @@ export function JournalEntryListPage() {
       header: 'Fiş No',
       accessor: (e) => e.entryNumber ?? '-',
       filterType: 'text',
+      // bkz. PROGRESS madde 119 bölüm 1 - belge numarası ortak MAVİ `.doc-number-badge`.
       render: (e) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(ev) => {
-            ev.preventDefault()
-            navigate(`/accounting/journal-entries/view/${e.id}`)
-          }}
+        <button
+          type="button"
+          className="doc-number-badge"
+          onClick={() => navigate(`/accounting/journal-entries/view/${e.id}`)}
         >
           {e.entryNumber ?? '-'}
-        </a>
+        </button>
       ),
     },
     { key: 'entryDate', header: 'Tarih', accessor: (e) => e.entryDate, filterType: 'text' },
@@ -128,16 +126,9 @@ export function JournalEntryListPage() {
         const route = sourceRoute(e)
         if (!e.sourceDocumentNumber || !route) return e.sourceDocumentNumber ?? '-'
         return (
-          <a
-            href={route}
-            className="table-link"
-            onClick={(ev) => {
-              ev.preventDefault()
-              navigate(route)
-            }}
-          >
+          <button type="button" className="doc-number-badge" onClick={() => navigate(route)}>
             {e.sourceDocumentNumber}
-          </a>
+          </button>
         )
       },
     },

@@ -50,6 +50,15 @@ public class EmailService {
     }
 
     public SendResult send(Long companyId, String toEmail, String subject, String bodyHtml) {
+        return send(companyId, toEmail, subject, bodyHtml, null, null, null);
+    }
+
+    /**
+     * bkz. PROGRESS madde 119 bölüm 6 - Teklif PDF'ini ek olarak gönderme. {@code attachment}
+     * null ise düz (eksiz) HTML e-posta gönderilir.
+     */
+    public SendResult send(Long companyId, String toEmail, String subject, String bodyHtml,
+            byte[] attachment, String attachmentName, String attachmentContentType) {
         SmtpConfig config = readConfig(companyId);
         if (!config.isConfigured()) {
             return SendResult.notConfigured();
@@ -57,11 +66,18 @@ public class EmailService {
         try {
             JavaMailSenderImpl sender = buildSender(config);
             MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            boolean multipart = attachment != null && attachment.length > 0;
+            MimeMessageHelper helper = new MimeMessageHelper(message, multipart, "UTF-8");
             helper.setFrom(config.fromEmail(), config.fromName());
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(bodyHtml, true);
+            if (multipart) {
+                String name = attachmentName == null || attachmentName.isBlank() ? "belge.pdf" : attachmentName;
+                String ct = attachmentContentType == null || attachmentContentType.isBlank()
+                        ? "application/pdf" : attachmentContentType;
+                helper.addAttachment(name, new org.springframework.core.io.ByteArrayResource(attachment), ct);
+            }
             sender.send(message);
             return new SendResult(true, null);
         } catch (MailException | MessagingException | java.io.UnsupportedEncodingException e) {

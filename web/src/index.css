@@ -642,18 +642,19 @@ select:disabled {
   border-color: #ddd6fe;
 }
 
-/* bkz. PROGRESS madde 118 bölüm 2 - belge numarası hücreleri (TEK-XXXX, SIP-XXXX, IRS-XXXX,
- * FAT-XXXX) TÜM listelerde AYNI tıklanabilir mor/gri, hafif yuvarlatılmış etiket/rozet
- * bileşeni. Eski `.table-link` (düz mavi altı çizili link) yerine geçer. */
+/* bkz. PROGRESS madde 118 bölüm 2 / madde 119 bölüm 1 - belge numarası hücreleri (TEK-XXXX,
+ * SIP-XXXX, IRS-XXXX, FAT-XXXX) TÜM listelerde AYNI tıklanabilir, hafif yuvarlatılmış etiket/
+ * rozet bileşeni. madde 119: mor tonlardan MAVİ tonlara geçirildi
+ * (bg-blue-50 / text-blue-700 / border-blue-200 / hover:bg-blue-100). */
 .doc-number-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   padding: 0.15rem 0.5rem;
-  border: 1px solid #e2d9fb;
+  border: 1px solid #bfdbfe;
   border-radius: var(--radius-sm);
-  background: #f6f4fe;
-  color: #6d28d9;
+  background: #eff6ff;
+  color: #1d4ed8;
   font-weight: 600;
   font-size: 0.8125rem;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -662,9 +663,9 @@ select:disabled {
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
 .doc-number-badge:hover {
-  background: #ede8fd;
-  border-color: #c9b9f6;
-  color: #5b21b6;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
 }
 
 /* bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
@@ -2375,21 +2376,20 @@ tbody tr:last-child td {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
   max-width: 100%;
-  /* bkz. PROGRESS.md madde 40 - Dinamik Kolon Sabitleme (pin/sticky) icin
-   * yatay kaydirma gerekir; header (.data-table-header-row) ve govde
-   * (.data-table-scroll) AYNI ebeveynin (bu eleman) DOGRUDAN cocuklari
-   * olduklari icin overflow-x:auto BURADA verilince ikisi de TEK bir
-   * kaydirma cubuguyla birlikte (senkron) kayar - ayrica bir sarmalayici
-   * div gerekmez. CSS Grid'de position:sticky, madde 39'daki <table>
-   * ozgu Chrome kisitlamalarindan (table-layout/overflow etkilesimi)
-   * etkilenmez, bu yuzden ek bir onlem gerekmiyor.
-   * bkz. "TABLO SCROLL VE TAŞMA DÜZELTMELERİ" master promptu bölüm 1.A - `overflow-y:
-   * hidden` BİLİNÇLİ olarak eklendi: `overflow-x:auto` TEK BAŞINA verildiğinde CSS
-   * spesifikasyonu geregi `overflow-y` de kendiliğinden `auto`ya hesaplaniyordu (Chrome'da
-   * `getComputedStyle` ile doğrulandı) - dikey kaydırma sorumluluğu SADECE içerideki
-   * `.data-table-scroll`a ait olmalı, bu eleman yalnızca YATAY eksende kaymalı. */
-  overflow-x: auto;
-  overflow-y: hidden;
+  /* bkz. PROGRESS madde 119 bölüm 4 - "İŞLEMLER kolonu sticky hizalama hatası (CRITICAL)".
+   * ESKİDEN: yatay kaydırma bu elemanda, DİKEY kaydırma AYRI bir iç eleman'daydı
+   * (`.data-table-scroll`, overflow-x:hidden). Bu yüzden `.data-table-scroll` KENDİ yatay
+   * scrollport'unu oluşturuyor, `position:sticky right:0` satır hücreleri o (yatayda
+   * kaymayan) scrollport'a göre sabitleniyor, header hücreleri ise DIŞ eleman'a göre -
+   * ikisi yatay kaydırmada BİRBİRİNDEN KOPUYORDU (image_d375be.jpg).
+   * ÇÖZÜM: header + gövde İÇİN TEK bir kaydırma bağlamı. Bu eleman HEM yatay HEM dikey
+   * kayar; `.data-table-scroll` artık yalnızca sanallaştırma sarmalayıcısıdır (overflow yok).
+   * Böylece hem `top:0` (header) hem `right:0` (İşlemler) sticky'leri AYNI scrollport'a
+   * göre çözülür ve header/gövde milimetrik hizada birlikte kayar. */
+  overflow: auto;
+  max-height: calc(100vh - var(--topbar-height) - 300px);
+  min-height: 120px;
+  scrollbar-gutter: stable;
 }
 /* bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı & Tablo
  * Layout Refactoring" master prompt bölüm 4 - eskiden bu govde eleman'inin yuksekligi
@@ -2413,12 +2413,13 @@ tbody tr:last-child td {
  * yaratıyordu (header ve satırlar bağımsız kayabiliyordu). `overflow-x: hidden` bu
  * kendiliğinden-auto olmayı ENGELLER - yatay kaydırma artık SADECE `.data-table-container`
  * üzerinden, header+gövde için TEK, senkron bir scrollbar ile olur. */
+/* bkz. PROGRESS madde 119 bölüm 4 - artık KENDİ scrollport'u YOK (kaydırma tek noktada,
+ * `.data-table-container`). Yalnızca sanallaştırıcının yükseklik-tutucu (`height:totalSize`)
+ * çocuğunu barındıran şeffaf bir sarmalayıcı. `min-width:100%` - grid satırlarının ve
+ * header'ın AYNI minimum genişlikte kalması (aksi halde dar satırlar geniş header'ın
+ * altında hizasız kalırdı) DataTable.tsx'te `minWidth` inline style'ıyla verilir. */
 .data-table-scroll {
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-gutter: stable;
-  max-height: calc(100vh - var(--topbar-height) - 300px);
-  min-height: 48px;
+  overflow: visible;
 }
 /*
  * Header ve govde satirlari CSS Grid ile hizalanir ve AYNI
@@ -2434,7 +2435,10 @@ tbody tr:last-child td {
 .data-table-header-row {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* bkz. madde 119 bölüm 4 - gövde satırlarının sticky-right (İşlemler) hücreleri z-index:2;
+   * header satırı onların ÜSTÜNDE kalmalı (dikey kaydırmada satırlar header'ın altından
+   * geçerken görünmesin). */
+  z-index: 6;
   background: rgba(248, 250, 252, 0.7);
   backdrop-filter: blur(4px);
   border-bottom: 1px solid var(--color-border);
@@ -3664,6 +3668,179 @@ tbody tr:last-child td {
   .edespatch-official {
     border-color: #000 !important;
   }
+}
+
+/* bkz. PROGRESS madde 119 bölüm 6 - Teklif kurumsal PDF/yazdırma şablonu (OfferOfficialTemplate).
+ * `image_d3802a.png` referans tasarımına sadık: firma anteti + ızgara kutu, müşteri bilgileri,
+ * altı kapalı kalem tablosu, koşullar + belirgin GENEL TOPLAM, imza alanı. */
+.offer-quote {
+  color: #0f172a;
+}
+.offer-quote-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+.offer-quote-doc {
+  background: #fff;
+  padding: 28px 32px 36px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.offer-quote-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  border-bottom: 3px solid #1d4ed8;
+  padding-bottom: 14px;
+}
+.offer-quote-firm > div {
+  color: #475569;
+}
+.offer-quote-firm-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: #1e293b !important;
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+.offer-quote-meta {
+  min-width: 240px;
+}
+.offer-quote-title {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 800;
+  color: #1d4ed8;
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+.offer-quote-meta table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.offer-quote-meta th,
+.offer-quote-meta td {
+  border: 1px solid #cbd5e1;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.offer-quote-meta th {
+  background: #f1f5f9;
+  text-align: left;
+  width: 92px;
+  color: #475569;
+}
+.offer-quote-party {
+  margin-top: 16px;
+  border: 1px solid #cbd5e1;
+}
+.offer-quote-party-head,
+.offer-quote-conditions-head {
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 5px 10px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #334155;
+}
+.offer-quote-party-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  padding: 10px;
+}
+.offer-quote-party-grid > div {
+  display: flex;
+  flex-direction: column;
+}
+.offer-quote-party-grid span {
+  font-size: 10px;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+}
+.offer-quote-items {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 16px;
+}
+.offer-quote-items th {
+  background: #1e293b;
+  color: #fff;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 7px 8px;
+  text-align: left;
+}
+.offer-quote-items td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11px;
+}
+.offer-quote-items .num {
+  text-align: right;
+}
+.offer-quote-items tbody tr:nth-child(even) td {
+  background: #f8fafc;
+}
+.offer-quote-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 18px;
+  align-items: flex-start;
+}
+.offer-quote-conditions {
+  flex: 1;
+  border: 1px solid #cbd5e1;
+}
+.offer-quote-conditions ol {
+  margin: 0;
+  padding: 8px 8px 8px 26px;
+  font-size: 10.5px;
+  color: #475569;
+}
+.offer-quote-conditions li {
+  margin-bottom: 3px;
+}
+.offer-quote-totals {
+  width: 260px;
+  flex-shrink: 0;
+}
+.offer-quote-totals .row {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 10px;
+  font-size: 11px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.offer-quote-totals .grand {
+  background: #1d4ed8;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  border: none;
+  margin-top: 4px;
+}
+.offer-quote-sign {
+  display: flex;
+  justify-content: space-between;
+  gap: 60px;
+  margin-top: 48px;
+  font-size: 10.5px;
+  color: #64748b;
+  text-align: center;
+}
+.offer-quote-sign > div {
+  flex: 1;
+}
+.offer-quote-sign-line {
+  border-top: 1px solid #94a3b8;
+  margin-bottom: 6px;
+  height: 44px;
 }
 
 /* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt bölüm
