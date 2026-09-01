@@ -1767,3 +1767,19 @@ export interface Order {
   linkedDeliveryNoteCount?: number
   linkedInvoiceCount?: number
 }
+
+// ── PROGRESS madde 117 (Plasiyer / Satış Temsilcisi) ─────────────────────────
+export interface SalesRepresentative {
+  id?: number
+  code?: string
+  firstName?: string
+  lastName?: string
+  fullName?: string
+  nationalId?: string
+  employmentType?: string
+  phone?: string
+  email?: string
+  region?: string
+  commissionRate?: number
+  isActive?: boolean
+}

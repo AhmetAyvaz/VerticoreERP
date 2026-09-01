@@ -66,6 +66,9 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
   ...buttons('SALES', 'SALES.CUSTOMERS', 'Müşteri', { export: true }),
   page('SALES', 'SALES.CUSTOMER_GROUPS', 'Müşteri Grupları'),
   ...buttons('SALES', 'SALES.CUSTOMER_GROUPS', 'Müşteri Grubu'),
+  // bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi master-data.
+  page('SALES', 'SALES.REPS', 'Plasiyerler'),
+  ...buttons('SALES', 'SALES.REPS', 'Plasiyer', { extra: [{ action: 'READ', label: 'Görüntüle' }] }),
   page('SALES', 'SALES.INVOICES', 'Satış Faturaları'),
   ...buttons('SALES', 'SALES.INVOICES', 'Satış Faturası', {
     export: true,

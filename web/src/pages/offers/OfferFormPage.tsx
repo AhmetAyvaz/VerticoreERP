@@ -2,7 +2,7 @@ import { FileText, Package, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, Offer, Product, Supplier } from '../../api/types'
+import type { Customer, Offer, Product, SalesRepresentative, Supplier } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -47,6 +47,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
 
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [salesReps, setSalesReps] = useState<SalesRepresentative[]>([])
+  const [salesRepId, setSalesRepId] = useState('')
   const [partyId, setPartyId] = useState('')
   const [offerDate, setOfferDate] = useState(todayLocalDate())
   const [validUntilDate, setValidUntilDate] = useState('')
@@ -66,7 +68,10 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
   useEffect(() => {
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
-  }, [partyEndpoint])
+    if (kind === 'SALES') {
+      apiClient.get<SalesRepresentative[]>('/api/sales-representatives/active').then((res) => setSalesReps(res.data)).catch(() => {})
+    }
+  }, [partyEndpoint, kind])
 
   useEffect(() => {
     if (!id) return
@@ -79,6 +84,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       setRevisionNo(String(o.revisionNo ?? 0))
       setCurrency(o.currency ?? 'TRY')
       setPaymentType(o.paymentType ?? '')
+      setSalesRepId(o.salesRepresentativeId ? String(o.salesRepresentativeId) : '')
       setTerms(o.terms ?? '')
       setNotes(o.notes ?? '')
       setStatus(o.status ?? 'DRAFT')
@@ -94,8 +100,11 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
         })),
       )
       setLoaded(true)
+    }).catch(() => {
+      showNotification({ type: 'error', title: 'Bulunamadı', message: 'Teklif kaydına ulaşılamadı.' })
+      navigate(uiBase)
     })
-  }, [id, base])
+  }, [id, base, navigate, showNotification, uiBase])
 
   const totals = useMemo(() => {
     let net = 0
@@ -142,6 +151,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       revisionNo: Number(revisionNo) || 0,
       currency,
       paymentType: paymentType || undefined,
+      salesRepresentativeId: kind === 'SALES' && salesRepId ? Number(salesRepId) : undefined,
       terms: terms || undefined,
       notes: notes || undefined,
       items: valid.map((l) => ({
@@ -222,6 +232,19 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                   <option value="CREDIT">Vadeli</option>
                 </select>
               </label>
+              {kind === 'SALES' && (
+                <label>
+                  Plasiyer / Satış Temsilcisi
+                  <select value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} disabled={readOnly}>
+                    <option value="">- Seçiniz -</option>
+                    {salesReps.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        [{r.code}] {r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="form-col-span-2">
                 Teklif Koşulları / Teslimat / Garanti
                 <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} />

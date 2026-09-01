@@ -361,6 +361,9 @@ function categorize(route: string): SubCategory {
   // (/users) ve Rol ve İzin Yönetimi (/roles) ise zaten varsayılan İŞLEMLER (OPERATIONS)'a düşer.
   if (route === '/security-settings') return 'SETUP'
   if (route === '/audit-logs') return 'REPORTS'
+  // bkz. PROGRESS madde 117 - Plasiyer Listesi master-data'dır (SATIŞ > TANIMLAMALAR);
+  // rotası "/sales/representatives" genel "/settings" desenine uymadığından açık özel-durum.
+  if (route === '/sales/representatives') return 'SETUP'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),

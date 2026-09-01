@@ -19,6 +19,8 @@ import { OfferListPage } from './pages/offers/OfferListPage'
 import { OfferFormPage } from './pages/offers/OfferFormPage'
 import { OrderListPage } from './pages/orders/OrderListPage'
 import { OrderFormPage } from './pages/orders/OrderFormPage'
+import { SalesRepresentativeListPage } from './pages/sales-representatives/SalesRepresentativeListPage'
+import { SalesRepresentativeFormPage } from './pages/sales-representatives/SalesRepresentativeFormPage'
 import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage'
 import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
@@ -226,6 +228,10 @@ function App() {
           <Route path="accounting/journal-entries/create" element={<JournalEntryCreatePage />} />
           <Route path="accounting/journal-entries/view/:id" element={<JournalEntryDetailPage />} />
           <Route path="accounting/fiscal-years" element={<FiscalYearListPage />} />
+          {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
+          <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
+          <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />
+          <Route path="sales/representatives/:id/edit" element={<SalesRepresentativeFormPage />} />
           {/* bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) - Teklif -> Sipariş ->
            * İrsaliye -> Fatura zinciri. `direction` prop deseni (DeliveryNoteFormPage ile AYNI). */}
           <Route path="sales/offers" element={<OfferListPage kind="SALES" />} />

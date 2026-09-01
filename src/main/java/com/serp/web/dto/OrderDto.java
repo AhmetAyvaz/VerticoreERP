@@ -33,6 +33,8 @@ public class OrderDto {
     private String currency;
     private String paymentType;
     private Long salesRepresentativeId;
+    /** Salt-okunur - "[KOD] Ad Soyad". */
+    private String salesRepresentativeLabel;
     private String status;
     private String notes;
     private String approvalRejectionReason;

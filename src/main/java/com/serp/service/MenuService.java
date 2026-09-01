@@ -23,6 +23,10 @@ public class MenuService {
             // "+ Fatura Olustur", Irsaliye Listesi'ndeki "+ Irsaliye Olustur") butonlari uzerinden
             // yapilir - route'lar (App.tsx) DEGISMEDI, yalnizca sidebar'dan kaldirildi.
             MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
+            // bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi master-data (SATIŞ >
+            // TANIMLAMALAR). AppLayout.tsx categorize() "/sales/representatives" rotasını açık
+            // özel-durumla SETUP (Tanımlamalar) akordiyonuna yerleştirir.
+            MenuEntryDefinition.always("/sales/representatives", "Plasiyer Listesi", "SALES"),
             // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) - SATIŞ > İŞLEMLER.
             // Rota "/reports"/"/settings" içermediğinden AppLayout.tsx categorize() otomatik
             // olarak "İşlemler" alt kategorisine yerleştirir.

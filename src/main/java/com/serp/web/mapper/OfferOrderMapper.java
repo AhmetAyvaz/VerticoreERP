@@ -44,6 +44,7 @@ public class OfferOrderMapper {
     private final SalesOrderInvoiceRepository salesOrderInvoiceRepository;
     private final PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
     private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
+    private final com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository;
 
     public OfferOrderMapper(
             CustomerRepository customerRepository,
@@ -53,7 +54,8 @@ public class OfferOrderMapper {
             SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
             SalesOrderInvoiceRepository salesOrderInvoiceRepository,
             PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
-            PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository) {
+            PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
+            com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository) {
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
@@ -62,6 +64,16 @@ public class OfferOrderMapper {
         this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
         this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
         this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
+        this.salesRepresentativeRepository = salesRepresentativeRepository;
+    }
+
+    private String salesRepLabel(Long repId) {
+        if (repId == null) {
+            return null;
+        }
+        return salesRepresentativeRepository.findById(repId)
+                .map(r -> "[" + r.getCode() + "] " + com.serp.web.mapper.SalesRepresentativeMapper.fullName(r))
+                .orElse(null);
     }
 
     // ---------------- Sales Offer ----------------
@@ -79,6 +91,7 @@ public class OfferOrderMapper {
         d.setCurrency(o.getCurrency());
         d.setPaymentType(o.getPaymentType());
         d.setSalesRepresentativeId(o.getSalesRepresentativeId());
+        d.setSalesRepresentativeLabel(salesRepLabel(o.getSalesRepresentativeId()));
         d.setNotes(o.getNotes());
         d.setTerms(o.getTerms());
         d.setConvertedOrderId(o.getConvertedOrderId());
@@ -205,6 +218,7 @@ public class OfferOrderMapper {
         d.setCurrency(o.getCurrency());
         d.setPaymentType(o.getPaymentType());
         d.setSalesRepresentativeId(o.getSalesRepresentativeId());
+        d.setSalesRepresentativeLabel(salesRepLabel(o.getSalesRepresentativeId()));
         d.setStatus(o.getStatus().name());
         d.setNotes(o.getNotes());
         d.setApprovalRejectionReason(o.getApprovalRejectionReason());

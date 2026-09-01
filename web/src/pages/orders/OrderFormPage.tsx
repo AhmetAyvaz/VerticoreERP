@@ -2,7 +2,7 @@ import { ClipboardList, Package, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, Order, Product, Supplier, Warehouse } from '../../api/types'
+import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -46,6 +46,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [salesReps, setSalesReps] = useState<SalesRepresentative[]>([])
+  const [salesRepId, setSalesRepId] = useState('')
   const [partyId, setPartyId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [orderDate, setOrderDate] = useState(todayLocalDate())
@@ -72,7 +74,10 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
         if (def) setWarehouseId(String(def.id))
       }
     })
-  }, [partyEndpoint, id])
+    if (kind === 'SALES') {
+      apiClient.get<SalesRepresentative[]>('/api/sales-representatives/active').then((res) => setSalesReps(res.data)).catch(() => {})
+    }
+  }, [partyEndpoint, id, kind])
 
   useEffect(() => {
     if (!id) return
@@ -84,6 +89,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       setOrderDate(o.orderDate ?? todayLocalDate())
       setDeliveryDate(o.promisedDeliveryDate ?? o.expectedDeliveryDate ?? '')
       setRefNumber(o.customerPoNumber ?? o.supplierReferenceNumber ?? '')
+      setSalesRepId(o.salesRepresentativeId ? String(o.salesRepresentativeId) : '')
       setCurrency(o.currency ?? 'TRY')
       setPaymentType(o.paymentType ?? '')
       setNotes(o.notes ?? '')
@@ -103,8 +109,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
         })),
       )
       setLoaded(true)
+    }).catch(() => {
+      showNotification({ type: 'error', title: 'Bulunamadı', message: 'Sipariş kaydına ulaşılamadı.' })
+      navigate(uiBase)
     })
-  }, [id, base])
+  }, [id, base, navigate, showNotification, uiBase])
 
   const totals = useMemo(() => {
     let net = 0
@@ -160,6 +169,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
     if (kind === 'SALES') {
       payload.promisedDeliveryDate = deliveryDate || undefined
       payload.customerPoNumber = refNumber || undefined
+      payload.salesRepresentativeId = salesRepId ? Number(salesRepId) : undefined
     } else {
       payload.expectedDeliveryDate = deliveryDate || undefined
       payload.supplierReferenceNumber = refNumber || undefined
@@ -233,6 +243,19 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
                 <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
               </label>
+              {kind === 'SALES' && (
+                <label>
+                  Plasiyer / Satış Temsilcisi
+                  <select value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} disabled={readOnly}>
+                    <option value="">- Seçiniz -</option>
+                    {salesReps.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        [{r.code}] {r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Para Birimi
                 <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />

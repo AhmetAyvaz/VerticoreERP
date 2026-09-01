@@ -79,7 +79,7 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
     }
 
     private ErpModule resolveModule(String uri) {
-        if (uri.startsWith("/api/sales/")) {
+        if (uri.startsWith("/api/sales/") || uri.startsWith("/api/sales-representatives")) {
             return ErpModule.SALES;
         }
         if (uri.startsWith("/api/purchases/")) {

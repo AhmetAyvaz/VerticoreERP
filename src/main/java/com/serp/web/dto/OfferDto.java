@@ -30,6 +30,8 @@ public class OfferDto {
     private String currency;
     private String paymentType;
     private Long salesRepresentativeId;
+    /** Salt-okunur - "[KOD] Ad Soyad". */
+    private String salesRepresentativeLabel;
     private String notes;
     private String terms;
     private Long convertedOrderId;
