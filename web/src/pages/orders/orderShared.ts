@@ -1,11 +1,14 @@
 // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) bölüm 3 - durum rozetleri.
 // Fatura/İrsaliyeye ait GİB/e-belge durumları teklif/sipariş durumlarıyla KARIŞTIRILMAZ.
+// bkz. PROGRESS madde 118 bölüm 2 - "Gönder/Gönderildi" statüsü hiyerarşik olarak hatalıydı;
+// SENT ve PENDING_APPROVAL artık kullanıcıya "Kaydedildi" olarak gösterilir (nötr gri badge).
+// Backend enum değerleri (SENT / PENDING_APPROVAL) DEĞİŞMEDİ - yalnızca sunum.
 
 export type ModuleKind = 'SALES' | 'PURCHASE'
 
 export const OFFER_STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Taslak',
-  SENT: 'Gönderildi',
+  SENT: 'Kaydedildi',
   ACCEPTED: 'Kabul Edildi',
   REJECTED: 'Reddedildi',
   EXPIRED: 'Süresi Doldu',
@@ -15,7 +18,7 @@ export const OFFER_STATUS_LABELS: Record<string, string> = {
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Taslak',
-  PENDING_APPROVAL: 'Onay Bekliyor',
+  PENDING_APPROVAL: 'Kaydedildi',
   APPROVED: 'Onaylı',
   PARTIALLY_FULFILLED: 'Kısmen Sevk Edildi',
   PARTIALLY_RECEIVED: 'Kısmen Mal Kabul',
@@ -30,7 +33,8 @@ export function statusBadgeClass(status?: string): string {
       return 'status-badge status-draft'
     case 'SENT':
     case 'PENDING_APPROVAL':
-      return 'status-badge status-pending'
+      // bkz. madde 118 bölüm 2 - "Kaydedildi" nötr gri (Fatura taslak badge'i gibi).
+      return 'status-badge status-default'
     case 'ACCEPTED':
     case 'APPROVED':
     case 'FULFILLED':

@@ -12,6 +12,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class DeliveryNoteMapper {
 
+    private final com.serp.service.DocumentChainService documentChainService;
+
+    public DeliveryNoteMapper(com.serp.service.DocumentChainService documentChainService) {
+        this.documentChainService = documentChainService;
+    }
+
+
     public DeliveryNoteDto toDto(DeliveryNote deliveryNote) {
         DeliveryNoteDto dto = new DeliveryNoteDto();
         dto.setId(deliveryNote.getId());
@@ -53,6 +60,11 @@ public class DeliveryNoteMapper {
             items.add(itemDto);
         }
         dto.setItems(items);
+        try {
+            dto.setRelatedDocuments(documentChainService.relatedSummary(
+                    deliveryNote.getCompanyId(), com.serp.service.DocumentChainService.DELIVERY_NOTE, deliveryNote.getId()));
+        } catch (RuntimeException ignored) {
+        }
         return dto;
     }
 }

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Link2, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { EInvoiceOfficialTemplate } from '../sales-invoices/EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -115,6 +116,8 @@ export function PurchaseInvoiceListPage() {
   const [printMode, setPrintMode] = useState(false)
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<PurchaseInvoice | null>(null)
+  // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
+  const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
   const { hasPermission } = usePermissions()
 
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü (master-data tabanlı senaryo
@@ -289,12 +292,12 @@ export function PurchaseInvoiceListPage() {
       // eskiden (madde 73) Taslak ise Düzenleme sayfasına, aksi halde AYRI bir Salt Okunur
       // Detay modalına gidilirdi. Artık HER durumda AYNI forma gidilir - form sayfası
       // kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. PurchaseInvoiceFormPage.tsx `isReadOnly`).
+      // bkz. PROGRESS madde 118 bölüm 2 - belge numarası hücreleri ORTAK `.doc-number-badge`.
       render: (i) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(e) => {
-            e.preventDefault()
+        <button
+          type="button"
+          className="doc-number-badge"
+          onClick={() => {
             if (isReturnRow(i)) {
               openDetail(i)
               return
@@ -303,7 +306,7 @@ export function PurchaseInvoiceListPage() {
           }}
         >
           {i.invoiceNumber}
-        </a>
+        </button>
       ),
     },
     {
@@ -369,29 +372,17 @@ export function PurchaseInvoiceListPage() {
         ),
     },
     {
-      // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
-      // master prompt bölüm 4.1/4.3 - InvoiceListPage.tsx ile SİMETRİK düzeltme.
-      key: 'linkedDeliveryNote',
-      header: 'Bağlı İrsaliye',
-      accessor: (i) => (i.linkedDeliveryNoteNumbers ?? []).join(', '),
+      // bkz. PROGRESS madde 118 bölüm 3/4 - eski ayrı "Bağlı İrsaliye" kolonu KALDIRILDI;
+      // TÜM listelerde ortak tek "Bağlı Belgeler" kolonu (zincir drawer'ı açar).
+      key: 'relatedDocuments',
+      header: 'Bağlı Belgeler',
+      accessor: (i) => (i.relatedDocuments ?? []).map((d) => d.number).join(', '),
       filterType: 'text',
       render: (i) =>
-        i.linkedDeliveryNoteNumbers && i.linkedDeliveryNoteNumbers.length > 0 ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-            {i.linkedDeliveryNoteNumbers.map((number, idx) => (
-              <span
-                key={idx}
-                className="status-badge status-default"
-                style={{ cursor: 'pointer' }}
-                onClick={() => navigate(`/purchases/delivery-notes?despatch_no=${encodeURIComponent(number)}`)}
-                title={`${number} irsaliyesine git`}
-              >
-                {number}
-              </span>
-            ))}
-          </div>
+        isReturnRow(i) ? (
+          <span>-</span>
         ) : (
-          <span style={{ color: 'var(--color-text-secondary)' }}>Bağlı İrsaliye Yok</span>
+          <RelatedDocsCell docs={i.relatedDocuments} onOpen={() => setChainDrawer({ type: 'PURCHASE_INVOICE', id: i.id! })} />
         ),
     },
   ]
@@ -570,10 +561,17 @@ export function PurchaseInvoiceListPage() {
                   <Copy size={16} />
                 </button>
               )}
+              {/* bkz. PROGRESS madde 118 bölüm 4 - "Bağlı Belgeler" zincir ikonu (ortak drawer). */}
+              <button type="button" title="Bağlı Belgeler" onClick={() => setChainDrawer({ type: 'PURCHASE_INVOICE', id: invoice.id! })}>
+                <Link2 size={16} />
+              </button>
             </div>
           )
         }}
       />
+      {chainDrawer && (
+        <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
+      )}
       {detail && (
         <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>

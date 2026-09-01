@@ -464,6 +464,7 @@ export interface DeliveryNote {
    * GONDERIME_HAZIR'dan ayırt etmek için). */
   gibErrorMessage?: string
   integratorSentAt?: string
+  relatedDocuments?: RelatedDocument[]
 }
 
 export interface CreditNoteItem {
@@ -837,6 +838,7 @@ export interface Invoice {
   /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
    * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
   journalWarning?: string
+  relatedDocuments?: RelatedDocument[]
 }
 
 /** bkz. PROGRESS.md madde 39 - PurchaseInvoiceFormPage'de yerel/tekrar eden interface'ler yerine
@@ -912,6 +914,7 @@ export interface PurchaseInvoice {
   /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
    * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
   journalWarning?: string
+  relatedDocuments?: RelatedDocument[]
 }
 
 /** PHASE 4 (Muhasebe Altyapısı) - bkz. GÖREV bölüm 28-33 (Mizan). Eski `totalDebit`/
@@ -1709,6 +1712,7 @@ export interface Offer {
   currency?: string
   paymentType?: string
   salesRepresentativeId?: number
+  salesRepresentativeLabel?: string
   notes?: string
   terms?: string
   convertedOrderId?: number
@@ -1717,6 +1721,7 @@ export interface Offer {
   vatTotal?: number
   grandTotal?: number
   items: OfferItem[]
+  relatedDocuments?: RelatedDocument[]
 }
 
 export interface OrderItem {
@@ -1755,6 +1760,7 @@ export interface Order {
   currency?: string
   paymentType?: string
   salesRepresentativeId?: number
+  salesRepresentativeLabel?: string
   status?: string
   notes?: string
   approvalRejectionReason?: string
@@ -1766,6 +1772,7 @@ export interface Order {
   items: OrderItem[]
   linkedDeliveryNoteCount?: number
   linkedInvoiceCount?: number
+  relatedDocuments?: RelatedDocument[]
 }
 
 // ── PROGRESS madde 117 (Plasiyer / Satış Temsilcisi) ─────────────────────────
@@ -1782,4 +1789,47 @@ export interface SalesRepresentative {
   region?: string
   commissionRate?: number
   isActive?: boolean
+}
+
+// ── PROGRESS madde 118 (Bağlı Belgeler Drawer) ──────────────────────────────
+export interface RelatedDocument {
+  type: string
+  id: number
+  number?: string
+  date?: string
+  totalAmount?: number
+  statusLabel?: string
+  typeLabel?: string
+  listRoute?: string
+}
+
+export interface DocumentChainNode {
+  type: string
+  typeLabel?: string
+  id: number
+  number?: string
+  partyName?: string
+  date?: string
+  statusLabel?: string
+  itemCount?: number
+  netTotal?: number
+  vatTotal?: number
+  grandTotal?: number
+  listRoute?: string
+  stage: number
+  current: boolean
+  items: {
+    productName?: string
+    quantity?: number
+    unit?: string
+    unitPrice?: number
+    vatRate?: number
+    lineTotal?: number
+  }[]
+}
+
+export interface DocumentChain {
+  currentType: string
+  currentId: number
+  nodes: DocumentChainNode[]
 }

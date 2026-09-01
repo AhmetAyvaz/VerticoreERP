@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Customer, Invoice } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Link2, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
 import { EInvoiceOfficialTemplate } from './EInvoiceOfficialTemplate'
 import { useMasterData } from '../../hooks/useMasterData'
@@ -130,6 +131,8 @@ export function InvoiceListPage() {
   const [eBelgeInvoice, setEBelgeInvoice] = useState<Invoice | null>(null)
   // bkz. PROGRESS madde 114 bölüm 3 - "Tahsilat Ekle"de cari alacaklıysa açılan Mahsup/Manuel modalı.
   const [offsetInvoice, setOffsetInvoice] = useState<Invoice | null>(null)
+  // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" drawer'ı (Teklif→Sipariş→İrsaliye→Fatura).
+  const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   // bkz. kullanıcının "Buton seviyesinde yetkilendirme (Retrofitting)" talimatı - Rol/İzin
   // ekranında tanımlanan BTN_INVOICE_DELETE/BTN_INVOICE_SEND_GIB anahtarları burada gerçekten
@@ -352,16 +355,16 @@ export function InvoiceListPage() {
       // Detay modalına gidilirdi. Artık HER durumda AYNI forma (`?editId=`) gidilir - form
       // sayfası kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. SalesInvoiceFormPage.tsx
       // `isReadOnly`), JournalEntryDetailPage.tsx'teki desenle TUTARLI hale getirildi.
+      // bkz. PROGRESS madde 118 bölüm 2 - belge numarası hücreleri TÜM listelerde AYNI
+      // `.doc-number-badge` (mor/gri, hafif yuvarlatılmış, tıklanabilir) bileşeni.
       render: (i) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(e) => {
-            e.preventDefault()
+        <button
+          type="button"
+          className="doc-number-badge"
+          onClick={() => {
             // bkz. GÖREV bölüm 4 - İade satırları (adapte edilmiş CreditNote) gerçek Fatura
             // Formu'nda düzenlenemez (BAŞKA bir entity/uç nokta) - numaraya tıklama bunlar için
-            // mevcut Salt Okunur Detay Modalı'nı açar (aynı ZATEN read-only modal, YENİ bir
-            // bileşen GEREKMEDİ).
+            // mevcut Salt Okunur Detay Modalı'nı açar.
             if (isReturnRow(i)) {
               openDetail(i)
               return
@@ -370,7 +373,7 @@ export function InvoiceListPage() {
           }}
         >
           {i.invoiceNumber}
-        </a>
+        </button>
       ),
     },
     {
@@ -461,32 +464,19 @@ export function InvoiceListPage() {
         ),
     },
     {
-      // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
-      // master prompt bölüm 4.1 - eskiden yalnızca TEK irsaliye (`linkedDeliveryNoteNumber`)
-      // gösteriliyordu; çoklu irsaliye birleştirmesinde diğerleri SESSİZCE kayboluyordu. Artık
-      // `linkedDeliveryNoteNumbers` (TÜMÜ) küçük gri rozetler halinde listelenir.
-      key: 'linkedDeliveryNote',
-      header: 'Bağlı İrsaliye',
-      accessor: (i) => (i.linkedDeliveryNoteNumbers ?? []).join(', '),
+      // bkz. PROGRESS madde 118 bölüm 3/4 - eski ayrı "Bağlı İrsaliye" kolonu KALDIRILDI;
+      // yerine TÜM listelerde ortak tek "Bağlı Belgeler" kolonu. İlişki yoksa "-", 1 belge →
+      // mor tıklanabilir rozet, N belge → "<ilk> +N Belge"; tıklayınca ortak zincir drawer'ı.
+      key: 'relatedDocuments',
+      header: 'Bağlı Belgeler',
+      accessor: (i) => (i.relatedDocuments ?? []).map((d) => d.number).join(', '),
       filterType: 'text',
       width: 'minmax(160px, 1.3fr)',
       render: (i) =>
-        i.linkedDeliveryNoteNumbers && i.linkedDeliveryNoteNumbers.length > 0 ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-            {i.linkedDeliveryNoteNumbers.map((number, idx) => (
-              <span
-                key={idx}
-                className="status-badge status-default"
-                style={{ cursor: 'pointer' }}
-                onClick={() => navigate(`/sales/delivery-notes?despatch_no=${encodeURIComponent(number)}`)}
-                title={`${number} irsaliyesine git`}
-              >
-                {number}
-              </span>
-            ))}
-          </div>
+        isReturnRow(i) ? (
+          <span>-</span>
         ) : (
-          <span style={{ color: 'var(--color-text-secondary)' }}>Bağlı İrsaliye Yok</span>
+          <RelatedDocsCell docs={i.relatedDocuments} onOpen={() => setChainDrawer({ type: 'SALES_INVOICE', id: i.id! })} />
         ),
     },
   ]
@@ -686,10 +676,17 @@ export function InvoiceListPage() {
                   <Copy size={16} />
                 </button>
               )}
+              {/* bkz. PROGRESS madde 118 bölüm 4 - "Bağlı Belgeler" zincir ikonu (ortak drawer). */}
+              <button type="button" title="Bağlı Belgeler" onClick={() => setChainDrawer({ type: 'SALES_INVOICE', id: invoice.id! })}>
+                <Link2 size={16} />
+              </button>
             </div>
           )
         }}
       />
+      {chainDrawer && (
+        <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
+      )}
       {detail && (
         <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>

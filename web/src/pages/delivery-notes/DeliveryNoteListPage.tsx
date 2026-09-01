@@ -3,12 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, CheckCircle2, FileText, FileOutput, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, FileOutput, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { todayLocalDate } from '../../utils/date'
 import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
 import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
@@ -122,6 +123,8 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [sorgulaLoadingIds, setSorgulaLoadingIds] = useState<Set<number>>(new Set())
   // bkz. bölüm 13 - "Hatalı/Eksik Listesi" Drawer'ı (700px).
   const [discrepancyNote, setDiscrepancyNote] = useState<DeliveryNote | null>(null)
+  // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
+  const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const formRoute = direction === 'SALES' ? '/sales/delivery-notes/form' : '/purchases/delivery-notes/form'
@@ -375,17 +378,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         // Detay modalına gidilirdi. Artık HER durumda AYNI forma (`?editId=`) gidilir - form
         // sayfası kendisi TASLAK/Salt Okunur ayrımını yapar (bkz. DeliveryNoteFormPage.tsx
         // `isReadOnly`), JournalEntryDetailPage.tsx'teki desenle TUTARLI hale getirildi.
+        // bkz. PROGRESS madde 118 bölüm 2 - belge numarası hücreleri ORTAK `.doc-number-badge`.
         render: (n) => (
-          <a
-            href="#"
-            className="table-link"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate(`${formRoute}?editId=${n.id}`)
-            }}
-          >
+          <button type="button" className="doc-number-badge" onClick={() => navigate(`${formRoute}?editId=${n.id}`)}>
             {n.deliveryNoteNumber}
-          </a>
+          </button>
         ),
       },
       {
@@ -406,6 +403,18 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         filterType: 'enum',
         enumOptions: Object.values(DESPATCH_STATE_LABELS),
         render: (n) => <span className={`status-badge ${DESPATCH_STATE_BADGE_CLASS[classifyDespatch(n)]}`}>{DESPATCH_STATE_LABELS[classifyDespatch(n)]}</span>,
+      },
+      {
+        // bkz. PROGRESS madde 118 bölüm 3/4 - TÜM listelerde ortak tek "Bağlı Belgeler" kolonu
+        // (eski ayrı "Bağlı Sipariş" vb. kolonlar yerine). Tıklayınca ortak zincir drawer'ı.
+        key: 'relatedDocuments',
+        header: 'Bağlı Belgeler',
+        accessor: (n) => (n.relatedDocuments ?? []).map((d) => d.number).join(', '),
+        filterType: 'text',
+        width: 'minmax(160px, 1.3fr)',
+        render: (n) => (
+          <RelatedDocsCell docs={n.relatedDocuments} onOpen={() => setChainDrawer({ type: 'DELIVERY_NOTE', id: n.id! })} />
+        ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -608,10 +617,17 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   <Trash2 size={16} />
                 </button>
               )}
+              {/* bkz. PROGRESS madde 118 bölüm 4 - "Bağlı Belgeler" zincir ikonu (ortak drawer). */}
+              <button type="button" title="Bağlı Belgeler" onClick={() => setChainDrawer({ type: 'DELIVERY_NOTE', id: n.id! })}>
+                <Link2 size={16} />
+              </button>
             </div>
           )
         }}
       />
+      {chainDrawer && (
+        <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
+      )}
       {/* bkz. master prompt bölüm 4 - eski basit "Irsaliye Detayi" modalı, resmi GİB e-İrsaliye
        * görsel şablonuyla DEĞİŞTİRİLDİ (bkz. EDespatchOfficialTemplate.tsx). Bu modal AYNI
        * ZAMANDA "e-İRSALİYE..." master prompt bölüm 4.B'nin (madde 73) TASLAK-olmayan

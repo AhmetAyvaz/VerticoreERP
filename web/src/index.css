@@ -642,6 +642,31 @@ select:disabled {
   border-color: #ddd6fe;
 }
 
+/* bkz. PROGRESS madde 118 bölüm 2 - belge numarası hücreleri (TEK-XXXX, SIP-XXXX, IRS-XXXX,
+ * FAT-XXXX) TÜM listelerde AYNI tıklanabilir mor/gri, hafif yuvarlatılmış etiket/rozet
+ * bileşeni. Eski `.table-link` (düz mavi altı çizili link) yerine geçer. */
+.doc-number-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #e2d9fb;
+  border-radius: var(--radius-sm);
+  background: #f6f4fe;
+  color: #6d28d9;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.doc-number-badge:hover {
+  background: #ede8fd;
+  border-color: #c9b9f6;
+  color: #5b21b6;
+}
+
 /* bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
  * 3.A (V48, Fatura Ödeme Statüsü) - Fatura'nın evrak durumu (Taslak/Kesinleşti, yukarıdaki
  * `.status-draft`/`.status-approved` vb.) ile KARIŞTIRILMASIN diye BİLİNÇLİ olarak AYRI,

@@ -40,4 +40,6 @@ public class OfferDto {
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
     private List<OfferItemDto> items = new ArrayList<>();
+    /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
+    private List<RelatedDocumentDto> relatedDocuments = new ArrayList<>();
 }

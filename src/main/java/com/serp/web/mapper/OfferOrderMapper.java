@@ -45,6 +45,7 @@ public class OfferOrderMapper {
     private final PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
     private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
     private final com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository;
+    private final com.serp.service.DocumentChainService documentChainService;
 
     public OfferOrderMapper(
             CustomerRepository customerRepository,
@@ -55,7 +56,9 @@ public class OfferOrderMapper {
             SalesOrderInvoiceRepository salesOrderInvoiceRepository,
             PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
-            com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository) {
+            com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository,
+            com.serp.service.DocumentChainService documentChainService) {
+        this.documentChainService = documentChainService;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
@@ -65,6 +68,14 @@ public class OfferOrderMapper {
         this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
         this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
         this.salesRepresentativeRepository = salesRepresentativeRepository;
+    }
+
+    private java.util.List<com.serp.web.dto.RelatedDocumentDto> related(Long companyId, String type, Long id) {
+        try {
+            return documentChainService.relatedSummary(companyId, type, id);
+        } catch (RuntimeException e) {
+            return new java.util.ArrayList<>();
+        }
     }
 
     private String salesRepLabel(Long repId) {
@@ -99,6 +110,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.SALES_OFFER, o.getId()));
         Map<Long, Product> products = productMap(o.getItems().stream().map(SalesOfferItem::getProductId).toList());
         for (SalesOfferItem it : o.getItems()) {
             OfferItemDto id = new OfferItemDto();
@@ -162,6 +174,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_OFFER, o.getId()));
         Map<Long, Product> products = productMap(o.getItems().stream().map(PurchaseOfferItem::getProductId).toList());
         for (PurchaseOfferItem it : o.getItems()) {
             OfferItemDto id = new OfferItemDto();
@@ -227,6 +240,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.SALES_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(salesOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(salesOrderInvoiceRepository.findByIdOrderId(o.getId()).size());
         Map<Long, Product> products = productMap(o.getItems().stream().map(SalesOrderItem::getProductId).toList());
@@ -304,6 +318,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(purchaseOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(purchaseOrderInvoiceRepository.findByIdOrderId(o.getId()).size());
         Map<Long, Product> products = productMap(o.getItems().stream().map(PurchaseOrderItem::getProductId).toList());

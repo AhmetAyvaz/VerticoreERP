@@ -76,4 +76,6 @@ public class PurchaseInvoiceDto {
     @JsonProperty("eInvoiceState")
     private String eInvoiceState;
     private Boolean isLocked;
+    /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
+    private java.util.List<RelatedDocumentDto> relatedDocuments = new java.util.ArrayList<>();
 }

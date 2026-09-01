@@ -1,28 +1,30 @@
-import { ClipboardList } from 'lucide-react'
+import { CheckCircle2, ClipboardList, FileOutput, FileText, Link2, Pencil, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Order } from '../../api/types'
-import { ActionsMenu } from '../../components/ActionsMenu'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
+import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
 import { OrderConvertModal } from './OrderConvertModal'
 
-/** bkz. PROGRESS madde 116 bölüm 30 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
+/** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
 export function OrderListPage({ kind }: { kind: ModuleKind }) {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const { hasPermission } = usePermissions()
   const [rows, setRows] = useState<Order[]>([])
   const [convertModal, setConvertModal] = useState<{ order: Order; target: 'delivery-note' | 'invoice' } | null>(null)
+  const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
   const perm = kind === 'SALES' ? 'SALES.ORDERS' : 'PURCHASE.ORDERS'
+  const chainType = kind === 'SALES' ? 'SALES_ORDER' : 'PURCHASE_ORDER'
   const partyLabel = kind === 'SALES' ? 'Müşteri' : 'Tedarikçi'
   const title = kind === 'SALES' ? 'Satış Siparişleri' : 'Satın Alma Siparişleri'
   const dnUiBase = kind === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes'
@@ -77,14 +79,15 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       key: 'orderNumber',
       header: 'Sipariş No',
       accessor: (o) => o.orderNumber,
-      width: '150px',
+      width: '160px',
       render: (o) => (
-        <button type="button" className="table-link" onClick={() => navigate(`${uiBase}/${o.id}`)}>
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`${uiBase}/${o.id}`)}>
           {o.orderNumber}
         </button>
       ),
     },
     { key: 'partyName', header: partyLabel, accessor: (o) => o.partyName, filterType: 'text' },
+    { key: 'salesRep', header: 'Plasiyer', accessor: (o) => o.salesRepresentativeLabel ?? '-', filterType: 'text', width: '160px' },
     { key: 'orderDate', header: 'Tarih', accessor: (o) => o.orderDate, filterType: 'dateRange', width: '120px' },
     {
       key: 'deliveryDate',
@@ -124,55 +127,52 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       },
     },
     {
-      key: 'linked',
+      key: 'relatedDocuments',
       header: 'Bağlı Belgeler',
-      accessor: (o) => `${o.linkedDeliveryNoteCount ?? 0}/${o.linkedInvoiceCount ?? 0}`,
-      render: (o) => `İrs: ${o.linkedDeliveryNoteCount ?? 0} · Fat: ${o.linkedInvoiceCount ?? 0}`,
-      width: '140px',
+      accessor: (o) => (o.relatedDocuments ?? []).map((d) => d.number).join(', '),
+      width: '160px',
+      render: (o) => (
+        <RelatedDocsCell docs={o.relatedDocuments} onOpen={() => setChainDrawer({ type: chainType, id: o.id! })} />
+      ),
     },
   ]
 
   const renderRowActions = (o: Order) => {
     const s = o.status
     const canConvert = s === 'APPROVED' || s === 'PARTIALLY_FULFILLED' || s === 'PARTIALLY_RECEIVED'
-    const items = [
-      { key: 'submit', label: 'Onaya Gönder', hidden: s !== 'DRAFT' || !hasPermission(`${perm}.SUBMIT`), onClick: () => act(o, 'submit-for-approval') },
-      { key: 'approve', label: 'Onayla', hidden: s !== 'PENDING_APPROVAL' || !hasPermission(`${perm}.APPROVE`), onClick: () => act(o, 'approve') },
-      { key: 'reject', label: 'Reddet (Taslağa Al)', hidden: s !== 'PENDING_APPROVAL' || !hasPermission(`${perm}.APPROVE`), onClick: () => act(o, 'reject-approval') },
-      {
-        key: 'to-dn',
-        label: 'İrsaliyeye Dönüştür',
-        hidden: !canConvert || !hasPermission(`${perm}.CONVERT_DESPATCH`),
-        onClick: () => setConvertModal({ order: o, target: 'delivery-note' }),
-      },
-      {
-        key: 'to-inv',
-        label: 'Faturaya Dönüştür',
-        hidden: !canConvert || !hasPermission(`${perm}.CONVERT_INVOICE`),
-        onClick: () => setConvertModal({ order: o, target: 'invoice' }),
-      },
-      {
-        key: 'edit',
-        label: 'Düzenle',
-        hidden: s !== 'DRAFT' || !hasPermission(`${perm}.UPDATE`),
-        onClick: () => navigate(`${uiBase}/${o.id}/edit`),
-      },
-      {
-        key: 'cancel',
-        label: 'İptal Et',
-        danger: true,
-        hidden: s === 'CANCELLED' || s === 'FULFILLED' || !hasPermission(`${perm}.CANCEL`),
-        onClick: () => act(o, 'cancel', 'Sipariş iptal edilecek; sevk edilmemiş rezervasyon/beklenen tedarik çözülecek. Emin misiniz?'),
-      },
-      {
-        key: 'delete',
-        label: 'Sil',
-        danger: true,
-        hidden: (s !== 'DRAFT' && s !== 'CANCELLED') || !hasPermission(`${perm}.DELETE`),
-        onClick: () => onDelete(o),
-      },
-    ]
-    return <ActionsMenu items={items} />
+    const icon = (title: string, Icon: typeof FileText, onClick: () => void, danger = false) => (
+      <button type="button" title={title} onClick={onClick} className={danger ? 'icon-btn icon-btn-danger' : 'icon-btn'}>
+        <Icon size={16} />
+      </button>
+    )
+    return (
+      <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        {icon('Görüntüle', FileText, () => navigate(`${uiBase}/${o.id}`))}
+        {s === 'DRAFT' && hasPermission(`${perm}.UPDATE`) && icon('Düzenle', Pencil, () => navigate(`${uiBase}/${o.id}/edit`))}
+        {s === 'DRAFT' && hasPermission(`${perm}.SUBMIT`) && icon('Kaydet', Send, () => act(o, 'submit-for-approval'))}
+        {s === 'PENDING_APPROVAL' && hasPermission(`${perm}.APPROVE`) && icon('Onayla', CheckCircle2, () => act(o, 'approve'))}
+        {s === 'PENDING_APPROVAL' &&
+          hasPermission(`${perm}.APPROVE`) &&
+          icon('Reddet (Taslağa Al)', XCircle, () => act(o, 'reject-approval'), true)}
+        {canConvert &&
+          hasPermission(`${perm}.CONVERT_DESPATCH`) &&
+          icon('İrsaliyeye Dönüştür', Truck, () => setConvertModal({ order: o, target: 'delivery-note' }))}
+        {canConvert &&
+          hasPermission(`${perm}.CONVERT_INVOICE`) &&
+          icon('Faturaya Dönüştür', FileOutput, () => setConvertModal({ order: o, target: 'invoice' }))}
+        {s !== 'CANCELLED' &&
+          s !== 'FULFILLED' &&
+          hasPermission(`${perm}.CANCEL`) &&
+          icon(
+            'İptal Et',
+            XCircle,
+            () => act(o, 'cancel', 'Sipariş iptal edilecek; sevk edilmemiş rezervasyon/beklenen tedarik çözülecek. Emin misiniz?'),
+            true,
+          )}
+        {(s === 'DRAFT' || s === 'CANCELLED') && hasPermission(`${perm}.DELETE`) && icon('Sil', Trash2, () => onDelete(o), true)}
+        {icon('Bağlı Belgeler', Link2, () => setChainDrawer({ type: chainType, id: o.id! }))}
+      </div>
+    )
   }
 
   return (
@@ -196,7 +196,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         renderRowActions={renderRowActions}
         selectable
         searchPlaceholder="Sipariş ara..."
-        storageKey={`table_order_${kind.toLowerCase()}_v1`}
+        storageKey={`table_order_${kind.toLowerCase()}_v2`}
         defaultPinnedKeys={['orderNumber', 'partyName']}
       />
       {convertModal && (
@@ -207,6 +207,9 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
           onClose={() => setConvertModal(null)}
           onConvert={(lines) => runConvert(convertModal.order, convertModal.target, lines)}
         />
+      )}
+      {chainDrawer && (
+        <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
       )}
     </div>
   )

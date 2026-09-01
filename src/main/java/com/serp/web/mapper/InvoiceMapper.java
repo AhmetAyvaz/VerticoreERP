@@ -12,6 +12,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class InvoiceMapper {
 
+    private final com.serp.service.DocumentChainService documentChainService;
+
+    public InvoiceMapper(com.serp.service.DocumentChainService documentChainService) {
+        this.documentChainService = documentChainService;
+    }
+
     public InvoiceDto toDto(Invoice invoice) {
         InvoiceDto dto = new InvoiceDto();
         dto.setId(invoice.getId());
@@ -76,6 +82,13 @@ public class InvoiceMapper {
             items.add(itemDto);
         }
         dto.setItems(items);
+        // bkz. PROGRESS madde 118 - "BAĞLI BELGELER" rozeti (doğrudan bağlı İrsaliye/Sipariş).
+        try {
+            dto.setRelatedDocuments(documentChainService.relatedSummary(
+                    invoice.getCompanyId(), com.serp.service.DocumentChainService.SALES_INVOICE, invoice.getId()));
+        } catch (RuntimeException ignored) {
+            // hata durumunda rozet boş kalır - liste render'ını bloke etmez
+        }
         return dto;
     }
 }

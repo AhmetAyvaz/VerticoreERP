@@ -12,6 +12,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class PurchaseInvoiceMapper {
 
+    private final com.serp.service.DocumentChainService documentChainService;
+
+    public PurchaseInvoiceMapper(com.serp.service.DocumentChainService documentChainService) {
+        this.documentChainService = documentChainService;
+    }
+
+
     public PurchaseInvoiceDto toDto(PurchaseInvoice invoice) {
         PurchaseInvoiceDto dto = new PurchaseInvoiceDto();
         dto.setId(invoice.getId());
@@ -62,6 +69,11 @@ public class PurchaseInvoiceMapper {
             items.add(itemDto);
         }
         dto.setItems(items);
+        try {
+            dto.setRelatedDocuments(documentChainService.relatedSummary(
+                    invoice.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_INVOICE, invoice.getId()));
+        } catch (RuntimeException ignored) {
+        }
         return dto;
     }
 }

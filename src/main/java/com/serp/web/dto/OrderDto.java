@@ -47,4 +47,6 @@ public class OrderDto {
     /** Salt-okunur (yanıt) - bağlı belge sayıları (İrsaliye/Fatura) - LinkedDocumentsModal için. */
     private Integer linkedDeliveryNoteCount;
     private Integer linkedInvoiceCount;
+    /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
+    private List<RelatedDocumentDto> relatedDocuments = new ArrayList<>();
 }
