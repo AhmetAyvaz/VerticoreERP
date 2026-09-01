@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 
@@ -64,11 +65,14 @@ export function CashBankAccountListPage() {
         title="Kasa/Banka Listesi"
         badge={{ icon: Wallet, text: `Toplam: ${accounts.length} Kart` }}
         actions={
-          <PermissionGuard permission="FINANCE.ACCOUNTS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/accounts/form')}>
-            <Plus size={16} /> Yeni Kart Ekle
-          </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="CASH_BANK_ACCOUNTS" entityLabel="Kasa/Banka" onImported={load} />
+            <PermissionGuard permission="FINANCE.ACCOUNTS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/accounts/form')}>
+                <Plus size={16} /> Yeni Kart Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

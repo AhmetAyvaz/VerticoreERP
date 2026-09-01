@@ -2,6 +2,7 @@ import { ChevronRight, ListTree, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Category, CategoryRollup } from '../../api/types'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -125,9 +126,12 @@ export function CategoryTreePage() {
         title="Kategori Iliski Listesi"
         badge={{ icon: ListTree, text: `Toplam: ${categories.length} Kategori` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => openCreate(null)}>
-            + Yeni Kok Kategori Ekle
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="CATEGORIES" entityLabel="Kategori" onImported={load} />
+            <button type="button" className="btn btn-primary" onClick={() => openCreate(null)}>
+              + Yeni Kok Kategori Ekle
+            </button>
+          </div>
         }
       />
       <div className="card">

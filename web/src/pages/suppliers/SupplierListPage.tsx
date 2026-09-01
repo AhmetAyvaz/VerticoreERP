@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import type { Supplier } from '../../api/types'
 import { Factory } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 
@@ -141,11 +142,14 @@ export function SupplierListPage() {
         title="Tedarikciler"
         badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayit` }}
         actions={
-          <PermissionGuard permission="PURCHASE.SUPPLIERS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Ekle
-          </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="SUPPLIERS" entityLabel="Tedarikçi" onImported={load} />
+            <PermissionGuard permission="PURCHASE.SUPPLIERS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                + Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

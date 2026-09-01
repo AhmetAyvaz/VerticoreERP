@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Driver } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
@@ -91,11 +92,14 @@ export function DriverListPage() {
         title="Şoför Listesi"
         badge={{ icon: Truck, text: `Toplam: ${drivers.length} Şoför` }}
         actions={
-          <PermissionGuard permission="HR.DRIVERS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Şoför Ekle
-          </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="DRIVERS" entityLabel="Şoför" onImported={load} />
+            <PermissionGuard permission="HR.DRIVERS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                + Yeni Şoför Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

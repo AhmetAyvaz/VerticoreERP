@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import type { Customer } from '../../api/types'
 import { Users } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 
@@ -144,11 +145,14 @@ export function CustomerListPage() {
         title="Musteriler"
         badge={{ icon: Users, text: `Toplam: ${customers.length} Kayit` }}
         actions={
-          <PermissionGuard permission="SALES.CUSTOMERS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Ekle
-          </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="CUSTOMERS" entityLabel="Müşteri" onImported={load} />
+            <PermissionGuard permission="SALES.CUSTOMERS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                + Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

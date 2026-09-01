@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
-import { ArrowLeftRight, Package, PackagePlus, Plus } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, FileText, Package, Plus } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
+import { PortalMenu } from '../../components/PortalMenu'
 import { Modal } from '../../components/Modal'
 import { StockTransferModal } from './StockTransferModal'
 
@@ -21,6 +23,11 @@ import { StockTransferModal } from './StockTransferModal'
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [transferModalOpen, setTransferModalOpen] = useState(false)
+  // bkz. PROGRESS madde 120 bölüm 1 - "Stok Açılış Fişi Ekle" + "Depo Transfer Fişi Ekle"
+  // butonları Fatura listesi stilinde tek "Fiş İşlemleri" dropdown'ında birleştirildi
+  // (satır seçiminden bağımsız → parantez/sayı YOK).
+  const [fisMenuOpen, setFisMenuOpen] = useState(false)
+  const fisTriggerRef = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
 
   const load = () => {
@@ -97,19 +104,30 @@ export function ProductListPage() {
           // gradyan, bkz. index.css) stilini paylaşıyor - eskiden "Stok Açılış Fişi Ekle"
           // `.btn-secondary` idi, GÖREV'in "TAMAMEN BİREBİR HİZALANACAK" talebiyle standardize
           // edildi. Sıralama GÖREV'in birebir istediği gibi: Açılış -> Transfer -> Yeni Stok.
-          <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
-            <>
-              <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/stock-opening')}>
-                <PackagePlus size={15} /> Stok Açılış Fişi Ekle
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => setTransferModalOpen(true)}>
-                <ArrowLeftRight size={15} /> Depo Transfer Fişi Ekle
-              </button>
-              <button type="button" className="btn btn-primary" onClick={openNew}>
-                <Plus size={15} /> Yeni Stok Ekle
-              </button>
-            </>
-          </PermissionGuard>
+          // bkz. PROGRESS madde 120 bölüm 7 - sıra: [İşlemler (Excel)] → [Fiş İşlemleri] → [+ Yeni Stok Ekle].
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="PRODUCTS" entityLabel="Stok/Ürün" onImported={load} />
+            <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
+              <>
+                <div style={{ position: 'relative', display: 'inline-block' }}>
+                  <button ref={fisTriggerRef} type="button" className="btn btn-secondary" onClick={() => setFisMenuOpen((v) => !v)}>
+                    Fiş İşlemleri <ChevronDown size={14} />
+                  </button>
+                  <PortalMenu open={fisMenuOpen} anchorRef={fisTriggerRef} onClose={() => setFisMenuOpen(false)} align="left" minWidth={230}>
+                    <button type="button" className="dropdown-item" onClick={() => { setFisMenuOpen(false); navigate('/inventory/stock-opening') }}>
+                      <FileText size={14} /> Stok Açılış Fişi Ekle
+                    </button>
+                    <button type="button" className="dropdown-item" onClick={() => { setFisMenuOpen(false); setTransferModalOpen(true) }}>
+                      <ArrowLeftRight size={14} /> Depo Transfer Fişi Ekle
+                    </button>
+                  </PortalMenu>
+                </div>
+                <button type="button" className="btn btn-primary" onClick={openNew}>
+                  <Plus size={15} /> Yeni Stok Ekle
+                </button>
+              </>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 
@@ -88,11 +89,14 @@ export function WarehouseListPage() {
         title="Depo Listesi"
         badge={{ icon: WarehouseIcon, text: `Toplam: ${warehouses.length} Depo` }}
         actions={
-          <PermissionGuard permission="INVENTORY.WAREHOUSES.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/warehouses/new')}>
-            + Yeni Depo Ekle
-          </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="WAREHOUSES" entityLabel="Depo" onImported={load} />
+            <PermissionGuard permission="INVENTORY.WAREHOUSES.CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/warehouses/new')}>
+                + Yeni Depo Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

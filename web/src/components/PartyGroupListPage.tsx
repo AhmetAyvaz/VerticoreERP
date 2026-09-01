@@ -4,6 +4,7 @@ import { apiClient } from '../api/client'
 import { useNotification } from '../layout/NotificationContext'
 import type { PartyGroup } from '../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from './DataTable'
+import { ExcelDataOperationsDropdown } from './ExcelDataOperationsDropdown'
 import { Modal } from './Modal'
 import { PageHeader } from './PageHeader'
 
@@ -23,6 +24,7 @@ export function PartyGroupListPage({
   title,
   itemLabel,
   icon: Icon,
+  excelEntityKey,
 }: {
   /** '/api/customer-groups' | '/api/supplier-groups'. */
   apiBase: string
@@ -30,6 +32,8 @@ export function PartyGroupListPage({
   title: string
   itemLabel: string
   icon: LucideIcon
+  /** bkz. PROGRESS madde 120 bölüm 3 - "CUSTOMER_GROUPS" | "SUPPLIER_GROUPS". */
+  excelEntityKey?: string
 }) {
   const [groups, setGroups] = useState<PartyGroup[]>([])
   const [editing, setEditing] = useState<PartyGroup | undefined>(undefined)
@@ -88,9 +92,12 @@ export function PartyGroupListPage({
         title={title}
         badge={{ icon: Icon, text: `Toplam: ${groups.length} Grup` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni {itemLabel} Ekle
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            {excelEntityKey && <ExcelDataOperationsDropdown entityKey={excelEntityKey} entityLabel={itemLabel} onImported={load} />}
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni {itemLabel} Ekle
+            </button>
+          </div>
         }
       />
       <DataTable

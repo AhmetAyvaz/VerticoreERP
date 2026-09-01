@@ -5,5 +5,5 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
  * eskiden "Sistem Tanimlamalari &gt; Finans &amp; Vergi Tanimlari" sekmesiydi. Para Birimi ISO
  * kodu, Musteri/Tedarikci/Fatura formlarindaki "Para Birimi" dropdown'unu besler. */
 export function CurrenciesPage() {
-  return <MasterDataSetupPage category="CURRENCY" title="Para Birimleri" itemLabel="Para Birimi" icon={Coins} showCode codeLabel="ISO Kodu" extraLabel="Sembol" />
+  return <MasterDataSetupPage category="CURRENCY" excelEntityKey="MD_CURRENCY" title="Para Birimleri" itemLabel="Para Birimi" icon={Coins} showCode codeLabel="ISO Kodu" extraLabel="Sembol" />
 }

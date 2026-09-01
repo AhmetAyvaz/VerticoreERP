@@ -1,4 +1,6 @@
 import { type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { ExcelDataOperationsDropdown } from './ExcelDataOperationsDropdown'
 import { MasterDataSection } from './MasterDataSection'
 import { PageHeader } from './PageHeader'
 
@@ -23,9 +25,12 @@ export function MasterDataSetupPage({
   extraLabel,
   extraOptions,
   breadcrumbModule,
+  excelEntityKey,
 }: {
   category: string
   title: string
+  /** bkz. PROGRESS madde 120 bölüm 3 - verilirse "İşlemler" (Excel) dropdown'ı gösterilir. */
+  excelEntityKey?: string
   /** Tekil isim - "Yeni Vergi Dairesi Ekle" gibi başlıklarda kullanılır (bkz. MasterDataSection). */
   itemLabel: string
   icon: LucideIcon
@@ -39,15 +44,27 @@ export function MasterDataSetupPage({
    * verilmezse eski davranış (Muhasebe Yonetimi) KORUNUR (geriye dönük uyumlu varsayılan). */
   breadcrumbModule?: string
 }) {
+  // bkz. PROGRESS madde 120 - Excel import sonrası MasterDataSection'ı remount ederek yeniler.
+  const [reloadKey, setReloadKey] = useState(0)
   return (
     <div>
       <PageHeader
         breadcrumb={[breadcrumbModule ?? 'Muhasebe Yonetimi', 'Kurulum', title]}
         title={title}
         badge={{ icon: Icon, text: 'Kurulum' }}
+        actions={
+          excelEntityKey ? (
+            <ExcelDataOperationsDropdown
+              entityKey={excelEntityKey}
+              entityLabel={itemLabel}
+              onImported={() => setReloadKey((k) => k + 1)}
+            />
+          ) : undefined
+        }
       />
       <div className="card">
         <MasterDataSection
+          key={reloadKey}
           category={category}
           itemLabel={itemLabel}
           showCode={showCode}

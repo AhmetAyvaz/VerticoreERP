@@ -10,6 +10,7 @@ import { ParameterCard } from './ParameterCard'
 import { ParameterCreateForm } from './ParameterCreateForm'
 import { FieldDefinitionForm } from './FieldDefinitionForm'
 import { screensForModule } from './screenRegistry'
+import { CompanySetupWizard } from './CompanySetupWizard'
 
 /**
  * bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master promptu -
@@ -34,6 +35,8 @@ const TABS: { key: string; icon: string; label: string }[] = [
   { key: 'FINANCE', icon: '💰', label: 'Finans & Kasa/Banka' },
   { key: 'ACCOUNTING', icon: '📑', label: 'Muhasebe' },
   { key: 'SYSTEM', icon: '⚙️', label: 'Genel Sistem' },
+  // bkz. PROGRESS madde 120 bölüm 4 - çoklu-sheet Excel ile toplu şirket kurulumu.
+  { key: 'COMPANY_SETUP', icon: '🏢', label: 'Şirket Kurulumu' },
 ]
 
 export function SystemControlPanelPage() {
@@ -85,9 +88,11 @@ export function SystemControlPanelPage() {
         title="Sistem Kontrol Paneli"
         subtitle="Tüm ERP modüllerinin operasyonel iş kurallarını, kısıtlamalarını ve çalışma politikalarını tek merkezden yönetin."
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setCreateModalOpen(true)}>
-            <Plus size={15} /> Yeni Parametre Ekle
-          </button>
+          activeTab === 'COMPANY_SETUP' ? undefined : (
+            <button type="button" className="btn btn-primary" onClick={() => setCreateModalOpen(true)}>
+              <Plus size={15} /> Yeni Parametre Ekle
+            </button>
+          )
         }
       />
 
@@ -104,6 +109,10 @@ export function SystemControlPanelPage() {
         ))}
       </div>
 
+      {activeTab === 'COMPANY_SETUP' ? (
+        <CompanySetupWizard />
+      ) : (
+        <>
       {/* bkz. PROGRESS madde 115 (Numaratör Konsolidasyonu - Single Source of Truth) - belge
           numara/kod formatı parametreleri Kontrol Paneli'nden KALDIRILDI (V71); artık yalnızca
           Numaratör Yönetimi'nden yönetilir. */}
@@ -162,6 +171,8 @@ export function SystemControlPanelPage() {
           </>
         )}
       </div>
+        </>
+      )}
 
       {createModalOpen && (
         <Modal title="Yeni Parametre Ekle" onClose={() => setCreateModalOpen(false)}>

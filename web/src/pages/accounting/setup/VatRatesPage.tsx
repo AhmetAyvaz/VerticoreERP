@@ -5,5 +5,5 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
  * eskiden "Sistem Tanimlamalari &gt; Finans &amp; Vergi Tanimlari" sekmesiydi. Fatura
  * kalemlerindeki "KDV %" alanini besler. */
 export function VatRatesPage() {
-  return <MasterDataSetupPage category="VAT_RATE" title="KDV Oranlari" itemLabel="KDV Orani" icon={Percent} showCode codeLabel="Oran (%)" />
+  return <MasterDataSetupPage category="VAT_RATE" excelEntityKey="MD_VAT_RATE" title="KDV Oranlari" itemLabel="KDV Orani" icon={Percent} showCode codeLabel="Oran (%)" />
 }

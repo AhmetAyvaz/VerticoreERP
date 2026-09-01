@@ -9,7 +9,7 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
 export function EmploymentTypesPage() {
   return (
     <MasterDataSetupPage
-      category="HR_EMPLOYMENT_TYPE"
+      category="HR_EMPLOYMENT_TYPE" excelEntityKey="MD_HR_EMPLOYMENT_TYPE"
       title="Calisma Turu Listesi"
       itemLabel="Calisma Turu"
       icon={Clock}

@@ -10,6 +10,7 @@ export function SupplierGroupListPage() {
       title="Tedarikci Grup Listesi"
       itemLabel="Tedarikci Grubu"
       icon={Building2}
+      excelEntityKey="SUPPLIER_GROUPS"
     />
   )
 }

@@ -6,7 +6,7 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
 export function TitlesPage() {
   return (
     <MasterDataSetupPage
-      category="HR_JOB_TITLE"
+      category="HR_JOB_TITLE" excelEntityKey="MD_HR_JOB_TITLE"
       title="Unvan Listesi"
       itemLabel="Unvan"
       icon={IdCard}

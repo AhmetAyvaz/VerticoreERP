@@ -10,6 +10,7 @@ export function CustomerGroupListPage() {
       title="Musteri Grup Listesi"
       itemLabel="Musteri Grubu"
       icon={Users}
+      excelEntityKey="CUSTOMER_GROUPS"
     />
   )
 }

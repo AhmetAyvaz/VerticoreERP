@@ -7,5 +7,5 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
  * besler (bkz. TEMEL_FATURA/TICARI_FATURA/EARSIV - PERSONEL FORMU VE FATURA YÖNETİMİ HATA
  * DÜZELTME master promptunda Fatura Listesi'nde bu KODLARIN etiketleri bu tablodan okunur). */
 export function InvoiceScenariosPage() {
-  return <MasterDataSetupPage category="INVOICE_PROFILE" title="Fatura Senaryolari" itemLabel="Fatura Senaryosu" icon={ClipboardList} showCode codeLabel="Kod" />
+  return <MasterDataSetupPage category="INVOICE_PROFILE" excelEntityKey="MD_INVOICE_PROFILE" title="Fatura Senaryolari" itemLabel="Fatura Senaryosu" icon={ClipboardList} showCode codeLabel="Kod" />
 }

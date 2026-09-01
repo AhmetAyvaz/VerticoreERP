@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { SalesRepresentative } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 
@@ -80,11 +81,14 @@ export function SalesRepresentativeListPage() {
         title="Plasiyer Listesi"
         badge={{ icon: UserRound, text: `Toplam: ${rows.length}` }}
         actions={
-          <PermissionGuard permission="SALES.REPS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/representatives/new')}>
-              + Yeni Plasiyer Ekle
-            </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ExcelDataOperationsDropdown entityKey="SALES_REPS" entityLabel="Plasiyer" onImported={load} />
+            <PermissionGuard permission="SALES.REPS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/representatives/new')}>
+                + Yeni Plasiyer Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable

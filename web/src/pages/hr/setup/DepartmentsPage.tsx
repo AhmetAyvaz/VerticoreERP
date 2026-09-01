@@ -7,7 +7,7 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
 export function DepartmentsPage() {
   return (
     <MasterDataSetupPage
-      category="HR_DEPARTMENT"
+      category="HR_DEPARTMENT" excelEntityKey="MD_HR_DEPARTMENT"
       title="Departman Listesi"
       itemLabel="Departman"
       icon={Building2}

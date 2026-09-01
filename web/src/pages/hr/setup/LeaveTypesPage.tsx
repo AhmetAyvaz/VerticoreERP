@@ -11,7 +11,7 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
 export function LeaveTypesPage() {
   return (
     <MasterDataSetupPage
-      category="HR_LEAVE_TYPE"
+      category="HR_LEAVE_TYPE" excelEntityKey="MD_HR_LEAVE_TYPE"
       title="Izin Turu Listesi"
       itemLabel="Izin Turu"
       icon={Palmtree}
