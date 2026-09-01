@@ -12,11 +12,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  BadgePercent,
   ClipboardList,
   Coins,
   Columns2,
   CreditCard,
   FileInput,
+  FileSignature,
   FileText,
   Files,
   FolderCog,
@@ -46,6 +48,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
   Truck,
@@ -94,6 +97,13 @@ const MODULE_LABELS: Record<string, string> = {
 const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/customers': Users,
   '/sales/invoices': FileText,
+  // bkz. PROGRESS madde 122 bölüm 2 - bu 5 rota `ROUTE_ICONS`'ta yoktu, `FolderCog` (klasör)
+  // fallback'ine düşüyordu; anlamlı ikonlarla eşlendi.
+  '/sales/offers': FileSignature,
+  '/sales/orders': ShoppingCart,
+  '/sales/representatives': BadgePercent,
+  '/purchases/offers': ClipboardList,
+  '/purchases/orders': ShoppingCart,
   // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt
   // bölüm 1 - eski tekil `/sales/pos` (ShoppingCart) bu iki rotayla DEĞİŞTİRİLDİ.
   '/sales/pos/terminal': Monitor,

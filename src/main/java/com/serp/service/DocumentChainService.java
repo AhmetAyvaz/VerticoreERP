@@ -219,7 +219,20 @@ public class DocumentChainService {
                                 companyId, PostingEventType.PURCHASE_INVOICE_APPROVED, k.id())
                         .ifPresent(je -> out.add(new Key(JOURNAL_ENTRY, je.getId())));
             }
-            case JOURNAL_ENTRY -> { /* zincirin ucu - ileri kenar yok */ }
+            case JOURNAL_ENTRY -> {
+                // bkz. PROGRESS madde 122 bölüm 4 - Yevmiye Fişi'nden GERİYE doğru kaynak faturaya
+                // (oradan da BFS ile Sipariş → Teklif'e) kenar. Eskiden hiç kenarı yoktu; bu yüzden
+                // Yevmiye Fişi'nin "Bağlı Belgeler" panelinde zincir Fatura öncesini göstermiyordu.
+                journalEntryRepository.findById(k.id())
+                        .filter(je -> companyId.equals(je.getCompanyId()) && je.getSourceDocumentId() != null)
+                        .ifPresent(je -> {
+                            if (je.getSourceEvent() == PostingEventType.SALES_INVOICE_APPROVED) {
+                                out.add(new Key(SALES_INVOICE, je.getSourceDocumentId()));
+                            } else if (je.getSourceEvent() == PostingEventType.PURCHASE_INVOICE_APPROVED) {
+                                out.add(new Key(PURCHASE_INVOICE, je.getSourceDocumentId()));
+                            }
+                        });
+            }
             default -> { }
         }
         return out;

@@ -60,21 +60,22 @@ export function SupplierListPage() {
       ),
     },
     { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, filterType: 'text', width: '220px' },
-    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
-    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {
+      // bkz. PROGRESS madde 122 bölüm 1 - "E-FATURA TİPİ" kolonu, UNVAN'dan hemen sonra, varsayılan GÖRÜNÜR.
       key: 'isEfaturaUser',
-      header: 'e-Fatura Mukellefiyeti',
-      width: '160px',
-      accessor: (s) => (s.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'),
+      header: 'E-Fatura Tipi',
+      width: '150px',
+      accessor: (s) => (s.isEfaturaUser ? 'E-FATURA' : 'E-ARŞİV'),
       filterType: 'enum',
-      enumOptions: ['e-Fatura', 'e-Arsiv'],
+      enumOptions: ['E-FATURA', 'E-ARŞİV'],
       render: (s) => (
-        <span className={`status-badge ${s.isEfaturaUser ? 'status-approved' : 'status-open'}`}>
-          {s.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'}
+        <span className={`status-badge ${s.isEfaturaUser ? 'status-badge-amber' : 'status-badge-cream'}`}>
+          {s.isEfaturaUser ? 'E-FATURA' : 'E-ARŞİV'}
         </span>
       ),
     },
+    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
+    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     { key: 'defaultCity', header: 'Il', accessor: (s) => s.defaultCity ?? '-', filterType: 'text', width: '120px' },
     { key: 'defaultDistrict', header: 'Ilce', accessor: (s) => s.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
     { key: 'email', header: 'E-Posta', accessor: (s) => s.email ?? '-', filterType: 'text', width: '200px' },
@@ -156,7 +157,7 @@ export function SupplierListPage() {
         rows={suppliers}
         columns={columns}
         getRowId={(s) => s.id!}
-        storageKey="table_supp_v1"
+        storageKey="table_supp_v2"
         onEdit={openEdit}
         editPermission="PURCHASE.SUPPLIERS.UPDATE"
         onDelete={onDelete}
@@ -164,7 +165,6 @@ export function SupplierListPage() {
         selectable
         defaultHiddenKeys={[
           'taxOffice',
-          'isEfaturaUser',
           'defaultCity',
           'defaultDistrict',
           'email',

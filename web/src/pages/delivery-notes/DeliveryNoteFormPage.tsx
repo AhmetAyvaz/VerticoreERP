@@ -1,4 +1,4 @@
-import { ArrowLeft, Printer } from 'lucide-react'
+import { ArrowLeft, Printer, Save } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -472,7 +472,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </>
             ) : (
               <button type="submit" className="btn btn-primary">
-                {editId ? 'Degisiklikleri Kaydet' : 'Irsaliyeyi Kaydet'}
+                {/* bkz. PROGRESS madde 122 bölüm 2 - Kaydet ikonu (Fatura/Teklif kaydet butonlarıyla tutarlı). */}
+                <Save size={15} /> {editId ? 'Degisiklikleri Kaydet' : 'Irsaliyeyi Kaydet'}
               </button>
             )}
           </div>

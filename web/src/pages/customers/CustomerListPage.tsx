@@ -62,21 +62,23 @@ export function CustomerListPage() {
       ),
     },
     { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, filterType: 'text', width: '220px' },
-    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', filterType: 'text', width: '180px' },
-    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', filterType: 'text', width: '130px' },
     {
+      // bkz. PROGRESS madde 122 bölüm 1 - "E-FATURA TİPİ" kolonu, UNVAN'dan hemen sonra, varsayılan
+      // GÖRÜNÜR. E-FATURA mükellefi = amber rozet (Fatura Listesi stiliyle uyumlu), aksi = E-ARŞİV krem.
       key: 'isEfaturaUser',
-      header: 'e-Fatura Tipi',
-      width: '140px',
-      accessor: (c) => (c.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'),
+      header: 'E-Fatura Tipi',
+      width: '150px',
+      accessor: (c) => (c.isEfaturaUser ? 'E-FATURA' : 'E-ARŞİV'),
       filterType: 'enum',
-      enumOptions: ['e-Fatura', 'e-Arsiv'],
+      enumOptions: ['E-FATURA', 'E-ARŞİV'],
       render: (c) => (
-        <span className={`status-badge ${c.isEfaturaUser ? 'status-approved' : 'status-open'}`}>
-          {c.isEfaturaUser ? 'e-Fatura' : 'e-Arsiv'}
+        <span className={`status-badge ${c.isEfaturaUser ? 'status-badge-amber' : 'status-badge-cream'}`}>
+          {c.isEfaturaUser ? 'E-FATURA' : 'E-ARŞİV'}
         </span>
       ),
     },
+    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', filterType: 'text', width: '180px' },
+    { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', filterType: 'text', width: '130px' },
     { key: 'defaultCity', header: 'Il', accessor: (c) => c.defaultCity ?? '-', filterType: 'text', width: '120px' },
     { key: 'defaultDistrict', header: 'Ilce', accessor: (c) => c.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
     { key: 'defaultCountry', header: 'Ulke', accessor: (c) => c.defaultCountry ?? '-', filterType: 'text', width: '110px' },
@@ -159,7 +161,7 @@ export function CustomerListPage() {
         rows={customers}
         columns={columns}
         getRowId={(c) => c.id!}
-        storageKey="table_cust_v1"
+        storageKey="table_cust_v2"
         onEdit={openEdit}
         editPermission="SALES.CUSTOMERS.UPDATE"
         onDelete={onDelete}
@@ -167,7 +169,6 @@ export function CustomerListPage() {
         selectable
         defaultHiddenKeys={[
           'taxOffice',
-          'isEfaturaUser',
           'defaultCity',
           'defaultDistrict',
           'defaultCountry',

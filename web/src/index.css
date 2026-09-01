@@ -614,6 +614,14 @@ select:disabled {
   color: #2563eb;
   border-color: #bfdbfe;
 }
+/* bkz. PROGRESS madde 122 bölüm 1 - Cari listelerinde e-Fatura mükellefiyet rozeti. E-FATURA =
+ * amber (yukarıdaki `.status-badge-amber`, Fatura Listesi E-Arşiv senaryosuyla aynı ton),
+ * E-ARŞİV = daha açık krem/sarı. */
+.status-badge-cream {
+  background: #fefce8;
+  color: #854d0e;
+  border-color: #fef08a;
+}
 .status-badge-green {
   background: #ecfdf5;
   color: #059669;

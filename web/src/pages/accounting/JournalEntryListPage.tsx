@@ -4,9 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { Drawer } from '../../components/Drawer'
 import { PageHeader } from '../../components/PageHeader'
-import { JournalEntryTraceability } from './JournalEntryTraceability'
+import { RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
  * (faturadan üretilmiş) fişler kendi "türü" yerine en yakın yasal karşılığıyla (Mahsup Fişi -
@@ -66,8 +65,10 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
-  /** bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı İzlenebilirlik Drawer'ı. */
-  const [traceEntry, setTraceEntry] = useState<JournalEntry | null>(null)
+  // bkz. PROGRESS madde 122 bölüm 4 - "Bağlı Belgeler" artık ortak `RelatedDocumentsDrawer`
+  // (madde 118 `DocumentChainService` BFS'i): zincir Yevmiye Fişi'nden GERİYE Fatura → Sipariş →
+  // Teklif'e kadar eksiksiz. Eski `JournalEntryTraceability` (yalnız Fatura→Yevmiye) kaldırıldı.
+  const [traceId, setTraceId] = useState<number | null>(null)
 
   const load = () => {
     apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
@@ -77,10 +78,6 @@ export function JournalEntryListPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  const openTraceability = async (entry: JournalEntry) => {
-    const full = (await apiClient.get<JournalEntry>(`/api/accounting/journal-entries/${entry.id}`)).data
-    setTraceEntry(full)
-  }
 
   /** bkz. GÖREV bölüm 1 - "BELGE NO / KAYNAK": kaynak fatura numarasına tıklanınca ilgili
    * Fatura Listesi'ne yönlendirir (bkz. cross-navigation, madde 48 doğrulama maddesi 1). */
@@ -186,19 +183,15 @@ export function JournalEntryListPage() {
         storageKey="table_journal_entries_v2"
         renderRowActions={(entry) => (
           <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
-            <button type="button" title="Bağlı Belgeler" onClick={() => openTraceability(entry)}>
+            <button type="button" title="Bağlı Belgeler" onClick={() => setTraceId(entry.id!)}>
               <Link2 size={16} />
             </button>
           </div>
         )}
       />
 
-      {/* bkz. sınıf yorumu - 🔗 "Bağlı Belgeler" ikonunun açtığı 700px İzlenebilirlik
-          Drawer'ı (bkz. JournalEntryTraceability.tsx). */}
-      {traceEntry && (
-        <Drawer width="700px" title={`Bağlı Belgeler - ${traceEntry.entryNumber}`} onClose={() => setTraceEntry(null)}>
-          <JournalEntryTraceability entry={traceEntry} />
-        </Drawer>
+      {traceId != null && (
+        <RelatedDocumentsDrawer type="JOURNAL_ENTRY" id={traceId} onClose={() => setTraceId(null)} />
       )}
     </div>
   )
