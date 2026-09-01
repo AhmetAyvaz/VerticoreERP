@@ -1,0 +1,48 @@
+package com.serp.web.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 5/17 - Satış Siparişi VE Satın Alma Siparişi için ORTAK DTO.
+ * Satışta {@code customerId} + {@code promisedDeliveryDate} + {@code customerPoNumber} +
+ * {@code salesRepresentativeId}; satın almada {@code supplierId} + {@code expectedDeliveryDate}
+ * + {@code supplierReferenceNumber}.
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class OrderDto {
+
+    private Long id;
+    private String orderNumber;
+    private Long customerId;
+    private Long supplierId;
+    private String partyName;
+    private Long warehouseId;
+    private LocalDate orderDate;
+    private LocalDate promisedDeliveryDate;
+    private LocalDate expectedDeliveryDate;
+    private String customerPoNumber;
+    private String supplierReferenceNumber;
+    private String currency;
+    private String paymentType;
+    private Long salesRepresentativeId;
+    private String status;
+    private String notes;
+    private String approvalRejectionReason;
+    private Long sourceOfferId;
+    private BigDecimal netTotal;
+    private BigDecimal discountTotal;
+    private BigDecimal vatTotal;
+    private BigDecimal grandTotal;
+    private List<OrderItemDto> items = new ArrayList<>();
+    /** Salt-okunur (yanıt) - bağlı belge sayıları (İrsaliye/Fatura) - LinkedDocumentsModal için. */
+    private Integer linkedDeliveryNoteCount;
+    private Integer linkedInvoiceCount;
+}

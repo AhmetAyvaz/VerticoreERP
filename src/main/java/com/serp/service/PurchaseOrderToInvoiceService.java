@@ -1,0 +1,142 @@
+package com.serp.service;
+
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderInvoice;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.PurchaseOrderStatus;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.PurchaseOrderInvoiceRepository;
+import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.web.dto.OrderConversionRequest;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 13/21 - Onaylı Satın Alma Siparişi → Satın Alma Faturası
+ * TASLAĞI (doğrudan). Stok BURADA hareket etmez - ilgili Fatura ONAYLANDIĞINDA (mevcut {@link
+ * PurchaseInvoiceService#approve} irsaliyesiz {@code FATURA_GIRIS} + {@link
+ * OrderFulfillmentService}) {@code current_stock} artar, {@code qty_on_way} azalır.
+ */
+@Service
+public class PurchaseOrderToInvoiceService {
+
+    private final PurchaseOrderService purchaseOrderService;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final PurchaseInvoiceService purchaseInvoiceService;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final PurchaseOrderInvoiceRepository orderInvoiceRepository;
+
+    public PurchaseOrderToInvoiceService(
+            PurchaseOrderService purchaseOrderService,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            PurchaseInvoiceService purchaseInvoiceService,
+            DocumentNumberGenerator documentNumberGenerator,
+            PurchaseOrderInvoiceRepository orderInvoiceRepository) {
+        this.purchaseOrderService = purchaseOrderService;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.purchaseInvoiceService = purchaseInvoiceService;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.orderInvoiceRepository = orderInvoiceRepository;
+    }
+
+    @Transactional
+    public PurchaseInvoice convert(Long companyId, Long userId, Long orderId, OrderConversionRequest request) {
+        PurchaseOrder order = purchaseOrderService.get(companyId, orderId);
+        if (order.getStatus() != PurchaseOrderStatus.APPROVED
+                && order.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca ONAYLI (veya kısmen alınmış) sipariş faturaya dönüştürülebilir (mevcut: "
+                            + order.getStatus() + ").");
+        }
+
+        Map<Long, BigDecimal> requested = requestedQuantities(request);
+
+        PurchaseInvoice invoice = new PurchaseInvoice();
+        invoice.setCompanyId(companyId);
+        invoice.setInvoiceNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.PURCHASE_INVOICE, null, "ALS", "PURCHASE_INVOICE"));
+        invoice.setSupplierId(order.getSupplierId());
+        invoice.setWarehouseId(order.getWarehouseId());
+        invoice.setInvoiceDate(request != null && request.getDocumentDate() != null
+                ? request.getDocumentDate()
+                : LocalDate.now());
+        invoice.setCurrency(order.getCurrency() == null ? "TRY" : order.getCurrency());
+        invoice.setOrderNumber(order.getOrderNumber());
+        invoice.setCreatedBy(userId);
+        invoice.setCreatedAt(LocalDateTime.now());
+
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        boolean anyLine = false;
+        for (PurchaseOrderItem oi : order.getItems()) {
+            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            BigDecimal qty = requested.isEmpty() ? remaining : requested.getOrDefault(oi.getId(), BigDecimal.ZERO);
+            if (qty.signum() <= 0) {
+                continue;
+            }
+            if (qty.compareTo(remaining) > 0) {
+                throw new BusinessRuleViolationException(
+                        "Fatura miktarı kalan sipariş miktarını aşamaz. Kalan: " + strip(remaining)
+                                + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
+            }
+            LineTotals t = PricingCalculator.computeLine(
+                    qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+            PurchaseInvoiceItem line = new PurchaseInvoiceItem();
+            line.setProductId(oi.getProductId());
+            line.setQuantity(qty);
+            line.setUnitPrice(oi.getUnitPrice());
+            line.setVatRate(oi.getVatRate());
+            line.setUnitMultiplier(BigDecimal.ONE);
+            line.setLineTotal(t.grand());
+            line.setSourceOrderItemId(oi.getId());
+            line.setPurchaseInvoice(invoice);
+            invoice.getItems().add(line);
+            net = net.add(t.net());
+            vat = vat.add(t.vat());
+            anyLine = true;
+        }
+        if (!anyLine) {
+            throw new BusinessRuleViolationException("Faturalanacak kalan kalem yok.");
+        }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
+
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber());
+
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+        orderInvoiceRepository.save(new PurchaseOrderInvoice(order.getId(), saved.getId()));
+        return saved;
+    }
+
+    private static Map<Long, BigDecimal> requestedQuantities(OrderConversionRequest request) {
+        Map<Long, BigDecimal> map = new HashMap<>();
+        if (request != null && request.getLines() != null) {
+            for (OrderConversionRequest.Line l : request.getLines()) {
+                if (l.getOrderItemId() != null && l.getQuantity() != null) {
+                    map.merge(l.getOrderItemId(), l.getQuantity(), BigDecimal::add);
+                }
+            }
+        }
+        return map;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static String strip(BigDecimal v) {
+        return nz(v).stripTrailingZeros().toPlainString();
+    }
+}

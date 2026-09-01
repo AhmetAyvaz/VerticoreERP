@@ -44,6 +44,7 @@ public class SalesOrderService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
+    private final SalesRuleValidationService salesRuleValidationService;
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
@@ -51,13 +52,15 @@ public class SalesOrderService {
             StockReservationService stockReservationService,
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
-            SalesOrderInvoiceRepository orderInvoiceRepository) {
+            SalesOrderInvoiceRepository orderInvoiceRepository,
+            SalesRuleValidationService salesRuleValidationService) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.stockReservationService = stockReservationService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.orderInvoiceRepository = orderInvoiceRepository;
+        this.salesRuleValidationService = salesRuleValidationService;
     }
 
     public List<SalesOrder> list(Long companyId) {
@@ -143,6 +146,10 @@ public class SalesOrderService {
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
         SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.APPROVED);
+
+        // bkz. bölüm 28 - mevcut cari risk kontrolü (SALES_CUST_RISK_EXCEEDED_ACTION); yeni bir
+        // paralel risk hesabı KURULMAZ, Fatura akışının kullandığı AYNI servis çağrılır.
+        salesRuleValidationService.validateRiskLimit(companyId, order.getCustomerId(), order.getGrandTotal());
 
         Map<Long, Product> productById = productsForItems(order);
         for (SalesOrderItem it : order.getItems()) {

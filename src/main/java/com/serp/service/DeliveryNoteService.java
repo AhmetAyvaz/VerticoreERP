@@ -55,6 +55,9 @@ public class DeliveryNoteService {
     private final PartyAddressRepository partyAddressRepository;
     private final UblXmlBuilder ublXmlBuilder;
     private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    /** bkz. PROGRESS madde 116 - İrsaliye onayı/geri alması bir Satış/Satın Alma Siparişine
+     * bağlıysa {@code dispatched/received_quantity} + rezervasyon/{@code qty_on_way} etkisi. */
+    private final OrderFulfillmentService orderFulfillmentService;
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -67,7 +70,8 @@ public class DeliveryNoteService {
             ProductRepository productRepository,
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
-            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
+            EInvoiceIntegratorClient eInvoiceIntegratorClient,
+            OrderFulfillmentService orderFulfillmentService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.stockMovementService = stockMovementService;
         this.salesRuleValidationService = salesRuleValidationService;
@@ -79,6 +83,7 @@ public class DeliveryNoteService {
         this.partyAddressRepository = partyAddressRepository;
         this.ublXmlBuilder = ublXmlBuilder;
         this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
+        this.orderFulfillmentService = orderFulfillmentService;
     }
 
     /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
@@ -124,6 +129,7 @@ public class DeliveryNoteService {
                 deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI;
         if (stockWasApplied) {
             reverseStock(deliveryNote);
+            orderFulfillmentService.onDeliveryNoteReversed(deliveryNote);
         }
         deliveryNote.setStatus(DeliveryNoteStatus.CANCELLED);
         return deliveryNoteRepository.save(deliveryNote);
@@ -231,6 +237,10 @@ public class DeliveryNoteService {
     public DeliveryNote approve(Long id) {
         DeliveryNote saved = transitionTo(id, DeliveryNoteState.ONAYLANDI);
         applyStock(saved);
+        // bkz. PROGRESS madde 116 bölüm 10/11/18 - bağlı sipariş varsa: satışta rezervasyon
+        // çözülür + dispatched_quantity artar (available_stock DEĞİŞMEZ); satın almada qty_on_way
+        // azalır + received_quantity artar. Bağlı sipariş yoksa hiçbir etkisi olmaz.
+        orderFulfillmentService.onDeliveryNoteApproved(saved);
         return saved;
     }
 
@@ -244,6 +254,7 @@ public class DeliveryNoteService {
         boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI;
         if (stockWasApplied) {
             reverseStock(dn);
+            orderFulfillmentService.onDeliveryNoteReversed(dn);
         }
         dn.setState(DeliveryNoteState.TASLAK);
         dn.setApprovalRejectionReason(reason);

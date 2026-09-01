@@ -1,0 +1,276 @@
+package com.serp.service;
+
+import com.serp.domain.common.Direction;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.InvoiceItem;
+import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
+import com.serp.repository.PurchaseOrderInvoiceRepository;
+import com.serp.repository.PurchaseOrderRepository;
+import com.serp.repository.SalesOrderDeliveryNoteRepository;
+import com.serp.repository.SalesOrderInvoiceRepository;
+import com.serp.repository.SalesOrderRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 10/11/18 - Sipariş → İrsaliye/Fatura karşılanma köprüsü.
+ * Mevcut {@link DeliveryNoteService}/{@link SalesInvoiceService}/{@link PurchaseInvoiceService}
+ * onay/geri-alma akışlarına TEK bir çağrı noktasıyla bağlanır (o servislerin davranışı
+ * değişmez - yalnızca sipariş satırlarına bağlıysa ek etki tetiklenir).
+ *
+ * <ul>
+ *   <li><b>Satış İrsaliyesi onayı:</b> {@code dispatched_quantity += } ve rezervasyon çözülür
+ *       (fiziksel {@code current_stock} düşümü zaten {@link DeliveryNoteService#applyStock}'ta;
+ *       burada YALNIZCA {@code qty_reserved} azaltılır - {@code available_stock} DEĞİŞMEZ,
+ *       bkz. bölüm 11).</li>
+ *   <li><b>Satın Alma İrsaliyesi (mal kabul) onayı:</b> {@code received_quantity += } ve
+ *       {@code qty_on_way -= } ({@code current_stock} artışı zaten {@code applyStock}'ta).</li>
+ *   <li><b>Geri alma (ONAYLANDI → TASLAK / iptal):</b> yukarıdakilerin tam tersi.</li>
+ * </ul>
+ */
+@Service
+public class OrderFulfillmentService {
+
+    private final SalesOrderRepository salesOrderRepository;
+    private final PurchaseOrderRepository purchaseOrderRepository;
+    private final SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
+    private final PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
+    private final SalesOrderInvoiceRepository salesOrderInvoiceRepository;
+    private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
+    private final StockReservationService stockReservationService;
+    private final SalesOrderService salesOrderService;
+    private final PurchaseOrderService purchaseOrderService;
+
+    public OrderFulfillmentService(
+            SalesOrderRepository salesOrderRepository,
+            PurchaseOrderRepository purchaseOrderRepository,
+            SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
+            PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
+            SalesOrderInvoiceRepository salesOrderInvoiceRepository,
+            PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
+            StockReservationService stockReservationService,
+            SalesOrderService salesOrderService,
+            PurchaseOrderService purchaseOrderService) {
+        this.salesOrderRepository = salesOrderRepository;
+        this.purchaseOrderRepository = purchaseOrderRepository;
+        this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
+        this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
+        this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
+        this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
+        this.stockReservationService = stockReservationService;
+        this.salesOrderService = salesOrderService;
+        this.purchaseOrderService = purchaseOrderService;
+    }
+
+    /** bkz. bölüm 10/18 - İrsaliye {@link DeliveryNoteService#approve} ONAYLANDI'ya geçtikten SONRA. */
+    @Transactional
+    public void onDeliveryNoteApproved(DeliveryNote dn) {
+        applyDeliveryNoteEffect(dn, +1);
+    }
+
+    /** bkz. bölüm 12 - İrsaliye ONAYLANDI → TASLAK geri alındığında / OPEN iptal edildiğinde. */
+    @Transactional
+    public void onDeliveryNoteReversed(DeliveryNote dn) {
+        applyDeliveryNoteEffect(dn, -1);
+    }
+
+    private void applyDeliveryNoteEffect(DeliveryNote dn, int sign) {
+        if (dn.getDirection() == Direction.SALES) {
+            for (var link : salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId())) {
+                salesOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
+                    applySalesOrder(order, dn.getItems(), sign);
+                    salesOrderService.recomputeFulfillmentStatus(order);
+                    salesOrderRepository.save(order);
+                });
+            }
+        } else {
+            for (var link : purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId())) {
+                purchaseOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
+                    applyPurchaseOrder(order, dn.getItems(), sign);
+                    purchaseOrderService.recomputeFulfillmentStatus(order);
+                    purchaseOrderRepository.save(order);
+                });
+            }
+        }
+    }
+
+    // ==================================================================
+    // Fatura köprüsü (bkz. bölüm 13/14/15)
+    // ==================================================================
+
+    /**
+     * bkz. bölüm 14/15 - Satış Faturası ONAYLANDIKTAN SONRA. {@code fromDeliveryNote=true} ise
+     * stok/rezervasyon zaten İrsaliye onayında tüketildi → yalnızca {@code invoiced_quantity}
+     * artırılır. {@code false} (doğrudan sipariş→fatura) ise stok düşümü {@link
+     * SalesInvoiceService#approve}'ta yapıldı, burada rezervasyon çözülür + {@code
+     * dispatched_quantity} da artırılır (rezervasyon = quantity - dispatched invaryantı korunur).
+     */
+    @Transactional
+    public void onSalesInvoiceApproved(Invoice invoice, boolean fromDeliveryNote) {
+        applySalesInvoiceEffect(invoice, fromDeliveryNote, +1);
+    }
+
+    @Transactional
+    public void onSalesInvoiceReversed(Invoice invoice, boolean fromDeliveryNote) {
+        applySalesInvoiceEffect(invoice, fromDeliveryNote, -1);
+    }
+
+    @Transactional
+    public void onPurchaseInvoiceApproved(PurchaseInvoice invoice, boolean fromDeliveryNote) {
+        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, +1);
+    }
+
+    @Transactional
+    public void onPurchaseInvoiceReversed(PurchaseInvoice invoice, boolean fromDeliveryNote) {
+        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, -1);
+    }
+
+    private void applySalesInvoiceEffect(Invoice invoice, boolean fromDeliveryNote, int sign) {
+        for (var link : salesOrderInvoiceRepository.findByIdInvoiceId(invoice.getId())) {
+            salesOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
+                for (InvoiceItem inv : invoice.getItems()) {
+                    if (inv.getSourceOrderItemId() == null) {
+                        continue;
+                    }
+                    SalesOrderItem oi = order.getItems().stream()
+                            .filter(x -> x.getId().equals(inv.getSourceOrderItemId()))
+                            .findFirst().orElse(null);
+                    if (oi == null) {
+                        continue;
+                    }
+                    BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
+                    if (sign > 0) {
+                        oi.setInvoicedQuantity(clamp(nz(oi.getInvoicedQuantity()).add(qty), oi.getQuantity()));
+                        if (!fromDeliveryNote) {
+                            oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
+                            stockReservationService.release(oi.getProductId(), qty);
+                        }
+                    } else {
+                        oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
+                        if (!fromDeliveryNote) {
+                            oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
+                            stockReservationService.reserve(order.getCompanyId(), oi.getProductId(), qty, null);
+                        }
+                    }
+                }
+                salesOrderService.recomputeFulfillmentStatus(order);
+                salesOrderRepository.save(order);
+            });
+        }
+    }
+
+    private void applyPurchaseInvoiceEffect(PurchaseInvoice invoice, boolean fromDeliveryNote, int sign) {
+        for (var link : purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(invoice.getId())) {
+            purchaseOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
+                for (PurchaseInvoiceItem inv : invoice.getItems()) {
+                    if (inv.getSourceOrderItemId() == null) {
+                        continue;
+                    }
+                    PurchaseOrderItem oi = order.getItems().stream()
+                            .filter(x -> x.getId().equals(inv.getSourceOrderItemId()))
+                            .findFirst().orElse(null);
+                    if (oi == null) {
+                        continue;
+                    }
+                    BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
+                    if (sign > 0) {
+                        oi.setInvoicedQuantity(clamp(nz(oi.getInvoicedQuantity()).add(qty), oi.getQuantity()));
+                        if (!fromDeliveryNote) {
+                            oi.setReceivedQuantity(clamp(nz(oi.getReceivedQuantity()).add(qty), oi.getQuantity()));
+                            stockReservationService.releaseOnWay(oi.getProductId(), qty);
+                        }
+                    } else {
+                        oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
+                        if (!fromDeliveryNote) {
+                            oi.setReceivedQuantity(max0(nz(oi.getReceivedQuantity()).subtract(qty)));
+                            stockReservationService.addOnWay(oi.getProductId(), qty);
+                        }
+                    }
+                }
+                purchaseOrderService.recomputeFulfillmentStatus(order);
+                purchaseOrderRepository.save(order);
+            });
+        }
+    }
+
+    private static BigDecimal invBaseQty(BigDecimal qty, BigDecimal mult) {
+        return nz(qty).multiply(mult == null ? BigDecimal.ONE : mult);
+    }
+
+    private void applySalesOrder(SalesOrder order, List<DeliveryNoteItem> dnItems, int sign) {
+        for (DeliveryNoteItem dnItem : dnItems) {
+            if (dnItem.getSourceOrderItemId() == null) {
+                continue;
+            }
+            SalesOrderItem oi = order.getItems().stream()
+                    .filter(x -> x.getId().equals(dnItem.getSourceOrderItemId()))
+                    .findFirst()
+                    .orElse(null);
+            if (oi == null) {
+                continue;
+            }
+            BigDecimal qty = baseQty(dnItem);
+            if (sign > 0) {
+                oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
+                stockReservationService.release(oi.getProductId(), qty);
+            } else {
+                oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
+                // İrsaliye geri alındı → sipariş hâlâ karşılanmayı bekliyor: rezervasyon geri kurulur.
+                stockReservationService.reserve(order.getCompanyId(), oi.getProductId(), qty, null);
+            }
+        }
+    }
+
+    private void applyPurchaseOrder(PurchaseOrder order, List<DeliveryNoteItem> dnItems, int sign) {
+        for (DeliveryNoteItem dnItem : dnItems) {
+            if (dnItem.getSourceOrderItemId() == null) {
+                continue;
+            }
+            PurchaseOrderItem oi = order.getItems().stream()
+                    .filter(x -> x.getId().equals(dnItem.getSourceOrderItemId()))
+                    .findFirst()
+                    .orElse(null);
+            if (oi == null) {
+                continue;
+            }
+            BigDecimal qty = baseQty(dnItem);
+            if (sign > 0) {
+                oi.setReceivedQuantity(clamp(nz(oi.getReceivedQuantity()).add(qty), oi.getQuantity()));
+                stockReservationService.releaseOnWay(oi.getProductId(), qty);
+            } else {
+                oi.setReceivedQuantity(max0(nz(oi.getReceivedQuantity()).subtract(qty)));
+                stockReservationService.addOnWay(oi.getProductId(), qty);
+            }
+        }
+    }
+
+    private static BigDecimal baseQty(DeliveryNoteItem item) {
+        BigDecimal mult = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+        return nz(item.getQuantity()).multiply(mult);
+    }
+
+    private static BigDecimal clamp(BigDecimal v, BigDecimal max) {
+        if (max != null && v.compareTo(max) > 0) {
+            return max;
+        }
+        return v;
+    }
+
+    private static BigDecimal max0(BigDecimal v) {
+        return v.signum() < 0 ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}

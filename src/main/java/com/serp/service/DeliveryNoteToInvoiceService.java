@@ -177,6 +177,9 @@ public class DeliveryNoteToInvoiceService {
                 // İzlenebilirliği: aynı ürün olsa dahi bu satır ASLA başka bir irsaliyenin
                 // satırıyla EZİLMEZ, hangi irsaliyeden geldiği burada işaretlenir.
                 invoiceItem.setSourceDespatchId(deliveryNote.getId());
+                // bkz. PROGRESS madde 116 bölüm 14/21 - irsaliye satırı bir Satış Siparişinden
+                // geliyorsa köken izi faturaya da taşınır (order invoiced_quantity takibi için).
+                invoiceItem.setSourceOrderItemId(dnItem.getSourceOrderItemId());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());
@@ -244,6 +247,7 @@ public class DeliveryNoteToInvoiceService {
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
                 invoiceItem.setSourceDespatchId(deliveryNote.getId());
+                invoiceItem.setSourceOrderItemId(dnItem.getSourceOrderItemId());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());

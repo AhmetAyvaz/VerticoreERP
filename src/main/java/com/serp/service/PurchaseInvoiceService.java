@@ -73,6 +73,9 @@ public class PurchaseInvoiceService {
     private final PartyAddressRepository partyAddressRepository;
     private final UblXmlBuilder ublXmlBuilder;
     private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    /** bkz. PROGRESS madde 116 - alış faturası onayı/iptali bir Satın Alma Siparişine bağlıysa
+     * received/invoiced_quantity (+ doğrudan fatura ise qty_on_way) etkisi. */
+    private final OrderFulfillmentService orderFulfillmentService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -89,7 +92,9 @@ public class PurchaseInvoiceService {
             CompanyRepository companyRepository,
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
-            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
+            EInvoiceIntegratorClient eInvoiceIntegratorClient,
+            OrderFulfillmentService orderFulfillmentService) {
+        this.orderFulfillmentService = orderFulfillmentService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -187,6 +192,12 @@ public class PurchaseInvoiceService {
         // faturalarında CASH kısayolu yok (PurchaseInvoice'ta paymentType hiç yok) - TÜM alış
         // faturaları AÇIK başlar, yalnızca bir Tahsilat/Ödeme kaydı eşleştiğinde kapanır.
         invoicePaymentStatusService.recomputeForSupplier(invoice.getCompanyId(), invoice.getSupplierId());
+
+        // bkz. PROGRESS madde 116 bölüm 18 - bağlı Satın Alma Siparişi varsa invoiced_quantity
+        // (irsaliyesiz doğrudan sipariş→fatura ise received_quantity + qty_on_way de) güncellenir.
+        boolean fromOrderDeliveryNote =
+                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(invoice.getId()).isEmpty();
+        orderFulfillmentService.onPurchaseInvoiceApproved(invoice, fromOrderDeliveryNote);
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -471,6 +482,8 @@ public class PurchaseInvoiceService {
 
         boolean fromDeliveryNote =
                 !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
+        // bkz. PROGRESS madde 116 - bağlı Satın Alma Siparişi karşılanma sayaçları geri alınır.
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
         boolean autoStockEntry = systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
         if (!fromDeliveryNote && autoStockEntry) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {

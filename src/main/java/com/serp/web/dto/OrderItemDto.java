@@ -1,0 +1,37 @@
+package com.serp.web.dto;
+
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 5/17. Sipariş kalemi (ortak). Satışta {@code dispatchedQuantity},
+ * satın almada {@code receivedQuantity} dolu; {@code remainingQuantity} salt-okunur türetilir.
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class OrderItemDto {
+
+    private Long id;
+    private Long productId;
+    private String productName;
+    private String stockCode;
+    private BigDecimal quantity;
+    private String unit;
+    private BigDecimal unitPrice;
+    private BigDecimal vatRate;
+    private BigDecimal discountRate;
+    private BigDecimal lineTotal;
+    private BigDecimal dispatchedQuantity;
+    private BigDecimal receivedQuantity;
+    private BigDecimal invoicedQuantity;
+    /** Salt-okunur: quantity - (dispatched|received)Quantity. */
+    private BigDecimal remainingQuantity;
+    // Salt-okunur stok göstergeleri (yalnızca satış siparişi formunda anlamlı, bölüm 31).
+    private BigDecimal currentStock;
+    private BigDecimal qtyReserved;
+    private BigDecimal availableStock;
+    private BigDecimal qtyOnWay;
+}

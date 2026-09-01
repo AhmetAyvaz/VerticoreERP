@@ -81,6 +81,9 @@ public class SalesInvoiceService {
     private final PartyAddressRepository partyAddressRepository;
     private final UblXmlBuilder ublXmlBuilder;
     private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    /** bkz. PROGRESS madde 116 - fatura onayı/iptali bir Satış Siparişine bağlıysa
+     * invoiced_quantity (+ doğrudan fatura ise rezervasyon/dispatched_quantity) etkisi. */
+    private final OrderFulfillmentService orderFulfillmentService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -100,7 +103,9 @@ public class SalesInvoiceService {
             CompanyRepository companyRepository,
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
-            EInvoiceIntegratorClient eInvoiceIntegratorClient) {
+            EInvoiceIntegratorClient eInvoiceIntegratorClient,
+            OrderFulfillmentService orderFulfillmentService) {
+        this.orderFulfillmentService = orderFulfillmentService;
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -204,6 +209,10 @@ public class SalesInvoiceService {
         // düşülüp fatura KAPALI'ya çeker; ayrıca bu müşterinin önceden bekleyen eşlenmemiş bir
         // tahsilat havuzu varsa YENİ onaylanan bu fatura da FIFO'ya dahil olur).
         invoicePaymentStatusService.recomputeForCustomer(invoice.getCompanyId(), invoice.getCustomerId());
+
+        // bkz. PROGRESS madde 116 bölüm 14/15 - bağlı Satış Siparişi varsa invoiced_quantity
+        // güncellenir; irsaliyesiz doğrudan sipariş→fatura ise rezervasyon da tüketilir.
+        orderFulfillmentService.onSalesInvoiceApproved(invoice, fromDeliveryNote);
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -496,7 +505,10 @@ public class SalesInvoiceService {
                     "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
 
+        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
         reverseBusinessEffects(invoice);
+        // bkz. PROGRESS madde 116 - bağlı Satış Siparişi karşılanma sayaçları geri alınır.
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
 
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);

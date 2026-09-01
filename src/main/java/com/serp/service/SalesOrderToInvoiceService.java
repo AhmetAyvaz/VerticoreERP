@@ -1,0 +1,157 @@
+package com.serp.service;
+
+import com.serp.domain.common.DocumentSource;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderInvoice;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.order.SalesOrderStatus;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.domain.sales.Invoice;
+import com.serp.domain.sales.InvoiceItem;
+import com.serp.domain.sales.PaymentType;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.SalesOrderInvoiceRepository;
+import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.web.dto.OrderConversionRequest;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 13/15/21 - Onaylı Satış Siparişi → Fatura TASLAĞI (doğrudan,
+ * irsaliyesiz). Stok hareketi BURADA YAPILMAZ - yalnızca ilgili Fatura ONAYLANDIĞINDA (mevcut
+ * {@link SalesInvoiceService#approve} irsaliyesiz kalem stok düşümü + {@link
+ * OrderFulfillmentService}) {@code current_stock} ve {@code qty_reserved} tüketilir.
+ * {@code DeliveryNoteToInvoiceService} deseni izlenir (Invoice doğrudan inşa edilir).
+ */
+@Service
+public class SalesOrderToInvoiceService {
+
+    private final SalesOrderService salesOrderService;
+    private final InvoiceRepository invoiceRepository;
+    private final ProductRepository productRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final SalesOrderInvoiceRepository orderInvoiceRepository;
+    private final SalesRuleValidationService salesRuleValidationService;
+
+    public SalesOrderToInvoiceService(
+            SalesOrderService salesOrderService,
+            InvoiceRepository invoiceRepository,
+            ProductRepository productRepository,
+            DocumentNumberGenerator documentNumberGenerator,
+            SalesOrderInvoiceRepository orderInvoiceRepository,
+            SalesRuleValidationService salesRuleValidationService) {
+        this.salesOrderService = salesOrderService;
+        this.invoiceRepository = invoiceRepository;
+        this.productRepository = productRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.orderInvoiceRepository = orderInvoiceRepository;
+        this.salesRuleValidationService = salesRuleValidationService;
+    }
+
+    @Transactional
+    public Invoice convert(Long companyId, Long userId, Long orderId, OrderConversionRequest request) {
+        SalesOrder order = salesOrderService.get(companyId, orderId);
+        if (order.getStatus() != SalesOrderStatus.APPROVED
+                && order.getStatus() != SalesOrderStatus.PARTIALLY_FULFILLED) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca ONAYLI (veya kısmen karşılanmış) sipariş faturaya dönüştürülebilir (mevcut: "
+                            + order.getStatus() + ").");
+        }
+
+        Map<Long, BigDecimal> requested = requestedQuantities(request);
+
+        Invoice invoice = new Invoice();
+        invoice.setCompanyId(companyId);
+        invoice.setInvoiceNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.SALES_INVOICE, "SALES_INV_NUMBERING_FORMAT", "FAT", "SALES_INVOICE"));
+        invoice.setCustomerId(order.getCustomerId());
+        invoice.setWarehouseId(order.getWarehouseId());
+        invoice.setInvoiceDate(request != null && request.getDocumentDate() != null
+                ? request.getDocumentDate()
+                : LocalDate.now());
+        invoice.setPaymentType(
+                "CASH".equalsIgnoreCase(order.getPaymentType()) ? PaymentType.CASH : PaymentType.CREDIT);
+        invoice.setSource(DocumentSource.STANDARD);
+        invoice.setCurrency(order.getCurrency() == null ? "TRY" : order.getCurrency());
+        invoice.setOrderNumber(order.getOrderNumber());
+        invoice.setCreatedBy(userId);
+        invoice.setCreatedAt(LocalDateTime.now());
+
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        boolean anyLine = false;
+        for (SalesOrderItem oi : order.getItems()) {
+            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            BigDecimal qty = requested.isEmpty() ? remaining : requested.getOrDefault(oi.getId(), BigDecimal.ZERO);
+            if (qty.signum() <= 0) {
+                continue;
+            }
+            if (qty.compareTo(remaining) > 0) {
+                throw new BusinessRuleViolationException(
+                        "Fatura miktarı kalan sipariş miktarını aşamaz. Kalan: " + strip(remaining)
+                                + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
+            }
+            LineTotals t = PricingCalculator.computeLine(
+                    qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+            InvoiceItem line = new InvoiceItem();
+            line.setProductId(oi.getProductId());
+            line.setQuantity(qty);
+            line.setUnitPrice(oi.getUnitPrice());
+            line.setUnitCost(oi.getProductId() == null
+                    ? null
+                    : productRepository.findById(oi.getProductId()).map(Product::getPurchasePrice).orElse(null));
+            line.setDiscount1(oi.getDiscountRate());
+            line.setVatRate(oi.getVatRate());
+            line.setUnitMultiplier(BigDecimal.ONE);
+            line.setLineTotal(t.grand());
+            line.setSourceOrderItemId(oi.getId());
+            line.setInvoice(invoice);
+            invoice.getItems().add(line);
+            net = net.add(t.net());
+            vat = vat.add(t.vat());
+            anyLine = true;
+        }
+        if (!anyLine) {
+            throw new BusinessRuleViolationException("Faturalanacak kalan kalem yok.");
+        }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
+
+        salesRuleValidationService.validateRiskLimit(companyId, invoice.getCustomerId(), invoice.getGrandTotal());
+
+        Invoice saved = invoiceRepository.save(invoice);
+        orderInvoiceRepository.save(new SalesOrderInvoice(order.getId(), saved.getId()));
+        return saved;
+    }
+
+    private static Map<Long, BigDecimal> requestedQuantities(OrderConversionRequest request) {
+        Map<Long, BigDecimal> map = new HashMap<>();
+        if (request != null && request.getLines() != null) {
+            for (OrderConversionRequest.Line l : request.getLines()) {
+                if (l.getOrderItemId() != null && l.getQuantity() != null) {
+                    map.merge(l.getOrderItemId(), l.getQuantity(), BigDecimal::add);
+                }
+            }
+        }
+        return map;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static String strip(BigDecimal v) {
+        return nz(v).stripTrailingZeros().toPlainString();
+    }
+}

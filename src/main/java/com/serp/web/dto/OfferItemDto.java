@@ -1,0 +1,23 @@
+package com.serp.web.dto;
+
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** bkz. PROGRESS madde 116 bölüm 4/20 - Teklif kalemi (ortak). */
+@Getter
+@Setter
+@NoArgsConstructor
+public class OfferItemDto {
+
+    private Long id;
+    private Long productId;
+    private String productName;
+    private BigDecimal quantity;
+    private String unit;
+    private BigDecimal unitPrice;
+    private BigDecimal vatRate;
+    private BigDecimal discountRate;
+    private BigDecimal lineTotal;
+}

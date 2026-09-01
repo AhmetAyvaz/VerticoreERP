@@ -1,0 +1,127 @@
+package com.serp.service;
+
+import com.serp.domain.common.Direction;
+import com.serp.domain.common.PartyType;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.order.SalesOrderStatus;
+import com.serp.domain.order.SalesOrderDeliveryNote;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.repository.SalesOrderDeliveryNoteRepository;
+import com.serp.web.dto.OrderConversionRequest;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 116 bölüm 10/21 - Onaylı Satış Siparişi → İrsaliye TASLAĞI.
+ * Stok hareketi BURADA YAPILMAZ; yalnızca ilgili İrsaliye ONAYLANDIĞINDA (mevcut {@link
+ * DeliveryNoteService#approve} + {@link OrderFulfillmentService}) {@code current_stock} düşer,
+ * {@code qty_reserved} çözülür ve {@code dispatched_quantity} artar.
+ *
+ * <p>Sipariş miktarından fazla sevkiyat yapılamaz: her kalem için
+ * {@code delivery_quantity <= quantity - dispatched_quantity}.
+ */
+@Service
+public class SalesOrderToDeliveryNoteService {
+
+    private final SalesOrderService salesOrderService;
+    private final DeliveryNoteService deliveryNoteService;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
+
+    public SalesOrderToDeliveryNoteService(
+            SalesOrderService salesOrderService,
+            DeliveryNoteService deliveryNoteService,
+            DocumentNumberGenerator documentNumberGenerator,
+            SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository) {
+        this.salesOrderService = salesOrderService;
+        this.deliveryNoteService = deliveryNoteService;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
+    }
+
+    @Transactional
+    public DeliveryNote convert(Long companyId, Long userId, Long orderId, OrderConversionRequest request) {
+        SalesOrder order = salesOrderService.get(companyId, orderId);
+        if (order.getStatus() != SalesOrderStatus.APPROVED
+                && order.getStatus() != SalesOrderStatus.PARTIALLY_FULFILLED) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca ONAYLI (veya kısmen sevk edilmiş) sipariş İrsaliyeye dönüştürülebilir (mevcut: "
+                            + order.getStatus() + ").");
+        }
+
+        Map<Long, BigDecimal> requested = requestedQuantities(request);
+
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(companyId);
+        dn.setDirection(Direction.SALES);
+        dn.setPartyType(PartyType.CUSTOMER);
+        dn.setPartyId(order.getCustomerId());
+        dn.setWarehouseId(order.getWarehouseId());
+        dn.setDeliveryDate(request != null && request.getDocumentDate() != null
+                ? request.getDocumentDate()
+                : LocalDate.now());
+        dn.setCreatedBy(userId);
+        dn.setDeliveryNoteNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.SALES_DELIVERY_NOTE, null, "IRS", "SALES_DELIVERY_NOTE"));
+
+        boolean anyLine = false;
+        for (SalesOrderItem oi : order.getItems()) {
+            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            BigDecimal qty = requested.isEmpty() ? remaining : requested.getOrDefault(oi.getId(), BigDecimal.ZERO);
+            if (qty.signum() <= 0) {
+                continue;
+            }
+            if (qty.compareTo(remaining) > 0) {
+                throw new BusinessRuleViolationException(
+                        "Sevk miktarı kalan sipariş miktarını aşamaz. Kalan: " + strip(remaining)
+                                + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
+            }
+            DeliveryNoteItem line = new DeliveryNoteItem();
+            line.setProductId(oi.getProductId());
+            line.setQuantity(qty);
+            line.setUnitPrice(oi.getUnitPrice());
+            line.setUnitMultiplier(BigDecimal.ONE);
+            line.setSourceOrderItemId(oi.getId());
+            line.setDeliveryNote(dn);
+            dn.getItems().add(line);
+            anyLine = true;
+        }
+        if (!anyLine) {
+            throw new BusinessRuleViolationException("Sevk edilecek kalan kalem yok (sipariş tamamen sevk edilmiş).");
+        }
+
+        DeliveryNote saved = deliveryNoteService.create(dn);
+        orderDeliveryNoteRepository.save(new SalesOrderDeliveryNote(order.getId(), saved.getId()));
+        return saved;
+    }
+
+    private static Map<Long, BigDecimal> requestedQuantities(OrderConversionRequest request) {
+        Map<Long, BigDecimal> map = new HashMap<>();
+        if (request != null && request.getLines() != null) {
+            for (OrderConversionRequest.Line l : request.getLines()) {
+                if (l.getOrderItemId() != null && l.getQuantity() != null) {
+                    map.merge(l.getOrderItemId(), l.getQuantity(), BigDecimal::add);
+                }
+            }
+        }
+        return map;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static String strip(BigDecimal v) {
+        return nz(v).stripTrailingZeros().toPlainString();
+    }
+}
