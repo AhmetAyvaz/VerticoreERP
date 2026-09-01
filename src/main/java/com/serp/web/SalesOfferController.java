@@ -5,6 +5,7 @@ import com.serp.security.CurrentUser;
 import com.serp.service.EmailService;
 import com.serp.service.SalesOfferService;
 import com.serp.service.SalesOfferToOrderService;
+import com.serp.web.dto.BulkMergeRequest;
 import com.serp.web.dto.OfferDto;
 import com.serp.web.dto.OrderDto;
 import com.serp.web.mapper.OfferOrderMapper;
@@ -99,6 +100,15 @@ public class SalesOfferController {
                 : null;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(mapper.toDto(offerToOrderService.convert(u.companyId(), u.userId(), id, warehouseId)));
+    }
+
+    /** bkz. PROGRESS madde 123 bölüm 2 - Teklif Listesi "Toplu İşlemler > Tek Siparişte Birleştir". */
+    @PostMapping("/bulk/merge-to-order")
+    @Transactional
+    public ResponseEntity<OrderDto> bulkMergeToOrder(@RequestBody BulkMergeRequest req) {
+        var u = CurrentUser.get();
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(mapper.toDto(offerToOrderService.convertMany(u.companyId(), u.userId(), req.getIds(), req.getWarehouseId())));
     }
 
     @DeleteMapping("/{id}")

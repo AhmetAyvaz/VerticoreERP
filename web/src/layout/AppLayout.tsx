@@ -130,6 +130,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/reorder-alerts': AlertTriangle,
   '/inventory/reports/audit-trail': History,
   '/inventory/settings/categories': ListTree,
+  '/inventory/settings/product-types': Boxes,
   '/finance/accounts': Landmark,
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
@@ -302,6 +303,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',
   '/inventory/settings/categories',
+  // bkz. PROGRESS madde 123 bölüm 3.
+  '/inventory/settings/product-types',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

@@ -154,6 +154,9 @@ public class MenuService {
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
             MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),
+            // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (dinamik ürün tipi tanımı).
+            // Route "/settings/" içerdiğinden categorize() otomatik "Tanımlamalar" alt kategorisine koyar.
+            MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
 
             // FINANS (SS8)

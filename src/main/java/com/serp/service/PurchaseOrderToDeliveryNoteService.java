@@ -102,6 +102,73 @@ public class PurchaseOrderToDeliveryNoteService {
         return saved;
     }
 
+    /** bkz. PROGRESS madde 123 bölüm 1 - Satın Alma Sipariş Listesi "Toplu İşlemler > Tek İrsaliyede
+     * Birleştir". Aynı tedarikçi + aynı depoya ait birden çok ONAYLI siparişin mal kabul edilmemiş
+     * kalan kalemlerini TEK (Mal Kabul) İrsaliye TASLAĞInda toplar; her sipariş için join satırı kurulur. */
+    @Transactional
+    public DeliveryNote convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate deliveryDate) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
+        }
+        java.util.List<PurchaseOrder> orders =
+                orderIds.stream().distinct().map(oid -> purchaseOrderService.get(companyId, oid)).toList();
+        for (PurchaseOrder o : orders) {
+            if (o.getStatus() != PurchaseOrderStatus.APPROVED && o.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+                throw new BusinessRuleViolationException(
+                        "Yalnızca ONAYLI (veya kısmen mal kabul edilmiş) siparişler irsaliyede birleştirilebilir ("
+                                + o.getOrderNumber() + ": " + o.getStatus() + ").");
+            }
+        }
+        if (orders.stream().map(PurchaseOrder::getSupplierId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı carilere ait siparişler tek bir irsaliye veya faturada birleştirilemez!");
+        }
+        if (orders.stream().map(PurchaseOrder::getWarehouseId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı depolara ait siparişler tek bir irsaliyede birleştirilemez!");
+        }
+
+        PurchaseOrder first = orders.get(0);
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(companyId);
+        dn.setDirection(Direction.PURCHASE);
+        dn.setPartyType(PartyType.SUPPLIER);
+        dn.setPartyId(first.getSupplierId());
+        dn.setWarehouseId(first.getWarehouseId());
+        dn.setDeliveryDate(deliveryDate != null ? deliveryDate : LocalDate.now());
+        dn.setCreatedBy(userId);
+        dn.setDeliveryNoteNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.PURCHASE_DELIVERY_NOTE, null, "GIRS", "PURCHASE_DELIVERY_NOTE"));
+
+        boolean anyLine = false;
+        for (PurchaseOrder order : orders) {
+            for (PurchaseOrderItem oi : order.getItems()) {
+                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+                if (remaining.signum() <= 0) {
+                    continue;
+                }
+                DeliveryNoteItem line = new DeliveryNoteItem();
+                line.setProductId(oi.getProductId());
+                line.setQuantity(remaining);
+                line.setUnitPrice(oi.getUnitPrice());
+                line.setUnitMultiplier(BigDecimal.ONE);
+                line.setSourceOrderItemId(oi.getId());
+                line.setDeliveryNote(dn);
+                dn.getItems().add(line);
+                anyLine = true;
+            }
+        }
+        if (!anyLine) {
+            throw new BusinessRuleViolationException("Mal kabul edilecek kalan kalem yok (siparişler tamamen alınmış).");
+        }
+
+        DeliveryNote saved = deliveryNoteService.create(dn);
+        for (PurchaseOrder order : orders) {
+            orderDeliveryNoteRepository.save(new PurchaseOrderDeliveryNote(order.getId(), saved.getId()));
+        }
+        return saved;
+    }
+
     private static Map<Long, BigDecimal> requestedQuantities(OrderConversionRequest request) {
         Map<Long, BigDecimal> map = new HashMap<>();
         if (request != null && request.getLines() != null) {

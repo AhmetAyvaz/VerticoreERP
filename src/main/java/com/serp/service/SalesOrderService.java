@@ -140,6 +140,28 @@ public class SalesOrderService {
         return orderRepository.save(order);
     }
 
+    /** bkz. PROGRESS madde 123 bölüm 1 - "Toplu Onayla": DRAFT ise önce PENDING_APPROVAL'a alır,
+     * sonra APPROVED'a çeker; PENDING_APPROVAL ise doğrudan onaylar. Zaten APPROVED/ileri durumdaki
+     * sipariş no-op. */
+    @Transactional
+    public SalesOrder approveFromAnyState(Long companyId, Long id) {
+        SalesOrder order = get(companyId, id);
+        if (order.getStatus() == SalesOrderStatus.DRAFT) {
+            submitForApproval(companyId, id);
+        }
+        SalesOrderStatus st = get(companyId, id).getStatus();
+        if (st == SalesOrderStatus.PENDING_APPROVAL) {
+            return approve(companyId, id);
+        }
+        if (st == SalesOrderStatus.APPROVED
+                || st == SalesOrderStatus.PARTIALLY_FULFILLED
+                || st == SalesOrderStatus.FULFILLED) {
+            return get(companyId, id);
+        }
+        throw new BusinessRuleViolationException(
+                "Sipariş bu durumdan onaylanamaz: " + st + " (" + order.getOrderNumber() + ").");
+    }
+
     /**
      * bkz. bölüm 7 - kullanılabilir stok kontrolü + rezervasyon (atomik, eşzamanlılık güvenli).
      */

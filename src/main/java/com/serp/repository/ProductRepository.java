@@ -28,6 +28,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     /** bkz. GÖREV bölüm 3.C.2 (CategoryService silme guard'i - "altinda aktif urun olan kategori silinemez"). */
     boolean existsByCompanyIdAndCategoryIdAndIsDeletedFalse(Long companyId, Long categoryId);
 
+    /** bkz. PROGRESS madde 123 bölüm 3 - ProductTypeService silme guard'ı (kullanımdaki tip silinemez). */
+    boolean existsByCompanyIdAndProductTypeAndIsDeletedFalse(Long companyId, String productType);
+
     List<Product> findByCompanyIdAndCategoryIdAndIsDeletedFalse(Long companyId, Long categoryId);
 
     /** bkz. "PURCHASING MODULE REPORTING EXTENSION" master prompt (Rapor 2 - "Ürün/Malzeme

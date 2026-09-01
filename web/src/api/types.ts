@@ -160,6 +160,18 @@ export interface TrDistrict {
   name: string
 }
 
+// bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" dinamik tanım modülü.
+export interface ProductType {
+  id?: number
+  code: string
+  name: string
+  description?: string
+  sortOrder?: number
+  status?: boolean
+  isSystem?: boolean
+  inUse?: boolean
+}
+
 export interface Product {
   id?: number
   companyId?: number

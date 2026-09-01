@@ -7,7 +7,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
-import type { Product, ProductBarcode, Warehouse } from '../../api/types'
+import type { Product, ProductBarcode, ProductType, Warehouse } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
@@ -41,6 +41,8 @@ export function ProductFormPage() {
   const [stockCode, setStockCode] = useState('')
   const [productName, setProductName] = useState('')
   const [productType, setProductType] = useState('TICARI_MAL')
+  // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tipi" dropdown'ı artık "Ürün Tip Listesi" tablosundan beslenir.
+  const [productTypes, setProductTypes] = useState<ProductType[]>([])
   const [barcodes, setBarcodes] = useState<ProductBarcode[]>([])
   const [barcodeGenerationStatus, setBarcodeGenerationStatus] = useState<GenerationStatus>('idle')
   const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
@@ -101,6 +103,10 @@ export function ProductFormPage() {
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
+    apiClient
+      .get<ProductType[]>('/api/inventory/product-types', { params: { activeOnly: true } })
+      .then((res) => setProductTypes(res.data))
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -290,12 +296,17 @@ export function ProductFormPage() {
               {productTypeActive && (
                 <label>
                   Urun Tipi
+                  {/* bkz. PROGRESS madde 123 bölüm 3 - seçenekler "Ürün Tip Listesi" tablosundan.
+                   * Düzenlemede mevcut değer aktif listede yoksa (pasife alınmış) yine gösterilir. */}
                   <select value={productType} onChange={(e) => setProductType(e.target.value)}>
-                    <option value="TICARI_MAL">Ticari Mal</option>
-                    <option value="HAMMADDE">Hammadde</option>
-                    <option value="YARI_MAMUL">Yari Mamul</option>
-                    <option value="MAMUL">Mamul</option>
-                    <option value="HIZMET">Hizmet</option>
+                    {productTypes.map((t) => (
+                      <option key={t.id} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                    {productType && !productTypes.some((t) => t.code === productType) && (
+                      <option value={productType}>{productType}</option>
+                    )}
                   </select>
                 </label>
               )}

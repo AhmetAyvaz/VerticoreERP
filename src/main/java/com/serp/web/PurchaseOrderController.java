@@ -6,9 +6,13 @@ import com.serp.security.CurrentUser;
 import com.serp.service.PurchaseOrderService;
 import com.serp.service.PurchaseOrderToDeliveryNoteService;
 import com.serp.service.PurchaseOrderToInvoiceService;
+import com.serp.web.dto.BulkActionFailureDto;
+import com.serp.web.dto.BulkActionResultDto;
+import com.serp.web.dto.BulkMergeRequest;
 import com.serp.web.dto.OrderConversionRequest;
 import com.serp.web.dto.OrderDto;
 import com.serp.web.mapper.OfferOrderMapper;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -106,6 +110,41 @@ public class PurchaseOrderController {
         PurchaseInvoice inv = toInvoiceService.convert(u.companyId(), u.userId(), id, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(Map.of("id", inv.getId(), "number", inv.getInvoiceNumber(), "type", "PURCHASE_INVOICE"));
+    }
+
+    // bkz. PROGRESS madde 123 bölüm 1 - Satın Alma Sipariş Listesi "Toplu İşlemler" dropdown'ı.
+
+    @PostMapping("/bulk/merge-to-invoice")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> bulkMergeToInvoice(@RequestBody BulkMergeRequest req) {
+        var u = CurrentUser.get();
+        PurchaseInvoice inv = toInvoiceService.convertMany(u.companyId(), u.userId(), req.getIds(), req.getDocumentDate());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("id", inv.getId(), "number", inv.getInvoiceNumber(), "type", "PURCHASE_INVOICE"));
+    }
+
+    @PostMapping("/bulk/merge-to-delivery-note")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> bulkMergeToDeliveryNote(@RequestBody BulkMergeRequest req) {
+        var u = CurrentUser.get();
+        DeliveryNote dn = toDeliveryNoteService.convertMany(u.companyId(), u.userId(), req.getIds(), req.getDocumentDate());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("id", dn.getId(), "number", dn.getDeliveryNoteNumber(), "type", "DELIVERY_NOTE"));
+    }
+
+    @PostMapping("/bulk/approve")
+    public BulkActionResultDto bulkApprove(@RequestBody BulkMergeRequest req) {
+        List<Long> succeeded = new ArrayList<>();
+        List<BulkActionFailureDto> failed = new ArrayList<>();
+        for (Long oid : req.getIds() == null ? List.<Long>of() : req.getIds()) {
+            try {
+                orderService.approveFromAnyState(CurrentUser.get().companyId(), oid);
+                succeeded.add(oid);
+            } catch (RuntimeException ex) {
+                failed.add(new BulkActionFailureDto(oid, ex.getMessage()));
+            }
+        }
+        return new BulkActionResultDto(succeeded, failed);
     }
 
     @DeleteMapping("/{id}")

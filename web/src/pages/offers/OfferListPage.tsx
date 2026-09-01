@@ -11,6 +11,7 @@ import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/Relate
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '../orders/orderShared'
+import { BulkOfferActionsBar } from './BulkOfferActionsBar'
 import { OfferOfficialTemplate } from './OfferOfficialTemplate'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Teklifi Listesi (ortak bileşen). */
@@ -20,6 +21,7 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
   const { hasPermission } = usePermissions()
   const [rows, setRows] = useState<Offer[]>([])
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   // bkz. PROGRESS madde 119 bölüm 6 - Teklif kurumsal PDF/yazdırma + e-posta (SATIŞ: müşteri,
   // SATIN ALMA: tedarikçi).
   const [docOffer, setDocOffer] = useState<Offer | null>(null)
@@ -188,11 +190,14 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
         title={title}
         badge={{ icon: FileText, text: `Toplam: ${rows.length}` }}
         actions={
-          <PermissionGuard permission={`${perm}.CREATE`}>
-            <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
-              + Yeni Teklif
-            </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <BulkOfferActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
+            <PermissionGuard permission={`${perm}.CREATE`}>
+              <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
+                + Yeni Teklif
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable
@@ -202,6 +207,7 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
         renderRowActions={renderRowActions}
         actionsWidth="300px"
         selectable
+        onSelectionChange={setSelectedIds}
         searchPlaceholder="Teklif ara..."
         storageKey={`table_offer_${kind.toLowerCase()}_v2`}
       />

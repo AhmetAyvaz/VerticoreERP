@@ -10,6 +10,7 @@ import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/Relate
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
+import { BulkOrderActionsBar } from './BulkOrderActionsBar'
 import { OrderConvertModal } from './OrderConvertModal'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
@@ -20,6 +21,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
   const [rows, setRows] = useState<Order[]>([])
   const [convertModal, setConvertModal] = useState<{ order: Order; target: 'delivery-note' | 'invoice' } | null>(null)
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
@@ -183,11 +185,14 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         title={title}
         badge={{ icon: ClipboardList, text: `Toplam: ${rows.length}` }}
         actions={
-          <PermissionGuard permission={`${perm}.CREATE`}>
-            <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
-              + Yeni Sipariş
-            </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <BulkOrderActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
+            <PermissionGuard permission={`${perm}.CREATE`}>
+              <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
+                + Yeni Sipariş
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
       <DataTable
@@ -197,6 +202,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         renderRowActions={renderRowActions}
         actionsWidth="300px"
         selectable
+        onSelectionChange={setSelectedIds}
         searchPlaceholder="Sipariş ara..."
         storageKey={`table_order_${kind.toLowerCase()}_v2`}
       />

@@ -1,6 +1,6 @@
 import { ClipboardList, Package, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
@@ -36,7 +36,13 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const location = useLocation()
   const editMode = location.pathname.endsWith('/edit')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { showNotification } = useNotification()
+
+  // bkz. PROGRESS madde 123 bölüm 4 - Kritik Stok Alarmı'ndan gelen tek kalemli ön-doldurma
+  // parametreleri (`?productId=&quantity=`).
+  const prefillProductId = searchParams.get('productId')
+  const prefillQuantity = searchParams.get('quantity')
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
@@ -114,6 +120,24 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       navigate(uiBase)
     })
   }, [id, base, navigate, showNotification, uiBase])
+
+  // bkz. PROGRESS madde 123 bölüm 4 - Kritik Stok Alarmı'ndan gelen tek kalemli ön-doldurma.
+  useEffect(() => {
+    if (id || !prefillProductId || products.length === 0) return
+    const p = products.find((x) => x.id === Number(prefillProductId))
+    if (!p) return
+    setLines([
+      {
+        ...emptyLine(),
+        productId: String(p.id),
+        quantity: prefillQuantity && Number(prefillQuantity) > 0 ? String(prefillQuantity) : '1',
+        unit: p.unit ?? '',
+        unitPrice: String(p.purchasePrice ?? ''),
+        vatRate: String(p.purchaseVatRate ?? 20),
+        discountRate: '0',
+      },
+    ])
+  }, [id, prefillProductId, prefillQuantity, products])
 
   const totals = useMemo(() => {
     let net = 0

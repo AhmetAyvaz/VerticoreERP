@@ -83,6 +83,69 @@ public class SalesOfferToOrderService {
         return saved;
     }
 
+    /** bkz. PROGRESS madde 123 bölüm 2 - Satış Teklif Listesi "Toplu İşlemler > Tek Siparişte
+     * Birleştir". Aynı müşteriye ait, KABUL EDİLMİŞ ve daha önce dönüştürülmemiş birden çok teklifin
+     * kalemlerini TEK bir Satış Siparişi TASLAĞInda toplar; her teklif için {@link SalesOfferOrder}
+     * join satırı kurulur ve teklif CONVERTED_TO_ORDER'a çekilir. */
+    @Transactional
+    public SalesOrder convertMany(Long companyId, Long userId, java.util.List<Long> offerIds, Long warehouseId) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            throw new BusinessRuleViolationException("Birleştirilecek en az bir teklif seçiniz.");
+        }
+        java.util.List<SalesOffer> offers = offerIds.stream().distinct()
+                .map(oid -> offerRepository.findByIdAndCompanyIdAndIsDeletedFalse(oid, companyId)
+                        .orElseThrow(() -> new BusinessRuleViolationException("Satış teklifi bulunamadı: " + oid)))
+                .toList();
+        for (SalesOffer offer : offers) {
+            if (offer.getStatus() != OfferStatus.ACCEPTED) {
+                throw new BusinessRuleViolationException(
+                        "Yalnızca KABUL EDİLMİŞ teklifler siparişte birleştirilebilir (" + offer.getOfferNumber()
+                                + ": " + offer.getStatus() + ").");
+            }
+            if (offer.getConvertedOrderId() != null || !offerOrderRepository.findByIdOfferId(offer.getId()).isEmpty()) {
+                throw new BusinessRuleViolationException(
+                        "Teklif zaten bir siparişe dönüştürülmüş: " + offer.getOfferNumber());
+            }
+        }
+        if (offers.stream().map(SalesOffer::getCustomerId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException("Farklı carilere ait teklifler tek bir siparişte toplanamaz!");
+        }
+
+        SalesOffer first = offers.get(0);
+        SalesOrder order = new SalesOrder();
+        order.setCustomerId(first.getCustomerId());
+        order.setWarehouseId(resolveWarehouse(companyId, warehouseId));
+        order.setOrderDate(LocalDate.now());
+        order.setCurrency(first.getCurrency());
+        order.setPaymentType(first.getPaymentType());
+        order.setSalesRepresentativeId(first.getSalesRepresentativeId());
+        order.setNotes(offers.stream().map(SalesOffer::getOfferNumber)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(", ")));
+        for (SalesOffer offer : offers) {
+            for (SalesOfferItem oi : offer.getItems()) {
+                SalesOrderItem line = new SalesOrderItem();
+                line.setProductId(oi.getProductId());
+                line.setQuantity(oi.getQuantity());
+                line.setUnit(oi.getUnit());
+                line.setUnitPrice(oi.getUnitPrice());
+                line.setVatRate(oi.getVatRate());
+                line.setDiscountRate(oi.getDiscountRate());
+                line.setOrder(order);
+                order.getItems().add(line);
+            }
+        }
+
+        SalesOrder saved = salesOrderService.create(companyId, userId, order);
+        for (SalesOffer offer : offers) {
+            offer.setConvertedOrderId(saved.getId());
+            offer.setStatus(OfferStatus.CONVERTED_TO_ORDER);
+            offer.setUpdatedAt(LocalDateTime.now());
+            offerRepository.save(offer);
+            offerOrderRepository.save(new SalesOfferOrder(offer.getId(), saved.getId()));
+        }
+        return saved;
+    }
+
     private Long resolveWarehouse(Long companyId, Long requested) {
         if (requested != null) {
             return requested;

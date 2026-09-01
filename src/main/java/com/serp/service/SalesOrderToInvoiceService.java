@@ -135,6 +135,101 @@ public class SalesOrderToInvoiceService {
         return saved;
     }
 
+    /**
+     * bkz. PROGRESS madde 123 bölüm 1 - Sipariş Listesi "Toplu İşlemler > Tek Faturada Birleştir".
+     * Aynı cari + aynı depoya ait, ONAYLI (veya kısmen karşılanmış) birden çok siparişin
+     * faturalanmamış kalan kalemlerini TEK bir Fatura TASLAĞInda toplar; her sipariş için
+     * {@link SalesOrderInvoice} join satırı kurulur (belge zinciri). {@link #convert} ile aynı
+     * kural: stok/fulfillment yalnızca fatura ONAYLANDIĞINDA işler.
+     */
+    @Transactional
+    public Invoice convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate invoiceDate) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
+        }
+        java.util.List<SalesOrder> orders =
+                orderIds.stream().distinct().map(oid -> salesOrderService.get(companyId, oid)).toList();
+        for (SalesOrder o : orders) {
+            if (o.getStatus() != SalesOrderStatus.APPROVED && o.getStatus() != SalesOrderStatus.PARTIALLY_FULFILLED) {
+                throw new BusinessRuleViolationException(
+                        "Yalnızca ONAYLI (veya kısmen karşılanmış) siparişler faturada birleştirilebilir ("
+                                + o.getOrderNumber() + ": " + o.getStatus() + ").");
+            }
+        }
+        if (orders.stream().map(SalesOrder::getCustomerId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı carilere ait siparişler tek bir irsaliye veya faturada birleştirilemez!");
+        }
+        if (orders.stream().map(SalesOrder::getWarehouseId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı depolara ait siparişler tek bir faturada birleştirilemez!");
+        }
+
+        SalesOrder first = orders.get(0);
+        Invoice invoice = new Invoice();
+        invoice.setCompanyId(companyId);
+        invoice.setInvoiceNumber(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.SALES_INVOICE, "SALES_INV_NUMBERING_FORMAT", "FAT", "SALES_INVOICE"));
+        invoice.setCustomerId(first.getCustomerId());
+        invoice.setWarehouseId(first.getWarehouseId());
+        invoice.setInvoiceDate(invoiceDate != null ? invoiceDate : LocalDate.now());
+        invoice.setPaymentType(
+                "CASH".equalsIgnoreCase(first.getPaymentType()) ? PaymentType.CASH : PaymentType.CREDIT);
+        invoice.setSource(DocumentSource.STANDARD);
+        invoice.setCurrency(first.getCurrency() == null ? "TRY" : first.getCurrency());
+        invoice.setOrderNumber(orders.stream()
+                .map(SalesOrder::getOrderNumber)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.joining(", ")));
+        invoice.setCreatedBy(userId);
+        invoice.setCreatedAt(LocalDateTime.now());
+
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        boolean anyLine = false;
+        for (SalesOrder order : orders) {
+            for (SalesOrderItem oi : order.getItems()) {
+                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+                if (remaining.signum() <= 0) {
+                    continue;
+                }
+                LineTotals t = PricingCalculator.computeLine(
+                        remaining, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                InvoiceItem line = new InvoiceItem();
+                line.setProductId(oi.getProductId());
+                line.setQuantity(remaining);
+                line.setUnitPrice(oi.getUnitPrice());
+                line.setUnitCost(oi.getProductId() == null
+                        ? null
+                        : productRepository.findById(oi.getProductId()).map(Product::getPurchasePrice).orElse(null));
+                line.setDiscount1(oi.getDiscountRate());
+                line.setVatRate(oi.getVatRate());
+                line.setUnitMultiplier(BigDecimal.ONE);
+                line.setLineTotal(t.grand());
+                line.setSourceOrderItemId(oi.getId());
+                line.setInvoice(invoice);
+                invoice.getItems().add(line);
+                net = net.add(t.net());
+                vat = vat.add(t.vat());
+                anyLine = true;
+            }
+        }
+        if (!anyLine) {
+            throw new BusinessRuleViolationException("Faturalanacak kalan kalem yok (siparişler tamamen faturalanmış).");
+        }
+        invoice.setNetTotal(net);
+        invoice.setVatTotal(vat);
+        invoice.setGrandTotal(net.add(vat));
+
+        salesRuleValidationService.validateRiskLimit(companyId, invoice.getCustomerId(), invoice.getGrandTotal());
+
+        Invoice saved = invoiceRepository.save(invoice);
+        for (SalesOrder order : orders) {
+            orderInvoiceRepository.save(new SalesOrderInvoice(order.getId(), saved.getId()));
+        }
+        return saved;
+    }
+
     private static Map<Long, BigDecimal> requestedQuantities(OrderConversionRequest request) {
         Map<Long, BigDecimal> map = new HashMap<>();
         if (request != null && request.getLines() != null) {

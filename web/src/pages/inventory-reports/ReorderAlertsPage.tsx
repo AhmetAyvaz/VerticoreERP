@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ReorderAlertRow, Warehouse } from '../../api/types'
-import { AlertOctagon, FileSpreadsheet, Printer, ShoppingCart, Truck, Warehouse as WarehouseIcon, Zap } from 'lucide-react'
+import { AlertOctagon, FileSpreadsheet, Printer, ShoppingCart, Truck, Warehouse as WarehouseIcon } from 'lucide-react'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { exportRowsAsCsv } from '../../utils/reportExport'
@@ -204,13 +204,21 @@ export function ReorderAlertsPage() {
                     {qty(r.shortageQty)}
                   </td>
                   <td className="no-print" style={{ textAlign: 'center' }}>
+                    {/* bkz. PROGRESS madde 123 bölüm 4 - eskiden "Sipariş Oluştur" metni + yanlışlıkla
+                     * Alış Faturası ekranına (`/purchases/invoices/form`) yönlendiriyordu. Artık şık,
+                     * ikon-only buton doğrudan Satın Alma Siparişi formuna eksik miktar önceden
+                     * doldurulmuş olarak gider (bkz. OrderFormPage `?productId=&quantity=`). */}
                     <button
                       type="button"
-                      className="btn btn-secondary"
-                      title="Siparis Olustur"
-                      onClick={() => navigate('/purchases/invoices/form')}
+                      className="icon-btn"
+                      title="Satın Alma Siparişi Oluştur"
+                      onClick={() =>
+                        navigate(
+                          `/purchases/orders/new?productId=${r.productId}&quantity=${Math.max(0, r.shortageQty ?? 0)}`,
+                        )
+                      }
                     >
-                      <Zap size={13} /> Siparis Olustur
+                      <ShoppingCart size={16} />
                     </button>
                   </td>
                 </tr>

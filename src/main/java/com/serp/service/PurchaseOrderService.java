@@ -124,6 +124,26 @@ public class PurchaseOrderService {
         return orderRepository.save(order);
     }
 
+    /** bkz. PROGRESS madde 123 bölüm 1 - "Toplu Onayla": DRAFT → PENDING_APPROVAL → APPROVED. */
+    @Transactional
+    public PurchaseOrder approveFromAnyState(Long companyId, Long id) {
+        PurchaseOrder order = get(companyId, id);
+        if (order.getStatus() == PurchaseOrderStatus.DRAFT) {
+            submitForApproval(companyId, id);
+        }
+        PurchaseOrderStatus st = get(companyId, id).getStatus();
+        if (st == PurchaseOrderStatus.PENDING_APPROVAL) {
+            return approve(companyId, id);
+        }
+        if (st == PurchaseOrderStatus.APPROVED
+                || st == PurchaseOrderStatus.PARTIALLY_RECEIVED
+                || st == PurchaseOrderStatus.FULFILLED) {
+            return get(companyId, id);
+        }
+        throw new BusinessRuleViolationException(
+                "Sipariş bu durumdan onaylanamaz: " + st + " (" + order.getOrderNumber() + ").");
+    }
+
     /** bkz. bölüm 17 - APPROVED: her kalem için {@code qty_on_way += quantity} (atomik). */
     @Transactional
     public PurchaseOrder approve(Long companyId, Long id) {

@@ -71,6 +71,7 @@ import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
 import { CategoryTreePage } from './pages/settings/CategoryTreePage'
+import { ProductTypeListPage } from './pages/settings/ProductTypeListPage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { TaxOfficesPage } from './pages/accounting/setup/TaxOfficesPage'
 import { CurrenciesPage } from './pages/accounting/setup/CurrenciesPage'
@@ -263,6 +264,7 @@ function App() {
           <Route path="sales/settings/customer-groups" element={<CustomerGroupListPage />} />
           <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />
           <Route path="inventory/settings/categories" element={<CategoryTreePage />} />
+          <Route path="inventory/settings/product-types" element={<ProductTypeListPage />} />
           {/* bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
               promptu bölüm 1 - eski `SettingsPage.tsx`nin (system_parameters "Genel Ayarlar" +
               field_definitions "Alan Ayarlari") 6 ayrı modül rotası SİLİNMEDİ, tek bir
