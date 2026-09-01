@@ -9,7 +9,8 @@ import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
-import { type ModuleKind, ORDER_STATUS_LABELS, money, statusBadgeClass } from './orderShared'
+import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
+import { OrderConvertModal } from './OrderConvertModal'
 
 /** bkz. PROGRESS madde 116 bölüm 30 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
 export function OrderListPage({ kind }: { kind: ModuleKind }) {
@@ -17,6 +18,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
   const { showNotification } = useNotification()
   const { hasPermission } = usePermissions()
   const [rows, setRows] = useState<Order[]>([])
+  const [convertModal, setConvertModal] = useState<{ order: Order; target: 'delivery-note' | 'invoice' } | null>(null)
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
@@ -32,16 +34,16 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
 
   useEffect(load, [load])
 
+  const runConvert = async (o: Order, target: 'delivery-note' | 'invoice', lines: { orderItemId: number; quantity: number }[]) => {
+    const res = await apiClient.post<{ id: number; number: string }>(`${base}/${o.id}/convert-to-${target}`, { lines })
+    showNotification({ type: 'success', title: 'Taslak Oluşturuldu', message: `${res.data.number} oluşturuldu.` })
+    load()
+    navigate(target === 'delivery-note' ? dnUiBase : invUiBase)
+  }
+
   const act = async (o: Order, action: string, confirmMsg?: string) => {
     if (confirmMsg && !window.confirm(confirmMsg)) return
     try {
-      if (action === 'convert-to-delivery-note' || action === 'convert-to-invoice') {
-        const res = await apiClient.post<{ id: number; number: string }>(`${base}/${o.id}/${action}`, {})
-        showNotification({ type: 'success', title: 'Taslak Oluşturuldu', message: `${res.data.number} oluşturuldu.` })
-        navigate(action === 'convert-to-delivery-note' ? `${dnUiBase}` : `${invUiBase}`)
-        load()
-        return
-      }
       if (action === 'reject-approval') {
         const reason = window.prompt('Red gerekçesi:')
         if (!reason) return
@@ -58,6 +60,16 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
   const onDelete = async (o: Order) => {
     const ok = await deleteWithConfirm(() => apiClient.delete(`${base}/${o.id}`))
     if (ok) load()
+  }
+
+  const fulfillmentRatio = (o: Order) => {
+    let total = 0
+    let done = 0
+    for (const it of o.items ?? []) {
+      total += Number(it.quantity ?? 0)
+      done += kind === 'SALES' ? Number(it.dispatchedQuantity ?? 0) : Number(it.receivedQuantity ?? 0)
+    }
+    return { total, done, pct: total === 0 ? 0 : Math.round((done / total) * 100) }
   }
 
   const columns: ColumnDef<Order>[] = [
@@ -98,6 +110,20 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       render: (o) => <span className={statusBadgeClass(o.status)}>{ORDER_STATUS_LABELS[o.status ?? ''] ?? o.status}</span>,
     },
     {
+      key: 'fulfillment',
+      header: kind === 'SALES' ? 'Sevk Durumu' : 'Mal Kabul Durumu',
+      accessor: (o) => fulfillmentRatio(o).pct,
+      width: '150px',
+      render: (o) => {
+        const f = fulfillmentRatio(o)
+        return (
+          <span title={`${qty(f.done)} / ${qty(f.total)}`}>
+            {f.total === 0 ? '-' : `${qty(f.done)} / ${qty(f.total)} (%${f.pct})`}
+          </span>
+        )
+      },
+    },
+    {
       key: 'linked',
       header: 'Bağlı Belgeler',
       accessor: (o) => `${o.linkedDeliveryNoteCount ?? 0}/${o.linkedInvoiceCount ?? 0}`,
@@ -117,13 +143,13 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         key: 'to-dn',
         label: 'İrsaliyeye Dönüştür',
         hidden: !canConvert || !hasPermission(`${perm}.CONVERT_DESPATCH`),
-        onClick: () => act(o, 'convert-to-delivery-note'),
+        onClick: () => setConvertModal({ order: o, target: 'delivery-note' }),
       },
       {
         key: 'to-inv',
         label: 'Faturaya Dönüştür',
         hidden: !canConvert || !hasPermission(`${perm}.CONVERT_INVOICE`),
-        onClick: () => act(o, 'convert-to-invoice'),
+        onClick: () => setConvertModal({ order: o, target: 'invoice' }),
       },
       {
         key: 'edit',
@@ -173,6 +199,15 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
         storageKey={`table_order_${kind.toLowerCase()}_v1`}
         defaultPinnedKeys={['orderNumber', 'partyName']}
       />
+      {convertModal && (
+        <OrderConvertModal
+          order={convertModal.order}
+          target={convertModal.target}
+          kind={kind}
+          onClose={() => setConvertModal(null)}
+          onConvert={(lines) => runConvert(convertModal.order, convertModal.target, lines)}
+        />
+      )}
     </div>
   )
 }
