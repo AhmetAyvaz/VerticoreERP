@@ -1795,11 +1795,16 @@ tbody tr:last-child td {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding: 3rem 1rem;
-  z-index: 100;
+  /* bkz. PROGRESS madde 121 - `document.body`ye portal edilir (bkz. Modal.tsx); sayfa
+   * içeriğinin (`.data-table-*` z<=6, muhtelif `z-index:200`) tamamen üstünde, ancak
+   * Toast (9999) ve PortalMenu (9999) katmanının ALTINDA kalır - modal açıkken başarı/
+   * hata toast'ları hâlâ görünür. */
+  z-index: 1000;
 }
 .modal-panel {
   background: var(--glass-bg-strong);
