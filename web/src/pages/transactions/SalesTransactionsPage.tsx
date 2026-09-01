@@ -350,12 +350,13 @@ export function SalesTransactionsPage() {
       header: 'Belge No',
       accessor: (r) => r.number,
       filterType: 'text',
+      // bkz. PROGRESS madde 119 bölüm 1 - belge numarası ortak MAVİ `.doc-number-badge`.
       render: (r) => {
         const target = belgeNoTarget(r)
         return target ? (
-          <span className="cell-link" onClick={() => navigate(target)}>
+          <button type="button" className="doc-number-badge" onClick={() => navigate(target)}>
             {r.number}
-          </span>
+          </button>
         ) : (
           <span>{r.number}</span>
         )

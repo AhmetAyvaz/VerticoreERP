@@ -53,17 +53,11 @@ export function CustomerListPage() {
       accessor: (c) => c.customerCode ?? '-',
       filterType: 'text',
       width: '120px',
+      // bkz. PROGRESS madde 119 bölüm 1 - kayıt numarası ortak MAVİ `.doc-number-badge`.
       render: (c) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(e) => {
-            e.preventDefault()
-            navigate(`/sales/customers/${c.id}/edit?readOnly=true`)
-          }}
-        >
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/sales/customers/${c.id}/edit?readOnly=true`)}>
           {c.customerCode ?? '-'}
-        </a>
+        </button>
       ),
     },
     { key: 'companyName', header: 'Unvan', accessor: (c) => c.companyName, filterType: 'text', width: '220px' },

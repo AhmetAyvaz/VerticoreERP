@@ -357,14 +357,31 @@ export function DataTable<T>({
   // sınırı, başlık metninin yaklaşık genişliği (karakter başına ~7.2px + ikon/dolgu payı)
   // kadar garanti edilir - `width` verilmiş kolonlarda bile.
   const headerFloorPx = (col: ColumnDef<T>): number => Math.max(72, Math.round(col.header.length * 7.2) + 52)
+  /** bkz. PROGRESS madde 119 bölüm 0 (KRİTİK) - `col.width` DÜZ piksel ("160px") OLABİLİR ya da
+   * ZATEN bir CSS grid track fonksiyonu ("minmax(160px, 1.3fr)", "clamp(...)" vb.) olabilir.
+   * İlk sürüm ikincisini de körlemesine `minmax(...)` içine sarıyordu → `minmax(153px,
+   * minmax(160px,1.3fr))` GEÇERSİZ CSS → tüm `grid-template-columns` reddediliyor → grid
+   * çöküp hücreler DİKEYDE alt alta yığılıyordu. Artık yalnızca DÜZ piksel değerlere taban
+   * uygulanır; karmaşık track'ler olduğu gibi bırakılır. */
+  const PLAIN_PX = /^\s*\d+(\.\d+)?px\s*$/
   const widthFor = (col: ColumnDef<T>): string => {
     if (columnWidths[col.key] != null) return `${columnWidths[col.key]}px`
     const floor = headerFloorPx(col)
     if (col.width) {
-      const px = Number.parseInt(col.width, 10)
-      return Number.isFinite(px) && px >= floor ? col.width : `minmax(${floor}px, ${col.width})`
+      if (PLAIN_PX.test(col.width)) {
+        const px = Number.parseInt(col.width, 10)
+        return Number.isFinite(px) && px >= floor ? col.width : `minmax(${floor}px, ${col.width})`
+      }
+      return col.width
     }
     return `minmax(${Math.max(96, floor)}px, 1fr)`
+  }
+  /** `col.width` içindeki ilk `<n>px` değerini (track minimumu) çıkarır; yoksa header tabanı. */
+  const trackMinFromWidth = (col: ColumnDef<T>): number => {
+    const floor = headerFloorPx(col)
+    if (!col.width) return Math.max(96, floor)
+    const m = col.width.match(/(\d+(?:\.\d+)?)px/)
+    return Math.max(floor, m ? Math.round(Number.parseFloat(m[1])) : floor)
   }
 
   const pinnedLeftOffsets = useMemo(() => {
@@ -395,15 +412,8 @@ export function DataTable<T>({
   // verilir. Viewport bundan genişse `1fr` track'ler boşluğu paylaşır; darsa tablo taşar
   // ve `.data-table-container` yatay kaydırılır - her iki durumda header == gövde genişliği.
   const tableMinWidth = useMemo(() => {
-    const trackMinPx = (c: ColumnDef<T>): number => {
-      if (columnWidths[c.key] != null) return columnWidths[c.key]
-      const floor = headerFloorPx(c)
-      if (c.width) {
-        const px = Number.parseInt(c.width, 10)
-        return Number.isFinite(px) ? Math.max(px, floor) : floor
-      }
-      return Math.max(96, floor)
-    }
+    const trackMinPx = (c: ColumnDef<T>): number =>
+      columnWidths[c.key] != null ? columnWidths[c.key] : trackMinFromWidth(c)
     let total = selectable ? CHECKBOX_COLUMN_WIDTH_PX : 0
     for (const c of orderedColumns) total += trackMinPx(c)
     if (showActionsColumn) total += Number.parseInt(actionsColumnWidth, 10) || 60

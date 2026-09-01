@@ -28,7 +28,19 @@ export function SalesRepresentativeListPage() {
   }
 
   const columns: ColumnDef<SalesRepresentative>[] = [
-    { key: 'code', header: 'Plasiyer Kodu', accessor: (r) => r.code, filterType: 'text', width: '140px' },
+    {
+      key: 'code',
+      header: 'Plasiyer Kodu',
+      accessor: (r) => r.code,
+      filterType: 'text',
+      width: '150px',
+      // bkz. PROGRESS madde 119 bölüm 1 - kayıt numarası ortak MAVİ `.doc-number-badge`.
+      render: (r) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/sales/representatives/${r.id}/edit`)}>
+          {r.code}
+        </button>
+      ),
+    },
     {
       key: 'fullName',
       header: 'Ad Soyad',

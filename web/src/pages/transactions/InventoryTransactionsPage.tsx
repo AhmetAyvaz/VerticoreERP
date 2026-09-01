@@ -199,7 +199,23 @@ export function InventoryTransactionsPage() {
       filterType: 'numberRange',
       render: (m) => money(Math.abs(signedQuantity(m, bucketOf(m))) * (m.unitCost ?? 0)),
     },
-    { key: 'relatedDocumentNumber', header: 'Ilgili Belge No', accessor: (m) => m.relatedDocumentNumber ?? '-', filterType: 'text', width: '140px' },
+    {
+      key: 'relatedDocumentNumber',
+      header: 'Ilgili Belge No',
+      accessor: (m) => m.relatedDocumentNumber ?? '-',
+      filterType: 'text',
+      width: '150px',
+      // bkz. PROGRESS madde 119 bölüm 1 - belge numarası ortak MAVİ rozet (stok hareketinin
+      // kaynak evrakı çok-tipli olduğundan tıklanabilir yönlendirme yok, yalnızca görsel).
+      render: (m) =>
+        m.relatedDocumentNumber ? (
+          <span className="doc-number-badge" style={{ cursor: 'default' }}>
+            {m.relatedDocumentNumber}
+          </span>
+        ) : (
+          '-'
+        ),
+    },
   ]
 
   return (

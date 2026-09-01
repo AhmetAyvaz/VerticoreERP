@@ -38,7 +38,19 @@ export function ProductListPage() {
   }
 
   const columns: ColumnDef<Product>[] = [
-    { key: 'stockCode', header: 'Stok Kodu', accessor: (p) => p.stockCode, filterType: 'text' },
+    {
+      key: 'stockCode',
+      header: 'Stok Kodu',
+      accessor: (p) => p.stockCode,
+      filterType: 'text',
+      width: '150px',
+      // bkz. PROGRESS madde 119 bölüm 1 - kayıt numarası ortak MAVİ `.doc-number-badge`.
+      render: (p) => (
+        <button type="button" className="doc-number-badge" onClick={() => openEdit(p)}>
+          {p.stockCode}
+        </button>
+      ),
+    },
     { key: 'productName', header: 'Urun Adi', accessor: (p) => p.productName, filterType: 'text' },
     {
       key: 'productType',

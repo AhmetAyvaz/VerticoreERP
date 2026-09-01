@@ -2,7 +2,7 @@ import { CheckCircle2, FileText, Link2, Mail, Pencil, Printer, Save, ShoppingCar
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { CompanyProfile, Customer, Offer } from '../../api/types'
+import type { CompanyProfile, Customer, Offer, Supplier } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -20,10 +20,11 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
   const { hasPermission } = usePermissions()
   const [rows, setRows] = useState<Offer[]>([])
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
-  // bkz. PROGRESS madde 119 bölüm 6 - Teklif kurumsal PDF/yazdırma + e-posta (yalnızca SATIŞ).
+  // bkz. PROGRESS madde 119 bölüm 6 - Teklif kurumsal PDF/yazdırma + e-posta (SATIŞ: müşteri,
+  // SATIN ALMA: tedarikçi).
   const [docOffer, setDocOffer] = useState<Offer | null>(null)
   const [company, setCompany] = useState<CompanyProfile | null>(null)
-  const [customers, setCustomers] = useState<Customer[]>([])
+  const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [emailReq, setEmailReq] = useState<
     { offer: Offer; to: string; subject: string; message: string; pdfBase64: string; fileName: string; sending: boolean } | null
   >(null)
@@ -43,10 +44,12 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
   useEffect(load, [load])
 
   useEffect(() => {
-    if (kind !== 'SALES') return
     apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompany(res.data)).catch(() => {})
-    apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data)).catch(() => {})
+    const partyEndpoint = kind === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
+    apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data)).catch(() => {})
   }, [kind])
+
+  const partyOf = (o: Offer) => parties.find((p) => p.id === (kind === 'SALES' ? o.customerId : o.supplierId))
 
   /** Teklif belgesini (kalemler dahil) çekip kurumsal şablon modalını açar. */
   const openDoc = async (o: Offer) => {
@@ -170,9 +173,9 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
           hasPermission(`${perm}.CANCEL`) &&
           icon('İptal Et', XCircle, () => act(o, 'cancel', 'Teklif iptal edilecek. Emin misiniz?'), true)}
         {s === 'DRAFT' && !o.convertedOrderId && hasPermission(`${perm}.DELETE`) && icon('Sil', Trash2, () => onDelete(o), true)}
-        {/* bkz. PROGRESS madde 119 bölüm 6 - kurumsal PDF/Yazdır + E-Posta (yalnızca Satış). */}
-        {kind === 'SALES' && icon('Yazdır / PDF', Printer, () => openDoc(o))}
-        {kind === 'SALES' && hasPermission(`${perm}.SEND`) && icon('E-Posta Gönder', Mail, () => openDoc(o))}
+        {/* bkz. PROGRESS madde 119 bölüm 6 - kurumsal PDF/Yazdır + E-Posta (Satış & Satın Alma). */}
+        {icon('Yazdır / PDF', Printer, () => openDoc(o))}
+        {hasPermission(`${perm}.SEND`) && icon('E-Posta Gönder', Mail, () => openDoc(o))}
         {icon('Bağlı Belgeler', Link2, () => setChainDrawer({ type: chainType, id: o.id! }))}
       </div>
     )
@@ -210,16 +213,18 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
           <OfferOfficialTemplate
             offer={docOffer}
             company={company}
-            customer={customers.find((c) => c.id === docOffer.customerId)}
+            party={partyOf(docOffer)}
+            kind={kind}
             onRequestEmail={
               hasPermission(`${perm}.SEND`)
                 ? (pdfBase64, fileName) => {
-                    const cust = customers.find((c) => c.id === docOffer.customerId)
+                    const p = partyOf(docOffer)
+                    const noun = kind === 'SALES' ? 'fiyat teklifimiz' : 'satın alma teklif talebimiz'
                     setEmailReq({
                       offer: docOffer,
-                      to: cust?.email ?? '',
-                      subject: `${docOffer.offerNumber ?? 'Fiyat Teklifi'} - Fiyat Teklifi`,
-                      message: `Sayın ${cust?.companyName ?? docOffer.partyName ?? 'Yetkili'},\n\nTalebiniz doğrultusunda hazırladığımız ${docOffer.offerNumber ?? ''} numaralı fiyat teklifimiz ekte yer almaktadır.\n\nBilgilerinize sunarız.\n\nSaygılarımızla,\n${company?.name ?? ''}`,
+                      to: p?.email ?? '',
+                      subject: `${docOffer.offerNumber ?? 'Teklif'} - ${kind === 'SALES' ? 'Fiyat Teklifi' : 'Satın Alma Teklif Talebi'}`,
+                      message: `Sayın ${p?.companyName ?? docOffer.partyName ?? 'Yetkili'},\n\n${docOffer.offerNumber ?? ''} numaralı ${noun} ekte yer almaktadır.\n\nBilgilerinize sunarız.\n\nSaygılarımızla,\n${company?.name ?? ''}`,
                       pdfBase64,
                       fileName,
                       sending: false,

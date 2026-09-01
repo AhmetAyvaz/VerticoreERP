@@ -1,6 +1,6 @@
 import { Download, Mail, Printer } from 'lucide-react'
 import { useRef } from 'react'
-import type { CompanyProfile, Customer, Offer } from '../../api/types'
+import type { CompanyProfile, Customer, Offer, Supplier } from '../../api/types'
 
 /**
  * bkz. PROGRESS madde 119 bölüm 6 - Teklif için resmi KURUMSAL PDF/yazdırma şablonu
@@ -46,17 +46,26 @@ export async function offerElementToPdf(el: HTMLElement, fileName: string, mode:
 export function OfferOfficialTemplate({
   offer,
   company,
-  customer,
+  party,
+  kind = 'SALES',
   onRequestEmail,
 }: {
   offer: Offer
   company: CompanyProfile | null
-  customer: Customer | undefined
+  /** Satışta Müşteri, Satın Almada Tedarikçi. */
+  party: Customer | Supplier | undefined
+  kind?: 'SALES' | 'PURCHASE'
   /** Verilirse "E-Posta Gönder" butonu görünür; üretilen PDF base64 + dosya adıyla çağrılır. */
   onRequestEmail?: (pdfBase64: string, fileName: string) => void
 }) {
   const docRef = useRef<HTMLDivElement>(null)
   const fileName = `${offer.offerNumber ?? 'Teklif'}.pdf`
+  const isPurchase = kind === 'PURCHASE'
+  const docTitle = isPurchase ? 'SATIN ALMA TEKLİF TALEBİ' : 'FİYAT TEKLİFİ'
+  const partyHeadLabel = isPurchase ? 'TEDARİKÇİ BİLGİLERİ' : 'MÜŞTERİ BİLGİLERİ'
+  const numberLabel = isPurchase ? 'TALEP NO' : 'TEKLİF NO'
+  const approvalLabel = isPurchase ? 'TEDARİKÇİ ONAYI (İmza / Kaşe)' : 'MÜŞTERİ ONAYI (İmza / Kaşe)'
+  const customer = party
 
   const onPrint = () => window.print()
   const onDownload = async () => {
@@ -123,7 +132,7 @@ export function OfferOfficialTemplate({
             </div>
           </div>
           <div className="offer-quote-meta">
-            <div className="offer-quote-title">FİYAT TEKLİFİ</div>
+            <div className="offer-quote-title">{docTitle}</div>
             <table>
               <tbody>
                 <tr>
@@ -131,7 +140,7 @@ export function OfferOfficialTemplate({
                   <td>{offer.offerDate ?? '-'}</td>
                 </tr>
                 <tr>
-                  <th>TEKLİF NO</th>
+                  <th>{numberLabel}</th>
                   <td>{offer.offerNumber ?? '-'}{offer.revisionNo ? ` / Rev.${offer.revisionNo}` : ''}</td>
                 </tr>
                 <tr>
@@ -145,7 +154,7 @@ export function OfferOfficialTemplate({
 
         {/* Müşteri bilgileri ızgarası */}
         <div className="offer-quote-party">
-          <div className="offer-quote-party-head">MÜŞTERİ BİLGİLERİ</div>
+          <div className="offer-quote-party-head">{partyHeadLabel}</div>
           <div className="offer-quote-party-grid">
             <div>
               <span>FİRMA ADI</span>
@@ -254,7 +263,7 @@ export function OfferOfficialTemplate({
           </div>
           <div>
             <div className="offer-quote-sign-line" />
-            MÜŞTERİ ONAYI (İmza / Kaşe)
+            {approvalLabel}
           </div>
         </div>
       </div>

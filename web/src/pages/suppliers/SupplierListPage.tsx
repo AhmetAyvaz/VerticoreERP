@@ -51,17 +51,11 @@ export function SupplierListPage() {
       accessor: (s) => s.supplierCode ?? '-',
       filterType: 'text',
       width: '140px',
+      // bkz. PROGRESS madde 119 bölüm 1 - kayıt numarası ortak MAVİ `.doc-number-badge`.
       render: (s) => (
-        <a
-          href="#"
-          className="table-link"
-          onClick={(e) => {
-            e.preventDefault()
-            navigate(`/purchases/suppliers/${s.id}/edit?readOnly=true`)
-          }}
-        >
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/purchases/suppliers/${s.id}/edit?readOnly=true`)}>
           {s.supplierCode ?? '-'}
-        </a>
+        </button>
       ),
     },
     { key: 'companyName', header: 'Unvan', accessor: (s) => s.companyName, filterType: 'text', width: '220px' },

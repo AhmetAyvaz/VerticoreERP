@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { Repeat } from 'lucide-react'
@@ -7,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 
 interface Row {
   id: number
+  realId?: number
   entryNumber: string
   entryDate: string
   entryType: string
@@ -18,12 +20,14 @@ interface Row {
 /** bkz. serp-spec.md SS5.4 (Muhasebe Hareketleri) ve docs/ui-patterns.md SS3/SS4. */
 export function AccountingTransactionsPage() {
   const [rows, setRows] = useState<Row[]>([])
+  const navigate = useNavigate()
 
   useEffect(() => {
     apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => {
       setRows(
         res.data.map((e, i) => ({
           id: i,
+          realId: e.id,
           entryNumber: e.entryNumber ?? '',
           entryDate: e.entryDate,
           entryType: e.entryType ?? '',
@@ -36,7 +40,22 @@ export function AccountingTransactionsPage() {
   }, [])
 
   const columns: ColumnDef<Row>[] = [
-    { key: 'entryNumber', header: 'Fis No', accessor: (r) => r.entryNumber, filterType: 'text' },
+    {
+      key: 'entryNumber',
+      header: 'Fis No',
+      accessor: (r) => r.entryNumber,
+      filterType: 'text',
+      width: '150px',
+      // bkz. PROGRESS madde 119 bölüm 1 - belge numarası ortak MAVİ `.doc-number-badge`.
+      render: (r) =>
+        r.realId != null ? (
+          <button type="button" className="doc-number-badge" onClick={() => navigate(`/accounting/journal-entries/view/${r.realId}`)}>
+            {r.entryNumber}
+          </button>
+        ) : (
+          <span>{r.entryNumber}</span>
+        ),
+    },
     { key: 'entryDate', header: 'Tarih', accessor: (r) => r.entryDate, filterType: 'text' },
     { key: 'entryType', header: 'Tip', accessor: (r) => r.entryType, filterType: 'enum', enumOptions: ['TAHSIL', 'TEDIYE', 'MAHSUP', 'OTOMATIK'] },
     { key: 'description', header: 'Aciklama', accessor: (r) => r.description, filterType: 'text' },

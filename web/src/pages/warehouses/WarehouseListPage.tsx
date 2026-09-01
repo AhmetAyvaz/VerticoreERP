@@ -35,7 +35,19 @@ export function WarehouseListPage() {
   }
 
   const columns: ColumnDef<Warehouse>[] = [
-    { key: 'warehouseCode', header: 'Depo Kodu', accessor: (w) => w.warehouseCode, filterType: 'text', width: '130px' },
+    {
+      key: 'warehouseCode',
+      header: 'Depo Kodu',
+      accessor: (w) => w.warehouseCode,
+      filterType: 'text',
+      width: '140px',
+      // bkz. PROGRESS madde 119 bölüm 1 - kayıt numarası ortak MAVİ `.doc-number-badge`.
+      render: (w) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/inventory/warehouses/${w.id}/edit`)}>
+          {w.warehouseCode}
+        </button>
+      ),
+    },
     { key: 'warehouseName', header: 'Depo Adi', accessor: (w) => w.warehouseName, filterType: 'text' },
     {
       key: 'warehouseType',
