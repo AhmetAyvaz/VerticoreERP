@@ -44,10 +44,12 @@ public final class SalesOrderStateMachine {
                         SalesOrderStatus.FULFILLED,
                         SalesOrderStatus.APPROVED,
                         SalesOrderStatus.CANCELLED));
+        // bkz. bölüm 12 - FULFILLED'dan KULLANICI aksiyonuyla APPROVED/DRAFT'a dönüş YASAK;
+        // yalnızca (a) İPTAL ve (b) sevkiyat geri alındığında sistemin iç karşılanma-yeniden-
+        // hesabı ({@code SalesOrderService.recomputeFulfillmentStatus} - bu guard'ı KULLANMAZ).
         EDGES.put(
                 SalesOrderStatus.FULFILLED,
-                EnumSet.of(SalesOrderStatus.PARTIALLY_FULFILLED));
-        // CANCELLED terminal.
+                EnumSet.of(SalesOrderStatus.PARTIALLY_FULFILLED, SalesOrderStatus.CANCELLED));
     }
 
     public static boolean canTransition(SalesOrderStatus from, SalesOrderStatus to) {

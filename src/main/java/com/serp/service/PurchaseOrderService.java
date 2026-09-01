@@ -66,6 +66,7 @@ public class PurchaseOrderService {
         draft.setStatus(PurchaseOrderStatus.DRAFT);
         draft.setApprovalRejectionReason(null);
         for (PurchaseOrderItem it : draft.getItems()) {
+            it.setOrder(draft);
             it.setReceivedQuantity(BigDecimal.ZERO);
             it.setInvoicedQuantity(BigDecimal.ZERO);
         }
@@ -195,8 +196,8 @@ public class PurchaseOrderService {
         } else {
             target = PurchaseOrderStatus.FULFILLED;
         }
-        if (target != order.getStatus()
-                && PurchaseOrderStateMachine.canTransition(order.getStatus(), target)) {
+        // bkz. SalesOrderService.recomputeFulfillmentStatus AYNI gerekçe (sistem iç yeniden-hesabı).
+        if (target != order.getStatus()) {
             order.setStatus(target);
             order.setUpdatedAt(LocalDateTime.now());
         }

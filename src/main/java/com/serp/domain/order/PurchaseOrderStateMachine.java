@@ -40,9 +40,11 @@ public final class PurchaseOrderStateMachine {
                         PurchaseOrderStatus.FULFILLED,
                         PurchaseOrderStatus.APPROVED,
                         PurchaseOrderStatus.CANCELLED));
+        // bkz. bölüm 19 - kullanıcı aksiyonuyla geri dönüş YASAK; iç karşılanma-yeniden-hesabı
+        // ({@code PurchaseOrderService.recomputeFulfillmentStatus}) bu guard'ı kullanmaz.
         EDGES.put(
                 PurchaseOrderStatus.FULFILLED,
-                EnumSet.of(PurchaseOrderStatus.PARTIALLY_RECEIVED));
+                EnumSet.of(PurchaseOrderStatus.PARTIALLY_RECEIVED, PurchaseOrderStatus.CANCELLED));
     }
 
     public static boolean canTransition(PurchaseOrderStatus from, PurchaseOrderStatus to) {

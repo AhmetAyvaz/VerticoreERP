@@ -61,6 +61,7 @@ public class SalesOfferService {
         if (draft.getRevisionNo() == null) {
             draft.setRevisionNo(0);
         }
+        draft.getItems().forEach(it -> it.setOffer(draft));
         draft.setOfferNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.SALES_OFFER, null, "TEK", "SALES_OFFER"));
         recalc(draft);

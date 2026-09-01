@@ -25,6 +25,10 @@ public class ProductDto {
     private BigDecimal defaultDiscountRate;
     private BigDecimal criticalStockLevel;
     private BigDecimal currentStock;
+    /** bkz. PROGRESS madde 116 bölüm 6/33 - salt-okunur; onaylı satış siparişlerince taahhüt edilen. */
+    private BigDecimal qtyReserved;
+    /** bkz. PROGRESS madde 116 bölüm 6/33 - salt-okunur; onaylı satın alma siparişlerince beklenen tedarik. */
+    private BigDecimal qtyOnWay;
     private String shelfLocationCode;
     private Boolean isActive;
     /** bkz. GÖREV bölüm 2-3 (madde 45) - eski tekil `barcode` yerine Sistem+Harici barkodların dinamik dizisi. */

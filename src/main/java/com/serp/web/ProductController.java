@@ -301,6 +301,10 @@ public class ProductController {
         dto.setDefaultDiscountRate(product.getDefaultDiscountRate());
         dto.setCriticalStockLevel(product.getCriticalStockLevel());
         dto.setCurrentStock(product.getCurrentStock());
+        // bkz. PROGRESS madde 116 bölüm 33 - Stok/Ürün Listesi "Kullanılabilir Stok" =
+        // currentStock - qtyReserved; "Beklenen Tedarik" = qtyOnWay (frontend türetir/gösterir).
+        dto.setQtyReserved(product.getQtyReserved());
+        dto.setQtyOnWay(product.getQtyOnWay());
         dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
         dto.setCategoryId(product.getCategoryId());

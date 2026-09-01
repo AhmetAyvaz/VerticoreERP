@@ -69,6 +69,7 @@ public class SalesOfferToOrderService {
             line.setUnitPrice(oi.getUnitPrice());
             line.setVatRate(oi.getVatRate());
             line.setDiscountRate(oi.getDiscountRate());
+            line.setOrder(order);
             order.getItems().add(line);
         }
 

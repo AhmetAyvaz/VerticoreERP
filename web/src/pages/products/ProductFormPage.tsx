@@ -58,6 +58,10 @@ export function ProductFormPage() {
   const [vatIncludedEntry, setVatIncludedEntry] = useState(false)
   const [criticalStockLevel, setCriticalStockLevel] = useState('0')
   const [maxStockLevel, setMaxStockLevel] = useState('')
+  // bkz. PROGRESS madde 116 bölüm 34 - salt-okunur stok göstergeleri (sistemce hesaplanır).
+  const [currentStock, setCurrentStock] = useState(0)
+  const [qtyReserved, setQtyReserved] = useState(0)
+  const [qtyOnWay, setQtyOnWay] = useState(0)
   const [defaultWarehouseId, setDefaultWarehouseId] = useState('')
   const [secondaryUnit, setSecondaryUnit] = useState('')
   const [secondaryUnitMultiplier, setSecondaryUnitMultiplier] = useState('')
@@ -117,6 +121,9 @@ export function ProductFormPage() {
         setCurrency(p.currency ?? 'TRY')
         setCriticalStockLevel(String(p.criticalStockLevel ?? 0))
         setMaxStockLevel(p.maxStockLevel != null ? String(p.maxStockLevel) : '')
+        setCurrentStock(p.currentStock ?? 0)
+        setQtyReserved(p.qtyReserved ?? 0)
+        setQtyOnWay(p.qtyOnWay ?? 0)
         setDefaultWarehouseId(p.defaultWarehouseId != null ? String(p.defaultWarehouseId) : '')
         setSecondaryUnit(p.secondaryUnit ?? '')
         setSecondaryUnitMultiplier(p.secondaryUnitMultiplier != null ? String(p.secondaryUnitMultiplier) : '')
@@ -347,8 +354,20 @@ export function ProductFormPage() {
                   </select>
                 </label>
                 <label>
-                  Mevcut Stok
-                  <input value="0" disabled title="Stok yalniz Satin Alma Irsaliyesi/Faturasi veya Stok Acilis Fisi ile artar/azalir" />
+                  Fiili Stok
+                  <input value={currentStock} disabled title="Stok yalniz Satin Alma Irsaliyesi/Faturasi veya Stok Acilis Fisi ile artar/azalir" />
+                </label>
+                <label>
+                  Taahhut Edilen Stok
+                  <input value={qtyReserved} disabled title="Onaylı satış siparişleri nedeniyle rezerve edilen miktar (sistemce hesaplanır)" />
+                </label>
+                <label>
+                  Kullanilabilir Stok
+                  <input value={currentStock - qtyReserved} disabled title="Fiili Stok - Taahhut Edilen" />
+                </label>
+                <label>
+                  Beklenen Tedarik
+                  <input value={qtyOnWay} disabled title="Onaylı satın alma siparişleri nedeniyle gelmesi beklenen miktar (sistemce hesaplanır)" />
                 </label>
                 {shelfActive && (
                   <label>

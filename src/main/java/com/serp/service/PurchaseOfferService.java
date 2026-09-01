@@ -61,6 +61,7 @@ public class PurchaseOfferService {
         if (draft.getRevisionNo() == null) {
             draft.setRevisionNo(0);
         }
+        draft.getItems().forEach(it -> it.setOffer(draft));
         draft.setOfferNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.PURCHASE_OFFER, null, "STEK", "PURCHASE_OFFER"));
         recalc(draft);

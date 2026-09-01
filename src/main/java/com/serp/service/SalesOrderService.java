@@ -84,6 +84,7 @@ public class SalesOrderService {
         draft.setStatus(SalesOrderStatus.DRAFT);
         draft.setApprovalRejectionReason(null);
         for (SalesOrderItem it : draft.getItems()) {
+            it.setOrder(draft);
             it.setDispatchedQuantity(BigDecimal.ZERO);
             it.setInvoicedQuantity(BigDecimal.ZERO);
         }
@@ -229,7 +230,10 @@ public class SalesOrderService {
         } else {
             target = SalesOrderStatus.FULFILLED;
         }
-        if (target != order.getStatus() && SalesOrderStateMachine.canTransition(order.getStatus(), target)) {
+        // bkz. bölüm 12 - bu SİSTEM iç yeniden-hesabıdır (kullanıcı aksiyonu değil); miktarlardan
+        // türetilen doğru durumu doğrudan yazar. State machine guard'ı yalnızca kullanıcı-
+        // tetiklemeli geçişler (approve/cancel/submit) için geçerlidir.
+        if (target != order.getStatus()) {
             order.setStatus(target);
             order.setUpdatedAt(LocalDateTime.now());
         }

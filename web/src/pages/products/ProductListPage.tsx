@@ -51,7 +51,26 @@ export function ProductListPage() {
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },
     { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
     { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
-    { key: 'currentStock', header: 'Mevcut Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange' },
+    // bkz. PROGRESS madde 116 bölüm 33 - "Mevcut Stok" dört göstergeye ayrıştırıldı.
+    { key: 'currentStock', header: 'Fiili Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange', width: '110px' },
+    { key: 'qtyReserved', header: 'Taahhut Edilen', accessor: (p) => p.qtyReserved ?? 0, filterType: 'numberRange', width: '120px' },
+    {
+      key: 'availableStock',
+      header: 'Kullanilabilir Stok',
+      accessor: (p) => (p.currentStock ?? 0) - (p.qtyReserved ?? 0),
+      filterType: 'numberRange',
+      width: '140px',
+      render: (p) => {
+        const avail = (p.currentStock ?? 0) - (p.qtyReserved ?? 0)
+        const critical = (p.criticalStockLevel ?? 0) > 0 && avail < (p.criticalStockLevel ?? 0)
+        return (
+          <span className={critical ? 'status-badge status-cancelled' : ''} style={{ fontWeight: 700, color: critical ? undefined : 'var(--color-primary, #7C3AED)' }}>
+            {avail.toLocaleString('tr-TR', { maximumFractionDigits: 3 })}
+          </span>
+        )
+      },
+    },
+    { key: 'qtyOnWay', header: 'Beklenen Tedarik', accessor: (p) => p.qtyOnWay ?? 0, filterType: 'numberRange', width: '130px' },
   ]
 
   return (
