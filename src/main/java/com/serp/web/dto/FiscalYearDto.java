@@ -23,4 +23,10 @@ public class FiscalYearDto {
     private String closingEntryNumber;
 
     private java.math.BigDecimal closingNetResult;
+
+    /** bkz. PROGRESS madde 127 FAZ 10 - e-Defter modülünün mali yıl seçici + durum rozeti için. */
+    private Integer year;
+    private Boolean edefterEnabled;
+    private String uploadPreference;
+    private LocalDate edefterStartDate;
 }

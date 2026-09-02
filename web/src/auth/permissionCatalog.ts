@@ -29,6 +29,7 @@ const MODULES: { key: string; label: string }[] = [
   { key: 'PRICING', label: 'Fiyat ve Anlaşma Yönetimi' },
   { key: 'FINANCE', label: 'Finans & Kasa/Banka' },
   { key: 'ACCOUNTING', label: 'Muhasebe' },
+  { key: 'EDEFTER', label: 'e-Dönüşüm Yönetimi' },
   { key: 'HR', label: 'İnsan Kaynakları' },
   { key: 'USERS', label: 'Kullanıcı Yönetimi' },
   { key: 'SYSTEM', label: 'Sistem' },

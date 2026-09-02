@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BarChart3,
+  BookLock,
   BookOpen,
   BookText,
   Boxes,
@@ -79,6 +80,8 @@ const MODULE_LABELS: Record<string, string> = {
   PRICING: 'Fiyat ve Anlaşma Yönetimi',
   FINANCE: 'Finans',
   ACCOUNTING: 'Muhasebe',
+  // bkz. PROGRESS madde 127 - e-Defter Management Engine (Genel Muhasebe altında yeni ana modül).
+  EDEFTER: 'e-Dönüşüm Yönetimi',
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'Insan Kaynaklari',
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - "İK
@@ -209,6 +212,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   PRICING: BadgePercent,
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
+  EDEFTER: BookLock,
   HR: Briefcase,
   USERS: UserCog,
   SYSTEM: Settings,
@@ -318,6 +322,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/pricing/price-lists',
   '/pricing/agreements',
   '/pricing/history',
+  // bkz. PROGRESS madde 127 - e-Defter Yönetimi (FAZ 10).
+  '/e-transformation/e-defter',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.
@@ -422,6 +428,7 @@ function moduleKeyForPath(pathname: string): string | null {
   if (pathname.startsWith('/inventory')) return 'INVENTORY'
   if (pathname.startsWith('/finance')) return 'FINANCE'
   if (pathname.startsWith('/accounting')) return 'ACCOUNTING'
+  if (pathname.startsWith('/e-transformation')) return 'EDEFTER'
   if (pathname.startsWith('/hr')) return 'HR'
   if (pathname.startsWith('/users') || pathname.startsWith('/roles')) return 'USERS'
   if (pathname.startsWith('/system') || pathname.startsWith('/settings')) return 'SYSTEM'

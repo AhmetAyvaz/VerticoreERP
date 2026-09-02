@@ -243,6 +243,10 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/payment-types", "Odeme Tipleri", "ACCOUNTING"),
 
+            // bkz. PROGRESS madde 127 - e-Defter Management Engine. Genel Muhasebe'nin devamı
+            // niteliğinde ayrı bir ana modül (route "/e-transformation/..." → AppLayout'ta EDEFTER).
+            MenuEntryDefinition.always("/e-transformation/e-defter", "e-Defter", "EDEFTER"),
+
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:
             // İŞLEMLER (Personel/İzin/Bordro) + RAPORLAR (Maliyet Analizi). Route'lar "/hr/

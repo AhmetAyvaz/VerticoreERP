@@ -651,6 +651,11 @@ export interface FiscalYear {
    * üretildiyse fiş numarası; net sonuç sıfırsa (kapatılacak P&L hareketi yoksa) undefined. */
   closingEntryNumber?: string
   closingNetResult?: number
+  /** bkz. PROGRESS madde 127 - e-Defter Management Engine. */
+  year?: number
+  edefterEnabled?: boolean
+  uploadPreference?: string
+  edefterStartDate?: string
 }
 
 export interface ChartOfAccountImportResult {

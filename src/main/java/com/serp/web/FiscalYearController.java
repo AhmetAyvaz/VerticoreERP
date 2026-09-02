@@ -82,6 +82,10 @@ public class FiscalYearController {
         dto.setEndDate(fiscalYear.getEndDate());
         dto.setStatus(fiscalYear.getStatus().name());
         dto.setCreatedAt(fiscalYear.getCreatedAt());
+        dto.setYear(fiscalYear.getYear());
+        dto.setEdefterEnabled(fiscalYear.getEdefterEnabled());
+        dto.setEdefterStartDate(fiscalYear.getEdefterStartDate());
+        dto.setUploadPreference(fiscalYear.getUploadPreference() == null ? null : fiscalYear.getUploadPreference().name());
         return dto;
     }
 }
