@@ -84,6 +84,8 @@ public class SalesInvoiceService {
     /** bkz. PROGRESS madde 116 - fatura onayı/iptali bir Satış Siparişine bağlıysa
      * invoiced_quantity (+ doğrudan fatura ise rezervasyon/dispatched_quantity) etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
+    /** bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - onay/iptal fişinde iskonto → 611 reklasifikasyonu. */
+    private final com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -104,8 +106,10 @@ public class SalesInvoiceService {
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
-            OrderFulfillmentService orderFulfillmentService) {
+            OrderFulfillmentService orderFulfillmentService,
+            com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge) {
         this.orderFulfillmentService = orderFulfillmentService;
+        this.pricingAccountingBridge = pricingAccountingBridge;
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.stockMovementService = stockMovementService;
@@ -373,9 +377,12 @@ public class SalesInvoiceService {
                 .build();
         // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif kural yoksa onay AKIŞI ROLLBACK
         // OLMAZ; fiş üretilmez, kullanıcıya toast uyarısı döner.
-        if (journalPostingService.postOrWarn(context).isEmpty()) {
-            invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı");
-        }
+        journalPostingService.postOrWarn(context).ifPresentOrElse(
+                // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - iskontoyu 600 içinden çıkarıp
+                // 611 SATIŞ İSKONTOLARI (-) satırına reklasifiye et (RULE-004: Pricing Engine
+                // çağrılmaz, faturaya yazılı fiyat alanları okunur).
+                entry -> pricingAccountingBridge.reclassifySalesDiscountsOnApproval(entry, invoice),
+                () -> invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı"));
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         invoiceRepository.save(invoice);
@@ -542,6 +549,9 @@ public class SalesInvoiceService {
                 .extraFields(extraFields)
                 .build();
         com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
+        // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - storno fişinde de iskonto reklasifikasyonu
+        // (taraflar ters) uygulanır ki onay fişini tam olarak karşılasın.
+        pricingAccountingBridge.reclassifySalesDiscountsOnCancellation(reversalEntry, invoice);
 
         // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
         // master prompt bölüm 8/9 - Storno fişini ORİJİNAL onay fişine bağlar (reversalOfEntryId)
