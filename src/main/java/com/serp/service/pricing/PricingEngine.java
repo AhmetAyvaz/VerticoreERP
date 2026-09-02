@@ -1,0 +1,553 @@
+package com.serp.service.pricing;
+
+import com.serp.domain.inventory.Category;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.pricing.CommercialAgreement;
+import com.serp.domain.pricing.CommercialAgreementRule;
+import com.serp.domain.pricing.PriceList;
+import com.serp.domain.pricing.PriceListItem;
+import com.serp.domain.pricing.PricingEnums.AgreementPartyType;
+import com.serp.domain.pricing.PricingEnums.AgreementStatus;
+import com.serp.domain.pricing.PricingEnums.PriceListStatus;
+import com.serp.domain.pricing.PricingEnums.PriceType;
+import com.serp.domain.pricing.PricingEnums.PricingRuleType;
+import com.serp.domain.pricing.PricingEnums.RuleScopeType;
+import com.serp.domain.pricing.PricingEnums.TierEvaluationScope;
+import com.serp.domain.pricing.PricingEnums.ValidationAction;
+import com.serp.repository.CategoryRepository;
+import com.serp.repository.CommercialAgreementRepository;
+import com.serp.repository.CommercialAgreementRuleRepository;
+import com.serp.repository.PriceListItemRepository;
+import com.serp.repository.PriceListRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.service.SystemParameterService;
+import com.serp.service.pricing.PricingResolutionException.Code;
+import com.serp.web.dto.pricing.PricingDtos.Adjustment;
+import com.serp.web.dto.pricing.PricingDtos.Badge;
+import com.serp.web.dto.pricing.PricingDtos.CalculateRequest;
+import com.serp.web.dto.pricing.PricingDtos.CalculateResponse;
+import com.serp.web.dto.pricing.PricingDtos.LineInput;
+import com.serp.web.dto.pricing.PricingDtos.LineResult;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 126 - "Pricing & Contract Engine" FAZ 3 (Core Resolver).
+ *
+ * <p><b>Fiyat hesabının TEK NİHAİ OTORİTESİ</b> (RULE-001). Akış (spec §1/§4):
+ * <pre>
+ *   Resolution (Scope -> Specificity -> Priority)  ->  AMBIGUOUS_PRICING_RULE hatası
+ *   Base Price (FIXED_PRICE kuralı | Fiyat Listesi kademesi | Ürün Kartı)
+ *   Discount Chain (sınırsız adım, calculation_order; Birim Dönüşümü uygulanmış)  [RULE-005]
+ *   raw_unit_price (yuvarlanmamış) + final_unit_price (parametrik yuvarlama)      [spec §4.3]
+ *   Validation Engine (min fiyat / marj -> ALLOWED|WARNING|BLOCKED)               [spec §6]
+ *   -> LineResult + pricing snapshot alanları                                    [spec §5]
+ * </pre>
+ *
+ * <p>RULE-003 (Deterministik): aynı input her zaman %100 aynı çıktıyı üretir - tüm aday
+ * listeleri stabil sıralanır ({@code priority DESC, id ASC} / {@code calculation_order ASC,
+ * id ASC}).
+ */
+@Service
+public class PricingEngine {
+
+    private static final int RAW_SCALE = 6;
+
+    private final CommercialAgreementRepository agreementRepository;
+    private final CommercialAgreementRuleRepository ruleRepository;
+    private final PriceListRepository priceListRepository;
+    private final PriceListItemRepository priceListItemRepository;
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
+    private final UnitConversionService unitConversion;
+    private final PricingCurrencyService currencyService;
+    private final PricingValidationService validationService;
+    private final SystemParameterService systemParameterService;
+
+    public PricingEngine(
+            CommercialAgreementRepository agreementRepository,
+            CommercialAgreementRuleRepository ruleRepository,
+            PriceListRepository priceListRepository,
+            PriceListItemRepository priceListItemRepository,
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            UnitConversionService unitConversion,
+            PricingCurrencyService currencyService,
+            PricingValidationService validationService,
+            SystemParameterService systemParameterService) {
+        this.agreementRepository = agreementRepository;
+        this.ruleRepository = ruleRepository;
+        this.priceListRepository = priceListRepository;
+        this.priceListItemRepository = priceListItemRepository;
+        this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
+        this.unitConversion = unitConversion;
+        this.currencyService = currencyService;
+        this.validationService = validationService;
+        this.systemParameterService = systemParameterService;
+    }
+
+    @Transactional(readOnly = true)
+    public CalculateResponse calculateBatch(Long companyId, CalculateRequest request) {
+        // spec §4.2 DOCUMENT_LEVEL kademe: aynı ürünün belgedeki TOPLAM temel-birim miktarı.
+        Map<Long, BigDecimal> docBaseQtyByProduct = new java.util.HashMap<>();
+        for (LineInput l : request.getLines()) {
+            if (l.getProductId() == null || l.getQuantity() == null) {
+                continue;
+            }
+            Product p = productRepository.findById(l.getProductId()).orElse(null);
+            if (p == null) {
+                continue;
+            }
+            BigDecimal base = unitConversion.toBaseQuantity(p, l.getQuantity(), l.getUnit());
+            docBaseQtyByProduct.merge(l.getProductId(), base, BigDecimal::add);
+        }
+
+        CalculateResponse resp = new CalculateResponse();
+        for (LineInput line : request.getLines()) {
+            resp.getLines().add(calculateLine(companyId, line, docBaseQtyByProduct));
+        }
+        return resp;
+    }
+
+    @Transactional(readOnly = true)
+    public LineResult calculate(Long companyId, LineInput line) {
+        Map<Long, BigDecimal> single = new java.util.HashMap<>();
+        if (line.getProductId() != null && line.getQuantity() != null) {
+            Product p = productRepository.findById(line.getProductId()).orElse(null);
+            if (p != null) {
+                single.put(line.getProductId(), unitConversion.toBaseQuantity(p, line.getQuantity(), line.getUnit()));
+            }
+        }
+        return calculateLine(companyId, line, single);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private LineResult calculateLine(Long companyId, LineInput in, Map<Long, BigDecimal> docBaseQtyByProduct) {
+        LineResult r = new LineResult();
+        r.setLineRef(in.getLineRef());
+        r.setProductId(in.getProductId());
+
+        Product product = productRepository
+                .findById(in.getProductId())
+                .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+                .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + in.getProductId()));
+
+        PriceType priceType = PriceType.valueOf(nz(in.getPriceType(), "SALES").toUpperCase());
+        LocalDate docDate = in.getDocumentDate() != null ? in.getDocumentDate() : LocalDate.now();
+        BigDecimal qty = nz(in.getQuantity());
+        BigDecimal lineBaseQty = unitConversion.toBaseQuantity(product, qty, in.getUnit());
+        BigDecimal docBaseQty = docBaseQtyByProduct.getOrDefault(in.getProductId(), lineBaseQty);
+
+        String productCurrency = "TRY";
+        String targetCurrency = nz(in.getTargetCurrency(), productCurrency).toUpperCase();
+
+        // ── (A) Manuel override (spec §7) ───────────────────────────────────
+        if (in.getManualUnitPrice() != null) {
+            BigDecimal net = in.getManualUnitPrice();
+            fill(r, net, net, targetCurrency, BigDecimal.ONE, "MANUAL_OVERRIDE", null, null, null, null,
+                    "Manuel fiyat girişi", List.of());
+            runValidation(companyId, r, product, priceType, net, productCostIn(product, targetCurrency, docDate));
+            r.getBadges().add(new Badge("Manuel Fiyat", "blue",
+                    "Kullanıcı elle girdi: " + strip(net) + " " + targetCurrency));
+            return r;
+        }
+
+        // ── (B) Bedelsiz / FOC (spec §4.4) ─────────────────────────────────
+        List<CandidateRule> candidateRules = resolveCandidateRules(companyId, priceType, in.getPartyType(), in.getPartyId(),
+                docDate, product, lineBaseQty, docBaseQty);
+        boolean promoFree = candidateRules.stream().anyMatch(c -> c.rule.getRuleType() == PricingRuleType.PROMOTIONAL_FREE);
+        if (Boolean.TRUE.equals(in.getIsFreeOfCharge()) || promoFree) {
+            CandidateRule fr = candidateRules.stream()
+                    .filter(c -> c.rule.getRuleType() == PricingRuleType.PROMOTIONAL_FREE)
+                    .findFirst().orElse(null);
+            fill(r, BigDecimal.ZERO, BigDecimal.ZERO, targetCurrency, BigDecimal.ONE,
+                    fr != null ? "COMMERCIAL_AGREEMENT" : "PRODUCT_CARD",
+                    fr != null ? fr.agreement.getId() : null, fr != null ? fr.rule.getId() : null,
+                    fr != null ? fr.agreement.getId() : null, fr != null ? fr.agreement.getVersion() : null,
+                    fr != null ? summary(fr) : "Bedelsiz / Numune kalemi", List.of());
+            r.setValidationAction(ValidationAction.ALLOWED.name()); // min fiyat/marj by-pass
+            r.getBadges().add(new Badge("Bedelsiz", "green",
+                    fr != null ? summary(fr) : "Bu satır bedelsiz (numune/promosyon) olarak işaretlendi"));
+            return r;
+        }
+
+        // ── (C) Base price: FIXED_PRICE kuralı > Fiyat Listesi > Ürün Kartı ─
+        CandidateRule fixedPrice = resolveFixedPrice(candidateRules);
+        BigDecimal basePriceBaseUnit;
+        String baseCurrency;
+        String sourceType;
+        Long sourceId;
+        Long ruleId;
+        Long agreementId;
+        Integer agreementVersion;
+        String ruleSummary;
+
+        if (fixedPrice != null) {
+            baseCurrency = nz(fixedPrice.rule.getCurrency(), nz(fixedPrice.agreement.getCurrency(), targetCurrency)).toUpperCase();
+            basePriceBaseUnit = fixedPrice.rule.getValue();
+            sourceType = "COMMERCIAL_AGREEMENT";
+            sourceId = fixedPrice.agreement.getId();
+            ruleId = fixedPrice.rule.getId();
+            agreementId = fixedPrice.agreement.getId();
+            agreementVersion = fixedPrice.agreement.getVersion();
+            ruleSummary = summary(fixedPrice);
+        } else {
+            PriceHit hit = resolvePriceList(companyId, priceType, product, lineBaseQty, docDate,
+                    activeAgreements(companyId, priceType, in.getPartyType(), in.getPartyId(), docDate));
+            if (hit != null) {
+                basePriceBaseUnit = unitConversion.normalizeUnitPriceToBase(product, hit.item.getUnitPrice(), hit.item.getUnit());
+                baseCurrency = nz(hit.item.getCurrency(), nz(hit.list.getCurrency(), targetCurrency)).toUpperCase();
+                sourceType = "PRICE_LIST";
+                sourceId = hit.list.getId();
+                ruleId = null;
+                agreementId = hit.viaAgreementId;
+                agreementVersion = null;
+                ruleSummary = hit.list.getName() + (hit.item.getMinimumQuantity() != null
+                        ? " / kademe: " + strip(hit.item.getMinimumQuantity()) + "+" : "");
+            } else {
+                basePriceBaseUnit = priceType == PriceType.SALES ? nz(product.getSalesPrice()) : nz(product.getPurchasePrice());
+                baseCurrency = "TRY";
+                sourceType = "PRODUCT_CARD";
+                sourceId = product.getId();
+                ruleId = null;
+                agreementId = null;
+                agreementVersion = null;
+                ruleSummary = "Ürün kartı " + (priceType == PriceType.SALES ? "satış" : "alış") + " fiyatı";
+            }
+        }
+
+        BigDecimal exchangeRate = currencyService.rate(baseCurrency, targetCurrency, docDate);
+        BigDecimal basePriceTarget = currencyService.convert(basePriceBaseUnit, baseCurrency, targetCurrency, docDate)
+                .setScale(RAW_SCALE, RoundingMode.HALF_UP);
+
+        // ── (D) Discount chain (spec §4.3, RULE-005 sınırsız adım) ─────────
+        List<Adjustment> adjustments = new ArrayList<>();
+        BigDecimal running = basePriceTarget;
+        List<CandidateRule> discountRules = candidateRules.stream()
+                .filter(c -> c.rule.getRuleType() == PricingRuleType.DISCOUNT_PERCENT
+                        || c.rule.getRuleType() == PricingRuleType.DISCOUNT_AMOUNT
+                        || c.rule.getRuleType() == PricingRuleType.QUANTITY_TIER)
+                .sorted(Comparator
+                        .comparingInt((CandidateRule c) -> c.rule.getCalculationOrder())
+                        .thenComparing(c -> -c.agreement.getPriority())
+                        .thenComparing(c -> c.rule.getId()))
+                .toList();
+
+        int order = 1;
+        for (CandidateRule c : discountRules) {
+            CommercialAgreementRule rule = c.rule;
+            if (rule.getRuleType() == PricingRuleType.DISCOUNT_AMOUNT) {
+                BigDecimal amtPerBase = currencyService.convert(
+                        rule.getValue(), nz(rule.getCurrency(), nz(c.agreement.getCurrency(), targetCurrency)).toUpperCase(),
+                        targetCurrency, docDate);
+                BigDecimal applied = running.min(amtPerBase); // net sıfırın altına düşmez
+                running = running.subtract(applied);
+                adjustments.add(new Adjustment("DISCOUNT_AMOUNT", null, applied.setScale(RAW_SCALE, RoundingMode.HALF_UP), order++));
+            } else {
+                BigDecimal rate = rule.getValue();
+                BigDecimal amount = running.multiply(rate).divide(new BigDecimal("100"), RAW_SCALE, RoundingMode.HALF_UP);
+                running = running.subtract(amount);
+                adjustments.add(new Adjustment(
+                        rule.getRuleType() == PricingRuleType.QUANTITY_TIER ? "QUANTITY_TIER_DISCOUNT" : "AGREEMENT_DISCOUNT",
+                        rate, amount, order++));
+            }
+            if (running.signum() < 0) {
+                running = BigDecimal.ZERO;
+            }
+        }
+
+        BigDecimal rawUnitPrice = running.setScale(RAW_SCALE, RoundingMode.HALF_UP);
+        BigDecimal finalUnitPrice = round(companyId, rawUnitPrice);
+
+        fill(r, basePriceTarget.stripTrailingZeros(), rawUnitPrice, targetCurrency, exchangeRate,
+                sourceType, sourceId, ruleId, agreementId, agreementVersion, ruleSummary, adjustments);
+        r.setNetUnitPrice(finalUnitPrice);
+
+        // ── (E) Validation (spec §6) ──────────────────────────────────────
+        runValidation(companyId, r, product, priceType, finalUnitPrice, productCostIn(product, targetCurrency, docDate));
+
+        // ── (F) Rozetler (spec §2) ────────────────────────────────────────
+        buildBadges(r, fixedPrice, candidateRules, sourceType, ruleSummary, basePriceTarget, finalUnitPrice, targetCurrency);
+        return r;
+    }
+
+    // ── Resolution ──────────────────────────────────────────────────────────
+
+    private List<CommercialAgreement> activeAgreements(
+            Long companyId, PriceType priceType, String partyType, Long partyId, LocalDate docDate) {
+        if (partyType == null || partyId == null) {
+            return List.of();
+        }
+        AgreementPartyType pt;
+        try {
+            pt = AgreementPartyType.valueOf(partyType.toUpperCase());
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+        // SALES belgesi -> CUSTOMER sözleşmesi, PURCHASE -> SUPPLIER (tutarlılık kontrolü)
+        if ((priceType == PriceType.SALES && pt != AgreementPartyType.CUSTOMER)
+                || (priceType == PriceType.PURCHASE && pt != AgreementPartyType.SUPPLIER)) {
+            return List.of();
+        }
+        LocalDateTime now = docDate.atStartOfDay();
+        return agreementRepository
+                .findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(companyId, pt, partyId, AgreementStatus.ACTIVE)
+                .stream()
+                .filter(a -> !a.getValidFrom().isAfter(now.plusDays(1).minusNanos(1)) && !a.getValidTo().isBefore(now))
+                .sorted(Comparator.comparingInt(CommercialAgreement::getPriority).reversed()
+                        .thenComparing(CommercialAgreement::getId))
+                .toList();
+    }
+
+    private List<CandidateRule> resolveCandidateRules(
+            Long companyId, PriceType priceType, String partyType, Long partyId, LocalDate docDate,
+            Product product, BigDecimal lineBaseQty, BigDecimal docBaseQty) {
+        List<CommercialAgreement> agreements = activeAgreements(companyId, priceType, partyType, partyId, docDate);
+        if (agreements.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = agreements.stream().map(CommercialAgreement::getId).toList();
+        Map<Long, CommercialAgreement> byId = agreements.stream()
+                .collect(Collectors.toMap(CommercialAgreement::getId, a -> a));
+
+        List<CandidateRule> out = new ArrayList<>();
+        for (CommercialAgreementRule rule : ruleRepository.findByAgreementIdInAndIsActiveTrue(ids)) {
+            CommercialAgreement agr = byId.get(rule.getAgreement().getId());
+            if (agr == null) {
+                continue;
+            }
+            int spec = scopeMatch(rule, product);
+            if (spec < 0) {
+                continue;
+            }
+            BigDecimal effectiveQty = rule.getTierEvaluationScope() == TierEvaluationScope.DOCUMENT_LEVEL
+                    ? docBaseQty : lineBaseQty;
+            if (!qtyInRange(rule, effectiveQty)) {
+                continue;
+            }
+            out.add(new CandidateRule(agr, rule, spec));
+        }
+        return out;
+    }
+
+    /** @return spesifiklik puanı (PRODUCT=4 .. ALL_PRODUCTS=1) ya da -1 (eşleşmiyor). */
+    private int scopeMatch(CommercialAgreementRule rule, Product product) {
+        return switch (rule.getScopeType()) {
+            case ALL_PRODUCTS -> 1;
+            case CATEGORY -> (rule.getScopeId() != null && rule.getScopeId().equals(product.getCategoryId())) ? 2 : -1;
+            case PRODUCT_GROUP -> productInCategorySubtree(product, rule.getScopeId()) ? 3 : -1;
+            case PRODUCT -> (rule.getScopeId() != null && rule.getScopeId().equals(product.getId())) ? 4 : -1;
+        };
+    }
+
+    private boolean productInCategorySubtree(Product product, Long groupCategoryId) {
+        if (groupCategoryId == null || product.getCategoryId() == null) {
+            return false;
+        }
+        if (groupCategoryId.equals(product.getCategoryId())) {
+            return true;
+        }
+        Category group = categoryRepository.findById(groupCategoryId).orElse(null);
+        Category own = categoryRepository.findById(product.getCategoryId()).orElse(null);
+        if (group == null || own == null || group.getPath() == null || own.getPath() == null) {
+            return false;
+        }
+        return own.getPath().startsWith(group.getPath());
+    }
+
+    private static boolean qtyInRange(CommercialAgreementRule rule, BigDecimal qty) {
+        BigDecimal min = rule.getMinimumQuantity() == null ? BigDecimal.ZERO : rule.getMinimumQuantity();
+        if (qty.compareTo(min) < 0) {
+            return false;
+        }
+        return rule.getMaximumQuantity() == null || qty.compareTo(rule.getMaximumQuantity()) <= 0;
+    }
+
+    /** spec §4.1 - en spesifik FIXED_PRICE; aynı spesifiklik + aynı priority'de >1 ise AMBIGUOUS. */
+    private CandidateRule resolveFixedPrice(List<CandidateRule> candidates) {
+        List<CandidateRule> fixed = candidates.stream()
+                .filter(c -> c.rule.getRuleType() == PricingRuleType.FIXED_PRICE)
+                .toList();
+        if (fixed.isEmpty()) {
+            return null;
+        }
+        int maxSpec = fixed.stream().mapToInt(c -> c.specificity).max().orElse(-1);
+        List<CandidateRule> top = fixed.stream()
+                .filter(c -> c.specificity == maxSpec)
+                .sorted(Comparator.comparingInt((CandidateRule c) -> -c.agreement.getPriority())
+                        .thenComparing(c -> c.rule.getId()))
+                .toList();
+        if (top.size() > 1 && top.get(0).agreement.getPriority().equals(top.get(1).agreement.getPriority())) {
+            throw new PricingResolutionException(Code.AMBIGUOUS_PRICING_RULE, String.format(
+                    "Belirsiz fiyat kuralı: aynı spesifiklik (%d) ve aynı öncelik (%d) seviyesinde birden fazla FIXED_PRICE kuralı var (sözleşmeler: %s).",
+                    maxSpec, top.get(0).agreement.getPriority(),
+                    top.stream().map(c -> c.agreement.getAgreementNo()).distinct().toList()));
+        }
+        return top.get(0);
+    }
+
+    private PriceHit resolvePriceList(
+            Long companyId, PriceType priceType, Product product, BigDecimal lineBaseQty, LocalDate docDate,
+            List<CommercialAgreement> agreements) {
+        LocalDateTime now = docDate.atStartOfDay();
+        // 1) Sözleşmeye bağlı fiyat listesi (cari-özel) - öncelikli sözleşmeden başla
+        for (CommercialAgreement agr : agreements) {
+            if (agr.getPriceListId() == null) {
+                continue;
+            }
+            PriceListItem item = matchItem(agr.getPriceListId(), product, lineBaseQty, priceType, now);
+            if (item != null) {
+                PriceList pl = priceListRepository.findById(agr.getPriceListId()).orElse(null);
+                if (pl != null) {
+                    return new PriceHit(pl, item, agr.getId());
+                }
+            }
+        }
+        // 2) Varsayılan şirket fiyat listesi
+        for (PriceList def : priceListRepository.findByCompanyIdAndPriceTypeAndIsDefaultTrueAndStatusAndIsDeletedFalse(
+                companyId, priceType, PriceListStatus.ACTIVE)) {
+            if (!def.getValidFrom().isAfter(now) && (def.getValidTo() == null || !def.getValidTo().isBefore(now))) {
+                PriceListItem item = matchItem(def.getId(), product, lineBaseQty, priceType, now);
+                if (item != null) {
+                    return new PriceHit(def, item, null);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Fiyat listesindeki bu ürünün, temel-birim miktarına uyan kademe satırı (en dar kademe kazanır). */
+    private PriceListItem matchItem(Long priceListId, Product product, BigDecimal lineBaseQty, PriceType priceType, LocalDateTime now) {
+        return priceListItemRepository.findByPriceListIdInAndProductId(List.of(priceListId), product.getId()).stream()
+                .filter(it -> {
+                    BigDecimal minBase = unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit());
+                    BigDecimal maxBase = it.getMaximumQuantity() == null ? null
+                            : unitConversion.toBaseQuantity(product, it.getMaximumQuantity(), it.getUnit());
+                    return lineBaseQty.compareTo(minBase) >= 0 && (maxBase == null || lineBaseQty.compareTo(maxBase) <= 0);
+                })
+                .max(Comparator.comparing(it -> unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit())))
+                .orElse(null);
+    }
+
+    // ── Validation / rounding / badges ──────────────────────────────────────
+
+    private void runValidation(Long companyId, LineResult r, Product product, PriceType priceType,
+            BigDecimal netUnitPrice, BigDecimal unitCost) {
+        PricingValidationService.Result v = validationService.validate(companyId, product, priceType, netUnitPrice, unitCost);
+        r.setValidationAction(v.action().name());
+        r.setValidationMessages(new ArrayList<>(v.messages()));
+        if (v.action() == ValidationAction.WARNING) {
+            r.getBadges().add(new Badge("Uyarı", "amber", String.join(" ", v.messages())));
+        } else if (v.action() == ValidationAction.BLOCKED) {
+            r.getBadges().add(new Badge("Engellendi", "red", String.join(" ", v.messages())));
+        }
+    }
+
+    private BigDecimal productCostIn(Product product, String targetCurrency, LocalDate docDate) {
+        BigDecimal cost = nz(product.getPurchasePrice());
+        return currencyService.convert(cost, "TRY", targetCurrency, docDate);
+    }
+
+    private BigDecimal round(Long companyId, BigDecimal raw) {
+        int scale = systemParameterService.getInteger(companyId, "PRICING_PRICE_SCALE", 2);
+        RoundingMode mode;
+        try {
+            mode = RoundingMode.valueOf(systemParameterService.getString(companyId, "PRICING_ROUND_MODE", "HALF_UP").trim().toUpperCase());
+        } catch (RuntimeException e) {
+            mode = RoundingMode.HALF_UP;
+        }
+        return raw.setScale(scale, mode);
+    }
+
+    private void buildBadges(LineResult r, CandidateRule fixedPrice, List<CandidateRule> candidateRules,
+            String sourceType, String ruleSummary, BigDecimal basePrice, BigDecimal finalPrice, String currency) {
+        boolean hasTier = candidateRules.stream().anyMatch(c -> c.rule.getRuleType() == PricingRuleType.QUANTITY_TIER);
+        boolean hasAgreementDiscount = candidateRules.stream().anyMatch(c ->
+                c.rule.getRuleType() == PricingRuleType.DISCOUNT_PERCENT || c.rule.getRuleType() == PricingRuleType.DISCOUNT_AMOUNT);
+        String tip = String.format("%s uygulandı. Liste: %s, Net: %s %s.",
+                ruleSummary, strip(basePrice), strip(finalPrice), currency);
+
+        if (fixedPrice != null || hasAgreementDiscount) {
+            BigDecimal totalPct = basePrice.signum() == 0 ? BigDecimal.ZERO
+                    : basePrice.subtract(finalPrice).multiply(new BigDecimal("100"))
+                    .divide(basePrice, 0, RoundingMode.HALF_UP);
+            r.getBadges().add(0, new Badge(
+                    fixedPrice != null ? "Sözleşme Fiyatı" : "Sözleşme: %" + totalPct.toPlainString(), "green", tip));
+        } else if ("PRICE_LIST".equals(sourceType)) {
+            r.getBadges().add(0, new Badge("Liste Fiyatı", "purple", tip));
+        }
+        if (hasTier) {
+            r.getBadges().add(new Badge("Kademeli İskonto", "blue", tip));
+        }
+    }
+
+    private static void fill(LineResult r, BigDecimal base, BigDecimal raw, String currency, BigDecimal xrate,
+            String sourceType, Long sourceId, Long ruleId, Long agreementId, Integer agreementVersion,
+            String summary, List<Adjustment> adjustments) {
+        r.setBaseUnitPrice(base);
+        r.setRawUnitPrice(raw);
+        r.setNetUnitPrice(raw);
+        r.setCurrency(currency);
+        r.setExchangeRate(xrate);
+        r.setPriceSourceType(sourceType);
+        r.setPriceSourceId(sourceId);
+        r.setPriceRuleId(ruleId);
+        r.setAgreementId(agreementId);
+        r.setAgreementVersion(agreementVersion);
+        r.setAppliedRuleSummary(summary);
+        r.setAdjustments(new ArrayList<>(adjustments));
+    }
+
+    private String summary(CandidateRule c) {
+        return String.format("%s / %s%s", c.agreement.getAgreementNo(), c.rule.getScopeType(),
+                c.rule.getScopeId() != null ? " #" + c.rule.getScopeId() : "");
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static String nz(String v, String d) {
+        return (v == null || v.isBlank()) ? d : v;
+    }
+
+    private static String strip(BigDecimal v) {
+        return v == null ? "-" : v.stripTrailingZeros().toPlainString();
+    }
+
+    /** Plain class (record değil) - alanlara doğrudan erişim, iç kullanım. */
+    private static final class CandidateRule {
+        final CommercialAgreement agreement;
+        final CommercialAgreementRule rule;
+        final int specificity;
+
+        CandidateRule(CommercialAgreement agreement, CommercialAgreementRule rule, int specificity) {
+            this.agreement = agreement;
+            this.rule = rule;
+            this.specificity = specificity;
+        }
+    }
+
+    private static final class PriceHit {
+        final PriceList list;
+        final PriceListItem item;
+        final Long viaAgreementId;
+
+        PriceHit(PriceList list, PriceListItem item, Long viaAgreementId) {
+            this.list = list;
+            this.item = item;
+            this.viaAgreementId = viaAgreementId;
+        }
+    }
+}

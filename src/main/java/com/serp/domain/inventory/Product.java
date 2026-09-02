@@ -70,6 +70,23 @@ public class Product {
     @Column(name = "default_discount_rate", precision = 5, scale = 2)
     private BigDecimal defaultDiscountRate = BigDecimal.ZERO;
 
+    // bkz. PROGRESS madde 126 - Pricing & Contract Engine (spec §6 Validation Engine, §4.4 Kit Pricing).
+    /** Minimum satış birim fiyatı - altına düşen fiyat Validation Engine'e takılır (parametrik aksiyon). */
+    @Column(name = "minimum_sale_price", precision = 18, scale = 4)
+    private BigDecimal minimumSalePrice;
+
+    /** Minimum alış birim fiyatı. */
+    @Column(name = "minimum_purchase_price", precision = 18, scale = 4)
+    private BigDecimal minimumPurchasePrice;
+
+    /** Minimum kâr marjı yüzdesi - (satış - maliyet) / maliyet altına düşerse Validation Engine devreye girer. */
+    @Column(name = "minimum_margin_percent", precision = 9, scale = 4)
+    private BigDecimal minimumMarginPercent;
+
+    /** Set/Paket ürün fiyatlandırma stratejisi (HEADER_LEVEL | COMPONENT_LEVEL). */
+    @Column(name = "kit_pricing_strategy", length = 20)
+    private String kitPricingStrategy = "HEADER_LEVEL";
+
     @Column(name = "critical_stock_level", precision = 18, scale = 3)
     private BigDecimal criticalStockLevel = BigDecimal.ZERO;
 

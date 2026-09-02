@@ -1,0 +1,116 @@
+package com.serp.domain.pricing;
+
+/**
+ * bkz. PROGRESS madde 126 - "Pricing & Contract Engine" (spec V2.0 §3).
+ * Tüm pricing enum'ları tek dosyada (küçük, iç içe kullanılan sabit kümeler).
+ */
+public final class PricingEnums {
+
+    private PricingEnums() {}
+
+    /** spec §3.1 price_lists.price_type */
+    public enum PriceType {
+        SALES,
+        PURCHASE
+    }
+
+    /** spec §3.1 price_lists.status */
+    public enum PriceListStatus {
+        DRAFT,
+        ACTIVE,
+        PASSIVE,
+        EXPIRED
+    }
+
+    /** spec §3.3 commercial_agreements.party_type */
+    public enum AgreementPartyType {
+        CUSTOMER,
+        SUPPLIER
+    }
+
+    /**
+     * spec §3.3 commercial_agreements.status
+     *
+     * <pre>
+     *   DRAFT            -> PENDING_APPROVAL / CANCELLED
+     *   PENDING_APPROVAL -> ACTIVE / DRAFT / CANCELLED
+     *   ACTIVE           -> SUSPENDED / EXPIRED / CANCELLED
+     *   SUSPENDED        -> ACTIVE / CANCELLED
+     *   EXPIRED          -> (terminal, valid_to geçmişte)
+     *   CANCELLED        -> (terminal)
+     * </pre>
+     */
+    public enum AgreementStatus {
+        DRAFT,
+        PENDING_APPROVAL,
+        ACTIVE,
+        SUSPENDED,
+        EXPIRED,
+        CANCELLED
+    }
+
+    /**
+     * spec §3.4 commercial_agreement_rules.scope_type. Çözümleme spesifiklik sırası (spec §4.1):
+     * {@code PRODUCT > PRODUCT_GROUP > CATEGORY > ALL_PRODUCTS}.
+     * <ul>
+     *   <li>{@code CATEGORY}: ürünün kategorisi TAM eşleşir (product.categoryId == scopeId).</li>
+     *   <li>{@code PRODUCT_GROUP}: ürünün kategorisi, scopeId kategorisinin ALT AĞACINDA (materialized
+     *       path, bkz. Category.path). Daha geniş ama daha az spesifik.</li>
+     * </ul>
+     */
+    public enum RuleScopeType {
+        ALL_PRODUCTS,
+        CATEGORY,
+        PRODUCT_GROUP,
+        PRODUCT
+    }
+
+    /** spec §3.4 commercial_agreement_rules.rule_type */
+    public enum PricingRuleType {
+        /** Kapsamdaki ürün için sabit birim fiyat (liste fiyatını EZER). */
+        FIXED_PRICE,
+        /** Yüzde iskonto (zincire eklenir). */
+        DISCOUNT_PERCENT,
+        /** Sabit tutar iskonto (birim başına; zincirde tutar olarak düşülür). */
+        DISCOUNT_AMOUNT,
+        /** Miktar kademesi: min/max quantity aralığında ek yüzde iskonto. */
+        QUANTITY_TIER,
+        /** Bedelsiz / FOC - birim fiyat 0, min fiyat/marj by-pass (spec §4.4). */
+        PROMOTIONAL_FREE
+    }
+
+    /** spec §3.4 commercial_agreement_rules.tier_evaluation_scope */
+    public enum TierEvaluationScope {
+        /** Kademe, o satırın miktarına göre değerlendirilir. */
+        LINE_LEVEL,
+        /** Kademe, belgedeki AYNI ürünün toplam miktarına göre değerlendirilir. */
+        DOCUMENT_LEVEL
+    }
+
+    /** spec §4.4 products.kit_pricing_strategy (Set / Paket ürün fiyatlandırması). */
+    public enum KitPricingStrategy {
+        /** Fiyat ana set ürününe uygulanır, alt bileşenler 0. */
+        HEADER_LEVEL,
+        /** Fiyat alt bileşenlerin fiyatlarından toplanır. */
+        COMPONENT_LEVEL
+    }
+
+    /** spec §5 belge satırı pricing_snapshot.price_source_type */
+    public enum PriceSourceType {
+        /** Cari sözleşmesinden gelen fiyat/iskonto kuralı. */
+        COMMERCIAL_AGREEMENT,
+        /** Fiyat listesinden (cari-özel veya varsayılan). */
+        PRICE_LIST,
+        /** Ürün kartı satış/alış fiyatı (hiçbir liste/sözleşme eşleşmedi). */
+        PRODUCT_CARD,
+        /** Kullanıcı elle girdi (override). */
+        MANUAL_OVERRIDE
+    }
+
+    /** spec §6 Validation Engine aksiyon tipi (parametrik). */
+    public enum ValidationAction {
+        ALLOWED,
+        WARNING,
+        BLOCKED
+    }
+}
