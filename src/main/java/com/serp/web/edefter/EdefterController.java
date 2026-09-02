@@ -132,6 +132,37 @@ public class EdefterController {
                 "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
     }
 
+    /** spec §51 - Submit. SIGNED/GIB_REJECTED → job (APPROVE + EDEFTER.SUBMIT). */
+    @PostMapping("/periods/{periodId}/submit")
+    public ResponseEntity<Map<String, Object>> submit(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.SUBMIT");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (!List.of(EdefterState.SIGNED, EdefterState.GIB_REJECTED).contains(period.getStatus())) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_SUBMISSION",
+                    "Gönderim yalnızca SIGNED / GIB_REJECTED durumundan başlatılabilir (mevcut: " + period.getStatus() + ").");
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(),
+                com.serp.domain.edefter.EdefterEnums.EdefterJobOperation.EDEFTER_SUBMISSION, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
+    /** spec §51 - GİB Status. Sorgu işini kuyruğa alır. */
+    @GetMapping("/periods/{periodId}/submission-status")
+    public ResponseEntity<Map<String, Object>> submissionStatus(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (!List.of(EdefterState.SUBMITTED, EdefterState.GIB_PROCESSING).contains(period.getStatus())) {
+            return ResponseEntity.ok(Map.of("periodStatus", period.getStatus().name(),
+                    "note", "GİB durum sorgusu yalnızca SUBMITTED / GIB_PROCESSING durumunda çalıştırılır."));
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(),
+                com.serp.domain.edefter.EdefterEnums.EdefterJobOperation.EDEFTER_GIB_STATUS_CHECK, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
     /** spec §51 - Artifacts. */
     @GetMapping("/periods/{periodId}/artifacts")
     public List<EdefterArtifactDto> artifacts(@PathVariable Long periodId) {
