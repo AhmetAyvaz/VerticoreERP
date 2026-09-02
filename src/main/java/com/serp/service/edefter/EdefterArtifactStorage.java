@@ -50,6 +50,33 @@ public class EdefterArtifactStorage {
                 bytes.length, cryptoService.sha256Hex(bytes));
     }
 
+    /** bkz. spec §43 - ikincil kopya: verilen kök altına aynı göreli anahtarla yazar. */
+    public Stored copyToSecondary(String secondaryRootDir, String storageKey) {
+        byte[] bytes = readBytes(storageKey);
+        Path target = Paths.get(secondaryRootDir).resolve(storageKey);
+        try {
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes);
+        } catch (IOException e) {
+            throw EdefterException.conflict("SECONDARY_COPY_FAILED",
+                    "İkincil arşiv kopyası yazılamadı: " + target + " (" + e.getMessage() + ")");
+        }
+        return new Stored(storageKey, bytes.length, cryptoService.sha256Hex(bytes));
+    }
+
+    /** {@code root} verilirse o kök, yoksa birincil kök altında güncel hash (integrity scan). */
+    public String currentHashUnder(String rootDir, String storageKey) {
+        Path p = (rootDir == null || rootDir.isBlank() ? root : Paths.get(rootDir)).resolve(storageKey);
+        if (!Files.isReadable(p)) {
+            return null;
+        }
+        try {
+            return cryptoService.sha256Hex(Files.readAllBytes(p));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     public InputStream read(String storageKey) {
         try {
             return Files.newInputStream(root.resolve(storageKey));

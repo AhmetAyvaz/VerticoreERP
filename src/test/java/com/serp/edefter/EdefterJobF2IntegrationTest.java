@@ -22,6 +22,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -96,8 +98,8 @@ class EdefterJobF2IntegrationTest {
 
     @Test
     void runNow_noRunnerForOperation_failsWithNoRunner() {
-        // EDEFTER_ARCHIVE için bu testte kayıtlı runner YOK.
-        EdefterJob job = jobService.enqueue(COMPANY, 1L, EdefterJobOperation.EDEFTER_ARCHIVE, newPeriodId(), Map.of());
+        // EDEFTER_DOWNLOAD senkron bir işlemdir - hiçbir zaman bir EdefterJobRunner'ı yoktur.
+        EdefterJob job = jobService.enqueue(COMPANY, 1L, EdefterJobOperation.EDEFTER_DOWNLOAD, newPeriodId(), Map.of());
         executor.runNow(job.getJobId());
 
         EdefterJob done = jobRepository.findByJobId(job.getJobId()).orElseThrow();
@@ -191,6 +193,9 @@ class EdefterJobF2IntegrationTest {
     // ── controllable test runner ─────────────────────────────────────────────
 
     static class ControllableRunner implements EdefterJobRunner {
+        // Bu operasyon üretimde {@code EdefterIntegrityScanRunner}'a aittir; test bağlamı o bean'i
+        // {@link Cfg#excludeRealIntegrityScanRunner()} ile kaldırır, böylece kontrol edilebilir
+        // runner tek sahiptir (registry aynı operasyon için iki runner'ı reddeder).
         static final EdefterJobOperation OP = EdefterJobOperation.EDEFTER_INTEGRITY_SCAN;
         static volatile Function<EdefterJob, String> behavior = job -> "ok";
 
@@ -210,6 +215,18 @@ class EdefterJobF2IntegrationTest {
         @Bean
         ControllableRunner controllableRunner() {
             return new ControllableRunner();
+        }
+
+        /** Üretimdeki {@code EdefterIntegrityScanRunner} bean'ini bağlamdan çıkarır; aksi halde
+         * {@link ControllableRunner} ile aynı operasyonu paylaşıp registry'yi patlatır. */
+        @Bean
+        static BeanFactoryPostProcessor excludeRealIntegrityScanRunner() {
+            return bf -> {
+                if (bf instanceof BeanDefinitionRegistry reg
+                        && reg.containsBeanDefinition("edefterIntegrityScanRunner")) {
+                    reg.removeBeanDefinition("edefterIntegrityScanRunner");
+                }
+            };
         }
     }
 }

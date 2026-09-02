@@ -6,6 +6,7 @@ import com.serp.domain.edefter.EdefterPeriod;
 import com.serp.repository.edefter.EdefterArtifactRepository;
 import com.serp.repository.edefter.EdefterPrecheckResultRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.edefter.EdefterArchiveService;
 import com.serp.service.edefter.EdefterArtifactStorage;
 import com.serp.service.UserPermissionService;
 import com.serp.service.edefter.EdefterException;
@@ -37,6 +38,7 @@ public class EdefterController {
     private final EdefterPrecheckResultRepository precheckResultRepository;
     private final EdefterArtifactRepository artifactRepository;
     private final EdefterArtifactStorage artifactStorage;
+    private final EdefterArchiveService archiveService;
     private final UserPermissionService userPermissionService;
 
     public EdefterController(
@@ -46,6 +48,7 @@ public class EdefterController {
             EdefterPrecheckResultRepository precheckResultRepository,
             EdefterArtifactRepository artifactRepository,
             EdefterArtifactStorage artifactStorage,
+            EdefterArchiveService archiveService,
             UserPermissionService userPermissionService) {
         this.periodService = periodService;
         this.stateTransitionService = stateTransitionService;
@@ -53,6 +56,7 @@ public class EdefterController {
         this.precheckResultRepository = precheckResultRepository;
         this.artifactRepository = artifactRepository;
         this.artifactStorage = artifactStorage;
+        this.archiveService = archiveService;
         this.userPermissionService = userPermissionService;
     }
 
@@ -170,6 +174,32 @@ public class EdefterController {
         periodService.getPeriod(u.companyId(), periodId); // ownership
         return artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(periodId).stream()
                 .map(EdefterArtifactDto::of).toList();
+    }
+
+    /** spec §51 - Archive. GİB onaylı dönem → job (APPROVE seviyesi + EDEFTER.ARCHIVE). */
+    @PostMapping("/periods/{periodId}/archive")
+    public ResponseEntity<Map<String, Object>> archive(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.ARCHIVE");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (!List.of(EdefterState.GIB_APPROVED, EdefterState.ARCHIVE_FAILED, EdefterState.ARCHIVING)
+                .contains(period.getStatus())) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_ARCHIVE",
+                    "Arşivleme yalnızca GİB onaylı dönemde yapılır (mevcut: " + period.getStatus() + ").");
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(),
+                com.serp.domain.edefter.EdefterEnums.EdefterJobOperation.EDEFTER_ARCHIVE, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
+    /** spec §44 - manuel arşiv bütünlük taraması. */
+    @PostMapping("/periods/{periodId}/verify-archive")
+    public Map<String, Object> verifyArchive(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        periodService.getPeriod(u.companyId(), periodId);
+        var r = archiveService.verifyIntegrity(u.companyId(), periodId);
+        return Map.of("checked", r.checked(), "ok", r.ok(), "mismatch", r.mismatch(), "missing", r.missing());
     }
 
     /** spec §51 - Download. */
