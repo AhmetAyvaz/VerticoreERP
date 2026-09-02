@@ -2,12 +2,19 @@ package com.serp.repository;
 
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.PostingEventType;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long> {
 
     long countByCompanyId(Long companyId);
+
+    /** bkz. PROGRESS madde 127 FAZ 3 - bir e-Defter döneminin (ay) fişleri; e-Defter kapsamı
+     * ({@code status = POSTED}, silinmemiş) servis katmanında ayrıca süzülür. */
+    List<JournalEntry> findByCompanyIdAndEntryDateBetweenOrderByEntryDateAscIdAsc(
+            Long companyId, LocalDate start, LocalDate end);
 
     /** bkz. GÖREV bölüm 5.C (madde 48) - bir fişin ZATEN ters kaydı (storno) atılmış mı? -
      * çift-storno'yu engellemek için. */
