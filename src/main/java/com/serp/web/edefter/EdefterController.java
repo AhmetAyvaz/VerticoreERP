@@ -3,8 +3,10 @@ package com.serp.web.edefter;
 import com.serp.domain.edefter.EdefterEnums.EdefterJobOperation;
 import com.serp.domain.edefter.EdefterEnums.EdefterState;
 import com.serp.domain.edefter.EdefterPeriod;
+import com.serp.repository.edefter.EdefterArtifactRepository;
 import com.serp.repository.edefter.EdefterPrecheckResultRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.edefter.EdefterArtifactStorage;
 import com.serp.service.UserPermissionService;
 import com.serp.service.edefter.EdefterException;
 import com.serp.service.edefter.EdefterJobService;
@@ -33,6 +35,8 @@ public class EdefterController {
     private final EdefterStateTransitionService stateTransitionService;
     private final EdefterJobService jobService;
     private final EdefterPrecheckResultRepository precheckResultRepository;
+    private final EdefterArtifactRepository artifactRepository;
+    private final EdefterArtifactStorage artifactStorage;
     private final UserPermissionService userPermissionService;
 
     public EdefterController(
@@ -40,11 +44,15 @@ public class EdefterController {
             EdefterStateTransitionService stateTransitionService,
             EdefterJobService jobService,
             EdefterPrecheckResultRepository precheckResultRepository,
+            EdefterArtifactRepository artifactRepository,
+            EdefterArtifactStorage artifactStorage,
             UserPermissionService userPermissionService) {
         this.periodService = periodService;
         this.stateTransitionService = stateTransitionService;
         this.jobService = jobService;
         this.precheckResultRepository = precheckResultRepository;
+        this.artifactRepository = artifactRepository;
+        this.artifactStorage = artifactStorage;
         this.userPermissionService = userPermissionService;
     }
 
@@ -86,6 +94,47 @@ public class EdefterController {
         var job = jobService.enqueue(u.companyId(), u.userId(), EdefterJobOperation.EDEFTER_NUMBERING, periodId, Map.of());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
                 "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
+    /** spec §51 - Generate (XML + berat). LOCKED/GENERATION_FAILED/GENERATED/GIB_REJECTED → job. */
+    @PostMapping("/periods/{periodId}/generate")
+    public ResponseEntity<Map<String, Object>> generate(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.GENERATE");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (!List.of(EdefterState.LOCKED, EdefterState.GENERATION_FAILED, EdefterState.GENERATED, EdefterState.GIB_REJECTED)
+                .contains(period.getStatus())) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_GENERATION",
+                    "XML üretimi yalnızca LOCKED / GENERATION_FAILED / GENERATED / GIB_REJECTED durumundan başlatılabilir "
+                            + "(mevcut: " + period.getStatus() + ").");
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(),
+                com.serp.domain.edefter.EdefterEnums.EdefterJobOperation.EDEFTER_GENERATION, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
+    /** spec §51 - Artifacts. */
+    @GetMapping("/periods/{periodId}/artifacts")
+    public List<EdefterArtifactDto> artifacts(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        periodService.getPeriod(u.companyId(), periodId); // ownership
+        return artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(periodId).stream()
+                .map(EdefterArtifactDto::of).toList();
+    }
+
+    /** spec §51 - Download. */
+    @GetMapping("/artifacts/{artifactId}/download")
+    public ResponseEntity<byte[]> download(@PathVariable Long artifactId) {
+        var u = CurrentUser.get();
+        var artifact = artifactRepository.findByIdAndCompanyId(artifactId, u.companyId())
+                .orElseThrow(() -> EdefterException.notFound("ARTIFACT_NOT_FOUND", "Artifact bulunamadı: " + artifactId));
+        byte[] body = artifactStorage.readBytes(artifact.getStorageKey());
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"" + artifact.getFileName() + "\"")
+                .header("Content-Type", artifact.getMimeType())
+                .header("X-Edefter-Sha256", artifact.getSha256Hash())
+                .body(body);
     }
 
     /** En son (ya da verilen {@code runId}) ön kontrol bulguları. */
