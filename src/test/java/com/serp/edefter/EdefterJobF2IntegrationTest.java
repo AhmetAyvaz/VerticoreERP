@@ -57,11 +57,20 @@ class EdefterJobF2IntegrationTest {
     }
 
     private Long newPeriodId() {
-        FiscalYear fy = fiscalYearRepository.findByCompanyIdOrderByStartDateDesc(COMPANY).get(0);
+        // Kendi izole mali yılını oluşturur - paylaşımlı dev DB'de "en yeni mali yıl"
+        // global durumuna bağımlı kalmaz (bkz. F3-F9 aynı desen).
+        int y = 5000 + (int) (seq % 900);
+        FiscalYear fy = new FiscalYear();
+        fy.setCompanyId(COMPANY);
+        fy.setStartDate(java.time.LocalDate.of(y, 1, 1));
+        fy.setEndDate(java.time.LocalDate.of(y, 12, 31));
+        fy.setStatus(com.serp.domain.company.FiscalYearStatus.OPEN);
+        fy.setYear(y);
+        fy.setCreatedAt(LocalDateTime.now());
+        fy = fiscalYearRepository.saveAndFlush(fy);
         EdefterPeriod p = new EdefterPeriod();
         p.setCompanyId(COMPANY);
         p.setFiscalYearId(fy.getId());
-        int y = fy.getYear() == null ? 2026 : fy.getYear();
         p.setPeriodYear(y);
         p.setPeriodMonth((int) (seq++ % 12) + 1);
         p.setStartDate(java.time.LocalDate.of(y, p.getPeriodMonth(), 1));

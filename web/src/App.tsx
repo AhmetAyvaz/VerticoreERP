@@ -235,8 +235,9 @@ function App() {
           <Route path="accounting/journal-entries/create" element={<JournalEntryCreatePage />} />
           <Route path="accounting/journal-entries/view/:id" element={<JournalEntryDetailPage />} />
           <Route path="accounting/fiscal-years" element={<FiscalYearListPage />} />
-          {/* bkz. PROGRESS madde 127 - e-Defter Management Engine (Genel Muhasebe > e-Dönüşüm). */}
-          <Route path="e-transformation/e-defter" element={<EdefterPage />} />
+          {/* bkz. PROGRESS madde 128 - e-Defter Listesi, Genel Muhasebe > İşlemler
+           * (eski bağımsız "/e-transformation/e-defter" rotası taşındı). */}
+          <Route path="accounting/operations/e-defter" element={<EdefterPage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

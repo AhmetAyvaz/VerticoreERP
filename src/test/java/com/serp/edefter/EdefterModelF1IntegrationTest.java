@@ -318,11 +318,20 @@ class EdefterModelF1IntegrationTest {
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private EdefterPeriod persistPeriod(EdefterState status) {
-        FiscalYear fy = fiscalYearRepository.findByCompanyIdOrderByStartDateDesc(COMPANY).get(0);
+        // Kendi izole mali yılını oluşturur - paylaşımlı dev DB'de "en yeni mali yıl"
+        // global durumuna / o yıla önceden eklenmiş dönemlere bağımlı kalmaz (bkz. F3-F9).
+        int yr = 5000 + (int) (seq % 900);
+        FiscalYear fy = new FiscalYear();
+        fy.setCompanyId(COMPANY);
+        fy.setStartDate(LocalDate.of(yr, 1, 1));
+        fy.setEndDate(LocalDate.of(yr, 12, 31));
+        fy.setStatus(com.serp.domain.company.FiscalYearStatus.OPEN);
+        fy.setYear(yr);
+        fy = fiscalYearRepository.saveAndFlush(fy);
         EdefterPeriod p = new EdefterPeriod();
         p.setCompanyId(COMPANY);
         p.setFiscalYearId(fy.getId());
-        p.setPeriodYear(fy.getYear() == null ? 2026 : fy.getYear());
+        p.setPeriodYear(yr);
         p.setPeriodMonth((int) (seq++ % 12) + 1);
         p.setStartDate(LocalDate.of(p.getPeriodYear(), p.getPeriodMonth(), 1));
         p.setEndDate(p.getStartDate().withDayOfMonth(p.getStartDate().lengthOfMonth()));

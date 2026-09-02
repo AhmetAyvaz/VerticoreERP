@@ -197,6 +197,12 @@ public class MenuService {
             // JournalEntryListPage.tsx). Manuel olusturulanlarin YANI SIRA e-Fatura GİB
             // onayinda otomatik olusan fisler de (bkz. madde 46) bu AYNI listede gorunur.
             MenuEntryDefinition.always("/accounting/journal-entries", "Yevmiye Fiş Listesi", "ACCOUNTING"),
+            // bkz. PROGRESS madde 128 - e-Defter Listesi, bağımsız "e-Dönüşüm Yönetimi" ana
+            // modülünden Genel Muhasebe > İŞLEMLER'e (Yevmiye Fiş Listesi'nin hemen altına,
+            // Mali Yıl'ın üstüne) taşındı. Rota "/accounting/operations/..." → AppLayout.tsx
+            // categorize() otomatik olarak "İşlemler" alt kategorisine yerleştirir. Backend
+            // enum/API/şema DEĞİŞMEDİ (API hâlâ /api/v1/edefter/**, RBAC hâlâ EDEFTER modülü).
+            MenuEntryDefinition.always("/accounting/operations/e-defter", "e-Defter Listesi", "ACCOUNTING"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -
@@ -242,10 +248,6 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryolari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/payment-types", "Odeme Tipleri", "ACCOUNTING"),
-
-            // bkz. PROGRESS madde 127 - e-Defter Management Engine. Genel Muhasebe'nin devamı
-            // niteliğinde ayrı bir ana modül (route "/e-transformation/..." → AppLayout'ta EDEFTER).
-            MenuEntryDefinition.always("/e-transformation/e-defter", "e-Defter", "EDEFTER"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:

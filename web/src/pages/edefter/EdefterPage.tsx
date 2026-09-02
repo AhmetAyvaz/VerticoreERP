@@ -63,6 +63,138 @@ const STATUS_CLASS: Record<string, string> = {
 const badgeClass = (s: string) =>
   STATUS_CLASS[s] ?? (s.endsWith('_RUNNING') || s.endsWith('ING') ? 'status-badge-amber' : 'status-badge-gray')
 
+// bkz. PROGRESS madde 128 - ham backend enum'ları insan-okur Türkçe etiketlere çevirir.
+// Backend enum'ları/API payload'ları DEĞİŞMEZ; yalnızca render katmanı.
+
+/** `XML / Berat Dosyaları` tablosu - dosya türü etiketleri. */
+const ARTIFACT_TYPE_LABEL: Record<string, string> = {
+  JOURNAL_XML: 'Yevmiye Defteri XML Dosyası',
+  GENERAL_LEDGER_XML: 'Defter-i Kebir XML Dosyası',
+  JOURNAL_BERAT: 'Yevmiye Defteri Beratı',
+  GENERAL_LEDGER_BERAT: 'Defter-i Kebir Beratı',
+  GIB_APPROVED_JOURNAL_BERAT: 'Yevmiye Defteri Beratı (GİB Onaylı)',
+  GIB_APPROVED_GENERAL_LEDGER_BERAT: 'Defter-i Kebir Beratı (GİB Onaylı)',
+  SUBMISSION_RESPONSE: 'GİB Gönderim Yanıtı',
+  SIGNATURE_ENVELOPE: 'İmza Zarfı',
+}
+const artifactTypeLabel = (t: string) => ARTIFACT_TYPE_LABEL[t] ?? t
+
+/** `İşlem Geçmişi` tablosu - `İŞLEM` kolonu (job operasyonu). */
+const JOB_OPERATION_LABEL: Record<string, string> = {
+  EDEFTER_PRECHECK: 'Ön Kontrol Değerlendirmesi',
+  EDEFTER_NUMBERING: 'Yevmiye Numaralandırma',
+  EDEFTER_GENERATION: 'e-Defter XML Oluşturma',
+  EDEFTER_SIGNING: 'İmzalama / Mali Mühür İşlemi',
+  EDEFTER_SUBMISSION: "GİB'e Gönderim",
+  EDEFTER_GIB_STATUS_CHECK: 'GİB Durum Sorgusu',
+  EDEFTER_DOWNLOAD: 'Dosya İndirme',
+  EDEFTER_ARCHIVE: 'Arşivleme',
+  EDEFTER_INTEGRITY_SCAN: 'Bütünlük Taraması',
+}
+const jobOperationLabel = (op: string) => JOB_OPERATION_LABEL[op] ?? op
+
+/** `İşlem Geçmişi` tablosu - `DURUM` kolonu (job durumu). QUEUED/RUNNING → "İşleniyor". */
+const JOB_STATUS_LABEL: Record<string, string> = {
+  QUEUED: 'İşleniyor',
+  RUNNING: 'İşleniyor',
+  SUCCEEDED: 'Başarılı',
+  FAILED: 'Başarısız / Hata',
+  CANCELLED: 'İptal Edildi',
+}
+const JOB_STATUS_CLASS: Record<string, string> = {
+  QUEUED: 'status-badge-amber',
+  RUNNING: 'status-badge-amber',
+  SUCCEEDED: 'status-badge-green',
+  FAILED: 'status-badge-red',
+  CANCELLED: 'status-badge-gray',
+}
+const jobStatusLabel = (s: string) => JOB_STATUS_LABEL[s] ?? s
+const jobStatusClass = (s: string) => JOB_STATUS_CLASS[s] ?? 'status-badge-gray'
+
+/** Aksiyon odaklı hata bildirimleri (`SONUÇ / HATA` kolonu + bildirimler). */
+function humanizeErrorCode(code?: string, message?: string): string {
+  switch (code) {
+    case 'SIGNER_NOT_CONFIGURED':
+      return 'İmzalama Sağlayıcısı Eksik: Sistem > Entegrasyonlar menüsünden geçerli bir imza/mühür sağlayıcısı tanımlayın.'
+    case 'SUBMISSION_NOT_CONFIGURED':
+      return "GİB Gönderim Sağlayıcısı Eksik: Sistem > Entegrasyonlar menüsünden bir GİB gönderim/entegratör sağlayıcısı tanımlayın."
+    case 'SUBMISSION_TRANSIENT_FAILURE':
+      return 'GİB servisine geçici olarak ulaşılamadı. İşlem daha sonra yeniden denenebilir.' + (message ? ` (${message})` : '')
+    case 'EARLIER_PERIOD_NOT_NUMBERED':
+      return 'Önceki ay(lar) henüz numaralandırılmadı. Yevmiye numaralandırma aylar arasında kesintisiz ilerlemelidir.'
+    case 'CONCURRENT_OPERATION':
+      return 'Bu mali yıl için başka bir e-Defter işlemi sürüyor. Lütfen tamamlanmasını bekleyin.'
+    default:
+      return (code ? `[${code}] ` : '') + (message ?? 'İşlem başarısız.')
+  }
+}
+
+/** `{"summary":"run=209 journalParts=1 ..."}` gibi geliştirici loglarını profesyonel Türkçe cümleye çevirir. */
+function summaryText(progressJson?: string): string {
+  if (!progressJson) return ''
+  try {
+    const parsed = JSON.parse(progressJson) as { summary?: unknown }
+    return typeof parsed.summary === 'string' ? parsed.summary : progressJson
+  } catch {
+    return progressJson
+  }
+}
+
+function humanizeJobResult(j: EdefterJob): string {
+  if (j.errorCode) return humanizeErrorCode(j.errorCode, j.errorMessage)
+  const s = summaryText(j.progressJson)
+  if (!s) return '—'
+  const num = (re: RegExp, dflt = 0) => {
+    const m = re.exec(s)
+    return m ? Number(m[1]) : dflt
+  }
+  switch (j.operation) {
+    case 'EDEFTER_PRECHECK':
+      return `Ön kontrol ${num(/errors=(\d+)/)} hata ve ${num(/warnings=(\d+)/)} uyarı ile tamamlandı.`
+    case 'EDEFTER_NUMBERING': {
+      const m = /numbered (\d+)\.\.(\d+) \((\d+) fiş/.exec(s)
+      return m
+        ? `Yevmiye maddeleri numaralandırıldı (No ${m[1]}–${m[2]}, ${m[3]} fiş) ve dönem kilitlendi.`
+        : 'Yevmiye maddeleri numaralandırıldı ve dönem kilitlendi.'
+    }
+    case 'EDEFTER_GENERATION': {
+      const journal = num(/journalParts=(\d+)/, 1)
+      const berats = num(/berats=(\d+)/)
+      const total = num(/artifacts=(\d+)/)
+      const kebir = Math.max(total - journal - berats, 0)
+      return `Defter dosyaları üretildi (${journal} parça Yevmiye, ${kebir} parça Kebir, ${berats} Berat).`
+    }
+    case 'EDEFTER_SIGNING': {
+      const m = /signed (\d+) berat/.exec(s)
+      return m ? `${m[1]} berat imzalandı / mühürlendi.` : 'Beratlar imzalandı / mühürlendi.'
+    }
+    case 'EDEFTER_SUBMISSION':
+      if (/outcome=ALREADY_SUBMITTED/.test(s)) return 'Beratlar zaten gönderilmişti; yeni bir gönderim yapılmadı.'
+      if (/outcome=GIB_REJECTED/.test(s)) return 'GİB gönderimi reddetti. Ayrıntılar için gönderim kaydına bakın.'
+      if (/outcome=SUBMITTED/.test(s)) {
+        const ref = /ref=([^\s]+)/.exec(s)
+        return "Beratlar GİB'e gönderildi." + (ref ? ` (Referans: ${ref[1]})` : '')
+      }
+      return s
+    case 'EDEFTER_GIB_STATUS_CHECK':
+      if (/approved=true/.test(s))
+        return 'GİB beratları onayladı. (Berat KABUL edildi; muhasebe kayıtlarının içerik/vergi denetimi anlamına gelmez.)'
+      return `GİB durumu: ${/state=(\w+)/.exec(s)?.[1] ?? 'bilinmiyor'}.`
+    case 'EDEFTER_ARCHIVE': {
+      const m = /primary=(\d+) secondary=(\d+)/.exec(s)
+      return m ? `Dosyalar arşivlendi (${m[1]} birincil, ${m[2]} ikincil kopya).` : 'Dosyalar arşivlendi.'
+    }
+    case 'EDEFTER_INTEGRITY_SCAN': {
+      const m = /checked=(\d+) ok=(\d+) mismatch=(\d+) missing=(\d+)/.exec(s)
+      return m
+        ? `Bütünlük taraması: ${m[1]} dosya kontrol edildi, ${m[2]} sağlam, ${m[3]} bozuk, ${m[4]} eksik.`
+        : 'Bütünlük taraması tamamlandı.'
+    }
+    default:
+      return s
+  }
+}
+
 /** Duruma göre bir sonraki aksiyon. */
 function nextAction(status: string): { key: string; label: string } | null {
   switch (status) {
@@ -161,9 +293,9 @@ export function EdefterPage() {
       if (jobId) {
         const done = await pollJob(jobId)
         if (done.status === 'FAILED') {
-          showNotification({ type: 'error', title: 'İşlem Başarısız', message: `[${done.errorCode}] ${done.errorMessage}` })
+          showNotification({ type: 'error', title: 'İşlem Başarısız', message: humanizeErrorCode(done.errorCode, done.errorMessage) })
         } else {
-          showNotification({ type: 'success', title: 'İşlem Tamamlandı', message: done.progressJson ?? done.status })
+          showNotification({ type: 'success', title: 'İşlem Tamamlandı', message: humanizeJobResult(done) })
         }
       }
       loadPeriods()
@@ -180,8 +312,8 @@ export function EdefterPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['e-Dönüşüm Yönetimi', 'e-Defter']}
-        title="e-Defter Yönetimi"
+        breadcrumb={['Muhasebe', 'İşlemler', 'e-Defter Listesi']}
+        title="e-Defter Listesi"
         badge={{ icon: BookLock, text: fy ? `Mali Yıl ${fy.year ?? ''}` : '' }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -322,7 +454,7 @@ export function EdefterPage() {
                     <tbody>
                       {artifacts.map((a) => (
                         <tr key={a.id}>
-                          <td>{a.artifactType}</td>
+                          <td>{artifactTypeLabel(a.artifactType)}</td>
                           <td>{a.partNumber}</td>
                           <td>{a.fileName}</td>
                           <td>{(a.fileSize / 1024).toFixed(1)} KB</td>
@@ -356,10 +488,12 @@ export function EdefterPage() {
                     <tbody>
                       {jobs.slice(0, 15).map((j) => (
                         <tr key={j.jobId}>
-                          <td>{j.operation}</td>
-                          <td>{j.status}</td>
-                          <td>{j.durationMs != null ? `${j.durationMs} ms` : '—'}</td>
-                          <td>{j.errorCode ? `[${j.errorCode}] ${j.errorMessage}` : j.progressJson ?? '—'}</td>
+                          <td>{jobOperationLabel(j.operation)}</td>
+                          <td>
+                            <span className={`status-badge ${jobStatusClass(j.status)}`}>{jobStatusLabel(j.status)}</span>
+                          </td>
+                          <td>{j.durationMs != null ? `${(j.durationMs / 1000).toFixed(1)} sn` : '—'}</td>
+                          <td>{humanizeJobResult(j)}</td>
                         </tr>
                       ))}
                     </tbody>
