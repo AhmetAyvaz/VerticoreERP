@@ -114,6 +114,24 @@ public class EdefterController {
                 "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
     }
 
+    /** spec §51 - Sign. GENERATED/SIGNING_FAILED/GIB_REJECTED → job (APPROVE + EDEFTER.SIGN). */
+    @PostMapping("/periods/{periodId}/sign")
+    public ResponseEntity<Map<String, Object>> sign(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.SIGN");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (!List.of(EdefterState.GENERATED, EdefterState.SIGNING_FAILED, EdefterState.GIB_REJECTED)
+                .contains(period.getStatus())) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_SIGNING",
+                    "İmzalama yalnızca GENERATED / SIGNING_FAILED / GIB_REJECTED durumundan başlatılabilir "
+                            + "(mevcut: " + period.getStatus() + ").");
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(),
+                com.serp.domain.edefter.EdefterEnums.EdefterJobOperation.EDEFTER_SIGNING, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
     /** spec §51 - Artifacts. */
     @GetMapping("/periods/{periodId}/artifacts")
     public List<EdefterArtifactDto> artifacts(@PathVariable Long periodId) {
