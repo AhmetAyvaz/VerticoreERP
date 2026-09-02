@@ -52,7 +52,7 @@ public final class EdefterEnums {
             GRAPH.put(DRAFT, EnumSet.of(PRECHECK_RUNNING, CANCELLED));
             GRAPH.put(PRECHECK_RUNNING, EnumSet.of(PRECHECK_PASSED, PRECHECK_FAILED));
             GRAPH.put(PRECHECK_FAILED, EnumSet.of(PRECHECK_RUNNING, DRAFT, CANCELLED));
-            GRAPH.put(PRECHECK_PASSED, EnumSet.of(NUMBERING, DRAFT, CANCELLED));
+            GRAPH.put(PRECHECK_PASSED, EnumSet.of(NUMBERING, PRECHECK_RUNNING, DRAFT, CANCELLED));
             GRAPH.put(NUMBERING, EnumSet.of(NUMBERED, PRECHECK_PASSED));   // başarısızlıkta rollback
             GRAPH.put(NUMBERED, EnumSet.of(LOCKING));
             GRAPH.put(LOCKING, EnumSet.of(LOCKED, NUMBERED));

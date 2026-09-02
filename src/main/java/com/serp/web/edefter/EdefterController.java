@@ -1,0 +1,97 @@
+package com.serp.web.edefter;
+
+import com.serp.domain.edefter.EdefterEnums.EdefterJobOperation;
+import com.serp.domain.edefter.EdefterEnums.EdefterState;
+import com.serp.domain.edefter.EdefterPeriod;
+import com.serp.repository.edefter.EdefterPrecheckResultRepository;
+import com.serp.security.CurrentUser;
+import com.serp.service.UserPermissionService;
+import com.serp.service.edefter.EdefterException;
+import com.serp.service.edefter.EdefterJobService;
+import com.serp.service.edefter.EdefterPeriodService;
+import com.serp.service.edefter.EdefterStateTransitionService;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * bkz. PROGRESS madde 127 FAZ 4 - spec §51. e-Defter yaşam döngüsü aksiyonları (ağır işlemler
+ * 202 + job_id döndürür - spec §48). Bu turda: ön kontrol.
+ */
+@RestController
+@RequestMapping("/api/v1/edefter")
+public class EdefterController {
+
+    private final EdefterPeriodService periodService;
+    private final EdefterStateTransitionService stateTransitionService;
+    private final EdefterJobService jobService;
+    private final EdefterPrecheckResultRepository precheckResultRepository;
+    private final UserPermissionService userPermissionService;
+
+    public EdefterController(
+            EdefterPeriodService periodService,
+            EdefterStateTransitionService stateTransitionService,
+            EdefterJobService jobService,
+            EdefterPrecheckResultRepository precheckResultRepository,
+            UserPermissionService userPermissionService) {
+        this.periodService = periodService;
+        this.stateTransitionService = stateTransitionService;
+        this.jobService = jobService;
+        this.precheckResultRepository = precheckResultRepository;
+        this.userPermissionService = userPermissionService;
+    }
+
+    /** spec §51 - Precheck. Dönemi PRECHECK_RUNNING'e taşır, işi kuyruğa alır. */
+    @PostMapping("/periods/{periodId}/pre-check")
+    public ResponseEntity<Map<String, Object>> preCheck(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.PRECHECK");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+
+        if (!List.of(EdefterState.DRAFT, EdefterState.PRECHECK_FAILED, EdefterState.PRECHECK_PASSED)
+                .contains(period.getStatus())) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_PRECHECK",
+                    "Ön kontrol yalnızca DRAFT / PRECHECK_FAILED / PRECHECK_PASSED durumundan başlatılabilir (mevcut: "
+                            + period.getStatus() + ").");
+        }
+
+        stateTransitionService.transition(period, EdefterState.PRECHECK_RUNNING, u.userId(),
+                "Ön kontrol başlatıldı", null, null);
+        var job = jobService.enqueue(u.companyId(), u.userId(), EdefterJobOperation.EDEFTER_PRECHECK, periodId, Map.of());
+
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED",
+                "jobId", job.getJobId(),
+                "periodId", periodId));
+    }
+
+    /** En son (ya da verilen {@code runId}) ön kontrol bulguları. */
+    @GetMapping("/periods/{periodId}/pre-check-results")
+    public List<EdefterPrecheckResultDto> preCheckResults(
+            @PathVariable Long periodId, @RequestParam(required = false) Long runId) {
+        var u = CurrentUser.get();
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        Long effectiveRun = runId != null ? runId : period.getPrecheckRunId();
+        if (effectiveRun == null) {
+            return List.of();
+        }
+        return precheckResultRepository.findByRunIdOrderByIdAsc(effectiveRun).stream()
+                .filter(r -> u.companyId().equals(r.getCompanyId()))
+                .map(EdefterPrecheckResultDto::of)
+                .toList();
+    }
+
+    private void requireNode(Long userId, String key) {
+        if (!userPermissionService.hasPermission(userId, key)) {
+            throw new EdefterException("EDEFTER_PERMISSION_REQUIRED", HttpStatus.FORBIDDEN,
+                    "Bu işlem için " + key + " yetkisi gereklidir.");
+        }
+    }
+}
