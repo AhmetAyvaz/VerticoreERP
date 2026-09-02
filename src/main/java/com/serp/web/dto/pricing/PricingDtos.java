@@ -74,6 +74,8 @@ public final class PricingDtos {
         private Long agreementId;
         private Integer agreementVersion;
         private String appliedRuleSummary;
+        /** spec §5 - belge satırında saklanacak ham JSON snapshot. */
+        private String pricingSnapshot;
         private List<Adjustment> adjustments = new ArrayList<>();
         /** ALLOWED | WARNING | BLOCKED */
         private String validationAction;

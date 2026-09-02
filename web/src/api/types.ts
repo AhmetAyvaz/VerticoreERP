@@ -258,6 +258,23 @@ export interface InvoiceItem {
    * prompt bölüm 4.2/4.3 - "GELDİĞİ İRSALİYE" sütunu. */
   sourceDespatchId?: number
   sourceDespatchNumber?: string
+  /** bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları. Frontend
+   * `/api/v1/pricing/calculate-batch` sonucundan taşır; backend RULE-001/RULE-002 uyarınca
+   * yalnızca DRAFT create/update'te yazar, onay sonrası dokunmaz. */
+  baseUnitPrice?: number
+  netUnitPrice?: number
+  pricingCurrency?: string
+  exchangeRate?: number
+  priceSourceType?: string
+  priceSourceId?: number
+  priceRuleId?: number
+  agreementId?: number
+  agreementVersion?: number
+  isPriceOverridden?: boolean
+  overrideReason?: string
+  overrideUserId?: number
+  /** Ham JSON snapshot. */
+  pricingSnapshot?: string
 }
 
 /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 2/3 (V55 migration) - `displayTitle`/
@@ -1955,8 +1972,26 @@ export interface PricingLineResult {
   agreementId?: number
   agreementVersion?: number
   appliedRuleSummary?: string
+  /** spec §5 - belge satırına kaydedilecek ham JSON snapshot. */
+  pricingSnapshot?: string
   adjustments?: { type: string; rate?: number; amount?: number; order?: number }[]
   validationAction?: 'ALLOWED' | 'WARNING' | 'BLOCKED'
   validationMessages?: string[]
   badges?: { text: string; color: string; tooltip: string }[]
+}
+
+/** POST /api/v1/pricing/calculate-batch istek gövdesi satırı (spec §9). */
+export interface PricingLineInput {
+  lineRef: string
+  productId: number
+  quantity: number
+  unit?: string | null
+  partyType?: 'CUSTOMER' | 'SUPPLIER'
+  partyId?: number
+  priceType: 'SALES' | 'PURCHASE'
+  documentDate?: string
+  targetCurrency?: string
+  isFreeOfCharge?: boolean
+  manualUnitPrice?: number
+  overrideReason?: string
 }

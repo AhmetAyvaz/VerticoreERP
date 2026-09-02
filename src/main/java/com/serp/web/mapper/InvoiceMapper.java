@@ -79,6 +79,20 @@ public class InvoiceMapper {
                     item.getDiscountAmount(), item.getVatRate(),
                     item.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : item.getUnitMultiplier());
             itemDto.setVatAmount(totals.vat());
+            // bkz. PROGRESS madde 126 FAZ 5 - Pricing snapshot alanları (salt-okunur görüntüleme).
+            itemDto.setBaseUnitPrice(item.getBaseUnitPrice());
+            itemDto.setNetUnitPrice(item.getNetUnitPrice());
+            itemDto.setPricingCurrency(item.getPricingCurrency());
+            itemDto.setExchangeRate(item.getExchangeRate());
+            itemDto.setPriceSourceType(item.getPriceSourceType());
+            itemDto.setPriceSourceId(item.getPriceSourceId());
+            itemDto.setPriceRuleId(item.getPriceRuleId());
+            itemDto.setAgreementId(item.getAgreementId());
+            itemDto.setAgreementVersion(item.getAgreementVersion());
+            itemDto.setIsPriceOverridden(item.getIsPriceOverridden());
+            itemDto.setOverrideReason(item.getOverrideReason());
+            itemDto.setOverrideUserId(item.getOverrideUserId());
+            itemDto.setPricingSnapshot(item.getPricingSnapshot());
             items.add(itemDto);
         }
         dto.setItems(items);

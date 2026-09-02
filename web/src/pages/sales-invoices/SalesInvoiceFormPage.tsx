@@ -1,8 +1,11 @@
-import { ArrowLeft, Printer } from 'lucide-react'
+import { ArrowLeft, Calculator, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, DeliveryNote, Invoice, InvoiceItem, Order, PartyAddress, Product } from '../../api/types'
+import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
+import type { Customer, DeliveryNote, Invoice, InvoiceItem, Order, PartyAddress, PricingLineResult, Product } from '../../api/types'
+import { PricingBadges } from '../../components/pricing/PricingBadges'
+import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
@@ -18,6 +21,9 @@ interface FormItem extends InvoiceItem {
   /** bkz. PROGRESS madde 122 bölüm 3 - açık siparişten aktarılan satırların kaynak sipariş id'si
    * (yalnızca UI; sipariş seçimi kaldırılınca ilgili satırlar geri çekilir). Payload'a gönderilmez. */
   sourceOrderId?: number
+  /** bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" sonucu (rozet/tooltip/detay modalı + kayıt
+   * anında payload'a taşınan snapshot alanları). `pricing` alanının kendisi payload'a gitmez. */
+  pricing?: PricingLineResult
 }
 
 const emptyItem: FormItem = {
@@ -53,6 +59,43 @@ function computeLineTotals(item: FormItem) {
   net = Math.round(net * 100) / 100
   const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
   return { gross, net, vat, grand: net + vat }
+}
+
+/** bkz. PROGRESS madde 126 FAZ 5 - DRAFT fatura düzenlemede, kayıtlı snapshot alanlarından
+ * salt-gösterim amaçlı bir {@link PricingLineResult} kurar (badge + detay modalı için).
+ * Fiyatı YENİDEN HESAPLAMAZ (RULE-002). Snapshot yoksa undefined döner. */
+function pricingFromStoredItem(it: InvoiceItem): PricingLineResult | undefined {
+  if (!it.priceSourceType && !it.pricingSnapshot) return undefined
+  let snap: any = {}
+  try {
+    if (it.pricingSnapshot) snap = JSON.parse(it.pricingSnapshot)
+  } catch {
+    snap = {}
+  }
+  const sourceBadge: Record<string, { text: string; color: string }> = {
+    COMMERCIAL_AGREEMENT: { text: 'Sözleşme Fiyatı', color: 'green' },
+    PRICE_LIST: { text: 'Liste Fiyatı', color: 'purple' },
+    MANUAL_OVERRIDE: { text: 'Manuel Fiyat', color: 'blue' },
+  }
+  const b = sourceBadge[it.priceSourceType ?? '']
+  return {
+    productId: it.productId,
+    baseUnitPrice: it.baseUnitPrice ?? snap.base_price,
+    rawUnitPrice: snap.raw_unit_price,
+    netUnitPrice: it.netUnitPrice ?? snap.final_price ?? it.unitPrice,
+    currency: it.pricingCurrency ?? snap.currency,
+    exchangeRate: it.exchangeRate ?? snap.exchange_rate,
+    priceSourceType: it.priceSourceType ?? snap.price_source_type,
+    priceSourceId: it.priceSourceId,
+    priceRuleId: it.priceRuleId,
+    agreementId: it.agreementId ?? snap.agreement_id,
+    agreementVersion: it.agreementVersion ?? snap.agreement_version,
+    appliedRuleSummary: snap.applied_rule_summary,
+    pricingSnapshot: it.pricingSnapshot,
+    adjustments: Array.isArray(snap.adjustments) ? snap.adjustments : [],
+    validationAction: 'ALLOWED',
+    badges: b ? [{ text: b.text, color: b.color, tooltip: snap.applied_rule_summary ?? '' }] : [],
+  }
 }
 
 /** bkz. serp-spec.md SS1.3 (Satis Faturasi Olusturma), docs/ui-patterns.md SS5.
@@ -117,6 +160,9 @@ export function SalesInvoiceFormPage() {
   // (tekli "Siparis No" text alanı KALDIRILDI).
   const [customerOrders, setCustomerOrders] = useState<Order[]>([])
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
+  // bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" (Pricing Engine) durumu + detay modalı.
+  const [pricingBusy, setPricingBusy] = useState(false)
+  const [pricingModalIndex, setPricingModalIndex] = useState<number | null>(null)
 
   useEffect(() => {
     if (!prefill) return
@@ -212,6 +258,9 @@ export function SalesInvoiceFormPage() {
         inv.items.map((it) => ({
           ...it,
           discountMode: it.discountAmount && it.discountAmount > 0 ? 'amount' : 'percent',
+          // bkz. PROGRESS madde 126 FAZ 5 - kayıtlı snapshot'tan rozet/detay modalını yeniden
+          // kur (RULE-002: fiyat yeniden hesaplanmaz, yalnızca saklanan değer gösterilir).
+          pricing: pricingFromStoredItem(it),
         })),
       )
     })
@@ -321,6 +370,9 @@ export function SalesInvoiceFormPage() {
       discount1: product?.defaultDiscountRate ?? 0,
       discount2: 0,
       discountAmount: 0,
+      // bkz. PROGRESS madde 126 FAZ 5 - ürün değişince eski fiyat snapshot'ı bayatlar; temizlenir
+      // (kullanıcı tekrar "Fiyatlandır"a basana kadar rozet gösterilmez).
+      pricing: undefined,
     })
   }
 
@@ -342,6 +394,61 @@ export function SalesInvoiceFormPage() {
 
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
+
+  // bkz. PROGRESS madde 126 FAZ 5 (spec §2/RULE-001) - "Fiyatlandır": tüm ürün satırlarını
+  // backend Pricing Engine'ine gönderir; dönen net birim fiyatı satıra yazar, rozet/snapshot
+  // alanlarını satırda saklar. Fiyat hesabının TEK OTORİTESİ backend'dir - burada hiçbir
+  // fiyat/iskonto matematiği yapılmaz.
+  const handleRepricing = async () => {
+    if (isReadOnly) return
+    const targets = items
+      .map((it, index) => ({ it, index }))
+      .filter(({ it }) => it.productId && Number(it.quantity) > 0)
+    if (targets.length === 0) {
+      showNotification({ type: 'error', title: 'Fiyatlandırma', message: 'Fiyatlandırılacak (ürün + pozitif miktar) satır yok.' })
+      return
+    }
+    setPricingBusy(true)
+    try {
+      const results = await calculatePricingBatch(
+        targets.map(({ it, index }) => {
+          const product = products.find((p) => p.id === it.productId)
+          return {
+            lineRef: String(index),
+            productId: it.productId,
+            quantity: Number(it.quantity),
+            unit: it.isSecondaryUnit ? product?.secondaryUnit ?? null : null,
+            partyType: 'CUSTOMER' as const,
+            partyId: typeof customerId === 'number' ? customerId : undefined,
+            priceType: 'SALES' as const,
+            documentDate: invoiceDate || undefined,
+            targetCurrency: currency || undefined,
+          }
+        }),
+      )
+      const byRef = new Map(results.map((r) => [r.lineRef, r]))
+      setItems((prev) =>
+        prev.map((it, index) => {
+          const r = byRef.get(String(index))
+          if (!r) return it
+          return { ...it, unitPrice: r.netUnitPrice ?? it.unitPrice, discount1: 0, discount2: 0, discountAmount: 0, discountMode: 'percent', pricing: r }
+        }),
+      )
+      const blocked = results.filter((r) => r.validationAction === 'BLOCKED')
+      const warned = results.filter((r) => r.validationAction === 'WARNING')
+      if (blocked.length > 0) {
+        showNotification({ type: 'error', title: 'Fiyatlandırma - Engellendi', message: blocked.flatMap((r) => r.validationMessages ?? []).join(' ') || 'Bir veya daha fazla satır minimum fiyat/marj kuralını ihlal ediyor.' })
+      } else if (warned.length > 0) {
+        showNotification({ type: 'info', title: 'Fiyatlandırma - Uyarı', message: warned.flatMap((r) => r.validationMessages ?? []).join(' ') })
+      } else {
+        showNotification({ type: 'success', title: 'Fiyatlandırıldı', message: `${results.length} satır güncellendi.` })
+      }
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Fiyatlandırılamadı', message: err.response?.data?.message ?? 'Fiyat motoru çağrısı başarısız.' })
+    } finally {
+      setPricingBusy(false)
+    }
+  }
 
   const minInvoiceDate = daysAgoIso(7)
   const listRoute = '/sales/invoices'
@@ -410,7 +517,13 @@ export function SalesInvoiceFormPage() {
         sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
         items: items
           .filter((it) => it.productId)
-          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, ...rest }) => rest),
+          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pricing, ...rest }) => ({
+            ...rest,
+            // bkz. PROGRESS madde 126 FAZ 5 (spec §5, RULE-001) - "Fiyatlandır" çalıştırıldıysa
+            // Pricing Engine snapshot alanları payload'a eklenir; backend bunları DRAFT
+            // create/update'te invoice_items'a yazar.
+            ...(pricing ? pricingSnapshotFields(pricing) : {}),
+          })),
       }
       if (editId) {
         await apiClient.put(`/api/sales/invoices/${editId}`, payload)
@@ -656,6 +769,7 @@ export function SalesInvoiceFormPage() {
                 {vatRateActive && <th>KDV %</th>}
                 {(discount1Active || discount2Active) && <th>Iskonto</th>}
                 {withholdingActive && <th>Tevkifat %</th>}
+                <th>Fiyat Kaynağı</th>
                 <th>Tutar</th>
                 <th></th>
               </tr>
@@ -771,6 +885,9 @@ export function SalesInvoiceFormPage() {
                         />
                       </td>
                     )}
+                    <td>
+                      <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
+                    </td>
                     <td>{money(lineTotals.grand)}</td>
                     <td>
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
@@ -782,9 +899,14 @@ export function SalesInvoiceFormPage() {
               })}
             </tbody>
           </table>
-          <div className="card-actions">
+          <div className="card-actions" style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn btn-secondary" onClick={addItemRow}>
               + Kalem Ekle
+            </button>
+            {/* bkz. PROGRESS madde 126 FAZ 5 (spec §2, RULE-001) - fiyatları backend Pricing
+                Engine'den çöz (sözleşme/liste/kademe/iskonto zinciri + min fiyat/marj doğrulama). */}
+            <button type="button" className="btn btn-primary" onClick={handleRepricing} disabled={pricingBusy || isReadOnly}>
+              <Calculator size={14} /> {pricingBusy ? 'Fiyatlandırılıyor…' : 'Fiyatlandır'}
             </button>
           </div>
 
@@ -841,6 +963,14 @@ export function SalesInvoiceFormPage() {
           </div>
         </form>
       </div>
+
+      {pricingModalIndex !== null && items[pricingModalIndex]?.pricing && (
+        <PricingDetailModal
+          result={items[pricingModalIndex]!.pricing!}
+          productName={products.find((p) => p.id === items[pricingModalIndex]!.productId)?.productName}
+          onClose={() => setPricingModalIndex(null)}
+        />
+      )}
     </div>
   )
 }

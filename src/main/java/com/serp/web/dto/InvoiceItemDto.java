@@ -39,4 +39,20 @@ public class InvoiceItemDto {
      * ilke). Manuel oluşturulan (irsaliyesiz) faturalarda ikisi de null. */
     private Long sourceDespatchId;
     private String sourceDespatchNumber;
+
+    // bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5).
+    private BigDecimal baseUnitPrice;
+    private BigDecimal netUnitPrice;
+    private String pricingCurrency;
+    private BigDecimal exchangeRate;
+    private String priceSourceType;
+    private Long priceSourceId;
+    private Long priceRuleId;
+    private Long agreementId;
+    private Integer agreementVersion;
+    private Boolean isPriceOverridden;
+    private String overrideReason;
+    private Long overrideUserId;
+    /** Ham JSON snapshot (frontend calculate sonucundan aktarır). */
+    private String pricingSnapshot;
 }

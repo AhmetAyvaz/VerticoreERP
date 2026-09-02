@@ -379,6 +379,23 @@ public class SalesInvoiceController {
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
+            // bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları istemciden
+            // aktarılır (fiyat hesabının TEK OTORİTESİ backend engine'dir - RULE-001; istemci yalnızca
+            // /api/v1/pricing/calculate sonucunu taşır). RULE-002: bu alanlar yalnızca DRAFT create/
+            // update'te yazılır, onay sonrası dokunulmaz (mevcut update DRAFT-only kuralı).
+            item.setBaseUnitPrice(itemDto.getBaseUnitPrice());
+            item.setNetUnitPrice(itemDto.getNetUnitPrice());
+            item.setPricingCurrency(itemDto.getPricingCurrency());
+            item.setExchangeRate(itemDto.getExchangeRate());
+            item.setPriceSourceType(itemDto.getPriceSourceType());
+            item.setPriceSourceId(itemDto.getPriceSourceId());
+            item.setPriceRuleId(itemDto.getPriceRuleId());
+            item.setAgreementId(itemDto.getAgreementId());
+            item.setAgreementVersion(itemDto.getAgreementVersion());
+            item.setIsPriceOverridden(Boolean.TRUE.equals(itemDto.getIsPriceOverridden()));
+            item.setOverrideReason(itemDto.getOverrideReason());
+            item.setOverrideUserId(itemDto.getOverrideUserId());
+            item.setPricingSnapshot(itemDto.getPricingSnapshot());
             item.setInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net());

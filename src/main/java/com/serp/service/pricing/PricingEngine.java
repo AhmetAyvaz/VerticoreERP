@@ -72,6 +72,8 @@ public class PricingEngine {
     private final PricingCurrencyService currencyService;
     private final PricingValidationService validationService;
     private final SystemParameterService systemParameterService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules();
 
     public PricingEngine(
             CommercialAgreementRepository agreementRepository,
@@ -160,7 +162,7 @@ public class PricingEngine {
             runValidation(companyId, r, product, priceType, net, productCostIn(product, targetCurrency, docDate));
             r.getBadges().add(new Badge("Manuel Fiyat", "blue",
                     "Kullanıcı elle girdi: " + strip(net) + " " + targetCurrency));
-            return r;
+            return finish(r);
         }
 
         // ── (B) Bedelsiz / FOC (spec §4.4) ─────────────────────────────────
@@ -179,7 +181,7 @@ public class PricingEngine {
             r.setValidationAction(ValidationAction.ALLOWED.name()); // min fiyat/marj by-pass
             r.getBadges().add(new Badge("Bedelsiz", "green",
                     fr != null ? summary(fr) : "Bu satır bedelsiz (numune/promosyon) olarak işaretlendi"));
-            return r;
+            return finish(r);
         }
 
         // ── (C) Base price: FIXED_PRICE kuralı > Fiyat Listesi > Ürün Kartı ─
@@ -279,6 +281,28 @@ public class PricingEngine {
 
         // ── (F) Rozetler (spec §2) ────────────────────────────────────────
         buildBadges(r, fixedPrice, candidateRules, sourceType, ruleSummary, basePriceTarget, finalUnitPrice, targetCurrency);
+        return finish(r);
+    }
+
+    /** spec §5 - LineResult'tan pricing_snapshot JSON'unu üretip yazar. */
+    private LineResult finish(LineResult r) {
+        try {
+            java.util.LinkedHashMap<String, Object> snap = new java.util.LinkedHashMap<>();
+            snap.put("calculated_at", java.time.Instant.now().toString());
+            snap.put("base_price", r.getBaseUnitPrice());
+            snap.put("final_price", r.getNetUnitPrice());
+            snap.put("raw_unit_price", r.getRawUnitPrice());
+            snap.put("currency", r.getCurrency());
+            snap.put("exchange_rate", r.getExchangeRate());
+            snap.put("price_source_type", r.getPriceSourceType());
+            snap.put("agreement_id", r.getAgreementId());
+            snap.put("agreement_version", r.getAgreementVersion());
+            snap.put("applied_rule_summary", r.getAppliedRuleSummary());
+            snap.put("adjustments", r.getAdjustments());
+            r.setPricingSnapshot(objectMapper.writeValueAsString(snap));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            r.setPricingSnapshot(null);
+        }
         return r;
     }
 

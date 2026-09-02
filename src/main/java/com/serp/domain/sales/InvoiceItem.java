@@ -82,4 +82,47 @@ public class InvoiceItem {
      * işaretler (denormalizasyon yok, yalnızca FK); manuel/irsaliyeden gelen satırlarda null. */
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
+
+    // ── bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5) ──
+    @Column(name = "base_unit_price", precision = 18, scale = 4)
+    private BigDecimal baseUnitPrice;
+
+    @Column(name = "net_unit_price", precision = 18, scale = 4)
+    private BigDecimal netUnitPrice;
+
+    @Column(name = "pricing_currency", length = 3)
+    private String pricingCurrency;
+
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
+
+    /** COMMERCIAL_AGREEMENT | PRICE_LIST | PRODUCT_CARD | MANUAL_OVERRIDE */
+    @Column(name = "price_source_type", length = 30)
+    private String priceSourceType;
+
+    @Column(name = "price_source_id")
+    private Long priceSourceId;
+
+    @Column(name = "price_rule_id")
+    private Long priceRuleId;
+
+    @Column(name = "agreement_id")
+    private Long agreementId;
+
+    @Column(name = "agreement_version")
+    private Integer agreementVersion;
+
+    @Column(name = "is_price_overridden", nullable = false)
+    private Boolean isPriceOverridden = false;
+
+    @Column(name = "override_reason", length = 1000)
+    private String overrideReason;
+
+    @Column(name = "override_user_id")
+    private Long overrideUserId;
+
+    /** Ham JSON (spec §5 pricing_snapshot). */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "pricing_snapshot")
+    private String pricingSnapshot;
 }
