@@ -1,7 +1,10 @@
 package com.serp.service;
 
+import com.serp.domain.notification.EmailLog;
+import com.serp.repository.EmailLogRepository;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import java.time.LocalDateTime;
 import java.util.Properties;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -13,9 +16,13 @@ import org.springframework.stereotype.Service;
  * talimatı bölüm 3 - GERÇEK SMTP gönderimi. `application.yml`de {@code spring.mail.*} STATİK
  * yapılandırması KASITLI OLARAK YOKTUR (bkz. pom.xml yorumu) - {@link JavaMailSenderImpl} HER
  * gönderimde, o şirketin {@code system_parameters}'inde (V68 migration) o AN kayıtlı olan
- * host/port/kullanıcı/şifre/TLS değerleriyle PROGRAMATİK OLARAK kurulur; Spring'in otomatik
- * yapılandırdığı tekil, uygulama-genelinde-sabit bir mail bean'i KULLANILMAZ (bu, çok-şirketli
- * bir gelecekte her şirketin KENDİ SMTP sunucusunu kullanabilmesini de doğal olarak sağlar).
+ * host/port/kullanıcı/şifre/TLS değerleriyle PROGRAMATİK OLARAK kurulur.
+ *
+ * <p>bkz. PROGRESS madde 125 bölüm 3 - Timeout düzeltmesi: {@code connectiontimeout=10000},
+ * {@code timeout=10000} (socket read - JavaMail'de ayrı "greeting timeout" yok, bu değer
+ * karşılamayı da kapsar), {@code writetimeout=10000}; port 465 için {@code ssl.enable}
+ * (implicit TLS), diğer portlarda {@code starttls}. Ayrıca her gönderim {@code email_logs}'a
+ * yazılır ve {@link #testConnection} gerçek bir SMTP handshake'i dener.
  */
 @Service
 public class EmailService {
@@ -33,9 +40,11 @@ public class EmailService {
     }
 
     private final SystemParameterService systemParameterService;
+    private final EmailLogRepository emailLogRepository;
 
-    public EmailService(SystemParameterService systemParameterService) {
+    public EmailService(SystemParameterService systemParameterService, EmailLogRepository emailLogRepository) {
         this.systemParameterService = systemParameterService;
+        this.emailLogRepository = emailLogRepository;
     }
 
     public SmtpConfig readConfig(Long companyId) {
@@ -50,19 +59,30 @@ public class EmailService {
     }
 
     public SendResult send(Long companyId, String toEmail, String subject, String bodyHtml) {
-        return send(companyId, toEmail, subject, bodyHtml, null, null, null);
+        return send(companyId, toEmail, subject, bodyHtml, null, null, null, null, null);
+    }
+
+    /** bkz. PROGRESS madde 119 bölüm 6 - PDF ekli gönderim. */
+    public SendResult send(Long companyId, String toEmail, String subject, String bodyHtml,
+            byte[] attachment, String attachmentName, String attachmentContentType) {
+        return send(companyId, toEmail, subject, bodyHtml, attachment, attachmentName, attachmentContentType, null, null);
     }
 
     /**
-     * bkz. PROGRESS madde 119 bölüm 6 - Teklif PDF'ini ek olarak gönderme. {@code attachment}
-     * null ise düz (eksiz) HTML e-posta gönderilir.
+     * bkz. PROGRESS madde 125 bölüm 3 - {@code templateKey}/{@code documentNumber} verilirse
+     * {@code email_logs} kaydına da yazılır (Tab 3). Gönderim sonucu (başarılı/hata) her durumda
+     * loglanır.
      */
     public SendResult send(Long companyId, String toEmail, String subject, String bodyHtml,
-            byte[] attachment, String attachmentName, String attachmentContentType) {
+            byte[] attachment, String attachmentName, String attachmentContentType,
+            String templateKey, String documentNumber) {
         SmtpConfig config = readConfig(companyId);
         if (!config.isConfigured()) {
-            return SendResult.notConfigured();
+            SendResult r = SendResult.notConfigured();
+            writeLog(companyId, toEmail, templateKey, subject, documentNumber, r);
+            return r;
         }
+        SendResult result;
         try {
             JavaMailSenderImpl sender = buildSender(config);
             MimeMessage message = sender.createMimeMessage();
@@ -79,8 +99,24 @@ public class EmailService {
                 helper.addAttachment(name, new org.springframework.core.io.ByteArrayResource(attachment), ct);
             }
             sender.send(message);
-            return new SendResult(true, null);
+            result = new SendResult(true, null);
         } catch (MailException | MessagingException | java.io.UnsupportedEncodingException e) {
+            result = new SendResult(false, detail(e));
+        }
+        writeLog(companyId, toEmail, templateKey, subject, documentNumber, result);
+        return result;
+    }
+
+    /** bkz. PROGRESS madde 125 bölüm 3 - "Bağlantıyı Test Et": GERÇEK SMTP handshake + auth denemesi. */
+    public SendResult testConnection(Long companyId) {
+        SmtpConfig config = readConfig(companyId);
+        if (config.host() == null || config.host().isBlank()) {
+            return new SendResult(false, "SMTP Host boş - önce Host/Port/Kullanıcı bilgilerini girin.");
+        }
+        try {
+            buildSender(config).testConnection();
+            return new SendResult(true, "Bağlantı ve kimlik doğrulama başarılı (" + config.host() + ":" + config.port() + ").");
+        } catch (MessagingException e) {
             return new SendResult(false, detail(e));
         }
     }
@@ -94,10 +130,36 @@ public class EmailService {
         Properties props = sender.getJavaMailProperties();
         props.put("mail.transport.protocol", "smtp");
         props.put("mail.smtp.auth", config.username() != null && !config.username().isBlank());
-        props.put("mail.smtp.starttls.enable", config.tlsEnabled());
+        // bkz. madde 125 bölüm 3 - port 465 = implicit SSL (STARTTLS DEĞİL); 587/25 = STARTTLS.
+        if (config.port() == 465) {
+            props.put("mail.smtp.ssl.enable", "true");
+            props.put("mail.smtp.starttls.enable", "false");
+        } else {
+            props.put("mail.smtp.ssl.enable", "false");
+            props.put("mail.smtp.starttls.enable", config.tlsEnabled());
+        }
         props.put("mail.smtp.connectiontimeout", "10000");
         props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
         return sender;
+    }
+
+    private void writeLog(Long companyId, String toEmail, String templateKey, String subject,
+            String documentNumber, SendResult result) {
+        try {
+            EmailLog log = new EmailLog();
+            log.setCompanyId(companyId);
+            log.setToEmail(toEmail == null ? "" : (toEmail.length() > 320 ? toEmail.substring(0, 320) : toEmail));
+            log.setTemplateKey(templateKey);
+            log.setSubject(subject == null ? null : (subject.length() > 500 ? subject.substring(0, 500) : subject));
+            log.setDocumentNumber(documentNumber);
+            log.setStatus(result.success() ? "SUCCESS" : "FAILED");
+            log.setErrorMessage(result.errorMessage());
+            log.setSentAt(LocalDateTime.now());
+            emailLogRepository.save(log);
+        } catch (RuntimeException ignored) {
+            // loglama, asıl gönderim akışını ASLA bozmaz.
+        }
     }
 
     private static String detail(Exception e) {

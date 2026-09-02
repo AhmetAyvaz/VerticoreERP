@@ -38,6 +38,11 @@ public class ProductType {
     @Column(name = "is_system", nullable = false)
     private Boolean isSystem = false;
 
+    /** bkz. PROGRESS madde 125 bölüm 1 - true ise bu tipteki ürünler stok hareketi üretmez ve
+     * kritik stok / sayım / depo raporlarında alarm vermez ("Hizmet - Stoksuz Kalem"). */
+    @Column(name = "is_service", nullable = false)
+    private Boolean isService = false;
+
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
 

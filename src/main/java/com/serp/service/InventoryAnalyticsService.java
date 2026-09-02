@@ -58,6 +58,7 @@ public class InventoryAnalyticsService {
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+    private final com.serp.repository.ProductTypeRepository productTypeRepository;
 
     public InventoryAnalyticsService(
             ProductRepository productRepository,
@@ -66,7 +67,8 @@ public class InventoryAnalyticsService {
             InvoiceRepository invoiceRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
-            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository) {
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            com.serp.repository.ProductTypeRepository productTypeRepository) {
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -74,6 +76,15 @@ public class InventoryAnalyticsService {
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.productTypeRepository = productTypeRepository;
+    }
+
+    /** bkz. PROGRESS madde 125 bölüm 1 - şirketin "Hizmet" (is_service) tip kodları; kritik stok
+     * alarmı bu tipteki ürünleri HİÇ değerlendirmez. */
+    private java.util.Set<String> serviceTypeCodes(Long companyId) {
+        return productTypeRepository.findByCompanyIdAndIsServiceTrueAndIsDeletedFalse(companyId).stream()
+                .map(pt -> pt.getCode() == null ? "" : pt.getCode().toUpperCase())
+                .collect(Collectors.toSet());
     }
 
     /** Ekran 1 - Anlık Stok Durumu (bkz. GÖREV bölüm 3). */
@@ -111,8 +122,11 @@ public class InventoryAnalyticsService {
         Map<Long, BigDecimal> reservedByProduct = reservedQuantitiesByProduct(companyId);
         Map<Long, BigDecimal> onWayByProduct = onWayQuantitiesByProduct(companyId);
         Map<Long, String> warehouseNames = warehouseNamesById(companyId);
+        java.util.Set<String> serviceCodes = serviceTypeCodes(companyId);
 
         return activeProducts(companyId).stream()
+                // bkz. PROGRESS madde 125 bölüm 1 - Hizmet tipli ürünler kritik stok alarmına düşmez.
+                .filter(p -> p.getProductType() == null || !serviceCodes.contains(p.getProductType().toUpperCase()))
                 .filter(p -> p.getCriticalStockLevel() != null && p.getCriticalStockLevel().signum() > 0)
                 .map(p -> {
                     BigDecimal qtyPhysical = nz(p.getCurrentStock());

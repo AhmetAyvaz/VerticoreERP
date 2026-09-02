@@ -58,6 +58,7 @@ public class ProductTypeService {
         t.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
         t.setStatus(request.getStatus() == null || request.getStatus());
         t.setIsSystem(false);
+        t.setIsService(Boolean.TRUE.equals(request.getIsService()));
         t.setCreatedAt(LocalDateTime.now());
         t.setUpdatedAt(LocalDateTime.now());
         return toDto(companyId, repository.save(t));
@@ -100,6 +101,9 @@ public class ProductTypeService {
         if (request.getStatus() != null) {
             t.setStatus(request.getStatus());
         }
+        if (request.getIsService() != null) {
+            t.setIsService(request.getIsService());
+        }
         t.setUpdatedAt(LocalDateTime.now());
         return toDto(companyId, repository.save(t));
     }
@@ -141,6 +145,7 @@ public class ProductTypeService {
         dto.setSortOrder(t.getSortOrder());
         dto.setStatus(t.getStatus());
         dto.setIsSystem(t.getIsSystem());
+        dto.setIsService(t.getIsService());
         dto.setInUse(productRepository.existsByCompanyIdAndProductTypeAndIsDeletedFalse(companyId, t.getCode()));
         return dto;
     }

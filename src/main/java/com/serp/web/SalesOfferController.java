@@ -149,8 +149,9 @@ public class SalesOfferController {
             }
         }
         String fileName = body.getOrDefault("fileName", offer.getOfferNumber() + ".pdf");
+        // bkz. PROGRESS madde 125 bölüm 3 - gönderim email_logs'a "OFFER_ORDER" olarak kaydedilir.
         EmailService.SendResult result = emailService.send(
-                companyId, to, subject, bodyHtml, pdf, fileName, "application/pdf");
+                companyId, to, subject, bodyHtml, pdf, fileName, "application/pdf", "OFFER_ORDER", offer.getOfferNumber());
         if (!result.success()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     result.errorMessage() == null ? "E-posta gönderilemedi." : result.errorMessage());

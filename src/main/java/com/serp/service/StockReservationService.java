@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.inventory.Product;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.ProductTypeRepository;
 import java.math.BigDecimal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +26,32 @@ import org.springframework.transaction.annotation.Transactional;
 public class StockReservationService {
 
     private final ProductRepository productRepository;
+    private final ProductTypeRepository productTypeRepository;
     private final SystemParameterService systemParameterService;
 
     public StockReservationService(
-            ProductRepository productRepository, SystemParameterService systemParameterService) {
+            ProductRepository productRepository,
+            ProductTypeRepository productTypeRepository,
+            SystemParameterService systemParameterService) {
         this.productRepository = productRepository;
+        this.productTypeRepository = productTypeRepository;
         this.systemParameterService = systemParameterService;
+    }
+
+    /** bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" tipli ürünler taahhüt (qty_reserved) / beklenen
+     * tedarik (qty_on_way) sayaçlarını da hareket ettirmez. */
+    private boolean isServiceProduct(Long productId) {
+        if (productId == null) {
+            return false;
+        }
+        Product p = productRepository.findById(productId).orElse(null);
+        if (p == null || p.getProductType() == null || p.getProductType().isBlank()) {
+            return false;
+        }
+        return productTypeRepository
+                .findByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(p.getCompanyId(), p.getProductType())
+                .map(pt -> Boolean.TRUE.equals(pt.getIsService()))
+                .orElse(false);
     }
 
     /** bkz. bölüm 6 - kullanılabilir stok = {@code current_stock - qty_reserved}. */
@@ -46,7 +67,7 @@ public class StockReservationService {
      */
     @Transactional
     public void reserve(Long companyId, Long productId, BigDecimal qty, String productLabel) {
-        if (productId == null || !isPositive(qty)) {
+        if (productId == null || !isPositive(qty) || isServiceProduct(productId)) {
             return;
         }
         boolean enforce = "BLOCK".equals(
@@ -79,7 +100,7 @@ public class StockReservationService {
     /** bkz. bölüm 17 - Satın Alma Siparişi APPROVED: beklenen tedariki artırır. */
     @Transactional
     public void addOnWay(Long productId, BigDecimal qty) {
-        if (productId == null || !isPositive(qty)) {
+        if (productId == null || !isPositive(qty) || isServiceProduct(productId)) {
             return;
         }
         productRepository.addOnWay(productId, qty);

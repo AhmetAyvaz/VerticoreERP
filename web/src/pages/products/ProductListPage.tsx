@@ -57,6 +57,16 @@ export function ProductListPage() {
 
   const productTypeName = (code?: string) =>
     productTypes.find((t) => t.code === code)?.name ?? code ?? '-'
+  // bkz. PROGRESS madde 125 bölüm 1 - Hizmet (stoksuz) ürünlerde miktar hanelerinde sayı yerine badge.
+  const isServiceProduct = (p: Product) => productTypes.some((t) => t.code === p.productType && t.isService)
+  const stockCell = (p: Product, value: number) =>
+    isServiceProduct(p) ? (
+      <span className="status-badge status-badge-gray" style={{ fontSize: '0.7rem' }}>
+        Hizmet (Stoksuz)
+      </span>
+    ) : (
+      value.toLocaleString('tr-TR', { maximumFractionDigits: 3 })
+    )
 
   const openNew = () => navigate('/inventory/products/new')
   const openEdit = (product: Product) => navigate(`/inventory/products/${product.id}/edit`)
@@ -104,15 +114,17 @@ export function ProductListPage() {
     { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
     { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
     // bkz. PROGRESS madde 116 bölüm 33 - "Mevcut Stok" dört göstergeye ayrıştırıldı.
-    { key: 'currentStock', header: 'Fiili Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange', width: '110px' },
-    { key: 'qtyReserved', header: 'Taahhut Edilen', accessor: (p) => p.qtyReserved ?? 0, filterType: 'numberRange', width: '120px' },
+    // bkz. PROGRESS madde 125 bölüm 1 - Hizmet ürünlerde sayı yerine "Hizmet (Stoksuz)" badge.
+    { key: 'currentStock', header: 'Fiili Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange', width: '130px', render: (p) => stockCell(p, p.currentStock ?? 0) },
+    { key: 'qtyReserved', header: 'Taahhut Edilen', accessor: (p) => p.qtyReserved ?? 0, filterType: 'numberRange', width: '130px', render: (p) => stockCell(p, p.qtyReserved ?? 0) },
     {
       key: 'availableStock',
       header: 'Kullanilabilir Stok',
       accessor: (p) => (p.currentStock ?? 0) - (p.qtyReserved ?? 0),
       filterType: 'numberRange',
-      width: '140px',
+      width: '150px',
       render: (p) => {
+        if (isServiceProduct(p)) return stockCell(p, 0)
         const avail = (p.currentStock ?? 0) - (p.qtyReserved ?? 0)
         const critical = (p.criticalStockLevel ?? 0) > 0 && avail < (p.criticalStockLevel ?? 0)
         return (
@@ -122,7 +134,7 @@ export function ProductListPage() {
         )
       },
     },
-    { key: 'qtyOnWay', header: 'Beklenen Tedarik', accessor: (p) => p.qtyOnWay ?? 0, filterType: 'numberRange', width: '130px' },
+    { key: 'qtyOnWay', header: 'Beklenen Tedarik', accessor: (p) => p.qtyOnWay ?? 0, filterType: 'numberRange', width: '140px', render: (p) => stockCell(p, p.qtyOnWay ?? 0) },
   ]
 
   return (

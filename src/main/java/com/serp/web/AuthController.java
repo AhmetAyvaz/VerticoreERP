@@ -46,6 +46,7 @@ public class AuthController {
     private final PasswordPolicyService passwordPolicyService;
     private final AuditLogService auditLogService;
     private final EmailService emailService;
+    private final com.serp.service.EmailTemplateService emailTemplateService;
     private final SystemParameterService systemParameterService;
 
     public AuthController(
@@ -57,6 +58,7 @@ public class AuthController {
             PasswordPolicyService passwordPolicyService,
             AuditLogService auditLogService,
             EmailService emailService,
+            com.serp.service.EmailTemplateService emailTemplateService,
             SystemParameterService systemParameterService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -66,6 +68,7 @@ public class AuthController {
         this.passwordPolicyService = passwordPolicyService;
         this.auditLogService = auditLogService;
         this.emailService = emailService;
+        this.emailTemplateService = emailTemplateService;
         this.systemParameterService = systemParameterService;
     }
 
@@ -250,11 +253,22 @@ public class AuthController {
             return;
         }
         String link = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl) + "/reset-password?token=" + user.getResetToken();
-        String body = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
+        String defaultBody = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
                 + "<p>Şifrenizi sıfırlamak için aşağıdaki bağlantıyı kullanın:</p>"
                 + "<p><a href=\"" + link + "\">" + link + "</a></p>"
                 + "<p>Bu bağlantı 2 saat geçerlidir. Bu talebi siz yapmadıysanız bu e-postayı yok sayabilirsiniz.</p>";
-        emailService.send(user.getCompanyId(), user.getUsername(), "VertiCore SERP - Şifre Sıfırlama", body);
+        String subject = "VertiCore SERP - Şifre Sıfırlama";
+        // bkz. PROGRESS madde 125 bölüm 3 - kayıtlı+aktif PASSWORD_RESET şablonu varsa onu kullan.
+        var rendered = emailTemplateService.render(user.getCompanyId(), "PASSWORD_RESET", java.util.Map.of(
+                "kullanici_adi", user.getFullName() == null ? user.getUsername() : user.getFullName(),
+                "reset_link", link,
+                "sirket_adi", emailTemplateService.companyName(user.getCompanyId())));
+        emailService.send(
+                user.getCompanyId(),
+                user.getUsername(),
+                rendered != null ? rendered.subject() : subject,
+                rendered != null ? rendered.html() : defaultBody,
+                null, null, null, "PASSWORD_RESET", null);
     }
 
     private String clientIp(HttpServletRequest request) {

@@ -99,7 +99,11 @@ export function ProductFormPage() {
   const criticalStockLevelActive = isFieldActive(fields, 'critical_stock_level')
   const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
   const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
-  const isService = productType === 'HIZMET'
+  // bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" artık Ürün Tip Listesi'ndeki `isService` bayrağından
+  // gelir (herhangi bir özel tip de stoksuz işaretlenebilir). Tipler yüklenmeden HIZMET koduna düşülür.
+  const isService = productTypes.length
+    ? productTypes.some((t) => t.code === productType && t.isService)
+    : productType === 'HIZMET'
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))

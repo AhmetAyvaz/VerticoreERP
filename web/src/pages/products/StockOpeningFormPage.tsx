@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { Product, Warehouse } from '../../api/types'
+import type { Product, ProductType, Warehouse } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
@@ -25,7 +25,18 @@ export function StockOpeningFormPage() {
   const { showNotification } = useNotification()
 
   useEffect(() => {
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data.filter((p) => p.productType !== 'HIZMET')))
+    // bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" (is_service) tipli ürünler stok tutmadığından
+    // açılış fişi ürün listesine dahil edilmez (eski sabit 'HIZMET' kontrolü yerine dinamik bayrak).
+    Promise.all([
+      apiClient.get<Product[]>('/api/inventory/products'),
+      apiClient.get<ProductType[]>('/api/inventory/product-types').catch(() => ({ data: [] as ProductType[] })),
+    ]).then(([prodRes, typeRes]) => {
+      const serviceCodes = new Set(typeRes.data.filter((t) => t.isService).map((t) => t.code))
+      const fallback = serviceCodes.size === 0
+      setProducts(
+        prodRes.data.filter((p) => (fallback ? p.productType !== 'HIZMET' : !serviceCodes.has(p.productType ?? ''))),
+      )
+    })
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
   }, [])
 

@@ -169,6 +169,8 @@ export interface ProductType {
   sortOrder?: number
   status?: boolean
   isSystem?: boolean
+  /** bkz. PROGRESS madde 125 bölüm 1 - "Hizmet Ürünü (Stok Takibi Yapılmaz)". */
+  isService?: boolean
   inUse?: boolean
 }
 
@@ -1844,4 +1846,34 @@ export interface DocumentChain {
   currentType: string
   currentId: number
   nodes: DocumentChainNode[]
+}
+
+// ── PROGRESS madde 125 bölüm 3 (Email Orchestrator & Template Studio) ─────────
+export interface EmailTemplate {
+  id?: number
+  templateKey: string
+  subject: string
+  bodyHtml: string
+  isActive?: boolean
+  updatedAt?: string
+}
+
+export interface EmailLog {
+  id: number
+  sentAt: string
+  toEmail: string
+  templateKey?: string
+  subject?: string
+  documentNumber?: string
+  status: string
+  errorMessage?: string
+}
+
+export interface EmailOrchestratorStats {
+  smtpConfigured: boolean
+  smtpConnected: boolean
+  smtpDetail: string
+  sentThisMonth: number
+  failedThisMonth: number
+  activeTemplateCount: number
 }

@@ -16,5 +16,10 @@ public interface ProductTypeRepository extends JpaRepository<ProductType, Long> 
 
     boolean existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(Long companyId, String code);
 
+    Optional<ProductType> findByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(Long companyId, String code);
+
     boolean existsByCompanyIdAndNameIgnoreCaseAndIsDeletedFalse(Long companyId, String name);
+
+    /** bkz. PROGRESS madde 125 bölüm 1 - stok hareket muafiyeti + kritik stok alarm dışlaması. */
+    List<ProductType> findByCompanyIdAndIsServiceTrueAndIsDeletedFalse(Long companyId);
 }

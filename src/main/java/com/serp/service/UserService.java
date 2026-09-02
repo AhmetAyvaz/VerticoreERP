@@ -40,6 +40,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyService passwordPolicyService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
     private final SystemParameterService systemParameterService;
 
     public UserService(
@@ -50,6 +51,7 @@ public class UserService {
             PasswordEncoder passwordEncoder,
             PasswordPolicyService passwordPolicyService,
             EmailService emailService,
+            EmailTemplateService emailTemplateService,
             SystemParameterService systemParameterService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -58,6 +60,7 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyService = passwordPolicyService;
         this.emailService = emailService;
+        this.emailTemplateService = emailTemplateService;
         this.systemParameterService = systemParameterService;
     }
 
@@ -95,13 +98,23 @@ public class UserService {
         String link = baseUrl.isBlank()
                 ? null
                 : (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl) + "/accept-invite?token=" + user.getInviteToken();
-        String body = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
+        String defaultBody = "<p>Merhaba " + (user.getFullName() == null ? "" : user.getFullName()) + ",</p>"
                 + "<p>VertiCore SERP sistemine davet edildiniz. Hesabınız için bir şifre belirlemek üzere aşağıdaki bağlantıyı kullanın:</p>"
                 + (link != null
                         ? "<p><a href=\"" + link + "\">" + link + "</a></p>"
                         : "<p>Davet kodunuz: <strong>" + user.getInviteToken() + "</strong></p>")
                 + "<p>Bu bağlantı 7 gün geçerlidir.</p>";
-        emailService.send(user.getCompanyId(), user.getUsername(), "VertiCore SERP - Hesap Daveti", body);
+        // bkz. PROGRESS madde 125 bölüm 3 - kayıtlı+aktif USER_INVITE şablonu varsa onu kullan.
+        var rendered = emailTemplateService.render(user.getCompanyId(), "USER_INVITE", java.util.Map.of(
+                "kullanici_adi", user.getFullName() == null ? user.getUsername() : user.getFullName(),
+                "davet_link", link == null ? user.getInviteToken() : link,
+                "sirket_adi", emailTemplateService.companyName(user.getCompanyId())));
+        emailService.send(
+                user.getCompanyId(),
+                user.getUsername(),
+                rendered != null ? rendered.subject() : "VertiCore SERP - Hesap Daveti",
+                rendered != null ? rendered.html() : defaultBody,
+                null, null, null, "USER_INVITE", null);
     }
 
     /** GÖREV bölüm 9.A "2. Manuel Şifre Tanımla". */

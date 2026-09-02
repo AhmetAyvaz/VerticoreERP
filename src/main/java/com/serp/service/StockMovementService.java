@@ -9,6 +9,7 @@ import com.serp.events.DomainEvent;
 import com.serp.events.DomainEventDispatcher;
 import com.serp.events.DomainEventType;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.ProductTypeRepository;
 import com.serp.repository.StockMovementRepository;
 import com.serp.repository.WarehouseRepository;
 import java.math.BigDecimal;
@@ -23,6 +24,7 @@ public class StockMovementService {
 
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
+    private final ProductTypeRepository productTypeRepository;
     private final WarehouseRepository warehouseRepository;
     private final SystemParameterService systemParameterService;
     private final DomainEventDispatcher domainEventDispatcher;
@@ -30,14 +32,33 @@ public class StockMovementService {
     public StockMovementService(
             StockMovementRepository stockMovementRepository,
             ProductRepository productRepository,
+            ProductTypeRepository productTypeRepository,
             WarehouseRepository warehouseRepository,
             SystemParameterService systemParameterService,
             DomainEventDispatcher domainEventDispatcher) {
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
+        this.productTypeRepository = productTypeRepository;
         this.warehouseRepository = warehouseRepository;
         this.systemParameterService = systemParameterService;
         this.domainEventDispatcher = domainEventDispatcher;
+    }
+
+    /** bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" tipli ürünler (product_types.is_service) hiçbir
+     * koşulda stok hareketi üretmez: {@code current_stock} değişmez, {@code stock_movements}
+     * kaydı atlanır. {@link #recordIn}/{@link #recordOut} servis ürünü için {@code null} döner
+     * (çağıranların hiçbiri dönüş değerini kullanmıyor - grep ile doğrulandı). */
+    public boolean isServiceProduct(Long companyId, Long productId) {
+        if (productId == null) {
+            return false;
+        }
+        return productRepository
+                .findById(productId)
+                .map(Product::getProductType)
+                .filter(code -> code != null && !code.isBlank())
+                .flatMap(code -> productTypeRepository.findByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, code))
+                .map(pt -> Boolean.TRUE.equals(pt.getIsService()))
+                .orElse(false);
     }
 
     @Transactional
@@ -49,6 +70,9 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
+        if (isServiceProduct(companyId, productId)) {
+            return null;
+        }
         adjustProductStock(companyId, productId, warehouseId, quantity);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
     }
@@ -62,6 +86,9 @@ public class StockMovementService {
             Long sourceDocumentId,
             BigDecimal quantity,
             BigDecimal unitCost) {
+        if (isServiceProduct(companyId, productId)) {
+            return null;
+        }
         adjustProductStock(companyId, productId, warehouseId, quantity.negate());
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost);
     }

@@ -12,6 +12,7 @@ import {
   ShoppingCart,
   Truck,
   Warehouse as WarehouseIcon,
+  X,
 } from 'lucide-react'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
@@ -42,7 +43,8 @@ export function ReorderAlertsPage() {
   // bkz. PROGRESS madde 124 bölüm 5 - ek filtreler + daraltılabilir özet + İşlemler dropdown.
   const [belowLimitFilter, setBelowLimitFilter] = useState<'ALL' | 'BELOW'>('ALL')
   const [onWayFilter, setOnWayFilter] = useState<'ALL' | 'ON_WAY' | 'NOT_ON_WAY'>('ALL')
-  const [summaryCollapsed, setSummaryCollapsed] = useState(false)
+  // bkz. PROGRESS madde 125 bölüm 2 - özet kutuları VARSAYILAN KAPALI gelir.
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsRef = useRef<HTMLButtonElement>(null)
 
@@ -109,15 +111,39 @@ export function ReorderAlertsPage() {
 
   return (
     <div>
+      {/* bkz. PROGRESS madde 125 bölüm 2 - Fatura Listesi header deseni: sol başlık, sağ üstte
+          "İşlemler" dropdown + primary "Özeti Göster/Gizle" butonu. */}
       <PageHeader
         breadcrumb={['Stok Yonetimi', 'Raporlar', 'Kritik Stok Alarmi']}
         title="Kritik Stok Alarmi Raporu"
         badge={{ icon: AlertOctagon, text: 'Rapor' }}
+        actions={
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
+              İşlemler <ChevronDown size={14} />
+            </button>
+            <PortalMenu open={actionsOpen} anchorRef={actionsRef} onClose={() => setActionsOpen(false)} align="right" minWidth={200}>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); exportCsv() }}>
+                <FileSpreadsheet size={14} /> Excel'e Aktar
+              </button>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
+                <Printer size={14} /> PDF İndir
+              </button>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
+                <Printer size={14} /> Yazdır
+              </button>
+            </PortalMenu>
+            <button type="button" className="btn btn-primary" onClick={() => setSummaryCollapsed((v) => !v)}>
+              {summaryCollapsed ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />}
+              {summaryCollapsed ? ' Özeti Göster' : ' Özeti Gizle'}
+            </button>
+          </div>
+        }
       />
 
       <div className="card">
-        {/* bkz. PROGRESS madde 124 bölüm 5 - filtre barı Fatura Listesi standardıyla hizalandı;
-            dışa aktarma butonları sağ üstteki "İşlemler" dropdown'ında toplandı. */}
+        {/* bkz. PROGRESS madde 125 bölüm 2 - camsı filtre barı; "Getir" butonu KALDIRILDI, filtreleme
+            anlık (client-side `filteredRows`). Ürün Ara / Depo / Kritik Limit / Yolda / Temizle. */}
         <div className="report-toolbar">
           <label>
             Urun Ara
@@ -146,44 +172,14 @@ export function ReorderAlertsPage() {
               <option value="NOT_ON_WAY">Yolda olmayanlar</option>
             </select>
           </label>
-          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
-            {loading ? 'Yukleniyor…' : 'Getir'}
+          <button type="button" className="btn btn-secondary" onClick={clearFilters} title="Filtreleri Temizle">
+            <X size={14} /> Filtreleri Temizle
           </button>
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Filtreleri Temizle
-          </button>
-          <div className="report-toolbar-actions no-print">
-            <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
-              İşlemler <ChevronDown size={14} />
-            </button>
-            <PortalMenu open={actionsOpen} anchorRef={actionsRef} onClose={() => setActionsOpen(false)} align="right" minWidth={200}>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); exportCsv() }}>
-                <FileSpreadsheet size={14} /> Excel'e Aktar
-              </button>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
-                <Printer size={14} /> PDF İndir
-              </button>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
-                <Printer size={14} /> Yazdır
-              </button>
-            </PortalMenu>
-          </div>
-        </div>
-
-        <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', margin: '0.25rem 0 -0.25rem' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setSummaryCollapsed((v) => !v)}
-            title={summaryCollapsed ? 'Özeti göster' : 'Özeti gizle'}
-          >
-            {summaryCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
-            {summaryCollapsed ? ' Özeti Göster' : ' Özeti Gizle'}
-          </button>
+          {loading && <span className="form-hint">Yükleniyor…</span>}
         </div>
 
         {!summaryCollapsed && (
-        <div className="kpi-grid">
+        <div className="kpi-grid" style={{ marginTop: '0.75rem' }}>
           <div className="kpi-card kpi-card-danger">
             <div className="kpi-card-label">
               <AlertOctagon size={12} /> Kritik Seviyedeki Urunler

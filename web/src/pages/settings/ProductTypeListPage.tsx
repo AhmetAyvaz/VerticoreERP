@@ -66,6 +66,11 @@ export function ProductTypeListPage() {
               ÇEKİRDEK
             </span>
           )}
+          {t.isService && (
+            <span className="status-badge status-badge-gray" style={{ marginLeft: '0.4rem', fontSize: '0.7rem' }}>
+              STOKSUZ
+            </span>
+          )}
         </span>
       ),
     },
@@ -127,6 +132,7 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
   const [description, setDescription] = useState(productType?.description ?? '')
   const [sortOrder, setSortOrder] = useState(String(productType?.sortOrder ?? 0))
   const [status, setStatus] = useState(productType?.status ?? true)
+  const [isService, setIsService] = useState(productType?.isService ?? false)
   const [saving, setSaving] = useState(false)
 
   const onSubmit = async (e: FormEvent) => {
@@ -143,6 +149,7 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
         description: description.trim() || undefined,
         sortOrder: Number(sortOrder) || 0,
         status,
+        isService,
       }
       if (productType?.id) {
         await apiClient.put(`/api/inventory/product-types/${productType.id}`, payload)
@@ -186,6 +193,16 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
           Açıklama
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
         </label>
+        <div className="form-col-span-2">
+          <label className="field-checkbox" style={{ margin: 0 }}>
+            <input type="checkbox" checked={isService} onChange={(e) => setIsService(e.target.checked)} />
+            Hizmet Ürünü (Stok Takibi Yapılmaz)
+          </label>
+          <span className="form-hint" style={{ display: 'block', marginTop: '0.2rem' }}>
+            İşaretlenirse bu tipteki ürünler fatura/irsaliye/siparişte stok hareketi üretmez ve kritik
+            stok / sayım / depo raporlarında alarm vermez.
+          </span>
+        </div>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={status} onChange={(e) => setStatus(e.target.checked)} />
           Aktif
