@@ -314,9 +314,10 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/settings/categories',
   // bkz. PROGRESS madde 123 bölüm 3.
   '/inventory/settings/product-types',
-  // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4).
+  // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4/6).
   '/pricing/price-lists',
   '/pricing/agreements',
+  '/pricing/history',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

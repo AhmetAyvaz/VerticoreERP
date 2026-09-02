@@ -350,7 +350,22 @@ export function SalesInvoiceFormPage() {
   }
 
   const updateItem = (index: number, patch: Partial<FormItem>) => {
-    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
+    setItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== index) return it
+        const next = { ...it, ...patch }
+        // bkz. PROGRESS madde 126 FAZ 6 (spec §7) - "Fiyatlandır" çalıştırılmış bir satırda
+        // kullanıcı birim fiyatı motor sonucundan FARKLI bir değere elle çekerse satır
+        // "manuel override" olarak işaretlenir; kaydetmeden önce gerekçe zorunlu olur ve
+        // backend yetki (CAN_OVERRIDE_CONTRACT_PRICE / CAN_SELL_BELOW_MIN_PRICE) kontrol eder.
+        if ('unitPrice' in patch && it.pricing && typeof it.pricing.netUnitPrice === 'number') {
+          const drift = Math.abs(Number(next.unitPrice) - it.pricing.netUnitPrice) > 0.0001
+          next.isPriceOverridden = drift
+          if (!drift) next.overrideReason = undefined
+        }
+        return next
+      }),
+    )
   }
 
   const onProductChange = (index: number, productId: number) => {
@@ -370,9 +385,12 @@ export function SalesInvoiceFormPage() {
       discount1: product?.defaultDiscountRate ?? 0,
       discount2: 0,
       discountAmount: 0,
-      // bkz. PROGRESS madde 126 FAZ 5 - ürün değişince eski fiyat snapshot'ı bayatlar; temizlenir
-      // (kullanıcı tekrar "Fiyatlandır"a basana kadar rozet gösterilmez).
+      // bkz. PROGRESS madde 126 FAZ 5/6 - ürün değişince eski fiyat snapshot'ı + override
+      // işareti bayatlar; temizlenir (kullanıcı tekrar "Fiyatlandır"a basana kadar rozet yok).
       pricing: undefined,
+      isPriceOverridden: false,
+      overrideReason: undefined,
+      pricingSnapshot: undefined,
     })
   }
 
@@ -494,6 +512,11 @@ export function SalesInvoiceFormPage() {
     }
     if (lineItems.some((it) => Number(it.unitPrice) < 0)) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Fiyat negatif olamaz.' })
+      return
+    }
+    // bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override'ı olan her satırda gerekçe zorunlu.
+    if (lineItems.some((it) => it.isPriceOverridden && !it.overrideReason?.trim())) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sözleşme/liste fiyatını elle değiştirdiğiniz satır(lar) için override gerekçesi zorunludur.' })
       return
     }
     try {
@@ -887,6 +910,20 @@ export function SalesInvoiceFormPage() {
                     )}
                     <td>
                       <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
+                      {item.isPriceOverridden && (
+                        <div style={{ marginTop: '0.25rem' }}>
+                          <span className="status-badge status-badge-amber" style={{ marginBottom: '0.2rem', display: 'inline-block' }}>
+                            Manuel Fiyat
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Override gerekçesi (zorunlu)"
+                            value={item.overrideReason ?? ''}
+                            onChange={(e) => updateItem(index, { overrideReason: e.target.value })}
+                            style={{ width: '100%', fontSize: '0.8rem' }}
+                          />
+                        </div>
+                      )}
                     </td>
                     <td>{money(lineTotals.grand)}</td>
                     <td>

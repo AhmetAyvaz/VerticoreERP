@@ -29,7 +29,6 @@ export function pricingSnapshotFields(r: PricingLineResult) {
     priceRuleId: r.priceRuleId,
     agreementId: r.agreementId,
     agreementVersion: r.agreementVersion,
-    isPriceOverridden: r.priceSourceType === 'MANUAL_OVERRIDE',
     pricingSnapshot: r.pricingSnapshot,
   }
 }

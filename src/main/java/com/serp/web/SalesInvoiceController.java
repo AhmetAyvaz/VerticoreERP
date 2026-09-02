@@ -56,6 +56,7 @@ public class SalesInvoiceController {
     private final com.serp.repository.CreditNoteRepository creditNoteRepository;
     private final com.serp.repository.SalesOrderRepository salesOrderRepository;
     private final com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository;
+    private final com.serp.service.pricing.PricingOverrideService pricingOverrideService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -73,7 +74,8 @@ public class SalesInvoiceController {
             com.serp.repository.ProductRepository productRepository,
             com.serp.repository.CreditNoteRepository creditNoteRepository,
             com.serp.repository.SalesOrderRepository salesOrderRepository,
-            com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository) {
+            com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository,
+            com.serp.service.pricing.PricingOverrideService pricingOverrideService) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -90,6 +92,7 @@ public class SalesInvoiceController {
         this.creditNoteRepository = creditNoteRepository;
         this.salesOrderRepository = salesOrderRepository;
         this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
+        this.pricingOverrideService = pricingOverrideService;
     }
 
     @GetMapping
@@ -252,6 +255,7 @@ public class SalesInvoiceController {
                                 companyId, NumeratorObjectType.SALES_INVOICE, "SALES_INV_NUMBERING_FORMAT", "FAT", "SALES_INVOICE"));
         invoice.setCreatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        auditPriceOverrides(saved, companyId);
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
         linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
 
@@ -283,7 +287,42 @@ public class SalesInvoiceController {
         }
         invoice.getItems().clear();
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        auditPriceOverrides(saved, companyId);
         return enrich(invoiceMapper.toDto(saved));
+    }
+
+    /** bkz. PROGRESS madde 126 FAZ 6 (spec §7) - kaydedilen faturanın {@code isPriceOverridden}
+     * işaretli her satırı için Pricing Engine referans fiyatını yeniden çözer, yetkiyi kontrol
+     * eder ({@code CAN_OVERRIDE_CONTRACT_PRICE} / {@code CAN_SELL_BELOW_MIN_PRICE}) ve
+     * {@code pricing_audit_logs}'a kırılmaz iz kaydı düşer. Yetki yoksa 409 ile tüm kayıt
+     * geri alınır (aynı transaction). İşaretsiz satırlar (klasik manuel fatura) etkilenmez. */
+    private void auditPriceOverrides(Invoice saved, Long companyId) {
+        Long userId = CurrentUser.get().userId();
+        for (InvoiceItem item : saved.getItems()) {
+            if (!Boolean.TRUE.equals(item.getIsPriceOverridden()) || item.getProductId() == null) {
+                continue;
+            }
+            com.serp.domain.inventory.Product product = productRepository.findById(item.getProductId()).orElse(null);
+            com.serp.service.pricing.PricingOverrideService.OverrideCheck c =
+                    new com.serp.service.pricing.PricingOverrideService.OverrideCheck();
+            c.companyId = companyId;
+            c.userId = userId;
+            c.documentType = "SALES_INVOICE";
+            c.documentId = saved.getId();
+            c.lineId = item.getId();
+            c.productId = item.getProductId();
+            c.quantity = item.getQuantity();
+            c.unit = Boolean.TRUE.equals(item.getIsSecondaryUnit()) && product != null ? product.getSecondaryUnit() : null;
+            c.partyType = "CUSTOMER";
+            c.partyId = saved.getCustomerId();
+            c.priceType = com.serp.domain.pricing.PricingEnums.PriceType.SALES;
+            c.documentDate = saved.getInvoiceDate();
+            c.targetCurrency = saved.getCurrency();
+            c.enteredUnitPrice = item.getUnitPrice();
+            c.reason = item.getOverrideReason();
+            c.explicitOverrideFlag = Boolean.TRUE;
+            pricingOverrideService.evaluateLine(c);
+        }
     }
 
     private Invoice applyRequestToInvoice(Invoice invoice, InvoiceDto request, Long companyId) {
@@ -394,7 +433,11 @@ public class SalesInvoiceController {
             item.setAgreementVersion(itemDto.getAgreementVersion());
             item.setIsPriceOverridden(Boolean.TRUE.equals(itemDto.getIsPriceOverridden()));
             item.setOverrideReason(itemDto.getOverrideReason());
-            item.setOverrideUserId(itemDto.getOverrideUserId());
+            // bkz. PROGRESS madde 126 FAZ 6 - override işaretliyse iz kaydını yapan kullanıcı
+            // sunucudan (JWT) alınır; istemcinin gönderdiği override_user_id'ye güvenilmez.
+            item.setOverrideUserId(Boolean.TRUE.equals(itemDto.getIsPriceOverridden())
+                    ? CurrentUser.get().userId()
+                    : itemDto.getOverrideUserId());
             item.setPricingSnapshot(itemDto.getPricingSnapshot());
             item.setInvoice(invoice);
             invoice.getItems().add(item);

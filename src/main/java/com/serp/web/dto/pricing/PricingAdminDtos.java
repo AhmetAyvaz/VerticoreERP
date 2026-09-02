@@ -114,4 +114,21 @@ public final class PricingAdminDtos {
             this.message = message;
         }
     }
+
+    /** bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override iz kaydı (salt-okunur). */
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class PricingAuditLogDto {
+        private Long id;
+        private String documentType;
+        private Long documentId;
+        private Long lineId;
+        private Long userId;
+        private String userName;
+        private BigDecimal originalPrice;
+        private BigDecimal overriddenPrice;
+        private String reason;
+        private LocalDateTime createdAt;
+    }
 }

@@ -76,6 +76,7 @@ import { PriceListsPage } from './pages/pricing/PriceListsPage'
 import { PriceListDetailPage } from './pages/pricing/PriceListDetailPage'
 import { AgreementsPage } from './pages/pricing/AgreementsPage'
 import { AgreementDetailPage } from './pages/pricing/AgreementDetailPage'
+import { PricingHistoryPage } from './pages/pricing/PricingHistoryPage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { TaxOfficesPage } from './pages/accounting/setup/TaxOfficesPage'
 import { CurrenciesPage } from './pages/accounting/setup/CurrenciesPage'
@@ -276,6 +277,7 @@ function App() {
           <Route path="pricing/agreements" element={<AgreementsPage />} />
           <Route path="pricing/agreements/new" element={<AgreementDetailPage />} />
           <Route path="pricing/agreements/:id" element={<AgreementDetailPage />} />
+          <Route path="pricing/history" element={<PricingHistoryPage />} />
           {/* bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
               promptu bölüm 1 - eski `SettingsPage.tsx`nin (system_parameters "Genel Ayarlar" +
               field_definitions "Alan Ayarlari") 6 ayrı modül rotası SİLİNMEDİ, tek bir

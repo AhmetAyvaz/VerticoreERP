@@ -1980,6 +1980,20 @@ export interface PricingLineResult {
   badges?: { text: string; color: string; tooltip: string }[]
 }
 
+/** bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override iz kaydı. */
+export interface PricingAuditLog {
+  id: number
+  documentType: string
+  documentId?: number
+  lineId?: number
+  userId?: number
+  userName?: string
+  originalPrice?: number
+  overriddenPrice?: number
+  reason?: string
+  createdAt?: string
+}
+
 /** POST /api/v1/pricing/calculate-batch istek gövdesi satırı (spec §9). */
 export interface PricingLineInput {
   lineRef: string

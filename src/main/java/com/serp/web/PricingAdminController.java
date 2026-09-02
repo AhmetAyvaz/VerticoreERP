@@ -7,6 +7,7 @@ import com.serp.web.dto.pricing.PricingAdminDtos.AgreementDto;
 import com.serp.web.dto.pricing.PricingAdminDtos.BatchUpdateRequest;
 import com.serp.web.dto.pricing.PricingAdminDtos.BatchUpdateResult;
 import com.serp.web.dto.pricing.PricingAdminDtos.PriceListDto;
+import com.serp.web.dto.pricing.PricingAdminDtos.PricingAuditLogDto;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -24,10 +25,50 @@ public class PricingAdminController {
 
     private final PriceListService priceListService;
     private final CommercialAgreementService agreementService;
+    private final com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository;
+    private final com.serp.repository.UserRepository userRepository;
 
-    public PricingAdminController(PriceListService priceListService, CommercialAgreementService agreementService) {
+    public PricingAdminController(
+            PriceListService priceListService,
+            CommercialAgreementService agreementService,
+            com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository,
+            com.serp.repository.UserRepository userRepository) {
         this.priceListService = priceListService;
         this.agreementService = agreementService;
+        this.pricingAuditLogRepository = pricingAuditLogRepository;
+        this.userRepository = userRepository;
+    }
+
+    // ── Manuel Fiyat Override İz Kaydı (spec §7) ────────────────────────────
+
+    /** bkz. PROGRESS madde 126 FAZ 6 - manuel fiyat override iz kayıtları; opsiyonel
+     * {@code documentType}+{@code documentId} filtresiyle tek belgeye daraltılır. */
+    @GetMapping("/audit-logs")
+    public List<PricingAuditLogDto> auditLogs(
+            @RequestParam(required = false) String documentType,
+            @RequestParam(required = false) Long documentId) {
+        Long companyId = CurrentUser.get().companyId();
+        List<com.serp.domain.pricing.PricingAuditLog> logs = (documentType != null && documentId != null)
+                ? pricingAuditLogRepository.findByCompanyIdAndDocumentTypeAndDocumentIdOrderByIdDesc(companyId, documentType, documentId)
+                : pricingAuditLogRepository.findByCompanyIdOrderByIdDesc(companyId);
+        java.util.Map<Long, String> userNames = new java.util.HashMap<>();
+        return logs.stream().map(l -> {
+            PricingAuditLogDto d = new PricingAuditLogDto();
+            d.setId(l.getId());
+            d.setDocumentType(l.getDocumentType());
+            d.setDocumentId(l.getDocumentId());
+            d.setLineId(l.getLineId());
+            d.setUserId(l.getUserId());
+            if (l.getUserId() != null) {
+                d.setUserName(userNames.computeIfAbsent(l.getUserId(),
+                        uid -> userRepository.findById(uid).map(com.serp.domain.user.User::getUsername).orElse("#" + uid)));
+            }
+            d.setOriginalPrice(l.getOriginalPrice());
+            d.setOverriddenPrice(l.getOverriddenPrice());
+            d.setReason(l.getReason());
+            d.setCreatedAt(l.getCreatedAt());
+            return d;
+        }).toList();
     }
 
     // ── Fiyat Listeleri ─────────────────────────────────────────────────────

@@ -163,6 +163,7 @@ public class MenuService {
             // Rota "/settings"/"/reports" içermediğinden AppLayout.tsx categorize() düz listeler.
             MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),
             MenuEntryDefinition.always("/pricing/agreements", "Cari Anlaşmalar", "PRICING"),
+            MenuEntryDefinition.always("/pricing/history", "Fiyat Override Geçmişi", "PRICING"),
 
             // FINANS (SS8)
             // bkz. GÖREV bölüm 2/3/4 (madde 63) - Liste/Form ayrımı: "/form" uç noktaları
