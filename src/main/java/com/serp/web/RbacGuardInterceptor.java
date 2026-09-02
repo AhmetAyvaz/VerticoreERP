@@ -83,6 +83,10 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/api/v1/pricing/")) {
             return ErpModule.PRICING;
         }
+        // bkz. PROGRESS madde 127 - e-Defter Management Engine.
+        if (uri.startsWith("/api/v1/edefter/")) {
+            return ErpModule.EDEFTER;
+        }
         if (uri.startsWith("/api/sales/") || uri.startsWith("/api/sales-representatives")) {
             return ErpModule.SALES;
         }
@@ -128,6 +132,13 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 || uri.endsWith("/close")
                 || uri.endsWith("/lock")
                 || uri.endsWith("/reopen")) {
+            return PermissionLevel.APPROVE;
+        }
+        // bkz. PROGRESS madde 127 - e-Defter'in kritik/geri-alınamaz aksiyonları (spec §58, §63
+        // görev ayrılığı). Numaralandırma dönemi KİLİTLER; imza/gönderim geri alınamaz.
+        if (uri.contains("/edefter/")
+                && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))
+                && (uri.endsWith("/lock-and-number") || uri.endsWith("/sign") || uri.endsWith("/submit"))) {
             return PermissionLevel.APPROVE;
         }
         // bkz. PROGRESS madde 126 - fiyat HESAPLAMA salt-okunur bir sorgudur (POST olsa da);

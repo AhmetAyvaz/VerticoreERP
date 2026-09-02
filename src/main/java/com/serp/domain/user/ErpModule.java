@@ -14,5 +14,8 @@ public enum ErpModule {
     // listeleri / cari sözleşmeler / fiyat kuralları / audit ekranları bu modülde toplanır;
     // /api/v1/pricing/** RbacGuardInterceptor'da bu modüle map edilir.
     PRICING,
+    // bkz. PROGRESS madde 127 - e-Defter Management Engine. /api/v1/edefter/** bu modüle map edilir;
+    // GET -> VIEW, yazma -> EDIT, /sign|/submit|/lock-and-number -> APPROVE (RbacGuardInterceptor).
+    EDEFTER,
     SYSTEM
 }

@@ -68,6 +68,20 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
+    /** bkz. PROGRESS madde 127 - e-Defter standart hata modeli (spec §52-53):
+     * {@code {code, message, details, correlation_id, timestamp, status}}. */
+    @ExceptionHandler(com.serp.service.edefter.EdefterException.class)
+    public ResponseEntity<Object> handleEdefter(com.serp.service.edefter.EdefterException ex) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("timestamp", LocalDateTime.now());
+        payload.put("status", ex.getStatus().value());
+        payload.put("code", ex.getCode());
+        payload.put("message", ex.getMessage());
+        payload.put("details", ex.getDetails());
+        payload.put("correlation_id", ex.getCorrelationId());
+        return ResponseEntity.status(ex.getStatus()).body(payload);
+    }
+
     @ExceptionHandler(DeleteBlockedException.class)
     public ResponseEntity<Object> handleDeleteBlocked(DeleteBlockedException ex) {
         return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("blocked", true));

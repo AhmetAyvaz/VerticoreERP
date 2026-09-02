@@ -73,6 +73,16 @@ public class JournalEntry {
     @Column(name = "status", nullable = false, length = 20)
     private JournalStatus status = JournalStatus.POSTED;
 
+    /** bkz. PROGRESS madde 127 FAZ 1 (V87) - e-Defter MÜTESELSİL yevmiye numarası (spec §14-17).
+     * {@code entry_number} (formatlı string) ile KARIŞTIRILMASIN. e-Defter numaralandırma motoru
+     * (FAZ 5) doldurur; dönem LOCKED olduktan sonra DEĞİŞTİRİLEMEZ (spec §17). Nullable - mevcut
+     * tüm posting/report akışları görmezden gelir. */
+    @Column(name = "edefter_journal_number")
+    private Long edefterJournalNumber;
+
+    @Column(name = "edefter_period_id")
+    private Long edefterPeriodId;
+
     @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<JournalEntryLine> lines = new ArrayList<>();
 

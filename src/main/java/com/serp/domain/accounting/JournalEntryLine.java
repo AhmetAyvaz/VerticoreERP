@@ -67,4 +67,10 @@ public class JournalEntryLine {
 
     @Column(name = "exchange_rate", precision = 18, scale = 6)
     private BigDecimal exchangeRate;
+
+    /** bkz. PROGRESS madde 127 FAZ 1 (V87) - e-Defter satır seviyesi müteselsil no (spec §16).
+     * Fiş seviyesi {@code JournalEntry.edefterJournalNumber}'dan AYRI. Numaralandırma motoru
+     * doldurur; LOCKED sonrası değiştirilemez. Nullable. */
+    @Column(name = "edefter_line_number")
+    private Long edefterLineNumber;
 }

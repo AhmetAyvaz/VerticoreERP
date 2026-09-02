@@ -39,6 +39,37 @@ public class FiscalYear {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    // ── bkz. PROGRESS madde 127 FAZ 1 - e-Defter alanları (V85, hepsi nullable/defaultlu) ──
+    @Column(name = "year")
+    private Integer year;
+
+    @Column(name = "edefter_enabled", nullable = false)
+    private Boolean edefterEnabled = false;
+
+    @Column(name = "edefter_start_date")
+    private LocalDate edefterStartDate;
+
+    /** MONTHLY | TAX_PERIOD_BASED (spec §3.2 - e-Defter dönemi DAİMA aylık; bu yalnızca yükleme tercihi). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "upload_preference", length = 20)
+    private com.serp.domain.edefter.EdefterEnums.UploadPreference uploadPreference;
+
+    @Column(name = "preference_effective_date")
+    private LocalDate preferenceEffectiveDate;
+
+    @Column(name = "preference_locked_at")
+    private LocalDateTime preferenceLockedAt;
+
+    @Column(name = "preference_rule_version", length = 20)
+    private String preferenceRuleVersion;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "signature_method", length = 30)
+    private com.serp.domain.edefter.EdefterEnums.SignatureMethod signatureMethod;
+
+    @Column(name = "technical_rule_version", length = 20)
+    private String technicalRuleVersion;
+
     public boolean contains(LocalDate date) {
         return date != null && !date.isBefore(startDate) && !date.isAfter(endDate);
     }

@@ -77,4 +77,12 @@ public class AuditLog {
 
     @Column(name = "entity_after", columnDefinition = "TEXT")
     private String entityAfter;
+
+    /** bkz. PROGRESS madde 127 FAZ 1 (V91) - e-Defter işlemlerinin uçtan uca izlenebilirliği
+     * (spec §46). Nullable; mevcut audit çağrı yolları doldurmaz. */
+    @Column(name = "correlation_id", length = 64)
+    private String correlationId;
+
+    @Column(name = "job_id", length = 64)
+    private String jobId;
 }
