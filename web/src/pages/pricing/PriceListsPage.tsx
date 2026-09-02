@@ -1,0 +1,143 @@
+import { ListTree } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { PriceList } from '../../api/types'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
+
+/**
+ * bkz. PROGRESS madde 126 FAZ 4 - "Fiyat Listeleri" (/pricing/price-lists). VertiCore Indigo/Blue
+ * standardı: PageHeader + DataTable + status rozetleri. Satır -> detay/düzenleme sayfası.
+ */
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: 'Taslak',
+  ACTIVE: 'Aktif',
+  PASSIVE: 'Pasif',
+  EXPIRED: 'Süresi Doldu',
+}
+const STATUS_CLASS: Record<string, string> = {
+  DRAFT: 'status-badge-gray',
+  ACTIVE: 'status-badge-green',
+  PASSIVE: 'status-badge-amber',
+  EXPIRED: 'status-badge-red',
+}
+
+export function PriceListsPage() {
+  const navigate = useNavigate()
+  const [rows, setRows] = useState<PriceList[]>([])
+
+  const load = useCallback(() => {
+    apiClient.get<PriceList[]>('/api/v1/pricing/price-lists').then((res) => setRows(res.data))
+  }, [])
+  useEffect(load, [load])
+
+  const onDelete = async (pl: PriceList) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/v1/pricing/price-lists/${pl.id}`))
+    if (ok) load()
+  }
+
+  const setStatus = async (pl: PriceList, status: string) => {
+    await apiClient.post(`/api/v1/pricing/price-lists/${pl.id}/status`, { status })
+    load()
+  }
+
+  const columns: ColumnDef<PriceList>[] = [
+    {
+      key: 'code',
+      header: 'Kod',
+      accessor: (r) => r.code,
+      filterType: 'text',
+      width: '160px',
+      render: (r) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/pricing/price-lists/${r.id}`)}>
+          {r.code}
+        </button>
+      ),
+    },
+    { key: 'name', header: 'Ad', accessor: (r) => r.name, filterType: 'text' },
+    {
+      key: 'priceType',
+      header: 'Tip',
+      accessor: (r) => (r.priceType === 'SALES' ? 'Satış' : 'Satın Alma'),
+      filterType: 'enum',
+      enumOptions: ['Satış', 'Satın Alma'],
+      width: '120px',
+      render: (r) => (
+        <span className={`status-badge ${r.priceType === 'SALES' ? 'status-badge-blue' : 'status-badge-purple'}`}>
+          {r.priceType === 'SALES' ? 'Satış' : 'Satın Alma'}
+        </span>
+      ),
+    },
+    { key: 'currency', header: 'Para Birimi', accessor: (r) => r.currency ?? 'TRY', width: '110px' },
+    { key: 'priority', header: 'Öncelik', accessor: (r) => r.priority ?? 10, filterType: 'numberRange', width: '100px' },
+    { key: 'itemCount', header: 'Satır', accessor: (r) => r.itemCount ?? 0, filterType: 'numberRange', width: '90px' },
+    {
+      key: 'isDefault',
+      header: 'Varsayılan',
+      accessor: (r) => (r.isDefault ? 'Evet' : 'Hayır'),
+      filterType: 'enum',
+      enumOptions: ['Evet', 'Hayır'],
+      width: '110px',
+      render: (r) => (r.isDefault ? <span className="status-badge status-badge-green">Varsayılan</span> : '-'),
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (r) => STATUS_LABEL[r.status ?? ''] ?? r.status,
+      filterType: 'enum',
+      enumOptions: Object.values(STATUS_LABEL),
+      width: '130px',
+      render: (r) => (
+        <span className={`status-badge ${STATUS_CLASS[r.status ?? ''] ?? 'status-badge-gray'}`}>
+          {STATUS_LABEL[r.status ?? ''] ?? r.status}
+        </span>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Fiyat ve Anlaşma Yönetimi', 'Fiyat Listeleri']}
+        title="Fiyat Listeleri"
+        badge={{ icon: ListTree, text: `Toplam: ${rows.length}` }}
+        actions={
+          <PermissionGuard permission="PRICING">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/pricing/price-lists/new')}>
+              + Yeni Fiyat Listesi
+            </button>
+          </PermissionGuard>
+        }
+      />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id!}
+        searchPlaceholder="Fiyat listesi ara..."
+        storageKey="table_price_lists_v1"
+        actionsWidth="220px"
+        renderRowActions={(r) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/price-lists/${r.id}`)}>
+              Düzenle
+            </button>
+            {r.status !== 'ACTIVE' ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatus(r, 'ACTIVE')}>
+                Aktifleştir
+              </button>
+            ) : (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatus(r, 'PASSIVE')}>
+                Pasifleştir
+              </button>
+            )}
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(r)}>
+              Sil
+            </button>
+          </div>
+        )}
+      />
+    </div>
+  )
+}

@@ -159,6 +159,11 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
 
+            // FİYAT VE ANLAŞMA YÖNETİMİ (bkz. PROGRESS madde 126 - Pricing & Contract Engine).
+            // Rota "/settings"/"/reports" içermediğinden AppLayout.tsx categorize() düz listeler.
+            MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),
+            MenuEntryDefinition.always("/pricing/agreements", "Cari Anlaşmalar", "PRICING"),
+
             // FINANS (SS8)
             // bkz. GÖREV bölüm 2/3/4 (madde 63) - Liste/Form ayrımı: "/form" uç noktaları
             // artık menüde AYRI birer madde DEĞİL (yalnızca ilgili listedeki "+ Yeni ... Ekle"

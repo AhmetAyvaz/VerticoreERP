@@ -1,0 +1,170 @@
+import { FileSignature } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { CommercialAgreement } from '../../api/types'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
+import { useNotification } from '../../layout/NotificationContext'
+
+/** bkz. PROGRESS madde 126 FAZ 4 - "Cari Anlaşmalar" (/pricing/agreements). */
+const STATUS_LABEL: Record<string, string> = {
+  DRAFT: 'Taslak',
+  PENDING_APPROVAL: 'Onay Bekliyor',
+  ACTIVE: 'Aktif',
+  SUSPENDED: 'Askıda',
+  EXPIRED: 'Süresi Doldu',
+  CANCELLED: 'İptal',
+}
+const STATUS_CLASS: Record<string, string> = {
+  DRAFT: 'status-badge-gray',
+  PENDING_APPROVAL: 'status-badge-amber',
+  ACTIVE: 'status-badge-green',
+  SUSPENDED: 'status-badge-purple',
+  EXPIRED: 'status-badge-red',
+  CANCELLED: 'status-badge-red',
+}
+
+export function AgreementsPage() {
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+  const [rows, setRows] = useState<CommercialAgreement[]>([])
+
+  const load = useCallback(() => {
+    apiClient.get<CommercialAgreement[]>('/api/v1/pricing/agreements').then((res) => setRows(res.data))
+  }, [])
+  useEffect(load, [load])
+
+  const act = async (a: CommercialAgreement, action: string) => {
+    try {
+      await apiClient.post(`/api/v1/pricing/agreements/${a.id}/${action}`)
+      load()
+    } catch (err: any) {
+      showNotification({
+        type: 'error',
+        title: 'İşlem Başarısız',
+        message: err.response?.data?.message ?? 'İşlem yapılamadı.',
+      })
+    }
+  }
+
+  const onDelete = async (a: CommercialAgreement) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/v1/pricing/agreements/${a.id}`))
+    if (ok) load()
+  }
+
+  const columns: ColumnDef<CommercialAgreement>[] = [
+    {
+      key: 'agreementNo',
+      header: 'Sözleşme No',
+      accessor: (a) => `${a.agreementNo} v${a.version}`,
+      filterType: 'text',
+      width: '180px',
+      render: (a) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
+          {a.agreementNo} <span style={{ opacity: 0.6 }}>v{a.version}</span>
+        </button>
+      ),
+    },
+    {
+      key: 'partyType',
+      header: 'Cari Tipi',
+      accessor: (a) => (a.partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi'),
+      filterType: 'enum',
+      enumOptions: ['Müşteri', 'Tedarikçi'],
+      width: '110px',
+    },
+    { key: 'partyName', header: 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text' },
+    { key: 'currency', header: 'Para Br.', accessor: (a) => a.currency ?? 'TRY', width: '90px' },
+    { key: 'priority', header: 'Öncelik', accessor: (a) => a.priority ?? 100, filterType: 'numberRange', width: '100px' },
+    { key: 'validFrom', header: 'Başlangıç', accessor: (a) => (a.validFrom ?? '').slice(0, 10), width: '120px' },
+    { key: 'validTo', header: 'Bitiş', accessor: (a) => (a.validTo ?? '').slice(0, 10), width: '120px' },
+    {
+      key: 'ruleCount',
+      header: 'Kural',
+      accessor: (a) => (a.rules ?? []).length,
+      width: '90px',
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (a) => STATUS_LABEL[a.status ?? ''] ?? a.status,
+      filterType: 'enum',
+      enumOptions: Object.values(STATUS_LABEL),
+      width: '140px',
+      render: (a) => (
+        <span className={`status-badge ${STATUS_CLASS[a.status ?? ''] ?? 'status-badge-gray'}`}>
+          {STATUS_LABEL[a.status ?? ''] ?? a.status}
+        </span>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Fiyat ve Anlaşma Yönetimi', 'Cari Anlaşmalar']}
+        title="Cari Anlaşmalar"
+        badge={{ icon: FileSignature, text: `Toplam: ${rows.length}` }}
+        actions={
+          <PermissionGuard permission="PRICING">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/pricing/agreements/new')}>
+              + Yeni Anlaşma
+            </button>
+          </PermissionGuard>
+        }
+      />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(a) => a.id!}
+        searchPlaceholder="Anlaşma ara..."
+        storageKey="table_agreements_v1"
+        actionsWidth="280px"
+        renderRowActions={(a) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
+              Düzenle
+            </button>
+            {a.status === 'DRAFT' && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'submit')}>
+                Onaya Gönder
+              </button>
+            )}
+            {a.status === 'PENDING_APPROVAL' && (
+              <>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'approve')}>
+                  Onayla
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'reject')}>
+                  Reddet
+                </button>
+              </>
+            )}
+            {a.status === 'ACTIVE' && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'suspend')}>
+                Askıya Al
+              </button>
+            )}
+            {a.status === 'SUSPENDED' && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'resume')}>
+                Devam Ettir
+              </button>
+            )}
+            {(a.status === 'ACTIVE' || a.status === 'EXPIRED') && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'new-version')}>
+                Yeni Versiyon
+              </button>
+            )}
+            {(a.status === 'DRAFT' || a.status === 'CANCELLED') && (
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(a)}>
+                Sil
+              </button>
+            )}
+          </div>
+        )}
+      />
+    </div>
+  )
+}

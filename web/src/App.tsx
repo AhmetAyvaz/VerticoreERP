@@ -72,6 +72,10 @@ import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPag
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
 import { CategoryTreePage } from './pages/settings/CategoryTreePage'
 import { ProductTypeListPage } from './pages/settings/ProductTypeListPage'
+import { PriceListsPage } from './pages/pricing/PriceListsPage'
+import { PriceListDetailPage } from './pages/pricing/PriceListDetailPage'
+import { AgreementsPage } from './pages/pricing/AgreementsPage'
+import { AgreementDetailPage } from './pages/pricing/AgreementDetailPage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { TaxOfficesPage } from './pages/accounting/setup/TaxOfficesPage'
 import { CurrenciesPage } from './pages/accounting/setup/CurrenciesPage'
@@ -265,6 +269,13 @@ function App() {
           <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />
           <Route path="inventory/settings/categories" element={<CategoryTreePage />} />
           <Route path="inventory/settings/product-types" element={<ProductTypeListPage />} />
+          {/* bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4). */}
+          <Route path="pricing/price-lists" element={<PriceListsPage />} />
+          <Route path="pricing/price-lists/new" element={<PriceListDetailPage />} />
+          <Route path="pricing/price-lists/:id" element={<PriceListDetailPage />} />
+          <Route path="pricing/agreements" element={<AgreementsPage />} />
+          <Route path="pricing/agreements/new" element={<AgreementDetailPage />} />
+          <Route path="pricing/agreements/:id" element={<AgreementDetailPage />} />
           {/* bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
               promptu bölüm 1 - eski `SettingsPage.tsx`nin (system_parameters "Genel Ayarlar" +
               field_definitions "Alan Ayarlari") 6 ayrı modül rotası SİLİNMEDİ, tek bir

@@ -1877,3 +1877,86 @@ export interface EmailOrchestratorStats {
   failedThisMonth: number
   activeTemplateCount: number
 }
+
+// ── PROGRESS madde 126 (Pricing & Contract Engine) ──────────────────────────
+export interface PriceListItem {
+  id?: number
+  productId: number
+  productName?: string
+  stockCode?: string
+  unit?: string | null
+  minimumQuantity?: number
+  maximumQuantity?: number | null
+  unitPrice: number
+  currency?: string
+}
+
+export interface PriceList {
+  id?: number
+  code: string
+  name: string
+  priceType: 'SALES' | 'PURCHASE'
+  currency?: string
+  validFrom?: string
+  validTo?: string | null
+  status?: 'DRAFT' | 'ACTIVE' | 'PASSIVE' | 'EXPIRED'
+  priority?: number
+  isDefault?: boolean
+  itemCount?: number
+  items?: PriceListItem[]
+}
+
+export interface AgreementRule {
+  id?: number
+  scopeType: 'ALL_PRODUCTS' | 'CATEGORY' | 'PRODUCT_GROUP' | 'PRODUCT'
+  scopeId?: number | null
+  scopeLabel?: string
+  ruleType: 'FIXED_PRICE' | 'DISCOUNT_PERCENT' | 'DISCOUNT_AMOUNT' | 'QUANTITY_TIER' | 'PROMOTIONAL_FREE'
+  minimumQuantity?: number
+  maximumQuantity?: number | null
+  tierEvaluationScope?: 'LINE_LEVEL' | 'DOCUMENT_LEVEL'
+  value?: number
+  currency?: string | null
+  calculationOrder?: number
+  isActive?: boolean
+}
+
+export interface CommercialAgreement {
+  id?: number
+  agreementNo: string
+  version?: number
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyId: number
+  partyName?: string
+  priceListId?: number | null
+  priceListName?: string
+  currency?: string
+  validFrom?: string
+  validTo?: string
+  priority?: number
+  status?: 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'CANCELLED'
+  notes?: string
+  approvedBy?: number
+  approvedAt?: string
+  rules?: AgreementRule[]
+}
+
+export interface PricingLineResult {
+  lineRef?: string
+  productId?: number
+  baseUnitPrice?: number
+  rawUnitPrice?: number
+  netUnitPrice?: number
+  currency?: string
+  exchangeRate?: number
+  priceSourceType?: string
+  priceSourceId?: number
+  priceRuleId?: number
+  agreementId?: number
+  agreementVersion?: number
+  appliedRuleSummary?: string
+  adjustments?: { type: string; rate?: number; amount?: number; order?: number }[]
+  validationAction?: 'ALLOWED' | 'WARNING' | 'BLOCKED'
+  validationMessages?: string[]
+  badges?: { text: string; color: string; tooltip: string }[]
+}

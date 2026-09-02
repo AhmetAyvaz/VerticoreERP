@@ -56,6 +56,18 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /** bkz. PROGRESS madde 126 - Pricing Engine çözümleme hataları (spec §4.1). */
+    @ExceptionHandler(com.serp.service.pricing.PricingResolutionException.class)
+    public ResponseEntity<Object> handlePricingResolution(com.serp.service.pricing.PricingResolutionException ex) {
+        return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("errorCode", ex.getCode().name()));
+    }
+
+    /** bkz. PROGRESS madde 126 FAZ 2 - birim dönüşümü çözülemedi. */
+    @ExceptionHandler(com.serp.service.pricing.UnitConversionException.class)
+    public ResponseEntity<Object> handleUnitConversion(com.serp.service.pricing.UnitConversionException ex) {
+        return body(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
     @ExceptionHandler(DeleteBlockedException.class)
     public ResponseEntity<Object> handleDeleteBlocked(DeleteBlockedException ex) {
         return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("blocked", true));

@@ -75,6 +75,8 @@ const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satis',
   PURCHASE: 'Satin Alma',
   INVENTORY: 'Stok',
+  // bkz. PROGRESS madde 126.
+  PRICING: 'Fiyat ve Anlaşma Yönetimi',
   FINANCE: 'Finans',
   ACCOUNTING: 'Muhasebe',
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
@@ -131,6 +133,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/audit-trail': History,
   '/inventory/settings/categories': ListTree,
   '/inventory/settings/product-types': Boxes,
+  // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
+  '/pricing/price-lists': ListTree,
+  '/pricing/agreements': FileSignature,
+  '/pricing/rules': SlidersHorizontal,
+  '/pricing/history': History,
   '/finance/accounts': Landmark,
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
@@ -198,6 +205,8 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   SALES: ShoppingBag,
   PURCHASE: PackageSearch,
   INVENTORY: Package,
+  // bkz. PROGRESS madde 126 - "Fiyat ve Anlaşma Yönetimi" (Pricing & Contract Engine).
+  PRICING: BadgePercent,
   FINANCE: Wallet,
   ACCOUNTING: Calculator,
   HR: Briefcase,
@@ -305,6 +314,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/settings/categories',
   // bkz. PROGRESS madde 123 bölüm 3.
   '/inventory/settings/product-types',
+  // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4).
+  '/pricing/price-lists',
+  '/pricing/agreements',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

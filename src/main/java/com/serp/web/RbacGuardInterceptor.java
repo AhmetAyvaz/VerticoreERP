@@ -79,6 +79,10 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
     }
 
     private ErpModule resolveModule(String uri) {
+        // bkz. PROGRESS madde 126 - Pricing & Contract Engine uç noktaları PRICING modülüne map.
+        if (uri.startsWith("/api/v1/pricing/")) {
+            return ErpModule.PRICING;
+        }
         if (uri.startsWith("/api/sales/") || uri.startsWith("/api/sales-representatives")) {
             return ErpModule.SALES;
         }
@@ -125,6 +129,11 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 || uri.endsWith("/lock")
                 || uri.endsWith("/reopen")) {
             return PermissionLevel.APPROVE;
+        }
+        // bkz. PROGRESS madde 126 - fiyat HESAPLAMA salt-okunur bir sorgudur (POST olsa da);
+        // belge girişi yapan her SALES/PURCHASE kullanıcısı çağırır -> VIEW seviyesi yeterli.
+        if (uri.endsWith("/pricing/calculate") || uri.endsWith("/pricing/calculate-batch")) {
+            return PermissionLevel.VIEW;
         }
         if ("GET".equalsIgnoreCase(method)) {
             return PermissionLevel.VIEW;

@@ -25,6 +25,8 @@ const MODULES: { key: string; label: string }[] = [
   { key: 'SALES', label: 'Satış & Pazarlama' },
   { key: 'PURCHASE', label: 'Satın Alma' },
   { key: 'INVENTORY', label: 'Stok & Depo' },
+  // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (Pricing & Contract Engine).
+  { key: 'PRICING', label: 'Fiyat ve Anlaşma Yönetimi' },
   { key: 'FINANCE', label: 'Finans & Kasa/Banka' },
   { key: 'ACCOUNTING', label: 'Muhasebe' },
   { key: 'HR', label: 'İnsan Kaynakları' },
