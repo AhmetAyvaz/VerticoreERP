@@ -20,4 +20,6 @@ public interface EdefterJobRepository extends JpaRepository<EdefterJob, Long> {
             Long periodId, EdefterJobOperation operation, List<EdefterJobStatus> statuses);
 
     List<EdefterJob> findByStatusIn(List<EdefterJobStatus> statuses);
+
+    List<EdefterJob> findByCompanyIdAndPeriodIdOrderByIdDesc(Long companyId, Long periodId);
 }

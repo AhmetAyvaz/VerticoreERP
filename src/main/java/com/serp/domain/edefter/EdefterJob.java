@@ -69,4 +69,10 @@ public class EdefterJob {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "progress_json")
     private String progressJson;
+
+    /** bkz. PROGRESS madde 127 FAZ 2 (V92) - enqueue parametreleri; idempotency anahtarı
+     * bunlardan türetilir, runner çalıştırılırken çözülür. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "params_json")
+    private String paramsJson;
 }
