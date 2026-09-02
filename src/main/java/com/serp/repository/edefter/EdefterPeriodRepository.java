@@ -18,4 +18,11 @@ public interface EdefterPeriodRepository extends JpaRepository<EdefterPeriod, Lo
             Long companyId, Long fiscalYearId, Integer periodYear, Integer periodMonth);
 
     boolean existsByCompanyIdAndFiscalYearId(Long companyId, Long fiscalYearId);
+
+    /** bkz. PROGRESS madde 127 FAZ 5 - spec §8/§9. Verilen tarihi kapsayan, e-Defter kilidi
+     * LOCKED olan dönem(ler). */
+    List<EdefterPeriod> findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqualAndEdefterLockStatus(
+            Long companyId, java.time.LocalDate startBound, java.time.LocalDate endBound,
+            com.serp.domain.edefter.EdefterEnums.EdefterLockStatus edefterLockStatus);
 }
+

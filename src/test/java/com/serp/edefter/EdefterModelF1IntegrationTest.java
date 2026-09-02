@@ -291,15 +291,22 @@ class EdefterModelF1IntegrationTest {
         JournalEntryLine l1 = new JournalEntryLine();
         l1.setAccountCode("100.01");
         l1.setDebit(new BigDecimal("100.00"));
-        l1.setEdefterLineNumber(1L);
         e.addLine(l1);
         JournalEntryLine l2 = new JournalEntryLine();
         l2.setAccountCode("600.01");
         l2.setCredit(new BigDecimal("100.00"));
-        l2.setEdefterLineNumber(2L);
         e.addLine(l2);
-        e.setEdefterJournalNumber(4242L);
+        // Gerçek akış (bkz. FAZ 5 numaralandırma motoru): önce fiş+satırlar kaydedilir, SONRA
+        // müteselsil numaralar atanır. (Kilit trigger'ı V94 - numaralı fişe satır INSERT edilemez.)
         Long id = journalEntryRepository.saveAndFlush(e).getId();
+        em.clear();
+        JournalEntry persisted = journalEntryRepository.findById(id).orElseThrow();
+        persisted.setEdefterJournalNumber(4242L);
+        long ln = 1;
+        for (JournalEntryLine l : persisted.getLines()) {
+            l.setEdefterLineNumber(ln++);
+        }
+        journalEntryRepository.saveAndFlush(persisted);
         em.clear();
 
         JournalEntry re = journalEntryRepository.findById(id).orElseThrow();

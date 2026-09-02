@@ -72,6 +72,22 @@ public class EdefterController {
                 "periodId", periodId));
     }
 
+    /** spec §51 - Numbering + Lock. Müteselsil numaralandırma + dönem kilidi (spec §14-17).
+     * APPROVE seviyesi + {@code EDEFTER.NUMBER} düğümü (görev ayrılığı). */
+    @PostMapping("/periods/{periodId}/lock-and-number")
+    public ResponseEntity<Map<String, Object>> lockAndNumber(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        requireNode(u.userId(), "EDEFTER.NUMBER");
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        if (period.getStatus() != EdefterState.PRECHECK_PASSED) {
+            throw EdefterException.conflict("INVALID_STATE_FOR_NUMBERING",
+                    "Numaralandırma yalnızca PRECHECK_PASSED durumundan başlatılabilir (mevcut: " + period.getStatus() + ").");
+        }
+        var job = jobService.enqueue(u.companyId(), u.userId(), EdefterJobOperation.EDEFTER_NUMBERING, periodId, Map.of());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "ACCEPTED", "jobId", job.getJobId(), "periodId", periodId));
+    }
+
     /** En son (ya da verilen {@code runId}) ön kontrol bulguları. */
     @GetMapping("/periods/{periodId}/pre-check-results")
     public List<EdefterPrecheckResultDto> preCheckResults(

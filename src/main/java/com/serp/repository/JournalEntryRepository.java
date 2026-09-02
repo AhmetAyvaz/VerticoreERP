@@ -16,6 +16,20 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     List<JournalEntry> findByCompanyIdAndEntryDateBetweenOrderByEntryDateAscIdAsc(
             Long companyId, LocalDate start, LocalDate end);
 
+    /** bkz. PROGRESS madde 127 FAZ 5 - bir e-Defter dönemine atanmış fişler (numaralandırma /
+     * XML üretimi / kilit doğrulaması için). */
+    List<JournalEntry> findByEdefterPeriodIdOrderByEdefterJournalNumberAsc(Long edefterPeriodId);
+
+    /** Bir mali yılın en yüksek atanmış müteselsil yevmiye numarası (spec §14 - müteselsil
+     * mali yıl boyunca sürer). */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(max(e.edefterJournalNumber), 0) from JournalEntry e "
+                    + "where e.companyId = :companyId and e.entryDate between :start and :end")
+    long maxEdefterJournalNumberInRange(
+            @org.springframework.data.repository.query.Param("companyId") Long companyId,
+            @org.springframework.data.repository.query.Param("start") LocalDate start,
+            @org.springframework.data.repository.query.Param("end") LocalDate end);
+
     /** bkz. GÖREV bölüm 5.C (madde 48) - bir fişin ZATEN ters kaydı (storno) atılmış mı? -
      * çift-storno'yu engellemek için. */
     boolean existsByCompanyIdAndReversalOfEntryId(Long companyId, Long reversalOfEntryId);

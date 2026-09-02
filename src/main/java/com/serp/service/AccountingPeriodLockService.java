@@ -21,10 +21,15 @@ public class AccountingPeriodLockService {
 
     private final FiscalYearRepository fiscalYearRepository;
     private final SystemParameterService systemParameterService;
+    private final com.serp.service.edefter.EdefterJournalLockService edefterJournalLockService;
 
-    public AccountingPeriodLockService(FiscalYearRepository fiscalYearRepository, SystemParameterService systemParameterService) {
+    public AccountingPeriodLockService(
+            FiscalYearRepository fiscalYearRepository,
+            SystemParameterService systemParameterService,
+            com.serp.service.edefter.EdefterJournalLockService edefterJournalLockService) {
         this.fiscalYearRepository = fiscalYearRepository;
         this.systemParameterService = systemParameterService;
+        this.edefterJournalLockService = edefterJournalLockService;
     }
 
     /**
@@ -51,5 +56,7 @@ public class AccountingPeriodLockService {
                         "İşlem tarihi (" + entryDate + ") muhasebe kilit tarihinin (" + lockDate + ") üzerinde/öncesinde - işlem yapılamaz.");
             }
         }
+        // bkz. PROGRESS madde 127 FAZ 5 - e-Defter kilidi (muhasebe kapanışından AYRI, spec §6/§8).
+        edefterJournalLockService.assertNotEdefterLocked(companyId, entryDate);
     }
 }
