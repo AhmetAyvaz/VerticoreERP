@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ReorderAlertRow, Warehouse } from '../../api/types'
-import { AlertOctagon, FileSpreadsheet, Printer, ShoppingCart, Truck, Warehouse as WarehouseIcon } from 'lucide-react'
+import {
+  AlertOctagon,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileSpreadsheet,
+  Printer,
+  ShoppingCart,
+  Truck,
+  Warehouse as WarehouseIcon,
+} from 'lucide-react'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
+import { PortalMenu } from '../../components/PortalMenu'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
@@ -28,6 +39,12 @@ export function ReorderAlertsPage() {
 
   const [search, setSearch] = useState('')
   const [warehouseIds, setWarehouseIds] = useState<number[]>([])
+  // bkz. PROGRESS madde 124 bölüm 5 - ek filtreler + daraltılabilir özet + İşlemler dropdown.
+  const [belowLimitFilter, setBelowLimitFilter] = useState<'ALL' | 'BELOW'>('ALL')
+  const [onWayFilter, setOnWayFilter] = useState<'ALL' | 'ON_WAY' | 'NOT_ON_WAY'>('ALL')
+  const [summaryCollapsed, setSummaryCollapsed] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsRef = useRef<HTMLButtonElement>(null)
 
   const load = () => {
     setLoading(true)
@@ -45,6 +62,8 @@ export function ReorderAlertsPage() {
   const clearFilters = () => {
     setSearch('')
     setWarehouseIds([])
+    setBelowLimitFilter('ALL')
+    setOnWayFilter('ALL')
   }
 
   const filteredRows = useMemo(() => {
@@ -52,9 +71,12 @@ export function ReorderAlertsPage() {
     return rows.filter((r) => {
       if (term && !(r.stockCode?.toLowerCase().includes(term) || r.productName.toLowerCase().includes(term))) return false
       if (warehouseIds.length && !(r.warehouseId != null && warehouseIds.includes(r.warehouseId))) return false
+      if (belowLimitFilter === 'BELOW' && !(r.qtyAvailable < r.minLimit)) return false
+      if (onWayFilter === 'ON_WAY' && !(r.qtyOnWay > 0)) return false
+      if (onWayFilter === 'NOT_ON_WAY' && r.qtyOnWay > 0) return false
       return true
     })
-  }, [rows, search, warehouseIds])
+  }, [rows, search, warehouseIds, belowLimitFilter, onWayFilter])
 
   const kpi = useMemo(
     () => ({
@@ -94,6 +116,8 @@ export function ReorderAlertsPage() {
       />
 
       <div className="card">
+        {/* bkz. PROGRESS madde 124 bölüm 5 - filtre barı Fatura Listesi standardıyla hizalandı;
+            dışa aktarma butonları sağ üstteki "İşlemler" dropdown'ında toplandı. */}
         <div className="report-toolbar">
           <label>
             Urun Ara
@@ -107,6 +131,21 @@ export function ReorderAlertsPage() {
               onChange={setWarehouseIds}
             />
           </label>
+          <label>
+            Kritik Limit Altında Kalanlar
+            <select value={belowLimitFilter} onChange={(e) => setBelowLimitFilter(e.target.value as 'ALL' | 'BELOW')}>
+              <option value="ALL">Tümü</option>
+              <option value="BELOW">Yalnızca limit altındakiler</option>
+            </select>
+          </label>
+          <label>
+            Yolda Olanlar
+            <select value={onWayFilter} onChange={(e) => setOnWayFilter(e.target.value as 'ALL' | 'ON_WAY' | 'NOT_ON_WAY')}>
+              <option value="ALL">Tümü</option>
+              <option value="ON_WAY">Yolda olanlar</option>
+              <option value="NOT_ON_WAY">Yolda olmayanlar</option>
+            </select>
+          </label>
           <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
             {loading ? 'Yukleniyor…' : 'Getir'}
           </button>
@@ -114,18 +153,36 @@ export function ReorderAlertsPage() {
             Filtreleri Temizle
           </button>
           <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
+            <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
+              İşlemler <ChevronDown size={14} />
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdir
-            </button>
+            <PortalMenu open={actionsOpen} anchorRef={actionsRef} onClose={() => setActionsOpen(false)} align="right" minWidth={200}>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); exportCsv() }}>
+                <FileSpreadsheet size={14} /> Excel'e Aktar
+              </button>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
+                <Printer size={14} /> PDF İndir
+              </button>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
+                <Printer size={14} /> Yazdır
+              </button>
+            </PortalMenu>
           </div>
         </div>
 
+        <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', margin: '0.25rem 0 -0.25rem' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setSummaryCollapsed((v) => !v)}
+            title={summaryCollapsed ? 'Özeti göster' : 'Özeti gizle'}
+          >
+            {summaryCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
+            {summaryCollapsed ? ' Özeti Göster' : ' Özeti Gizle'}
+          </button>
+        </div>
+
+        {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card kpi-card-danger">
             <div className="kpi-card-label">
@@ -155,6 +212,7 @@ export function ReorderAlertsPage() {
             <div className="kpi-card-value">{kpi.warehouseCount}</div>
           </div>
         </div>
+        )}
 
         <div className="report-table-scroll">
           <table className="items-table">

@@ -3,9 +3,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
-import type { Customer, DeliveryNote, Driver, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
+import type { Customer, DeliveryNote, Driver, Order, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
+import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 
 interface Line {
@@ -16,6 +17,8 @@ interface Line {
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince Ana Birim'e cevirme carpani. */
   unitMultiplier: number
   isSecondaryUnit: boolean
+  /** bkz. PROGRESS madde 124 bölüm 1 - hangi siparişten geldiği (çoklu-sipariş seçimi). */
+  sourceOrderId?: number
 }
 
 function emptyLine(): Line {
@@ -53,6 +56,10 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [carrierTitle, setCarrierTitle] = useState('')
   const [drivers, setDrivers] = useState<Driver[]>([])
   const [lines, setLines] = useState<Line[]>([emptyLine()])
+  // bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi": seçilen müşterinin açık siparişlerinden
+  // bir/birden fazlasını seçip kalemlerini irsaliyeye aktarır (Fatura formundaki desenle simetrik).
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([])
+  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // Durum Bazlı Yetkilendirme Kontrolü (State Guard): TASLAK olmayan bir kayıt bu forma
   // `?editId=` ile geldiğinde SALT OKUNUR render edilir (JournalEntryDetailPage.tsx'teki
@@ -96,8 +103,40 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     apiClient.get<Driver[]>('/api/inventory/drivers').then((res) => setDrivers(res.data))
+    if (direction === 'SALES') {
+      apiClient.get<Order[]>('/api/sales/orders').then((res) => setCustomerOrders(res.data)).catch(() => {})
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
+
+  // bkz. PROGRESS madde 124 bölüm 1 - seçili müşterinin kalemleri sevk edilebilir (Onaylı / Kısmen
+  // Sevk) siparişleri.
+  const customerOpenOrders = customerOrders.filter(
+    (o) =>
+      direction === 'SALES' &&
+      partyId !== '' &&
+      String(o.customerId ?? '') === partyId &&
+      ['APPROVED', 'PARTIALLY_FULFILLED'].includes(o.status ?? ''),
+  )
+
+  const applyOrderSelection = (ids: number[]) => {
+    setSelectedOrderIds(ids)
+    const chosen = customerOpenOrders.filter((o) => o.id != null && ids.includes(o.id))
+    const orderLines: Line[] = chosen.flatMap((o) =>
+      (o.items ?? []).map((it) => ({
+        ...emptyLine(),
+        productId: String(it.productId ?? ''),
+        quantity: String(it.quantity ?? '1'),
+        unitPrice: String(it.unitPrice ?? '0'),
+        sourceOrderId: o.id,
+      })),
+    )
+    setLines((prev) => {
+      const manual = prev.filter((l) => l.productId && !l.sourceOrderId)
+      const combined = [...manual, ...orderLines]
+      return combined.length ? combined : [emptyLine()]
+    })
+  }
 
   useEffect(() => {
     if (!editId) return
@@ -130,6 +169,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
 
   // bkz. PROGRESS.md madde 34 - musteri secildiginde sevkiyat adresi serbest metin degil,
   // o carinin tanimli SHIPPING/BOTH adreslerinden dropdown ile secilir (yalnizca SALES yonu).
+  // bkz. PROGRESS madde 124 bölüm 1 - müşteri değişince sipariş seçimi + o siparişlerden gelen
+  // kalemler temizlenir (edit ilk yüklemesinde selectedOrderIds zaten boş - regresyon yok).
+  useEffect(() => {
+    setSelectedOrderIds([])
+    setLines((prev) => {
+      const kept = prev.filter((l) => l.productId && !l.sourceOrderId)
+      return kept.length ? kept : [emptyLine()]
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyId])
+
   useEffect(() => {
     setShippingAddressId('')
     if (!shippingAddressIdActive || !partyId) {
@@ -216,6 +266,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             unitMultiplier: l.unitMultiplier,
             isSecondaryUnit: l.isSecondaryUnit,
           })),
+        // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
+        // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
+        sourceOrderIds: direction === 'SALES' && selectedOrderIds.length ? selectedOrderIds : undefined,
       }
       if (editId) {
         await apiClient.put(`/api/delivery-notes/${editId}`, payload)
@@ -285,6 +338,22 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {/* bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi" (çoklu): seçilen açık siparişlerin
+                tüm kalemleri irsaliye kalemleri tablosuna otomatik aktarılır (yalnızca SALES). */}
+            {direction === 'SALES' && !isReadOnly && partyId && (
+              <label>
+                Sipariş Seçimi
+                <MultiSelectDropdown
+                  options={customerOpenOrders.map((o) => ({
+                    value: o.id!,
+                    label: `${o.orderNumber ?? ''} — ${o.orderDate} · ${(o.items ?? []).length} kalem`,
+                  }))}
+                  value={selectedOrderIds}
+                  onChange={applyOrderSelection}
+                  placeholder={customerOpenOrders.length ? 'Sipariş seçiniz (çoklu)...' : 'Bu müşteriye ait açık sipariş yok'}
+                />
               </label>
             )}
             {deliveryDateActive && (

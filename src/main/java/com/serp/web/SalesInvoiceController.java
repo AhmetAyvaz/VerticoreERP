@@ -54,6 +54,8 @@ public class SalesInvoiceController {
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
     private final com.serp.repository.ProductRepository productRepository;
     private final com.serp.repository.CreditNoteRepository creditNoteRepository;
+    private final com.serp.repository.SalesOrderRepository salesOrderRepository;
+    private final com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -69,7 +71,9 @@ public class SalesInvoiceController {
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
             com.serp.repository.ProductRepository productRepository,
-            com.serp.repository.CreditNoteRepository creditNoteRepository) {
+            com.serp.repository.CreditNoteRepository creditNoteRepository,
+            com.serp.repository.SalesOrderRepository salesOrderRepository,
+            com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -84,6 +88,8 @@ public class SalesInvoiceController {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.productRepository = productRepository;
         this.creditNoteRepository = creditNoteRepository;
+        this.salesOrderRepository = salesOrderRepository;
+        this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
     }
 
     @GetMapping
@@ -112,6 +118,26 @@ public class SalesInvoiceController {
      * yaptigi is'in AYNISI, sadece kaynak burada onceden hazirlanmis Fatura kalemleri (kullanicinin
      * formda gozden gecirip degistirebildigi) uzerinden calisir - stok tekrar dusurulmez (stok zaten
      * Irsaliye olusturulurken islenmisti), yalnizca iliski/durum kurulur. */
+    /** bkz. PROGRESS madde 124 bölüm 1 - Fatura formundaki çoklu-sipariş dropdown'ından seçilen
+     * siparişler için sales_order_invoices join satırlarını kurar (belge zinciri). Kalemler zaten
+     * istemcide faturaya aktarılmıştır; burada yalnızca ilişki kurulur (madde 123 `convertMany`
+     * ile TUTARLI - stok/fulfillment fatura ONAYINDA işler). */
+    private void linkSourceOrders(Invoice savedInvoice, List<Long> orderIds, Long companyId) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        for (Long orderId : orderIds.stream().distinct().toList()) {
+            com.serp.domain.order.SalesOrder order = salesOrderRepository
+                    .findById(orderId)
+                    .filter(o -> companyId.equals(o.getCompanyId()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
+            var linkId = new com.serp.domain.order.SalesOrderInvoiceId(order.getId(), savedInvoice.getId());
+            if (!salesOrderInvoiceRepository.existsById(linkId)) {
+                salesOrderInvoiceRepository.save(new com.serp.domain.order.SalesOrderInvoice(order.getId(), savedInvoice.getId()));
+            }
+        }
+    }
+
     private void linkSourceDeliveryNotes(Invoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
         if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
             return;
@@ -227,6 +253,7 @@ public class SalesInvoiceController {
         invoice.setCreatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
+        linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
 
         domainEventDispatcher.publish(DomainEvent.of(
                 DomainEventType.INVOICE_CREATED,
@@ -380,6 +407,7 @@ public class SalesInvoiceController {
                     if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
                         throw new BusinessRuleViolationException("Yalnızca Taslak durumundaki fatura onaya gönderilebilir: id=" + id);
                     }
+                    validateHeaderForApproval(invoice, companyId);
                     invoice.setStatus(com.serp.domain.common.DocumentStatus.PENDING_APPROVAL);
                     return ResponseEntity.ok(invoiceMapper.toDto(invoiceRepository.save(invoice)));
                 })
@@ -414,9 +442,37 @@ public class SalesInvoiceController {
     /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT/PENDING_APPROVAL
      * -> APPROVED, efaturaStatus NONE -> PENDING (Yevmiye Fişi HENÜZ kesilmez, bkz. confirmEfatura). */
     @PostMapping("/{id}/approve")
+    @Transactional
     public ResponseEntity<InvoiceDto> approve(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        // bkz. PROGRESS madde 124 bölüm 2 - tek adımlı (DRAFT -> APPROVED, geriye dönük uyum) yolda
+        // da zorunlu-alan kontrolü uygulanır; siparişten dönüştürülmüş eksik taslak onaylanamaz.
+        invoiceRepository
+                .findById(id)
+                .filter(i -> companyId.equals(i.getCompanyId()))
+                .filter(i -> i.getStatus() == com.serp.domain.common.DocumentStatus.DRAFT)
+                .ifPresent(i -> validateHeaderForApproval(i, companyId));
         Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
         return ResponseEntity.ok(invoiceMapper.toDto(approved));
+    }
+
+    /** bkz. PROGRESS madde 124 bölüm 2 - Taslak DIŞINA çıkan HER fatura (nasıl oluşmuş olursa
+     * olsun - manuel, siparişten dönüşüm, çoklu-sipariş birleştirme) aynı {@code field_definitions}
+     * zorunlu-alan kontrolünden geçer. `create()`'teki AYNI anahtar seti, kaynak bu kez kaydedilmiş
+     * {@link Invoice} entity'sidir. */
+    private void validateHeaderForApproval(Invoice invoice, Long companyId) {
+        Map<String, Object> headerValues = new java.util.HashMap<>();
+        headerValues.put("customer_id", invoice.getCustomerId() == null ? "" : invoice.getCustomerId());
+        headerValues.put("payment_type", invoice.getPaymentType() == null ? "" : invoice.getPaymentType().name());
+        headerValues.put("tasiyici_firma", invoice.getCarrierCompany() == null ? "" : invoice.getCarrierCompany());
+        headerValues.put("surucu_adi", invoice.getDriverName() == null ? "" : invoice.getDriverName());
+        headerValues.put("arac_plakasi", invoice.getVehiclePlate() == null ? "" : invoice.getVehiclePlate());
+        headerValues.put("invoice_profile", invoice.getInvoiceProfile() == null ? "" : invoice.getInvoiceProfile());
+        headerValues.put("invoice_type", invoice.getInvoiceType() == null ? "" : invoice.getInvoiceType());
+        headerValues.put("waybill_number", invoice.getWaybillNumber() == null ? "" : invoice.getWaybillNumber());
+        headerValues.put("order_number", invoice.getOrderNumber() == null ? "" : invoice.getOrderNumber());
+        headerValues.put("contract_number", invoice.getContractNumber() == null ? "" : invoice.getContractNumber());
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, headerValues);
     }
 
     /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" -&gt; "GİB Onayı Bekleniyor". */

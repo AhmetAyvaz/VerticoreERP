@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { JournalEntryAccountsCell } from '../../components/JournalEntryAccountsCell'
 import { RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
@@ -27,6 +28,16 @@ function fisTipiLabel(entry: { voucherType?: string; entryType?: string }): stri
   const t = entry.voucherType ?? entry.entryType
   if (!t || t === 'OTOMATIK') return LEGAL_TYPE_LABELS.MAHSUP
   return LEGAL_TYPE_LABELS[t] ?? t
+}
+
+/** bkz. PROGRESS madde 124 bölüm 3 - Fiş Tipi rozetleri artık tipe göre farklı soft renk taşır
+ * (Fatura Listesi rozet temasıyla tutarlı). */
+const FIS_TIPI_BADGE_CLASS: Record<string, string> = {
+  'Mahsup Fişi': 'status-badge-purple',
+  'Tahsil Fişi': 'status-badge-green',
+  'Tediye Fişi': 'status-badge-red',
+  'Açılış Fişi': 'status-badge-blue',
+  'Kapanış Fişi': 'status-badge-orange',
 }
 
 const REQUIRED_OTOMATIK_WARNING =
@@ -110,7 +121,9 @@ export function JournalEntryListPage() {
       enumOptions: Object.values(LEGAL_TYPE_LABELS),
       render: (e) => (
         <span title={e.entryType === 'OTOMATIK' ? REQUIRED_OTOMATIK_WARNING : undefined}>
-          <span className="status-badge status-approved">{fisTipiLabel(e)}</span>
+          <span className={`status-badge ${FIS_TIPI_BADGE_CLASS[fisTipiLabel(e)] ?? 'status-badge-purple'}`}>
+            {fisTipiLabel(e)}
+          </span>
         </span>
       ),
     },
@@ -135,15 +148,9 @@ export function JournalEntryListPage() {
       header: 'Satır (Hesaplar)',
       accessor: (e) => (e.lineAccountCodes ?? []).join(', '),
       filterType: 'text',
-      render: (e) => (
-        <span style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-          {(e.lineAccountCodes ?? []).map((code, idx) => (
-            <span key={idx} className="status-badge status-default" style={{ fontSize: '0.72rem' }}>
-              {code}
-            </span>
-          ))}
-        </span>
-      ),
+      // bkz. PROGRESS madde 124 bölüm 4 - hesap kodu rozetleri + göz ikonu (hover özet popover /
+      // tıklama ile geniş hesap detay modalı).
+      render: (e) => <JournalEntryAccountsCell entry={e} />,
     },
     {
       key: 'total',

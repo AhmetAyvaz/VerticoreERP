@@ -44,6 +44,10 @@ public class DeliveryNoteDto {
     /** bkz. master prompt bölüm 4.5 (V42) - resmi GİB e-İrsaliye şablonunun ETTN'i. */
     private String ettn;
     private List<DeliveryNoteItemDto> items = new ArrayList<>();
+    /** bkz. PROGRESS madde 124 bölüm 1 - İrsaliye formundaki çoklu-sipariş seçim dropdown'ından
+     * gelen kaynak sipariş id'leri (yalnızca istek; kalıcı değil). create() bunlar için
+     * sales_order_delivery_notes join satırlarını kurar (belge zinciri). */
+    private List<Long> sourceOrderIds;
 
     /** bkz. GÖREV bölüm 3 - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
     private String warehouseName;

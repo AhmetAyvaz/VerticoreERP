@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product } from '../../api/types'
+import type { Product, ProductType } from '../../api/types'
 import { ArrowLeftRight, ChevronDown, FileText, Package, Plus } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
@@ -20,8 +20,20 @@ import { StockTransferModal } from './StockTransferModal'
  * tam sayfa `/inventory/products/new` ve `/inventory/products/:id/edit`
  * rotalarina yonlendirir (bkz. ProductFormPage.tsx).
  */
+// bkz. PROGRESS madde 124 bölüm 3 - "TİP" kolonu: kod yerine Türkçe ad + değer-bazlı soft renkli
+// badge (Fatura Listesi rozet temasıyla tutarlı). Seed kodları için sabit renk eşlemesi; özel
+// eklenmiş tipler nötr `.status-badge` alır.
+const PRODUCT_TYPE_BADGE_CLASS: Record<string, string> = {
+  TICARI_MAL: 'status-badge-blue',
+  HAMMADDE: 'status-badge-amber',
+  YARI_MAMUL: 'status-badge-purple',
+  MAMUL: 'status-badge-green',
+  HIZMET: 'status-badge-gray',
+}
+
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
+  const [productTypes, setProductTypes] = useState<ProductType[]>([])
   const [transferModalOpen, setTransferModalOpen] = useState(false)
   // bkz. PROGRESS madde 120 bölüm 1 - "Stok Açılış Fişi Ekle" + "Depo Transfer Fişi Ekle"
   // butonları Fatura listesi stilinde tek "Fiş İşlemleri" dropdown'ında birleştirildi
@@ -35,6 +47,16 @@ export function ProductListPage() {
   }
 
   useEffect(load, [])
+
+  useEffect(() => {
+    apiClient
+      .get<ProductType[]>('/api/inventory/product-types')
+      .then((res) => setProductTypes(res.data))
+      .catch(() => {})
+  }, [])
+
+  const productTypeName = (code?: string) =>
+    productTypes.find((t) => t.code === code)?.name ?? code ?? '-'
 
   const openNew = () => navigate('/inventory/products/new')
   const openEdit = (product: Product) => navigate(`/inventory/products/${product.id}/edit`)
@@ -62,9 +84,20 @@ export function ProductListPage() {
     {
       key: 'productType',
       header: 'Tip',
-      accessor: (p) => p.productType,
+      accessor: (p) => productTypeName(p.productType),
       filterType: 'enum',
-      enumOptions: ['TICARI_MAL', 'HAMMADDE', 'YARI_MAMUL', 'MAMUL', 'HIZMET'],
+      enumOptions: productTypes.length
+        ? productTypes.map((t) => t.name)
+        : ['Ticari Mal', 'Hammadde', 'Yarı Mamul', 'Mamul', 'Hizmet'],
+      width: '130px',
+      render: (p) =>
+        p.productType ? (
+          <span className={`status-badge ${PRODUCT_TYPE_BADGE_CLASS[p.productType] ?? ''}`}>
+            {productTypeName(p.productType)}
+          </span>
+        ) : (
+          '-'
+        ),
     },
     { key: 'barcode', header: 'Barkod', accessor: (p) => p.primaryBarcode ?? '-', filterType: 'text' },
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },

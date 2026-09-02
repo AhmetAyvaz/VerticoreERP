@@ -6,6 +6,7 @@ import type { Customer, DeliveryNote, Invoice, InvoiceItem, Order, PartyAddress,
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
+import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 
@@ -111,10 +112,9 @@ export function SalesInvoiceFormPage() {
   // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A: "İrsaliye No" artık serbest metin değil,
   // seçili müşterinin AÇIK (status=OPEN) irsaliyelerinden seçilen bir dropdown'dır.
   const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
-  // bkz. PROGRESS madde 122 bölüm 3 - "Sipariş Bilgisi Ekle": seçili müşterinin AÇIK/ONAYLI
-  // siparişlerinden bir veya birden fazlasını seçip kalemlerini faturaya aktarır (İrsaliye
-  // Bilgisi Ekle deseninin simetriği).
-  const [showOrderInfo, setShowOrderInfo] = useState(false)
+  // bkz. PROGRESS madde 124 bölüm 1 (madde 122'nin evrimi) - "Sipariş Seçimi": müşteri seçilince
+  // aktifleşen ÇOKLU SEÇİM dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
+  // (tekli "Siparis No" text alanı KALDIRILDI).
   const [customerOrders, setCustomerOrders] = useState<Order[]>([])
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
 
@@ -155,9 +155,14 @@ export function SalesInvoiceFormPage() {
       ['APPROVED', 'PARTIALLY_FULFILLED', 'PARTIALLY_RECEIVED'].includes(o.status ?? ''),
   )
 
-  const toggleOrder = (order: Order, checked: boolean) => {
-    if (checked) {
-      const lines: FormItem[] = (order.items ?? []).map((it) => ({
+  // bkz. PROGRESS madde 124 bölüm 1 - seçim her değiştiğinde kalem tablosu sıfırdan hesaplanır:
+  // manuel eklenen (kaynak-sipariş id'si olmayan) satırlar korunur, sipariş kaynaklı satırlar
+  // seçili siparişlerden yeniden üretilir.
+  const applyOrderSelection = (ids: number[]) => {
+    setSelectedOrderIds(ids)
+    const chosen = customerOpenOrders.filter((o) => o.id != null && ids.includes(o.id))
+    const orderLines: FormItem[] = chosen.flatMap((o) =>
+      (o.items ?? []).map((it) => ({
         ...emptyItem,
         productId: it.productId ?? 0,
         quantity: it.quantity ?? 1,
@@ -165,25 +170,15 @@ export function SalesInvoiceFormPage() {
         vatRate: it.vatRate ?? 20,
         discountMode: 'percent' as const,
         discount1: it.discountRate ?? 0,
-        sourceOrderId: order.id,
-      }))
-      setSelectedOrderIds((prev) => [...prev, order.id!])
-      setItems((prev) => [...prev.filter((it) => it.productId || it.sourceOrderId), ...lines])
-      setOrderNumber((prev) => (prev ? `${prev}, ${order.orderNumber ?? ''}` : order.orderNumber ?? ''))
-    } else {
-      setSelectedOrderIds((prev) => prev.filter((id) => id !== order.id))
-      setItems((prev) => {
-        const kept = prev.filter((it) => it.sourceOrderId !== order.id)
-        return kept.length ? kept : [{ ...emptyItem }]
-      })
-      setOrderNumber((prev) =>
-        prev
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => s && s !== order.orderNumber)
-          .join(', '),
-      )
-    }
+        sourceOrderId: o.id,
+      })),
+    )
+    setItems((prev) => {
+      const manual = prev.filter((it) => it.productId && !it.sourceOrderId)
+      const combined = [...manual, ...orderLines]
+      return combined.length ? combined : [{ ...emptyItem }]
+    })
+    setOrderNumber(chosen.map((o) => o.orderNumber ?? '').filter(Boolean).join(', '))
   }
 
   // bkz. GÖREV bölüm 4.A - seçili müşterinin AÇIK irsaliyeleri (state.linkedInvoiceId'si olmayan,
@@ -226,6 +221,14 @@ export function SalesInvoiceFormPage() {
   // carinin tanimli BILLING/BOTH adreslerinden dropdown ile secilir.
   useEffect(() => {
     setBillingAddressId('')
+    // bkz. PROGRESS madde 124 bölüm 1 - müşteri değişince önceki müşterinin sipariş seçimi ve o
+    // siparişlerden gelen kalemler temizlenir (edit ilk yüklemesinde bu effect prefill'den SONRA
+    // çalışsa da selectedOrderIds zaten boş olur - regresyon yok).
+    setSelectedOrderIds([])
+    setItems((prev) => {
+      const kept = prev.filter((it) => it.productId && !it.sourceOrderId)
+      return kept.length ? kept : [{ ...emptyItem }]
+    })
     if (!customerId) {
       setBillingAddresses([])
       return
@@ -402,6 +405,9 @@ export function SalesInvoiceFormPage() {
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
         sourceDeliveryNoteIds,
+        // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
+        // sales_order_invoices join satırlarını kurar (belge zinciri).
+        sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
         items: items
           .filter((it) => it.productId)
           .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, ...rest }) => rest),
@@ -601,58 +607,32 @@ export function SalesInvoiceFormPage() {
                 )}
               </label>
             )}
-            {/* bkz. PROGRESS madde 122 bölüm 3 - "Sipariş Bilgisi Ekle": seçili müşterinin açık
-                siparişlerini süzüp seçilenlerin kalemlerini faturaya aktarır. */}
-            <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
-              <input
-                type="checkbox"
-                checked={showOrderInfo}
-                onChange={(e) => {
-                  setShowOrderInfo(e.target.checked)
-                  if (!e.target.checked) {
-                    // kapatınca sipariş kaynaklı satırlar geri çekilir
-                    setSelectedOrderIds([])
-                    setItems((prev) => {
-                      const kept = prev.filter((it) => !it.sourceOrderId)
-                      return kept.length ? kept : [{ ...emptyItem }]
-                    })
-                  }
-                }}
-              />
-              Sipariş Bilgisi Ekle
-            </label>
-            {showOrderInfo && (
-              <div style={{ gridColumn: '1 / -1' }}>
-                {!customerId ? (
-                  <p className="form-hint">Önce müşteri seçiniz.</p>
-                ) : customerOpenOrders.length === 0 ? (
-                  <p className="form-hint">Bu müşteriye ait açık/onaylı sipariş bulunamadı.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.6rem' }}>
-                    <span className="form-hint" style={{ marginBottom: '0.15rem' }}>
-                      Faturaya aktarılacak siparişleri seçin — kalemler otomatik eklenir:
-                    </span>
-                    {customerOpenOrders.map((o) => (
-                      <label key={o.id} className="field-checkbox" style={{ margin: 0 }}>
-                        <input
-                          type="checkbox"
-                          checked={selectedOrderIds.includes(o.id!)}
-                          onChange={(e) => toggleOrder(o, e.target.checked)}
-                        />
-                        <span className="doc-number-badge" style={{ cursor: 'default' }}>{o.orderNumber}</span>
-                        <span className="form-hint">
-                          {o.orderDate} · {(o.grandTotal ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {o.currency ?? 'TRY'} · {(o.items ?? []).length} kalem
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi": müşteri seçilince aktifleşen çoklu
+                seçim dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
+                (tekli "Siparis No" text alanı KALDIRILDI). */}
             {orderNumberActive && (
-              <label>
-                Siparis No
-                <input value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} readOnly={selectedOrderIds.length > 0} />
+              <label style={{ gridColumn: '1 / -1' }}>
+                Sipariş Seçimi (Sipariş No)
+                {!customerId ? (
+                  <p className="form-hint" style={{ margin: '0.25rem 0 0' }}>Önce müşteri seçiniz.</p>
+                ) : (
+                  <>
+                    <MultiSelectDropdown
+                      options={customerOpenOrders.map((o) => ({
+                        value: o.id!,
+                        label: `${o.orderNumber ?? ''} — ${o.orderDate} · ${(o.grandTotal ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ${o.currency ?? 'TRY'} · ${(o.items ?? []).length} kalem`,
+                      }))}
+                      value={selectedOrderIds}
+                      onChange={applyOrderSelection}
+                      placeholder={customerOpenOrders.length ? 'Sipariş seçiniz (çoklu)...' : 'Bu müşteriye ait açık sipariş yok'}
+                    />
+                    {selectedOrderIds.length > 0 && (
+                      <span className="form-hint" style={{ marginTop: '0.25rem' }}>
+                        Seçili siparişlerin kalemleri aşağıdaki tabloya eklendi.
+                      </span>
+                    )}
+                  </>
+                )}
               </label>
             )}
             {paymentTypeActive && (

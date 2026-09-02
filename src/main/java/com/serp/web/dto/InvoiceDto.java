@@ -50,6 +50,10 @@ public class InvoiceDto {
      * INVOICED'a çevirir ve invoice_delivery_notes bağlantısını kurar (aynı stok-tekrar-etmeme
      * garantisi için - bkz. SalesInvoiceService.approve()'daki `fromDeliveryNote` kontrolü). */
     private List<Long> sourceDeliveryNoteIds;
+    /** bkz. PROGRESS madde 124 bölüm 1 - Fatura formundaki çoklu-sipariş seçim dropdown'ından gelen
+     * kaynak sipariş id'leri (yalnızca istek; kalıcı değil). create() bunlar için sales_order_invoices
+     * join satırlarını kurar - belge zinciri (madde 118/123). */
+    private List<Long> sourceOrderIds;
     private List<InvoiceItemDto> items = new ArrayList<>();
 
     /** bkz. GÖREV bölüm 3 (V48) - salt-okunur; bkz. Invoice.paymentStatus/remainingBalance. */

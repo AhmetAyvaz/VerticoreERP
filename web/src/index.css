@@ -649,6 +649,13 @@ select:disabled {
   color: #6d28d9;
   border-color: #ddd6fe;
 }
+/* bkz. PROGRESS madde 124 bölüm 3 - Yevmiye Fişi "Kapanış Fişi" rozeti (soft turuncu); amber'den
+ * (Hammadde / e-Arşiv) ayrı, daha turuncu bir ton. */
+.status-badge-orange {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fed7aa;
+}
 
 /* bkz. PROGRESS madde 118 bölüm 2 / madde 119 bölüm 1 - belge numarası hücreleri (TEK-XXXX,
  * SIP-XXXX, IRS-XXXX, FAT-XXXX) TÜM listelerde AYNI tıklanabilir, hafif yuvarlatılmış etiket/

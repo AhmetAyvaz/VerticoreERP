@@ -66,6 +66,8 @@ public class DeliveryNoteController {
     private final InvoiceRepository invoiceRepository;
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final com.serp.service.SystemParameterService systemParameterService;
+    private final com.serp.repository.SalesOrderRepository salesOrderRepository;
+    private final com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -83,7 +85,9 @@ public class DeliveryNoteController {
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
-            com.serp.service.SystemParameterService systemParameterService) {
+            com.serp.service.SystemParameterService systemParameterService,
+            com.serp.repository.SalesOrderRepository salesOrderRepository,
+            com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
@@ -100,6 +104,8 @@ public class DeliveryNoteController {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.systemParameterService = systemParameterService;
+        this.salesOrderRepository = salesOrderRepository;
+        this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
     }
 
     @GetMapping
@@ -220,6 +226,22 @@ public class DeliveryNoteController {
         applyRequestToDeliveryNote(deliveryNote, request, companyId, screenKey);
 
         DeliveryNote saved = deliveryNoteService.create(deliveryNote);
+        // bkz. PROGRESS madde 124 bölüm 1 - İrsaliye formundaki çoklu-sipariş dropdown'ından seçilen
+        // siparişler için sales_order_delivery_notes join satırları (belge zinciri). Yalnızca SALES;
+        // kalemler zaten istemcide aktarılmıştır, burada yalnızca ilişki kurulur.
+        if (direction == Direction.SALES && request.getSourceOrderIds() != null) {
+            for (Long orderId : request.getSourceOrderIds().stream().distinct().toList()) {
+                com.serp.domain.order.SalesOrder order = salesOrderRepository
+                        .findById(orderId)
+                        .filter(o -> companyId.equals(o.getCompanyId()))
+                        .orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
+                var linkId = new com.serp.domain.order.SalesOrderDeliveryNoteId(order.getId(), saved.getId());
+                if (!salesOrderDeliveryNoteRepository.existsById(linkId)) {
+                    salesOrderDeliveryNoteRepository.save(
+                            new com.serp.domain.order.SalesOrderDeliveryNote(order.getId(), saved.getId()));
+                }
+            }
+        }
         return enrich(deliveryNoteMapper.toDto(saved), saved, null);
     }
 
@@ -301,6 +323,7 @@ public class DeliveryNoteController {
      * DOKUNMAZ, yalnızca TASLAK -&gt; KAYDEDILDI (onay bekliyor). */
     @PostMapping("/{id}/submit-for-approval")
     public ResponseEntity<DeliveryNoteDto> submitForApproval(@PathVariable Long id) {
+        validateHeaderForApproval(id);
         DeliveryNote dn = deliveryNoteService.submitForApproval(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
@@ -310,8 +333,33 @@ public class DeliveryNoteController {
      * SİMETRİK). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<DeliveryNoteDto> approve(@PathVariable Long id) {
+        validateHeaderForApproval(id);
         DeliveryNote dn = deliveryNoteService.approve(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
+    /** bkz. PROGRESS madde 124 bölüm 2 - Taslak/Hazırlanıyor (OPEN) DIŞINA çıkan HER irsaliye
+     * (manuel veya siparişten dönüşüm) aynı {@code field_definitions} zorunlu-alan kontrolünden
+     * geçer; `create()`'teki AYNI anahtar seti, kaynak kaydedilmiş {@link DeliveryNote} entity'sidir. */
+    private void validateHeaderForApproval(Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        deliveryNoteRepository
+                .findById(id)
+                .filter(dn -> companyId.equals(dn.getCompanyId()))
+                .filter(dn -> dn.getStatus() == DeliveryNoteStatus.OPEN)
+                .ifPresent(dn -> {
+                    String screenKey = dn.getDirection() == Direction.SALES
+                            ? "sales.delivery_notes.form"
+                            : "purchases.delivery_notes.form";
+                    Map<String, Object> values = new java.util.HashMap<>();
+                    values.put("party_id", dn.getPartyId() == null ? "" : dn.getPartyId());
+                    values.put("warehouse_id", dn.getWarehouseId() == null ? "" : dn.getWarehouseId());
+                    values.put("delivery_date", dn.getDeliveryDate() == null ? "" : dn.getDeliveryDate());
+                    values.put("actual_ship_date", dn.getActualShipDate() == null ? "" : dn.getActualShipDate());
+                    values.put("vehicle_plate", dn.getVehiclePlate() == null ? "" : dn.getVehiclePlate());
+                    values.put("carrier_tax_number", dn.getCarrierTaxNumber() == null ? "" : dn.getCarrierTaxNumber());
+                    fieldDefinitionValidationService.validateCreate(companyId, screenKey, values);
+                });
     }
 
     @PostMapping("/{id}/reject-approval")
