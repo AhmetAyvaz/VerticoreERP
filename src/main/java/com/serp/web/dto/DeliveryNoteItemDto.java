@@ -22,6 +22,10 @@ public class DeliveryNoteItemDto {
     /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
     private String unitCode;
     private Boolean isSecondaryUnit;
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri/SKT. */
+    private String lotNo;
+    private String serialNo;
+    private java.time.LocalDate expiryDate;
 
     /** bkz. GÖREV bölüm 3 (madde 48) - satır tablosundaki ham `productId` gösterimi kaldırıldı;
      * salt-okunur, sunucu tarafında (N+1-önleyici toplu sorgu ile) çözülür. */

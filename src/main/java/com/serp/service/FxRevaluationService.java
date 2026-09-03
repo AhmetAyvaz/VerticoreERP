@@ -40,6 +40,8 @@ public class FxRevaluationService {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final ExchangeRateService exchangeRateService;
     private final JournalPostingService journalPostingService;
+    private final com.serp.repository.CashBankAccountRepository cashBankAccountRepository;
+    private final com.serp.repository.JournalEntryLineRepository journalEntryLineRepository;
 
     public FxRevaluationService(
             FxRevaluationRunRepository runRepository,
@@ -47,13 +49,17 @@ public class FxRevaluationService {
             InvoiceRepository invoiceRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             ExchangeRateService exchangeRateService,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            com.serp.repository.CashBankAccountRepository cashBankAccountRepository,
+            com.serp.repository.JournalEntryLineRepository journalEntryLineRepository) {
         this.runRepository = runRepository;
         this.lineRepository = lineRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.exchangeRateService = exchangeRateService;
         this.journalPostingService = journalPostingService;
+        this.cashBankAccountRepository = cashBankAccountRepository;
+        this.journalEntryLineRepository = journalEntryLineRepository;
     }
 
     public List<FxRevaluationRun> listRuns(Long companyId) {
@@ -83,6 +89,42 @@ public class FxRevaluationService {
                     "Alış Fat. " + safe(inv.getInvoiceNumber()), AP_ACCOUNT,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, false);
             if (l != null) out.add(l);
+        }
+
+        // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-004] carryover) - açık dövizli kasa/banka
+        // hesapları. currentBalance NATIVE para birimi kabul edilir; defter TL değeri o hesabın
+        // ilgili TDHP hesabının değerleme tarihine kadarki net bakiyesinden gelir.
+        for (var acc : cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId)) {
+            String cur = acc.getCurrency();
+            if (cur == null || "TRY".equalsIgnoreCase(cur) || acc.getAccountCode() == null
+                    || nz(acc.getCurrentBalance()).signum() == 0) {
+                continue;
+            }
+            BigDecimal valuationRate = safeRate(cur, valuationDate);
+            if (valuationRate == null || valuationRate.signum() <= 0) {
+                continue;
+            }
+            BigDecimal bookedTry = nzNull(journalEntryLineRepository.netBalanceAsOf(companyId, acc.getAccountCode(), valuationDate));
+            BigDecimal valuationTry = acc.getCurrentBalance().multiply(valuationRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal diff = valuationTry.subtract(bookedTry);
+            if (diff.signum() == 0) {
+                continue;
+            }
+            FxRevaluationLine l = new FxRevaluationLine();
+            l.setScope("CASH_BANK");
+            l.setReferenceId(acc.getId());
+            l.setReferenceLabel("Kasa/Banka: " + acc.getAccountName());
+            l.setPartyAccount(acc.getAccountCode());
+            l.setCurrency(cur);
+            l.setForeignAmount(acc.getCurrentBalance());
+            l.setBookedRate(acc.getCurrentBalance().signum() == 0 ? valuationRate
+                    : bookedTry.divide(acc.getCurrentBalance(), 6, RoundingMode.HALF_UP));
+            l.setValuationRate(valuationRate);
+            l.setBookedTry(bookedTry);
+            l.setValuationTry(valuationTry);
+            l.setDifference(diff);
+            l.setIsGain(diff.signum() > 0); // aktif hesap: değer artışı = kâr
+            out.add(l);
         }
         return out;
     }
@@ -173,7 +215,8 @@ public class FxRevaluationService {
 
     private Long postBuckets(Long companyId, FxRevaluationRun run, List<FxRevaluationLine> lines, Long userId, boolean reverse) {
         Long firstId = null;
-        for (String account : List.of(AR_ACCOUNT, AP_ACCOUNT)) {
+        java.util.List<String> accounts = lines.stream().map(FxRevaluationLine::getPartyAccount).distinct().toList();
+        for (String account : accounts) {
             for (boolean gain : new boolean[] {true, false}) {
                 BigDecimal amount = lines.stream()
                         .filter(l -> account.equals(l.getPartyAccount()) && Boolean.TRUE.equals(l.getIsGain()) == gain)
@@ -217,6 +260,14 @@ public class FxRevaluationService {
     private static BigDecimal sum(List<FxRevaluationLine> lines, boolean gain) {
         return lines.stream().filter(l -> Boolean.TRUE.equals(l.getIsGain()) == gain)
                 .map(l -> l.getDifference().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal nzNull(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     private static String safe(String s) {

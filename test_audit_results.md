@@ -116,8 +116,10 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 > ({PARTY_ACCOUNT} = 120.01/320.01, `fx_result` GAIN/LOSS koşulu → 646.01 / 656.01). Koşu
 > başına en çok 4 dengeli yevmiye fişi ((AR|AP)×(kâr|zarar)); **"Geri Al"** ters kayıt üretir.
 > `AccountingPeriodLockService` devrede. Test: `Madde132FxRevaluationTest` (değerleme + dengeli
-> 646/656 yevmiyesi + geri alma). Kısmi: kasa/banka/çek-senet bakiye değerlemesi bu turda
-> kapsam dışı (yalnız cari/fatura); dönem-sonu param snapshot ileride.
+> 646/656 yevmiyesi + geri alma). **madde 133 FAZ B carryover:** açık dövizli **kasa/banka**
+> hesapları da değerlemeye dahil edildi (defter TL değeri = ilgili TDHP hesabının ledger net
+> bakiyesi; `currentBalance` NATIVE kabul edilir). Kalan: çek/senet portföyü FX değerleme;
+> dönem-sonu param snapshot.
 
 - **İnceleyen Rol:** YMM / Denetçi
 - **Problem Açıklaması:** VUK 280 gereği dönem sonlarında (ve ara dönemlerde) açık dövizli cari/banka/kasa/çek-senet bakiyeleri **değerleme günü TCMB kuruyla** yeniden değerlenir; fark **646 Kambiyo Kârları / 656 Kambiyo Zararları**'na alınır. `grep -rn "646\|656"` → yalnız `JournalPostingService`/`FinanceJournalPostingService` içinde tekil işlem kur farkı (tahsilat/ödeme anında). **Toplu dönem-sonu değerleme ekranı ve fişi YOK.**
@@ -340,9 +342,10 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 > `StockLotController` (/api/inventory/stock-lots + /expiring). UI: Ürün kartı "Seri/Lot/SKT
 > Takibi" seçimi, Alış/Satış Fatura kalem satırında Lot/Seri/SKT girişi, yeni "SKT Yaklaşan/Geçen
 > Stok" raporu (/inventory/reports/expiring-lots). Test: `Madde132LotTrackingTest` (FEFO sırası,
-> SKT blokajı, zorunlu alan, takipsiz ürün no-op). Kısmi: İrsaliye (DeliveryNoteService) akışına
-> lot girişi henüz bağlanmadı (kolonlar hazır); "Seri No Sorgu (nerede/kimde)" ve "Lot
-> İzlenebilirlik" raporları ileride.
+> SKT blokajı, zorunlu alan, takipsiz ürün no-op). **madde 133 FAZ B carryover:** İrsaliye
+> (`DeliveryNoteService`) akışına lot girişi bağlandı (çıkış → FEFO + SKT blokajı, giriş → parti
+> kaydı; İrsaliye formu kalem satırında Lot/Seri/SKT alanı). Kalan: "Seri No Sorgu (nerede/kimde)"
+> ve "Lot İzlenebilirlik" raporları ileride.
 
 - **İnceleyen Rol:** Fabrika/Depo/Lojistik Sorumlusu & YMM
 - **Problem Açıklaması:** Sistem Kontrol Paneli'nde **"Seri/Lot Takibi Aktif mi?"** (`INV_TRACK_SERIAL_LOT_NUMBER`, id=56, açıklama: *"Ürünlerde seri numarası veya lot/parti takibi yapılabilsin mi?"*) parametresi kullanıcıya gösteriliyor — ama `grep -rn "INV_TRACK_SERIAL_LOT_NUMBER" src/main/java web/src` → **0 sonuç.** Parametre hiçbir yere bağlı değil (açık/kapalı fark etmez). `StockMovement`, `InvoiceItem`, `DeliveryNoteItem`, `Product`'ta seri/lot/SKT alanı **hiç yok.** Sonuçlar:
@@ -490,7 +493,15 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Alan İhtiyacı:** **EVET** — `employee.disability_degree` (0/1/2/3) + `payroll` hesabında indirim; parametre `HR_DISABILITY_DEDUCTION_1/2/3`.
 - **Derece:** **KRİTİK** (engelli istihdamı yasal zorunluluk — 50+ çalışanı olan her işletme).
 
-## [TC-BORDRO-008] İcra / Nafaka Kesintisi Yok
+## [TC-BORDRO-008] ✅ ÇÖZÜLDÜ (madde 133 FAZ B) — İcra / Nafaka Kesintisi
+> **ÇÖZÜLDÜ — madde 133 FAZ B (V110 + employee_garnishments):** Yeni `employee_garnishments`
+> tablosu (dosya no, icra dairesi, alacaklı, tür NAFAKA/DIGER, aylık kesinti, kalan, öncelik,
+> durum) + `EmployeeGarnishment` entity/repo + `EmployeeGarnishmentController` CRUD + "İcra /
+> Nafaka Dosyaları" ekranı (`/hr/operations/garnishments`). `PayrollService`: bordroda **İİK 83
+> 1/4 sınırı** (net maaş üzerinden) - NAFAKA istisna + öncelikli, DİGER dosyalar toplamda net/4
+> ile sınırlı; kesinti 360 kovasına + net'ten düşülür. Tahakkukta (`postToFinance`) dosya
+> bakiyeleri düşülür (NAFAKA önce), biten dosya CLOSED. Test: `Madde133GarnishmentTest`.
+
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı
 - **Problem:** İİK 83: maaşın **1/4'ünden fazlası haczedilemez** (nafaka hariç — nafaka sınırsız ve öncelikli). Çoklu icra dosyası sıra takibi, kısmi ödeme, dosya kapanışı yok.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET** — `employee_garnishments` (dosya no, icra dairesi, alacaklı, toplam, aylık kesinti, tip: NAFAKA/DIGER, öncelik, kalan); bordroda 1/4 sınır uygulaması + nafaka istisnası.

@@ -58,6 +58,7 @@ public class DeliveryNoteService {
     /** bkz. PROGRESS madde 116 - İrsaliye onayı/geri alması bir Satış/Satın Alma Siparişine
      * bağlıysa {@code dispatched/received_quantity} + rezervasyon/{@code qty_on_way} etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
+    private final StockLotService stockLotService;
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -71,7 +72,9 @@ public class DeliveryNoteService {
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
-            OrderFulfillmentService orderFulfillmentService) {
+            OrderFulfillmentService orderFulfillmentService,
+            StockLotService stockLotService) {
+        this.stockLotService = stockLotService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.stockMovementService = stockMovementService;
         this.salesRuleValidationService = salesRuleValidationService;
@@ -184,6 +187,23 @@ public class DeliveryNoteService {
                 stockMovementService.recordIn(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
                         baseUnitQuantity(item), item.getUnitPrice());
+            }
+            // bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri takipli üründe
+            // irsaliye çıkışında FEFO + SKT blokajı; girişte parti kaydı.
+            var prod = productRepository.findById(item.getProductId()).orElse(null);
+            if (stockLotService.isTracked(prod)) {
+                if (saved.getDirection() == Direction.SALES) {
+                    var consumed = stockLotService.issue(saved.getCompanyId(), prod, saved.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo());
+                    if (!consumed.isEmpty()) {
+                        item.setLotNo(consumed.get(0).lotNo());
+                        item.setSerialNo(consumed.get(0).serialNo());
+                        item.setExpiryDate(consumed.get(0).expiryDate());
+                    }
+                } else {
+                    stockLotService.receive(saved.getCompanyId(), prod, saved.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo(), null, item.getExpiryDate(), null);
+                }
             }
         }
     }

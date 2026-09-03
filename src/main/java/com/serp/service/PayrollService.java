@@ -52,6 +52,7 @@ public class PayrollService {
     private final SystemParameterService systemParameterService;
     private final PayrollParameterVersionRepository payrollParameterVersionRepository;
     private final PayrollAttendanceService payrollAttendanceService;
+    private final com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository;
     private final JournalPostingService journalPostingService;
 
     public PayrollService(
@@ -63,7 +64,9 @@ public class PayrollService {
             SystemParameterService systemParameterService,
             PayrollParameterVersionRepository payrollParameterVersionRepository,
             PayrollAttendanceService payrollAttendanceService,
+            com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository,
             JournalPostingService journalPostingService) {
+        this.employeeGarnishmentRepository = employeeGarnishmentRepository;
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.payrollLineRepository = payrollLineRepository;
         this.employeeRepository = employeeRepository;
@@ -218,7 +221,14 @@ public class PayrollService {
 
         BigDecimal incomeTaxNet = b.incomeTax().subtract(b.minWageIncomeTaxExemption()).max(BigDecimal.ZERO);
         BigDecimal stampTaxNet = b.stampTax().subtract(b.minWageStampTaxExemption()).max(BigDecimal.ZERO);
-        BigDecimal garnishment = nz(line.getGarnishmentDeduction());
+        // bkz. PROGRESS madde 133 FAZ B ([TC-BORDRO-008]) - İİK 83: net maaşın 1/4 sınırı;
+        // NAFAKA istisna + öncelikli. Aktif icra dosyalarından hesaplanır (dosya bakiyeleri
+        // postToFinance'te düşülür - recalc idempotent kalsın diye).
+        BigDecimal netForGarnishment = b.gross()
+                .subtract(b.sgkEmployee()).subtract(b.unemploymentEmployee())
+                .subtract(incomeTaxNet).subtract(stampTaxNet).subtract(besDeduction).max(BigDecimal.ZERO);
+        BigDecimal garnishment = computeGarnishment(companyId, employee.getId(), netForGarnishment);
+        line.setGarnishmentDeduction(garnishment);
         BigDecimal privateIns = nz(line.getPrivateInsuranceDeduction());
 
         // 361 kovası: tüm SGK payı (işçi + işsizlik işçi + işveren + işsizlik işveren).
@@ -279,8 +289,52 @@ public class PayrollService {
                 .orElseGet(() -> systemParameterService.getString(companyId, key, dflt));
     }
 
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-BORDRO-008]) - İİK 83: NAFAKA sınırsız + öncelikli;
+     * DİGER dosyalar toplamda net maaşın 1/4'üyle sınırlı. Dosya bakiyeleri burada DÜŞÜLMEZ
+     * (recalc idempotent) - {@link #postToFinance}'te düşülür. */
+    private BigDecimal computeGarnishment(Long companyId, Long employeeId, BigDecimal net) {
+        java.util.List<com.serp.domain.hr.EmployeeGarnishment> files = employeeGarnishmentRepository
+                .findByCompanyIdAndEmployeeIdAndStatusOrderByPriorityAscIdAsc(companyId, employeeId, "ACTIVE");
+        if (files.isEmpty() || net.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal nafaka = BigDecimal.ZERO;
+        BigDecimal diger = BigDecimal.ZERO;
+        for (var f : files) {
+            BigDecimal due = nz(f.getMonthlyAmount()).min(nz(f.getRemainingAmount()).signum() > 0 ? nz(f.getRemainingAmount()) : nz(f.getMonthlyAmount()));
+            if ("NAFAKA".equalsIgnoreCase(f.getType())) {
+                nafaka = nafaka.add(due);
+            } else {
+                diger = diger.add(due);
+            }
+        }
+        BigDecimal quarterLimit = net.divide(BigDecimal.valueOf(4), 2, RoundingMode.HALF_UP);
+        BigDecimal digerCapped = diger.min(quarterLimit);
+        return nafaka.add(digerCapped).min(net).setScale(2, RoundingMode.HALF_UP);
+    }
+
     private static BigDecimal minWithCeiling(BigDecimal v, BigDecimal ceiling) {
         return (ceiling != null && ceiling.signum() > 0) ? v.min(ceiling) : v;
+    }
+
+    /** Dosyaya {@code available} tutar kadar kesinti uygular, dosya bakiyesini düşürür,
+     * biterse CLOSED yapar; kalan (uygulanamayan) tutarı döndürür. */
+    private BigDecimal applyGarnishmentToFile(com.serp.domain.hr.EmployeeGarnishment f, BigDecimal available) {
+        BigDecimal remaining = nz(f.getRemainingAmount());
+        BigDecimal cap = remaining.signum() > 0 ? remaining.min(nz(f.getMonthlyAmount())) : nz(f.getMonthlyAmount());
+        BigDecimal take = available.min(cap.signum() > 0 ? cap : available);
+        if (take.signum() <= 0) {
+            return available;
+        }
+        if (remaining.signum() > 0) {
+            BigDecimal left = remaining.subtract(take).max(BigDecimal.ZERO);
+            f.setRemainingAmount(left);
+            if (left.signum() == 0) {
+                f.setStatus("CLOSED");
+            }
+            employeeGarnishmentRepository.save(f);
+        }
+        return available.subtract(take);
     }
 
     private static BigDecimal pct(BigDecimal amount, BigDecimal rate) {
@@ -344,6 +398,35 @@ public class PayrollService {
                 actingUserId,
                 "Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")"));
         JournalEntry saved = journalPostingService.post(context);
+
+        // bkz. PROGRESS madde 133 FAZ B ([TC-BORDRO-008]) - icra dosya bakiyeleri tahakkukta
+        // düşülür (NAFAKA önce), bakiye biten dosya CLOSED.
+        for (PayrollLine line : lines) {
+            BigDecimal cut = nz(line.getGarnishmentDeduction());
+            if (cut.signum() <= 0) {
+                continue;
+            }
+            for (var f : employeeGarnishmentRepository.findByCompanyIdAndEmployeeIdAndStatusOrderByPriorityAscIdAsc(
+                    companyId, line.getEmployeeId(), "ACTIVE")) {
+                if (cut.signum() <= 0) {
+                    break;
+                }
+                if (!"NAFAKA".equalsIgnoreCase(f.getType())) {
+                    continue;
+                }
+                cut = applyGarnishmentToFile(f, cut);
+            }
+            for (var f : employeeGarnishmentRepository.findByCompanyIdAndEmployeeIdAndStatusOrderByPriorityAscIdAsc(
+                    companyId, line.getEmployeeId(), "ACTIVE")) {
+                if (cut.signum() <= 0) {
+                    break;
+                }
+                if ("NAFAKA".equalsIgnoreCase(f.getType())) {
+                    continue;
+                }
+                cut = applyGarnishmentToFile(f, cut);
+            }
+        }
 
         period.setStatus(PayrollPeriodStatus.POSTED_TO_FINANCE);
         period.setPostedJournalEntryId(saved.getId());

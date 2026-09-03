@@ -19,6 +19,10 @@ interface Line {
   isSecondaryUnit: boolean
   /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
   unitCode?: string
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri/SKT. */
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
   /** bkz. PROGRESS madde 124 bölüm 1 - hangi siparişten geldiği (çoklu-sipariş seçimi). */
   sourceOrderId?: number
 }
@@ -165,6 +169,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           unitMultiplier: it.unitMultiplier ?? 1,
           isSecondaryUnit: it.isSecondaryUnit ?? false,
           unitCode: it.unitCode,
+          lotNo: it.lotNo,
+          serialNo: it.serialNo,
+          expiryDate: it.expiryDate,
         })),
       )
     })
@@ -275,6 +282,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             unitMultiplier: l.unitMultiplier,
             isSecondaryUnit: l.isSecondaryUnit,
             unitCode: l.unitCode,
+            lotNo: l.lotNo,
+            serialNo: l.serialNo,
+            expiryDate: l.expiryDate,
           })),
         // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
         // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
@@ -441,6 +451,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
                 <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
+                <th>Lot / Seri / SKT</th>
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'} (Opsiyonel)</th>}
                 {itemNotesActive && <th>Aciklama / Not</th>}
                 <th></th>
@@ -510,6 +521,39 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       />
                     </td>
                   )}
+                  <td>
+                    {lineProduct?.trackingType && lineProduct.trackingType !== 'NONE' ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '140px' }}>
+                        {lineProduct.trackingType !== 'SERIAL' && (
+                          <input
+                            placeholder={direction === 'SALES' ? 'Lot No (boş = FEFO)' : 'Lot / Parti No'}
+                            value={line.lotNo ?? ''}
+                            onChange={(e) => updateLine(index, { lotNo: e.target.value })}
+                            disabled={isReadOnly}
+                          />
+                        )}
+                        {lineProduct.trackingType === 'SERIAL' && (
+                          <input
+                            placeholder="Seri No"
+                            value={line.serialNo ?? ''}
+                            onChange={(e) => updateLine(index, { serialNo: e.target.value })}
+                            disabled={isReadOnly}
+                          />
+                        )}
+                        {lineProduct.trackingType === 'LOT_EXPIRY' && direction !== 'SALES' && (
+                          <input
+                            type="date"
+                            title="Son Kullanma Tarihi"
+                            value={line.expiryDate ?? ''}
+                            onChange={(e) => updateLine(index, { expiryDate: e.target.value })}
+                            disabled={isReadOnly}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                    )}
+                  </td>
                   {unitPriceActive && (
                     <td>
                       <input

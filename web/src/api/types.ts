@@ -478,6 +478,10 @@ export interface DeliveryNoteItem {
   /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
   unitCode?: string
   isSecondaryUnit?: boolean
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri/SKT. */
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
   /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
   productName?: string

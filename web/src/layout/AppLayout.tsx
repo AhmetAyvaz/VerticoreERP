@@ -24,6 +24,7 @@ import {
   Files,
   FolderCog,
   Gauge,
+  Gavel,
   History,
   Hourglass,
   IdCard,
@@ -159,6 +160,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/operations/payroll': Wallet,
   '/hr/operations/attendance': Clock,
   '/hr/operations/severance': Landmark,
+  '/hr/operations/garnishments': Gavel,
   '/hr/reports/cost-analysis': PieChart,
   // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt
   // bölüm 1 - YENİ Kurulum alt-akordiyonu.
@@ -278,6 +280,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/hr/operations/payroll',
   '/hr/operations/attendance',
   '/hr/operations/severance',
+  '/hr/operations/garnishments',
   '/hr/reports/cost-analysis',
   '/hr/setup/departments',
   '/hr/setup/titles',

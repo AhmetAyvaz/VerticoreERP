@@ -302,6 +302,9 @@ public class DeliveryNoteController {
             item.setNotes(itemDto.getNotes());
             item.setUnitMultiplier(itemDto.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : itemDto.getUnitMultiplier());
             item.setUnitCode(itemDto.getUnitCode() == null || itemDto.getUnitCode().isBlank() ? null : itemDto.getUnitCode().trim());
+            item.setLotNo(itemDto.getLotNo() == null || itemDto.getLotNo().isBlank() ? null : itemDto.getLotNo().trim());
+            item.setSerialNo(itemDto.getSerialNo() == null || itemDto.getSerialNo().isBlank() ? null : itemDto.getSerialNo().trim());
+            item.setExpiryDate(itemDto.getExpiryDate());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setDeliveryNote(deliveryNote);
             deliveryNote.getItems().add(item);
