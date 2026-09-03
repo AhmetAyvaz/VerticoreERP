@@ -12,6 +12,8 @@ import { JournalEntryListPage } from './pages/accounting/JournalEntryListPage'
 import { FxRevaluationPage } from './pages/accounting/FxRevaluationPage'
 import { FixedAssetsPage } from './pages/accounting/FixedAssetsPage'
 import { PeriodEndClosePage } from './pages/accounting/PeriodEndClosePage'
+import { NoteRediscountPage } from './pages/accounting/NoteRediscountPage'
+import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
@@ -186,6 +188,7 @@ function App() {
           <Route path="purchases/reports/movements" element={<PurchaseTransactionsPage />} />
           <Route path="inventory/reports/movements" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
+          <Route path="finance/meal-tickets" element={<MealTicketReconciliationPage />} />
           <Route path="accounting/reports/transactions" element={<AccountingTransactionsPage />} />
           {/* bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
            * EKRANININ EKLENMESİ" (madde 69) - eski, tekil "Satış Raporu" (/sales/reports,
@@ -255,6 +258,7 @@ function App() {
           <Route path="accounting/operations/fx-revaluation" element={<FxRevaluationPage />} />
           <Route path="accounting/operations/fixed-assets" element={<FixedAssetsPage />} />
           <Route path="accounting/operations/period-end-close" element={<PeriodEndClosePage />} />
+          <Route path="accounting/operations/note-rediscount" element={<NoteRediscountPage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

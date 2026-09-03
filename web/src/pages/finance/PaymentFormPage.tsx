@@ -63,6 +63,9 @@ export function PaymentFormPage() {
   // (ALINAN/VERILEN) burada AYRI bir alan DEĞİL, zaten seçilmiş olan `paymentType`den türetilir
   // (TAHSILAT->ALINAN, ODEME->VERILEN) - eski standalone formdaki gereksiz tekrar kaldırıldı.
   const [instrumentType, setInstrumentType] = useState<'CEK' | 'SENET'>('CEK')
+  // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet.
+  const [checkCurrency, setCheckCurrency] = useState('TRY')
+  const [checkExchangeRate, setCheckExchangeRate] = useState('')
   const [instrumentNumber, setInstrumentNumber] = useState('')
   const [checkBankName, setCheckBankName] = useState('')
   const [checkDueDate, setCheckDueDate] = useState(() => todayLocalDate())
@@ -184,6 +187,8 @@ export function PaymentFormPage() {
             bankName: checkBankName || undefined,
             dueDate: checkDueDate,
             amount: Number(checkAmount),
+            currency: checkCurrency || undefined,
+            exchangeRate: checkExchangeRate ? Number(checkExchangeRate) : undefined,
             cashBankAccountId: checkCashBankAccountId ? Number(checkCashBankAccountId) : undefined,
           },
           { headers: { 'Idempotency-Key': idempotencyKey } },
@@ -535,6 +540,29 @@ export function PaymentFormPage() {
                     ))}
                 </select>
               </label>
+              {/* bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet: para birimi +
+                  deftere alınan kur. Dönem sonu "Kur Değerleme" ekranı bu bilgiyle çalışır. */}
+              <label>
+                Para Birimi
+                <input
+                  value={checkCurrency}
+                  onChange={(e) => setCheckCurrency(e.target.value.toUpperCase())}
+                  maxLength={3}
+                  placeholder="TRY"
+                />
+              </label>
+              {checkCurrency && checkCurrency !== 'TRY' && (
+                <label>
+                  Deftere Alınan Kur
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={checkExchangeRate}
+                    onChange={(e) => setCheckExchangeRate(e.target.value)}
+                    placeholder="Boşsa kabul tarihli TCMB kuru"
+                  />
+                </label>
+              )}
             </div>
           )}
         </form>

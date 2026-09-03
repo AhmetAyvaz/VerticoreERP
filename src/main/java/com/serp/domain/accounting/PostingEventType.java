@@ -90,5 +90,17 @@ public enum PostingEventType {
     /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - Duran Varlık Elden Çıkarma: 257 BORÇ +
      * 100/120 BORÇ (tahsilat) / 25x ALACAK (maliyet) + 679.03/689.03 (satış kâr/zarar).
      * {@code sourceDocumentId} = fixed_assets.id. */
-    ASSET_DISPOSAL_POSTED
+    ASSET_DISPOSAL_POSTED,
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - Senet Reeskontu (VUK 281/285): alacak
+     * senetleri 657 BORÇ / 122.01 ALACAK; borç senetleri 322.01 BORÇ / 647 ALACAK.
+     * {@code sourceDocumentId} = note_rediscount_runs.id. Ters kaydı {@code NOTE_REDISCOUNT_REVERSED}. */
+    NOTE_REDISCOUNT_POSTED,
+    NOTE_REDISCOUNT_REVERSED,
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - Yemek Çeki Firması Hakediş/Mutabakat:
+     * [Banka] BORÇ (net) + 653.02 BORÇ (komisyon) + 191 BORÇ (komisyon KDV) / 108.02 ALACAK (brüt).
+     * {@code sourceDocumentId} = meal_ticket_settlements.id. */
+    MEAL_TICKET_SETTLEMENT_POSTED,
+    MEAL_TICKET_SETTLEMENT_REVERSED
 }

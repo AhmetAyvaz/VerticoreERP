@@ -118,8 +118,13 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 > `AccountingPeriodLockService` devrede. Test: `Madde132FxRevaluationTest` (değerleme + dengeli
 > 646/656 yevmiyesi + geri alma). **madde 133 FAZ B carryover:** açık dövizli **kasa/banka**
 > hesapları da değerlemeye dahil edildi (defter TL değeri = ilgili TDHP hesabının ledger net
-> bakiyesi; `currentBalance` NATIVE kabul edilir). Kalan: çek/senet portföyü FX değerleme;
-> dönem-sonu param snapshot.
+> bakiyesi; `currentBalance` NATIVE kabul edilir). **madde 134 FAZ C carryover ([TC-FIN-008]):**
+> açık dövizli **çek/senet portföyü** de değerlemeye dahil edildi — `checks_notes` + `currency` /
+> `exchange_rate` (kabul kuru); `FxRevaluationService` `CHECK_NOTE` kapsamı: PORTFÖYDE/TAHSİLDE/
+> TEMİNATA_VERİLDİ statüsündeki yabancı para çek-senetler, enstrüman hesabına (101/121/103/321)
+> karşı 646/656 ile değerlenir; ALINAN → aktif (değer artışı kâr), VERİLEN → yükümlülük.
+> `PaymentFormPage` çek/senet girişine Para Birimi + Deftere Alınan Kur alanları eklendi. Kalan:
+> dönem-sonu param snapshot; 103 (kontra-aktif) VERİLEN yönünde işaret nüansı dokümante.
 
 - **İnceleyen Rol:** YMM / Denetçi
 - **Problem Açıklaması:** VUK 280 gereği dönem sonlarında (ve ara dönemlerde) açık dövizli cari/banka/kasa/çek-senet bakiyeleri **değerleme günü TCMB kuruyla** yeniden değerlenir; fark **646 Kambiyo Kârları / 656 Kambiyo Zararları**'na alınır. `grep -rn "646\|656"` → yalnız `JournalPostingService`/`FinanceJournalPostingService` içinde tekil işlem kur farkı (tahsilat/ödeme anında). **Toplu dönem-sonu değerleme ekranı ve fişi YOK.**
@@ -413,11 +418,37 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Alan İhtiyacı:** **EVET** — `pos_receipt_payments` alt tablosu (ödeme tipi, tutar, hesap): NAKIT / KREDI_KARTI / ACIK_HESAP / YEMEK_CEKI / HEDIYE_CEKI / HAVALE. `PosReceipt.cash_amount/card_amount` → çoklu satır.
 - **Derece:** **YÜKSEK** (bakkal, market, restoran).
 
-## [TC-POS-004] Yemek Çeki / Multinet / Sodexo / Ticket Ödeme Tipi Yok
+## [TC-POS-004] ✅ ÇÖZÜLDÜ (madde 133 FAZ B ödeme tipi + madde 134 FAZ C mutabakat) — Yemek Çeki / Multinet / Sodexo / Ticket
 - **İnceleyen Rol:** Perakende (restoran/market/kantin)
 - **Problem:** Yemek kartı/çeki ödeme tipi yok. Bu firmalar için ciro payı, komisyon, çek firması cari hesabı, POS uzlaşma raporu gerekir.
 - **Yeni Alan İhtiyacı:** **EVET** — ödeme tipi + yemek çeki firması cari kartı + komisyon oranı + uzlaşma.
 - **Derece:** **YÜKSEK** (restoran, kafe, market, kantin).
+- **Çözüm:** ödeme tipi `YEMEK_CEKI` madde 133 FAZ B'de eklendi (`pos_receipt_payments`, `108.02`).
+  madde 134 FAZ C (V113): `meal_ticket_providers` (Sodexo/Edenred/Multinet... komisyon oranı + KDV +
+  alacak hesabı + hakediş bankası), `pos_receipt_payments` + `meal_ticket_provider_id` / `settlement_id`,
+  `meal_ticket_settlements`. `MealTicketReconciliationService` — bir dönemin henüz mutabakata girmemiş
+  `YEMEK_CEKI` bileşenlerini toplar (brüt), komisyon = brüt × oran, komisyon KDV, net hakediş; `settle()`
+  dengeli mutabakat fişi keser (**[Banka] + 653.02 komisyon + 191 komisyon KDV BORÇ / 108.02 ALACAK**),
+  bileşenleri `settlement_id` ile işaretler, banka bakiyesini artırır; `reverse()` ters kayıt + bileşenleri
+  yeniden açar. Yeni ekran: `/finance/meal-tickets` (firma tanımı + dönem mutabakatı + geçmiş).
+  Test: `Madde134CheckFxRediscountMealTest.mealTicketSettlement_computesCommissionAndPostsBalanced`.
+  Kalan (Kısmi): otomatik hakediş-günü zamanlaması, firma dosya (CSV/XLSX) import ile satır-bazlı mutabakat.
+
+## [TC-FIN-008] ✅ ÇÖZÜLDÜ (madde 134 FAZ C) — Senet Reeskontu (VUK 281/285)
+- **İnceleyen Rol:** YMM / Denetçi
+- **Problem:** Vadesi ileri tarihli alacak/borç senetleri dönem sonunda bugünkü değerine indirgenmeli
+  (VUK 281/285 - iç iskonto); fark 657 Reeskont Faiz Gideri / 647 Reeskont Faiz Geliri + 122/322 kontra
+  hesaplarına alınır, ertesi dönem başında iptal edilir. Model/ekran yoktu.
+- **Çözüm (V113):** TDHP 122/122.01, 322/322.01, 647/647.01, 657/657.01. `note_rediscount_runs` /
+  `note_rediscount_lines`. `NoteRediscountService` — portföydeki (parametreye göre yalnız SENET,
+  `NOTE_REDISCOUNT_ONLY_SENET`) vadesi değerleme gününden sonra olan senetler için
+  `reeskont = N − N ÷ (1 + i × gün ÷ 36500)` (`NOTE_REDISCOUNT_ANNUAL_RATE` varsayılan %42, ekrandan
+  override). `post()`: alacak sen. 657.01/122.01, borç sen. 322.01/647.01; `reverse()` ertesi gün ters
+  kayıt (`NOTE_REDISCOUNT_REVERSED`). Yeni ekran: `/accounting/operations/note-rediscount`.
+  Test: `Madde134CheckFxRediscountMealTest.noteRediscount_postsBalancedReceivableEntry`.
+- **Ek:** `FinanceJournalPostingService.nextEntryNumber` artık üretilen numara çakışırsa (Finans
+  modülü numaratörü ile `journal_entries` gerçek maks. desenkronsa) sırayı ilerletir — bu yol
+  ilk kez yoğun kullanıldığı için ortaya çıkan bir dayanıklılık düzeltmesi.
 
 ## [TC-POS-002] Ağırlıklı Barkod (Embedded Price/Weight) Parse Yok
 - **İnceleyen Rol:** Perakende (market kasabı/manav/şarküteri)

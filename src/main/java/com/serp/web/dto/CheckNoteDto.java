@@ -20,6 +20,9 @@ public class CheckNoteDto {
     private String bankName;
     private LocalDate dueDate;
     private BigDecimal amount;
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet. */
+    private String currency;
+    private BigDecimal exchangeRate;
     private String status;
     private Long cashBankAccountId;
     private Long journalEntryId;

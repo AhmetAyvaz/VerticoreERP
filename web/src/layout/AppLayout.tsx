@@ -183,6 +183,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/operations/fx-revaluation': Coins,
   '/accounting/operations/fixed-assets': Building2,
   '/accounting/operations/period-end-close': CalendarRange,
+  '/accounting/operations/note-rediscount': Percent,
+  '/finance/meal-tickets': CreditCard,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
@@ -342,6 +344,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/operations/fx-revaluation',
   '/accounting/operations/fixed-assets',
   '/accounting/operations/period-end-close',
+  '/accounting/operations/note-rediscount',
+  '/finance/meal-tickets',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

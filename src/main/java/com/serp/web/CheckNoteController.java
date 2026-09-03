@@ -132,6 +132,12 @@ public class CheckNoteController {
         checkNote.setBankName(request.getBankName());
         checkNote.setDueDate(request.getDueDate());
         checkNote.setAmount(request.getAmount());
+        // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet: para birimi + deftere
+        // alınan kur (boşsa TRY / kur yok - eski davranış).
+        if (request.getCurrency() != null && !request.getCurrency().isBlank()) {
+            checkNote.setCurrency(request.getCurrency().trim().toUpperCase());
+        }
+        checkNote.setExchangeRate(request.getExchangeRate());
         checkNote.setCashBankAccountId(request.getCashBankAccountId());
         checkNote.setCreatedAt(LocalDateTime.now());
         checkNote.setCreatedBy(CurrentUser.get().userId());
@@ -337,6 +343,8 @@ public class CheckNoteController {
         dto.setBankName(checkNote.getBankName());
         dto.setDueDate(checkNote.getDueDate());
         dto.setAmount(checkNote.getAmount());
+        dto.setCurrency(checkNote.getCurrency());
+        dto.setExchangeRate(checkNote.getExchangeRate());
         dto.setStatus(checkNote.getStatus().name());
         dto.setCashBankAccountId(checkNote.getCashBankAccountId());
         dto.setJournalEntryId(checkNote.getJournalEntryId());

@@ -50,6 +50,14 @@ public class CheckNote {
     @Column(precision = 18, scale = 2, nullable = false)
     private BigDecimal amount;
 
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet. Nominal para birimi
+     * (TRY ise yerli). Dönem sonu FX değerlemesinde {@code exchangeRate} "deftere alınan kur"dur. */
+    @Column(length = 3, nullable = false)
+    private String currency = "TRY";
+
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private CheckStatus status = CheckStatus.PORTFOYDE;

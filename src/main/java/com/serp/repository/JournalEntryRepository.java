@@ -14,6 +14,8 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
 
     long countByCompanyId(Long companyId);
 
+    boolean existsByCompanyIdAndEntryNumber(Long companyId, String entryNumber);
+
     /** bkz. PROGRESS madde 127 FAZ 3 - bir e-Defter döneminin (ay) fişleri; e-Defter kapsamı
      * ({@code status = POSTED}, silinmemiş) servis katmanında ayrıca süzülür. */
     List<JournalEntry> findByCompanyIdAndEntryDateBetweenOrderByEntryDateAscIdAsc(

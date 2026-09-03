@@ -42,6 +42,8 @@ public class FxRevaluationService {
     private final JournalPostingService journalPostingService;
     private final com.serp.repository.CashBankAccountRepository cashBankAccountRepository;
     private final com.serp.repository.JournalEntryLineRepository journalEntryLineRepository;
+    private final com.serp.repository.CheckNoteRepository checkNoteRepository;
+    private final com.serp.service.SystemParameterService systemParameterService;
 
     public FxRevaluationService(
             FxRevaluationRunRepository runRepository,
@@ -51,7 +53,9 @@ public class FxRevaluationService {
             ExchangeRateService exchangeRateService,
             JournalPostingService journalPostingService,
             com.serp.repository.CashBankAccountRepository cashBankAccountRepository,
-            com.serp.repository.JournalEntryLineRepository journalEntryLineRepository) {
+            com.serp.repository.JournalEntryLineRepository journalEntryLineRepository,
+            com.serp.repository.CheckNoteRepository checkNoteRepository,
+            com.serp.service.SystemParameterService systemParameterService) {
         this.runRepository = runRepository;
         this.lineRepository = lineRepository;
         this.invoiceRepository = invoiceRepository;
@@ -60,6 +64,8 @@ public class FxRevaluationService {
         this.journalPostingService = journalPostingService;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.journalEntryLineRepository = journalEntryLineRepository;
+        this.checkNoteRepository = checkNoteRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     public List<FxRevaluationRun> listRuns(Long companyId) {
@@ -126,7 +132,43 @@ public class FxRevaluationService {
             l.setIsGain(diff.signum() > 0); // aktif hesap: değer artışı = kâr
             out.add(l);
         }
+
+        // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - açık dövizli çek/senet portföyü.
+        // Nominal döviz tutarı deftere alınan kur (exchange_rate) ile TL'ye çevrilmişti; değerleme
+        // günü kuruyla yeniden değerlenir. ALINAN → aktif (101/121), VERILEN → pasif (103/321).
+        var openStatuses = java.util.List.of(
+                com.serp.domain.finance.CheckStatus.PORTFOYDE,
+                com.serp.domain.finance.CheckStatus.TAHSILDE,
+                com.serp.domain.finance.CheckStatus.TEMINATA_VERILDI);
+        for (var cn : checkNoteRepository.findByCompanyIdAndIsDeletedFalseAndStatusIn(companyId, openStatuses)) {
+            String cur = cn.getCurrency();
+            if (cur == null || "TRY".equalsIgnoreCase(cur) || nz(cn.getAmount()).signum() == 0) {
+                continue;
+            }
+            boolean receivable = cn.getDirection() == com.serp.domain.finance.CheckDirection.ALINAN;
+            BigDecimal booked = cn.getExchangeRate() != null && cn.getExchangeRate().signum() > 0
+                    ? cn.getExchangeRate()
+                    : safeRate(cur, cn.getCreatedAt() != null ? cn.getCreatedAt().toLocalDate() : cn.getDueDate());
+            String account = instrumentAccount(companyId, cn.getInstrumentType(), cn.getDirection());
+            String label = (cn.getInstrumentType() == com.serp.domain.finance.InstrumentType.SENET ? "Senet " : "Çek ")
+                    + safe(cn.getInstrumentNumber());
+            FxRevaluationLine l = buildLine("CHECK_NOTE", cn.getId(), label, account,
+                    cur, cn.getAmount(), booked, valuationDate, receivable);
+            if (l != null) out.add(l);
+        }
         return out;
+    }
+
+    private String instrumentAccount(Long companyId, com.serp.domain.finance.InstrumentType type,
+            com.serp.domain.finance.CheckDirection direction) {
+        boolean senet = type == com.serp.domain.finance.InstrumentType.SENET;
+        String key = direction == com.serp.domain.finance.CheckDirection.ALINAN
+                ? (senet ? "FIN_SENET_ALINAN_ACCOUNT" : "FIN_CEK_ALINAN_ACCOUNT")
+                : (senet ? "FIN_SENET_VERILEN_ACCOUNT" : "FIN_CEK_VERILEN_ACCOUNT");
+        String fallback = direction == com.serp.domain.finance.CheckDirection.ALINAN
+                ? (senet ? "121.01" : "101.01")
+                : (senet ? "321.01" : "103.01");
+        return systemParameterService.getString(companyId, key, fallback);
     }
 
     private FxRevaluationLine buildLine(String scope, Long refId, String label, String account,

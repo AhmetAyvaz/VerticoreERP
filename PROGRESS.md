@@ -1385,6 +1385,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (varsayılan kapalı); açıkken `StockCostService` her deponun kendi hareketli ortalaması / FIFO kuyruğu
     (`stock_cost_layers.warehouse_id`). UI: ürün kartı onay kutusu + kalem satırı "Fiili ağırlık" girişi.
     Test: `Madde134CatchWeightTest` (2). Full suite 287/287.
+  - **C3 — Çek/Senet FX Değerleme + Senet Reeskontu + Yemek Çeki Mutabakat ([TC-FIN-008] / [TC-POS-004]) — ÇÖZÜLDÜ:**
+    V113. (a) `checks_notes` + `currency` / `exchange_rate`; `FxRevaluationService`'e `CHECK_NOTE`
+    kapsamı — açık dövizli çek/senet portföyü enstrüman hesabına (101/121/103/321) karşı 646/656 ile
+    değerlenir; `PaymentFormPage` çek girişine Para Birimi + Kur alanları. (b) Senet Reeskontu
+    (VUK 281/285): TDHP 122/322/647/657, `note_rediscount_runs/lines`, `NoteRediscountService`
+    (iç iskonto `N − N÷(1+i·g/36500)`, `NOTE_REDISCOUNT_ANNUAL_RATE` %42 varsayılan, alacak sen.
+    657.01/122.01, borç sen. 322.01/647.01, ertesi gün ters kayıt), yeni ekran
+    `/accounting/operations/note-rediscount`. (c) Yemek Çeki Firması Mutabakat: `meal_ticket_providers`
+    (komisyon oranı/KDV/alacak hesabı/hakediş bankası), `pos_receipt_payments` + `meal_ticket_provider_id`
+    / `settlement_id`, `meal_ticket_settlements`; `MealTicketReconciliationService` dönem brüt → komisyon
+    (653.02) + KDV (191) → net hakediş (Banka), 108.02 kapanır; `reverse()` ile geri alma; yeni ekran
+    `/finance/meal-tickets`. Ek: `FinanceJournalPostingService.nextEntryNumber` çakışma-dayanıklı.
+    Test: `Madde134CheckFxRediscountMealTest` (3). Full suite 290/290.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

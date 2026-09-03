@@ -40,4 +40,13 @@ public class PosReceiptPayment {
 
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 0;
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - YEMEK_CEKI bileşenlerinde hangi yemek çeki
+     * firmasına ait olduğu (Sodexo/Edenred/Multinet...). Mutabakat/hakediş bu alanla toplanır. */
+    @Column(name = "meal_ticket_provider_id")
+    private Long mealTicketProviderId;
+
+    /** Mutabakat fişi kesildiğinde ilgili {@code meal_ticket_settlements.id} - tekrar mutabakata girmez. */
+    @Column(name = "settlement_id")
+    private Long settlementId;
 }

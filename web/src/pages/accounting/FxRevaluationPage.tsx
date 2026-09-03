@@ -167,7 +167,17 @@ export function FxRevaluationPage() {
                   )}
                   {preview.lines.map((l, i) => (
                     <tr key={i}>
-                      <td>{l.scope === 'AR' ? 'Alacak (120)' : l.scope === 'AP' ? 'Borc (320)' : l.scope}</td>
+                      <td>
+                        {l.scope === 'AR'
+                          ? 'Alacak (120)'
+                          : l.scope === 'AP'
+                            ? 'Borc (320)'
+                            : l.scope === 'CASH_BANK'
+                              ? 'Kasa/Banka'
+                              : l.scope === 'CHECK_NOTE'
+                                ? 'Cek/Senet'
+                                : l.scope}
+                      </td>
                       <td>{l.referenceLabel}</td>
                       <td>{l.partyAccount}</td>
                       <td>{l.currency}</td>

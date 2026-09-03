@@ -210,6 +210,10 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/operations/fx-revaluation", "Dönem Sonu Kur Değerleme", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/operations/fixed-assets", "Duran Varlık & Amortisman", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/operations/period-end-close", "Dönem Sonu Kapatma (7/A -> 7/B)", "ACCOUNTING"),
+            // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - senet reeskontu (VUK 281/285).
+            MenuEntryDefinition.always("/accounting/operations/note-rediscount", "Senet Reeskontu", "ACCOUNTING"),
+            // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008] / [TC-POS-004]) - yemek çeki firması mutabakat.
+            MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Mutabakat", "FINANCE"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

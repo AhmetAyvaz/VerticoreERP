@@ -160,7 +160,17 @@ public class FinanceJournalPostingService {
     }
 
     private String nextEntryNumber(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "ACCT_JOURNAL");
-        return documentNumberingService.generate(companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
+        // bkz. PROGRESS madde 134 FAZ C - `ACCT_JOURNAL` sırası ile journal_entries'in gerçek
+        // en yüksek numarası desenkron olabildiğinden (Finans modülü bu yolu nadiren kullanır;
+        // parametrik JournalPostingService AYRI bir numaratör kullanır), üretilen numara zaten
+        // varsa çakışmayı geçene kadar sırayı ilerlet (en çok birkaç adım).
+        for (int attempt = 0; attempt < 10_000; attempt++) {
+            long sequence = documentSequenceService.next(companyId, "ACCT_JOURNAL");
+            String number = documentNumberingService.generate(companyId, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", sequence);
+            if (!journalEntryRepository.existsByCompanyIdAndEntryNumber(companyId, number)) {
+                return number;
+            }
+        }
+        throw new IllegalStateException("Yevmiye numarası üretilemedi (ACCT_JOURNAL sırası çakışması)");
     }
 }
