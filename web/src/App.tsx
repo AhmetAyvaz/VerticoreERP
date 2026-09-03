@@ -13,7 +13,9 @@ import { FxRevaluationPage } from './pages/accounting/FxRevaluationPage'
 import { FixedAssetsPage } from './pages/accounting/FixedAssetsPage'
 import { PeriodEndClosePage } from './pages/accounting/PeriodEndClosePage'
 import { NoteRediscountPage } from './pages/accounting/NoteRediscountPage'
+import { SubLedgerReconciliationPage } from './pages/accounting/SubLedgerReconciliationPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
+import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
@@ -213,6 +215,7 @@ function App() {
           <Route path="inventory/reports/audit-trail" element={<StockMovementAuditTrailPage />} />
           <Route path="inventory/reports/expiring-lots" element={<ExpiringLotsPage />} />
           <Route path="inventory/reports/stock-valuation" element={<StockValuationPage />} />
+          <Route path="inventory/reports/traceability" element={<TraceabilityMatrixPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
           {/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - Müşteri/
            * Tedarikçi Yaşlandırma raporları buraya (Finans modülü) taşındı; sayfa bileşenlerinin
@@ -259,6 +262,7 @@ function App() {
           <Route path="accounting/operations/fixed-assets" element={<FixedAssetsPage />} />
           <Route path="accounting/operations/period-end-close" element={<PeriodEndClosePage />} />
           <Route path="accounting/operations/note-rediscount" element={<NoteRediscountPage />} />
+          <Route path="accounting/reports/sub-ledger-reconciliation" element={<SubLedgerReconciliationPage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

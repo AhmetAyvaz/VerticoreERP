@@ -154,6 +154,8 @@ public class MenuService {
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-002/003]).
             MenuEntryDefinition.always("/inventory/reports/expiring-lots", "SKT Yaklasan / Gecen Stok", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/stock-valuation", "Stok Degerleme Raporu", "INVENTORY"),
+            // bkz. PROGRESS madde 134 FAZ C ([TC-DEPO-002 / TC-MIZAN-009]) - lot izlenebilirlik matrisi.
+            MenuEntryDefinition.always("/inventory/reports/traceability", "Seri/Lot İzlenebilirlik Matrisi", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
             MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),
@@ -214,6 +216,8 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/operations/note-rediscount", "Senet Reeskontu", "ACCOUNTING"),
             // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008] / [TC-POS-004]) - yemek çeki firması mutabakat.
             MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Mutabakat", "FINANCE"),
+            // bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-009]) - alt defter ↔ mizan mutabakatı.
+            MenuEntryDefinition.always("/accounting/reports/sub-ledger-reconciliation", "Alt Defter / Mizan Mutabakatı", "ACCOUNTING"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

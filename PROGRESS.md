@@ -1398,6 +1398,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (653.02) + KDV (191) → net hakediş (Banka), 108.02 kapanır; `reverse()` ile geri alma; yeni ekran
     `/finance/meal-tickets`. Ek: `FinanceJournalPostingService.nextEntryNumber` çakışma-dayanıklı.
     Test: `Madde134CheckFxRediscountMealTest` (3). Full suite 290/290.
+  - **C4 — Seri/Lot İzlenebilirlik Matrisi + Alt Defter ↔ Mizan Mutabakatı ([TC-DEPO-002] / [TC-MIZAN-009]) — ÇÖZÜLDÜ:**
+    Migration YOK (salt sorgu). (a) `TraceabilityRepository` (native) + `TraceabilityService.trace(companyId,
+    productId, lotNo)` — belge kalemi `lot_no` üzerinden lotun GİRİŞ (tedarikçi + alış faturası/irsaliyesi),
+    depoda kalan (`stock_lots`) ve ÇIKIŞ (müşteri + satış faturası/irsaliyesi) izini; yeni ekran
+    `/inventory/reports/traceability`. (b) `SubLedgerReconciliationService.audit(companyId, asOf)` — cari
+    (120/320), kasa (100), banka (102), çek/senet (101/121/103/321), stok (153) alt-defter toplamı ↔ Mizan
+    net bakiyesi; fark > 1 TL → MISMATCH; yeni ekran `/accounting/reports/sub-ledger-reconciliation`.
+    `FinanceJournalPostingService.nextEntryNumber` C3'te çakışma-dayanıklı yapıldı. Test:
+    `Madde134TraceabilityReconTest` (2). Full suite 292/292.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

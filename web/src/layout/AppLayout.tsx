@@ -47,6 +47,7 @@ import {
   Repeat,
   Scale,
   ScrollText,
+  GitBranch,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -137,6 +138,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/audit-trail': History,
   '/inventory/reports/expiring-lots': AlertTriangle,
   '/inventory/reports/stock-valuation': Scale,
+  '/inventory/reports/traceability': GitBranch,
   '/inventory/settings/categories': ListTree,
   '/inventory/settings/product-types': Boxes,
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
@@ -189,6 +191,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
   '/accounting/reports/trial-balance': Scale,
+  '/accounting/reports/sub-ledger-reconciliation': Scale,
   '/accounting/reports/balance-sheet': Columns2,
   '/accounting/reports/income-statement': TrendingUp,
   '/accounting/reports/ledger': BookText,
@@ -345,7 +348,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/operations/fixed-assets',
   '/accounting/operations/period-end-close',
   '/accounting/operations/note-rediscount',
+  '/accounting/reports/sub-ledger-reconciliation',
   '/finance/meal-tickets',
+  '/inventory/reports/traceability',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

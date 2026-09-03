@@ -158,8 +158,14 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 > ALACAK, COST_TOTAL); `SalesInvoiceService` satış onayında ana gelir fişinden AYRI dengeli bir
 > SMM fişi keser (maliyet motordan). Yeni "Stok Değerleme Raporu" ekranı (`/inventory/reports/
 > stock-valuation`, yöntem bazlı). Test: `Madde133CostEngineTest` (WAC + FIFO + dengeli SMM
-> yevmiyesi 621/153). Kısmi: dönem-sonu 7/A→7/B maliyet aktarımı, per-warehouse maliyet, geriye
-> dönük yeniden maliyetlendirme.
+> yevmiyesi 621/153).
+> **madde 134 FAZ C carryover:** dönem-sonu 7/A→7/B maliyet aktarımı (C1), per-warehouse maliyet (C2)
+> ve **Alt Defter ↔ Mizan Mutabakatı** (C4) eklendi — `SubLedgerReconciliationService.audit(companyId,
+> asOf)` her yardımcı defter (cari 120/320, kasa 100, banka 102, alınan/verilen çek-senet 101/121/103/321,
+> stok 153) toplamını Mizan'daki karşılık hesabının net bakiyesiyle karşılaştırır; fark > 1 TL ise
+> `MISMATCH`. Yeni ekran `/accounting/reports/sub-ledger-reconciliation`. Test:
+> `Madde134TraceabilityReconTest.subLedgerAudit_*`. Kalan: geriye dönük yeniden maliyetlendirme;
+> dövizli alt defterlerde nominal→TL çevrimi (kur değerleme koşusu gerekir).
 
 - **İnceleyen Rol:** YMM & Fabrika/Stok Sorumlusu
 - **Problem Açıklaması:** `E2E_TEST_HAZIRLIK_RAPORU.md` ve kod: satış maliyeti (`InvoiceItem.unitCost` → `Product.purchasePrice`) **son alış fiyatı** modeliyle çalışıyor. Hareketli ağırlıklı ortalama veya FIFO **yok.** Sonuç: (a) satılan malın maliyeti (621/620) yanlış → **brüt kâr ve gelir tablosu hatalı**, (b) dönem sonu stok değeri yanlış → **bilanço hatalı**, (c) YMM stok değerleme raporu üretilemez.
@@ -382,8 +388,14 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 > Stok" raporu (/inventory/reports/expiring-lots). Test: `Madde132LotTrackingTest` (FEFO sırası,
 > SKT blokajı, zorunlu alan, takipsiz ürün no-op). **madde 133 FAZ B carryover:** İrsaliye
 > (`DeliveryNoteService`) akışına lot girişi bağlandı (çıkış → FEFO + SKT blokajı, giriş → parti
-> kaydı; İrsaliye formu kalem satırında Lot/Seri/SKT alanı). Kalan: "Seri No Sorgu (nerede/kimde)"
-> ve "Lot İzlenebilirlik" raporları ileride.
+> kaydı; İrsaliye formu kalem satırında Lot/Seri/SKT alanı).
+> **madde 134 FAZ C carryover ([TC-DEPO-002]):** **Seri/Lot İzlenebilirlik Matrisi** eklendi —
+> `TraceabilityRepository` (native), `TraceabilityService.trace(companyId, productId, lotNo)` belge
+> kalemlerine yazılan `lot_no` üzerinden bir lotun GİRİŞ tarafını (tedarikçi + alış faturası/irsaliyesi),
+> depoda kalan partileri (`stock_lots`) ve ÇIKIŞ tarafını (müşteri + satış faturası/irsaliyesi) çıkarır;
+> yeni ekran `/inventory/reports/traceability`. Sınır: bir satış birden çok lotu FEFO ile tükettiğinde
+> kaleme yalnız ilk lot yazılır (matris o kalemi ilk lota atfeder). Test:
+> `Madde134TraceabilityReconTest.traceLot_linksSupplierToCustomer`. Kalan: seri-no bazlı "kimde" sorgusu.
 
 - **İnceleyen Rol:** Fabrika/Depo/Lojistik Sorumlusu & YMM
 - **Problem Açıklaması:** Sistem Kontrol Paneli'nde **"Seri/Lot Takibi Aktif mi?"** (`INV_TRACK_SERIAL_LOT_NUMBER`, id=56, açıklama: *"Ürünlerde seri numarası veya lot/parti takibi yapılabilsin mi?"*) parametresi kullanıcıya gösteriliyor — ama `grep -rn "INV_TRACK_SERIAL_LOT_NUMBER" src/main/java web/src` → **0 sonuç.** Parametre hiçbir yere bağlı değil (açık/kapalı fark etmez). `StockMovement`, `InvoiceItem`, `DeliveryNoteItem`, `Product`'ta seri/lot/SKT alanı **hiç yok.** Sonuçlar:
