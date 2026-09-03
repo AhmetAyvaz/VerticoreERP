@@ -714,11 +714,25 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Alan İhtiyacı:** HAYIR — test kapsamı.
 - **Derece:** **KRİTİK** (çok-kiracıya geçişte; şimdilik tek şirket = düşük risk).
 
-## [TC-PERF-006] Liste Ekranı Render — 223 Müşteri / 58 Fatura
+## [TC-PERF-006] ✅ KISMEN ÇÖZÜLDÜ (madde 134 FAZ C — DB index + N+1) — Liste Ekranı / Sorgu Performansı
 - **İnceleyen Rol:** UI Architect
 - **Problem/Durum:** `DataTable` sanallaştırma (react-virtual) kullanıyor; 223 satır sorun olmamalı. Ancak liste API'leri **sayfalama yapmıyor** (tüm kayıtları döndürüyor) — `GET /api/sales/customers` 223 kaydın hepsini gönderdi. 10.000+ müşteride bu ölçeklenmez.
 - **Yeni Alan İhtiyacı:** **KISMEN** — sunucu-taraflı sayfalama + arama (`page`, `size`, `q`) liste endpoint'lerine.
 - **Derece:** **ORTA** (küçük veride sorun yok, büyümede engel).
+- **Çözüm (madde 134 FAZ C — V114):** PostgreSQL FK'leri otomatik indekslemediğinden en sık join/filter
+  edilen sütunlara index eklendi: **`journal_entry_lines(journal_entry_id)` / `(account_code)`** (mizan,
+  gelir tablosu, bilanço aggregasyonlarının kalbi — indekssizdi), `journal_entries(company_id,
+  source_event, source_document_id)` ve `(company_id, entry_date)`, belge kalemlerinde parent FK +
+  `product_id` + `(product_id, lot_no)` (invoice_items / purchase_invoice_items / delivery_note_items),
+  `stock_movements(company_id, product_id, movement_date)` / `(source_document_id)` / warehouse,
+  `checks_notes(company_id, status)` / party, `pos_receipt_payments` yemek çeki. **N+1:** Yevmiye liste
+  sorgusu (`findByCompanyIdOrderByIdDesc`) `@EntityGraph(lines)` ile tek sorguya indirgendi (DTO her
+  fişin toplam borç/alacak + hesap kodlarını gösteriyordu → fiş başına ek sorgu). **Transaction safety:**
+  stok eşzamanlılığı zaten `ProductRepository.findByIdForUpdate` (PESSIMISTIC_WRITE) ile korunuyor
+  (`StockMovementService.adjustProductStock` + `StockCostService.recordInbound`; `StockReservationConcurrencyTest`
+  kanıt); çek/senet durum geçişi (`CheckNoteController.updateStatus`) çift-postalamaya karşı
+  `findByIdForUpdate` ile kilitlendi. Test: `Madde134PerfIndexTest`.
+- **Kalan:** sunucu-taraflı sayfalama/arama (`page/size/q`) — ayrı bir iş; geniş yayılımlı N+1 taraması.
 
 ## [TC-DATA-026] Parametre Kombinasyon Matrisi — Test Kapsamı
 - **İnceleyen Rol:** QA / Architect

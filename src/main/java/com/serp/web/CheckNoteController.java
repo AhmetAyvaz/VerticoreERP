@@ -211,7 +211,7 @@ public class CheckNoteController {
             @PathVariable Long id, @RequestParam String status, @RequestParam(required = false) Long collectionCashBankAccountId) {
         Long companyId = CurrentUser.get().companyId();
         return checkNoteRepository
-                .findById(id)
+                .findByIdForUpdate(id)
                 .filter(c -> companyId.equals(c.getCompanyId()))
                 .map(checkNote -> {
                     CheckStatus oldStatus = checkNote.getStatus();

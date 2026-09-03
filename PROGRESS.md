@@ -1370,7 +1370,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `invoice_items`/`purchase_invoice_items`/`delivery_note_items` + `unit_code`. Test: `Madde133UnitEngineTest`.
   - **Testler:** `Madde133UnitEngineTest` + `Madde133CostEngineTest` + `Madde133PosSplitTest` + `Madde133DepreciationTest` + `Madde133GarnishmentTest` (çok seviyeli birim; FIFO/WAC + dengeli SMM 621/153; POS N-bileşen + tahsilat 100/108→120; amortisman planı + 770.20/257.01; İİK 1/4 + nafaka önceliği). Tüm suite **282/282** yeşil; `npm run build` temiz.
 
-- [ ] 134. feat: **FAZ C — Mizan, Dönem Sonu Aktarımları ve Performans Güvenliği** (`test_audit_results.md` BÖLÜM B/C/E kalanlar). Migration V111 (dönem sonu kapatma), V112 (catch-weight + per-warehouse maliyet), V113 (çek/senet FX + yemek çeki cari), V114 (traceability + mutabakat), V115 (DB index + perf).
+- [x] 134. feat: **FAZ C — Mizan, Dönem Sonu Aktarımları ve Performans Güvenliği** (`test_audit_results.md` BÖLÜM B/C/E kalanlar). Migration V111 (dönem sonu kapatma), V112 (catch-weight + per-warehouse maliyet), V113 (çek/senet FX + senet reeskontu + yemek çeki mutabakat), V114 (performans index'leri). C4 (traceability + alt defter mutabakatı) salt sorgu — migration YOK. **Testler:** `Madde134PeriodEndTest` (3), `Madde134CatchWeightTest` (2), `Madde134CheckFxRediscountMealTest` (3), `Madde134TraceabilityReconTest` (2), `Madde134PerfIndexTest` (2) — full suite **294/294** yeşil.
   - **C1 — Dönem Sonu Maliyet Aktarımı / 7/A → 7/B Kapatma ([TC-MIZAN-005]) — ÇÖZÜLDÜ:** V111. Eksik TDHP
     branşı (632/771/690/679.03/689.03/522.01). `period_end_closings` + `PeriodEndClosing`.
     `PeriodEndClosingService`: REFLECTION (77x → 771 → 632 wash-out) + RESULT_TRANSFER (gelir/gider → 690);
@@ -1407,6 +1407,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     net bakiyesi; fark > 1 TL → MISMATCH; yeni ekran `/accounting/reports/sub-ledger-reconciliation`.
     `FinanceJournalPostingService.nextEntryNumber` C3'te çakışma-dayanıklı yapıldı. Test:
     `Madde134TraceabilityReconTest` (2). Full suite 292/292.
+  - **C5 — DB Performans + Transaction Safety ([TC-PERF-006]) — KISMEN ÇÖZÜLDÜ:** V114. PostgreSQL FK'leri
+    otomatik indekslemediğinden eksik index'ler eklendi: **`journal_entry_lines(journal_entry_id)` /
+    `(account_code)`** (mizan/gelir tablosu/bilanço aggregasyonu — indekssizdi), `journal_entries`
+    source/date, belge kalemleri parent FK + `product_id` + `(product_id, lot_no)`, `stock_movements`
+    product/source/warehouse, `checks_notes(company_id, status)` / party, `pos_receipt_payments` yemek çeki.
+    N+1: yevmiye liste sorgusu `@EntityGraph(lines)`. Transaction safety: stok eşzamanlılığı zaten
+    `findByIdForUpdate` (PESSIMISTIC_WRITE) ile korunuyor; çek/senet durum geçişi de kilitlendi. Test:
+    `Madde134PerfIndexTest` (2). Full suite 294/294. Kalan: sunucu-taraflı sayfalama/arama.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

@@ -9,7 +9,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long> {
 
-    /** bkz. PROGRESS madde 131 (test.md CODE-02). */
+    /** bkz. PROGRESS madde 131 (test.md CODE-02).
+     * bkz. PROGRESS madde 134 FAZ C (performans) - liste ekranı her fişin satırlarını (toplam
+     * borç/alacak, hesap kodları) DTO'ya koyduğundan {@code lines} tek sorguda getirilir (N+1 → 1). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "lines")
     List<JournalEntry> findByCompanyIdOrderByIdDesc(Long companyId);
 
     long countByCompanyId(Long companyId);
