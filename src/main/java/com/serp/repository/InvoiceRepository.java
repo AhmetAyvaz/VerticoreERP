@@ -85,4 +85,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
      * reconciliation icin sirketin TUM onayli faturalarindan benzersiz musteri id'lerini
      * turetmek amaciyla kullanilir. */
     List<Invoice> findByCompanyIdAndStatus(Long companyId, DocumentStatus status);
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - açık (kısmen/hiç tahsil edilmemiş)
+     * dövizli satış faturaları; dönem sonu kur değerlemesi bunları yeniden değerler. */
+    @Query("SELECT i FROM Invoice i WHERE i.companyId = :companyId "
+            + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND i.isDeleted = false AND i.paymentStatus <> 'KAPALI' "
+            + "AND i.currency IS NOT NULL AND i.currency <> 'TRY' AND i.remainingBalance > 0")
+    List<Invoice> findOpenForeignCurrency(@Param("companyId") Long companyId);
 }

@@ -107,14 +107,33 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay & Adımlar:** `grep -niE "internet|kargo|siteUrl" web/src/pages/sales-invoices/SalesInvoiceFormPage.tsx` → yalnız yorum satırları.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK** (e-ticaret / uzaktan satış yapan tüm firmalar).
 
-## [TC-MIZAN-004 / TC-EKRAN-001] Dönem Sonu Kur Değerleme & Fişleme Ekranı Yok
+## [TC-MIZAN-004 / TC-EKRAN-001] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Dönem Sonu Kur Değerleme & Fişleme Ekranı
+> **ÇÖZÜLDÜ — madde 132 FAZ A (V105 + FxRevaluationService):** Yeni ekran `/accounting/operations/fx-revaluation`
+> — değerleme tarihi seç → açık dövizli AR (satış) / AP (alış) fatura bakiyeleri değerleme günü
+> TCMB satış kuruyla yeniden değerlenir (defter kuru: satış faturasında `exchange_rate`, alışta
+> fatura tarihi kuru) → fark tablosu → "Değerleme Fişi Oluştur". Yeni: `fx_revaluation_runs` /
+> `fx_revaluation_lines` tabloları, `FX_REVALUATION_POSTED` event + 2 posting rule
+> ({PARTY_ACCOUNT} = 120.01/320.01, `fx_result` GAIN/LOSS koşulu → 646.01 / 656.01). Koşu
+> başına en çok 4 dengeli yevmiye fişi ((AR|AP)×(kâr|zarar)); **"Geri Al"** ters kayıt üretir.
+> `AccountingPeriodLockService` devrede. Test: `Madde132FxRevaluationTest` (değerleme + dengeli
+> 646/656 yevmiyesi + geri alma). Kısmi: kasa/banka/çek-senet bakiye değerlemesi bu turda
+> kapsam dışı (yalnız cari/fatura); dönem-sonu param snapshot ileride.
+
 - **İnceleyen Rol:** YMM / Denetçi
 - **Problem Açıklaması:** VUK 280 gereği dönem sonlarında (ve ara dönemlerde) açık dövizli cari/banka/kasa/çek-senet bakiyeleri **değerleme günü TCMB kuruyla** yeniden değerlenir; fark **646 Kambiyo Kârları / 656 Kambiyo Zararları**'na alınır. `grep -rn "646\|656"` → yalnız `JournalPostingService`/`FinanceJournalPostingService` içinde tekil işlem kur farkı (tahsilat/ödeme anında). **Toplu dönem-sonu değerleme ekranı ve fişi YOK.**
 - **Yeni Ekran / Alan İhtiyacı:** **EVET.** Yeni ekran: `/accounting/period-end/fx-revaluation` — değerleme tarihi seç → açık dövizli bakiyeler listelenir (cari/banka/kasa/çek) → eski kur / yeni kur / fark → tek "Değerleme Fişi Oluştur" (646/656 + ilgili cari/kasa hesabı). Geri alınabilir (`FX_REVALUATION_POSTED` event tipi + posting rule).
 - **Teknik Detay & Adımlar:** `find web/src -iname "*fx*" -o -iname "*kurFark*"` → yok. `ExchangeRateService` yalnız tekil `convert(amount, from, to, date)`.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK** (dövizli işlem yapan her firma; YMM tasdik raporu zorunlu).
 
-## [TC-DOVIZ-004 / TC-EKRAN-002] Kur Farkı Faturası Otomasyonu Yok
+## [TC-DOVIZ-004 / TC-EKRAN-002] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Kur Farkı Faturası Otomasyonu
+> **ÇÖZÜLDÜ — madde 132 FAZ A (V105 + FxDifferenceInvoiceService):** `POST /api/accounting/fx-revaluation/fx-diff-invoice`
+> ({sourceInvoiceId, partyType, differenceTl}) → kaynak faturanın müşteri/tedarikçi + KDV oranını
+> kullanarak KDV'li **kur farkı faturası TASLAĞI** üretir (para birimi TRY, tip KUR_FARKI);
+> kullanıcı normal fatura akışında onaylar. `FX_DIFF_INVOICE_ENABLED` parametresi. Kısmi:
+> Tahsilat/Ödeme ekranında otomatik "Kur Farkı Faturası Oluştur" öneri butonu henüz bağlanmadı
+> (endpoint + servis hazır); ödeme anındaki cari 646/656 düzeltmesi (mevcut `applyKurFarkiToEntry`)
+> KORUNUR.
+
 - **İnceleyen Rol:** YMM & Kurumsal Satış
 - **Problem Açıklaması:** Dövizli bir fatura, tahsilat tarihinde **farklı kurla** kapandığında ortaya çıkan kur farkı için (KDV Genel Uygulama Tebliği III/A-5.3) **kur farkı faturası** kesilmelidir (lehe/aleyhe). Sistemde bu otomasyon yok; kullanıcı elle fatura girmek zorunda ve KDV'li kur farkı hesabı manuel.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET.** Tahsilat/ödeme ekranında dövizli fatura kapatılırken kur farkı tespit edilirse "Kur Farkı Faturası Oluştur" aksiyonu; matrah = fark, KDV orijinal fatura oranıyla.

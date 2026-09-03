@@ -1,0 +1,234 @@
+package com.serp.service;
+
+import com.serp.domain.accounting.FxRevaluationLine;
+import com.serp.domain.accounting.FxRevaluationRun;
+import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.PostingEventType;
+import com.serp.engine.PostingContext;
+import com.serp.repository.FxRevaluationLineRepository;
+import com.serp.repository.FxRevaluationRunRepository;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - Dönem Sonu Kur Değerleme (VUK 280).
+ * Açık dövizli AR/AP fatura bakiyeleri değerleme günü TCMB satış kuruyla yeniden değerlenir;
+ * fark 646 Kambiyo Kârları / 656 Kambiyo Zararları'na alınır (FX_REVALUATION_POSTED).
+ *
+ * <p>Fiş: koşu başına en çok 4 yevmiye fişi ({@code (AR|AP) × (GAIN|LOSS)}), her biri
+ * parametrik motor üzerinden ({@code {PARTY_ACCOUNT}} = 120.01 / 320.01, {@code fx_result}
+ * koşulu). "Geri Al" ters işaretli 4 fiş üretir. Kasa/banka ve çek/senet değerlemesi bu turda
+ * kapsam dışı (dokümante).
+ */
+@Service
+public class FxRevaluationService {
+
+    private static final String AR_ACCOUNT = "120.01";
+    private static final String AP_ACCOUNT = "320.01";
+
+    private final FxRevaluationRunRepository runRepository;
+    private final FxRevaluationLineRepository lineRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final ExchangeRateService exchangeRateService;
+    private final JournalPostingService journalPostingService;
+
+    public FxRevaluationService(
+            FxRevaluationRunRepository runRepository,
+            FxRevaluationLineRepository lineRepository,
+            InvoiceRepository invoiceRepository,
+            PurchaseInvoiceRepository purchaseInvoiceRepository,
+            ExchangeRateService exchangeRateService,
+            JournalPostingService journalPostingService) {
+        this.runRepository = runRepository;
+        this.lineRepository = lineRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.exchangeRateService = exchangeRateService;
+        this.journalPostingService = journalPostingService;
+    }
+
+    public List<FxRevaluationRun> listRuns(Long companyId) {
+        return runRepository.findByCompanyIdOrderByValuationDateDescIdDesc(companyId);
+    }
+
+    public List<FxRevaluationLine> linesOf(Long runId) {
+        return lineRepository.findByRunId(runId);
+    }
+
+    /** Kaydetmeden değerleme satırlarını hesaplar (önizleme). */
+    public List<FxRevaluationLine> preview(Long companyId, LocalDate valuationDate) {
+        List<FxRevaluationLine> out = new ArrayList<>();
+
+        for (var inv : invoiceRepository.findOpenForeignCurrency(companyId)) {
+            BigDecimal booked = inv.getExchangeRate() != null && inv.getExchangeRate().signum() > 0
+                    ? inv.getExchangeRate()
+                    : safeRate(inv.getCurrency(), inv.getInvoiceDate());
+            FxRevaluationLine l = buildLine("AR", inv.getId(),
+                    "Satış Fat. " + safe(inv.getInvoiceNumber()), AR_ACCOUNT,
+                    inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, true);
+            if (l != null) out.add(l);
+        }
+        for (var inv : purchaseInvoiceRepository.findOpenForeignCurrency(companyId)) {
+            BigDecimal booked = safeRate(inv.getCurrency(), inv.getInvoiceDate());
+            FxRevaluationLine l = buildLine("AP", inv.getId(),
+                    "Alış Fat. " + safe(inv.getInvoiceNumber()), AP_ACCOUNT,
+                    inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, false);
+            if (l != null) out.add(l);
+        }
+        return out;
+    }
+
+    private FxRevaluationLine buildLine(String scope, Long refId, String label, String account,
+            String currency, BigDecimal foreignAmount, BigDecimal bookedRate, LocalDate valuationDate, boolean receivable) {
+        if (foreignAmount == null || foreignAmount.signum() <= 0 || bookedRate == null || bookedRate.signum() <= 0) {
+            return null;
+        }
+        BigDecimal valuationRate = safeRate(currency, valuationDate);
+        if (valuationRate == null || valuationRate.signum() <= 0) {
+            return null;
+        }
+        BigDecimal bookedTry = foreignAmount.multiply(bookedRate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal valuationTry = foreignAmount.multiply(valuationRate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal rawDiff = valuationTry.subtract(bookedTry);
+        if (rawDiff.signum() == 0) {
+            return null;
+        }
+        // AR: değer artışı = kâr; AP: yükümlülük artışı = zarar.
+        boolean isGain = receivable ? rawDiff.signum() > 0 : rawDiff.signum() < 0;
+        FxRevaluationLine l = new FxRevaluationLine();
+        l.setScope(scope);
+        l.setReferenceId(refId);
+        l.setReferenceLabel(label);
+        l.setPartyAccount(account);
+        l.setCurrency(currency);
+        l.setForeignAmount(foreignAmount);
+        l.setBookedRate(bookedRate);
+        l.setValuationRate(valuationRate);
+        l.setBookedTry(bookedTry);
+        l.setValuationTry(valuationTry);
+        l.setDifference(rawDiff);
+        l.setIsGain(isGain);
+        return l;
+    }
+
+    /** Önizlemeyi DRAFT koşu olarak kaydeder (yevmiye ÜRETMEZ). */
+    @Transactional
+    public FxRevaluationRun create(Long companyId, LocalDate valuationDate, Long userId) {
+        List<FxRevaluationLine> lines = preview(companyId, valuationDate);
+        FxRevaluationRun run = new FxRevaluationRun();
+        run.setCompanyId(companyId);
+        run.setValuationDate(valuationDate);
+        run.setStatus("DRAFT");
+        run.setCreatedAt(LocalDateTime.now());
+        run.setCreatedBy(userId);
+        run.setTotalGain(sum(lines, true));
+        run.setTotalLoss(sum(lines, false));
+        FxRevaluationRun saved = runRepository.save(run);
+        for (FxRevaluationLine l : lines) {
+            l.setRunId(saved.getId());
+            lineRepository.save(l);
+        }
+        return saved;
+    }
+
+    /** DRAFT koşuyu yevmiyeye aktarır ((AR|AP) × (GAIN|LOSS) → en çok 4 fiş). */
+    @Transactional
+    public FxRevaluationRun post(Long companyId, Long runId, Long userId) {
+        FxRevaluationRun run = load(companyId, runId);
+        if (!"DRAFT".equals(run.getStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca TASLAK bir değerleme koşusu finansa aktarılabilir");
+        }
+        List<FxRevaluationLine> lines = lineRepository.findByRunId(runId);
+        if (lines.isEmpty()) {
+            throw new BusinessRuleViolationException("Bu koşuda değerlenecek açık dövizli bakiye yok");
+        }
+        Long firstEntryId = postBuckets(companyId, run, lines, userId, false);
+        run.setPostedJournalEntryId(firstEntryId);
+        run.setStatus("POSTED");
+        return runRepository.save(run);
+    }
+
+    /** POSTED koşuyu ters kayıtla geri alır. */
+    @Transactional
+    public FxRevaluationRun reverse(Long companyId, Long runId, Long userId) {
+        FxRevaluationRun run = load(companyId, runId);
+        if (!"POSTED".equals(run.getStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca AKTARILMIŞ bir değerleme koşusu geri alınabilir");
+        }
+        List<FxRevaluationLine> lines = lineRepository.findByRunId(runId);
+        Long revEntryId = postBuckets(companyId, run, lines, userId, true);
+        run.setReversalJournalEntryId(revEntryId);
+        run.setStatus("REVERSED");
+        return runRepository.save(run);
+    }
+
+    private Long postBuckets(Long companyId, FxRevaluationRun run, List<FxRevaluationLine> lines, Long userId, boolean reverse) {
+        Long firstId = null;
+        for (String account : List.of(AR_ACCOUNT, AP_ACCOUNT)) {
+            for (boolean gain : new boolean[] {true, false}) {
+                BigDecimal amount = lines.stream()
+                        .filter(l -> account.equals(l.getPartyAccount()) && Boolean.TRUE.equals(l.getIsGain()) == gain)
+                        .map(l -> l.getDifference().abs())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (amount.signum() <= 0) {
+                    continue;
+                }
+                boolean effectiveGain = reverse != gain; // ters kayıtta işaret döner
+                PostingContext ctx = PostingContext.builder()
+                        .companyId(companyId)
+                        .eventType(PostingEventType.FX_REVALUATION_POSTED)
+                        .sourceDocumentId(run.getId())
+                        .grandTotal(amount)
+                        .entryDate(run.getValuationDate())
+                        .createdBy(userId)
+                        .description((reverse ? "İptal - " : "") + "Kur Değerleme " + run.getValuationDate()
+                                + " (" + account + " / " + (effectiveGain ? "Kambiyo Kârı" : "Kambiyo Zararı") + ")")
+                        .extraFields(java.util.Map.of(
+                                "party_account_code", account,
+                                "fx_result", effectiveGain ? "GAIN" : "LOSS"))
+                        .build();
+                JournalEntry entry = journalPostingService.post(ctx);
+                if (firstId == null) {
+                    firstId = entry.getId();
+                }
+            }
+        }
+        if (firstId == null) {
+            throw new BusinessRuleViolationException("Değerleme farkı sıfır - üretilecek yevmiye fişi yok");
+        }
+        return firstId;
+    }
+
+    private FxRevaluationRun load(Long companyId, Long runId) {
+        return runRepository.findById(runId)
+                .filter(r -> companyId.equals(r.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Değerleme koşusu bulunamadı: id=" + runId));
+    }
+
+    private static BigDecimal sum(List<FxRevaluationLine> lines, boolean gain) {
+        return lines.stream().filter(l -> Boolean.TRUE.equals(l.getIsGain()) == gain)
+                .map(l -> l.getDifference().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static String safe(String s) {
+        return s == null ? "" : s;
+    }
+
+    /** Kur bulunamazsa (tarih seyrek kur tablosunun öncesinde) o kalemi atla, patlatma. */
+    private BigDecimal safeRate(String currency, LocalDate date) {
+        try {
+            return exchangeRateService.sellingRateInTry(currency, date);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+}

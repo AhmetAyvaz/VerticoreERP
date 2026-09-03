@@ -56,5 +56,11 @@ public enum PostingEventType {
     /** bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-017]) - Kıdem/İhbar Tazminatı Hesaplama
      * ekranından "Finansa Aktar" ile üretilen tahakkuk fişi; {@code sourceDocumentId} ilgili
      * {@code severance_calculations.id}'dir. */
-    SEVERANCE_POSTED
+    SEVERANCE_POSTED,
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - Dönem Sonu Kur Değerleme (VUK 280)
+     * ekranından üretilen kambiyo kârı/zararı (646/656) değerleme fişi; {@code sourceDocumentId}
+     * ilgili {@code fx_revaluation_runs.id}'dir. Satır bazında ({@code {FX_PARTY_ACCOUNT}} +
+     * {@code fx_result} = GAIN|LOSS koşulu) uygulanır. */
+    FX_REVALUATION_POSTED
 }

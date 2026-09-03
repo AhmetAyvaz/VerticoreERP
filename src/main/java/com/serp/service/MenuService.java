@@ -205,6 +205,8 @@ public class MenuService {
             // categorize() otomatik olarak "İşlemler" alt kategorisine yerleştirir. Backend
             // enum/API/şema DEĞİŞMEDİ (API hâlâ /api/v1/edefter/**, RBAC hâlâ EDEFTER modülü).
             MenuEntryDefinition.always("/accounting/operations/e-defter", "e-Defter Listesi", "ACCOUNTING"),
+            // bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - Dönem Sonu Kur Değerleme.
+            MenuEntryDefinition.always("/accounting/operations/fx-revaluation", "Dönem Sonu Kur Değerleme", "ACCOUNTING"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

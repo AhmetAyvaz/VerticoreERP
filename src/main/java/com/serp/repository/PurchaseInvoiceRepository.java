@@ -71,4 +71,11 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
      * numarasiyla daha once girilmis, silinmemis baska bir fatura var mi kontrolu. */
     boolean existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(
             Long companyId, Long supplierId, String invoiceNumber);
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - açık dövizli alış faturaları. */
+    @Query("SELECT i FROM PurchaseInvoice i WHERE i.companyId = :companyId "
+            + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND i.isDeleted = false AND i.paymentStatus <> 'KAPALI' "
+            + "AND i.currency IS NOT NULL AND i.currency <> 'TRY' AND i.remainingBalance > 0")
+    List<PurchaseInvoice> findOpenForeignCurrency(@Param("companyId") Long companyId);
 }
