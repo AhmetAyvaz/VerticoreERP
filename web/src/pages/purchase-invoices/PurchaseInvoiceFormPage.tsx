@@ -16,9 +16,12 @@ const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0
 /** bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür. */
 function computeLineTotals(item: PurchaseInvoiceItem) {
-  const multiplier = item.unitMultiplier || 1
+  // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde brüt = fiili ağırlık × birim fiyat.
+  const catchWeightLine = (item.catchWeight || 0) > 0
+  const multiplier = catchWeightLine ? 1 : item.unitMultiplier || 1
+  const effectiveQty = catchWeightLine ? item.catchWeight || 0 : item.quantity || 0
   // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz satır.
-  const gross = Math.max(0, (item.quantity || 0) * (item.unitPrice || 0) * multiplier)
+  const gross = Math.max(0, effectiveQty * (item.unitPrice || 0) * multiplier)
   const net = Math.round(gross * 100) / 100
   const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
   return { net, vat, grand: net + vat }
@@ -535,8 +538,19 @@ export function PurchaseInvoiceFormPage() {
                             />
                           )}
                         </div>
-                      ) : (
+                      ) : !product?.isCatchWeight ? (
                         <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                      ) : null}
+                      {product?.isCatchWeight && (
+                        <input
+                          type="number"
+                          step="0.001"
+                          placeholder={`Fiili ağırlık (${product.unit})`}
+                          value={item.catchWeight ?? ''}
+                          onChange={(e) => updateItem(index, { catchWeight: e.target.value ? Number(e.target.value) : undefined })}
+                          title="Değişken tartılı ürün: satır tutarı ve stok girişi bu fiili ağırlıktan hesaplanır"
+                          style={{ minWidth: '130px', marginTop: product?.trackingType && product.trackingType !== 'NONE' ? '2px' : 0 }}
+                        />
                       )}
                     </td>
                     <td>{money(lineTotals.grand)}</td>

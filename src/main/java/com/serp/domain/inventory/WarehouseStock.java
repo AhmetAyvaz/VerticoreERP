@@ -40,6 +40,13 @@ public class WarehouseStock {
     @Column(name = "qty_reserved", nullable = false, precision = 18, scale = 3)
     private BigDecimal qtyReserved = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - INV_COST_PER_WAREHOUSE=true ise bu
+     * deponun kendi hareketli ortalama maliyeti / son maliyeti. */
+    @Column(name = "moving_avg_cost", precision = 18, scale = 4, nullable = false)
+    private BigDecimal movingAvgCost = BigDecimal.ZERO;
+    @Column(name = "last_cost", precision = 18, scale = 4, nullable = false)
+    private BigDecimal lastCost = BigDecimal.ZERO;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 }

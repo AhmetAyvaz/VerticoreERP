@@ -33,16 +33,24 @@ public class StockCostService {
     private final ProductRepository productRepository;
     private final StockCostLayerRepository layerRepository;
     private final SystemParameterService systemParameterService;
+    private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
 
     public StockCostService(ProductRepository productRepository, StockCostLayerRepository layerRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
         this.productRepository = productRepository;
         this.layerRepository = layerRepository;
         this.systemParameterService = systemParameterService;
+        this.warehouseStockRepository = warehouseStockRepository;
     }
 
     public String method(Long companyId) {
         return systemParameterService.getString(companyId, "INV_VALUATION_METHOD", "WEIGHTED_AVERAGE");
+    }
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - depo-bazlı maliyet açık mı. */
+    public boolean perWarehouse(Long companyId) {
+        return systemParameterService.getBoolean(companyId, "INV_COST_PER_WAREHOUSE", false);
     }
 
     /** Mal girişi: hareketli ortalama + son maliyet güncellenir; FIFO ise katman açılır.
@@ -67,6 +75,19 @@ public class StockCostService {
         p.setLastCost(inCost);
         productRepository.save(p);
 
+        // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - depo-bazlı hareketli ortalama.
+        if (perWarehouse(companyId) && warehouseId != null) {
+            warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).ifPresent(ws -> {
+                BigDecimal wOld = nz(ws.getQuantity()).subtract(qty).max(BigDecimal.ZERO); // giriş SONRASI qty kaydedilmiş olabilir
+                BigDecimal wAvg = wOld.add(qty).signum() == 0 ? inCost
+                        : wOld.multiply(nz(ws.getMovingAvgCost())).add(qty.multiply(inCost))
+                                .divide(wOld.add(qty), SCALE, RoundingMode.HALF_UP);
+                ws.setMovingAvgCost(wAvg);
+                ws.setLastCost(inCost);
+                warehouseStockRepository.save(ws);
+            });
+        }
+
         if ("FIFO".equalsIgnoreCase(method(companyId))) {
             StockCostLayer layer = new StockCostLayer();
             layer.setCompanyId(companyId);
@@ -81,9 +102,15 @@ public class StockCostService {
         return newAvg;
     }
 
-    /** Mal çıkışı: yönteme göre birim maliyet döndürür; FIFO ise katmanlar tüketilir. */
+    /** {@link #consumeOutbound(Long, Long, Long, BigDecimal)} - depo bilgisi olmadan (şirket geneli). */
     @Transactional
     public BigDecimal consumeOutbound(Long companyId, Long productId, BigDecimal qty) {
+        return consumeOutbound(companyId, productId, null, qty);
+    }
+
+    /** Mal çıkışı: yönteme göre birim maliyet döndürür; FIFO ise katmanlar tüketilir. */
+    @Transactional
+    public BigDecimal consumeOutbound(Long companyId, Long productId, Long warehouseId, BigDecimal qty) {
         if (productId == null || qty == null || qty.signum() <= 0) {
             return BigDecimal.ZERO;
         }
@@ -92,14 +119,25 @@ public class StockCostService {
             return BigDecimal.ZERO;
         }
         String m = method(companyId);
+        boolean pw = perWarehouse(companyId) && warehouseId != null;
         if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m)) {
+            if (pw) {
+                var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
+                if (ws != null && nz(ws.getLastCost()).signum() > 0) {
+                    return ws.getLastCost();
+                }
+            }
             return positiveOr(nz(p.getLastCost()), nz(p.getPurchasePrice()));
         }
         if ("FIFO".equalsIgnoreCase(m)) {
             BigDecimal remaining = qty;
             BigDecimal totalCost = BigDecimal.ZERO;
             BigDecimal consumed = BigDecimal.ZERO;
-            for (StockCostLayer l : layerRepository.findOpenFifo(companyId, productId)) {
+            List<StockCostLayer> layers = pw
+                    ? layerRepository.findOpenFifo(companyId, productId).stream()
+                            .filter(l -> warehouseId.equals(l.getWarehouseId())).toList()
+                    : layerRepository.findOpenFifo(companyId, productId);
+            for (StockCostLayer l : layers) {
                 if (remaining.signum() <= 0) {
                     break;
                 }
@@ -119,6 +157,12 @@ public class StockCostService {
                     : totalCost.divide(consumed, SCALE, RoundingMode.HALF_UP);
         }
         // WEIGHTED_AVERAGE
+        if (pw) {
+            var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
+            if (ws != null && nz(ws.getMovingAvgCost()).signum() > 0) {
+                return ws.getMovingAvgCost();
+            }
+        }
         return positiveOr(nz(p.getMovingAvgCost()), nz(p.getPurchasePrice()));
     }
 

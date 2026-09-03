@@ -221,6 +221,10 @@ export interface Product {
   trackingType?: 'NONE' | 'SERIAL' | 'LOT' | 'LOT_EXPIRY'
   /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim tanımları. */
   units?: ProductUnit[]
+  /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı ürün (catch-weight). */
+  isCatchWeight?: boolean
+  nominalWeight?: number
+  weightTolerancePct?: number
 }
 
 /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - ürün alternatif birimi. */
@@ -289,6 +293,8 @@ export interface InvoiceItem {
   /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
   unitCode?: string
   isSecondaryUnit?: boolean
+  /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde fiili toplam ağırlık. */
+  catchWeight?: number
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
   productName?: string
@@ -478,6 +484,8 @@ export interface DeliveryNoteItem {
   /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
   unitCode?: string
   isSecondaryUnit?: boolean
+  /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde fiili toplam ağırlık. */
+  catchWeight?: number
   /** bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri/SKT. */
   lotNo?: string
   serialNo?: string
@@ -958,6 +966,8 @@ export interface PurchaseInvoiceItem {
   /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
   unitCode?: string
   isSecondaryUnit?: boolean
+  /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde fiili toplam ağırlık. */
+  catchWeight?: number
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
   productName?: string

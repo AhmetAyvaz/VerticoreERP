@@ -21,6 +21,8 @@ public class DeliveryNoteItemDto {
     private BigDecimal unitMultiplier;
     /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
     private String unitCode;
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - fiili toplam ağırlık. */
+    private java.math.BigDecimal catchWeight;
     private Boolean isSecondaryUnit;
     /** bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri/SKT. */
     private String lotNo;

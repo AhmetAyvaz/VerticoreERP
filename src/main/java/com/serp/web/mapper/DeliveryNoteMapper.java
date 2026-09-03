@@ -54,6 +54,7 @@ public class DeliveryNoteMapper {
             itemDto.setNotes(item.getNotes());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setUnitCode(item.getUnitCode());
+            itemDto.setCatchWeight(item.getCatchWeight());
             itemDto.setLotNo(item.getLotNo());
             itemDto.setSerialNo(item.getSerialNo());
             itemDto.setExpiryDate(item.getExpiryDate());

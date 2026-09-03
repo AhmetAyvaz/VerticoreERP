@@ -790,6 +790,10 @@ public class SalesInvoiceService {
 
     /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */
     private static BigDecimal baseUnitQuantity(InvoiceItem item) {
+        // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartili üründe stok FiiLi AĞIRLIKTAN düşer.
+        if (item.getCatchWeight() != null && item.getCatchWeight().signum() > 0) {
+            return item.getCatchWeight();
+        }
         BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
         return item.getQuantity().multiply(multiplier);
     }

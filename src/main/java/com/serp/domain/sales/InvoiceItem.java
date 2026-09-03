@@ -110,6 +110,10 @@ public class InvoiceItem {
     @Column(name = "unit_code", length = 20)
     private String unitCode;
 
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartili üründe fiili toplam ağırlik (stok + fiyat bundan). */
+    @Column(name = "catch_weight", precision = 18, scale = 3)
+    private java.math.BigDecimal catchWeight;
+
     /** bkz. GÖREV bölüm 4 - yalnızca GÖRÜNÜM içindir (hangi birimin seçildiğini hatırlar);
      * gerçek hesap/stok dönüşümü DAİMA {@link #unitMultiplier} ile yapılır. */
     @Column(name = "is_secondary_unit")

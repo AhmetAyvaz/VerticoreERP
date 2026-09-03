@@ -287,8 +287,13 @@ public class PurchaseInvoiceController {
                             .client(itemDto.getUnitPrice(), null, Boolean.FALSE));
             BigDecimal effectiveUnitPrice = (lp.resolved && lp.finalUnitPrice != null)
                     ? lp.finalUnitPrice : itemDto.getUnitPrice();
+            // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı (catch-weight) kalemde
+            // satır tutarı fiili ağırlık × birim fiyat üzerinden; quantity parça adedi olarak korunur.
+            boolean catchWeightLine = itemDto.getCatchWeight() != null && itemDto.getCatchWeight().signum() > 0;
+            BigDecimal pricingQty = catchWeightLine ? itemDto.getCatchWeight() : itemDto.getQuantity();
+            BigDecimal pricingMultiplier = catchWeightLine ? BigDecimal.ONE : unitMultiplier;
             LineTotals totals = PricingCalculator.computeLine(
-                    itemDto.getQuantity(), effectiveUnitPrice, null, null, null, itemDto.getVatRate(), unitMultiplier);
+                    pricingQty, effectiveUnitPrice, null, null, null, itemDto.getVatRate(), pricingMultiplier);
 
             // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - alış tarafı KDV tevkifatı (sorumlu sıfatıyla).
             String whCode = itemDto.getWithholdingCode();
@@ -329,6 +334,7 @@ public class PurchaseInvoiceController {
             item.setSupplierBatchRef(blankNull(itemDto.getSupplierBatchRef()));
             item.setUnitMultiplier(unitMultiplier);
             item.setUnitCode(blankNull(itemDto.getUnitCode()));
+            item.setCatchWeight(itemDto.getCatchWeight());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             item.setPurchaseInvoice(invoice);

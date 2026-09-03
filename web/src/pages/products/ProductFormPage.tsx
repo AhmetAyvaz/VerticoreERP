@@ -73,6 +73,10 @@ export function ProductFormPage() {
   const [secondaryUnitMultiplier, setSecondaryUnitMultiplier] = useState('')
   const [shelfLocationCode, setShelfLocationCode] = useState('')
   const [trackingType, setTrackingType] = useState('NONE')
+  // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı ürün (catch-weight).
+  const [isCatchWeight, setIsCatchWeight] = useState(false)
+  const [nominalWeight, setNominalWeight] = useState('')
+  const [weightTolerancePct, setWeightTolerancePct] = useState('')
   type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
   const [altUnits, setAltUnits] = useState<AltUnit[]>([])
   const [isActive, setIsActive] = useState(true)
@@ -149,6 +153,9 @@ export function ProductFormPage() {
         setSecondaryUnitMultiplier(p.secondaryUnitMultiplier != null ? String(p.secondaryUnitMultiplier) : '')
         setShelfLocationCode(p.shelfLocationCode ?? '')
         setTrackingType(p.trackingType ?? 'NONE')
+        setIsCatchWeight(p.isCatchWeight ?? false)
+        setNominalWeight(p.nominalWeight != null ? String(p.nominalWeight) : '')
+        setWeightTolerancePct(p.weightTolerancePct != null ? String(p.weightTolerancePct) : '')
         setAltUnits(
           (p.units ?? [])
             .filter((u) => (u.unitCode ?? '').toUpperCase() !== (p.unit ?? '').toUpperCase())
@@ -268,6 +275,9 @@ export function ProductFormPage() {
       secondaryUnitMultiplier: secondaryUnitMultiplier.trim() ? Number(secondaryUnitMultiplier) : undefined,
       shelfLocationCode: !isService && shelfActive ? shelfLocationCode || undefined : undefined,
       trackingType: !isService ? trackingType : undefined,
+      isCatchWeight: !isService ? isCatchWeight : undefined,
+      nominalWeight: !isService && isCatchWeight && nominalWeight.trim() ? Number(nominalWeight) : undefined,
+      weightTolerancePct: !isService && isCatchWeight && weightTolerancePct.trim() ? Number(weightTolerancePct) : undefined,
       units: !isService
         ? [
             { unitCode: unit, baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
@@ -445,6 +455,34 @@ export function ProductFormPage() {
                     Kontrol Paneli'nde "Seri/Lot Takibi Aktif" kapalıysa sunucu bu alanı "Takip Yok"a çeker.
                   </small>
                 </label>
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={isCatchWeight} onChange={(e) => setIsCatchWeight(e.target.checked)} />
+                  Değişken Tartılı Ürün (Catch-Weight)
+                </label>
+                {isCatchWeight && (
+                  <>
+                    <label>
+                      Nominal Ağırlık ({unit})
+                      <input
+                        type="number"
+                        step="0.001"
+                        value={nominalWeight}
+                        onChange={(e) => setNominalWeight(e.target.value)}
+                        title="Bir adet ürünün beklenen ortalama ağırlığı"
+                      />
+                    </label>
+                    <label>
+                      Ağırlık Toleransı (%)
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={weightTolerancePct}
+                        onChange={(e) => setWeightTolerancePct(e.target.value)}
+                        title="Fiili tartımın nominal ağırlıktan sapabileceği azami yüzde"
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </FormSectionCard>
           )}

@@ -503,9 +503,16 @@ public class SalesInvoiceController {
             boolean serverPriced = !clientCarriedSnapshot && lp.resolved && lp.finalUnitPrice != null;
             BigDecimal effectiveUnitPrice = serverPriced ? lp.finalUnitPrice : itemDto.getUnitPrice();
 
+            // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı (catch-weight) kalemde
+            // satır tutarı FİİLİ AĞIRLIK × birim fiyat üzerinden hesaplanır (birim fiyat = kg fiyatı);
+            // quantity parça adedi olarak korunur, çarpan 1 alınır.
+            boolean catchWeightLine = itemDto.getCatchWeight() != null && itemDto.getCatchWeight().signum() > 0;
+            BigDecimal pricingQty = catchWeightLine ? itemDto.getCatchWeight() : itemDto.getQuantity();
+            BigDecimal pricingMultiplier = catchWeightLine ? BigDecimal.ONE : unitMultiplier;
+
             LineTotals totals = PricingCalculator.computeLine(
-                    itemDto.getQuantity(), effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
-                    itemDto.getDiscountAmount(), itemDto.getVatRate(), unitMultiplier);
+                    pricingQty, effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    itemDto.getDiscountAmount(), itemDto.getVatRate(), pricingMultiplier);
 
             // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV kısmi tevkifatı: kalem tevkifat
             // kodu (istemci veya ürün varsayılanı) → kesir → tevkif edilen KDV (alt sınır kontrollü).
@@ -568,6 +575,7 @@ public class SalesInvoiceController {
             item.setSerialNo(blankNull(itemDto.getSerialNo()));
             item.setUnitMultiplier(unitMultiplier);
             item.setUnitCode(blankNull(itemDto.getUnitCode()));
+            item.setCatchWeight(itemDto.getCatchWeight());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları istemciden

@@ -107,7 +107,7 @@ public class StockMovementService {
         // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - çıkış maliyeti INV_VALUATION_METHOD'a
         // göre motordan gelir (FIFO katman tüketir); çağıranın verdiği unitCost (son alış /
         // satır snapshot) yalnızca fallback.
-        BigDecimal engineCost = stockCostService.consumeOutbound(companyId, productId, quantity);
+        BigDecimal engineCost = stockCostService.consumeOutbound(companyId, productId, warehouseId, quantity);
         BigDecimal effectiveCost = (engineCost != null && engineCost.signum() > 0) ? engineCost : unitCost;
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, effectiveCost, effectiveCost);
     }

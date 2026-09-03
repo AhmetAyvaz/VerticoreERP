@@ -58,4 +58,8 @@ public class ProductDto {
     /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim tanımları
      * (ana birim dahil). Boş gelirse mevcut birimler korunur. */
     private List<ProductUnitDto> units;
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı ürün. */
+    private Boolean isCatchWeight;
+    private BigDecimal nominalWeight;
+    private BigDecimal weightTolerancePct;
 }

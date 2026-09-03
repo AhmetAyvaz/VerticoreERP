@@ -23,6 +23,8 @@ interface Line {
   lotNo?: string
   serialNo?: string
   expiryDate?: string
+  /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde fiili toplam ağırlık. */
+  catchWeight?: string
   /** bkz. PROGRESS madde 124 bölüm 1 - hangi siparişten geldiği (çoklu-sipariş seçimi). */
   sourceOrderId?: number
 }
@@ -172,6 +174,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           lotNo: it.lotNo,
           serialNo: it.serialNo,
           expiryDate: it.expiryDate,
+          catchWeight: it.catchWeight != null ? String(it.catchWeight) : undefined,
         })),
       )
     })
@@ -285,6 +288,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             lotNo: l.lotNo,
             serialNo: l.serialNo,
             expiryDate: l.expiryDate,
+            catchWeight: l.catchWeight ? Number(l.catchWeight) : undefined,
           })),
         // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
         // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
@@ -550,8 +554,20 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                           />
                         )}
                       </div>
-                    ) : (
+                    ) : !lineProduct?.isCatchWeight ? (
                       <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                    ) : null}
+                    {lineProduct?.isCatchWeight && (
+                      <input
+                        type="number"
+                        step="0.001"
+                        placeholder={`Fiili ağırlık (${lineProduct.unit})`}
+                        value={line.catchWeight ?? ''}
+                        onChange={(e) => updateLine(index, { catchWeight: e.target.value || undefined })}
+                        title="Değişken tartılı ürün: stok hareketi bu fiili ağırlıktan hesaplanır"
+                        disabled={isReadOnly}
+                        style={{ minWidth: '130px', marginTop: lineProduct?.trackingType && lineProduct.trackingType !== 'NONE' ? '2px' : 0 }}
+                      />
                     )}
                   </td>
                   {unitPriceActive && (

@@ -63,6 +63,17 @@ public class Product {
     @Column(name = "last_cost", precision = 18, scale = 4, nullable = false)
     private BigDecimal lastCost = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı ürün (et/peynir/hurda):
+     * satırda hem adet ({@code quantity}) hem fiili ağırlık ({@code catchWeight}) girilir; stok
+     * ve fiyat FİİLİ AĞIRLIKTAN hesaplanır. {@code nominalWeight} ± {@code weightTolerancePct}
+     * dışındaki tartım uyarı verir. */
+    @Column(name = "is_catch_weight", nullable = false)
+    private Boolean isCatchWeight = false;
+    @Column(name = "nominal_weight", precision = 18, scale = 3)
+    private BigDecimal nominalWeight;
+    @Column(name = "weight_tolerance_pct", precision = 5, scale = 2, nullable = false)
+    private BigDecimal weightTolerancePct = BigDecimal.ZERO;
+
     @Column(name = "sales_price", precision = 18, scale = 2)
     private BigDecimal salesPrice = BigDecimal.ZERO;
 

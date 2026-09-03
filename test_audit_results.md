@@ -253,11 +253,30 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay:** `src/main/java/com/serp/domain/inventory/Product.java:49-53`; `UnitConversionService.toBaseQuantity` tek seviye.
 - **Ticari Satışa Engel Derecesi:** **YÜKSEK** (gıda toptan, içecek dağıtım, tekstil, demir-çelik).
 
-## [TC-BIRIM-003] Değişken Tartılı Ürün (Catch Weight) Yok
+## [TC-BIRIM-003] ✅ ÇÖZÜLDÜ (madde 134 FAZ C) — Değişken Tartılı Ürün (Catch Weight) + Depo Bazlı Maliyet
 - **İnceleyen Rol:** Depo & Perakende
 - **Problem:** Et, peynir, balık, hurda metal gibi ürünlerde **her parti/koli farklı ağırlıkta**. Sipariş "10 ADET tavuk göğsü" ama sevkiyat "9,4 KG" ve fatura ağırlık üzerinden. Model bunu desteklemiyor.
 - **Yeni Alan İhtiyacı:** **EVET** — `product.is_catch_weight` + kalem satırında hem adet hem gerçek ağırlık; stok gerçek ağırlıktan düşer, fiyat ağırlıktan hesaplanır.
 - **Derece:** **YÜKSEK** (gıda üretim/toptan, hurda, kasap).
+- **Çözüm (V112):**
+  - `products.is_catch_weight` / `nominal_weight` / `weight_tolerance_pct` alanları; `invoice_items`,
+    `purchase_invoice_items`, `delivery_note_items` tablolarına `catch_weight` (fiili toplam ağırlık) kolonu.
+  - `Product` / `WarehouseStock` / 3 belge kalemi entity + DTO + mapper + controller + `types.ts` ucu.
+  - **Fiyatlandırma:** catch-weight satırda `quantity` = parça adedi korunur, ama satır brüt tutarı
+    `fiili ağırlık × birim fiyat` (kg fiyatı) üzerinden hesaplanır — `SalesInvoiceController` /
+    `PurchaseInvoiceController` (`PricingCalculator.computeLine` çağrısında etkin miktar = catchWeight,
+    çarpan = 1); frontend `computeLineTotals` aynı mantıkla anlık dip toplamı gösterir.
+  - **Stok:** `SalesInvoiceService` / `PurchaseInvoiceService` / `DeliveryNoteService` `baseUnitQuantity()`
+    catch-weight varsa fiili ağırlığı döndürür → `stock_movements` çıkışı/girişi ağırlıktan işlenir, SMM
+    (621/153) fiili ağırlık × birim maliyet.
+  - **Per-warehouse maliyet:** `warehouse_stock.moving_avg_cost` / `last_cost` + `INV_COST_PER_WAREHOUSE`
+    parametresi (varsayılan kapalı → mevcut davranış değişmez). Açıkken `StockCostService.recordInbound`
+    her deponun kendi hareketli ortalamasını, FIFO ise `stock_cost_layers.warehouse_id` ile depo-bazlı
+    kuyruğu tüketir; `consumeOutbound(companyId, productId, warehouseId, qty)` depo maliyetini döndürür.
+  - **UI:** ürün kartına "Değişken Tartılı Ürün" onay kutusu + Nominal Ağırlık / Tolerans %; satış/alış/
+    irsaliye kalem satırına "Fiili ağırlık" girişi (`product.isCatchWeight` iken).
+  - **Test:** `Madde134CatchWeightTest` (2) — catch-weight satış stoğu fiili ağırlıktan düşürür;
+    per-warehouse hareketli ortalama depolar arası izole. Full suite **287/287** yeşil.
 
 ## [TC-BIRIM-006 / TC-DEPO-016] Ürün Boyut / Ağırlık / Hacim Alanları Yok
 - **İnceleyen Rol:** Lojistik & Depo

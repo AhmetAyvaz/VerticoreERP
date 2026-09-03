@@ -70,6 +70,7 @@ public class PurchaseInvoiceMapper {
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setUnitCode(item.getUnitCode());
+            itemDto.setCatchWeight(item.getCatchWeight());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             itemDto.setSourceDespatchId(item.getSourceDespatchId());
             // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.

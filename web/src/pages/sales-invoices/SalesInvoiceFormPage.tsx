@@ -50,11 +50,14 @@ interface WithholdingCode { code: string; name: string; numerator: number; denom
 interface ExemptionReason { code: string; name: string; appliesTo: string }
 
 function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = []) {
-  const multiplier = item.unitMultiplier || 1
+  // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde brüt = fiili ağırlık × birim fiyat.
+  const catchWeightLine = (item.catchWeight || 0) > 0
+  const multiplier = catchWeightLine ? 1 : item.unitMultiplier || 1
+  const effectiveQty = catchWeightLine ? item.catchWeight || 0 : item.quantity || 0
   // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz bir
   // satırdır; brüt tutar 0'a sabitlenir ki "Toplam İskonto" negatif görünmesin (submit ayrıca
   // onSubmit'te engellenir).
-  const gross = Math.max(0, (item.quantity || 0) * (item.unitPrice || 0) * multiplier)
+  const gross = Math.max(0, effectiveQty * (item.unitPrice || 0) * multiplier)
   const afterD1 = gross * (100 - (item.discount1 || 0)) / 100
   const afterD2 = afterD1 * (100 - (item.discount2 || 0)) / 100
   let net = afterD2 - (item.discountAmount || 0)
@@ -1010,8 +1013,19 @@ export function SalesInvoiceFormPage() {
                           }
                           style={{ minWidth: '120px' }}
                         />
-                      ) : (
+                      ) : !product?.isCatchWeight ? (
                         <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                      ) : null}
+                      {product?.isCatchWeight && (
+                        <input
+                          type="number"
+                          step="0.001"
+                          placeholder={`Fiili ağırlık (${product.unit})`}
+                          value={item.catchWeight ?? ''}
+                          onChange={(e) => updateItem(index, { catchWeight: e.target.value ? Number(e.target.value) : undefined })}
+                          title="Değişken tartılı ürün: satır tutarı ve stok çıkışı bu fiili ağırlıktan hesaplanır"
+                          style={{ minWidth: '120px', marginTop: product?.trackingType && product.trackingType !== 'NONE' ? '0.25rem' : 0 }}
+                        />
                       )}
                     </td>
                     <td>

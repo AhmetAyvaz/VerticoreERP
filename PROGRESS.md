@@ -1376,6 +1376,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `PeriodEndClosingService`: REFLECTION (77x → 771 → 632 wash-out) + RESULT_TRANSFER (gelir/gider → 690);
     ters kayıtla geri alınabilir; period-lock. `DepreciationService.revalue()` (VUK Mük.298 → 522.01) +
     `dispose()` (elden çıkarma → 679.03/689.03). Yeni "Dönem Sonu Kapatma" ekranı. Test: `Madde134PeriodEndTest`.
+  - **C2 — Catch-Weight + Depo Bazlı Maliyet ([TC-BIRIM-003]) — ÇÖZÜLDÜ:** V112. `products.is_catch_weight`
+    / `nominal_weight` / `weight_tolerance_pct`; `invoice_items` / `purchase_invoice_items` /
+    `delivery_note_items` + `catch_weight` (fiili toplam ağırlık). Catch-weight satırda `quantity` parça
+    adedi olarak korunur; satır tutarı `fiili ağırlık × birim fiyat`, stok hareketi (`baseUnitQuantity`)
+    ve SMM fiili ağırlıktan işlenir (`SalesInvoiceController`/`Service`, `PurchaseInvoice…`, `DeliveryNote…`).
+    Depo bazlı maliyet: `warehouse_stock.moving_avg_cost` / `last_cost` + `INV_COST_PER_WAREHOUSE`
+    (varsayılan kapalı); açıkken `StockCostService` her deponun kendi hareketli ortalaması / FIFO kuyruğu
+    (`stock_cost_layers.warehouse_id`). UI: ürün kartı onay kutusu + kalem satırı "Fiili ağırlık" girişi.
+    Test: `Madde134CatchWeightTest` (2). Full suite 287/287.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

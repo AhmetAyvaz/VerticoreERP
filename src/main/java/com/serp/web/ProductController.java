@@ -339,6 +339,9 @@ public class ProductController {
             tt = "NONE";
         }
         product.setTrackingType(tt);
+        product.setIsCatchWeight(Boolean.TRUE.equals(request.getIsCatchWeight()));
+        product.setNominalWeight(request.getNominalWeight());
+        product.setWeightTolerancePct(request.getWeightTolerancePct() == null ? BigDecimal.ZERO : request.getWeightTolerancePct());
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -424,6 +427,9 @@ public class ProductController {
         dto.setWithholdingCode(product.getWithholdingCode());
         dto.setGtipCode(product.getGtipCode());
         dto.setTrackingType(product.getTrackingType());
+        dto.setIsCatchWeight(product.getIsCatchWeight());
+        dto.setNominalWeight(product.getNominalWeight());
+        dto.setWeightTolerancePct(product.getWeightTolerancePct());
         dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);
