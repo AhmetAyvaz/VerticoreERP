@@ -205,7 +205,7 @@ public class SalesInvoiceService {
                 }
             }
             for (InvoiceItem item : invoice.getItems()) {
-                stockMovementService.recordOut(
+                var outMovement = stockMovementService.recordOut(
                         invoice.getCompanyId(),
                         item.getProductId(),
                         invoice.getWarehouseId(),
@@ -213,6 +213,11 @@ public class SalesInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
+                // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - SMM için gerçek maliyet
+                // (FIFO / hareketli ortalama) satır snapshot'ına yazılır.
+                if (outMovement != null && outMovement.getUnitCost() != null) {
+                    item.setUnitCost(outMovement.getUnitCost());
+                }
                 // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri takipli üründe FEFO
                 // çıkış + SKT geçmiş parti blokajı; seçilen lot(lar) kaleme yazılır.
                 Product prod = productRepository.findById(item.getProductId()).orElse(null);
@@ -481,6 +486,31 @@ public class SalesInvoiceService {
                                     + " (SALES_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
                                     + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
                 });
+        postCogs(invoice, userId);
+    }
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - Satılan Malın Maliyeti fişi (621.01
+     * borç / 153.01 alacak); maliyet satır snapshot'larından (StockCostService motoru) toplanır.
+     * Kural yoksa/sıfırsa sessizce atlanır (defter kirlenmez). */
+    private void postCogs(Invoice invoice, Long userId) {
+        BigDecimal costTotal = invoice.getItems().stream()
+                .filter(it -> it.getUnitCost() != null && it.getUnitCost().signum() > 0)
+                .map(it -> baseUnitQuantity(it).multiply(it.getUnitCost()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        if (costTotal.signum() <= 0) {
+            return;
+        }
+        PostingContext cogs = PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(PostingEventType.COGS_POSTED)
+                .sourceDocumentId(invoice.getId())
+                .costTotal(costTotal)
+                .entryDate(invoice.getInvoiceDate())
+                .createdBy(userId)
+                .description("Satılan Malın Maliyeti - Fatura " + invoice.getInvoiceNumber())
+                .build();
+        journalPostingService.postOrWarn(cogs);
     }
 
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": Yevmiye Fişi

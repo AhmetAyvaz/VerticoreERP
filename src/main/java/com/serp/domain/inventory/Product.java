@@ -55,6 +55,14 @@ public class Product {
     @Column(name = "purchase_price", precision = 18, scale = 2)
     private BigDecimal purchasePrice = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - hareketli ağırlıklı ortalama maliyet
+     * (her mal girişinde yeniden hesaplanır); {@code lastCost} son giriş birim maliyeti.
+     * FIFO yönteminde çıkış maliyeti {@code stock_cost_layers}'tan gelir. */
+    @Column(name = "moving_avg_cost", precision = 18, scale = 4, nullable = false)
+    private BigDecimal movingAvgCost = BigDecimal.ZERO;
+    @Column(name = "last_cost", precision = 18, scale = 4, nullable = false)
+    private BigDecimal lastCost = BigDecimal.ZERO;
+
     @Column(name = "sales_price", precision = 18, scale = 2)
     private BigDecimal salesPrice = BigDecimal.ZERO;
 

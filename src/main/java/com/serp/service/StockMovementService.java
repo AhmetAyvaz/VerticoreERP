@@ -30,6 +30,7 @@ public class StockMovementService {
     private final DomainEventDispatcher domainEventDispatcher;
     private final WarnAndAllowChannelService warnAndAllowChannelService;
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
+    private final StockCostService stockCostService;
 
     public StockMovementService(
             StockMovementRepository stockMovementRepository,
@@ -39,7 +40,9 @@ public class StockMovementService {
             SystemParameterService systemParameterService,
             DomainEventDispatcher domainEventDispatcher,
             WarnAndAllowChannelService warnAndAllowChannelService,
-            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository,
+            StockCostService stockCostService) {
+        this.stockCostService = stockCostService;
         this.warehouseStockRepository = warehouseStockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
@@ -79,8 +82,13 @@ public class StockMovementService {
         if (isServiceProduct(companyId, productId)) {
             return null;
         }
+        // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - maliyet motoru: giriş öncesi miktar
+        // hareketli ortalama hesabına lazım. stock_movements immutable olduğundan
+        // running_avg_cost TEK insert'te yazılır (maliyet önce hesaplanır).
+        BigDecimal qtyBefore = productRepository.findById(productId).map(Product::getCurrentStock).orElse(BigDecimal.ZERO);
         adjustProductStock(companyId, productId, warehouseId, quantity);
-        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
+        BigDecimal avg = stockCostService.recordInbound(companyId, productId, warehouseId, null, quantity, unitCost, qtyBefore);
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost, avg);
     }
 
     @Transactional
@@ -96,7 +104,12 @@ public class StockMovementService {
             return null;
         }
         adjustProductStock(companyId, productId, warehouseId, quantity.negate());
-        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost);
+        // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - çıkış maliyeti INV_VALUATION_METHOD'a
+        // göre motordan gelir (FIFO katman tüketir); çağıranın verdiği unitCost (son alış /
+        // satır snapshot) yalnızca fallback.
+        BigDecimal engineCost = stockCostService.consumeOutbound(companyId, productId, quantity);
+        BigDecimal effectiveCost = (engineCost != null && engineCost.signum() > 0) ? engineCost : unitCost;
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, effectiveCost, effectiveCost);
     }
 
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
@@ -202,6 +215,21 @@ public class StockMovementService {
             BigDecimal quantityIn,
             BigDecimal quantityOut,
             BigDecimal unitCost) {
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantityIn, quantityOut, unitCost, null);
+    }
+
+    /** bkz. PROGRESS madde 133 FAZ B - {@code stock_movements} immutable (V46 trigger); tüm
+     * alanlar TEK insert'te yazılır. */
+    private StockMovement save(
+            Long companyId,
+            Long productId,
+            Long warehouseId,
+            StockMovementType movementType,
+            Long sourceDocumentId,
+            BigDecimal quantityIn,
+            BigDecimal quantityOut,
+            BigDecimal unitCost,
+            BigDecimal runningAvgCost) {
         StockMovement movement = new StockMovement();
         movement.setCompanyId(companyId);
         movement.setProductId(productId);
@@ -211,6 +239,7 @@ public class StockMovementService {
         movement.setQuantityIn(quantityIn);
         movement.setQuantityOut(quantityOut);
         movement.setUnitCost(unitCost);
+        movement.setRunningAvgCost(runningAvgCost);
         movement.setMovementDate(LocalDateTime.now());
         return stockMovementRepository.save(movement);
     }

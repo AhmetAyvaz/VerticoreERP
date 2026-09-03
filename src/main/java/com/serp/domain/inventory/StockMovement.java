@@ -43,6 +43,11 @@ public class StockMovement {
     @Column(name = "unit_cost", precision = 18, scale = 2)
     private BigDecimal unitCost;
 
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - hareket anındaki hareketli ortalama
+     * maliyet (giriş) veya çıkış birim maliyeti snapshot'ı. */
+    @Column(name = "running_avg_cost", precision = 18, scale = 4)
+    private BigDecimal runningAvgCost;
+
     @Column(name = "movement_date")
     private LocalDateTime movementDate;
 }

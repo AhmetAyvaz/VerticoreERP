@@ -62,5 +62,11 @@ public enum PostingEventType {
      * ekranından üretilen kambiyo kârı/zararı (646/656) değerleme fişi; {@code sourceDocumentId}
      * ilgili {@code fx_revaluation_runs.id}'dir. Satır bazında ({@code {FX_PARTY_ACCOUNT}} +
      * {@code fx_result} = GAIN|LOSS koşulu) uygulanır. */
-    FX_REVALUATION_POSTED
+    FX_REVALUATION_POSTED,
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - Satılan Malın Maliyeti (SMM/STMM):
+     * satış onayında ana gelir fişinden AYRI, 621.01 BORÇ / 153.01 ALACAK (COST_TOTAL); maliyet
+     * {@link com.serp.service.StockCostService} (FIFO / hareketli ortalama) motorundan gelir.
+     * {@code sourceDocumentId} ilgili faturanın id'sidir. */
+    COGS_POSTED
 }

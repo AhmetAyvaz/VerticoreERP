@@ -140,7 +140,20 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay & Adımlar:** `PaymentController.create` — `partyAppliedAmount` ile cari kur farkı kalıntısı düzeltiliyor (AUDIT_REPORT bulgusu) ama **fatura üretilmiyor**, yalnız cari bakiye ayarı.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK** (dövizli vadeli satış yapan firmalar).
 
-## [TC-MIZAN-009 / TC-DEPO-061 / TC-EKRAN-019] Stok Maliyeti "Son Alış Fiyatı" — FIFO/Ortalama Yok
+## [TC-MIZAN-009 / TC-DEPO-061 / TC-EKRAN-019] ✅ ÇÖZÜLDÜ (madde 133 FAZ B) — Gerçek Stok Maliyet Motoru (FIFO / Ağırlıklı Ortalama)
+> **ÇÖZÜLDÜ — madde 133 FAZ B (V107 + StockCostService):** Ölü `INV_VALUATION_METHOD` parametresi
+> canlandırıldı (FIFO | WEIGHTED_AVERAGE | LAST_PURCHASE_PRICE). `products` + `moving_avg_cost` /
+> `last_cost`; `stock_movements` + `running_avg_cost`; `stock_cost_layers` FIFO kuyruğu +
+> `StockCostLayer`. `StockCostService`: her mal girişinde hareketli ortalama yeniden hesaplanır
+> (FIFO'da katman açılır); çıkışta yönteme göre birim maliyet (FIFO en eski katmandan tüketir).
+> `StockMovementService.recordIn/recordOut` motoru çağırır (stock_movements immutable → maliyet
+> TEK insert'te). **SMM (STMM) yevmiyesi:** yeni `COGS_POSTED` event + rule (621.01 BORÇ / 153.01
+> ALACAK, COST_TOTAL); `SalesInvoiceService` satış onayında ana gelir fişinden AYRI dengeli bir
+> SMM fişi keser (maliyet motordan). Yeni "Stok Değerleme Raporu" ekranı (`/inventory/reports/
+> stock-valuation`, yöntem bazlı). Test: `Madde133CostEngineTest` (WAC + FIFO + dengeli SMM
+> yevmiyesi 621/153). Kısmi: dönem-sonu 7/A→7/B maliyet aktarımı, per-warehouse maliyet, geriye
+> dönük yeniden maliyetlendirme.
+
 - **İnceleyen Rol:** YMM & Fabrika/Stok Sorumlusu
 - **Problem Açıklaması:** `E2E_TEST_HAZIRLIK_RAPORU.md` ve kod: satış maliyeti (`InvoiceItem.unitCost` → `Product.purchasePrice`) **son alış fiyatı** modeliyle çalışıyor. Hareketli ağırlıklı ortalama veya FIFO **yok.** Sonuç: (a) satılan malın maliyeti (621/620) yanlış → **brüt kâr ve gelir tablosu hatalı**, (b) dönem sonu stok değeri yanlış → **bilanço hatalı**, (c) YMM stok değerleme raporu üretilemez.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET.** Maliyet yöntemi parametresi — **`INV_VALUATION_METHOD` parametresi zaten var ama ÖLÜ** (kod referansı 0, bkz. "Dekoratif Parametreler"). `stock_movements`'a `unit_cost` + `running_avg_cost` kolonları; "Stok Değerleme Raporu" ekranı (yöntem bazlı, tarih itibarıyla).
