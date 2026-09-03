@@ -34,6 +34,11 @@ public class SupplierDto {
     private String abcClass;
     private Integer leadTimeDays;
     private String purchasingOwner;
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil + MOQ. */
+    private String kepAddress;
+    private String mersisNo;
+    private String tradeRegistryNo;
+    private java.math.BigDecimal minOrderQty;
     /** Salt-okunur, hesaplanan (computed) alan - kaydetmede kullanilmaz (bkz. SupplierController.list()). */
     private LocalDate lastTransactionDate;
     /** bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri API cagrisi degil,

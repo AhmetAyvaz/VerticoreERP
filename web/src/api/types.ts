@@ -80,6 +80,14 @@ export interface Customer {
   /** Salt-okunur (yalnizca yanitta gelir). */
   customerGroupName?: string
   specialCode?: string
+  /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]). */
+  kepAddress?: string
+  mersisNo?: string
+  tradeRegistryNo?: string
+  isEarsivUser?: boolean
+  defaultPriceListId?: number
+  regionCode?: string
+  salesChannel?: string
   /** bkz. madde 36 - liste ekraninda salt-okunur varsayilan adres onizlemesi (CustomerController.list()). */
   addresses?: PartyAddress[]
   /** bkz. GÖREV bölüm 4.A (madde 44) - "İletişim Kişileri" bölümü. */
@@ -230,6 +238,17 @@ export interface Product {
   specialTaxCode?: string
   specialTaxRate?: number
   specialTaxFixedAmount?: number
+  /** bkz. PROGRESS madde 135 ([TC-BIRIM-006] / [TC-SAT-051] / [TC-SAT-010]). */
+  grossWeightKg?: number
+  netWeightKg?: number
+  widthCm?: number
+  heightCm?: number
+  depthCm?: number
+  volumeM3?: number
+  leadTimeDays?: number
+  minOrderQty?: number
+  preferredSupplierId?: number
+  isConsignmentTracked?: boolean
 }
 
 /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - ürün alternatif birimi. */
@@ -273,6 +292,9 @@ export interface InvoiceItem {
   unitPrice: number
   discount1?: number
   discount2?: number
+  /** bkz. PROGRESS madde 135 ([TC-FIYAT-001]) - 3+ kademeli bileşik iskonto. */
+  discount3?: number
+  discount4?: number
   /** bkz. PROGRESS.md madde 39 - Tutar (TL) bazli iskonto; discount1/discount2 (yuzde) ile AYNI
    * satirda birlikte kullanilmaz, frontend '%'/'TL' toggle'i ile ikisinden yalnizca biri doldurulur. */
   discountAmount?: number

@@ -61,6 +61,14 @@ public class SalesOrder {
     @Column(nullable = false, length = 30)
     private SalesOrderStatus status = SalesOrderStatus.DRAFT;
 
+    /** bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - onaylı siparişte değişiklik yapıldığında artan revizyon no. */
+    @Column(name = "revision_no", nullable = false)
+    private Integer revisionNo = 0;
+
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-008/009]) - ödeme koşulu. */
+    @Column(name = "payment_term_id")
+    private Long paymentTermId;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

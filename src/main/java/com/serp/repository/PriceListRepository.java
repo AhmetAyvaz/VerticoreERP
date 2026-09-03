@@ -34,4 +34,8 @@ public interface PriceListRepository extends JpaRepository<PriceList, Long> {
 
     List<PriceList> findByCompanyIdAndPriceTypeAndIsDefaultTrueAndStatusAndIsDeletedFalse(
             Long companyId, PriceType priceType, PriceListStatus status);
+
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-003/004]) - grup/bölge/kanal kapsamlı aktif fiyat listeleri. */
+    List<PriceList> findByCompanyIdAndPriceTypeAndStatusAndScopeTypeAndScopeValueAndIsDeletedFalse(
+            Long companyId, PriceType priceType, PriceListStatus status, String scopeType, String scopeValue);
 }

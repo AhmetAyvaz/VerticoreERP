@@ -38,4 +38,47 @@ public final class TcknValidator {
         int digit11 = sumFirst10 % 10;
         return digit11 == d[10];
     }
+
+    /**
+     * bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - VKN (Vergi Kimlik No) 10 haneli
+     * kontrol algoritması (GİB). Yalnızca tam 10 haneli sayısal girdiler için anlamlıdır.
+     */
+    public static boolean isValidVkn(String rawVkn) {
+        if (rawVkn == null) {
+            return false;
+        }
+        String vkn = rawVkn.trim();
+        if (!vkn.matches("\\d{10}")) {
+            return false;
+        }
+        int sum = 0;
+        for (int i = 0; i < 9; i++) {
+            int digit = vkn.charAt(i) - '0';
+            int tmp = (digit + (9 - i)) % 10;
+            if (tmp != 0) {
+                tmp = (tmp * (int) Math.pow(2, 9 - i)) % 9;
+                if (tmp == 0) {
+                    tmp = 9;
+                }
+            }
+            sum += tmp;
+        }
+        int check = (10 - (sum % 10)) % 10;
+        return check == (vkn.charAt(9) - '0');
+    }
+
+    /** TCKN (11 hane) veya VKN (10 hane) - hangisi uygunsa doğrular; başka uzunlukta {@code false}. */
+    public static boolean isValidTcknOrVkn(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String s = raw.trim();
+        if (s.matches("\\d{11}")) {
+            return isValidMod11(s);
+        }
+        if (s.matches("\\d{10}")) {
+            return isValidVkn(s);
+        }
+        return false;
+    }
 }

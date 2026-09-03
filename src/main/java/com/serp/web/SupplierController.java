@@ -138,6 +138,7 @@ public class SupplierController {
         supplier.setAbcClass(request.getAbcClass());
         supplier.setLeadTimeDays(request.getLeadTimeDays());
         supplier.setPurchasingOwner(request.getPurchasingOwner());
+        applySupplierExtras(supplier, request);
         supplier.setBalance(BigDecimal.ZERO);
         supplier.setIsActive(true);
         supplier.setCreatedAt(LocalDateTime.now());
@@ -183,6 +184,7 @@ public class SupplierController {
                     supplier.setAbcClass(request.getAbcClass());
                     supplier.setLeadTimeDays(request.getLeadTimeDays());
                     supplier.setPurchasingOwner(request.getPurchasingOwner());
+                    applySupplierExtras(supplier, request);
                     if (request.getIsActive() != null) {
                         supplier.setIsActive(request.getIsActive());
                     }
@@ -280,6 +282,10 @@ public class SupplierController {
         dto.setAbcClass(supplier.getAbcClass());
         dto.setLeadTimeDays(supplier.getLeadTimeDays());
         dto.setPurchasingOwner(supplier.getPurchasingOwner());
+        dto.setKepAddress(supplier.getKepAddress());
+        dto.setMersisNo(supplier.getMersisNo());
+        dto.setTradeRegistryNo(supplier.getTradeRegistryNo());
+        dto.setMinOrderQty(supplier.getMinOrderQty());
         dto.setIsActive(supplier.getIsActive());
         dto.setLastTransactionDate(lastTransactionDate);
         if (defaultAddress != null) {
@@ -288,5 +294,20 @@ public class SupplierController {
             dto.setDefaultCountry(defaultAddress.getCountry());
         }
         return dto;
+    }
+
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]). */
+    private static void applySupplierExtras(Supplier s, SupplierDto r) {
+        if (r.getTaxNumber() != null && !r.getTaxNumber().isBlank()) {
+            String t = r.getTaxNumber().trim();
+            if ((t.matches("\\d{10}") || t.matches("\\d{11}")) && !com.serp.service.TcknValidator.isValidTcknOrVkn(t)) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Geçersiz VKN/TCKN: " + t + " (sağlama/kontrol hanesi hatalı).");
+            }
+        }
+        s.setKepAddress(r.getKepAddress() == null || r.getKepAddress().isBlank() ? null : r.getKepAddress().trim());
+        s.setMersisNo(r.getMersisNo() == null || r.getMersisNo().isBlank() ? null : r.getMersisNo().trim());
+        s.setTradeRegistryNo(r.getTradeRegistryNo() == null || r.getTradeRegistryNo().isBlank() ? null : r.getTradeRegistryNo().trim());
+        s.setMinOrderQty(r.getMinOrderQty());
     }
 }

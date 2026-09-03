@@ -21,93 +21,21 @@ puantaj + kıdem/ihbar tazminatı + icra/nafaka + BES + engellilik + fazla mesai
 | 3 | **ÖKC / Yeni Nesil Yazarkasa entegrasyonu yok** | Perakende | YÜKSEK |
 | 4 | **Fire / Zayi / İmha fişi + KDV 30/c düzeltmesi yok** | YMM/Depo | YÜKSEK |
 | 5 | **e-İrsaliye eksik alanları** — 2. şoför, dorse plakası, kap adedi/cinsi, taşıma şekli | Lojistik | YÜKSEK |
-| 6 | **3+ kademeli bileşik iskonto zinciri** (dip iskonto + konaklama vergisi çözüldü; 3+ adım açık) | Fiyatlandırma | YÜKSEK |
-| 7 | **Müşteri grubu → fiyat listesi bağı zayıf; KEP/MERSİS/TCKN-VKN checksum yok** | YMM/Satış | YÜKSEK |
-| 8 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
-| 9 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+| 6 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
+| 7 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
 
 **BÖLÜM A (Vergi/YMM) — TAMAMEN ÇÖZÜLDÜ (madde 135):** ÖTV/Konaklama/ÖİV çoklu vergi motoru,
 Ba/Bs + KDV1 + Muhtasar beyanname hazırlık ekranları, e-SMM + e-Müstahsil Makbuzu (GVK 94 stopajı),
-yevmiye anı varsayılanı ON_APPROVE + e-Arşiv/kağıt zorlaması, hesap silme guard'ı (aktif yevmiye
-kuralı kontrolü eklendi). Bkz. `PROGRESS.md` madde 135.
+yevmiye anı varsayılanı ON_APPROVE + e-Arşiv/kağıt zorlaması, hesap silme guard'ı.
+
+**BÖLÜM B (Satış/Satın Alma/Fiyat) — TAMAMEN ÇÖZÜLDÜ (madde 135):** Ürün lojistik/ölçü alanları,
+3+ kademeli bileşik iskonto, müşteri grubu/bölge/kanal fiyat listesi kapsamı + müşteri kartı KEP/MERSİS/
+Sicil/e-Arşiv + VKN(10)/TCKN(11) checksum, ödeme koşulu (erken ödeme iskontosu/vade farkı),
+çok kademeli onay akışı + "Onayımdaki Belgeler" + sipariş revizyon no, Satın Alma Talebi/RFQ/teklif
+kıyaslama, konsinye stok takibi, TCMB 4'lü kur seti (döviz/efektif alış-satış).
 
 ---
 
-
-# BÖLÜM B — KURUMSAL SATIŞ / SATIN ALMA / FİYATLANDIRMA BULGULARI
-
-## [TC-BIRIM-006 / TC-DEPO-016] Ürün Boyut / Ağırlık / Hacim Alanları Yok
-- **İnceleyen Rol:** Lojistik & Depo
-- **Problem:** `Product`'ta `brut_kg`, `net_kg`, `en/boy/yükseklik`, `desi`, `hacim_m3` yok. Sonuç: (a) e-İrsaliye brüt ağırlık alanı doldurulamaz, (b) araç/konteyner kapasitesi planlanamaz, (c) kargo desi hesaplanamaz, (d) m²/m³ satan sektörler (seramik, ahşap, cam) fiyatlandıramaz.
-- **Yeni Alan İhtiyacı:** **EVET** — ürün kartına "Lojistik/Ölçü" sekmesi.
-- **Derece:** **YÜKSEK** (lojistik yoğun sektörler + e-İrsaliye).
-
-## [TC-FIYAT-001] Basamaklı İskonto — 2 Adım Var, 3+ Adım Yok
-- **İnceleyen Rol:** Fiyatlandırma Direktörü
-- **Problem:** madde 131 ile kalem satırına `discount1` + `discount2` (yüzde) + `discountAmount` (TL) eklendi. Ancak sektörde yaygın **%10+5+2+1** gibi 3+ kademeli bileşik iskonto (özellikle ilaç, otomotiv yedek parça, kırtasiye) ifade edilemiyor.
-- **Yeni Alan İhtiyacı:** **EVET** — kalem iskonto zincirini `discount_chain` (JSON dizi: `[10,5,2]`) veya `discount3`/`discount4` kolonlarıyla genişlet; `PricingCalculator` çok adımlı bileşik uygular.
-- **Derece:** **YÜKSEK** (ilaç ecza deposu, oto yedek parça, kırtasiye toptan).
-
-## [TC-FIYAT-003 / TC-UI-007] Müşteri Grubu → Fiyat Listesi Bağlantısı Zayıf
-- **İnceleyen Rol:** Fiyatlandırma Direktörü
-- **Problem:** `Customer.customerGroupId` var. Ancak `CommercialAgreement.partyType` yalnız `CUSTOMER`/`SUPPLIER` — **grup bazlı anlaşma/fiyat listesi** yok. "Tüm bayilere X fiyat listesi" atanamaz; her müşteriye tek tek anlaşma gerekir. Ayrıca müşteri kartında doğrudan `default_price_list_id` FK yok.
-- **Yeni Alan İhtiyacı:** **EVET.**
-  - `CommercialAgreement`/`PriceList` scope: `CUSTOMER_GROUP` / `REGION` / `SALES_CHANNEL`.
-  - `PricingEngine.resolveCandidateRules` grup zincirini de tarasın.
-  - Müşteri kartı: `default_price_list_id`.
-- **Derece:** **YÜKSEK** (bayi ağı, kanal yönetimi olan her firma).
-
-## [TC-FIYAT-004] Bölge / Kanal Bazlı Fiyatlandırma Boyutu Yok
-- **İnceleyen Rol:** Fiyatlandırma Direktörü
-- **Problem:** Coğrafi bölge (Marmara/Ege), satış kanalı (Modern Ticaret/Geleneksel/HoReCa/e-ticaret) bazlı fiyat farklılaştırması yok.
-- **Yeni Alan İhtiyacı:** **EVET** — `region` / `sales_channel` master data + fiyat listesi/anlaşma kapsamı.
-- **Derece:** **ORTA** (büyük dağıtım ağları).
-
-## [TC-FIYAT-008/009] Ödeme Koşuluna Göre Fiyat & Vade Farkı Otomasyonu Yok
-- **İnceleyen Rol:** Fiyatlandırma Direktörü & YMM
-- **Problem:** "Peşin %2 iskonto, 60 gün vadeye +%3 vade farkı" gibi ödeme-koşulu-fiyat ilişkisi yok. Vadesi geçen alacaklara otomatik vade farkı faturası yok.
-- **Yeni Alan İhtiyacı:** **EVET** — `payment_terms` master (gün, peşin iskontosu, vade farkı oranı/ay); fatura hesabına dahil; geciken alacak → vade farkı faturası önerisi.
-- **Derece:** **YÜKSEK.**
-
-## [TC-SAT-003/031] Sipariş Revizyonu & Çok Kademeli Onay Yok
-- **İnceleyen Rol:** Kurumsal Satış Direktörü
-- **Problem:** (a) Onaylanmış siparişte miktar/fiyat değişikliği için **revizyon no + değişiklik izi** yok — sipariş ya iptal ya elle düzenlenir. (b) **Tutar bazlı çok kademeli onay** yok (>50K müdür, >250K genel müdür). Tek adımlı "Onaya Gönder → Onayla".
-- **Yeni Ekran / Alan İhtiyacı:** **EVET.**
-  - `sales_orders.revision_no` + `order_revisions` geçmiş tablosu.
-  - Onay akışı motoru: `approval_rules` (belge tipi, tutar aralığı, gerekli rol/kullanıcı, sıra) + `approval_steps` durum.
-  - "Onayımdaki Belgeler" ekranı.
-- **Derece:** **YÜKSEK** (kurumsal / orta-büyük ölçek).
-
-## [TC-SAT-051] Satın Alma Talebi / RFQ / Teklif Kıyaslama Yok
-- **İnceleyen Rol:** Satın Alma Direktörü
-- **Problem:** Satın alma süreci doğrudan "Satın Alma Siparişi" ile başlıyor. **Satın alma talebi (departmandan) → onay → RFQ (3 tedarikçiye) → teklif toplama → kıyaslama → sipariş** akışı yok.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — Purchase Requisition + RFQ + Supplier Quote Comparison modülü.
-- **Derece:** **YÜKSEK** (kurumsal satın alma / kamu / proje bazlı).
-
-## [TC-SAT-081/082/087] Müşteri Kartı — KEP / MERSİS / Sicil / e-Arşiv Bayrağı / TCKN Ayrımı Yok
-- **İnceleyen Rol:** YMM & Kurumsal Satış
-- **Problem:** Canlı API: müşteri kartı `taxNumber`, `taxOffice`, `email`, `iban`, `isEfaturaUser`, `paymentTermDays`, `customerGroupId`, `specialCode`, `addresses/contacts/bankAccounts` içeriyor (zengin). Ancak **eksik:**
-  - `kep_adresi` (KEP — e-Fatura/e-İrsaliye için yasal iletişim adresi).
-  - `mersis_no`, `ticaret_sicil_no`.
-  - TCKN (11) ve VKN (10) **ayrı alan + MOD10/MOD11 checksum** doğrulaması yok (tek `taxNumber`, format serbest).
-  - `is_earsiv_user` (e-Arşiv mükellefiyeti, e-Fatura'dan bağımsız).
-  - `default_currency` var, `default_price_list` / `default_discount_rate` yok.
-- **Yeni Alan İhtiyacı:** **EVET** — müşteri/tedarikçi kartına yukarıdaki alanlar + TCKN/VKN validasyonu (`TcknValidator` zaten var, `DriverService`'te kullanılıyor).
-- **Derece:** **YÜKSEK** (KEP + VKN validasyon yasal; diğerleri operasyonel).
-
-## [TC-SAT-010] Konsinye Satış / Alış Modeli Yok
-- **İnceleyen Rol:** Kurumsal Satış & Depo
-- **Problem:** Mal müşteride ama mülkiyet bizde (konsinye), satış gerçekleşince faturalanır. Ya da tersi (tedarikçinin malı bizde). Model yok.
-- **Yeni Alan İhtiyacı:** **EVET** — konsinye irsaliye tipi + konsinye stok kategorisi + periyodik satış mutabakatı → toplu fatura.
-- **Derece:** **ORTA** (yayıncılık, tekstil, otomotiv yedek parça, kozmetik).
-
-## [TC-DOVIZ-002/003/008] TCMB Kur Gün Kısıtları & 4'lü Kur Seti Yok
-- **İnceleyen Rol:** YMM
-- **Problem:** `ExchangeRateService.sellingRateInTry(cur, date)` yalnız **satış kuru** tutar. Eksik: (a) hafta sonu/tatilde kur yoksa forward-fill (bir önceki iş günü) davranışı belirsiz, (b) kur hiç girilmemişse hata/0/son-kur davranışı test edilmeli, (c) **döviz alış/satış + efektif alış/satış** 4'lü seti yok (ithalat efektif, ihracat döviz alış kuru kullanır).
-- **Yeni Alan İhtiyacı:** **KISMEN** — `exchange_rates` tablosuna `buying_rate`, `effective_buying`, `effective_selling` kolonları; TCMB otomatik çekme job'u (varsa doğrula); forward-fill kuralı netleştir.
-- **Derece:** **YÜKSEK** (ithalat/ihracat).
-
----
 
 # BÖLÜM C — PERAKENDE (POS) / SAHA / DEPO & LOJİSTİK BULGULARI
 

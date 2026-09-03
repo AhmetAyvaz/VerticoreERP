@@ -79,6 +79,23 @@ public class Customer {
     @Column(name = "special_code", length = 50)
     private String specialCode;
 
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil / e-Arşiv. */
+    @Column(name = "kep_address", length = 120)
+    private String kepAddress;
+    @Column(name = "mersis_no", length = 20)
+    private String mersisNo;
+    @Column(name = "trade_registry_no", length = 30)
+    private String tradeRegistryNo;
+    @Column(name = "is_earsiv_user", nullable = false)
+    private Boolean isEarsivUser = false;
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-003/004]) - varsayılan fiyat listesi + bölge/kanal boyutu. */
+    @Column(name = "default_price_list_id")
+    private Long defaultPriceListId;
+    @Column(name = "region_code", length = 30)
+    private String regionCode;
+    @Column(name = "sales_channel", length = 30)
+    private String salesChannel;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 

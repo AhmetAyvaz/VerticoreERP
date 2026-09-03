@@ -19,4 +19,9 @@ public interface ExchangeRateRepository extends JpaRepository<ExchangeRate, Long
                 currencyCode, date);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
+
+    /** bkz. PROGRESS madde 135 ([TC-DOVIZ-002/003/008]) - kur giriş ekranı için son N gün. */
+    List<ExchangeRate> findByRateDateGreaterThanEqualOrderByRateDateDescCurrencyCodeAsc(LocalDate from);
+
+    Optional<ExchangeRate> findByCurrencyCodeAndRateDate(String currencyCode, LocalDate rateDate);
 }

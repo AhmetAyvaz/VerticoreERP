@@ -67,4 +67,16 @@ public class ProductDto {
     private String specialTaxCode;
     private BigDecimal specialTaxRate;
     private BigDecimal specialTaxFixedAmount;
+    /** bkz. PROGRESS madde 135 ([TC-BIRIM-006]) - lojistik / ölçü. */
+    private BigDecimal grossWeightKg;
+    private BigDecimal netWeightKg;
+    private BigDecimal widthCm;
+    private BigDecimal heightCm;
+    private BigDecimal depthCm;
+    private BigDecimal volumeM3;
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-013] / [TC-SAT-051]). */
+    private Integer leadTimeDays;
+    private BigDecimal minOrderQty;
+    private Long preferredSupplierId;
+    private Boolean isConsignmentTracked;
 }

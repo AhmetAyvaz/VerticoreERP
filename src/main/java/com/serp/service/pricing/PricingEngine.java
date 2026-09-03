@@ -72,6 +72,7 @@ public class PricingEngine {
     private final PricingCurrencyService currencyService;
     private final PricingValidationService validationService;
     private final SystemParameterService systemParameterService;
+    private final com.serp.repository.CustomerRepository customerRepository;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper()
             .findAndRegisterModules()
             // bkz. PROGRESS madde 131 (test.md BUG-08) - snapshot JSON'unda BigDecimal düz ondalık.
@@ -87,7 +88,9 @@ public class PricingEngine {
             UnitConversionService unitConversion,
             PricingCurrencyService currencyService,
             PricingValidationService validationService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.CustomerRepository customerRepository) {
+        this.customerRepository = customerRepository;
         this.agreementRepository = agreementRepository;
         this.ruleRepository = ruleRepository;
         this.priceListRepository = priceListRepository;
@@ -208,7 +211,8 @@ public class PricingEngine {
             ruleSummary = summary(fixedPrice);
         } else {
             PriceHit hit = resolvePriceList(companyId, priceType, product, lineBaseQty, docDate,
-                    activeAgreements(companyId, priceType, in.getPartyType(), in.getPartyId(), docDate));
+                    activeAgreements(companyId, priceType, in.getPartyType(), in.getPartyId(), docDate),
+                    in.getPartyType(), in.getPartyId());
             if (hit != null) {
                 basePriceBaseUnit = unitConversion.normalizeUnitPriceToBase(product, hit.item.getUnitPrice(), hit.item.getUnit());
                 baseCurrency = nz(hit.item.getCurrency(), nz(hit.list.getCurrency(), targetCurrency)).toUpperCase();
@@ -431,7 +435,7 @@ public class PricingEngine {
 
     private PriceHit resolvePriceList(
             Long companyId, PriceType priceType, Product product, BigDecimal lineBaseQty, LocalDate docDate,
-            List<CommercialAgreement> agreements) {
+            List<CommercialAgreement> agreements, String partyType, Long partyId) {
         LocalDateTime now = docDate.atStartOfDay();
         // 1) Sözleşmeye bağlı fiyat listesi (cari-özel) - öncelikli sözleşmeden başla
         for (CommercialAgreement agr : agreements) {
@@ -443,6 +447,41 @@ public class PricingEngine {
                 PriceList pl = priceListRepository.findById(agr.getPriceListId()).orElse(null);
                 if (pl != null) {
                     return new PriceHit(pl, item, agr.getId());
+                }
+            }
+        }
+        // bkz. PROGRESS madde 135 ([TC-FIYAT-003/004]) - 1.5) müşteri kartı varsayılan fiyat listesi +
+        // müşteri grubu / bölge / satış kanalı kapsamlı fiyat listeleri (spesifik → geniş).
+        if (priceType == PriceType.SALES && "CUSTOMER".equalsIgnoreCase(partyType) && partyId != null) {
+            var custOpt = customerRepository.findById(partyId);
+            if (custOpt.isPresent()) {
+                var cust = custOpt.get();
+                if (cust.getDefaultPriceListId() != null) {
+                    PriceListItem it = matchItem(cust.getDefaultPriceListId(), product, lineBaseQty, priceType, now);
+                    PriceList pl = it == null ? null : priceListRepository.findById(cust.getDefaultPriceListId()).orElse(null);
+                    if (pl != null && PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
+                        return new PriceHit(pl, it, null);
+                    }
+                }
+                String[][] scopes = {
+                        {"CUSTOMER_GROUP", cust.getCustomerGroupId() == null ? null : String.valueOf(cust.getCustomerGroupId())},
+                        {"REGION", cust.getRegionCode()},
+                        {"SALES_CHANNEL", cust.getSalesChannel()},
+                };
+                for (String[] sc : scopes) {
+                    if (sc[1] == null || sc[1].isBlank()) {
+                        continue;
+                    }
+                    for (PriceList pl : priceListRepository.findByCompanyIdAndPriceTypeAndStatusAndScopeTypeAndScopeValueAndIsDeletedFalse(
+                            companyId, priceType, PriceListStatus.ACTIVE, sc[0], sc[1])) {
+                        if (!PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
+                            continue;
+                        }
+                        PriceListItem it = matchItem(pl.getId(), product, lineBaseQty, priceType, now);
+                        if (it != null) {
+                            return new PriceHit(pl, it, null);
+                        }
+                    }
                 }
             }
         }

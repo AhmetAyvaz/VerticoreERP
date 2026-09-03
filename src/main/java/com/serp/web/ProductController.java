@@ -348,6 +348,17 @@ public class ProductController {
                 ? null : request.getSpecialTaxCode().trim());
         product.setSpecialTaxRate(request.getSpecialTaxRate() == null ? BigDecimal.ZERO : request.getSpecialTaxRate());
         product.setSpecialTaxFixedAmount(request.getSpecialTaxFixedAmount() == null ? BigDecimal.ZERO : request.getSpecialTaxFixedAmount());
+        // bkz. PROGRESS madde 135 - lojistik / tedarik alanları.
+        product.setGrossWeightKg(request.getGrossWeightKg());
+        product.setNetWeightKg(request.getNetWeightKg());
+        product.setWidthCm(request.getWidthCm());
+        product.setHeightCm(request.getHeightCm());
+        product.setDepthCm(request.getDepthCm());
+        product.setVolumeM3(request.getVolumeM3());
+        product.setLeadTimeDays(request.getLeadTimeDays());
+        product.setMinOrderQty(request.getMinOrderQty());
+        product.setPreferredSupplierId(request.getPreferredSupplierId());
+        product.setIsConsignmentTracked(Boolean.TRUE.equals(request.getIsConsignmentTracked()));
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -440,6 +451,16 @@ public class ProductController {
         dto.setSpecialTaxCode(product.getSpecialTaxCode());
         dto.setSpecialTaxRate(product.getSpecialTaxRate());
         dto.setSpecialTaxFixedAmount(product.getSpecialTaxFixedAmount());
+        dto.setGrossWeightKg(product.getGrossWeightKg());
+        dto.setNetWeightKg(product.getNetWeightKg());
+        dto.setWidthCm(product.getWidthCm());
+        dto.setHeightCm(product.getHeightCm());
+        dto.setDepthCm(product.getDepthCm());
+        dto.setVolumeM3(product.getVolumeM3());
+        dto.setLeadTimeDays(product.getLeadTimeDays());
+        dto.setMinOrderQty(product.getMinOrderQty());
+        dto.setPreferredSupplierId(product.getPreferredSupplierId());
+        dto.setIsConsignmentTracked(product.getIsConsignmentTracked());
         dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);

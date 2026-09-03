@@ -82,6 +82,9 @@ export function ProductFormPage() {
   const [specialTaxCode, setSpecialTaxCode] = useState('')
   const [specialTaxRate, setSpecialTaxRate] = useState('')
   const [specialTaxFixedAmount, setSpecialTaxFixedAmount] = useState('')
+  // bkz. PROGRESS madde 135 ([TC-BIRIM-006] / [TC-DEPO-013] / [TC-SAT-010]) - lojistik / tedarik / konsinye.
+  const [logi, setLogi] = useState({ grossWeightKg: '', netWeightKg: '', widthCm: '', heightCm: '', depthCm: '', volumeM3: '', leadTimeDays: '', minOrderQty: '' })
+  const [isConsignmentTracked, setIsConsignmentTracked] = useState(false)
   type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
   const [altUnits, setAltUnits] = useState<AltUnit[]>([])
   const [isActive, setIsActive] = useState(true)
@@ -165,6 +168,17 @@ export function ProductFormPage() {
         setSpecialTaxCode(p.specialTaxCode ?? '')
         setSpecialTaxRate(p.specialTaxRate != null ? String(p.specialTaxRate) : '')
         setSpecialTaxFixedAmount(p.specialTaxFixedAmount != null ? String(p.specialTaxFixedAmount) : '')
+        setIsConsignmentTracked(p.isConsignmentTracked ?? false)
+        setLogi({
+          grossWeightKg: p.grossWeightKg != null ? String(p.grossWeightKg) : '',
+          netWeightKg: p.netWeightKg != null ? String(p.netWeightKg) : '',
+          widthCm: p.widthCm != null ? String(p.widthCm) : '',
+          heightCm: p.heightCm != null ? String(p.heightCm) : '',
+          depthCm: p.depthCm != null ? String(p.depthCm) : '',
+          volumeM3: p.volumeM3 != null ? String(p.volumeM3) : '',
+          leadTimeDays: p.leadTimeDays != null ? String(p.leadTimeDays) : '',
+          minOrderQty: p.minOrderQty != null ? String(p.minOrderQty) : '',
+        })
         setAltUnits(
           (p.units ?? [])
             .filter((u) => (u.unitCode ?? '').toUpperCase() !== (p.unit ?? '').toUpperCase())
@@ -291,6 +305,15 @@ export function ProductFormPage() {
       specialTaxCode: isSpecialTaxLiable && specialTaxCode.trim() ? specialTaxCode.trim() : undefined,
       specialTaxRate: isSpecialTaxLiable && specialTaxRate.trim() ? Number(specialTaxRate) : undefined,
       specialTaxFixedAmount: isSpecialTaxLiable && specialTaxFixedAmount.trim() ? Number(specialTaxFixedAmount) : undefined,
+      isConsignmentTracked: !isService ? isConsignmentTracked : undefined,
+      grossWeightKg: logi.grossWeightKg.trim() ? Number(logi.grossWeightKg) : undefined,
+      netWeightKg: logi.netWeightKg.trim() ? Number(logi.netWeightKg) : undefined,
+      widthCm: logi.widthCm.trim() ? Number(logi.widthCm) : undefined,
+      heightCm: logi.heightCm.trim() ? Number(logi.heightCm) : undefined,
+      depthCm: logi.depthCm.trim() ? Number(logi.depthCm) : undefined,
+      volumeM3: logi.volumeM3.trim() ? Number(logi.volumeM3) : undefined,
+      leadTimeDays: logi.leadTimeDays.trim() ? Number(logi.leadTimeDays) : undefined,
+      minOrderQty: logi.minOrderQty.trim() ? Number(logi.minOrderQty) : undefined,
       units: !isService
         ? [
             { unitCode: unit, baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
@@ -611,6 +634,24 @@ export function ProductFormPage() {
                     </label>
                   </>
                 )}
+              </div>
+            </FormSectionCard>
+          )}
+
+          {!isService && (
+            <FormSectionCard icon={Ruler} title="Lojistik / Ölçü / Tedarik">
+              <div className="form-grid-3">
+                <label>Brüt Ağırlık (kg)<input type="number" step="0.001" value={logi.grossWeightKg} onChange={(e) => setLogi({ ...logi, grossWeightKg: e.target.value })} /></label>
+                <label>Net Ağırlık (kg)<input type="number" step="0.001" value={logi.netWeightKg} onChange={(e) => setLogi({ ...logi, netWeightKg: e.target.value })} /></label>
+                <label>Hacim (m³)<input type="number" step="0.0001" value={logi.volumeM3} onChange={(e) => setLogi({ ...logi, volumeM3: e.target.value })} /></label>
+                <label>En (cm)<input type="number" step="0.01" value={logi.widthCm} onChange={(e) => setLogi({ ...logi, widthCm: e.target.value })} /></label>
+                <label>Boy (cm)<input type="number" step="0.01" value={logi.heightCm} onChange={(e) => setLogi({ ...logi, heightCm: e.target.value })} /></label>
+                <label>Yükseklik (cm)<input type="number" step="0.01" value={logi.depthCm} onChange={(e) => setLogi({ ...logi, depthCm: e.target.value })} /></label>
+                <label>Tedarik Süresi (gün)<input type="number" value={logi.leadTimeDays} onChange={(e) => setLogi({ ...logi, leadTimeDays: e.target.value })} /></label>
+                <label>Min. Sipariş Miktarı<input type="number" step="0.001" value={logi.minOrderQty} onChange={(e) => setLogi({ ...logi, minOrderQty: e.target.value })} /></label>
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={isConsignmentTracked} onChange={(e) => setIsConsignmentTracked(e.target.checked)} /> Konsinye Takipli
+                </label>
               </div>
             </FormSectionCard>
           )}

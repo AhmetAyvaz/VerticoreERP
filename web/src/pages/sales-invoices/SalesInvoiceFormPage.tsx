@@ -60,7 +60,10 @@ function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = [], prod
   const gross = Math.max(0, effectiveQty * (item.unitPrice || 0) * multiplier)
   const afterD1 = gross * (100 - (item.discount1 || 0)) / 100
   const afterD2 = afterD1 * (100 - (item.discount2 || 0)) / 100
-  let net = afterD2 - (item.discountAmount || 0)
+  // bkz. PROGRESS madde 135 ([TC-FIYAT-001]) - 3+ kademeli bileşik iskonto.
+  const afterD3 = afterD2 * (100 - (item.discount3 || 0)) / 100
+  const afterD4 = afterD3 * (100 - (item.discount4 || 0)) / 100
+  let net = afterD4 - (item.discountAmount || 0)
   if (net < 0) net = 0
   net = Math.round(net * 100) / 100
   // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV: net üzerinden, KDV matrahına DAHİL.
@@ -969,16 +972,23 @@ export function SalesInvoiceFormPage() {
                             <option value="amount">TL</option>
                           </select>
                           {item.discountMode === 'percent' ? (
-                            <input
-                              type="number"
-                              step="0.01"
-                              min={discount1Constraints.min}
-                              max={discount1Constraints.max}
-                              required={discount1Required}
-                              value={item.discount1 ?? 0}
-                              onChange={(e) => updateItem(index, { discount1: Number(e.target.value) })}
-                              style={{ width: '80px' }}
-                            />
+                            <div style={{ display: 'flex', gap: '0.15rem', alignItems: 'center' }} title="Bileşik iskonto zinciri (%10+5+2+1)">
+                              <input
+                                type="number" step="0.01" min={discount1Constraints.min} max={discount1Constraints.max}
+                                required={discount1Required} value={item.discount1 ?? 0}
+                                onChange={(e) => updateItem(index, { discount1: Number(e.target.value) })}
+                                style={{ width: '44px' }}
+                              />
+                              <span>+</span>
+                              <input type="number" step="0.01" min={0} value={item.discount2 ?? 0}
+                                onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '40px' }} />
+                              <span>+</span>
+                              <input type="number" step="0.01" min={0} value={item.discount3 ?? 0}
+                                onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '40px' }} />
+                              <span>+</span>
+                              <input type="number" step="0.01" min={0} value={item.discount4 ?? 0}
+                                onChange={(e) => updateItem(index, { discount4: Number(e.target.value) })} style={{ width: '40px' }} />
+                            </div>
                           ) : (
                             <input
                               type="number"

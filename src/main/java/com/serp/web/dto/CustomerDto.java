@@ -33,6 +33,14 @@ public class CustomerDto {
     /** Salt-okunur (yalnizca yanitta doldurulur): grubun (ve varsa ust grubunun) insan-okur adi. */
     private String customerGroupName;
     private String specialCode;
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil / e-Arşiv + fiyat boyutu. */
+    private String kepAddress;
+    private String mersisNo;
+    private String tradeRegistryNo;
+    private Boolean isEarsivUser;
+    private Long defaultPriceListId;
+    private String regionCode;
+    private String salesChannel;
     /** Salt-okunur, hesaplanan (computed) alanlar - kaydetmede kullanilmaz (bkz. CustomerController.list()). */
     private BigDecimal availableLimit;
     private LocalDate lastTransactionDate;

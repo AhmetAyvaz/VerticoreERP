@@ -64,6 +64,8 @@ export function CustomerFormPage() {
   const [paymentTermDays, setPaymentTermDays] = useState('')
   const [customerGroupId, setCustomerGroupId] = useState('')
   const [specialCode, setSpecialCode] = useState('')
+  // bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]).
+  const [ext, setExt] = useState({ kepAddress: '', mersisNo: '', tradeRegistryNo: '', isEarsivUser: false, regionCode: '', salesChannel: '' })
   const [isActive, setIsActive] = useState(true)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [contacts, setContacts] = useState<PartyContact[]>([])
@@ -109,6 +111,11 @@ export function CustomerFormPage() {
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
         setCustomerGroupId(res.data.customerGroupId != null ? String(res.data.customerGroupId) : '')
         setSpecialCode(res.data.specialCode ?? '')
+        setExt({
+          kepAddress: res.data.kepAddress ?? '', mersisNo: res.data.mersisNo ?? '',
+          tradeRegistryNo: res.data.tradeRegistryNo ?? '', isEarsivUser: res.data.isEarsivUser ?? false,
+          regionCode: res.data.regionCode ?? '', salesChannel: res.data.salesChannel ?? '',
+        })
         setIsActive(res.data.isActive ?? true)
         setLoaded(true)
       })
@@ -235,6 +242,12 @@ export function CustomerFormPage() {
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
         customerGroupId: customerGroupActive && customerGroupId ? Number(customerGroupId) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
+        kepAddress: ext.kepAddress.trim() || undefined,
+        mersisNo: ext.mersisNo.trim() || undefined,
+        tradeRegistryNo: ext.tradeRegistryNo.trim() || undefined,
+        isEarsivUser: ext.isEarsivUser,
+        regionCode: ext.regionCode.trim() || undefined,
+        salesChannel: ext.salesChannel.trim() || undefined,
         addresses,
         contacts,
         bankAccounts,
@@ -342,6 +355,19 @@ export function CustomerFormPage() {
                   Aktif
                 </label>
               )}
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu">
+            <div className="form-grid-3">
+              <label>KEP Adresi<input value={ext.kepAddress} onChange={(e) => setExt({ ...ext, kepAddress: e.target.value })} placeholder="ornek@hs01.kep.tr" /></label>
+              <label>MERSİS No<input value={ext.mersisNo} onChange={(e) => setExt({ ...ext, mersisNo: e.target.value })} /></label>
+              <label>Ticaret Sicil No<input value={ext.tradeRegistryNo} onChange={(e) => setExt({ ...ext, tradeRegistryNo: e.target.value })} /></label>
+              <label>Bölge<input value={ext.regionCode} onChange={(e) => setExt({ ...ext, regionCode: e.target.value })} placeholder="MARMARA / EGE ..." /></label>
+              <label>Satış Kanalı<input value={ext.salesChannel} onChange={(e) => setExt({ ...ext, salesChannel: e.target.value })} placeholder="MT / GT / HORECA ..." /></label>
+              <label className="field-checkbox">
+                <input type="checkbox" checked={ext.isEarsivUser} onChange={(e) => setExt({ ...ext, isEarsivUser: e.target.checked })} /> e-Arşiv Mükellefi
+              </label>
             </div>
           </FormSectionCard>
 

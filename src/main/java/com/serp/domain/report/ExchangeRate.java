@@ -34,6 +34,15 @@ public class ExchangeRate {
     @Column(name = "selling_rate", nullable = false, precision = 18, scale = 6)
     private BigDecimal sellingRate;
 
+    /** bkz. PROGRESS madde 135 ([TC-DOVIZ-002/003/008]) - TCMB 4'lü kur seti: döviz alış,
+     * efektif alış, efektif satış (null → {@code sellingRate}'e düşülür - geriye uyumlu). */
+    @Column(name = "buying_rate", precision = 18, scale = 6)
+    private BigDecimal buyingRate;
+    @Column(name = "effective_buying", precision = 18, scale = 6)
+    private BigDecimal effectiveBuying;
+    @Column(name = "effective_selling", precision = 18, scale = 6)
+    private BigDecimal effectiveSelling;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 }

@@ -92,6 +92,9 @@ public class Invoice {
      * yevmiyede 600 → 360.05 reklasifiye edilir) + konaklama vergisi (%2, KDV matrahına dahil DEĞİL). */
     @Column(name = "special_tax_total", precision = 18, scale = 2, nullable = false)
     private BigDecimal specialTaxTotal = BigDecimal.ZERO;
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-008/009]) - ödeme koşulu (erken ödeme iskontosu / vade farkı). */
+    @Column(name = "payment_term_id")
+    private Long paymentTermId;
     @Column(name = "accommodation_tax_rate", precision = 5, scale = 2, nullable = false)
     private BigDecimal accommodationTaxRate = BigDecimal.ZERO;
     @Column(name = "accommodation_tax_amount", precision = 18, scale = 2, nullable = false)

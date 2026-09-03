@@ -83,6 +83,8 @@ public class InvoiceMapper {
             itemDto.setUnitCost(item.getUnitCost());
             itemDto.setDiscount1(item.getDiscount1());
             itemDto.setDiscount2(item.getDiscount2());
+            itemDto.setDiscount3(item.getDiscount3());
+            itemDto.setDiscount4(item.getDiscount4());
             itemDto.setDiscountAmount(item.getDiscountAmount());
             itemDto.setVatRate(item.getVatRate());
             itemDto.setWithholdingRate(item.getWithholdingRate());
@@ -108,6 +110,7 @@ public class InvoiceMapper {
             // görüntüleme amaçlı yeniden hesaplanır.
             com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
                     item.getQuantity(), item.getUnitPrice(), item.getDiscount1(), item.getDiscount2(),
+                    item.getDiscount3(), item.getDiscount4(),
                     item.getDiscountAmount(), item.getVatRate(),
                     item.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : item.getUnitMultiplier());
             itemDto.setVatAmount(totals.vat());

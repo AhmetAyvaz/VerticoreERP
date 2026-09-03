@@ -519,6 +519,7 @@ public class SalesInvoiceController {
 
             LineTotals totals = PricingCalculator.computeLine(
                     pricingQty, effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    itemDto.getDiscount3(), itemDto.getDiscount4(),
                     itemDto.getDiscountAmount(), itemDto.getVatRate(), pricingMultiplier);
 
             // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV: net üzerinden hesaplanır, KDV
@@ -574,6 +575,8 @@ public class SalesInvoiceController {
                     : productRepository.findById(itemDto.getProductId()).map(com.serp.domain.inventory.Product::getPurchasePrice).orElse(null));
             item.setDiscount1(itemDto.getDiscount1());
             item.setDiscount2(itemDto.getDiscount2());
+            item.setDiscount3(itemDto.getDiscount3());
+            item.setDiscount4(itemDto.getDiscount4());
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
             item.setWithholdingRate(itemDto.getWithholdingRate());

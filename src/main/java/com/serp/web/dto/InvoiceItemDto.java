@@ -17,6 +17,9 @@ public class InvoiceItemDto {
     private BigDecimal unitCost;
     private BigDecimal discount1;
     private BigDecimal discount2;
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-001]) - 3+ kademeli bileşik iskonto. */
+    private BigDecimal discount3;
+    private BigDecimal discount4;
     private BigDecimal discountAmount;
     private BigDecimal vatRate;
     @Deprecated

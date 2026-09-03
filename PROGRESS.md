@@ -1443,7 +1443,32 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       olmadığından yevmiye DAİMA onay anında kesilir. Hesap silme guard'ına **aktif Yevmiye Otomasyon kuralı
       kullanımı** kontrolü eklendi (mevcut alt-hesap + yevmiye hareketi + kasa/banka kontrollerine ek).
       TC-VERGI-052 (konaklama) A1'de.
-  - Testler: `Madde135SpecialTaxTest` (2) + `Madde135ProfessionalReceiptTest` (2). Full suite **298/298** yeşil.
+  - **BÖLÜM B — TAMAMLANDI (10/10):** V119.
+    - **[TC-BIRIM-006]** `products` + brüt/net ağırlık, en/boy/yükseklik, hacim m³; ürün kartı "Lojistik/Ölçü" kartı.
+    - **[TC-FIYAT-001]** `invoice_items.discount_3/4`; `PricingCalculator` 4 kademeli bileşik iskonto zinciri;
+      fatura satırında "%a+b+c+d" zinciri girişi.
+    - **[TC-FIYAT-003/004]** `price_lists.scope_type/scope_value` (ALL/CUSTOMER_GROUP/REGION/SALES_CHANNEL);
+      `customers.default_price_list_id/region_code/sales_channel`; REGION+SALES_CHANNEL master data;
+      `PricingEngine.resolvePriceList` sözleşme → müşteri varsayılanı → grup/bölge/kanal kapsamı → şirket varsayılanı.
+    - **[TC-FIYAT-008/009]** `payment_terms` (vade günü + erken ödeme iskontosu + aylık vade farkı) + CRUD ekranı +
+      `/api/settings/payment-terms/{id}/adjustment` (fatura/ödeme tarihi → iskonto ya da vade farkı). `invoices/sales_orders.payment_term_id`.
+    - **[TC-SAT-003/031]** `approval_rules` + `approval_steps` + `ApprovalWorkflowService` (tutar aralığı bazlı çok
+      kademeli, sıralı onay); `SalesOrderService.submitForApproval` adımları üretir, `approve` tüm adımlar
+      APPROVED olmadan reddeder; `sales_orders/purchase_orders.revision_no`; yeni ekran `/sales/approvals`
+      ("Onayımdaki Belgeler" + kural tanımı). `order_revisions` tablosu.
+    - **[TC-SAT-051]** `purchase_requisitions` + `purchase_requisition_items` + `rfq_quotes` + `PurchaseRequisitionService`
+      (talep → onay → RFQ → teklif kıyaslama → seçim); yeni ekran `/purchases/requisitions`.
+    - **[TC-SAT-081/082/087]** `customers/suppliers` + `kep_address/mersis_no/trade_registry_no`,
+      `customers.is_earsiv_user`, `suppliers.min_order_qty`; `TcknValidator.isValidVkn` (GİB 10 haneli MOD10) +
+      `isValidTcknOrVkn`; Customer/SupplierController kayıt sırasında VKN/TCKN checksum doğrular.
+    - **[TC-SAT-010]** `consignment_balances` + `ConsignmentController` (OUT: bizim mal müşteride / IN: tedarikçi
+      malı bizde; giriş + tüketim); `delivery_notes.is_consignment`, `products.is_consignment_tracked`;
+      yeni ekran `/inventory/consignment`.
+    - **[TC-DOVIZ-002/003/008]** `exchange_rates` + `buying_rate/effective_buying/effective_selling`;
+      `ExchangeRateService.buyingRateInTry/effectiveBuyingInTry/effectiveSellingInTry` (null → satış kuruna düşüş);
+      `FX_FORWARD_FILL_DAYS` parametresi; `ExchangeRateController` GET `/set` + POST upsert; yeni ekran `/settings/exchange-rates`.
+  - Testler: `Madde135SpecialTaxTest` (2), `Madde135ProfessionalReceiptTest` (2), `Madde135BolumBTest` (4).
+    Full suite **302/302** yeşil.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

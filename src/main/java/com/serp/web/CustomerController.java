@@ -147,6 +147,8 @@ public class CustomerController {
         customer.setPaymentTermDays(request.getPaymentTermDays());
         customer.setCustomerGroupId(resolveCustomerGroupId(companyId, request.getCustomerGroupId()));
         customer.setSpecialCode(request.getSpecialCode());
+        assertValidTaxIdentity(request.getTaxNumber());
+        applyCustomerExtras(customer, request);
         customer.setBalance(BigDecimal.ZERO);
         customer.setIsActive(true);
         customer.setCreatedAt(LocalDateTime.now());
@@ -198,6 +200,8 @@ public class CustomerController {
                     customer.setPaymentTermDays(request.getPaymentTermDays());
                     customer.setCustomerGroupId(resolveCustomerGroupId(companyId, request.getCustomerGroupId()));
                     customer.setSpecialCode(request.getSpecialCode());
+                    assertValidTaxIdentity(request.getTaxNumber());
+                    applyCustomerExtras(customer, request);
                     if (request.getIsActive() != null) {
                         customer.setIsActive(request.getIsActive());
                     }
@@ -240,6 +244,32 @@ public class CustomerController {
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(requestedGroupId, companyId, PartyType.CUSTOMER)
                 .orElseThrow(() -> new IllegalArgumentException("Secilen Musteri Grubu bulunamadi"));
         return group.getId();
+    }
+
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - VKN(10)/TCKN(11) checksum doğrulaması. */
+    private static void assertValidTaxIdentity(String taxNumber) {
+        if (taxNumber == null || taxNumber.isBlank()) {
+            return;
+        }
+        String t = taxNumber.trim();
+        if ((t.matches("\\d{10}") || t.matches("\\d{11}")) && !com.serp.service.TcknValidator.isValidTcknOrVkn(t)) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Geçersiz VKN/TCKN: " + t + " (sağlama/kontrol hanesi hatalı).");
+        }
+    }
+
+    private static void applyCustomerExtras(Customer c, CustomerDto r) {
+        c.setKepAddress(blank(r.getKepAddress()));
+        c.setMersisNo(blank(r.getMersisNo()));
+        c.setTradeRegistryNo(blank(r.getTradeRegistryNo()));
+        c.setIsEarsivUser(Boolean.TRUE.equals(r.getIsEarsivUser()));
+        c.setDefaultPriceListId(r.getDefaultPriceListId());
+        c.setRegionCode(blank(r.getRegionCode()));
+        c.setSalesChannel(blank(r.getSalesChannel()));
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
@@ -299,6 +329,13 @@ public class CustomerController {
         dto.setCustomerGroupName(
                 customer.getCustomerGroupId() == null ? null : groupNameById.get(customer.getCustomerGroupId()));
         dto.setSpecialCode(customer.getSpecialCode());
+        dto.setKepAddress(customer.getKepAddress());
+        dto.setMersisNo(customer.getMersisNo());
+        dto.setTradeRegistryNo(customer.getTradeRegistryNo());
+        dto.setIsEarsivUser(customer.getIsEarsivUser());
+        dto.setDefaultPriceListId(customer.getDefaultPriceListId());
+        dto.setRegionCode(customer.getRegionCode());
+        dto.setSalesChannel(customer.getSalesChannel());
         dto.setIsActive(customer.getIsActive());
         // bkz. PROGRESS.md madde 37 - "Kullanilabilir Limit" = Kredi Limiti - Guncel Bakiye (hesaplanan, saklanmaz).
         BigDecimal riskLimit = customer.getRiskLimit() == null ? BigDecimal.ZERO : customer.getRiskLimit();

@@ -57,6 +57,10 @@ public class PurchaseOrder {
     @Column(nullable = false, length = 30)
     private PurchaseOrderStatus status = PurchaseOrderStatus.DRAFT;
 
+    /** bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - revizyon no. */
+    @Column(name = "revision_no", nullable = false)
+    private Integer revisionNo = 0;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

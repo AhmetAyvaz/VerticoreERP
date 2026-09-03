@@ -49,10 +49,26 @@ public final class PricingCalculator {
             BigDecimal discountAmount,
             BigDecimal vatRate,
             BigDecimal unitMultiplier) {
+        return computeLine(quantity, unitPrice, discount1, discount2, null, null, discountAmount, vatRate, unitMultiplier);
+    }
+
+    /**
+     * bkz. PROGRESS madde 135 ([TC-FIYAT-001]) - 3+ kademeli bileşik iskonto (%10+5+2+1 gibi);
+     * her kademe önceki net üzerinden ardışık uygulanır, sonra TL sabit iskonto.
+     */
+    public static LineTotals computeLine(
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal discount1,
+            BigDecimal discount2,
+            BigDecimal discount3,
+            BigDecimal discount4,
+            BigDecimal discountAmount,
+            BigDecimal vatRate,
+            BigDecimal unitMultiplier) {
         BigDecimal gross = quantity.multiply(unitPrice).multiply(nz1(unitMultiplier));
-        BigDecimal afterDiscount1 = applyDiscount(gross, discount1);
-        BigDecimal afterDiscount2 = applyDiscount(afterDiscount1, discount2);
-        BigDecimal net = afterDiscount2.subtract(nz(discountAmount)).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal afterChain = applyDiscount(applyDiscount(applyDiscount(applyDiscount(gross, discount1), discount2), discount3), discount4);
+        BigDecimal net = afterChain.subtract(nz(discountAmount)).setScale(2, RoundingMode.HALF_UP);
         if (net.signum() < 0) {
             net = BigDecimal.ZERO;
         }

@@ -50,6 +50,7 @@ public class SalesOrderService {
     private final SalesRuleValidationService salesRuleValidationService;
     private final OrderReferenceValidator orderReferenceValidator;
     private final DocumentPricingService documentPricingService;
+    private final ApprovalWorkflowService approvalWorkflowService;
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
@@ -60,7 +61,9 @@ public class SalesOrderService {
             SalesOrderInvoiceRepository orderInvoiceRepository,
             SalesRuleValidationService salesRuleValidationService,
             OrderReferenceValidator orderReferenceValidator,
-            DocumentPricingService documentPricingService) {
+            DocumentPricingService documentPricingService,
+            ApprovalWorkflowService approvalWorkflowService) {
+        this.approvalWorkflowService = approvalWorkflowService;
         this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
@@ -170,6 +173,8 @@ public class SalesOrderService {
         SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.PENDING_APPROVAL);
         order.setStatus(SalesOrderStatus.PENDING_APPROVAL);
         order.setUpdatedAt(LocalDateTime.now());
+        // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tutar bazlı çok kademeli onay adımları üretilir.
+        approvalWorkflowService.ensureSteps(companyId, "SALES_ORDER", id, order.getGrandTotal());
         return orderRepository.save(order);
     }
 
@@ -180,6 +185,7 @@ public class SalesOrderService {
         order.setStatus(SalesOrderStatus.DRAFT);
         order.setApprovalRejectionReason(reason);
         order.setUpdatedAt(LocalDateTime.now());
+        approvalWorkflowService.reset(companyId, "SALES_ORDER", id);
         return orderRepository.save(order);
     }
 
@@ -212,6 +218,16 @@ public class SalesOrderService {
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
         SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.APPROVED);
+        // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tanımlı çok kademeli onay varsa TÜM adımlar
+        // APPROVED olmadan sipariş onaylanamaz (kural yoksa isFullyApproved true → davranış değişmez).
+        if (approvalWorkflowService.isRejected(companyId, "SALES_ORDER", id)) {
+            throw new BusinessRuleViolationException("Bu sipariş onay akışında reddedildi; revize edip yeniden gönderin.");
+        }
+        if (!approvalWorkflowService.isFullyApproved(companyId, "SALES_ORDER", id)) {
+            throw new BusinessRuleViolationException(
+                    "Bu sipariş için çok kademeli onay tamamlanmadı ("
+                            + "Satış > Onayımdaki Belgeler ekranından ilgili kademelerin onayını bekleyin).");
+        }
 
         // bkz. PROGRESS madde 129 BUG-2 - pasif/silinmiş depoya rezervasyon YAPILMAZ.
         orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());

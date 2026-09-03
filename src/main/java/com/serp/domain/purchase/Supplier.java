@@ -81,6 +81,16 @@ public class Supplier {
     @Column(name = "purchasing_owner", length = 100)
     private String purchasingOwner;
 
+    /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil + MOQ. */
+    @Column(name = "kep_address", length = 120)
+    private String kepAddress;
+    @Column(name = "mersis_no", length = 20)
+    private String mersisNo;
+    @Column(name = "trade_registry_no", length = 30)
+    private String tradeRegistryNo;
+    @Column(name = "min_order_qty", precision = 18, scale = 3)
+    private java.math.BigDecimal minOrderQty;
+
     // Not: eski `creditLimit` alanı V56'da kaldırıldı (satın alma tarafında risk limiti kullanılmıyor).
 
     @Column(name = "is_active")

@@ -168,6 +168,30 @@ public class Product {
     @Column(name = "shelf_location_code", length = 50)
     private String shelfLocationCode;
 
+    /** bkz. PROGRESS madde 135 ([TC-BIRIM-006 / TC-DEPO-016]) - lojistik / ölçü. */
+    @Column(name = "gross_weight_kg", precision = 18, scale = 3)
+    private BigDecimal grossWeightKg;
+    @Column(name = "net_weight_kg", precision = 18, scale = 3)
+    private BigDecimal netWeightKg;
+    @Column(name = "width_cm", precision = 12, scale = 2)
+    private BigDecimal widthCm;
+    @Column(name = "height_cm", precision = 12, scale = 2)
+    private BigDecimal heightCm;
+    @Column(name = "depth_cm", precision = 12, scale = 2)
+    private BigDecimal depthCm;
+    @Column(name = "volume_m3", precision = 18, scale = 4)
+    private BigDecimal volumeM3;
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-013] / [TC-SAT-051]) - tedarik süresi / MOQ / tercihli tedarikçi. */
+    @Column(name = "lead_time_days")
+    private Integer leadTimeDays;
+    @Column(name = "min_order_qty", precision = 18, scale = 3)
+    private BigDecimal minOrderQty;
+    @Column(name = "preferred_supplier_id")
+    private Long preferredSupplierId;
+    /** bkz. PROGRESS madde 135 ([TC-SAT-010]) - konsinye takipli ürün. */
+    @Column(name = "is_consignment_tracked", nullable = false)
+    private Boolean isConsignmentTracked = false;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 

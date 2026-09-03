@@ -28,11 +28,46 @@ public class ExchangeRateService {
         if (currencyCode == null || "TRY".equalsIgnoreCase(currencyCode)) {
             return BigDecimal.ONE;
         }
+        return latest(currencyCode, date).getSellingRate();
+    }
+
+    private com.serp.domain.report.ExchangeRate latest(String currencyCode, LocalDate date) {
         return exchangeRateRepository
                 .findLatestOnOrBefore(currencyCode.toUpperCase(), date)
-                .map(rate -> rate.getSellingRate())
                 .orElseThrow(() -> new IllegalStateException(
                         "Kur bulunamadi: " + currencyCode + " icin " + date + " veya oncesinde hic kayit yok"));
+    }
+
+    /** bkz. PROGRESS madde 135 ([TC-DOVIZ-002/003/008]) - döviz alış kuru (ihracat tahsilatı, VUK
+     * 280 alacak değerlemesi). Kayıtta yoksa satış kuruna düşülür. */
+    public BigDecimal buyingRateInTry(String currencyCode, LocalDate date) {
+        if (currencyCode == null || "TRY".equalsIgnoreCase(currencyCode)) {
+            return BigDecimal.ONE;
+        }
+        var r = latest(currencyCode, date);
+        return r.getBuyingRate() != null && r.getBuyingRate().signum() > 0 ? r.getBuyingRate() : r.getSellingRate();
+    }
+
+    /** Efektif alış (nakit/efektif giriş). Yoksa döviz alış → satış. */
+    public BigDecimal effectiveBuyingInTry(String currencyCode, LocalDate date) {
+        if (currencyCode == null || "TRY".equalsIgnoreCase(currencyCode)) {
+            return BigDecimal.ONE;
+        }
+        var r = latest(currencyCode, date);
+        if (r.getEffectiveBuying() != null && r.getEffectiveBuying().signum() > 0) {
+            return r.getEffectiveBuying();
+        }
+        return r.getBuyingRate() != null && r.getBuyingRate().signum() > 0 ? r.getBuyingRate() : r.getSellingRate();
+    }
+
+    /** Efektif satış (nakit/efektif çıkış - ithalat efektif ödemesi). Yoksa satış kuru. */
+    public BigDecimal effectiveSellingInTry(String currencyCode, LocalDate date) {
+        if (currencyCode == null || "TRY".equalsIgnoreCase(currencyCode)) {
+            return BigDecimal.ONE;
+        }
+        var r = latest(currencyCode, date);
+        return r.getEffectiveSelling() != null && r.getEffectiveSelling().signum() > 0
+                ? r.getEffectiveSelling() : r.getSellingRate();
     }
 
     /** {@code amount} tutarını (birimi {@code fromCurrency}), {@code date} itibariyle geçerli

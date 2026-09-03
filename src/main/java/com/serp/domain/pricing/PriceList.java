@@ -57,6 +57,12 @@ public class PriceList {
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
 
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-003/004]) - kapsam: ALL | CUSTOMER_GROUP | REGION | SALES_CHANNEL. */
+    @Column(name = "scope_type", nullable = false, length = 20)
+    private String scopeType = "ALL";
+    @Column(name = "scope_value", length = 60)
+    private String scopeValue;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

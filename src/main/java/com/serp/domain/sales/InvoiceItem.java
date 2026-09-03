@@ -44,6 +44,12 @@ public class InvoiceItem {
     @Column(name = "discount_2", precision = 5, scale = 2)
     private BigDecimal discount2 = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 135 ([TC-FIYAT-001]) - 3+ kademeli bileşik iskonto (%10+5+2+1). */
+    @Column(name = "discount_3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+    @Column(name = "discount_4", precision = 5, scale = 2)
+    private BigDecimal discount4 = BigDecimal.ZERO;
+
     /** bkz. PROGRESS.md madde 39 (V18) - discount1/discount2 (yuzde) ile AYNI satirda birlikte
      * kullanilmaz; frontend '%' modundaysa discount1/discount2, 'TL' modundaysa bu alani doldurur. */
     @Column(name = "discount_amount", precision = 18, scale = 2)

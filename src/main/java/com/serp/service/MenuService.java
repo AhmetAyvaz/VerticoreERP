@@ -222,6 +222,12 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/reports/tax-declarations", "Beyanname Hazırlık (Ba/Bs · KDV · Muhtasar)", "ACCOUNTING"),
             // bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu.
             MenuEntryDefinition.always("/accounting/operations/professional-receipts", "e-SMM / e-Müstahsil Makbuzu", "ACCOUNTING"),
+            // bkz. PROGRESS madde 135 BÖLÜM B.
+            MenuEntryDefinition.always("/settings/payment-terms", "Ödeme Koşulları", "SYSTEM"),
+            MenuEntryDefinition.always("/settings/exchange-rates", "Döviz Kurları", "ACCOUNTING"),
+            MenuEntryDefinition.always("/sales/approvals", "Onay Akışı / Onayımdaki Belgeler", "SALES"),
+            MenuEntryDefinition.always("/purchases/requisitions", "Satın Alma Talebi / RFQ", "PURCHASE"),
+            MenuEntryDefinition.always("/inventory/consignment", "Konsinye Stok Takibi", "INVENTORY"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -
