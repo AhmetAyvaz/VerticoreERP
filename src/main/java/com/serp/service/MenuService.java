@@ -258,6 +258,9 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/operations/employees", "Personel Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),
+            // bkz. PROGRESS madde 132 FAZ A ([TC-PUANTAJ-001], [TC-BORDRO-017]).
+            MenuEntryDefinition.always("/hr/operations/attendance", "Aylık Puantaj (Devam Cetveli)", "HR"),
+            MenuEntryDefinition.always("/hr/operations/severance", "Kıdem & İhbar Tazminatı Hesaplama", "HR"),
             MenuEntryDefinition.always("/hr/reports/cost-analysis", "Personel Maliyet & Departman Analizi", "HR"),
             // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
             // prompt bölüm 1 - YENİ "Kurulum" alt kategorisi. Rota "/hr/setup/..." içerdiğinden

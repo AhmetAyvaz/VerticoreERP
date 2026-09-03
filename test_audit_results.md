@@ -368,7 +368,18 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 
 # BÖLÜM D — İK / BORDRO / İŞ KANUNU BULGULARI
 
-## [TC-BORDRO-001] Yasal Bordro Üretilemez — Brüt/Net Bileşen Eksikliği
+> **ÇÖZÜLDÜ — madde 132 FAZ A (V103 + LegalPayrollEngine):** TC-BORDRO-001/002/005/007/011/017
+> ve TC-PUANTAJ-001 tam uçtan uca giderildi. Yeni: `LegalPayrollEngine` (brütten hesap: SGK
+> işçi %14 + işsizlik %1, kümülatif artan-oranlı GV, damga %0,759, asgari ücret GV/DV
+> istisnası, engellilik indirimi, BES %3, fazla mesai %50/%100, NET-sözleşme için gross-up),
+> `PayrollParameterVersion` (yıl-bazlı asgari ücret / SGK tavanı / GV dilimleri), `payroll_lines`
+> ~24 yeni yasal bileşen kolonu, `PayrollAttendance` + ekranı (puantaj, SGK eksik gün neden
+> kodları 01-28), `SeveranceService` + ekranı (kıdem tavan-kontrollü + ihbar + kullanılmayan
+> izin, SEVERANCE_POSTED yevmiye). Test: `Madde132LegalPayrollTest` (4 test, yevmiye dengesi
+> dahil). Kısmi/açık kalan: TC-BORDRO-008 (icra 1/4 sınır tablosu — yalnızca serbest kesinti
+> alanı eklendi), TC-BORDRO-012/013/014 (yemek-yol-teşvik — kolonlar hazır, motora bağlanmadı).
+
+## [TC-BORDRO-001] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Yasal Bordro Üretilemez — Brüt/Net Bileşen Eksikliği
 - **İnceleyen Rol:** İK / Bordro Mevzuat Uzmanı
 - **Problem Açıklaması:** `PayrollLine` (canlı doğrulandı) alanları: `netSalary`, `overtimeBonus`, `sgkEmployer`, `taxWithholding`, `advanceDeduction`, `missingDayDeduction`, `netPayable`, `employerCost`. **Net-sözleşme modeli.** Türkiye'de yasal ücret bordrosunda **zorunlu** olan ve **hiç bulunmayan** bileşenler:
   - **Brüt ücret** (bordro brütten hesaplanır; SGK ve GV matrahı brüt).
@@ -383,13 +394,13 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay:** `src/main/java/com/serp/domain/hr/PayrollLine.java` — 8 alan. Canlı doğrulama: `GET /api/hr/payroll/periods` → satır anahtarları `[netSalary, overtimeBonus, sgkEmployer, taxWithholding, advanceDeduction, missingDayDeduction, netPayable, employerCost]`; `netSalary=45000 → netPayable=45000` (çalışandan hiç kesinti yok), `taxWithholding=6750` (=%15 düz, kümülatif/progresif değil). `PayrollTaxCalculator.compute` (madde 131) net baz → SGK/vergi tahmini, kümülatif/istisna yok.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK** (hiçbir Türk işletmesi bu bordroyla SGK/GİB'e uyumlu maaş ödeyemez; mali müşavir kesinlikle reddeder).
 
-## [TC-BORDRO-002] Kümülatif Gelir Vergisi Matrahı Taşınmıyor
+## [TC-BORDRO-002] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Kümülatif Gelir Vergisi Matrahı Taşınmıyor
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı
 - **Problem Açıklaması:** GVK 103: gelir vergisi **yıl içinde kümülatif matraha** göre artan oranlı hesaplanır. Her ay: `bu_ay_vergi = kümülatif_matrah_üzerinden_toplam_vergi − önceki_aylarda_kesilen_vergi`. `PayrollTaxCalculator` (madde 131) aylık bazı yıllıklaştırıp progresif dilim uygulayıp ÷12 yapıyor — bu **yaklaşım**, mevzuata uygun değil. Zam, prim, ikramiye olan aylarda ve yıl ortasında işe girişte vergi **yanlış** çıkar; yıl sonunda dilim atlaması hatalı olur.
 - **Yeni Alan İhtiyacı:** **EVET** — `payroll_lines.income_tax_base_cumulative` + `payroll_periods` arası devir; `PayrollService.recalculateLine` önceki dönemlerin kümülatif matrahını okur.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK.**
 
-## [TC-BORDRO-005] Engellilik İndirimi Yok
+## [TC-BORDRO-005] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Engellilik İndirimi Yok
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı
 - **Problem:** Engelli çalışanın (1./2./3. derece) gelir vergisi matrahından **engellilik indirimi** düşülür (2024: 1. derece 6.900, 2. derece 4.000, 3. derece 1.700 TL/ay). `Employee`'de engellilik derecesi alanı yok.
 - **Yeni Alan İhtiyacı:** **EVET** — `employee.disability_degree` (0/1/2/3) + `payroll` hesabında indirim; parametre `HR_DISABILITY_DEDUCTION_1/2/3`.
@@ -401,19 +412,19 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Ekran / Alan İhtiyacı:** **EVET** — `employee_garnishments` (dosya no, icra dairesi, alacaklı, toplam, aylık kesinti, tip: NAFAKA/DIGER, öncelik, kalan); bordroda 1/4 sınır uygulaması + nafaka istisnası.
 - **Derece:** **YÜKSEK** (orta-büyük işletmede sık).
 
-## [TC-BORDRO-007] BES (Otomatik Katılım) Kesintisi Yok
+## [TC-BORDRO-007] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — BES (Otomatik Katılım) Kesintisi Yok
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı
 - **Problem:** 45 yaş altı çalışanlar otomatik BES'e dahil; prime esas kazancın **%3'ü** kesilir (cayma hakkı 2 ay). Alan/otomasyon yok.
 - **Yeni Alan İhtiyacı:** **EVET** — `employee.bes_status` (DAHIL/CAYDI/HARIÇ) + `bes_rate` + bordro kesintisi + BES şirketi cari.
 - **Derece:** **YÜKSEK.**
 
-## [TC-BORDRO-011 / TC-PUANTAJ-003] Fazla Mesai Kırılımı Yok
+## [TC-BORDRO-011 / TC-PUANTAJ-003] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Fazla Mesai Kırılımı Yok
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı
 - **Problem:** Tek `overtimeBonus` alanı. Mevzuat: **fazla çalışma %50 zamlı**, **hafta tatili/resmi tatil çalışması %100 (bazı yorumda %50+ günlük)**, **gece çalışması** ek kurallar, yıllık 270 saat sınırı, **serbest zaman** (fazla mesai yerine izin) seçeneği. Saat bazlı giriş ve otomatik hesap yok.
 - **Yeni Alan İhtiyacı:** **EVET** — puantaj/mesai tablosu (tarih, normal saat, FM %50 saat, FM %100 saat, gece saat) + bordroya otomatik aktarım + 270 saat uyarısı.
 - **Derece:** **KRİTİK** (fabrika/üretim/güvenlik/sağlık — vardiyalı çalışan her yer).
 
-## [TC-BORDRO-017/018/019 / TC-EKRAN-004] Kıdem / İhbar Tazminatı & Yıllık İzin Ücreti Hesabı Yok
+## [TC-BORDRO-017/018/019 / TC-EKRAN-004] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Kıdem / İhbar Tazminatı & Yıllık İzin Ücreti Hesabı Yok
 - **İnceleyen Rol:** Bordro Mevzuat Uzmanı & İş Hukuku
 - **Problem:** İşten çıkışta:
   - **Kıdem tazminatı** = her tam yıl için 30 günlük **giydirilmiş brüt** (maaş + düzenli ikramiye + yol + yemek + yakacak...), **tavan** (2024/H2: 41.828,42 TL), yıl+ay+gün orantısı, **damga vergisi kesilir GV kesilmez**.
@@ -423,7 +434,7 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Ekran / Alan İhtiyacı:** **EVET** — "İşten Çıkış / Tazminat Hesaplama" ekranı: hizmet süresi, giydirilmiş brüt bileşenleri, tavan kontrolü, kıdem+ihbar+izin+diğer alacaklar, damga vergisi, net ödenecek, yevmiye (472/770 karşılık + 335/360).
 - **Derece:** **KRİTİK.**
 
-## [TC-PUANTAJ-001 / TC-EKRAN-003] Puantaj Modülü Yok
+## [TC-PUANTAJ-001 / TC-EKRAN-003] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Puantaj Modülü Yok
 - **İnceleyen Rol:** İK / Bordro
 - **Problem:** Aylık **puantaj cetveli** (her gün için: N normal / İ izinli / R raporlu / T tatil / X eksik / F fazla mesai) yok. Bordro yalnızca `HR_UNPAID_LEAVE_TYPES` (madde 131, 2 kod) üzerinden eksik gün hesaplıyor. SGK APHB için **eksik gün sayısı + eksik gün nedeni (SGK kod: 01/03/04/05/06/07/08/09/10/11/12/13/15/16/17/18/21/22/23/24/25/26/27...)** zorunlu.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET** — `payroll_attendance` (dönem, çalışan, gün, durum kodu, saat); puantaj giriş ekranı (toplu/hızlı); bordro girdisi + SGK eksik gün nedeni.

@@ -92,6 +92,45 @@ public class Employee {
     @Column(name = "base_net_salary", precision = 18, scale = 2, nullable = false)
     private BigDecimal baseNetSalary = BigDecimal.ZERO;
 
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-001/005], [TC-OZLUK-001]) - yasal bordro özlük ──
+    /** GROSS = brütten hesap (yeni varsayılan) · NET = net-sözleşme (gross-up). */
+    @Column(name = "salary_type", nullable = false, length = 10)
+    private String salaryType = "NET";
+    @Column(name = "gross_salary", precision = 18, scale = 2, nullable = false)
+    private BigDecimal grossSalary = BigDecimal.ZERO;
+    /** 0 = engelli değil; 1/2/3 = engellilik derecesi (gelir vergisi matrahından indirim). */
+    @Column(name = "disability_degree", nullable = false)
+    private Integer disabilityDegree = 0;
+    @Column(name = "sgk_registration_no", length = 30)
+    private String sgkRegistrationNo;
+    @Column(name = "occupation_code", length = 10)
+    private String occupationCode;
+    @Column(name = "marital_status", length = 10)
+    private String maritalStatus;
+    @Column(name = "child_count", nullable = false)
+    private Integer childCount = 0;
+    @Column(name = "spouse_working", nullable = false)
+    private Boolean spouseWorking = false;
+    @Column(name = "birth_date")
+    private LocalDate birthDate;
+    @Column(length = 1)
+    private String gender;
+    /** DAHIL | CAYDI | HARIC (BES otomatik katılım). */
+    @Column(name = "bes_status", nullable = false, length = 10)
+    private String besStatus = "HARIC";
+    @Column(name = "private_pension_rate", precision = 5, scale = 2, nullable = false)
+    private BigDecimal privatePensionRate = BigDecimal.ZERO;
+    @Column(name = "cost_center_code", length = 20)
+    private String costCenterCode;
+    @Column(name = "meal_allowance_daily", precision = 18, scale = 2, nullable = false)
+    private BigDecimal mealAllowanceDaily = BigDecimal.ZERO;
+    @Column(name = "transport_allowance_daily", precision = 18, scale = 2, nullable = false)
+    private BigDecimal transportAllowanceDaily = BigDecimal.ZERO;
+    @Column(name = "sgk_incentive_code", length = 10)
+    private String sgkIncentiveCode;
+    @Column(name = "sgk_exit_code", length = 5)
+    private String sgkExitCode;
+
     @Column(length = 30)
     private String phone;
 

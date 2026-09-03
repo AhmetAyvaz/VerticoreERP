@@ -1507,6 +1507,18 @@ export interface Employee {
   terminationReason?: string
   status?: 'ACTIVE' | 'TERMINATED'
   baseNetSalary?: number
+  // bkz. PROGRESS madde 132 FAZ A - yasal bordro özlük
+  salaryType?: 'GROSS' | 'NET'
+  grossSalary?: number
+  disabilityDegree?: number
+  besStatus?: 'DAHIL' | 'CAYDI' | 'HARIC'
+  sgkRegistrationNo?: string
+  maritalStatus?: 'EVLI' | 'BEKAR'
+  childCount?: number
+  spouseWorking?: boolean
+  birthDate?: string
+  gender?: 'E' | 'K'
+  occupationCode?: string
   phone?: string
   email?: string
   onLeaveToday?: boolean
@@ -1573,6 +1585,74 @@ export interface PayrollLine {
   netPayable: number
   employerCost: number
   iban?: string
+  // bkz. PROGRESS madde 132 FAZ A - yasal bordro kırılımı (brütten hesap)
+  grossSalary?: number
+  sgkEmployee?: number
+  unemploymentEmployee?: number
+  unemploymentEmployer?: number
+  incomeTaxBase?: number
+  incomeTaxBaseCumulative?: number
+  incomeTax?: number
+  stampTax?: number
+  minwageIncomeTaxExemption?: number
+  minwageStampTaxExemption?: number
+  disabilityDeduction?: number
+  besDeduction?: number
+  garnishmentDeduction?: number
+  privateInsuranceDeduction?: number
+  bonus?: number
+  workedDays?: number
+  missingDays?: number
+  missingDayReasonCode?: string
+  overtime50Hours?: number
+  overtime100Hours?: number
+  overtimeAmount?: number
+}
+
+/** bkz. PROGRESS madde 132 FAZ A ([TC-PUANTAJ-001]) - aylık puantaj günü. */
+export interface PayrollAttendanceDay {
+  id?: number
+  payrollPeriodId?: number
+  employeeId?: number
+  workDay: string
+  statusCode: string
+  sgkAbsenceCode?: string | null
+  normalHours: number
+  ot50Hours: number
+  ot100Hours: number
+  nightHours: number
+  note?: string | null
+}
+
+/** bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-017]) - Kıdem/İhbar Tazminatı hesabı. */
+export interface SeveranceCalc {
+  id?: number
+  employeeId: number
+  employeeName?: string
+  calcDate?: string
+  hireDate?: string
+  exitDate?: string
+  exitReason?: string
+  serviceYears?: number
+  serviceMonths?: number
+  serviceDays?: number
+  grossWageBase?: number
+  dailyWage?: number
+  severanceCeiling?: number
+  severanceGross?: number
+  severanceStampTax?: number
+  severanceNet?: number
+  noticeWeeks?: number
+  noticeGross?: number
+  noticeIncomeTax?: number
+  noticeStampTax?: number
+  noticeNet?: number
+  unusedLeaveDays?: number
+  unusedLeaveGross?: number
+  unusedLeaveNet?: number
+  totalNet?: number
+  status?: 'DRAFT' | 'POSTED'
+  postedJournalEntryId?: number
 }
 
 export interface PayrollPeriod {

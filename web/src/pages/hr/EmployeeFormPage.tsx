@@ -1,4 +1,4 @@
-import { Download, Eye, MapPin, Paperclip, Trash2, Upload, User } from 'lucide-react'
+import { Download, Eye, MapPin, Paperclip, Trash2, Upload, User, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -231,7 +231,7 @@ export function EmployeeFormPage() {
                 <input ref={hireDateRef} type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} />
               </label>
               <label>
-                Net Maas
+                Net Maas (net-sozlesme)
                 <input
                   type="number"
                   step="0.01"
@@ -246,6 +246,84 @@ export function EmployeeFormPage() {
               <label className="form-col-span-2">
                 E-Posta
                 <input type="text" value={form.email ?? ''} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </label>
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard
+            icon={Wallet}
+            title="Bordro Bilgileri (Yasal)"
+            description="Brutten hesap motoru icin: maas tipi, brut maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayisi. bkz. PROGRESS madde 132."
+          >
+            <div className="form-grid-2">
+              <label>
+                Maas Tipi
+                <select value={form.salaryType ?? 'NET'} onChange={(e) => setForm({ ...form, salaryType: e.target.value as 'GROSS' | 'NET' })}>
+                  <option value="NET">Net Sozlesme (gross-up)</option>
+                  <option value="GROSS">Brut Sozlesme</option>
+                </select>
+              </label>
+              <label>
+                Brut Maas (brut-sozlesme)
+                <input type="number" step="0.01" value={form.grossSalary ?? 0}
+                  onChange={(e) => setForm({ ...form, grossSalary: Number(e.target.value) })} />
+              </label>
+              <label>
+                Engellilik Derecesi
+                <select value={form.disabilityDegree ?? 0} onChange={(e) => setForm({ ...form, disabilityDegree: Number(e.target.value) })}>
+                  <option value={0}>Yok</option>
+                  <option value={1}>1. Derece</option>
+                  <option value={2}>2. Derece</option>
+                  <option value={3}>3. Derece</option>
+                </select>
+              </label>
+              <label>
+                BES Otomatik Katilim
+                <select value={form.besStatus ?? 'HARIC'} onChange={(e) => setForm({ ...form, besStatus: e.target.value as 'DAHIL' | 'CAYDI' | 'HARIC' })}>
+                  <option value="HARIC">Kapsam Disi</option>
+                  <option value="DAHIL">Dahil (%3 kesinti)</option>
+                  <option value="CAYDI">Caydi</option>
+                </select>
+              </label>
+              <label>
+                Medeni Hal
+                <select value={form.maritalStatus ?? ''} onChange={(e) => setForm({ ...form, maritalStatus: (e.target.value || undefined) as 'EVLI' | 'BEKAR' | undefined })}>
+                  <option value="">-</option>
+                  <option value="EVLI">Evli</option>
+                  <option value="BEKAR">Bekar</option>
+                </select>
+              </label>
+              <label>
+                Cocuk Sayisi
+                <input type="number" min={0} value={form.childCount ?? 0}
+                  onChange={(e) => setForm({ ...form, childCount: Number(e.target.value) })} />
+              </label>
+              <label>
+                Es Calisiyor mu?
+                <select value={form.spouseWorking ? '1' : '0'} onChange={(e) => setForm({ ...form, spouseWorking: e.target.value === '1' })}>
+                  <option value="0">Hayir</option>
+                  <option value="1">Evet</option>
+                </select>
+              </label>
+              <label>
+                Cinsiyet
+                <select value={form.gender ?? ''} onChange={(e) => setForm({ ...form, gender: (e.target.value || undefined) as 'E' | 'K' | undefined })}>
+                  <option value="">-</option>
+                  <option value="E">Erkek</option>
+                  <option value="K">Kadin</option>
+                </select>
+              </label>
+              <label>
+                Dogum Tarihi
+                <input type="date" value={form.birthDate ?? ''} onChange={(e) => setForm({ ...form, birthDate: e.target.value || undefined })} />
+              </label>
+              <label>
+                SGK Sicil No
+                <input type="text" value={form.sgkRegistrationNo ?? ''} onChange={(e) => setForm({ ...form, sgkRegistrationNo: e.target.value })} />
+              </label>
+              <label>
+                Meslek Kodu (ISCO-08)
+                <input type="text" value={form.occupationCode ?? ''} onChange={(e) => setForm({ ...form, occupationCode: e.target.value })} />
               </label>
             </div>
           </FormSectionCard>

@@ -26,6 +26,18 @@ public class EmployeeDto {
     private String terminationReason;
     private String status;
     private BigDecimal baseNetSalary;
+    // bkz. PROGRESS madde 132 FAZ A - yasal bordro özlük
+    private String salaryType;
+    private BigDecimal grossSalary;
+    private Integer disabilityDegree;
+    private String besStatus;
+    private String sgkRegistrationNo;
+    private String maritalStatus;
+    private Integer childCount;
+    private Boolean spouseWorking;
+    private java.time.LocalDate birthDate;
+    private String gender;
+    private String occupationCode;
     private String phone;
     private String email;
     /** bkz. GÖREV bölüm 2.A (V50) - Personel Sayfası "İletişim & Adres Bilgileri" - tam sayfa

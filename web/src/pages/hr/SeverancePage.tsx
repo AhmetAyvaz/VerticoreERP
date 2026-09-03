@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Calculator, Landmark, Zap } from 'lucide-react'
+import { apiClient } from '../../api/client'
+import type { Employee, SeveranceCalc } from '../../api/types'
+import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
+import { formatMoney } from '../../utils/reportExport'
+
+/**
+ * bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-017]) - Kıdem & İhbar Tazminatı hesaplama ekranı.
+ * Kıdem: giydirilmiş brüt × hizmet süresi, yıllık tavan kontrollü, yalnızca damga vergisi.
+ * İhbar: kıdeme göre 2/4/6/8 haftalık brüt, gelir + damga vergisi. Kullanılmayan yıllık izin
+ * ayrıca hesaplanır. "Finansa Aktar" ile SEVERANCE_POSTED yevmiye fişi üretilir.
+ */
+export function SeverancePage() {
+  const { showNotification } = useNotification()
+  const [employees, setEmployees] = useState<Employee[]>([])
+  const [history, setHistory] = useState<SeveranceCalc[]>([])
+  const [employeeId, setEmployeeId] = useState<number | ''>('')
+  const [exitDate, setExitDate] = useState(new Date().toISOString().slice(0, 10))
+  const [exitReason, setExitReason] = useState('ISVEREN_FESHI')
+  const [grossWageBase, setGrossWageBase] = useState<number | ''>('')
+  const [includeSeverance, setIncludeSeverance] = useState(true)
+  const [includeNotice, setIncludeNotice] = useState(true)
+  const [unusedLeaveDays, setUnusedLeaveDays] = useState(0)
+  const [result, setResult] = useState<SeveranceCalc | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = () => apiClient.get<SeveranceCalc[]>('/api/hr/severance').then((r) => setHistory(r.data))
+
+  useEffect(() => {
+    apiClient.get<Employee[]>('/api/hr/employees').then((r) => setEmployees(r.data))
+    load()
+  }, [])
+
+  const employee = useMemo(() => employees.find((e) => e.id === employeeId), [employees, employeeId])
+
+  const calculate = async () => {
+    if (!employeeId) return
+    setBusy(true)
+    try {
+      const res = await apiClient.post<SeveranceCalc>('/api/hr/severance/calculate', {
+        employeeId,
+        exitDate,
+        exitReason,
+        grossWageBase: grossWageBase === '' ? null : grossWageBase,
+        includeSeverance,
+        includeNotice,
+        unusedLeaveDays,
+      })
+      setResult(res.data)
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Hesaplanamadi', message: e.response?.data?.message ?? 'Tazminat hesaplanamadi' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const postToFinance = async (id?: number) => {
+    if (!id) return
+    if (!window.confirm('Bu tazminat hesabi Finansa (yevmiye) aktarilsin mi? Bu islem GERI ALINAMAZ.')) return
+    try {
+      const res = await apiClient.post<SeveranceCalc>(`/api/hr/severance/${id}/post`)
+      if (result?.id === id) setResult(res.data)
+      load()
+      showNotification({ type: 'success', title: 'Finansa Aktarildi', message: `Yevmiye fisi #${res.data.postedJournalEntryId} olusturuldu.` })
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Aktarilamadi', message: e.response?.data?.message ?? 'Finansa aktarilamadi' })
+    }
+  }
+
+  const row = (label: string, gross?: number, tax?: number, net?: number) => (
+    <tr>
+      <td>{label}</td>
+      <td style={{ textAlign: 'right' }}>{formatMoney(gross ?? 0)}</td>
+      <td style={{ textAlign: 'right' }}>{formatMoney(tax ?? 0)}</td>
+      <td style={{ textAlign: 'right' }}>
+        <strong>{formatMoney(net ?? 0)}</strong>
+      </td>
+    </tr>
+  )
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Kidem & Ihbar Tazminati Hesaplama']}
+        title="Kidem & Ihbar Tazminati Hesaplama"
+        badge={{ icon: Landmark, text: 'Tazminat' }}
+      />
+
+      <div className="card">
+        <div className="form-grid-2">
+          <label>
+            Personel *
+            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Secin</option>
+              {employees.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.fullName} {e.status === 'TERMINATED' ? '(Cikis yapmis)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Cikis Tarihi *
+            <input type="date" value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
+          </label>
+          <label>
+            Cikis Nedeni
+            <select value={exitReason} onChange={(e) => setExitReason(e.target.value)}>
+              <option value="ISVEREN_FESHI">Isveren Feshi (bildirimsiz)</option>
+              <option value="EMEKLILIK">Emeklilik</option>
+              <option value="ASKERLIK">Askerlik</option>
+              <option value="EVLILIK">Evlilik (kadin, 1 yil icinde)</option>
+              <option value="VEFAT">Vefat</option>
+              <option value="ISCI_HAKLI_FESIH">Isci Hakli Fesih</option>
+              <option value="ISTIFA">Istifa (kidem YOK)</option>
+            </select>
+          </label>
+          <label>
+            Giydirilmis Brut Aylik Ucret (bos = personel karti)
+            <input
+              type="number"
+              step="0.01"
+              value={grossWageBase}
+              placeholder={employee?.grossSalary ? String(employee.grossSalary) : ''}
+              onChange={(e) => setGrossWageBase(e.target.value === '' ? '' : Number(e.target.value))}
+            />
+          </label>
+          <label>
+            <input type="checkbox" checked={includeSeverance} onChange={(e) => setIncludeSeverance(e.target.checked)} /> Kidem Tazminati Dahil
+          </label>
+          <label>
+            <input type="checkbox" checked={includeNotice} onChange={(e) => setIncludeNotice(e.target.checked)} /> Ihbar Tazminati Dahil
+          </label>
+          <label>
+            Kullanilmayan Yillik Izin (gun)
+            <input type="number" min={0} value={unusedLeaveDays} onChange={(e) => setUnusedLeaveDays(Number(e.target.value))} />
+          </label>
+        </div>
+        <div style={{ marginTop: 'var(--space-3)' }}>
+          <button type="button" className="btn btn-primary" onClick={calculate} disabled={busy || !employeeId}>
+            <Calculator size={14} /> {busy ? 'Hesaplaniyor…' : 'Hesapla'}
+          </button>
+        </div>
+
+        {result && (
+          <div style={{ marginTop: 'var(--space-4)' }}>
+            <h4>
+              Hesap Sonucu - Hizmet Suresi: {result.serviceYears} yil {result.serviceMonths} ay {result.serviceDays} gun
+              {result.severanceCeiling ? ` · Kidem Tavani: ${formatMoney(result.severanceCeiling)} TL` : ''}
+            </h4>
+            <div className="report-table-scroll">
+              <table className="items-table">
+                <thead>
+                  <tr>
+                    <th>Kalem</th>
+                    <th style={{ textAlign: 'right' }}>Brut</th>
+                    <th style={{ textAlign: 'right' }}>Vergi (Gelir+Damga)</th>
+                    <th style={{ textAlign: 'right' }}>Net</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {row('Kidem Tazminati (yalnizca damga vergisi)', result.severanceGross, result.severanceStampTax, result.severanceNet)}
+                  {row(
+                    `Ihbar Tazminati (${result.noticeWeeks ?? 0} hafta)`,
+                    result.noticeGross,
+                    (result.noticeIncomeTax ?? 0) + (result.noticeStampTax ?? 0),
+                    result.noticeNet,
+                  )}
+                  {row(
+                    `Kullanilmayan Yillik Izin (${result.unusedLeaveDays ?? 0} gun)`,
+                    result.unusedLeaveGross,
+                    (result.unusedLeaveGross ?? 0) - (result.unusedLeaveNet ?? 0),
+                    result.unusedLeaveNet,
+                  )}
+                  <tr>
+                    <td>
+                      <strong>TOPLAM NET</strong>
+                    </td>
+                    <td colSpan={2} />
+                    <td style={{ textAlign: 'right' }}>
+                      <strong>{formatMoney(result.totalNet ?? 0)} TL</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {result.status !== 'POSTED' && (
+              <button type="button" className="btn btn-primary" style={{ marginTop: 'var(--space-3)' }} onClick={() => postToFinance(result.id)}>
+                <Zap size={14} /> Finansa Aktar (Yevmiye)
+              </button>
+            )}
+            {result.status === 'POSTED' && (
+              <p style={{ marginTop: 'var(--space-3)' }}>Bu hesap yevmiye fisi #{result.postedJournalEntryId} ile finansa aktarildi.</p>
+            )}
+          </div>
+        )}
+
+        <h4 style={{ marginTop: 'var(--space-5)' }}>Gecmis Hesaplamalar</h4>
+        <div className="report-table-scroll">
+          <table className="items-table">
+            <thead>
+              <tr>
+                <th>Personel</th>
+                <th>Hesap Tarihi</th>
+                <th>Cikis Tarihi</th>
+                <th style={{ textAlign: 'right' }}>Kidem Net</th>
+                <th style={{ textAlign: 'right' }}>Ihbar Net</th>
+                <th style={{ textAlign: 'right' }}>Toplam Net</th>
+                <th style={{ textAlign: 'center' }}>Durum</th>
+                <th className="no-print" style={{ textAlign: 'center' }}>
+                  Islem
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.length === 0 && (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                    Henuz hesaplama yapilmadi.
+                  </td>
+                </tr>
+              )}
+              {history.map((h) => (
+                <tr key={h.id}>
+                  <td>{h.employeeName}</td>
+                  <td>{h.calcDate}</td>
+                  <td>{h.exitDate}</td>
+                  <td style={{ textAlign: 'right' }}>{formatMoney(h.severanceNet ?? 0)}</td>
+                  <td style={{ textAlign: 'right' }}>{formatMoney(h.noticeNet ?? 0)}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <strong>{formatMoney(h.totalNet ?? 0)}</strong>
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <span className={`status-badge ${h.status === 'POSTED' ? 'status-approved' : 'status-pending'}`}>
+                      {h.status === 'POSTED' ? 'AKTARILDI' : 'TASLAK'}
+                    </span>
+                  </td>
+                  <td className="no-print" style={{ textAlign: 'center' }}>
+                    {h.status !== 'POSTED' && (
+                      <button type="button" className="btn btn-secondary" onClick={() => postToFinance(h.id)}>
+                        Finansa Aktar
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -195,6 +195,18 @@ public class EmployeeService {
         employee.setEmploymentType(request.getEmploymentType() == null || request.getEmploymentType().isBlank() ? "TAM_ZAMANLI" : request.getEmploymentType());
         employee.setHireDate(request.getHireDate());
         employee.setBaseNetSalary(request.getBaseNetSalary() == null ? BigDecimal.ZERO : request.getBaseNetSalary());
+        // bkz. PROGRESS madde 132 FAZ A - yasal bordro özlük
+        employee.setSalaryType(request.getSalaryType() == null || request.getSalaryType().isBlank() ? "NET" : request.getSalaryType());
+        employee.setGrossSalary(request.getGrossSalary() == null ? BigDecimal.ZERO : request.getGrossSalary());
+        employee.setDisabilityDegree(request.getDisabilityDegree() == null ? 0 : request.getDisabilityDegree());
+        employee.setBesStatus(request.getBesStatus() == null || request.getBesStatus().isBlank() ? "HARIC" : request.getBesStatus());
+        employee.setSgkRegistrationNo(request.getSgkRegistrationNo());
+        employee.setMaritalStatus(request.getMaritalStatus());
+        employee.setChildCount(request.getChildCount() == null ? 0 : request.getChildCount());
+        employee.setSpouseWorking(request.getSpouseWorking() != null && request.getSpouseWorking());
+        employee.setBirthDate(request.getBirthDate());
+        employee.setGender(request.getGender());
+        employee.setOccupationCode(request.getOccupationCode());
         employee.setPhone(request.getPhone());
         employee.setEmail(request.getEmail());
     }

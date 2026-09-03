@@ -67,12 +67,19 @@ export function PayrollPage() {
     [periods, historyStatusFilter],
   )
 
-  const updateLine = async (line: PayrollLine, field: 'overtimeBonus' | 'advanceDeduction', value: number) => {
+  const updateLine = async (
+    line: PayrollLine,
+    field: 'overtimeBonus' | 'advanceDeduction' | 'overtime50Hours' | 'overtime100Hours' | 'garnishmentDeduction',
+    value: number,
+  ) => {
     const updated = { ...line, [field]: value }
     setCurrent((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === line.id ? updated : l)) } : prev))
     const res = await apiClient.put<PayrollLine>(`/api/hr/payroll/lines/${line.id}`, {
       overtimeBonus: updated.overtimeBonus,
       advanceDeduction: updated.advanceDeduction,
+      overtime50Hours: updated.overtime50Hours ?? 0,
+      overtime100Hours: updated.overtime100Hours ?? 0,
+      garnishmentDeduction: updated.garnishmentDeduction ?? 0,
     })
     setCurrent((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === line.id ? res.data : l)) } : prev))
   }
@@ -95,16 +102,34 @@ export function PayrollPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       `bordro_${year}_${String(month).padStart(2, '0')}.csv`,
-      ['Personel', 'Departman', 'Net Maas', 'Mesai/Prim', 'SGK Isveren', 'Vergi', 'Avans Kesintisi', 'Eksik Gun Kesintisi', 'Odenecek Net', 'Isveren Maliyeti'],
+      [
+        'Personel', 'Departman', 'Brut', 'FM %50 Saat', 'FM %100 Saat', 'FM Tutari', 'Prim/Ikramiye',
+        'SGK Isci', 'Issizlik Isci', 'GV Matrahi', 'Kumulatif GV Matrahi', 'Gelir V.', 'Asg. Ucret GV Ist.',
+        'Damga V.', 'Asg. Ucret DV Ist.', 'Engellilik Ind.', 'BES', 'Icra', 'Avans', 'Eksik Gun',
+        'Toplam SGK (isci+isveren)', 'Odenecek Net', 'Isveren Maliyeti',
+      ],
       filteredLines.map((l) => [
         l.employeeName ?? '',
         l.department ?? '',
-        l.netSalary,
+        l.grossSalary ?? 0,
+        l.overtime50Hours ?? 0,
+        l.overtime100Hours ?? 0,
+        l.overtimeAmount ?? 0,
         l.overtimeBonus,
-        l.sgkEmployer,
-        l.taxWithholding,
+        l.sgkEmployee ?? 0,
+        l.unemploymentEmployee ?? 0,
+        l.incomeTaxBase ?? 0,
+        l.incomeTaxBaseCumulative ?? 0,
+        l.incomeTax ?? 0,
+        l.minwageIncomeTaxExemption ?? 0,
+        l.stampTax ?? 0,
+        l.minwageStampTaxExemption ?? 0,
+        l.disabilityDeduction ?? 0,
+        l.besDeduction ?? 0,
+        l.garnishmentDeduction ?? 0,
         l.advanceDeduction,
         l.missingDayDeduction,
+        l.sgkEmployer,
         l.netPayable,
         l.employerCost,
       ]),
@@ -230,18 +255,31 @@ export function PayrollPage() {
           </div>
         )}
 
+        <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
+          Yasal brütten hesap: SGK İşçi %14 + İşsizlik %1, kümülatif artan-oranlı gelir vergisi, damga vergisi %0,759,
+          asgari ücret gelir/damga vergisi istisnası, engellilik indirimi ve BES otomatik katılım kesintisi dahildir.
+          Fazla mesai saatleri Puantaj ekranından da beslenebilir.
+        </p>
         <div className="report-table-scroll">
           <table className="items-table">
             <thead>
               <tr>
                 <th>Personel</th>
                 <th>Departman</th>
-                <th style={{ textAlign: 'right' }}>Net Maas</th>
-                <th style={{ textAlign: 'right' }}>Mesai/Prim</th>
-                <th style={{ textAlign: 'right' }}>SGK Isveren</th>
-                <th style={{ textAlign: 'right' }}>Vergi</th>
-                <th style={{ textAlign: 'right' }}>Avans Kesintisi</th>
-                <th style={{ textAlign: 'right' }}>Eksik Gun Kesintisi</th>
+                <th style={{ textAlign: 'right' }}>Brut</th>
+                <th style={{ textAlign: 'right' }}>FM %50 (saat)</th>
+                <th style={{ textAlign: 'right' }}>FM %100 (saat)</th>
+                <th style={{ textAlign: 'right' }}>Prim/Ikramiye</th>
+                <th style={{ textAlign: 'right' }}>SGK Isci</th>
+                <th style={{ textAlign: 'right' }}>Issizlik Isci</th>
+                <th style={{ textAlign: 'right' }}>GV Matrahi</th>
+                <th style={{ textAlign: 'right' }}>Gelir V. (net)</th>
+                <th style={{ textAlign: 'right' }}>Damga V. (net)</th>
+                <th style={{ textAlign: 'right' }}>Asg. Ucret Ist.</th>
+                <th style={{ textAlign: 'right' }}>BES</th>
+                <th style={{ textAlign: 'right' }}>Icra</th>
+                <th style={{ textAlign: 'right' }}>Avans</th>
+                <th style={{ textAlign: 'right' }}>Eksik Gun</th>
                 <th style={{ textAlign: 'right' }}>Odenecek Net</th>
                 <th style={{ textAlign: 'right' }}>Isveren Maliyeti</th>
               </tr>
@@ -249,54 +287,71 @@ export function PayrollPage() {
             <tbody>
               {!current && (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                  <td colSpan={18} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
                     Bir donem secip "Getir"e basin.
                   </td>
                 </tr>
               )}
               {current && filteredLines.length === 0 && (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                  <td colSpan={18} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
                     Bu donemde aktif personel bulunamadi.
                   </td>
                 </tr>
               )}
-              {filteredLines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.employeeName}</td>
-                  <td>{l.department ?? '-'}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(l.netSalary)}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <input
-                      type="number"
-                      step="0.01"
-                      disabled={current?.status === 'POSTED_TO_FINANCE'}
-                      style={{ width: '100px', textAlign: 'right' }}
-                      value={l.overtimeBonus}
-                      onChange={(e) => updateLine(l, 'overtimeBonus', Number(e.target.value))}
-                    />
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(l.sgkEmployer)}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(l.taxWithholding)}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <input
-                      type="number"
-                      step="0.01"
-                      disabled={current?.status === 'POSTED_TO_FINANCE'}
-                      style={{ width: '100px', textAlign: 'right' }}
-                      value={l.advanceDeduction}
-                      onChange={(e) => updateLine(l, 'advanceDeduction', Number(e.target.value))}
-                    />
-                  </td>
-                  <td style={{ textAlign: 'right' }} className={l.missingDayDeduction > 0 ? 'cell-danger' : undefined}>
-                    {formatMoney(l.missingDayDeduction)}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <strong>{formatMoney(l.netPayable)}</strong>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(l.employerCost)}</td>
-                </tr>
-              ))}
+              {filteredLines.map((l) => {
+                const locked = current?.status === 'POSTED_TO_FINANCE'
+                const incomeTaxNet = Math.max(0, (l.incomeTax ?? 0) - (l.minwageIncomeTaxExemption ?? 0))
+                const stampTaxNet = Math.max(0, (l.stampTax ?? 0) - (l.minwageStampTaxExemption ?? 0))
+                return (
+                  <tr key={l.id}>
+                    <td>{l.employeeName}</td>
+                    <td>{l.department ?? '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.grossSalary ?? 0)}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <input type="number" step="0.5" disabled={locked} style={{ width: '70px', textAlign: 'right' }}
+                        value={l.overtime50Hours ?? 0}
+                        onChange={(e) => updateLine(l, 'overtime50Hours', Number(e.target.value))} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <input type="number" step="0.5" disabled={locked} style={{ width: '70px', textAlign: 'right' }}
+                        value={l.overtime100Hours ?? 0}
+                        onChange={(e) => updateLine(l, 'overtime100Hours', Number(e.target.value))} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <input type="number" step="0.01" disabled={locked} style={{ width: '90px', textAlign: 'right' }}
+                        value={l.overtimeBonus}
+                        onChange={(e) => updateLine(l, 'overtimeBonus', Number(e.target.value))} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.sgkEmployee ?? 0)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.unemploymentEmployee ?? 0)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.incomeTaxBase ?? 0)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(incomeTaxNet)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(stampTaxNet)}</td>
+                    <td style={{ textAlign: 'right' }} className={(l.minwageIncomeTaxExemption ?? 0) > 0 ? 'cell-success' : undefined}>
+                      {formatMoney((l.minwageIncomeTaxExemption ?? 0) + (l.minwageStampTaxExemption ?? 0))}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.besDeduction ?? 0)}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <input type="number" step="0.01" disabled={locked} style={{ width: '90px', textAlign: 'right' }}
+                        value={l.garnishmentDeduction ?? 0}
+                        onChange={(e) => updateLine(l, 'garnishmentDeduction', Number(e.target.value))} />
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <input type="number" step="0.01" disabled={locked} style={{ width: '90px', textAlign: 'right' }}
+                        value={l.advanceDeduction}
+                        onChange={(e) => updateLine(l, 'advanceDeduction', Number(e.target.value))} />
+                    </td>
+                    <td style={{ textAlign: 'right' }} className={l.missingDayDeduction > 0 ? 'cell-danger' : undefined}>
+                      {formatMoney(l.missingDayDeduction)}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <strong>{formatMoney(l.netPayable)}</strong>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatMoney(l.employerCost)}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

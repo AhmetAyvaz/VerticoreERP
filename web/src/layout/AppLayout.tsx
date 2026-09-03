@@ -155,6 +155,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/operations/employees': Users,
   '/hr/operations/leave-requests': Palmtree,
   '/hr/operations/payroll': Wallet,
+  '/hr/operations/attendance': Clock,
+  '/hr/operations/severance': Landmark,
   '/hr/reports/cost-analysis': PieChart,
   // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt
   // bölüm 1 - YENİ Kurulum alt-akordiyonu.
@@ -268,6 +270,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/hr/operations/employees',
   '/hr/operations/leave-requests',
   '/hr/operations/payroll',
+  '/hr/operations/attendance',
+  '/hr/operations/severance',
   '/hr/reports/cost-analysis',
   '/hr/setup/departments',
   '/hr/setup/titles',

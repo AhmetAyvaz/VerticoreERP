@@ -58,6 +58,8 @@ import { PersonnelListPage } from './pages/hr/PersonnelListPage'
 import { EmployeeFormPage } from './pages/hr/EmployeeFormPage'
 import { LeaveRequestsPage } from './pages/hr/LeaveRequestsPage'
 import { PayrollPage } from './pages/hr/PayrollPage'
+import { PayrollAttendancePage } from './pages/hr/PayrollAttendancePage'
+import { SeverancePage } from './pages/hr/SeverancePage'
 import { HrCostAnalysisPage } from './pages/hr/HrCostAnalysisPage'
 import { DepartmentsPage } from './pages/hr/setup/DepartmentsPage'
 import { TitlesPage } from './pages/hr/setup/TitlesPage'
@@ -219,6 +221,8 @@ function App() {
           <Route path="hr/operations/employees/:id/edit" element={<EmployeeFormPage />} />
           <Route path="hr/operations/leave-requests" element={<LeaveRequestsPage />} />
           <Route path="hr/operations/payroll" element={<PayrollPage />} />
+          <Route path="hr/operations/attendance" element={<PayrollAttendancePage />} />
+          <Route path="hr/operations/severance" element={<SeverancePage />} />
           <Route path="hr/reports/cost-analysis" element={<HrCostAnalysisPage />} />
           {/* bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
               prompt bölüm 1 - YENİ Kurulum alt-akordiyonu. */}

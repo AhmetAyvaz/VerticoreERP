@@ -47,9 +47,16 @@ public class PayrollController {
     }
 
     @PutMapping("/lines/{id}")
-    public PayrollLineDto updateLine(@PathVariable Long id, @RequestBody Map<String, BigDecimal> request) {
+    public PayrollLineDto updateLine(@PathVariable Long id, @RequestBody Map<String, Object> request) {
         Long companyId = CurrentUser.get().companyId();
-        PayrollLine line = payrollService.updateLine(companyId, id, request.get("overtimeBonus"), request.get("advanceDeduction"));
+        Map<String, BigDecimal> nums = new java.util.HashMap<>();
+        for (Map.Entry<String, Object> e : request.entrySet()) {
+            if (e.getValue() != null && !(e.getValue() instanceof String s && s.isBlank()) && !"missingDayReasonCode".equals(e.getKey())) {
+                nums.put(e.getKey(), new java.math.BigDecimal(String.valueOf(e.getValue())));
+            }
+        }
+        String reason = request.get("missingDayReasonCode") == null ? null : String.valueOf(request.get("missingDayReasonCode"));
+        PayrollLine line = payrollService.updateLine(companyId, id, nums, reason);
         return toLineDto(line, employeeLookup(companyId));
     }
 
@@ -96,6 +103,27 @@ public class PayrollController {
         dto.setMissingDayDeduction(l.getMissingDayDeduction());
         dto.setNetPayable(l.getNetPayable());
         dto.setEmployerCost(l.getEmployerCost());
+        dto.setGrossSalary(l.getGrossSalary());
+        dto.setSgkEmployee(l.getSgkEmployee());
+        dto.setUnemploymentEmployee(l.getUnemploymentEmployee());
+        dto.setUnemploymentEmployer(l.getUnemploymentEmployer());
+        dto.setIncomeTaxBase(l.getIncomeTaxBase());
+        dto.setIncomeTaxBaseCumulative(l.getIncomeTaxBaseCumulative());
+        dto.setIncomeTax(l.getIncomeTax());
+        dto.setStampTax(l.getStampTax());
+        dto.setMinwageIncomeTaxExemption(l.getMinwageIncomeTaxExemption());
+        dto.setMinwageStampTaxExemption(l.getMinwageStampTaxExemption());
+        dto.setDisabilityDeduction(l.getDisabilityDeduction());
+        dto.setBesDeduction(l.getBesDeduction());
+        dto.setGarnishmentDeduction(l.getGarnishmentDeduction());
+        dto.setPrivateInsuranceDeduction(l.getPrivateInsuranceDeduction());
+        dto.setBonus(l.getBonus());
+        dto.setWorkedDays(l.getWorkedDays());
+        dto.setMissingDays(l.getMissingDays());
+        dto.setMissingDayReasonCode(l.getMissingDayReasonCode());
+        dto.setOvertime50Hours(l.getOvertime50Hours());
+        dto.setOvertime100Hours(l.getOvertime100Hours());
+        dto.setOvertimeAmount(l.getOvertimeAmount());
         return dto;
     }
 }

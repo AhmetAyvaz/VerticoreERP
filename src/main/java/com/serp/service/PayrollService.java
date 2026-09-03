@@ -13,6 +13,7 @@ import com.serp.engine.PostingContext;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.LeaveRequestRepository;
 import com.serp.repository.PayrollLineRepository;
+import com.serp.repository.PayrollParameterVersionRepository;
 import com.serp.repository.PayrollPeriodRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -24,24 +25,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C (Aylık Bordro & Maaş
- * Tahakkuk Listesi). Tahakkuk formülleri ve Finans/Muhasebe Entegrasyonu için bkz. {@link
- * PayrollLine} sınıf yorumu.
+ * bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C + PROGRESS madde 132 FAZ A
+ * ([TC-BORDRO-001/002/005/011]) - <b>YASAL brütten hesap</b> bordro motoru.
  *
- * <p><b>SGK/Vergi hesabı (bkz. PROGRESS madde 131 - test.md LOGIC-13/GAP-09):</b> net sözleşme
- * modeli ({@code baseNetSalary} = çalışanın eline geçen net tutar) korunur ama artık
- * parametrik: {@code HR_SGK_CEILING} (SGK prime esas kazanç tavanı), {@code
- * HR_INCOME_TAX_BRACKETS} (progresif gelir vergisi dilimleri; boşsa düz {@code
- * HR_INCOME_TAX_RATE}), {@code HR_MIN_LIVING_ALLOWANCE} (AGİ / asgari ücret istisnası),
- * {@code HR_STAMP_TAX_RATE} (damga vergisi). Hesap {@link PayrollTaxCalculator}'da. Bordro
- * yevmiye fişi dengesi için SGK toplamı 360, vergi toplamı 361, net ödenecek 335, işveren
- * maliyeti 770 hesaplarına yansır ({@code employerCost = netPayable + sgkTotal + taxTotal}).
+ * <p>Hesap {@link LegalPayrollEngine}'de (GVK 61/63/94/103, 5510, 488 s. DVK): brütten SGK işçi
+ * %14 + işsizlik %1, kümülatif artan-oranlı gelir vergisi, damga vergisi %0,759, asgari ücret
+ * GV/DV istisnası, engellilik indirimi, BES otomatik katılım, fazla mesai %50/%100. Yıl-bazlı
+ * parametreler {@link PayrollParameterVersionRepository} (asgari ücret / SGK tavanı / GV
+ * dilimleri yıl ortasında değişebildiğinden {@code valid_from} bazlı); tablo boşsa {@link
+ * SystemParameterService}'e düşülür.
+ *
+ * <p>Yevmiye fişi dengesi (bkz. {@link PayrollLine} sınıf yorumu) KORUNUR: 770.01 borç =
+ * {@code employerCost}; 335.01 alacak = {@code netPayable}; 361.01 alacak = {@code sgkEmployer}
+ * (artık TÜM SGK payı: işçi+işveren+işsizlik); 360.01 alacak = {@code taxWithholding} (gelir +
+ * damga − asgari ücret istisnası + BES + icra + özel sigorta). {@code employerCost = netPayable
+ * + sgkEmployer + taxWithholding} → fiş yapısal olarak dengeli.
  */
 @Service
 public class PayrollService {
-
-    private static final String SGK_RATE_PARAM = "HR_SGK_EMPLOYER_RATE";
-    private static final String TAX_RATE_PARAM = "HR_INCOME_TAX_RATE";
 
     private final PayrollPeriodRepository payrollPeriodRepository;
     private final PayrollLineRepository payrollLineRepository;
@@ -49,6 +50,8 @@ public class PayrollService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveCalendarService leaveCalendarService;
     private final SystemParameterService systemParameterService;
+    private final PayrollParameterVersionRepository payrollParameterVersionRepository;
+    private final PayrollAttendanceService payrollAttendanceService;
     private final JournalPostingService journalPostingService;
 
     public PayrollService(
@@ -58,6 +61,8 @@ public class PayrollService {
             LeaveRequestRepository leaveRequestRepository,
             LeaveCalendarService leaveCalendarService,
             SystemParameterService systemParameterService,
+            PayrollParameterVersionRepository payrollParameterVersionRepository,
+            PayrollAttendanceService payrollAttendanceService,
             JournalPostingService journalPostingService) {
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.payrollLineRepository = payrollLineRepository;
@@ -65,6 +70,8 @@ public class PayrollService {
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveCalendarService = leaveCalendarService;
         this.systemParameterService = systemParameterService;
+        this.payrollParameterVersionRepository = payrollParameterVersionRepository;
+        this.payrollAttendanceService = payrollAttendanceService;
         this.journalPostingService = journalPostingService;
     }
 
@@ -76,10 +83,6 @@ public class PayrollService {
         return payrollLineRepository.findByPayrollPeriodId(periodId);
     }
 
-    /** bkz. GÖREV bölüm 3.C - bir dönem (yıl+ay) için, o an AKTİF olan (bkz. {@link
-     * EmployeeStatus#ACTIVE} - "Pasif personeller bordro hesaplamalarına otomatik dahil
-     * edilmez") tüm personel için satır oluşturur/YENİDEN HESAPLAR. Zaten POSTED_TO_FINANCE
-     * bir dönem YENİDEN oluşturulamaz (mükerrer kayıt guard'ı - bkz. {@link #postToFinance}). */
     @Transactional
     public PayrollPeriod generatePeriod(Long companyId, int year, int month) {
         PayrollPeriod period = payrollPeriodRepository
@@ -113,92 +116,184 @@ public class PayrollService {
             line.setPayrollPeriodId(period.getId());
             line.setEmployeeId(employee.getId());
             line.setNetSalary(employee.getBaseNetSalary());
-            line.setMissingDayDeduction(missingDayDeduction(employee, periodStart, periodEnd));
-            recalculateLine(companyId, line);
+            // bkz. [TC-PUANTAJ-001] - puantaj varsa eksik gün / mesai saatleri oradan; yoksa
+            // onaylanmış ücretsiz/raporlu izinlerden (mevcut davranış).
+            PayrollAttendanceService.Derived att = payrollAttendanceService.derive(companyId, period.getId(), employee.getId());
+            if (att != null) {
+                line.setMissingDays(att.missingDays());
+                line.setMissingDayReasonCode(att.missingReasonCode());
+                line.setOvertime50Hours(att.ot50Hours());
+                line.setOvertime100Hours(att.ot100Hours());
+                BigDecimal daily = nz(employee.getBaseNetSalary()).divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
+                line.setMissingDayDeduction(daily.multiply(att.missingDays()).setScale(2, RoundingMode.HALF_UP));
+            } else {
+                line.setMissingDayDeduction(missingDayDeduction(employee, periodStart, periodEnd));
+            }
+            recalculateLine(companyId, line, employee, period);
             payrollLineRepository.save(line);
         }
         return period;
     }
 
-    /** bkz. {@link PayrollLine} sınıf yorumu - "Tahakkuk Formülü". Satır kullanıcı tarafından
-     * (Ek Mesai/Prim, Avans Kesintisi) düzenlendikten SONRA da yeniden çağrılabilir. */
+    /** {@link #recalculateLine(Long, PayrollLine, Employee, PayrollPeriod)} - satır üzerinden
+     * çalışan/dönemi çözer (kullanıcı düzenlemesinden sonra çağrılır). */
     @Transactional
     public PayrollLine recalculateLine(Long companyId, PayrollLine line) {
-        // bkz. PROGRESS madde 131 (test.md BUG-05 / LOGIC-13 / GAP-09) - parametreler güvenli
-        // okunur (virgül/boş → varsayılan, 500 yok); SGK tavanı + progresif gelir vergisi +
-        // AGİ + damga vergisi parametrik.
-        BigDecimal sgkEmployerRate = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, SGK_RATE_PARAM, "22.5"), new BigDecimal("22.5"));
-        BigDecimal sgkEmployeeRate = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, "HR_SGK_EMPLOYEE_RATE", "15"), new BigDecimal("15"));
-        BigDecimal flatTaxRate = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, TAX_RATE_PARAM, "15"), new BigDecimal("15"));
-        BigDecimal sgkCeiling = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, "HR_SGK_CEILING", "0"), BigDecimal.ZERO);
-        BigDecimal stampTaxRate = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, "HR_STAMP_TAX_RATE", "0"), BigDecimal.ZERO);
-        BigDecimal agi = PayrollTaxCalculator.safeDecimal(
-                systemParameterService.getString(companyId, "HR_MIN_LIVING_ALLOWANCE", "0"), BigDecimal.ZERO);
-        String brackets = systemParameterService.getString(companyId, "HR_INCOME_TAX_BRACKETS", "");
+        Employee employee = employeeRepository.findById(line.getEmployeeId())
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + line.getEmployeeId()));
+        PayrollPeriod period = payrollPeriodRepository.findById(line.getPayrollPeriodId())
+                .orElseThrow(() -> new IllegalArgumentException("Bordro donemi bulunamadi: id=" + line.getPayrollPeriodId()));
+        return recalculateLine(companyId, line, employee, period);
+    }
 
-        BigDecimal grossBase = nz(line.getNetSalary()).add(nz(line.getOvertimeBonus()));
-        PayrollTaxCalculator.Result tax = PayrollTaxCalculator.compute(
-                grossBase, sgkEmployerRate, sgkEmployeeRate, sgkCeiling, brackets, flatTaxRate, agi, stampTaxRate);
-        BigDecimal sgkEmployer = tax.sgkTotal();
-        BigDecimal taxWithholding = tax.taxTotal();
-        line.setSgkEmployer(sgkEmployer);
-        line.setTaxWithholding(taxWithholding);
+    @Transactional
+    public PayrollLine recalculateLine(Long companyId, PayrollLine line, Employee employee, PayrollPeriod period) {
+        int year = period.getPeriodYear();
+        int month = period.getPeriodMonth();
+        LocalDate at = YearMonth.of(year, month).atEndOfMonth();
 
-        // bkz. GÖREV bölüm 3.C "Tahakkuk Formülü" - "Ödenecek Net Tutar = Net Maaş + Ek Mesai +
-        // Prim - Avans Kesintisi - Eksik Gün Kesintisi".
-        BigDecimal netPayable = grossBase.subtract(nz(line.getAdvanceDeduction())).subtract(nz(line.getMissingDayDeduction()));
+        BigDecimal sgkCeiling = param(companyId, at, "HR_SGK_CEILING", "0");
+        BigDecimal sgkEmployeeRate = param(companyId, at, "HR_SGK_EMPLOYEE_RATE", "14");
+        BigDecimal unempEmployeeRate = param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYEE_RATE", "1");
+        BigDecimal sgkEmployerRate = param(companyId, at, "HR_SGK_EMPLOYER_RATE", "20.75");
+        BigDecimal unempEmployerRate = param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYER_RATE", "2");
+        BigDecimal stampTaxRate = param(companyId, at, "HR_STAMP_TAX_RATE", "0.759");
+        BigDecimal minWageGross = param(companyId, at, "HR_MIN_WAGE_GROSS", "0");
+        BigDecimal besRate = "DAHIL".equalsIgnoreCase(employee.getBesStatus())
+                ? param(companyId, at, "HR_BES_RATE", "3") : BigDecimal.ZERO;
+        String brackets = paramStr(companyId, at, "HR_INCOME_TAX_BRACKETS", "");
+
+        BigDecimal disability = BigDecimal.ZERO;
+        int degree = employee.getDisabilityDegree() == null ? 0 : employee.getDisabilityDegree();
+        if (degree >= 1 && degree <= 3) {
+            disability = param(companyId, at, "HR_DISABILITY_DEDUCTION_" + degree, "0");
+        }
+
+        // Kümülatif GV matrahı - aynı yıl önceki dönemler.
+        List<PayrollLine> prior = payrollLineRepository.findPriorLinesInYear(employee.getId(), year, month);
+        BigDecimal cumBaseBefore = prior.stream().map(PayrollLine::getIncomeTaxBase)
+                .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Asgari ücret istisnası kümülatif matrahı - ay sırası × cari asgari ücret matrahı (yaklaşık).
+        BigDecimal mwMonthlyBase = minWageGross.signum() > 0
+                ? minWageGross.subtract(pct(minWageGross, sgkEmployeeRate)).subtract(pct(minWageGross, unempEmployeeRate)).max(BigDecimal.ZERO)
+                : BigDecimal.ZERO;
+        BigDecimal cumMwBaseBefore = mwMonthlyBase.multiply(BigDecimal.valueOf(month - 1L));
+
+        // Fazla mesai (%50 / %100) - saatlik ücret = aylık brüt / 225 (30 gün × 7,5 saat).
+        BigDecimal baseGross = "GROSS".equalsIgnoreCase(employee.getSalaryType())
+                ? nz(employee.getGrossSalary()) : BigDecimal.ZERO; // NET ise gross-up ile bulunur
+        BigDecimal targetNet = nz(employee.getBaseNetSalary());
+        BigDecimal refMonthlyGross = baseGross.signum() > 0 ? baseGross
+                : targetNet.multiply(new BigDecimal("1.55")); // gross-up öncesi kaba tahmin (yalnızca mesai saatlik ücreti için)
+        BigDecimal hourly = refMonthlyGross.divide(new BigDecimal("225"), 4, RoundingMode.HALF_UP);
+        BigDecimal ot50 = hourly.multiply(nz(line.getOvertime50Hours())).multiply(new BigDecimal("1.5"));
+        BigDecimal ot100 = hourly.multiply(nz(line.getOvertime100Hours())).multiply(new BigDecimal("2.0"));
+        BigDecimal overtimeAmount = ot50.add(ot100).setScale(2, RoundingMode.HALF_UP);
+        line.setOvertimeAmount(overtimeAmount);
+
+        BigDecimal bonus = nz(line.getOvertimeBonus()).add(nz(line.getBonus()));
+
+        LegalPayrollEngine.Params p = new LegalPayrollEngine.Params(
+                sgkCeiling, sgkEmployeeRate, unempEmployeeRate, sgkEmployerRate, unempEmployerRate,
+                stampTaxRate, brackets, minWageGross, cumBaseBefore, cumMwBaseBefore,
+                disability, besRate, BigDecimal.ONE);
+
+        LegalPayrollEngine.Breakdown b = "GROSS".equalsIgnoreCase(employee.getSalaryType())
+                ? LegalPayrollEngine.computeFromGross(baseGross, overtimeAmount, bonus, p)
+                : LegalPayrollEngine.grossUp(targetNet, overtimeAmount, bonus, p);
+
+        BigDecimal besDeduction = pct(minWithCeiling(b.gross(), sgkCeiling), besRate);
+        line.setGrossSalary(b.gross());
+        line.setSgkEmployee(b.sgkEmployee());
+        line.setUnemploymentEmployee(b.unemploymentEmployee());
+        line.setUnemploymentEmployer(b.unemploymentEmployer());
+        line.setIncomeTaxBase(b.incomeTaxBase());
+        line.setIncomeTaxBaseCumulative(b.cumulativeBaseAfter());
+        line.setIncomeTax(b.incomeTax());
+        line.setStampTax(b.stampTax());
+        line.setMinwageIncomeTaxExemption(b.minWageIncomeTaxExemption());
+        line.setMinwageStampTaxExemption(b.minWageStampTaxExemption());
+        line.setDisabilityDeduction(b.disabilityDeduction());
+        line.setBesDeduction(besDeduction);
+
+        BigDecimal incomeTaxNet = b.incomeTax().subtract(b.minWageIncomeTaxExemption()).max(BigDecimal.ZERO);
+        BigDecimal stampTaxNet = b.stampTax().subtract(b.minWageStampTaxExemption()).max(BigDecimal.ZERO);
+        BigDecimal garnishment = nz(line.getGarnishmentDeduction());
+        BigDecimal privateIns = nz(line.getPrivateInsuranceDeduction());
+
+        // 361 kovası: tüm SGK payı (işçi + işsizlik işçi + işveren + işsizlik işveren).
+        BigDecimal sgkBucket = b.sgkEmployee().add(b.unemploymentEmployee())
+                .add(b.sgkEmployer()).add(b.unemploymentEmployer());
+        // 360 kovası: gelir + damga (istisna düşülmüş) + BES + icra + özel sigorta.
+        BigDecimal taxBucket = incomeTaxNet.add(stampTaxNet).add(besDeduction).add(garnishment).add(privateIns);
+        line.setSgkEmployer(sgkBucket);
+        line.setTaxWithholding(taxBucket);
+
+        BigDecimal netPayable = b.gross()
+                .subtract(b.sgkEmployee()).subtract(b.unemploymentEmployee())
+                .subtract(incomeTaxNet).subtract(stampTaxNet)
+                .subtract(besDeduction).subtract(garnishment).subtract(privateIns)
+                .subtract(nz(line.getAdvanceDeduction()))
+                .subtract(nz(line.getMissingDayDeduction()))
+                .setScale(2, RoundingMode.HALF_UP);
         line.setNetPayable(netPayable);
+        line.setNetSalary(netPayable); // legacy alan - EFT/rapor uyumluluğu
 
-        // bkz. PayrollLine sınıf yorumu - "Muhasebesel Denge Düzeltmesi": GÖREV'in "Brüt
-        // İşveren Maliyeti = Net Maaş + SGK + Vergi" formülü LİTERAL uygulanırsa (Avans/Eksik
-        // Gün kesintilerini SAYMAZSA) "[⚡ Finansa Tahakkuk Ettir]"in ürettiği Yevmiye Fişi
-        // DENGESİZ olurdu (Borç ≠ Alacak - izole ortamda gerçek veriyle doğrulanan bir hata,
-        // bkz. PROGRESS.md) - Avans zaten ÖNCEDEN ödenmiş bir tutar, Eksik Gün ise HİÇ
-        // ödenmeyecek bir tutar olduğundan ikisi de "bu dönem GERÇEKTEN işverene mal olan"
-        // tutarın DIŞINDADIR. Bu yüzden İşveren Maliyeti, GÖREV'in formülündeki gibi Net Maaş
-        // üzerinden DEĞİL, fiilen ÖDENECEK NET TUTAR üzerinden hesaplanır - bu, hem GÖREV'in
-        // "gerçek maliyet" niyetiyle TUTARLI hem de Yevmiye Fişi'ni YAPISAL olarak dengeler
-        // (Borç 770.01 = Alacak 335.01 + 361.01 + 360.01, HER ZAMAN, ayrı bir "Avans/Eksik Gün"
-        // muhasebe kaydına GEREK KALMADAN).
-        BigDecimal employerCost = netPayable.add(sgkEmployer).add(taxWithholding);
+        BigDecimal employerCost = netPayable.add(sgkBucket).add(taxBucket).setScale(2, RoundingMode.HALF_UP);
         line.setEmployerCost(employerCost);
         return line;
     }
 
     @Transactional
-    public PayrollLine updateLine(Long companyId, Long lineId, BigDecimal overtimeBonus, BigDecimal advanceDeduction) {
+    public PayrollLine updateLine(Long companyId, Long lineId, java.util.Map<String, BigDecimal> fields, String missingDayReasonCode) {
         PayrollLine line = payrollLineRepository.findById(lineId).orElseThrow(() -> new IllegalArgumentException("Bordro satiri bulunamadi: id=" + lineId));
-        line.setOvertimeBonus(overtimeBonus == null ? BigDecimal.ZERO : overtimeBonus);
-        line.setAdvanceDeduction(advanceDeduction == null ? BigDecimal.ZERO : advanceDeduction);
+        applyIfPresent(fields, "overtimeBonus", line::setOvertimeBonus);
+        applyIfPresent(fields, "bonus", line::setBonus);
+        applyIfPresent(fields, "advanceDeduction", line::setAdvanceDeduction);
+        applyIfPresent(fields, "garnishmentDeduction", line::setGarnishmentDeduction);
+        applyIfPresent(fields, "privateInsuranceDeduction", line::setPrivateInsuranceDeduction);
+        applyIfPresent(fields, "overtime50Hours", line::setOvertime50Hours);
+        applyIfPresent(fields, "overtime100Hours", line::setOvertime100Hours);
+        applyIfPresent(fields, "missingDays", line::setMissingDays);
+        if (missingDayReasonCode != null) {
+            line.setMissingDayReasonCode(missingDayReasonCode.isBlank() ? null : missingDayReasonCode);
+        }
         recalculateLine(companyId, line);
         return payrollLineRepository.save(line);
     }
 
-    /** bkz. GÖREV bölüm 3.B "Bordro Etkisi" - "ONAYLANDI statüsüne alınan Ücretsiz İzin veya
-     * Raporlu izinler, ilgili ayın Bordro ekranına Eksik Gün Kesintisi olarak otomatik
-     * aktarılır." Günlük kesinti tutarı {@code baseNetSalary / 30} (Türkiye bordro pratiğinde
-     * yerleşik "30 günlük ay" konvansiyonu) ile yaklaşık hesaplanır. */
+    private static void applyIfPresent(java.util.Map<String, BigDecimal> fields, String key, java.util.function.Consumer<BigDecimal> setter) {
+        if (fields != null && fields.containsKey(key) && fields.get(key) != null) {
+            setter.accept(fields.get(key));
+        }
+    }
+
+    /** Yıl-bazlı parametre (yoksa SystemParameterService, o da yoksa {@code dflt}). */
+    private BigDecimal param(Long companyId, LocalDate at, String key, String dflt) {
+        return PayrollTaxCalculator.safeDecimal(paramStr(companyId, at, key, dflt),
+                PayrollTaxCalculator.safeDecimal(dflt, BigDecimal.ZERO));
+    }
+
+    private String paramStr(Long companyId, LocalDate at, String key, String dflt) {
+        return payrollParameterVersionRepository.effectiveValue(companyId, key, at)
+                .orElseGet(() -> systemParameterService.getString(companyId, key, dflt));
+    }
+
+    private static BigDecimal minWithCeiling(BigDecimal v, BigDecimal ceiling) {
+        return (ceiling != null && ceiling.signum() > 0) ? v.min(ceiling) : v;
+    }
+
+    private static BigDecimal pct(BigDecimal amount, BigDecimal rate) {
+        return nz(amount).multiply(nz(rate)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
     private BigDecimal missingDayDeduction(Employee employee, LocalDate periodStart, LocalDate periodEnd) {
         List<LeaveRequest> overlapping = leaveRequestRepository.findOverlapping(employee.getId(), LeaveStatus.ONAYLANDI, periodStart, periodEnd);
-        // bkz. PROGRESS madde 131 (test.md LOGIC-14) - eksik gün kesintisi YARATAN izin türleri
-        // artık parametrik (HR_UNPAID_LEAVE_TYPES). Varsayılan: UCRETSIZ + HASTALIK_RAPORU
-        // (ücretli izinler kesinti YARATMAZ - opt-in model korunur).
         java.util.Set<String> unpaidTypes = java.util.Arrays.stream(
                         systemParameterService.getString(employee.getCompanyId(), "HR_UNPAID_LEAVE_TYPES",
                                 "UCRETSIZ,HASTALIK_RAPORU").split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
         BigDecimal missingDays = overlapping.stream()
-                // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
-                // prompt - leaveType artık Java enum değil, master_data_items (HR_LEAVE_TYPE,
-                // bkz. V49) tarafından beslenen bir kod (String); bu iki literal kod BİLİNÇLİ
-                // olarak eski enum adlarının AYNISI (veri taşıma YOK) - admin'in Kurulum
-                // ekranından eklediği YENİ izin türleri (bu iki kodun DIŞINDA) eksik gün
-                // kesintisi TETİKLEMEZ (mevcut, DEĞİŞTİRİLMEYEN davranış).
                 .filter(lr -> lr.getLeaveType() != null && unpaidTypes.contains(lr.getLeaveType()))
                 .map(lr -> clampToPeriod(lr, periodStart, periodEnd))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -209,20 +304,15 @@ public class PayrollService {
         return dailyRate.multiply(missingDays).setScale(2, RoundingMode.HALF_UP);
     }
 
-    /** Bir izin talebinin dönemle KESİŞEN kısmının net gün sayısı (izin dönemin dışına
-     * taşıyorsa yalnızca dönem içindeki kısım sayılır). */
     private BigDecimal clampToPeriod(LeaveRequest lr, LocalDate periodStart, LocalDate periodEnd) {
         LocalDate effectiveStart = lr.getStartDate().isBefore(periodStart) ? periodStart : lr.getStartDate();
         LocalDate effectiveEnd = lr.getEndDate().isAfter(periodEnd) ? periodEnd : lr.getEndDate();
         if (effectiveEnd.isBefore(effectiveStart)) {
             return BigDecimal.ZERO;
         }
-        // bkz. GÖREV bölüm 3.B "Net İzin Gün Sayısı" ilkesiyle TUTARLI - kesinti de hafta
-        // sonu/tatil düşülmüş net gün üzerinden hesaplanır.
         return leaveCalendarService.netWorkingDays(lr.getCompanyId(), effectiveStart, effectiveEnd);
     }
 
-    /** bkz. GÖREV bölüm 3.C "[⚡ Finansa Tahakkuk Ettir] Buton Mimarisi". */
     @Transactional
     public PayrollPeriod postToFinance(Long companyId, Long periodId, Long actingUserId) {
         PayrollPeriod period = payrollPeriodRepository.findById(periodId).orElseThrow(() -> new IllegalArgumentException("Bordro donemi bulunamadi: id=" + periodId));
@@ -242,16 +332,6 @@ public class PayrollService {
         BigDecimal totalTax = lines.stream().map(PayrollLine::getTaxWithholding).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalEmployerCost = lines.stream().map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // bkz. AUDIT_REPORT.md bulgu 1.3/2.2 - "PayrollService Muhasebe Kilit Kontrolünü ve
-        // Parametrik Hesap Planını Tamamen Bypass Ediyor": eskiden burada `JournalEntry`
-        // DOĞRUDAN inşa edilip kaydediliyordu - ne AccountingPeriodLockService (kapalı
-        // dönem koruması) ne de PostingRuleEngine (Kontrol Paneli'nden yönetilebilir hesap
-        // kodları) devreye giriyordu. Artık TÜM diğer modüllerle AYNI merkezi
-        // JournalPostingService kullanılıyor (bkz. V59 migration - HR_PAYROLL_POSTED kuralı,
-        // 770.01/335.01/361.01/360.01 artık /accounting/posting-rules ekranından
-        // değiştirilebilir). bkz. PROGRESS madde 131 (test.md CODE-04) - PostingContext'in 4
-        // genel tutar alanının bordro tutarlarına eşlenmesi artık isimli bir istekle
-        // ({@link PostingContext#ofPayroll}) TEK yerde yapılır.
         PostingContext context = PostingContext.ofPayroll(new PostingContext.PayrollPostingRequest(
                 companyId,
                 PostingEventType.HR_PAYROLL_POSTED,

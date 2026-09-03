@@ -63,4 +63,54 @@ public class PayrollLine {
 
     @Column(name = "employer_cost", precision = 18, scale = 2, nullable = false)
     private BigDecimal employerCost = BigDecimal.ZERO;
+
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-001/002/005]) - yasal bordro bileşenleri ──
+    @Column(name = "gross_salary", precision = 18, scale = 2, nullable = false)
+    private BigDecimal grossSalary = BigDecimal.ZERO;
+    @Column(name = "sgk_employee", precision = 18, scale = 2, nullable = false)
+    private BigDecimal sgkEmployee = BigDecimal.ZERO;
+    @Column(name = "unemployment_employee", precision = 18, scale = 2, nullable = false)
+    private BigDecimal unemploymentEmployee = BigDecimal.ZERO;
+    @Column(name = "unemployment_employer", precision = 18, scale = 2, nullable = false)
+    private BigDecimal unemploymentEmployer = BigDecimal.ZERO;
+    @Column(name = "income_tax_base", precision = 18, scale = 2, nullable = false)
+    private BigDecimal incomeTaxBase = BigDecimal.ZERO;
+    @Column(name = "income_tax_base_cumulative", precision = 18, scale = 2, nullable = false)
+    private BigDecimal incomeTaxBaseCumulative = BigDecimal.ZERO;
+    @Column(name = "income_tax", precision = 18, scale = 2, nullable = false)
+    private BigDecimal incomeTax = BigDecimal.ZERO;
+    @Column(name = "stamp_tax", precision = 18, scale = 2, nullable = false)
+    private BigDecimal stampTax = BigDecimal.ZERO;
+    @Column(name = "minwage_income_tax_exemption", precision = 18, scale = 2, nullable = false)
+    private BigDecimal minwageIncomeTaxExemption = BigDecimal.ZERO;
+    @Column(name = "minwage_stamp_tax_exemption", precision = 18, scale = 2, nullable = false)
+    private BigDecimal minwageStampTaxExemption = BigDecimal.ZERO;
+    @Column(name = "disability_deduction", precision = 18, scale = 2, nullable = false)
+    private BigDecimal disabilityDeduction = BigDecimal.ZERO;
+    @Column(name = "bes_deduction", precision = 18, scale = 2, nullable = false)
+    private BigDecimal besDeduction = BigDecimal.ZERO;
+    @Column(name = "garnishment_deduction", precision = 18, scale = 2, nullable = false)
+    private BigDecimal garnishmentDeduction = BigDecimal.ZERO;
+    @Column(name = "private_insurance_deduction", precision = 18, scale = 2, nullable = false)
+    private BigDecimal privateInsuranceDeduction = BigDecimal.ZERO;
+    @Column(name = "meal_allowance", precision = 18, scale = 2, nullable = false)
+    private BigDecimal mealAllowance = BigDecimal.ZERO;
+    @Column(name = "transport_allowance", precision = 18, scale = 2, nullable = false)
+    private BigDecimal transportAllowance = BigDecimal.ZERO;
+    @Column(name = "bonus", precision = 18, scale = 2, nullable = false)
+    private BigDecimal bonus = BigDecimal.ZERO;
+    @Column(name = "sgk_incentive_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal sgkIncentiveAmount = BigDecimal.ZERO;
+    @Column(name = "worked_days", precision = 5, scale = 2, nullable = false)
+    private BigDecimal workedDays = new BigDecimal("30");
+    @Column(name = "missing_days", precision = 5, scale = 2, nullable = false)
+    private BigDecimal missingDays = BigDecimal.ZERO;
+    @Column(name = "missing_day_reason_code", length = 5)
+    private String missingDayReasonCode;
+    @Column(name = "overtime_50_hours", precision = 8, scale = 2, nullable = false)
+    private BigDecimal overtime50Hours = BigDecimal.ZERO;
+    @Column(name = "overtime_100_hours", precision = 8, scale = 2, nullable = false)
+    private BigDecimal overtime100Hours = BigDecimal.ZERO;
+    @Column(name = "overtime_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal overtimeAmount = BigDecimal.ZERO;
 }

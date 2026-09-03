@@ -51,5 +51,10 @@ public enum PostingEventType {
      * olan) bir carinin yeni faturası, nakit akışı OLMADAN, carinin fazla bakiyesinden mahsup
      * edilir. {@link com.serp.web.BalanceOffsetController} tetikler; {@code sourceDocumentId}
      * mahsup edilen fatura id'sidir. Fişte 100/102 hesabı YER ALMAZ => voucher_type = MAHSUP. */
-    CUSTOMER_BALANCE_OFFSET
+    CUSTOMER_BALANCE_OFFSET,
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-017]) - Kıdem/İhbar Tazminatı Hesaplama
+     * ekranından "Finansa Aktar" ile üretilen tahakkuk fişi; {@code sourceDocumentId} ilgili
+     * {@code severance_calculations.id}'dir. */
+    SEVERANCE_POSTED
 }

@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
 
-/** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C (Aylık Bordro & Maaş
- * Tahakkuk Listesi). */
+/** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C + PROGRESS madde 132 FAZ A
+ * ([TC-BORDRO-001/002/005/011]) - yasal bordro bileşenleri (brütten hesap). */
 @Getter
 @Setter
 public class PayrollLineDto {
@@ -25,4 +25,27 @@ public class PayrollLineDto {
     private BigDecimal employerCost;
     /** Salt-okunur - "Banka EFT Listesi" için. */
     private String iban;
+
+    // ── PROGRESS madde 132 FAZ A - yasal bordro kırılımı ──
+    private BigDecimal grossSalary;
+    private BigDecimal sgkEmployee;
+    private BigDecimal unemploymentEmployee;
+    private BigDecimal unemploymentEmployer;
+    private BigDecimal incomeTaxBase;
+    private BigDecimal incomeTaxBaseCumulative;
+    private BigDecimal incomeTax;
+    private BigDecimal stampTax;
+    private BigDecimal minwageIncomeTaxExemption;
+    private BigDecimal minwageStampTaxExemption;
+    private BigDecimal disabilityDeduction;
+    private BigDecimal besDeduction;
+    private BigDecimal garnishmentDeduction;
+    private BigDecimal privateInsuranceDeduction;
+    private BigDecimal bonus;
+    private BigDecimal workedDays;
+    private BigDecimal missingDays;
+    private String missingDayReasonCode;
+    private BigDecimal overtime50Hours;
+    private BigDecimal overtime100Hours;
+    private BigDecimal overtimeAmount;
 }
