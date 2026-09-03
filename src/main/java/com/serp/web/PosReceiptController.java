@@ -150,6 +150,16 @@ public class PosReceiptController {
         dto.setInvoiceId(receipt.getInvoiceId());
         dto.setInvoiceNumber(receipt.getInvoiceId() == null ? null : invoiceRepository.findById(receipt.getInvoiceId()).map(Invoice::getInvoiceNumber).orElse(null));
         dto.setItems(posReceiptService.itemsOf(receipt.getId()).stream().map(this::toItemDto).toList());
+        dto.setPaidAmount(receipt.getPaidAmount());
+        dto.setOpenAmount(receipt.getOpenAmount());
+        dto.setPayments(posReceiptService.paymentsOf(receipt.getId()).stream().map(p -> {
+            PosReceiptDto.PosPaymentLeg leg = new PosReceiptDto.PosPaymentLeg();
+            leg.setMethod(p.getMethod());
+            leg.setAmount(p.getAmount());
+            leg.setAccountId(p.getAccountId());
+            leg.setReference(p.getReference());
+            return leg;
+        }).toList());
         return dto;
     }
 

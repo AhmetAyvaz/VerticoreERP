@@ -79,6 +79,13 @@ public class PosReceipt {
     @Column(name = "grand_total", nullable = false, precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - parçalı ödeme: peşin tahsil edilen toplam
+     * (nakit+kart+yemek çeki+...) ve açık hesapta (veresiye) kalan kısım. */
+    @Column(name = "paid_amount", nullable = false, precision = 18, scale = 2)
+    private BigDecimal paidAmount = BigDecimal.ZERO;
+    @Column(name = "open_amount", nullable = false, precision = 18, scale = 2)
+    private BigDecimal openAmount = BigDecimal.ZERO;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private PosReceiptStatus status = PosReceiptStatus.SATILDI;

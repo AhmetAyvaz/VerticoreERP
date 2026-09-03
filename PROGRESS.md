@@ -1334,6 +1334,20 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Testler:** `Madde132WithholdingTest` + `Madde132LegalPayrollTest` + `Madde132LotTrackingTest` + `Madde132FxRevaluationTest` (tevkifat/istisna; bordro brüt→net + kümülatif GV + gross-up + dengeli yevmiye; kıdem/ihbar; FEFO + SKT blokajı; kur değerleme + dengeli 646/656 + geri alma). Tüm suite yeşil.
 
 - [ ] 133. feat: **FAZ B — Operasyonel Finans ve Maliyet Mimarisi** (`test_audit_results.md` BÖLÜM B/C/E). Migration V106 (çok seviyeli birim), V107 (stok maliyet motoru FIFO/ortalama), V108 (POS parçalı ödeme), V109 (sabit kıymet/amortisman), V110 (FAZ A carryover: icra + irsaliye lot + kasa/banka kur).
+  - **B2 — Gerçek Stok Maliyet Motoru ([TC-MIZAN-009]) — ÇÖZÜLDÜ:** V107. Ölü `INV_VALUATION_METHOD`
+    canlandırıldı (FIFO | WEIGHTED_AVERAGE | LAST_PURCHASE_PRICE). `products` + `moving_avg_cost`/`last_cost`;
+    `stock_movements` + `running_avg_cost`; `stock_cost_layers` FIFO kuyruğu + `StockCostLayer`.
+    `StockCostService` (her giriş → ortalama yeniden hesap / FIFO katman; çıkış → yönteme göre birim
+    maliyet). `StockMovementService` motoru çağırır (immutable → maliyet TEK insert'te). **SMM yevmiyesi:**
+    `COGS_POSTED` event + rule (621.01/153.01); `SalesInvoiceService` satış onayında ayrı dengeli SMM
+    fişi. Yeni "Stok Değerleme Raporu" ekranı. Test: `Madde133CostEngineTest`.
+  - **B3 — POS Parçalı Ödeme (N Bileşen) + Yemek Çeki ([TC-POS-003/004]) — ÇÖZÜLDÜ:** V108.
+    `pos_receipt_payments` alt tablosu (NAKIT/KREDI_KARTI/ACIK_HESAP/YEMEK_CEKI/HEDIYE_CEKI/HAVALE) +
+    `PosReceiptPayment`; `sales_pos_receipts` + `paid_amount`/`open_amount`. `PosReceiptService` N-bileşen
+    validasyonu + persist + **bileşen bazında dengeli tahsilat yevmiyesi** (`POS_RECEIPT_POSTED`:
+    `{PARTY_ACCOUNT}`=bileşen hesabı [`POS_ACCT_*` param] BORÇ / 120.01 ALACAK); açık hesap → fiş yok.
+    Eski istemci-orkestrasyonlu POS `/api/finance/payments` akışı kaldırıldı. POS Terminali PARÇALI
+    modda 4 alan. Test: `Madde133PosSplitTest`. Kısmi: yemek çeki firması cari + komisyon + uzlaşma raporu.
   - **B1 — Çok Seviyeli Birim Motoru ([TC-BIRIM-001/036]) — ÇÖZÜLDÜ:** V106. `product_units` tablosu
     (unit_code / base_multiplier / is_stock_unit / is_default_sales_unit / is_purchase_unit / barcode)
     + `ProductUnit` entity/repo; migration mevcut ana+ikincil birimi taşıdı. Ürün kartında "Alternatif

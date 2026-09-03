@@ -111,6 +111,9 @@ export function PosTerminalPage() {
   const [receivedCash, setReceivedCash] = useState('')
   const [splitCash, setSplitCash] = useState('')
   const [splitCard, setSplitCard] = useState('')
+  // bkz. PROGRESS madde 133 FAZ B ([TC-POS-003/004]) - parçalı ödeme 3.+ bileşenleri.
+  const [splitMeal, setSplitMeal] = useState('')
+  const [splitCredit, setSplitCredit] = useState('')
   const [saving, setSaving] = useState(false)
   const { showNotification } = useNotification()
   const [receiptToPrint, setReceiptToPrint] = useState<PosReceipt | null>(null)
@@ -264,7 +267,8 @@ export function PosTerminalPage() {
   }, [cart])
 
   const changeAmount = paymentMode === 'NAKIT' && receivedCash ? Math.max(0, Number(receivedCash) - totals.grand) : 0
-  const splitRemaining = totals.grand - (Number(splitCash) || 0) - (Number(splitCard) || 0)
+  const splitRemaining =
+    totals.grand - (Number(splitCash) || 0) - (Number(splitCard) || 0) - (Number(splitMeal) || 0) - (Number(splitCredit) || 0)
 
   const canComplete =
     cart.length > 0 &&
@@ -274,13 +278,15 @@ export function PosTerminalPage() {
     (paymentMode !== 'NAKIT' || (Number(receivedCash) || 0) >= totals.grand) &&
     (paymentMode !== 'KREDI_KARTI' || cardAccountId != null) &&
     (paymentMode !== 'NAKIT' || cashAccountId != null) &&
-    (paymentMode !== 'PARCALI' || (cashAccountId != null && cardAccountId != null && Math.abs(splitRemaining) < 0.01))
+    (paymentMode !== 'PARCALI' || Math.abs(splitRemaining) < 0.01)
 
   const resetSale = () => {
     setCart([])
     setPaymentMode(null)
     setReceivedCash('')
     setSplitCash('')
+    setSplitMeal('')
+    setSplitCredit('')
     setSplitCard('')
   }
 
@@ -288,8 +294,23 @@ export function PosTerminalPage() {
     if (!canComplete || !warehouseId || !customer?.id || !paymentMode) return
     setSaving(true)
     try {
-      const cashPortion = paymentMode === 'KREDI_KARTI' ? 0 : paymentMode === 'PARCALI' ? Number(splitCash) || 0 : totals.grand;
-      const cardPortion = paymentMode === 'NAKIT' ? 0 : paymentMode === 'PARCALI' ? Number(splitCard) || 0 : totals.grand
+      // bkz. PROGRESS madde 133 FAZ B ([TC-POS-003/004]) - parçalı ödeme bileşenleri; sunucu
+      // her bileşen için dengeli tahsilat yevmiyesini (100/108 → 120) KENDİSİ keser (eski
+      // istemci-orkestrasyonlu /api/finance/payments akışı KALDIRILDI).
+      const legs: { method: string; amount: number; accountId?: number | null }[] =
+        paymentMode === 'NAKIT'
+          ? [{ method: 'NAKIT', amount: totals.grand, accountId: cashAccountId }]
+          : paymentMode === 'KREDI_KARTI'
+            ? [{ method: 'KREDI_KARTI', amount: totals.grand, accountId: cardAccountId }]
+            : [
+                { method: 'NAKIT', amount: Number(splitCash) || 0, accountId: cashAccountId },
+                { method: 'KREDI_KARTI', amount: Number(splitCard) || 0, accountId: cardAccountId },
+                { method: 'YEMEK_CEKI', amount: Number(splitMeal) || 0 },
+                { method: 'ACIK_HESAP', amount: Number(splitCredit) || 0 },
+              ].filter((l) => l.amount > 0)
+
+      const cashPortion = legs.filter((l) => l.method === 'NAKIT').reduce((s, l) => s + l.amount, 0)
+      const cardPortion = legs.filter((l) => l.method === 'KREDI_KARTI').reduce((s, l) => s + l.amount, 0)
       const receiptRes = await apiClient.post<PosReceipt>('/api/sales/pos-receipts', {
         warehouseId,
         customerId: customer.id,
@@ -299,6 +320,7 @@ export function PosTerminalPage() {
         receivedCashAmount: paymentMode === 'KREDI_KARTI' ? undefined : Number(receivedCash) || cashPortion,
         cashAccountId: cashPortion > 0 ? cashAccountId : undefined,
         cardAccountId: cardPortion > 0 ? cardAccountId : undefined,
+        payments: legs,
         items: cart.map((l) => ({
           productId: l.productId,
           quantity: l.quantity,
@@ -310,50 +332,8 @@ export function PosTerminalPage() {
       })
       const receipt = receiptRes.data
 
-      // bkz. sınıf yorumu - Tahsilat Fişi(leri) mevcut, tam doğrulanmış akışla ayrıca oluşturulur.
-      const today = new Date().toISOString().slice(0, 10)
-      let cashPaymentId: number | undefined
-      let cardPaymentId: number | undefined
-      try {
-        if (cashPortion > 0 && cashAccountId) {
-          const r = await apiClient.post('/api/finance/payments', {
-            paymentType: 'TAHSILAT',
-            paymentMethod: 'NAKIT',
-            partyType: 'CUSTOMER',
-            partyId: customer.id,
-            cashBankAccountId: cashAccountId,
-            amount: cashPortion,
-            paymentDate: today,
-          })
-          cashPaymentId = r.data.id
-        }
-        if (cardPortion > 0 && cardAccountId) {
-          const r = await apiClient.post('/api/finance/payments', {
-            paymentType: 'TAHSILAT',
-            paymentMethod: 'KREDI_KARTI',
-            partyType: 'CUSTOMER',
-            partyId: customer.id,
-            cashBankAccountId: cardAccountId,
-            grossAmount: cardPortion,
-            paymentDate: today,
-          })
-          cardPaymentId = r.data.id
-        }
-      } catch (payErr: any) {
-        showNotification({
-          type: 'error',
-          title: 'Tahsilat Fişi Kaydedilemedi',
-          message: `Fiş ${receipt.receiptNumber} oluşturuldu ancak Tahsilat Fişi kaydedilemedi: ${payErr.response?.data?.message ?? 'bilinmeyen hata'}. Lütfen Finans modülünden manuel kontrol edin.`,
-        })
-      }
-
-      const finalReceipt =
-        cashPaymentId || cardPaymentId
-          ? (await apiClient.post<PosReceipt>(`/api/sales/pos-receipts/${receipt.id}/attach-payments`, { cashPaymentId, cardPaymentId })).data
-          : receipt
-
-      setReceiptToPrint(finalReceipt)
-      showNotification({ type: 'success', title: 'Satış Tamamlandı', message: `${finalReceipt.receiptNumber} numaralı fiş oluşturuldu.` })
+      setReceiptToPrint(receipt)
+      showNotification({ type: 'success', title: 'Satış Tamamlandı', message: `${receipt.receiptNumber} numaralı fiş oluşturuldu.` })
       resetSale()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Satış Tamamlanamadı', message: err.response?.data?.message ?? 'Satış tamamlanamadı' })
@@ -596,6 +576,14 @@ export function PosTerminalPage() {
               <label>
                 Kredi Kartı Tutar
                 <input type="number" min={0} value={splitCard} onChange={(e) => setSplitCard(e.target.value)} />
+              </label>
+              <label>
+                Yemek Çeki / Kartı
+                <input type="number" min={0} value={splitMeal} onChange={(e) => setSplitMeal(e.target.value)} />
+              </label>
+              <label>
+                Açık Hesap (Veresiye)
+                <input type="number" min={0} value={splitCredit} onChange={(e) => setSplitCredit(e.target.value)} />
               </label>
               <div className={Math.abs(splitRemaining) < 0.01 ? 'form-hint' : 'form-error'}>
                 {Math.abs(splitRemaining) < 0.01 ? 'Tutarlar eşleşiyor' : `Kalan: ${money(splitRemaining)}`}

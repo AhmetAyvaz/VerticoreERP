@@ -68,5 +68,12 @@ public enum PostingEventType {
      * satış onayında ana gelir fişinden AYRI, 621.01 BORÇ / 153.01 ALACAK (COST_TOTAL); maliyet
      * {@link com.serp.service.StockCostService} (FIFO / hareketli ortalama) motorundan gelir.
      * {@code sourceDocumentId} ilgili faturanın id'sidir. */
-    COGS_POSTED
+    COGS_POSTED,
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003 / TC-POS-004]) - POS kasa fişi parçalı ödeme
+     * TAHSİLATI: her ödeme bileşeni için ayrı, dengeli bir fiş ([bileşen hesabı] BORÇ / 120.01
+     * ALACAK); {@code {PARTY_ACCOUNT}} = bileşen hesabı (extraFields.party_account_code). Açık
+     * hesap bileşeni için fiş üretilmez. {@code sourceDocumentId} ilgili {@code
+     * sales_pos_receipts.id}'dir. */
+    POS_RECEIPT_POSTED
 }

@@ -47,6 +47,8 @@ public class PosReceiptService {
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
     private final SystemParameterService systemParameterService;
+    private final com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository;
+    private final JournalPostingService journalPostingService;
 
     public PosReceiptService(
             PosReceiptRepository posReceiptRepository,
@@ -55,7 +57,9 @@ public class PosReceiptService {
             StockMovementService stockMovementService,
             DocumentSequenceService documentSequenceService,
             DocumentNumberingService documentNumberingService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository,
+            JournalPostingService journalPostingService) {
         this.posReceiptRepository = posReceiptRepository;
         this.posReceiptItemRepository = posReceiptItemRepository;
         this.productRepository = productRepository;
@@ -63,7 +67,12 @@ public class PosReceiptService {
         this.documentSequenceService = documentSequenceService;
         this.documentNumberingService = documentNumberingService;
         this.systemParameterService = systemParameterService;
+        this.posReceiptPaymentRepository = posReceiptPaymentRepository;
+        this.journalPostingService = journalPostingService;
     }
+
+    private static final java.util.Set<String> POS_METHODS =
+            java.util.Set.of("NAKIT", "KREDI_KARTI", "ACIK_HESAP", "YEMEK_CEKI", "HEDIYE_CEKI", "HAVALE");
 
     public List<PosReceipt> list(Long companyId) {
         return posReceiptRepository.findByCompanyIdOrderBySaleDatetimeDesc(companyId);
@@ -185,6 +194,16 @@ public class PosReceiptService {
             receipt.setChangeAmount(request.getReceivedCashAmount().subtract(cashPortion).max(BigDecimal.ZERO));
         }
 
+        // bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - parçalı ödeme bileşenleri (verilmezse
+        // legacy nakit/kart tek/iki bileşene çevrilir); toplamı grandTotal'e eşit olmalı.
+        List<PosReceiptPaymentLeg> legs = resolvePaymentLegs(request, grandTotal, receipt);
+        BigDecimal paid = legs.stream().filter(l -> !"ACIK_HESAP".equals(l.method())).map(PosReceiptPaymentLeg::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal open = legs.stream().filter(l -> "ACIK_HESAP".equals(l.method())).map(PosReceiptPaymentLeg::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        receipt.setPaidAmount(paid);
+        receipt.setOpenAmount(open);
+
         PosReceipt saved = posReceiptRepository.save(receipt);
         for (PosReceiptItem item : items) {
             item.setReceiptId(saved.getId());
@@ -197,7 +216,98 @@ public class PosReceiptService {
                     companyId, item.getProductId(), saved.getWarehouseId(), StockMovementType.POS_CIKIS, saved.getId(), item.getQuantity(), product.getPurchasePrice());
         }
 
+        int order = 0;
+        for (PosReceiptPaymentLeg leg : legs) {
+            com.serp.domain.sales.PosReceiptPayment pp = new com.serp.domain.sales.PosReceiptPayment();
+            pp.setCompanyId(companyId);
+            pp.setReceiptId(saved.getId());
+            pp.setMethod(leg.method());
+            pp.setAmount(leg.amount());
+            pp.setAccountId(leg.accountId());
+            pp.setReference(leg.reference());
+            pp.setSortOrder(order += 10);
+            posReceiptPaymentRepository.save(pp);
+            postPosCollectionLeg(companyId, saved, leg, cashierUserId);
+        }
         return saved;
+    }
+
+    private record PosReceiptPaymentLeg(String method, BigDecimal amount, Long accountId, String reference) {}
+
+    private List<PosReceiptPaymentLeg> resolvePaymentLegs(PosReceiptCreateRequestDto request, BigDecimal grandTotal, PosReceipt receipt) {
+        List<PosReceiptPaymentLeg> legs = new java.util.ArrayList<>();
+        if (request.getPayments() != null && !request.getPayments().isEmpty()) {
+            for (var d : request.getPayments()) {
+                String method = d.getMethod() == null ? "" : d.getMethod().trim().toUpperCase();
+                if (!POS_METHODS.contains(method)) {
+                    throw new BusinessRuleViolationException("Geçersiz POS ödeme bileşeni: " + d.getMethod());
+                }
+                BigDecimal amt = nz(d.getAmount());
+                if (amt.signum() <= 0) {
+                    continue;
+                }
+                legs.add(new PosReceiptPaymentLeg(method, amt.setScale(2, RoundingMode.HALF_UP), d.getAccountId(),
+                        d.getReference() == null || d.getReference().isBlank() ? null : d.getReference().trim()));
+            }
+        } else {
+            BigDecimal cash = nz(request.getCashAmount());
+            BigDecimal card = nz(request.getCardAmount());
+            if (cash.signum() > 0) {
+                legs.add(new PosReceiptPaymentLeg("NAKIT", cash.min(grandTotal), request.getCashAccountId(), null));
+            }
+            if (card.signum() > 0) {
+                legs.add(new PosReceiptPaymentLeg("KREDI_KARTI", card, request.getCardAccountId(), null));
+            }
+            if (legs.isEmpty()) {
+                legs.add(new PosReceiptPaymentLeg(
+                        receipt.getPaymentType() == PosReceiptPaymentType.KREDI_KARTI ? "KREDI_KARTI" : "NAKIT",
+                        grandTotal, request.getCashAccountId() != null ? request.getCashAccountId() : request.getCardAccountId(), null));
+            }
+        }
+        // Nakit fazla ödeme (para üstü) grandTotal'e indirilir; toplam eşitliği bunun ÜZERİNDEN kontrol edilir.
+        BigDecimal sum = legs.stream().map(PosReceiptPaymentLeg::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (sum.subtract(grandTotal).abs().compareTo(new BigDecimal("0.05")) > 0) {
+            throw new BusinessRuleViolationException(
+                    "Parçalı ödeme toplamı (" + sum + ") fiş toplamına (" + grandTotal + ") eşit değil.");
+        }
+        return legs;
+    }
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - bir ödeme bileşeni için tahsilat fişi:
+     * [bileşen hesabı] BORÇ / 120.01 ALACAK. Açık hesap → fiş yok (cari borç gün sonu
+     * faturasıyla 120'de doğar). */
+    private void postPosCollectionLeg(Long companyId, PosReceipt receipt, PosReceiptPaymentLeg leg, Long userId) {
+        if ("ACIK_HESAP".equals(leg.method())) {
+            return;
+        }
+        String account = systemParameterService.getString(companyId, "POS_ACCT_" + leg.method(), defaultLegAccount(leg.method()));
+        journalPostingService.postOrWarn(com.serp.engine.PostingContext.builder()
+                .companyId(companyId)
+                .eventType(com.serp.domain.accounting.PostingEventType.POS_RECEIPT_POSTED)
+                .sourceDocumentId(receipt.getId())
+                .grandTotal(leg.amount())
+                .entryDate(receipt.getSaleDatetime().toLocalDate())
+                .createdBy(userId)
+                .partyType(com.serp.domain.common.PartyType.CUSTOMER)
+                .partyId(receipt.getCustomerId())
+                .description("POS Tahsilat (" + leg.method() + ") - Fiş " + receipt.getReceiptNumber())
+                .extraFields(java.util.Map.of("party_account_code", account))
+                .build());
+    }
+
+    private static String defaultLegAccount(String method) {
+        return switch (method) {
+            case "NAKIT" -> "100.01";
+            case "KREDI_KARTI" -> "108.01";
+            case "YEMEK_CEKI" -> "108.02";
+            case "HEDIYE_CEKI" -> "108.03";
+            case "HAVALE" -> "102.01";
+            default -> "108.01";
+        };
+    }
+
+    public List<com.serp.domain.sales.PosReceiptPayment> paymentsOf(Long receiptId) {
+        return posReceiptPaymentRepository.findByReceiptIdOrderBySortOrderAsc(receiptId);
     }
 
     /** bkz. sınıf yorumu - istemci `/api/finance/payments`i çağırdıktan SONRA dönen id'leri

@@ -346,7 +346,20 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay:** `src/main/java/com/serp/domain/inventory/StockMovement.java` — kolon listesi: seri/lot yok.
 - **Ticari Satışa Engel Derecesi:** **KRİTİK** (gıda, ilaç, kimya, kozmetik, elektronik, oto yedek parça, makine — piyasanın çok büyük bölümü).
 
-## [TC-POS-003] POS Parçalı Ödeme — 3. Bileşen (Açık Hesap / Veresiye) Yok
+## [TC-POS-003 / TC-POS-004] ✅ ÇÖZÜLDÜ (madde 133 FAZ B) — POS Parçalı Ödeme (N Bileşen) + Yemek Çeki
+> **ÇÖZÜLDÜ — madde 133 FAZ B (V108 + PosReceiptPayment):** Yeni `pos_receipt_payments` alt
+> tablosu (method NAKIT/KREDI_KARTI/ACIK_HESAP/YEMEK_CEKI/HEDIYE_CEKI/HAVALE, amount, account_id,
+> reference) + `PosReceiptPayment` entity. `sales_pos_receipts` + `paid_amount` / `open_amount`.
+> `PosReceiptCreateRequestDto.payments[]` — servis toplamı grandTotal'e eşitler, N bileşen
+> persist eder, **her peşin bileşen için ayrı dengeli tahsilat yevmiyesi** keser (`POS_RECEIPT_POSTED`
+> event + rule: `{PARTY_ACCOUNT}` = bileşen hesabı [100.01/108.01/108.02/108.03/102.01, parametrik
+> `POS_ACCT_*`] BORÇ / 120.01 ALACAK); açık hesap bileşeni için fiş üretilmez (cari borç gün sonu
+> faturasıyla 120'de doğar). 108.02/108.03 hesapları eklendi. Eski kırılgan istemci-orkestrasyonlu
+> `/api/finance/payments` + `attach-payments` POS akışı KALDIRILDI (sunucu keser). POS Terminali:
+> PARÇALI modda Nakit + Kart + Yemek Çeki + Açık Hesap alanları. Test: `Madde133PosSplitTest`.
+> Kısmi (ileride): yemek çeki firması cari + komisyon oranı + POS uzlaşma raporu (TC-POS-004
+> tam kapsam).
+
 - **İnceleyen Rol:** Perakende Operasyon (bakkal/market)
 - **Problem:** `PosReceipt` yalnız `cash_amount` + `card_amount` (2 bileşen, `PARCALI` tipi). Bakkal/market gerçeğinde **%40 Nakit + %40 Kart + %20 Veresiye (açık hesap)** yaygın. Açık hesap bileşeni yok → tahsilatı eksik satış yapılamaz.
 - **Yeni Alan İhtiyacı:** **EVET** — `pos_receipt_payments` alt tablosu (ödeme tipi, tutar, hesap): NAKIT / KREDI_KARTI / ACIK_HESAP / YEMEK_CEKI / HEDIYE_CEKI / HAVALE. `PosReceipt.cash_amount/card_amount` → çoklu satır.

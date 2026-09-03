@@ -21,4 +21,19 @@ public class PosReceiptCreateRequestDto {
     private Long cashAccountId;
     private Long cardAccountId;
     private List<PosReceiptItemRequestDto> items;
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - parçalı ödeme bileşenleri. Verilirse
+     * cashAmount/cardAmount yerine bunlar esas alınır; toplamı grandTotal'e eşit olmalıdır. */
+    private List<PosPaymentLegDto> payments;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class PosPaymentLegDto {
+        /** NAKIT | KREDI_KARTI | ACIK_HESAP | YEMEK_CEKI | HEDIYE_CEKI | HAVALE */
+        private String method;
+        private BigDecimal amount;
+        private Long accountId;
+        private String reference;
+    }
 }

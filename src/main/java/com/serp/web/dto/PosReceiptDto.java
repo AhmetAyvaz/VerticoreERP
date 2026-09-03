@@ -39,5 +39,19 @@ public class PosReceiptDto {
     private String invoiceStatus;
     private Long invoiceId;
     private String invoiceNumber;
+    private BigDecimal paidAmount;
+    private BigDecimal openAmount;
     private List<PosReceiptItemDto> items;
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - parçalı ödeme bileşenleri. */
+    private List<PosPaymentLeg> payments;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class PosPaymentLeg {
+        private String method;
+        private BigDecimal amount;
+        private Long accountId;
+        private String reference;
+    }
 }
