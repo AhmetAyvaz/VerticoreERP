@@ -18,8 +18,7 @@ puantaj + kıdem/ihbar tazminatı + icra/nafaka + BES + engellilik + fazla mesai
 |---|---|---|---|
 | 1 | **Nakit tevsik zorunluluğu (VUK 459 — 7.000 TL) kontrolü yok** — `ACCT_CASH_TEVSIK_LIMIT` hâlâ ölü | YMM | YÜKSEK |
 | 2 | **Kalan "dekoratif" parametreler** — `SEC_SESSION_TIMEOUT_MINUTES`, `ACCT_CASH_TEVSIK_LIMIT`, iptal politikaları, entegratör seçimi vb. koda bağlı değil | Architect | YÜKSEK |
-| 3 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
-| 4 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+| 3 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
 
 **BÖLÜM A (Vergi/YMM) — TAMAMEN ÇÖZÜLDÜ (madde 135):** ÖTV/Konaklama/ÖİV çoklu vergi motoru,
 Ba/Bs + KDV1 + Muhtasar beyanname hazırlık ekranları, e-SMM + e-Müstahsil Makbuzu (GVK 94 stopajı),
@@ -40,47 +39,19 @@ KDV 30/c düzeltmesi, ürün reçetesi (kit BOM) + satışta bileşen patlatma, 
 (önerilen miktar/tedarik süresi/MOQ). Not: ÖKC GMP-3 canlı protokolü ve mobil offline senkron dış
 sistem bağımlılığı olarak Faz 2'ye bırakıldı (backend model + manuel/CSV içe aktarma + UI hazır).
 
----
-
-
-
-# BÖLÜM D — İK / BORDRO / İŞ KANUNU BULGULARI
-
-## [TC-BORDRO-014] SGK Teşvikleri Yok
-- **İnceleyen Rol:** Bordro Mevzuat Uzmanı
-- **Problem:** 5 puanlık indirim (5510/81-ı), ilave 6 puan (bölgesel), genç/kadın/engelli istihdam teşviki (7103, 6111), Ar-Ge/tasarım teşviki — hiçbiri yok. İşveren maliyeti **fazla** hesaplanır, teşvik takibi yapılamaz.
-- **Yeni Alan İhtiyacı:** **EVET** — `employee.applicable_incentives` + bordroda teşvik tutarı satırı + teşvik bazlı işveren SGK.
-- **Derece:** **YÜKSEK** (her işveren en az 5 puan indirimden yararlanır).
-
-## [TC-BORDRO-012/013] Yemek/Yol Yardımı & Prim/İkramiye Yok
-- **İnceleyen Rol:** Bordro Mevzuat Uzmanı
-- **Problem:** Yemek yardımı (nakit → günlük istisna 170 TL/2024; ayni → tamamı istisna), yol yardımı (toplu taşıma kartı istisna), prim/ikramiye (GV+SGK matrahına dahil, SGK'da aylık istisna oranları) — hiçbiri yok. (Not: `payroll_lines` kolonları madde 132 FAZ A'da eklendi ancak motora bağlanmadı.)
-- **Yeni Alan İhtiyacı:** **EVET** — `payroll_lines` yardım/prim kolonlarının hesap motoruna + istisna hesabına bağlanması.
-- **Derece:** **YÜKSEK.**
-
-## [TC-OZLUK-001] Personel Kartı — SGK Sicil / Meslek Kodu / Medeni Durum / Öğrenim Eksik
-- **İnceleyen Rol:** İK
-- **Problem:** Canlı API: `Employee` = `employeeNo, fullName, tckn, iban, department, jobTitle, employmentType, hireDate, terminationDate, terminationReason, status, baseNetSalary, phone, email, addresses`. **Eksik:**
-  - `sgk_sicil_no`, `sgk_meslek_kodu` (ISCO-08 6 hane — APHB zorunlu), `tehlike_sinifi`.
-  - `medeni_durum`, `es_calisiyor_mu`, `cocuk_sayisi` (eski AGİ + bazı teşvikler).
-  - `ogrenim_durumu`, `dogum_tarihi` (BES yaş, teşvik yaşı), `cinsiyet`, `uyruk` (yabancı istisna), `sakatlik_derecesi`.
-  - `gider_yeri` / `masraf_merkezi` (770 vs 720 vs 730 ayrımı).
-  - `sozlesme_turu` (belirli/belirsiz), `deneme_suresi_bitis`.
-- **Yeni Alan İhtiyacı:** **EVET.**
-- **Derece:** **YÜKSEK** (SGK sicil + meslek kodu APHB için yasal zorunlu). (Kısmen: madde 132 FAZ A `Employee` bordro alanlarının bir kısmını — engellilik derecesi, medeni durum, çocuk sayısı, doğum tarihi — ekledi; SGK sicil/meslek kodu/masraf merkezi hâlâ eksik.)
-
-## [TC-OZLUK-021] Bordro Parametreleri Yıl-Bazlı Versiyonlanmıyor
-- **İnceleyen Rol:** Bordro Mevzuat Uzmanı
-- **Not:** madde 132 FAZ A `payroll_parameter_versions` tablosunu ekledi (asgari ücret / SGK tavanı / GV dilimleri / engellilik / kıdem tavanı yıl-bazlı; 2024+2025 seed). **Kalan:** tablo boşsa `SystemParameterService`'e düşüş var; tüm HR parametrelerinin (yemek/yol istisnası, teşvik oranları vb.) bu versiyon tablosuna taşınması ve UI'dan yıl-bazlı yönetimi.
-- **Derece:** **ORTA** (çekirdek versiyonlama çözüldü; kapsam genişletme kaldı).
-
-## [TC-PUANTAJ-006/007] İzin Hak Ediş & Yasal Gün Otomasyonu Zayıf
-- **İnceleyen Rol:** İK
-- **Problem:** `LeaveRequest` (leaveType parametrik, startDate/endDate, totalDays, netDays). Ancak: **yıllık izin hak edişi** (1-5 yıl: 14 gün, 5-15: 20, 15+: 26; 18 yaş altı / 50 yaş üstü min 20) otomatik hesaplanmıyor; **evlilik (3 gün), ölüm (3 gün), doğum (baba 5 gün), süt izni (1,5 saat/gün 1 yaş), refakat** gibi yasal izinlerin gün otomasyonu yok. `remainingAnnualLeaveDays` var ama hak ediş motoru belirsiz.
-- **Yeni Alan İhtiyacı:** **KISMEN** — hak ediş motoru + izin türü başına yasal gün/kural tablosu.
-- **Derece:** **ORTA.**
+**BÖLÜM D (İK / Bordro / İş Kanunu) — TAMAMEN ÇÖZÜLDÜ (madde 135):** SGK teşviki (5510/81-ı 5 puan +
+6111/7103) personel kartı teşvik kodu → bordro `sgk_incentive_amount` satırı + işveren SGK'dan indirim;
+yemek/yol yardımı (günlük tutar + yıl-bazlı istisna sınırı, istisna aşan kısım GV/SGK matrahına) ve
+prim/ikramiye motora bağlandı; personel kartı SGK sicil no / meslek kodu (ISCO-08 doğrulaması) / masraf
+merkezi / özel BES oranı / SGK ayrılış kodu DTO+UI; yıllık izin hak edişi (4857/53: 14/20/26 + 18 yaş
+altı & 50 yaş üstü min 20); yasal izin türü kural tablosu (`leave_type_rules` — evlilik 3, ölüm 3,
+babalık 5, süt, refakat vb. yasal gün + cinsiyet kısıtı + yıllık tavan) + İzin Talebi ekranında
+doğrulama; yıl-bazlı bordro parametre versiyonları kapsam genişletme (yemek/yol istisnası + teşvik
+oranları) + `/hr/setup/payroll-parameters` ve `/hr/setup/leave-type-rules` yönetim ekranları.
 
 ---
+
+
 
 # BÖLÜM E — MİMARİ / UI-UX / BACKEND / CONCURRENCY / GÜVENLİK BULGULARI
 

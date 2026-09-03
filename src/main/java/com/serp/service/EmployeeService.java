@@ -125,13 +125,23 @@ public class EmployeeService {
         if (seniorityYears < 1) {
             return 0;
         }
+        int days;
         if (seniorityYears < 5) {
-            return 14;
+            days = 14;
+        } else if (seniorityYears < 15) {
+            days = 20;
+        } else {
+            days = 26;
         }
-        if (seniorityYears < 15) {
-            return 20;
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-PUANTAJ-006]) - 4857/53: 18 yaşından küçük ve
+        // 50 yaşından büyük işçilere yıllık izin en az 20 gün.
+        if (employee.getBirthDate() != null) {
+            int age = Period.between(employee.getBirthDate(), asOf).getYears();
+            if ((age < 18 || age > 50) && days < 20) {
+                days = 20;
+            }
         }
-        return 26;
+        return days;
     }
 
     private static final java.util.regex.Pattern EMAIL_PATTERN =
@@ -181,6 +191,12 @@ public class EmployeeService {
         if (request.getBaseNetSalary() != null && request.getBaseNetSalary().signum() < 0) {
             throw new BusinessRuleViolationException("Net Maaş negatif olamaz");
         }
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-001]) - SGK meslek kodu APHB için
+        // ISCO-08 formatında (rakam, tipik 4-8 hane); girildiyse biçim doğrulanır.
+        String occ = request.getOccupationCode();
+        if (occ != null && !occ.isBlank() && !occ.trim().matches("\\d{4,10}")) {
+            throw new BusinessRuleViolationException("Meslek Kodu (ISCO-08) yalnızca rakam ve 4-10 hane olmalıdır");
+        }
     }
 
     private void applyFields(Employee employee, Employee request) {
@@ -207,6 +223,16 @@ public class EmployeeService {
         employee.setBirthDate(request.getBirthDate());
         employee.setGender(request.getGender());
         employee.setOccupationCode(request.getOccupationCode());
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-001] / [TC-BORDRO-012/013/014])
+        employee.setCostCenterCode(request.getCostCenterCode() == null || request.getCostCenterCode().isBlank()
+                ? null : request.getCostCenterCode().trim());
+        employee.setMealAllowanceDaily(request.getMealAllowanceDaily() == null ? BigDecimal.ZERO : request.getMealAllowanceDaily());
+        employee.setTransportAllowanceDaily(request.getTransportAllowanceDaily() == null ? BigDecimal.ZERO : request.getTransportAllowanceDaily());
+        employee.setSgkIncentiveCode(request.getSgkIncentiveCode() == null || request.getSgkIncentiveCode().isBlank()
+                ? null : request.getSgkIncentiveCode().trim());
+        employee.setSgkExitCode(request.getSgkExitCode() == null || request.getSgkExitCode().isBlank()
+                ? null : request.getSgkExitCode().trim());
+        employee.setPrivatePensionRate(request.getPrivatePensionRate() == null ? BigDecimal.ZERO : request.getPrivatePensionRate());
         employee.setPhone(request.getPhone());
         employee.setEmail(request.getEmail());
     }

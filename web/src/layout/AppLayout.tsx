@@ -37,6 +37,7 @@ import {
   Mail,
   MessageSquare,
   NotebookPen,
+  CalendarCheck,
   Package,
   PackageSearch,
   Palmtree,
@@ -173,6 +174,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/setup/titles': IdCard,
   '/hr/setup/employment-types': Clock,
   '/hr/setup/leave-types': Palmtree,
+  '/hr/setup/leave-type-rules': CalendarCheck,
+  '/hr/setup/payroll-parameters': SlidersHorizontal,
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
   // REFACTORING" bölüm 9.
   '/users': Users,
@@ -306,6 +309,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/hr/setup/titles',
   '/hr/setup/employment-types',
   '/hr/setup/leave-types',
+  '/hr/setup/leave-type-rules',
+  '/hr/setup/payroll-parameters',
   '/accounting/reports/trial-balance',
   '/accounting/reports/balance-sheet',
   '/accounting/reports/income-statement',

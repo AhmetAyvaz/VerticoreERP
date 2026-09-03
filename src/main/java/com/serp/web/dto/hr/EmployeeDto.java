@@ -38,6 +38,13 @@ public class EmployeeDto {
     private java.time.LocalDate birthDate;
     private String gender;
     private String occupationCode;
+    // bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-001] / [TC-BORDRO-012/013/014])
+    private String costCenterCode;
+    private BigDecimal mealAllowanceDaily;
+    private BigDecimal transportAllowanceDaily;
+    private String sgkIncentiveCode;
+    private String sgkExitCode;
+    private BigDecimal privatePensionRate;
     private String phone;
     private String email;
     /** bkz. GÖREV bölüm 2.A (V50) - Personel Sayfası "İletişim & Adres Bilgileri" - tam sayfa

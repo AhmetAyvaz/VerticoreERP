@@ -300,6 +300,8 @@ public class MenuService {
             MenuEntryDefinition.always("/hr/setup/titles", "Unvan Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/leave-type-rules", "Izin Hak Edis Kurallari", "HR"),
+            MenuEntryDefinition.always("/hr/setup/payroll-parameters", "Yil-Bazli Bordro Parametreleri", "HR"),
 
             // KULLANICI YONETIMI (bkz. kullanicinin "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE
             // LOGİN EKRANI YENİLEMESİ" talimati bolum 1 - bu 4 sayfa bir onceki turda GECICI

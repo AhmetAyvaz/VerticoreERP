@@ -166,6 +166,24 @@ public class PayrollService {
                 ? param(companyId, at, "HR_BES_RATE", "3") : BigDecimal.ZERO;
         String brackets = paramStr(companyId, at, "HR_INCOME_TAX_BRACKETS", "");
 
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-BORDRO-012/013]) - yemek/yol yardımı istisna
+        // sınırları (yıl-bazlı). İstisna aşan kısım brüt'e (GV/SGK matrahına) eklenir.
+        BigDecimal mealExemptDaily = param(companyId, at, "HR_MEAL_EXEMPT_DAILY", "0");
+        BigDecimal transportExemptDaily = param(companyId, at, "HR_TRANSPORT_EXEMPT_DAILY", "0");
+        // 30 gün üzerinden fiilen çalışılan gün (eksik gün düşülür).
+        BigDecimal workedDayCount = new BigDecimal("30").subtract(nz(line.getMissingDays())).max(BigDecimal.ZERO);
+        line.setWorkedDays(workedDayCount);
+        BigDecimal mealGross = nz(employee.getMealAllowanceDaily()).multiply(workedDayCount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal mealExempt = nz(employee.getMealAllowanceDaily()).min(mealExemptDaily)
+                .multiply(workedDayCount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal mealTaxable = mealGross.subtract(mealExempt).max(BigDecimal.ZERO);
+        BigDecimal transportGross = nz(employee.getTransportAllowanceDaily()).multiply(workedDayCount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal transportExempt = nz(employee.getTransportAllowanceDaily()).min(transportExemptDaily)
+                .multiply(workedDayCount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal transportTaxable = transportGross.subtract(transportExempt).max(BigDecimal.ZERO);
+        line.setMealAllowance(mealGross);
+        line.setTransportAllowance(transportGross);
+
         BigDecimal disability = BigDecimal.ZERO;
         int degree = employee.getDisabilityDegree() == null ? 0 : employee.getDisabilityDegree();
         if (degree >= 1 && degree <= 3) {
@@ -194,7 +212,9 @@ public class PayrollService {
         BigDecimal overtimeAmount = ot50.add(ot100).setScale(2, RoundingMode.HALF_UP);
         line.setOvertimeAmount(overtimeAmount);
 
-        BigDecimal bonus = nz(line.getOvertimeBonus()).add(nz(line.getBonus()));
+        // Prim/ikramiye ([TC-BORDRO-013]) + yardımların istisna aşan (vergiye tabi) kısmı brüt'e katılır.
+        BigDecimal bonus = nz(line.getOvertimeBonus()).add(nz(line.getBonus()))
+                .add(mealTaxable).add(transportTaxable);
 
         LegalPayrollEngine.Params p = new LegalPayrollEngine.Params(
                 sgkCeiling, sgkEmployeeRate, unempEmployeeRate, sgkEmployerRate, unempEmployerRate,
@@ -231,9 +251,25 @@ public class PayrollService {
         line.setGarnishmentDeduction(garnishment);
         BigDecimal privateIns = nz(line.getPrivateInsuranceDeduction());
 
-        // 361 kovası: tüm SGK payı (işçi + işsizlik işçi + işveren + işsizlik işveren).
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-BORDRO-014]) - SGK teşviki: 5510/81-ı 5 puanlık
+        // indirim (ve 6111/7103 ilave istihdam) işveren SGK payından düşülür. Teşvik kodu
+        // personel kartında; oran yıl-bazlı parametre (HR_SGK_INCENTIVE_<kod>_RATE, yoksa
+        // HR_SGK_INCENTIVE_DEFAULT_RATE).
+        BigDecimal sgkIncentive = BigDecimal.ZERO;
+        String incentiveCode = employee.getSgkIncentiveCode();
+        if (incentiveCode != null && !incentiveCode.isBlank()) {
+            BigDecimal incentiveRate = param(companyId, at, "HR_SGK_INCENTIVE_" + incentiveCode.trim() + "_RATE",
+                    paramStr(companyId, at, "HR_SGK_INCENTIVE_DEFAULT_RATE", "5"));
+            BigDecimal sgkBaseForIncentive = minWithCeiling(b.gross(), sgkCeiling);
+            sgkIncentive = pct(sgkBaseForIncentive, incentiveRate)
+                    .min(b.sgkEmployer().add(b.unemploymentEmployer()));
+        }
+        line.setSgkIncentiveAmount(sgkIncentive);
+
+        // 361 kovası: tüm SGK payı (işçi + işsizlik işçi + işveren + işsizlik işveren) − teşvik.
         BigDecimal sgkBucket = b.sgkEmployee().add(b.unemploymentEmployee())
-                .add(b.sgkEmployer()).add(b.unemploymentEmployer());
+                .add(b.sgkEmployer()).add(b.unemploymentEmployer())
+                .subtract(sgkIncentive).max(BigDecimal.ZERO);
         // 360 kovası: gelir + damga (istisna düşülmüş) + BES + icra + özel sigorta.
         BigDecimal taxBucket = incomeTaxNet.add(stampTaxNet).add(besDeduction).add(garnishment).add(privateIns);
         line.setSgkEmployer(sgkBucket);
@@ -245,6 +281,8 @@ public class PayrollService {
                 .subtract(besDeduction).subtract(garnishment).subtract(privateIns)
                 .subtract(nz(line.getAdvanceDeduction()))
                 .subtract(nz(line.getMissingDayDeduction()))
+                // istisna kapsamındaki (vergisiz) yardımlar net'e eklenir
+                .add(mealExempt).add(transportExempt)
                 .setScale(2, RoundingMode.HALF_UP);
         line.setNetPayable(netPayable);
         line.setNetSalary(netPayable); // legacy alan - EFT/rapor uyumluluğu

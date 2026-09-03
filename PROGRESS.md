@@ -1492,8 +1492,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       MOQ'ya yukarı yuvarlama.
     - **[TC-SEVK-005/008]** Sıcak/van satış akışı mevcut `PosSale` üzerinden doğrulandı; mobil offline
       senkronizasyon dış sistem bağımlılığı → Faz 2.
+  - **BÖLÜM D — TAMAMLANDI (5/5):** V121.
+    - **[TC-BORDRO-014]** SGK teşviki: personel kartı `sgk_incentive_code` (5510/6111/7103/7166) →
+      `PayrollService.recalculateLine` işveren SGK payından yıl-bazlı oranla indirim yapar,
+      `payroll_lines.sgk_incentive_amount` doldurulur; 361 kovası teşvik kadar azalır (yevmiye dengesi
+      yapısal olarak korunur). Oran: `HR_SGK_INCENTIVE_<kod>_RATE` yoksa `HR_SGK_INCENTIVE_DEFAULT_RATE`.
+    - **[TC-BORDRO-012/013]** Yemek/yol yardımı: `employee.meal_allowance_daily` / `transport_allowance_daily`
+      × fiilen çalışılan gün; istisna sınırı yıl-bazlı (`HR_MEAL_EXEMPT_DAILY` 2024: 170 / 2025: 240,
+      `HR_TRANSPORT_EXEMPT_DAILY` 2024: 88 / 2025: 126); istisna aşan kısım brüt'e (GV/SGK matrahına)
+      katılır, istisna kısım net'e eklenir. Prim/ikramiye (`payroll_lines.bonus`) zaten motorda —
+      doğrulandı. `payroll_lines.meal_allowance/transport_allowance/worked_days` doldurulur.
+    - **[TC-OZLUK-001]** `EmployeeDto` + `EmployeeController` + `EmployeeService.applyFields`: masraf merkezi
+      (`cost_center_code`), günlük yemek/yol yardımı, SGK teşvik kodu, SGK ayrılış kodu, özel BES oranı.
+      SGK sicil no / meslek kodu (ISCO-08, 4-10 hane rakam doğrulaması) zaten entity'deydi → DTO/UI'ya
+      bağlandı. Personel Formu "Bordro Bilgileri (Yasal)" kartına 7 alan eklendi.
+    - **[TC-OZLUK-021]** `HrPayrollSetupController` `/api/hr/setup/payroll-parameters` CRUD +
+      `/hr/setup/payroll-parameters` ekranı (yıl-bazlı bordro parametre versiyonları). V121 yemek/yol
+      istisnası + teşvik oranlarını `payroll_parameter_versions`'a taşıdı (2024/2025 seed).
+    - **[TC-PUANTAJ-006/007]** `leave_type_rules` tablosu + `LeaveTypeRule` + `HrPayrollSetupController`
+      `/api/hr/setup/leave-type-rules` CRUD + `/hr/setup/leave-type-rules` ekranı. Seed: YILLIK, EVLILIK (3),
+      OLUM (3), DOGUM (5, sadece E), SUT (sadece K), REFAKAT (10), ENGELLI_COCUK (10), MAZERET, UCRETSIZ,
+      HASTALIK_RAPORU. `LeaveRequestService.create` → cinsiyet kısıtı + yasal gün üst sınırı + yıllık
+      kullanım tavanı + bakiyeden düşen türler kontrolü. `EmployeeService.annualLeaveEntitlementDays` →
+      4857/53 (14/20/26) + 18 yaş altı & 50 yaş üstü **min 20 gün** (doğum tarihinden).
+    - Test-robustluk: `PricingAccountingBridgeFaz7IntegrationTest.lifecycle()` `findFirst()` sırasız
+      `findAll()` üzerinde SATIŞ fişi yerine COGS fişini seçebiliyordu → `sourceEvent =
+      SALES_INVOICE_APPROVED` filtresi eklendi (latent bug).
   - Testler: `Madde135SpecialTaxTest` (2), `Madde135ProfessionalReceiptTest` (2), `Madde135BolumBTest` (4),
-    `Madde135BolumCTest` (3). Full suite **305/305** yeşil.
+    `Madde135BolumCTest` (3), `Madde135BolumDTest` (3). Full suite **308/308** yeşil. `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

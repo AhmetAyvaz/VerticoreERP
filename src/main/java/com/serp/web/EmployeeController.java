@@ -133,6 +133,12 @@ public class EmployeeController {
         dto.setBirthDate(e.getBirthDate());
         dto.setGender(e.getGender());
         dto.setOccupationCode(e.getOccupationCode());
+        dto.setCostCenterCode(e.getCostCenterCode());
+        dto.setMealAllowanceDaily(e.getMealAllowanceDaily());
+        dto.setTransportAllowanceDaily(e.getTransportAllowanceDaily());
+        dto.setSgkIncentiveCode(e.getSgkIncentiveCode());
+        dto.setSgkExitCode(e.getSgkExitCode());
+        dto.setPrivatePensionRate(e.getPrivatePensionRate());
         dto.setPhone(e.getPhone());
         dto.setEmail(e.getEmail());
         dto.setOnLeaveToday(approvedLeaves.stream().anyMatch(lr -> !lr.getStartDate().isAfter(today) && !lr.getEndDate().isBefore(today)));
@@ -186,6 +192,12 @@ public class EmployeeController {
         e.setBirthDate(dto.getBirthDate());
         e.setGender(dto.getGender());
         e.setOccupationCode(dto.getOccupationCode());
+        e.setCostCenterCode(dto.getCostCenterCode());
+        e.setMealAllowanceDaily(dto.getMealAllowanceDaily());
+        e.setTransportAllowanceDaily(dto.getTransportAllowanceDaily());
+        e.setSgkIncentiveCode(dto.getSgkIncentiveCode());
+        e.setSgkExitCode(dto.getSgkExitCode());
+        e.setPrivatePensionRate(dto.getPrivatePensionRate());
         e.setPhone(dto.getPhone());
         e.setEmail(dto.getEmail());
         return e;

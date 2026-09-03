@@ -3,9 +3,12 @@ package com.serp.service;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.LeaveRequest;
 import com.serp.domain.hr.LeaveStatus;
+import com.serp.domain.hr.LeaveTypeRule;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.LeaveRequestRepository;
+import com.serp.repository.LeaveTypeRuleRepository;
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,16 +25,19 @@ public class LeaveRequestService {
     private final EmployeeRepository employeeRepository;
     private final LeaveCalendarService leaveCalendarService;
     private final EmployeeService employeeService;
+    private final LeaveTypeRuleRepository leaveTypeRuleRepository;
 
     public LeaveRequestService(
             LeaveRequestRepository leaveRequestRepository,
             EmployeeRepository employeeRepository,
             LeaveCalendarService leaveCalendarService,
-            EmployeeService employeeService) {
+            EmployeeService employeeService,
+            LeaveTypeRuleRepository leaveTypeRuleRepository) {
         this.leaveRequestRepository = leaveRequestRepository;
         this.employeeRepository = employeeRepository;
         this.leaveCalendarService = leaveCalendarService;
         this.employeeService = employeeService;
+        this.leaveTypeRuleRepository = leaveTypeRuleRepository;
     }
 
     public List<LeaveRequest> list(Long companyId) {
@@ -57,9 +63,47 @@ public class LeaveRequestService {
         BigDecimal totalDays = leaveCalendarService.totalCalendarDays(request.getStartDate(), request.getEndDate());
         BigDecimal netDays = leaveCalendarService.netWorkingDays(companyId, request.getStartDate(), request.getEndDate());
 
-        // bkz. GÖREV bölüm 3.B - yalnızca YILLIK izin talebinde hak ediş bakiyesi kontrol
-        // edilir (Mazeret/Rapor/Ücretsiz hak ediş bakiyesinden DÜŞMEZ - farklı bir iş kavramı).
-        if ("YILLIK".equals(request.getLeaveType())) {
+        // bkz. PROGRESS madde 135 BÖLÜM D ([TC-PUANTAJ-006/007]) - yasal izin türü kuralları:
+        // cinsiyet kısıtı, yasal gün üst sınırı, yıllık kullanım tavanı.
+        Optional<LeaveTypeRule> ruleOpt = leaveTypeRuleRepository
+                .findByCompanyIdAndLeaveType(companyId, request.getLeaveType());
+        if (ruleOpt.isPresent()) {
+            LeaveTypeRule rule = ruleOpt.get();
+            if (Boolean.FALSE.equals(rule.getIsActive())) {
+                throw new BusinessRuleViolationException("Bu izin türü pasif: " + rule.getLabel());
+            }
+            if (rule.getGenderRestriction() != null && employee.getGender() != null
+                    && !rule.getGenderRestriction().equalsIgnoreCase(employee.getGender())) {
+                throw new BusinessRuleViolationException(
+                        rule.getLabel() + " yalnızca " + ("E".equals(rule.getGenderRestriction()) ? "erkek" : "kadın")
+                                + " personel için tanımlıdır");
+            }
+            if (rule.getStatutoryDays() != null && totalDays.compareTo(rule.getStatutoryDays()) > 0) {
+                throw new BusinessRuleViolationException(
+                        rule.getLabel() + " için yasal üst sınır " + rule.getStatutoryDays().stripTrailingZeros().toPlainString()
+                                + " gündür (talep: " + totalDays.stripTrailingZeros().toPlainString() + ")");
+            }
+            if (rule.getMaxDaysPerYear() != null) {
+                BigDecimal usedSameType = leaveRequestRepository.findByEmployeeId(request.getEmployeeId()).stream()
+                        .filter(lr -> request.getLeaveType().equals(lr.getLeaveType()))
+                        .filter(lr -> lr.getStatus() == LeaveStatus.ONAYLANDI || lr.getStatus() == LeaveStatus.BEKLIYOR)
+                        .filter(lr -> lr.getStartDate().getYear() == request.getStartDate().getYear())
+                        .map(LeaveRequest::getTotalDays)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (usedSameType.add(totalDays).compareTo(rule.getMaxDaysPerYear()) > 0) {
+                    throw new BusinessRuleViolationException(
+                            rule.getLabel() + " için yıllık kullanım tavanı aşılıyor (tavan: "
+                                    + rule.getMaxDaysPerYear().stripTrailingZeros().toPlainString()
+                                    + ", bu yıl kullanılan: " + usedSameType.stripTrailingZeros().toPlainString() + ")");
+                }
+            }
+        }
+
+        // bkz. GÖREV bölüm 3.B - YILLIK izinde (ya da bakiyeden düşen türlerde) hak ediş
+        // bakiyesi kontrol edilir.
+        boolean affectsAnnual = "YILLIK".equals(request.getLeaveType())
+                || ruleOpt.map(r -> Boolean.TRUE.equals(r.getAffectsAnnualBalance())).orElse(false);
+        if (affectsAnnual) {
             int entitlement = employeeService.annualLeaveEntitlementDays(employee, request.getStartDate());
             BigDecimal usedThisYear = usedYillikDaysInYear(request.getEmployeeId(), request.getStartDate().getYear());
             BigDecimal remaining = BigDecimal.valueOf(entitlement).subtract(usedThisYear);

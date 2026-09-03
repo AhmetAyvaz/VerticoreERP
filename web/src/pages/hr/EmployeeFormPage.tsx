@@ -325,6 +325,40 @@ export function EmployeeFormPage() {
                 Meslek Kodu (ISCO-08)
                 <input type="text" value={form.occupationCode ?? ''} onChange={(e) => setForm({ ...form, occupationCode: e.target.value })} />
               </label>
+              <label>
+                Masraf Merkezi (Gider Yeri)
+                <input type="text" value={form.costCenterCode ?? ''} onChange={(e) => setForm({ ...form, costCenterCode: e.target.value })}
+                  placeholder="770 / 720 / 730 ayrimi" />
+              </label>
+              <label>
+                SGK Tesvik Kodu
+                <select value={form.sgkIncentiveCode ?? ''} onChange={(e) => setForm({ ...form, sgkIncentiveCode: e.target.value || undefined })}>
+                  <option value="">Yok</option>
+                  <option value="5510">5510/81-i (5 puan)</option>
+                  <option value="6111">6111 (ilave istihdam)</option>
+                  <option value="7103">7103 (ilave istihdam)</option>
+                  <option value="7166">7166 (asgari ucret destegi)</option>
+                </select>
+              </label>
+              <label>
+                Gunluk Yemek Yardimi (nakit)
+                <input type="number" step="0.01" min={0} value={form.mealAllowanceDaily ?? 0}
+                  onChange={(e) => setForm({ ...form, mealAllowanceDaily: Number(e.target.value) })} />
+              </label>
+              <label>
+                Gunluk Yol Yardimi
+                <input type="number" step="0.01" min={0} value={form.transportAllowanceDaily ?? 0}
+                  onChange={(e) => setForm({ ...form, transportAllowanceDaily: Number(e.target.value) })} />
+              </label>
+              <label>
+                BES Katilim Orani % (opsiyonel ozel)
+                <input type="number" step="0.01" min={0} value={form.privatePensionRate ?? 0}
+                  onChange={(e) => setForm({ ...form, privatePensionRate: Number(e.target.value) })} />
+              </label>
+              <label>
+                SGK Isten Ayrilis Kodu
+                <input type="text" value={form.sgkExitCode ?? ''} onChange={(e) => setForm({ ...form, sgkExitCode: e.target.value || undefined })} />
+              </label>
             </div>
           </FormSectionCard>
 

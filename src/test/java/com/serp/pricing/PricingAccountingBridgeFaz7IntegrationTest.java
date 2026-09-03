@@ -194,8 +194,12 @@ class PricingAccountingBridgeFaz7IntegrationTest {
         salesInvoiceService.approve(invoiceId, userId);
         salesInvoiceService.sendToGib(invoiceId, userId);
         salesInvoiceService.confirmEfatura(invoiceId, userId);
+        // Not: onay ayrıca COGS_POSTED fişi de üretebilir (ürünün alış fiyatı > 0); bu yardımcı
+        // SATIŞ faturası yevmiye fişini (SALES_INVOICE_APPROVED) döndürmeli - findAll() sırasız
+        // olduğundan sourceEvent ile ayıklanır.
         return journalEntryRepository.findAll().stream()
                 .filter(e -> invoiceId.equals(e.getSourceDocumentId()))
+                .filter(e -> e.getSourceEvent() == com.serp.domain.accounting.PostingEventType.SALES_INVOICE_APPROVED)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Yevmiye fişi yok (source=" + invoiceId + ")"));
     }

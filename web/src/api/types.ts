@@ -1616,6 +1616,13 @@ export interface Employee {
   birthDate?: string
   gender?: 'E' | 'K'
   occupationCode?: string
+  // bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-001] / [TC-BORDRO-012/013/014])
+  costCenterCode?: string
+  mealAllowanceDaily?: number
+  transportAllowanceDaily?: number
+  sgkIncentiveCode?: string
+  sgkExitCode?: string
+  privatePensionRate?: number
   phone?: string
   email?: string
   onLeaveToday?: boolean
