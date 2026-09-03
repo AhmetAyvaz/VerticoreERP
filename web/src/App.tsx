@@ -46,6 +46,7 @@ import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
 import { ReorderAlertsPage } from './pages/inventory-reports/ReorderAlertsPage'
 import { StockMovementAuditTrailPage } from './pages/inventory-reports/StockMovementAuditTrailPage'
+import { ExpiringLotsPage } from './pages/inventory-reports/ExpiringLotsPage'
 import { StockCountingListPage } from './pages/inventory-counting/StockCountingListPage'
 import { StockCountingScannerPage } from './pages/inventory-counting/StockCountingScannerPage'
 import { StockCountingDiffAnalysisPage } from './pages/inventory-counting/StockCountingDiffAnalysisPage'
@@ -202,6 +203,7 @@ function App() {
           <Route path="inventory/reports/current-status" element={<CurrentStockStatusPage />} />
           <Route path="inventory/reports/reorder-alerts" element={<ReorderAlertsPage />} />
           <Route path="inventory/reports/audit-trail" element={<StockMovementAuditTrailPage />} />
+          <Route path="inventory/reports/expiring-lots" element={<ExpiringLotsPage />} />
           <Route path="finance/reports" element={<FinanceReportsPage />} />
           {/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - Müşteri/
            * Tedarikçi Yaşlandırma raporları buraya (Finans modülü) taşındı; sayfa bileşenlerinin

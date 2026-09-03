@@ -62,6 +62,11 @@ public class PurchaseInvoiceMapper {
             itemDto.setWithholdingNumerator(item.getWithholdingNumerator());
             itemDto.setWithholdingDenominator(item.getWithholdingDenominator());
             itemDto.setWithholdingTaxAmount(item.getWithholdingTaxAmount());
+            itemDto.setLotNo(item.getLotNo());
+            itemDto.setSerialNo(item.getSerialNo());
+            itemDto.setProductionDate(item.getProductionDate());
+            itemDto.setExpiryDate(item.getExpiryDate());
+            itemDto.setSupplierBatchRef(item.getSupplierBatchRef());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());

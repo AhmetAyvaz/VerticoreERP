@@ -845,6 +845,7 @@ export function SalesInvoiceFormPage() {
                 {vatRateActive && <th>KDV %</th>}
                 {(discount1Active || discount2Active) && <th>Iskonto</th>}
                 {withholdingActive && <th>Tevkifat Kodu</th>}
+                <th>Lot / Seri</th>
                 <th>Fiyat Kaynağı</th>
                 <th>Tutar</th>
                 <th></th>
@@ -971,6 +972,25 @@ export function SalesInvoiceFormPage() {
                         )}
                       </td>
                     )}
+                    <td>
+                      {product?.trackingType && product.trackingType !== 'NONE' ? (
+                        <input
+                          placeholder={product.trackingType === 'SERIAL' ? 'Seri No' : 'Lot No (boş = FEFO)'}
+                          value={(product.trackingType === 'SERIAL' ? item.serialNo : item.lotNo) ?? ''}
+                          onChange={(e) =>
+                            updateItem(
+                              index,
+                              product.trackingType === 'SERIAL'
+                                ? { serialNo: e.target.value || undefined }
+                                : { lotNo: e.target.value || undefined },
+                            )
+                          }
+                          style={{ minWidth: '120px' }}
+                        />
+                      ) : (
+                        <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                      )}
+                    </td>
                     <td>
                       <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
                       {item.isPriceOverridden && (

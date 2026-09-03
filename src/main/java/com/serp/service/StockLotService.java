@@ -1,0 +1,156 @@
+package com.serp.service;
+
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.StockLot;
+import com.serp.repository.StockLotRepository;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001/002/003]) - Seri No / Lot-Parti / SKT takibi.
+ * {@code product.trackingType} NONE dışındaysa stok giriş/çıkışları burada da lot bazında
+ * işlenir; çıkışta lot verilmezse {@code INV_FEFO_ENFORCE} ile FEFO (ilk biten ilk çıkar)
+ * uygulanır, {@code INV_BLOCK_EXPIRED_SALE} ile SKT'si geçmiş parti çıkışı engellenir.
+ *
+ * <p>Bu servis {@code currentStock}/{@code WarehouseStock} toplamlarını YÖNETMEZ (onu {@link
+ * StockMovementService} yapar) - yalnızca aynı miktarın lot kırılımını tutar; iki toplam
+ * birbirine eşit kalır.
+ */
+@Service
+public class StockLotService {
+
+    private final StockLotRepository stockLotRepository;
+    private final SystemParameterService systemParameterService;
+
+    public StockLotService(StockLotRepository stockLotRepository, SystemParameterService systemParameterService) {
+        this.stockLotRepository = stockLotRepository;
+        this.systemParameterService = systemParameterService;
+    }
+
+    public boolean isTracked(Product product) {
+        return product != null && product.getTrackingType() != null && !"NONE".equals(product.getTrackingType());
+    }
+
+    private boolean expiryRequired(Product product) {
+        return product != null && "LOT_EXPIRY".equals(product.getTrackingType());
+    }
+
+    /** Mal girişinde lotu oluşturur/artırır. */
+    @Transactional
+    public StockLot receive(Long companyId, Product product, Long warehouseId, BigDecimal qty,
+            String lotNo, String serialNo, LocalDate productionDate, LocalDate expiryDate, String supplierBatchRef) {
+        if (!isTracked(product) || qty == null || qty.signum() <= 0) {
+            return null;
+        }
+        String type = product.getTrackingType();
+        if (("LOT".equals(type) || "LOT_EXPIRY".equals(type)) && (lotNo == null || lotNo.isBlank())) {
+            throw new BusinessRuleViolationException(
+                    product.getProductName() + ": lot/parti takipli ürün - mal kabulünde Lot/Parti No zorunlu.");
+        }
+        if ("SERIAL".equals(type) && (serialNo == null || serialNo.isBlank())) {
+            throw new BusinessRuleViolationException(
+                    product.getProductName() + ": seri no takipli ürün - mal kabulünde Seri No zorunlu.");
+        }
+        if (expiryRequired(product) && expiryDate == null) {
+            throw new BusinessRuleViolationException(
+                    product.getProductName() + ": SKT takipli ürün - mal kabulünde Son Kullanma Tarihi zorunlu.");
+        }
+        StockLot lot = stockLotRepository
+                .findIdentity(companyId, product.getId(), warehouseId, blankToNull(lotNo), blankToNull(serialNo))
+                .orElseGet(() -> {
+                    StockLot l = new StockLot();
+                    l.setCompanyId(companyId);
+                    l.setProductId(product.getId());
+                    l.setWarehouseId(warehouseId);
+                    l.setLotNo(blankToNull(lotNo));
+                    l.setSerialNo(blankToNull(serialNo));
+                    l.setProductionDate(productionDate);
+                    l.setExpiryDate(expiryDate);
+                    l.setSupplierBatchRef(blankToNull(supplierBatchRef));
+                    return l;
+                });
+        if (lot.getExpiryDate() == null && expiryDate != null) {
+            lot.setExpiryDate(expiryDate);
+        }
+        lot.setQtyOnHand(nz(lot.getQtyOnHand()).add(qty));
+        lot.setStatus("ACTIVE");
+        return stockLotRepository.save(lot);
+    }
+
+    /** Çıkışta lotları düşer. {@code explicitLotNo} verilmezse FEFO. Döndürülen liste
+     * (lotNo, miktar) kırılımı - yevmiye/izlenebilirlik için. */
+    @Transactional
+    public List<Consumption> issue(Long companyId, Product product, Long warehouseId, BigDecimal qty, String explicitLotNo) {
+        if (!isTracked(product) || qty == null || qty.signum() <= 0) {
+            return List.of();
+        }
+        boolean blockExpired = systemParameterService.getBoolean(companyId, "INV_BLOCK_EXPIRED_SALE", true);
+        boolean fefo = systemParameterService.getBoolean(companyId, "INV_FEFO_ENFORCE", true);
+        LocalDate today = LocalDate.now();
+
+        List<StockLot> candidates;
+        if (explicitLotNo != null && !explicitLotNo.isBlank()) {
+            candidates = stockLotRepository.findFefo(companyId, product.getId(), warehouseId).stream()
+                    .filter(l -> explicitLotNo.equals(l.getLotNo()))
+                    .toList();
+            if (candidates.isEmpty()) {
+                throw new BusinessRuleViolationException(
+                        product.getProductName() + ": '" + explicitLotNo + "' lotunda kullanılabilir stok yok.");
+            }
+        } else {
+            if (!fefo) {
+                throw new BusinessRuleViolationException(
+                        product.getProductName() + ": lot/parti takipli ürün - çıkışta Lot/Parti No seçilmeli (FEFO kapalı).");
+            }
+            candidates = stockLotRepository.findFefo(companyId, product.getId(), warehouseId);
+        }
+
+        BigDecimal remaining = qty;
+        java.util.List<Consumption> out = new java.util.ArrayList<>();
+        for (StockLot lot : candidates) {
+            if (remaining.signum() <= 0) {
+                break;
+            }
+            if (blockExpired && lot.getExpiryDate() != null && lot.getExpiryDate().isBefore(today)) {
+                throw new BusinessRuleViolationException(
+                        product.getProductName() + ": '" + lot.getLotNo() + "' lotunun son kullanma tarihi geçmiş ("
+                                + lot.getExpiryDate() + ") - çıkış engellendi.");
+            }
+            BigDecimal take = remaining.min(lot.getQtyOnHand());
+            lot.setQtyOnHand(lot.getQtyOnHand().subtract(take));
+            if (lot.getQtyOnHand().signum() <= 0) {
+                lot.setStatus("DEPLETED");
+            }
+            stockLotRepository.save(lot);
+            out.add(new Consumption(lot.getId(), lot.getLotNo(), lot.getSerialNo(), lot.getExpiryDate(), take));
+            remaining = remaining.subtract(take);
+        }
+        if (remaining.signum() > 0) {
+            throw new BusinessRuleViolationException(
+                    product.getProductName() + ": lot bazlı kullanılabilir stok yetersiz (eksik: " + remaining + ").");
+        }
+        return out;
+    }
+
+    public List<StockLot> lotsForProduct(Long companyId, Long productId) {
+        return stockLotRepository.findByCompanyIdAndProductIdOrderByExpiryDateAscIdAsc(companyId, productId);
+    }
+
+    public List<StockLot> expiringStock(Long companyId, Integer days) {
+        int d = days != null ? days : systemParameterService.getInteger(companyId, "INV_EXPIRY_WARN_DAYS", 60);
+        return stockLotRepository.findExpiringOrExpired(companyId, LocalDate.now().plusDays(d));
+    }
+
+    public record Consumption(Long lotId, String lotNo, String serialNo, LocalDate expiryDate, BigDecimal quantity) {}
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}

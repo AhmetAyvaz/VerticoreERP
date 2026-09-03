@@ -214,6 +214,11 @@ export interface Product {
   currency?: string
   secondaryUnit?: string
   secondaryUnitMultiplier?: number
+  withholdingCode?: string
+  gtipCode?: string
+  originCountry?: string
+  /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - NONE | SERIAL | LOT | LOT_EXPIRY. */
+  trackingType?: 'NONE' | 'SERIAL' | 'LOT' | 'LOT_EXPIRY'
 }
 
 /** bkz. GÖREV bölüm 2-3 (madde 45) - Ürün Kartı "Barkod Yönetimi" bölümü. */
@@ -257,6 +262,12 @@ export interface InvoiceItem {
   taxExemptionReasonCode?: string
   gtipCode?: string
   originCountry?: string
+  /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT (çıkışta boşsa FEFO). */
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
+  productionDate?: string
+  supplierBatchRef?: string
   lineTotal?: number
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
   unitMultiplier?: number
@@ -913,6 +924,12 @@ export interface PurchaseInvoiceItem {
   unitPrice: number
   vatRate: number
   lineTotal?: number
+  /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - mal kabulde lot/seri/SKT. */
+  lotNo?: string
+  serialNo?: string
+  productionDate?: string
+  expiryDate?: string
+  supplierBatchRef?: string
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
   unitMultiplier?: number
   isSecondaryUnit?: boolean

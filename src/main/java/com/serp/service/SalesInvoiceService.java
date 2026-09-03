@@ -89,6 +89,7 @@ public class SalesInvoiceService {
     private final com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge;
     private final NumeratorService numeratorService;
     private final SalesRuleValidationService salesRuleValidationService;
+    private final StockLotService stockLotService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -112,7 +113,9 @@ public class SalesInvoiceService {
             OrderFulfillmentService orderFulfillmentService,
             com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge,
             NumeratorService numeratorService,
-            SalesRuleValidationService salesRuleValidationService) {
+            SalesRuleValidationService salesRuleValidationService,
+            StockLotService stockLotService) {
+        this.stockLotService = stockLotService;
         this.salesRuleValidationService = salesRuleValidationService;
         this.numeratorService = numeratorService;
         this.orderFulfillmentService = orderFulfillmentService;
@@ -210,6 +213,18 @@ public class SalesInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
+                // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri takipli üründe FEFO
+                // çıkış + SKT geçmiş parti blokajı; seçilen lot(lar) kaleme yazılır.
+                Product prod = productRepository.findById(item.getProductId()).orElse(null);
+                if (stockLotService.isTracked(prod)) {
+                    var consumed = stockLotService.issue(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo());
+                    if (!consumed.isEmpty()) {
+                        item.setLotNo(consumed.get(0).lotNo());
+                        item.setSerialNo(consumed.get(0).serialNo());
+                        item.setExpiryDate(consumed.get(0).expiryDate());
+                    }
+                }
             }
         }
 

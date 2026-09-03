@@ -88,6 +88,15 @@ public class InvoiceItem {
     @Column(name = "origin_country", length = 3)
     private String originCountry;
 
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri takipli üründe çıkışta seçilen
+     * parti (boşsa FEFO); SKT bilgi amaçlı gösterilir/UBL'e taşınır. */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 

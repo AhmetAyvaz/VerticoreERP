@@ -43,6 +43,18 @@ public class PurchaseInvoiceItem {
     @Column(name = "withholding_tax_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal withholdingTaxAmount = BigDecimal.ZERO;
 
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - mal kabulünde lot/seri/SKT girişi ──
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+    @Column(name = "production_date")
+    private java.time.LocalDate productionDate;
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+    @Column(name = "supplier_batch_ref", length = 120)
+    private String supplierBatchRef;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 

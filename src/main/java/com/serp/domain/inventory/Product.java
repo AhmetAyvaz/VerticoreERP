@@ -82,6 +82,12 @@ public class Product {
     @Column(name = "origin_country", length = 3)
     private String originCountry;
 
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - NONE | SERIAL | LOT | LOT_EXPIRY. Ölü
+     * {@code INV_TRACK_SERIAL_LOT_NUMBER} parametresi canlandırıldı: master anahtar açıksa bu
+     * alan seçilebilir; LOT_EXPIRY ürünlerde giriş SKT ister, çıkış FEFO uygular. */
+    @Column(name = "tracking_type", nullable = false, length = 15)
+    private String trackingType = "NONE";
+
     // bkz. PROGRESS madde 126 - Pricing & Contract Engine (spec §6 Validation Engine, §4.4 Kit Pricing).
     /** Minimum satış birim fiyatı - altına düşen fiyat Validation Engine'e takılır (parametrik aksiyon). */
     @Column(name = "minimum_sale_price", precision = 18, scale = 4)

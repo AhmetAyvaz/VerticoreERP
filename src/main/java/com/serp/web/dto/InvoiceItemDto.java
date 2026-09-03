@@ -31,6 +31,11 @@ public class InvoiceItemDto {
     private String taxExemptionReasonCode;
     private String gtipCode;
     private String originCountry;
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - çıkışta seçilen lot/seri (boşsa FEFO);
+     * SKT sunucu tarafında doldurulur (salt-okunur). */
+    private String lotNo;
+    private String serialNo;
+    private java.time.LocalDate expiryDate;
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
     private BigDecimal unitMultiplier;

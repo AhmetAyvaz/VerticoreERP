@@ -134,6 +134,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/current-status': Gauge,
   '/inventory/reports/reorder-alerts': AlertTriangle,
   '/inventory/reports/audit-trail': History,
+  '/inventory/reports/expiring-lots': AlertTriangle,
   '/inventory/settings/categories': ListTree,
   '/inventory/settings/product-types': Boxes,
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
@@ -262,6 +263,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/reports/current-status',
   '/inventory/reports/reorder-alerts',
   '/inventory/reports/audit-trail',
+  '/inventory/reports/expiring-lots',
   '/finance/reports',
   '/finance/reports/customer-aging',
   '/finance/reports/supplier-aging',

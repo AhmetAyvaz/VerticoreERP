@@ -563,6 +563,9 @@ public class SalesInvoiceController {
                     : (itemDto.getProductId() == null ? null
                        : productRepository.findById(itemDto.getProductId())
                                .map(com.serp.domain.inventory.Product::getOriginCountry).orElse(null)));
+            // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - çıkışta seçilen lot (boşsa onayda FEFO).
+            item.setLotNo(blankNull(itemDto.getLotNo()));
+            item.setSerialNo(blankNull(itemDto.getSerialNo()));
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());

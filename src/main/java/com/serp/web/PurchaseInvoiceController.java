@@ -321,6 +321,12 @@ public class PurchaseInvoiceController {
             item.setWithholdingNumerator(whNum);
             item.setWithholdingDenominator(whDen);
             item.setWithholdingTaxAmount(withheldVat);
+            // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - mal kabulde lot/seri/SKT.
+            item.setLotNo(blankNull(itemDto.getLotNo()));
+            item.setSerialNo(blankNull(itemDto.getSerialNo()));
+            item.setProductionDate(itemDto.getProductionDate());
+            item.setExpiryDate(itemDto.getExpiryDate());
+            item.setSupplierBatchRef(blankNull(itemDto.getSupplierBatchRef()));
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
@@ -450,5 +456,9 @@ public class PurchaseInvoiceController {
         invoice.setIsDeleted(true);
         purchaseInvoiceRepository.save(invoice);
         return ResponseEntity.noContent().build();
+    }
+
+    private static String blankNull(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
     }
 }

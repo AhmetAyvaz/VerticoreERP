@@ -43,6 +43,7 @@ public class ProductController {
     private final NumeratorService numeratorService;
     private final ProductBarcodeRepository productBarcodeRepository;
     private final ProductBarcodeUpsertService productBarcodeUpsertService;
+    private final com.serp.service.SystemParameterService systemParameterService;
 
     public ProductController(
             ProductRepository productRepository,
@@ -52,7 +53,9 @@ public class ProductController {
             CategoryService categoryService,
             NumeratorService numeratorService,
             ProductBarcodeRepository productBarcodeRepository,
-            ProductBarcodeUpsertService productBarcodeUpsertService) {
+            ProductBarcodeUpsertService productBarcodeUpsertService,
+            com.serp.service.SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.deletePolicyService = deletePolicyService;
@@ -246,6 +249,14 @@ public class ProductController {
         product.setWithholdingCode(request.getWithholdingCode() == null || request.getWithholdingCode().isBlank() ? null : request.getWithholdingCode().trim());
         product.setGtipCode(request.getGtipCode() == null || request.getGtipCode().isBlank() ? null : request.getGtipCode().trim());
         product.setOriginCountry(request.getOriginCountry() == null || request.getOriginCountry().isBlank() ? null : request.getOriginCountry().trim());
+        // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - "master anahtar" INV_TRACK_SERIAL_LOT_NUMBER
+        // kapalıysa izleme tipi NONE'a zorlanır (ölü parametre artık canlı).
+        boolean lotMaster = systemParameterService.getBoolean(companyId, "INV_TRACK_SERIAL_LOT_NUMBER", false);
+        String tt = request.getTrackingType() == null ? "NONE" : request.getTrackingType().trim().toUpperCase();
+        if (!lotMaster || !java.util.Set.of("NONE", "SERIAL", "LOT", "LOT_EXPIRY").contains(tt)) {
+            tt = "NONE";
+        }
+        product.setTrackingType(tt);
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -327,6 +338,7 @@ public class ProductController {
         dto.setMinimumMarginPercent(product.getMinimumMarginPercent());
         dto.setWithholdingCode(product.getWithholdingCode());
         dto.setGtipCode(product.getGtipCode());
+        dto.setTrackingType(product.getTrackingType());
         dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);

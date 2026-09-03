@@ -63,4 +63,12 @@ public class DeliveryNoteItem {
      * {@code received_quantity}'si bu FK ile geri güncellenir. Manuel irsaliyede null. */
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
+
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT ──
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
 }

@@ -18,6 +18,12 @@ public class PurchaseInvoiceItemDto {
     private Integer withholdingNumerator;
     private Integer withholdingDenominator;
     private BigDecimal withholdingTaxAmount;
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - mal kabulde lot/seri/SKT girişi. */
+    private String lotNo;
+    private String serialNo;
+    private java.time.LocalDate productionDate;
+    private java.time.LocalDate expiryDate;
+    private String supplierBatchRef;
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItemDto.unitMultiplier ile AYNI. */
     private BigDecimal unitMultiplier;

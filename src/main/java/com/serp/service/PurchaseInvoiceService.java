@@ -76,6 +76,7 @@ public class PurchaseInvoiceService {
     /** bkz. PROGRESS madde 116 - alış faturası onayı/iptali bir Satın Alma Siparişine bağlıysa
      * received/invoiced_quantity (+ doğrudan fatura ise qty_on_way) etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
+    private final StockLotService stockLotService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -93,7 +94,9 @@ public class PurchaseInvoiceService {
             PartyAddressRepository partyAddressRepository,
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
-            OrderFulfillmentService orderFulfillmentService) {
+            OrderFulfillmentService orderFulfillmentService,
+            StockLotService stockLotService) {
+        this.stockLotService = stockLotService;
         this.orderFulfillmentService = orderFulfillmentService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
@@ -349,6 +352,14 @@ public class PurchaseInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
+                // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT takipli üründe
+                // mal kabulde parti kaydı (lot/seri/SKT zorunlu kontrolü servis içinde).
+                Product prod = productRepository.findById(item.getProductId()).orElse(null);
+                if (stockLotService.isTracked(prod)) {
+                    stockLotService.receive(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo(),
+                            item.getProductionDate(), item.getExpiryDate(), item.getSupplierBatchRef());
+                }
             }
         }
         // bkz. AUDIT_REPORT.md bulgu 1.4 - "Alış İrsaliyesi → Alış Faturası Akışında Maliyet

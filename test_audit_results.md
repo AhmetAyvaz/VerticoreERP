@@ -272,7 +272,23 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 
 # BÖLÜM C — PERAKENDE (POS) / SAHA / DEPO & LOJİSTİK BULGULARI
 
-## [TC-DEPO-001/002/003 / TC-EKRAN-009] Seri No / Lot-Parti / SKT Takibi TAMAMEN YOK — Üstelik "Dekoratif" Parametre Var
+## [TC-DEPO-001/002/003 / TC-EKRAN-009] ✅ ÇÖZÜLDÜ (madde 132 FAZ A) — Seri No / Lot-Parti / SKT Takibi
+> **ÇÖZÜLDÜ — madde 132 FAZ A (V104 + StockLotService):** Ölü `INV_TRACK_SERIAL_LOT_NUMBER`
+> "master anahtar" olarak canlandırıldı (kapalıysa `ProductController` `tracking_type`'ı NONE'a
+> zorlar). Yeni: `products.tracking_type` (NONE/SERIAL/LOT/LOT_EXPIRY), `stock_lots` tablosu
+> (product/warehouse/lot_no/serial_no/production_date/expiry_date/qty_on_hand/supplier_batch_ref/
+> status), `stock_movements.lot_id`, `invoice_items`/`purchase_invoice_items`/`delivery_note_items`
+> lot/seri/SKT kolonları. `StockLotService`: `receive()` (mal kabulde lot upsert + LOT/SERIAL/SKT
+> zorunlu kontrolü), `issue()` (FEFO — ilk biten ilk çıkar; `INV_BLOCK_EXPIRED_SALE` ile SKT'si
+> geçmiş parti çıkış blokajı; `INV_FEFO_ENFORCE`), `expiringStock()`. Wire: `PurchaseInvoiceService`
+> (onayda lot girişi), `SalesInvoiceService` (onayda FEFO çıkış + seçilen lot kaleme yazılır).
+> `StockLotController` (/api/inventory/stock-lots + /expiring). UI: Ürün kartı "Seri/Lot/SKT
+> Takibi" seçimi, Alış/Satış Fatura kalem satırında Lot/Seri/SKT girişi, yeni "SKT Yaklaşan/Geçen
+> Stok" raporu (/inventory/reports/expiring-lots). Test: `Madde132LotTrackingTest` (FEFO sırası,
+> SKT blokajı, zorunlu alan, takipsiz ürün no-op). Kısmi: İrsaliye (DeliveryNoteService) akışına
+> lot girişi henüz bağlanmadı (kolonlar hazır); "Seri No Sorgu (nerede/kimde)" ve "Lot
+> İzlenebilirlik" raporları ileride.
+
 - **İnceleyen Rol:** Fabrika/Depo/Lojistik Sorumlusu & YMM
 - **Problem Açıklaması:** Sistem Kontrol Paneli'nde **"Seri/Lot Takibi Aktif mi?"** (`INV_TRACK_SERIAL_LOT_NUMBER`, id=56, açıklama: *"Ürünlerde seri numarası veya lot/parti takibi yapılabilsin mi?"*) parametresi kullanıcıya gösteriliyor — ama `grep -rn "INV_TRACK_SERIAL_LOT_NUMBER" src/main/java web/src` → **0 sonuç.** Parametre hiçbir yere bağlı değil (açık/kapalı fark etmez). `StockMovement`, `InvoiceItem`, `DeliveryNoteItem`, `Product`'ta seri/lot/SKT alanı **hiç yok.** Sonuçlar:
   - **Gıda/içecek/ilaç/kozmetik/kimya:** SKT (son kullanma tarihi) takibi zorunlu; FEFO (First Expired First Out) çıkışı yapılamaz; SKT'si geçmiş ürün satışa engellenemez; geri çağırma (recall) yapılamaz. **Bu sektörler sistemi kesinlikle kullanamaz.**

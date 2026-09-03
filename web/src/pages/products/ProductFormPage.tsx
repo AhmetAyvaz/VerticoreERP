@@ -72,6 +72,7 @@ export function ProductFormPage() {
   const [secondaryUnit, setSecondaryUnit] = useState('')
   const [secondaryUnitMultiplier, setSecondaryUnitMultiplier] = useState('')
   const [shelfLocationCode, setShelfLocationCode] = useState('')
+  const [trackingType, setTrackingType] = useState('NONE')
   const [isActive, setIsActive] = useState(true)
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
@@ -145,6 +146,7 @@ export function ProductFormPage() {
         setSecondaryUnit(p.secondaryUnit ?? '')
         setSecondaryUnitMultiplier(p.secondaryUnitMultiplier != null ? String(p.secondaryUnitMultiplier) : '')
         setShelfLocationCode(p.shelfLocationCode ?? '')
+        setTrackingType(p.trackingType ?? 'NONE')
         setIsActive(p.isActive ?? true)
         setLoaded(true)
       })
@@ -251,6 +253,7 @@ export function ProductFormPage() {
       secondaryUnit: secondaryUnit.trim() || undefined,
       secondaryUnitMultiplier: secondaryUnitMultiplier.trim() ? Number(secondaryUnitMultiplier) : undefined,
       shelfLocationCode: !isService && shelfActive ? shelfLocationCode || undefined : undefined,
+      trackingType: !isService ? trackingType : undefined,
       isActive,
     }
     setSaving(true)
@@ -400,6 +403,18 @@ export function ProductFormPage() {
                     <input value={shelfLocationCode} onChange={(e) => setShelfLocationCode(e.target.value)} required={shelfRequired} />
                   </label>
                 )}
+                <label>
+                  Seri / Lot / SKT Takibi
+                  <select value={trackingType} onChange={(e) => setTrackingType(e.target.value)}>
+                    <option value="NONE">Takip Yok</option>
+                    <option value="SERIAL">Seri No Takibi</option>
+                    <option value="LOT">Lot / Parti Takibi</option>
+                    <option value="LOT_EXPIRY">Lot + Son Kullanma Tarihi (FEFO)</option>
+                  </select>
+                  <small style={{ color: 'var(--color-text-muted)' }}>
+                    Kontrol Paneli'nde "Seri/Lot Takibi Aktif" kapalıysa sunucu bu alanı "Takip Yok"a çeker.
+                  </small>
+                </label>
               </div>
             </FormSectionCard>
           )}

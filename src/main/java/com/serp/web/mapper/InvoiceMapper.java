@@ -90,6 +90,9 @@ public class InvoiceMapper {
             itemDto.setTaxExemptionReasonCode(item.getTaxExemptionReasonCode());
             itemDto.setGtipCode(item.getGtipCode());
             itemDto.setOriginCountry(item.getOriginCountry());
+            itemDto.setLotNo(item.getLotNo());
+            itemDto.setSerialNo(item.getSerialNo());
+            itemDto.setExpiryDate(item.getExpiryDate());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());

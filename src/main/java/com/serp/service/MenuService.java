@@ -151,6 +151,8 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/reports/current-status", "Anlik Stok Durumu", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/audit-trail", "Stok Hareket Logu", "INVENTORY"),
+            // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-002/003]).
+            MenuEntryDefinition.always("/inventory/reports/expiring-lots", "SKT Yaklasan / Gecen Stok", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
             MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),

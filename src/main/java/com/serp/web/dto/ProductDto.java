@@ -53,4 +53,6 @@ public class ProductDto {
     private String withholdingCode;
     private String gtipCode;
     private String originCountry;
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - NONE | SERIAL | LOT | LOT_EXPIRY. */
+    private String trackingType;
 }

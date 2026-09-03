@@ -421,6 +421,7 @@ export function PurchaseInvoiceFormPage() {
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
+                <th>Lot / Seri / SKT</th>
                 <th>Tutar</th>
                 <th></th>
               </tr>
@@ -493,6 +494,36 @@ export function PurchaseInvoiceFormPage() {
                         </select>
                       </td>
                     )}
+                    <td>
+                      {product?.trackingType && product.trackingType !== 'NONE' ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '150px' }}>
+                          {product.trackingType !== 'SERIAL' && (
+                            <input
+                              placeholder="Lot / Parti No"
+                              value={item.lotNo ?? ''}
+                              onChange={(e) => updateItem(index, { lotNo: e.target.value })}
+                            />
+                          )}
+                          {product.trackingType === 'SERIAL' && (
+                            <input
+                              placeholder="Seri No"
+                              value={item.serialNo ?? ''}
+                              onChange={(e) => updateItem(index, { serialNo: e.target.value })}
+                            />
+                          )}
+                          {product.trackingType === 'LOT_EXPIRY' && (
+                            <input
+                              type="date"
+                              title="Son Kullanma Tarihi"
+                              value={item.expiryDate ?? ''}
+                              onChange={(e) => updateItem(index, { expiryDate: e.target.value })}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--color-text-muted)' }}>-</span>
+                      )}
+                    </td>
                     <td>{money(lineTotals.grand)}</td>
                     <td>
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
