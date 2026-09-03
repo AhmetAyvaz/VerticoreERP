@@ -12,4 +12,10 @@ public interface MasterDataItemRepository extends JpaRepository<MasterDataItem, 
     List<MasterDataItem> findByCompanyIdAndCategoryAndIsActiveTrueOrderByDisplayOrderAscNameAsc(Long companyId, String category);
 
     Optional<MasterDataItem> findByIdAndCompanyId(Long id, Long companyId);
+
+    /** bkz. PROGRESS madde 130 (test.md BUG-L-002) - Excel/Şirket Kurulum import idempotency:
+     * aynı kod zaten varsa yeni satır YARATILMAZ, mevcut güncellenir. */
+    Optional<MasterDataItem> findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(Long companyId, String category, String code);
+
+    Optional<MasterDataItem> findFirstByCompanyIdAndCategoryAndNameIgnoreCase(Long companyId, String category, String name);
 }

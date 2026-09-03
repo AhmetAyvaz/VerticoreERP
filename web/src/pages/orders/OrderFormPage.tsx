@@ -207,7 +207,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.orderNumber} kaydedildi.` })
       navigate(uiBase)
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.error ?? err.response?.data?.message ?? 'Sipariş kaydedilemedi.' })
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.message ?? err.response?.data?.error ?? 'Sipariş kaydedilemedi.' })
     } finally {
       setSaving(false)
     }

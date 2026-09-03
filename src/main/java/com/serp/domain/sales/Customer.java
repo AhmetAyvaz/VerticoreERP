@@ -20,6 +20,12 @@ public class Customer {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** bkz. PROGRESS madde 130 (test.md BUG-C-002/BUG-C-003) - optimistic locking:
+     * es zamanli ikinci UPDATE ObjectOptimisticLockingFailureException -> 409 OPTIMISTIC_LOCK. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 

@@ -375,14 +375,21 @@ public class SalesInvoiceService {
                 .description("Satış Faturası")
                 .extraFields(extraFields)
                 .build();
-        // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif kural yoksa onay AKIŞI ROLLBACK
-        // OLMAZ; fiş üretilmez, kullanıcıya toast uyarısı döner.
+        // bkz. PROGRESS madde 130 (test.md BUG-C-006) - eskiden eşleşen kural yoksa fatura
+        // sessizce CONFIRMED olup yevmiyesiz kalıyordu (mizan/bilanço tutarsızlığı) ama İPTALİ
+        // hata veriyordu (asimetri). Artık onay da bloke edilir: kural yoksa @Transactional
+        // rollback → fatura PENDING'de kalır, kullanıcı 409 ile kuralı yapılandırmaya yönlenir.
         journalPostingService.postOrWarn(context).ifPresentOrElse(
                 // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - iskontoyu 600 içinden çıkarıp
                 // 611 SATIŞ İSKONTOLARI (-) satırına reklasifiye et (RULE-004: Pricing Engine
                 // çağrılmaz, faturaya yazılı fiyat alanları okunur).
                 entry -> pricingAccountingBridge.reclassifySalesDiscountsOnApproval(entry, invoice),
-                () -> invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı"));
+                () -> {
+                    throw new BusinessRuleViolationException(
+                            "Satış Faturası onaylanamadı: eşleşen aktif yevmiye otomasyon kuralı"
+                                    + " (SALES_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
+                                    + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
+                });
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         invoiceRepository.save(invoice);
@@ -548,23 +555,31 @@ public class SalesInvoiceService {
                 .description("İptal - Satış Faturası")
                 .extraFields(extraFields)
                 .build();
-        com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
+        // bkz. PROGRESS madde 130 (test.md BUG-C-006) - onay artık kuralsız geçemediğinden
+        // burada kural DAİMA bulunur; yine de savunmacı olarak postOrWarn kullanılır ki eski
+        // (madde 130 öncesi kesilmiş) kuralsız bir CONFIRMED fatura da iptal edilebilsin.
+        com.serp.domain.accounting.JournalEntry reversalEntry =
+                journalPostingService.postOrWarn(context).orElse(null);
         // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - storno fişinde de iskonto reklasifikasyonu
         // (taraflar ters) uygulanır ki onay fişini tam olarak karşılasın.
-        pricingAccountingBridge.reclassifySalesDiscountsOnCancellation(reversalEntry, invoice);
+        if (reversalEntry != null) {
+            pricingAccountingBridge.reclassifySalesDiscountsOnCancellation(reversalEntry, invoice);
+        }
 
         // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
         // master prompt bölüm 8/9 - Storno fişini ORİJİNAL onay fişine bağlar (reversalOfEntryId)
         // ki Yevmiye Fişi Detay ekranındaki "Storno Oluştur" (bkz. JournalEntryDetailPage.tsx)
         // hem "zaten storno edildi mi" (tekrar-storno guard'ı, mevcut isReversed mekanizması,
         // BİREBİR aynı) hem de "storno fişi hangisi" bilgisini gösterebilsin.
-        journalEntryRepository
-                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
-                        invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
-                .ifPresent(original -> {
-                    reversalEntry.setReversalOfEntryId(original.getId());
-                    journalEntryRepository.save(reversalEntry);
-                });
+        if (reversalEntry != null) {
+            journalEntryRepository
+                    .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                            invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
+                    .ifPresent(original -> {
+                        reversalEntry.setReversalOfEntryId(original.getId());
+                        journalEntryRepository.save(reversalEntry);
+                    });
+        }
 
         Hibernate.initialize(invoice.getItems());
         return invoice;

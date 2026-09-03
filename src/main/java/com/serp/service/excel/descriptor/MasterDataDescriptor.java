@@ -82,6 +82,7 @@ public class MasterDataDescriptor extends AbstractExcelDescriptor implements Exc
         dto.setDisplayOrder(intg(row, C_ORDER.header()));
         Boolean active = bool(row, C_ACTIVE.header());
         dto.setIsActive(active == null ? Boolean.TRUE : active);
-        controller.create(dto);
+        // bkz. PROGRESS madde 130 (test.md BUG-L-002) - idempotent: aynı kod/ad varsa güncelle.
+        controller.upsertFromImport(dto);
     }
 }

@@ -95,7 +95,7 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
       await apiClient.post(`${base}/${o.id}/${action}`)
       load()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'İşlem Başarısız', message: err.response?.data?.error ?? err.response?.data?.message ?? 'İşlem yapılamadı.' })
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: err.response?.data?.message ?? err.response?.data?.error ?? 'İşlem yapılamadı.' })
     }
   }
 

@@ -384,9 +384,13 @@ public class PurchaseInvoiceService {
                 // için açıklamada TEKRAR edilmez; yalnızca standart işlem türü etiketi yazılır.
                 .description("Alış Faturası")
                 .build();
-        // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif kural yoksa onay AKIŞI ROLLBACK OLMAZ.
+        // bkz. PROGRESS madde 130 (test.md BUG-C-006) - onay artık kuralsız geçemez
+        // (SalesInvoiceService#confirmEfatura ile simetrik): @Transactional rollback → 409.
         if (journalPostingService.postOrWarn(context).isEmpty()) {
-            invoice.setJournalWarning("Uygun yevmiye otomasyon kuralı bulunamadı");
+            throw new BusinessRuleViolationException(
+                    "Alış Faturası onaylanamadı: eşleşen aktif yevmiye otomasyon kuralı"
+                            + " (PURCHASE_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
+                            + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
         }
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
@@ -535,16 +539,21 @@ public class PurchaseInvoiceService {
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı".
                 .description("İptal - Alış Faturası")
                 .build();
-        com.serp.domain.accounting.JournalEntry reversalEntry = journalPostingService.post(context);
+        // bkz. PROGRESS madde 130 (test.md BUG-C-006) - postOrWarn: eski kuralsız CONFIRMED
+        // faturalar da iptal edilebilsin (SalesInvoiceService#cancelApproved ile simetrik).
+        com.serp.domain.accounting.JournalEntry reversalEntry =
+                journalPostingService.postOrWarn(context).orElse(null);
 
         // bkz. SalesInvoiceService#cancelApproved AYNI yorum - master prompt bölüm 8/9.
-        journalEntryRepository
-                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
-                        invoice.getCompanyId(), PostingEventType.PURCHASE_INVOICE_APPROVED, invoice.getId())
-                .ifPresent(original -> {
-                    reversalEntry.setReversalOfEntryId(original.getId());
-                    journalEntryRepository.save(reversalEntry);
-                });
+        if (reversalEntry != null) {
+            journalEntryRepository
+                    .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                            invoice.getCompanyId(), PostingEventType.PURCHASE_INVOICE_APPROVED, invoice.getId())
+                    .ifPresent(original -> {
+                        reversalEntry.setReversalOfEntryId(original.getId());
+                        journalEntryRepository.save(reversalEntry);
+                    });
+        }
 
         Hibernate.initialize(invoice.getItems());
         return invoice;

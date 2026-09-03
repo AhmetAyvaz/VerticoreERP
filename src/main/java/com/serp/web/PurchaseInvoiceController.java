@@ -39,6 +39,7 @@ public class PurchaseInvoiceController {
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
     private final com.serp.repository.ProductRepository productRepository;
     private final com.serp.repository.CreditNoteRepository creditNoteRepository;
+    private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -50,7 +51,9 @@ public class PurchaseInvoiceController {
             com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
             com.serp.repository.ProductRepository productRepository,
-            com.serp.repository.CreditNoteRepository creditNoteRepository) {
+            com.serp.repository.CreditNoteRepository creditNoteRepository,
+            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
+        this.orderReferenceValidator = orderReferenceValidator;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.purchaseInvoiceMapper = purchaseInvoiceMapper;
@@ -231,6 +234,12 @@ public class PurchaseInvoiceController {
         invoice.setContractNumber(request.getContractNumber());
         invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         invoice.setNotes(request.getNotes());
+
+        // bkz. PROGRESS madde 130 (test.md BUG-C-001) - satın alma faturası kalemi KDV oranı da
+        // beyaz listeye göre doğrulanır (null oran reddedilir).
+        orderReferenceValidator.requireExplicitAllowedVatRates(
+                companyId,
+                request.getItems().stream().map(PurchaseInvoiceItemDto::getVatRate).collect(java.util.stream.Collectors.toList()));
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;

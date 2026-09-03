@@ -57,6 +57,7 @@ public class SalesInvoiceController {
     private final com.serp.repository.SalesOrderRepository salesOrderRepository;
     private final com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository;
     private final com.serp.service.pricing.PricingOverrideService pricingOverrideService;
+    private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -75,7 +76,8 @@ public class SalesInvoiceController {
             com.serp.repository.CreditNoteRepository creditNoteRepository,
             com.serp.repository.SalesOrderRepository salesOrderRepository,
             com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository,
-            com.serp.service.pricing.PricingOverrideService pricingOverrideService) {
+            com.serp.service.pricing.PricingOverrideService pricingOverrideService,
+            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -93,6 +95,7 @@ public class SalesInvoiceController {
         this.salesOrderRepository = salesOrderRepository;
         this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
         this.pricingOverrideService = pricingOverrideService;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     @GetMapping
@@ -385,6 +388,13 @@ public class SalesInvoiceController {
         invoice.setBillingAddressId(request.getBillingAddressId());
         invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         invoice.setNotes(request.getNotes());
+
+        // bkz. PROGRESS madde 130 (test.md BUG-C-001 / BUG-L-001) - fatura kalemi KDV oranı
+        // beyaz listeye (ORDER_ALLOWED_VAT_RATES, varsayılan 0,1,10,20) göre doğrulanır; geçersiz
+        // master-data seçiminin ürettiği null oran da reddedilir (sessiz 0-KDV faturası engellenir).
+        orderReferenceValidator.requireExplicitAllowedVatRates(
+                companyId,
+                request.getItems().stream().map(InvoiceItemDto::getVatRate).collect(java.util.stream.Collectors.toList()));
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;

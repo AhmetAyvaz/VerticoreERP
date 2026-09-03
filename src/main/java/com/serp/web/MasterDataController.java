@@ -69,6 +69,46 @@ public class MasterDataController {
         return ResponseEntity.status(HttpStatus.CREATED).body(MasterDataItemMapper.toDto(repository.save(item)));
     }
 
+    /**
+     * bkz. PROGRESS madde 130 (test.md BUG-L-002) - Excel / Şirket Kurulum import'unun
+     * ÇAĞIRDIĞI idempotent yükleme: aynı kod (kod yoksa aynı ad) zaten varsa YENİ satır
+     * yaratmaz, mevcut kaydı günceller. Eskiden import her çalıştırıldığında katalog
+     * duplike/çöp kayıtlarla şişiyordu ({@code KDV-01..50} vb.). Mapping DEĞİLDİR;
+     * {@code MasterDataDescriptor.importRow}'dan doğrudan çağrılır (aynı authenticated thread).
+     */
+    public MasterDataItemDto upsertFromImport(MasterDataItemDto req) {
+        Long companyId = CurrentUser.get().companyId();
+        if (req.getCategory() == null || req.getCategory().isBlank()) {
+            throw new IllegalArgumentException("Kategori zorunludur");
+        }
+        if (req.getName() == null || req.getName().isBlank()) {
+            throw new IllegalArgumentException("Ad zorunludur");
+        }
+        validateCategoryRules(req.getCategory(), req.getCode());
+
+        java.util.Optional<MasterDataItem> existing = (req.getCode() != null && !req.getCode().isBlank())
+                ? repository.findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(companyId, req.getCategory(), req.getCode().trim())
+                : repository.findFirstByCompanyIdAndCategoryAndNameIgnoreCase(companyId, req.getCategory(), req.getName().trim());
+
+        MasterDataItem item = existing.orElseGet(MasterDataItem::new);
+        if (existing.isEmpty()) {
+            item.setCompanyId(companyId);
+            item.setCategory(req.getCategory());
+            item.setCreatedAt(LocalDateTime.now());
+        }
+        item.setCode(req.getCode());
+        item.setName(req.getName().trim());
+        item.setExtraText(req.getExtraText());
+        item.setIsActive(req.getIsActive() == null || req.getIsActive());
+        if (req.getDisplayOrder() != null) {
+            item.setDisplayOrder(req.getDisplayOrder());
+        } else if (existing.isEmpty()) {
+            item.setDisplayOrder(0);
+        }
+        item.setUpdatedAt(LocalDateTime.now());
+        return MasterDataItemMapper.toDto(repository.save(item));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<MasterDataItemDto> update(@PathVariable Long id, @RequestBody MasterDataItemDto req) {
         Long companyId = CurrentUser.get().companyId();

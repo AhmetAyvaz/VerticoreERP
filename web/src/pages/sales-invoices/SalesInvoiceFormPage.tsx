@@ -119,7 +119,11 @@ export function SalesInvoiceFormPage() {
   // çağrısı burada YAPILMAZ, yalnızca React state önceden doldurulur.
   const prefill = (location.state as { prefillInvoice?: Invoice } | null)?.prefillInvoice
 
-  const { items: vatRateItems } = useMasterData('VAT_RATE')
+  // bkz. PROGRESS madde 130 (test.md BUG-L-001 / BUG-L-002) - KDV açılır listesi YALNIZCA
+  // sayısal kodlu oranları (0/1/10/20 ...) gösterir; "KDV-37" gibi çöp master-data kayıtları
+  // Number(code)=NaN -> vatRate null -> sessiz 0-KDV faturasına yol açıyordu.
+  const { items: vatRateItemsRaw } = useMasterData('VAT_RATE')
+  const vatRateItems = vatRateItemsRaw.filter((it) => it.code != null && it.code.trim() !== '' && !Number.isNaN(Number(it.code)))
   const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
   const { items: invoiceTypeItems } = useMasterData('INVOICE_TYPE')
   const { items: currencyItems } = useMasterData('CURRENCY')

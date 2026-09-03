@@ -76,7 +76,7 @@ export function BulkOfferActionsBar({
       showNotification({
         type: 'error',
         title: 'Birleştirilemedi',
-        message: err.response?.data?.error ?? err.response?.data?.message ?? 'Teklifler birleştirilemedi.',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Teklifler birleştirilemedi.',
       })
     } finally {
       setBusy(false)

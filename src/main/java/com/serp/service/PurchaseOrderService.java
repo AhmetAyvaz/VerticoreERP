@@ -250,7 +250,7 @@ public class PurchaseOrderService {
     /** bkz. PROGRESS madde 129 BUG-1 (referans bütünlüğü) + BUG-6 (KDV beyaz listesi). */
     private void validateReferencesAndRules(Long companyId, PurchaseOrder order) {
         orderReferenceValidator.requireSupplier(companyId, order.getSupplierId());
-        orderReferenceValidator.requireWarehouse(companyId, order.getWarehouseId());
+        orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
         orderReferenceValidator.requireProducts(
                 companyId, order.getItems().stream().map(PurchaseOrderItem::getProductId).toList());
         orderReferenceValidator.requireAllowedVatRates(

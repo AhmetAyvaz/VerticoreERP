@@ -75,28 +75,35 @@ public class OrderReferenceValidator {
     public void requireProducts(Long companyId, Collection<Long> productIds) {
         Set<Long> distinct = productIds.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
         for (Long pid : distinct) {
-            if (productRepository.findByIdAndCompanyIdAndIsDeletedFalse(pid, companyId).isEmpty()) {
+            com.serp.domain.inventory.Product product = productRepository
+                    .findByIdAndCompanyIdAndIsDeletedFalse(pid, companyId)
+                    .orElseThrow(() -> new BusinessRuleViolationException(
+                            "Ürün bulunamadı, mantıksal olarak silinmiş ya da bu şirkete ait değil (id=" + pid + ")."));
+            // bkz. PROGRESS madde 130 (test.md BUG-C-005) - pasif (is_active=false) ama silinmemiş
+            // ürün sipariş/fatura kalemine eklenemez (fiyatı/stoğu güncel olmayabilir).
+            if (!Boolean.TRUE.equals(product.getIsActive())) {
                 throw new BusinessRuleViolationException(
-                        "Ürün bulunamadı, mantıksal olarak silinmiş ya da bu şirkete ait değil (id=" + pid + ").");
+                        "Pasif ürün sipariş/fatura kalemine eklenemez: " + product.getProductName()
+                                + " (id=" + pid + "). Ürün kartını yeniden aktifleştirin.");
             }
         }
     }
 
-    /** Deponun varlığı + şirketi + mantıksal-silinme (BUG-1). Onay için {@link #requireActiveWarehouse}. */
+    /** Deponun varlığı + şirketi + mantıksal-silinme (BUG-1). Aktiflik için {@link #requireActiveWarehouse}. */
     public Warehouse requireWarehouse(Long companyId, Long warehouseId) {
         return warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(warehouseId, companyId)
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "Depo bulunamadı, mantıksal olarak silinmiş ya da bu şirkete ait değil (id=" + warehouseId + ")."));
     }
 
-    // ── BUG-2: onayda deponun aktifliği ──────────────────────────────────────
+    // ── BUG-2 / BUG-C-005: deponun aktifliği (hem oluşturma hem onay) ─────────
 
     public void requireActiveWarehouse(Long companyId, Long warehouseId) {
         Warehouse w = requireWarehouse(companyId, warehouseId);
         if (!Boolean.TRUE.equals(w.getIsActive())) {
             throw new BusinessRuleViolationException(
-                    "Pasif depoya sipariş onaylanamaz / stok rezerve edilemez: " + w.getWarehouseName()
-                            + " (id=" + w.getId() + ").");
+                    "Pasif depoya sipariş/fatura işlenemez (oluşturma/onay/rezervasyon): "
+                            + w.getWarehouseName() + " (id=" + w.getId() + ").");
         }
     }
 
@@ -114,6 +121,24 @@ public class OrderReferenceValidator {
                                 + " (Sistem > Parametreler: " + ALLOWED_VAT_PARAM + ").");
             }
         }
+    }
+
+    /**
+     * bkz. PROGRESS madde 130 (test.md BUG-C-001 / BUG-L-001) - Fatura kalemleri için KDV
+     * doğrulaması: sipariş yolundan farklı olarak {@code null} oran da REDDEDİLİR (geçersiz
+     * master-data seçimi frontend'de {@code null} göndererek sessizce 0-KDV'li fatura
+     * oluşturuyordu). Açık %0 için kullanıcı "0" oranını seçmelidir.
+     */
+    public void requireExplicitAllowedVatRates(Long companyId, Collection<BigDecimal> vatRates) {
+        for (BigDecimal raw : vatRates) {
+            if (raw == null) {
+                throw new BusinessRuleViolationException(
+                        "Fatura kalemi için geçerli bir KDV oranı seçilmedi. İzin verilen oranlar: "
+                                + allowedVatRates(companyId).stream().map(OrderReferenceValidator::strip)
+                                        .collect(Collectors.joining(", ")) + ".");
+            }
+        }
+        requireAllowedVatRates(companyId, vatRates);
     }
 
     Set<BigDecimal> allowedVatRates(Long companyId) {

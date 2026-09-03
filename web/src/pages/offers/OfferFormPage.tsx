@@ -172,7 +172,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.offerNumber} kaydedildi.` })
       navigate(uiBase)
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.error ?? err.response?.data?.message ?? 'Teklif kaydedilemedi.' })
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.message ?? err.response?.data?.error ?? 'Teklif kaydedilemedi.' })
     } finally {
       setSaving(false)
     }

@@ -37,7 +37,9 @@ export function PurchaseInvoiceFormPage() {
   // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3, madde 48).
   const prefill = (location.state as { prefillInvoice?: PurchaseInvoice } | null)?.prefillInvoice
 
-  const { items: vatRateItems } = useMasterData('VAT_RATE')
+  // bkz. PROGRESS madde 130 (test.md BUG-L-001) - yalnızca sayısal kodlu KDV oranları.
+  const { items: vatRateItemsRaw } = useMasterData('VAT_RATE')
+  const vatRateItems = vatRateItemsRaw.filter((it) => it.code != null && it.code.trim() !== '' && !Number.isNaN(Number(it.code)))
   const { items: invoiceProfileItems } = useMasterData('INVOICE_PROFILE')
   const { items: invoiceTypeItems } = useMasterData('INVOICE_TYPE')
   const { items: currencyItems } = useMasterData('CURRENCY')

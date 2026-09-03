@@ -1,0 +1,257 @@
+package com.serp.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.EfaturaStatus;
+import com.serp.domain.finance.AccountType;
+import com.serp.domain.finance.CashBankAccount;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.inventory.WarehouseType;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.sales.Customer;
+import com.serp.domain.sales.Invoice;
+import com.serp.repository.CashBankAccountRepository;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.InvoiceRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.WarehouseRepository;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 130 - E2E / yıkıcı test bulgularının (test.md) regresyon testleri.
+ * Gerçek PostgreSQL, {@code @Transactional} rollback.
+ *
+ * <ul>
+ *   <li>BUG-C-001 / BUG-L-001: fatura kalemi KDV beyaz listesi + null reddi
+ *       ({@link OrderReferenceValidator#requireExplicitAllowedVatRates}).</li>
+ *   <li>BUG-C-005: pasif (is_active=false) ürün/depo sipariş kalemine eklenemez.</li>
+ *   <li>BUG-C-002 / BUG-C-003: Invoice + CashBankAccount optimistic locking.</li>
+ *   <li>OBS-C-007: müşteri risk projeksiyonu onaylı-fakat-GİB-beklenen faturaları içerir.</li>
+ * </ul>
+ */
+@SpringBootTest
+@Transactional
+class Madde130E2EFindingsTest {
+
+    private static final Long COMPANY = 1L;
+
+    @Autowired OrderReferenceValidator orderReferenceValidator;
+    @Autowired SalesRuleValidationService salesRuleValidationService;
+    @Autowired SalesOrderService salesOrderService;
+    @Autowired SystemParameterService systemParameterService;
+    @Autowired CustomerRepository customerRepository;
+    @Autowired ProductRepository productRepository;
+    @Autowired WarehouseRepository warehouseRepository;
+    @Autowired InvoiceRepository invoiceRepository;
+    @Autowired CashBankAccountRepository cashBankAccountRepository;
+    @Autowired EntityManager entityManager;
+
+    // ─────────────── BUG-C-001 / BUG-L-001 · fatura KDV doğrulaması ───────────────
+
+    @Test
+    void invoiceVat_nullRate_isRejected() {
+        assertThatThrownBy(() -> orderReferenceValidator.requireExplicitAllowedVatRates(
+                COMPANY, java.util.Arrays.asList(new BigDecimal("20"), null)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("geçerli bir KDV oranı seçilmedi");
+    }
+
+    @Test
+    void invoiceVat_nonWhitelistedRate_isRejected() {
+        assertThatThrownBy(() -> orderReferenceValidator.requireExplicitAllowedVatRates(
+                COMPANY, List.of(new BigDecimal("18"))))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Geçersiz KDV oranı");
+    }
+
+    @Test
+    void invoiceVat_allowedRates_pass() {
+        assertThatCode(() -> orderReferenceValidator.requireExplicitAllowedVatRates(
+                COMPANY, List.of(new BigDecimal("0"), new BigDecimal("10"), new BigDecimal("20"))))
+                .doesNotThrowAnyException();
+    }
+
+    // ─────────────── BUG-C-005 · pasif ürün / depo ───────────────
+
+    @Test
+    void order_withInactiveProduct_isRejected() {
+        Customer c = customer();
+        Product p = product();
+        p.setIsActive(false);
+        productRepository.saveAndFlush(p);
+        Warehouse w = warehouse();
+
+        assertThatThrownBy(() -> salesOrderService.create(COMPANY, 1L, order(c, w, p)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Pasif ürün");
+    }
+
+    @Test
+    void order_withInactiveWarehouse_isRejected() {
+        Customer c = customer();
+        Product p = product();
+        Warehouse w = warehouse();
+        w.setIsActive(false);
+        warehouseRepository.saveAndFlush(w);
+
+        assertThatThrownBy(() -> salesOrderService.create(COMPANY, 1L, order(c, w, p)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Pasif depo");
+    }
+
+    // ─────────────── BUG-C-002 / BUG-C-003 · optimistic locking ───────────────
+
+    @Test
+    void invoice_staleWrite_throwsOptimisticLock() {
+        Invoice inv = new Invoice();
+        inv.setCompanyId(COMPANY);
+        inv.setInvoiceNumber("MADDE130-INV-" + System.nanoTime());
+        inv.setInvoiceDate(LocalDate.now());
+        inv.setNetTotal(BigDecimal.TEN);
+        inv.setVatTotal(BigDecimal.ZERO);
+        inv.setGrandTotal(BigDecimal.TEN);
+        Invoice saved = invoiceRepository.saveAndFlush(inv);
+        entityManager.clear();
+
+        Invoice stale = invoiceRepository.findById(saved.getId()).orElseThrow();
+        entityManager.createNativeQuery("UPDATE invoices SET version = version + 1 WHERE id = :id")
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+
+        stale.setNotes("bayat");
+        assertThatThrownBy(() -> invoiceRepository.saveAndFlush(stale))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void cashBankAccount_staleWrite_throwsOptimisticLock() {
+        CashBankAccount acc = new CashBankAccount();
+        acc.setCompanyId(COMPANY);
+        acc.setAccountName("MADDE130-KASA-" + System.nanoTime());
+        acc.setAccountType(AccountType.KASA);
+        acc.setCurrentBalance(new BigDecimal("500"));
+        CashBankAccount saved = cashBankAccountRepository.saveAndFlush(acc);
+        entityManager.clear();
+
+        CashBankAccount stale = cashBankAccountRepository.findById(saved.getId()).orElseThrow();
+        entityManager.createNativeQuery("UPDATE cash_bank_accounts SET version = version + 1 WHERE id = :id")
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+
+        stale.setCurrentBalance(new BigDecimal("200"));
+        assertThatThrownBy(() -> cashBankAccountRepository.saveAndFlush(stale))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    // ─────────────── OBS-C-007 · risk projeksiyonu ───────────────
+
+    @Test
+    void riskLimit_includesApprovedNotConfirmedInvoices() {
+        String original = systemParameterService.getString(COMPANY, "SALES_CUST_RISK_EXCEEDED_ACTION", "ALLOW");
+        setParam("SALES_CUST_RISK_EXCEEDED_ACTION", "BLOCK");
+        try {
+            Customer c = customer();
+            c.setBalance(new BigDecimal("400"));
+            c.setRiskLimit(new BigDecimal("1000"));
+            customerRepository.saveAndFlush(c);
+
+            // onaylı ama GİB-onayı beklenen 500'lük fatura → bakiyeye henüz yansımadı
+            Invoice inv = new Invoice();
+            inv.setCompanyId(COMPANY);
+            inv.setCustomerId(c.getId());
+            inv.setInvoiceNumber("MADDE130-RISK-" + System.nanoTime());
+            inv.setInvoiceDate(LocalDate.now());
+            inv.setNetTotal(new BigDecimal("500"));
+            inv.setVatTotal(BigDecimal.ZERO);
+            inv.setGrandTotal(new BigDecimal("500"));
+            inv.setStatus(DocumentStatus.APPROVED);
+            inv.setEfaturaStatus(EfaturaStatus.PENDING);
+            invoiceRepository.saveAndFlush(inv);
+            entityManager.clear();
+
+            // 400 (bakiye) + 500 (açık fatura) + 200 (yeni) = 1100 > 1000 → bloke
+            assertThatThrownBy(() ->
+                    salesRuleValidationService.validateRiskLimit(COMPANY, c.getId(), new BigDecimal("200")))
+                    .isInstanceOf(BusinessRuleViolationException.class)
+                    .hasMessageContaining("risk limiti");
+        } finally {
+            setParam("SALES_CUST_RISK_EXCEEDED_ACTION", original);
+        }
+    }
+
+    // ─────────────────────────────── helpers ───────────────────────────────
+
+    private void setParam(String key, String value) {
+        entityManager.createNativeQuery(
+                        "UPDATE system_parameters SET param_value = :v WHERE company_id = :c AND param_key = :k")
+                .setParameter("v", value)
+                .setParameter("c", COMPANY)
+                .setParameter("k", key)
+                .executeUpdate();
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private SalesOrder order(Customer c, Warehouse w, Product p) {
+        SalesOrder o = new SalesOrder();
+        o.setCustomerId(c.getId());
+        o.setWarehouseId(w.getId());
+        o.setOrderDate(LocalDate.now());
+        SalesOrderItem it = new SalesOrderItem();
+        it.setProductId(p.getId());
+        it.setQuantity(new BigDecimal("2"));
+        it.setUnitPrice(new BigDecimal("50"));
+        it.setVatRate(new BigDecimal("20"));
+        it.setOrder(o);
+        o.getItems().add(it);
+        return o;
+    }
+
+    private Customer customer() {
+        Customer c = new Customer();
+        c.setCompanyId(COMPANY);
+        c.setCustomerCode("MADDE130-" + System.nanoTime());
+        c.setCompanyName("Madde130 Test");
+        c.setBalance(BigDecimal.ZERO);
+        return customerRepository.saveAndFlush(c);
+    }
+
+    private Product product() {
+        Product p = new Product();
+        p.setCompanyId(COMPANY);
+        p.setStockCode("MADDE130-" + System.nanoTime());
+        p.setProductName("Madde130 Ürün");
+        p.setUnit("ADET");
+        p.setSalesPrice(new BigDecimal("100"));
+        p.setPurchasePrice(new BigDecimal("60"));
+        p.setSalesVatRate(new BigDecimal("20"));
+        p.setCurrentStock(new BigDecimal("100"));
+        p.setQtyReserved(BigDecimal.ZERO);
+        p.setQtyOnWay(BigDecimal.ZERO);
+        p.setIsActive(true);
+        return productRepository.saveAndFlush(p);
+    }
+
+    private Warehouse warehouse() {
+        Warehouse w = new Warehouse();
+        w.setCompanyId(COMPANY);
+        w.setWarehouseName("Madde130 Depo " + System.nanoTime());
+        w.setWarehouseType(WarehouseType.FIXED);
+        w.setIsDefault(false);
+        w.setIsActive(true);
+        return warehouseRepository.saveAndFlush(w);
+    }
+}

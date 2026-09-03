@@ -86,7 +86,7 @@ export function BulkOrderActionsBar({
       showNotification({
         type: 'error',
         title: 'Birleştirilemedi',
-        message: err.response?.data?.error ?? err.response?.data?.message ?? 'Siparişler birleştirilemedi.',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Siparişler birleştirilemedi.',
       })
     } finally {
       setBusy(false)

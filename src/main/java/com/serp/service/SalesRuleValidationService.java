@@ -9,6 +9,7 @@ import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.FieldDefinitionRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.SalesOrderRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.stereotype.Service;
@@ -26,18 +27,21 @@ public class SalesRuleValidationService {
     private final InvoiceRepository invoiceRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final FieldDefinitionRepository fieldDefinitionRepository;
+    private final SalesOrderRepository salesOrderRepository;
 
     public SalesRuleValidationService(
             SystemParameterService systemParameterService,
             CustomerRepository customerRepository,
             InvoiceRepository invoiceRepository,
             DeliveryNoteRepository deliveryNoteRepository,
-            FieldDefinitionRepository fieldDefinitionRepository) {
+            FieldDefinitionRepository fieldDefinitionRepository,
+            SalesOrderRepository salesOrderRepository) {
         this.systemParameterService = systemParameterService;
         this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.fieldDefinitionRepository = fieldDefinitionRepository;
+        this.salesOrderRepository = salesOrderRepository;
     }
 
     /** SALES_CUST_RISK_EXCEEDED_ACTION: ALLOW, WARN_AND_ALLOW, BLOCK. */
@@ -52,10 +56,28 @@ public class SalesRuleValidationService {
         if (customer.getRiskLimit() == null || customer.getRiskLimit().signum() <= 0) {
             return;
         }
-        BigDecimal projectedBalance = customer.getBalance().add(newInvoiceGrandTotal);
+        // bkz. PROGRESS madde 130 (test.md OBS-C-007) - risk projeksiyonu artık yalnız
+        // cari bakiye + yeni belgeyi değil, cari bakiyeye HENÜZ yansımamış taahhütleri de
+        // içerir: onaylı ama GİB-onayı beklenen faturalar (daima) + açık onaylı siparişler
+        // (SALES_RISK_INCLUDE_OPEN_ORDERS=true ise; siparişten üretilen faturayla çift
+        // sayımı önlemek için varsayılan kapalı).
+        BigDecimal unconfirmedInvoices = nz(invoiceRepository.sumApprovedNotConfirmedTotal(companyId, customerId));
+        BigDecimal openOrders = BigDecimal.ZERO;
+        if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_OPEN_ORDERS", false)) {
+            openOrders = nz(salesOrderRepository.sumOpenOrderTotal(companyId, customerId));
+        }
+        BigDecimal projectedBalance = customer.getBalance()
+                .add(nz(newInvoiceGrandTotal))
+                .add(unconfirmedInvoices)
+                .add(openOrders);
         if (projectedBalance.compareTo(customer.getRiskLimit()) > 0 && "BLOCK".equals(action)) {
             throw new BusinessRuleViolationException(
-                    "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit() + ", tahmini bakiye=" + projectedBalance);
+                    "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
+                            + ", tahmini bakiye=" + projectedBalance
+                            + " (cari bakiye " + customer.getBalance()
+                            + " + yeni belge " + nz(newInvoiceGrandTotal)
+                            + " + acik faturalar " + unconfirmedInvoices
+                            + (openOrders.signum() > 0 ? " + acik siparisler " + openOrders : "") + ")");
         }
         // WARN_AND_ALLOW: Faz 1'de ayri bir uyari kanali olmadigindan islem engellenmeden devam eder.
     }

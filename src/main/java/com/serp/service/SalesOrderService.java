@@ -291,7 +291,7 @@ public class SalesOrderService {
      * {@link #validate} (null / işaret kontrolleri) BAŞARILI olduktan sonra çağrılır. */
     private void validateReferencesAndRules(Long companyId, SalesOrder order) {
         orderReferenceValidator.requireCustomer(companyId, order.getCustomerId());
-        orderReferenceValidator.requireWarehouse(companyId, order.getWarehouseId());
+        orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
         orderReferenceValidator.requireProducts(
                 companyId, order.getItems().stream().map(SalesOrderItem::getProductId).toList());
         orderReferenceValidator.requireAllowedVatRates(

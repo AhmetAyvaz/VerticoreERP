@@ -57,7 +57,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       }
       load()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'İşlem Başarısız', message: err.response?.data?.error ?? err.response?.data?.message ?? 'İşlem yapılamadı.' })
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: err.response?.data?.message ?? err.response?.data?.error ?? 'İşlem yapılamadı.' })
     }
   }
 

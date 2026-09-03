@@ -81,7 +81,7 @@ export function SalesRepresentativeFormPage() {
       showNotification({
         type: 'error',
         title: 'Plasiyer Kaydedilemedi',
-        message: err.response?.data?.error ?? err.response?.data?.message ?? 'Kaydedilemedi.',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Kaydedilemedi.',
       })
     } finally {
       setSaving(false)

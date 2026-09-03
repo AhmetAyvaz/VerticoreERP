@@ -29,6 +29,7 @@ import { PlaceholderPage } from './pages/PlaceholderPage'
 import { RequirePermission } from './hooks/usePermissions'
 import { AuditLogListPage } from './pages/users/AuditLogListPage'
 import { ForbiddenPage } from './pages/users/ForbiddenPage'
+import { NotFoundPage } from './pages/users/NotFoundPage'
 import { RoleListPage } from './pages/users/RoleListPage'
 import { SecuritySettingsPage } from './pages/users/SecuritySettingsPage'
 import { UserListPage } from './pages/users/UserListPage'
@@ -367,7 +368,12 @@ function App() {
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />
           <Route path="soon/*" element={<PlaceholderPage />} />
+          {/* bkz. PROGRESS madde 130 (test.md OBS-L-003) - tanımsız her yol için 404 sayfası
+              (AppLayout içinde: sidebar korunur). Eskiden boş ekran veriyordu. */}
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
+        {/* korumalı ağacın DIŞINDaki (login/invite vb. ile aynı seviye) tanımsız yollar */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthProvider>
   )

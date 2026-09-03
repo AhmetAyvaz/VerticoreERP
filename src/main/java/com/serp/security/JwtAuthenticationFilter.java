@@ -1,6 +1,7 @@
 package com.serp.security;
 
 import com.serp.domain.user.UserRole;
+import com.serp.repository.UserRepository;
 import com.serp.repository.UserSessionRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -23,10 +24,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserSessionRepository userSessionRepository;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserSessionRepository userSessionRepository) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService, UserSessionRepository userSessionRepository, UserRepository userRepository) {
         this.jwtService = jwtService;
         this.userSessionRepository = userSessionRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -56,6 +60,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         s.setLastSeenAt(LocalDateTime.now());
                         userSessionRepository.save(s);
                     });
+                }
+                // bkz. PROGRESS madde 130 (test.md BUG-C-004) - oturum iptaline EK olarak
+                // kullanıcının kendisi de her istekte yeniden yüklenip aktifliği doğrulanır:
+                // pasife alınan / kilitlenen / silinen kullanıcı, oturumu ayrıca revoke
+                // edilmese bile (ör. eski `sid`siz token, LOCKED durumu) hiçbir istek yapamaz.
+                Long userId = claims.get("userId", Long.class);
+                if (userId != null) {
+                    var user = userRepository.findById(userId).orElse(null);
+                    boolean usable = user != null
+                            && Boolean.TRUE.equals(user.getIsActive())
+                            && user.getStatus() != com.serp.domain.user.UserStatus.INACTIVE
+                            && user.getStatus() != com.serp.domain.user.UserStatus.LOCKED;
+                    if (!usable) {
+                        SecurityContextHolder.clearContext();
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
                 }
                 AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
                         claims.get("userId", Long.class),

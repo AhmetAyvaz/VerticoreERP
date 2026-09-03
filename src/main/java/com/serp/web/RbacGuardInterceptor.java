@@ -35,12 +35,32 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        ErpModule module = resolveModule(request.getRequestURI());
+        String uri = request.getRequestURI();
+        PermissionLevel level = resolveLevel(request.getMethod(), uri);
+
+        // bkz. PROGRESS madde 130 (test.md TC-SEC-017/018) - /api/delivery-notes ve /api/returns
+        // yönü (SALES/PURCHASE) gövdede taşır, URI'den tek modüle map edilemez. Eskiden guard HİÇ
+        // uygulanmıyordu (yalnız kimlik doğrulama). Artık SALES VEYA PURCHASE erişimi (ilgili
+        // seviyede) olan kullanıcı geçer; ikisi de yoksa 403.
+        if (uri.startsWith("/api/delivery-notes") || uri.startsWith("/api/returns")) {
+            boolean ok = permissionService.hasPermission(principal.companyId(), principal.role(), ErpModule.SALES, level)
+                    || permissionService.hasPermission(principal.companyId(), principal.role(), ErpModule.PURCHASE, level)
+                    || userPermissionService.grantsModuleAccess(principal.userId(), "SALES", level)
+                    || userPermissionService.grantsModuleAccess(principal.userId(), "PURCHASE", level);
+            if (ok) {
+                return true;
+            }
+            return reject(
+                    response,
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "Bu islem icin yetkiniz yok: role=" + principal.role()
+                            + ", module=SALES|PURCHASE, level=" + level);
+        }
+
+        ErpModule module = resolveModule(uri);
         if (module == null) {
             return true;
         }
-
-        PermissionLevel level = resolveLevel(request.getMethod(), request.getRequestURI());
 
         // (1) ESKI role_module_permissions denetimi (ADMIN her zaman geçer).
         if (permissionService.hasPermission(principal.companyId(), principal.role(), module, level)) {
@@ -117,8 +137,9 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/api/system/")) {
             return ErpModule.SYSTEM;
         }
-        // /api/delivery-notes, /api/returns: yon (SALES/PURCHASE) govde icinde
-        // oldugundan URI'den cozumlenemiyor; Faz 1'de guard uygulanmiyor.
+        // /api/delivery-notes, /api/returns: yon (SALES/PURCHASE) govde icinde oldugundan
+        // URI'den tek moduie cozumlenemiyor -> preHandle icinde OZEL olarak (SALES VEYA
+        // PURCHASE) kontrol edilir (bkz. madde 130). Buraya ulasilmaz.
         return null;
     }
 

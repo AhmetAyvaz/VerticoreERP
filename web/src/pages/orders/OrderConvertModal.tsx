@@ -59,7 +59,7 @@ export function OrderConvertModal({
       await onConvert(lines)
       onClose()
     } catch (e: any) {
-      setError(e?.response?.data?.error ?? e?.response?.data?.message ?? 'Dönüşüm başarısız.')
+      setError(e?.response?.data?.message ?? e?.response?.data?.error ?? 'Dönüşüm başarısız.')
     } finally {
       setSubmitting(false)
     }
