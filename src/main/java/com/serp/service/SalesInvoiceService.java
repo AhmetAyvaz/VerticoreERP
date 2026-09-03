@@ -322,20 +322,35 @@ public class SalesInvoiceService {
                     item.getQuantity(), item.getUnitPrice(), item.getDiscount1(), item.getDiscount2(),
                     item.getDiscountAmount(), item.getVatRate(),
                     item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier());
+            BigDecimal lineDiscount = PricingCalculator.computeLine(
+                    item.getQuantity(), item.getUnitPrice(), BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, item.getVatRate(),
+                    item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier())
+                    .net().subtract(totals.net());
             lines.add(new UblXmlBuilder.Line(
                     product == null ? null : product.getStockCode(),
                     product == null ? null : product.getProductName(),
                     product == null ? null : product.getUnit(),
-                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat()));
+                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat(),
+                    lineDiscount.signum() > 0 ? lineDiscount : BigDecimal.ZERO,
+                    item.getWithholdingCode(), item.getWithholdingNumerator(), item.getWithholdingDenominator(),
+                    item.getWithholdingTaxAmount(),
+                    item.getTaxExemptionReasonCode(), null, item.getGtipCode(), item.getOriginCountry()));
         }
 
         String uuid = invoice.getEfaturaUuid() != null ? invoice.getEfaturaUuid() : UblXmlBuilder.newUuid();
-        String xml = ublXmlBuilder.buildInvoiceXml(
+        String xml = ublXmlBuilder.buildInvoiceXml(new UblXmlBuilder.InvoiceUbl(
                 invoice.getInvoiceNumber(), uuid, invoice.getInvoiceDate(),
                 invoice.getInvoiceType() == null ? "SATIS" : invoice.getInvoiceType(),
                 invoice.getInvoiceProfile(), invoice.getCurrency(),
+                invoice.getExchangeRate(),
                 sellerParty, customerParty, lines,
-                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal());
+                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal(),
+                invoice.getWithholdingTaxTotal(), invoice.getHeaderDiscountAmount(),
+                invoice.getPaymentMeansCode(), invoice.getDueDate(), null,
+                ublDelivery(invoice), ublInternetSales(invoice),
+                invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
+                invoice.getNotes()));
 
         EInvoiceIntegratorClient.IntegratorSendResult result =
                 eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, xml);
@@ -421,6 +436,10 @@ public class SalesInvoiceService {
         if (invoice.getPaymentType() != null) {
             extraFields.put("payment_type", invoice.getPaymentType().name());
         }
+        // bkz. PROGRESS madde 132 FAZ A - istisna faturası yevmiye kuralı koşulu.
+        if (invoice.getInvoiceType() != null) {
+            extraFields.put("invoice_type", invoice.getInvoiceType());
+        }
         PostingContext context = PostingContext.builder()
                 .companyId(invoice.getCompanyId())
                 .eventType(PostingEventType.SALES_INVOICE_APPROVED)
@@ -429,6 +448,7 @@ public class SalesInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
                 .currency(invoice.getCurrency())
                 .partyType(com.serp.domain.common.PartyType.CUSTOMER)
@@ -593,6 +613,10 @@ public class SalesInvoiceService {
         if (invoice.getPaymentType() != null) {
             extraFields.put("payment_type", invoice.getPaymentType().name());
         }
+        // bkz. PROGRESS madde 132 FAZ A - istisna faturası yevmiye kuralı koşulu.
+        if (invoice.getInvoiceType() != null) {
+            extraFields.put("invoice_type", invoice.getInvoiceType());
+        }
         PostingContext context = PostingContext.builder()
                 .companyId(invoice.getCompanyId())
                 .eventType(PostingEventType.SALES_INVOICE_CANCELLED)
@@ -601,6 +625,7 @@ public class SalesInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
@@ -732,6 +757,29 @@ public class SalesInvoiceService {
      * gruplayıp matrah/KDV kırılımı üretir; {@link com.serp.engine.VatRateAccountRouter} yevmiye
      * fişinde 600.xx / 391.xx satırlarını doğru KDV alt hesabına böler. Onay (confirmEfatura) ve
      * iptal (cancelApproved) akışları AYNI kırılımı kullanır (simetri). */
+    /** bkz. PROGRESS madde 132 FAZ A - UBL teslimat bloğu (Incoterms + taşıyıcı + plaka). */
+    private UblXmlBuilder.Delivery ublDelivery(Invoice invoice) {
+        boolean any = invoice.getDeliveryTerms() != null || invoice.getCarrierCompany() != null
+                || invoice.getVehiclePlate() != null || invoice.getWaybillDate() != null;
+        if (!any) {
+            return null;
+        }
+        return new UblXmlBuilder.Delivery(
+                invoice.getDeliveryTerms(), invoice.getCarrierCompany(), null,
+                invoice.getVehiclePlate(), invoice.getWaybillDate());
+    }
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-096]) - e-Arşiv internet satışı bloğu. */
+    private UblXmlBuilder.InternetSales ublInternetSales(Invoice invoice) {
+        if (invoice.getEarsivSiteUrl() == null || invoice.getEarsivSiteUrl().isBlank()) {
+            return null;
+        }
+        return new UblXmlBuilder.InternetSales(
+                invoice.getEarsivSiteUrl(), invoice.getEarsivPaymentMethod(), invoice.getEarsivPaymentAgent(),
+                invoice.getEarsivPaymentDate(), invoice.getEarsivCarrierName(), invoice.getEarsivCarrierVkn(),
+                invoice.getEarsivShipmentDate());
+    }
+
     private java.util.List<com.serp.engine.VatBreakdownLine> vatBreakdownOf(Invoice invoice) {
         java.util.List<VatBreakdownFactory.Line> lines = new java.util.ArrayList<>();
         for (InvoiceItem it : invoice.getItems()) {

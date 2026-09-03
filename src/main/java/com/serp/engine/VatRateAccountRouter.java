@@ -41,7 +41,9 @@ public class VatRateAccountRouter {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VatRateAccountRouter.class);
 
     private static final Set<AmountBasis> SPLITTABLE_BASES =
-            Set.of(AmountBasis.NET_TOTAL, AmountBasis.VAT_TOTAL, AmountBasis.COST_TOTAL);
+            Set.of(AmountBasis.NET_TOTAL, AmountBasis.VAT_TOTAL, AmountBasis.COST_TOTAL,
+                    // bkz. PROGRESS madde 132 FAZ A - tevkifat sonrası kalan KDV de oran-bazlı bölünür.
+                    AmountBasis.VAT_MINUS_WITHHOLDING);
 
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final AccountCodeResolver accountCodeResolver;
@@ -115,7 +117,10 @@ public class VatRateAccountRouter {
     private static BigDecimal portionFor(VatBreakdownLine entry, AmountBasis basis) {
         return switch (basis) {
             case NET_TOTAL -> entry.netAmount();
-            case VAT_TOTAL -> entry.vatAmount();
+            // bkz. PROGRESS madde 132 FAZ A - VAT_MINUS_WITHHOLDING toplam tutarı (=vat−tevkif)
+            // oran-bazlı ham KDV payına ORANTILI dağıtılır; son satır yuvarlama artığını üstlenir
+            // (route() içindeki genel algoritma). Tevkifat tek oranlıysa doğrudan doğru hesaba düşer.
+            case VAT_TOTAL, VAT_MINUS_WITHHOLDING -> entry.vatAmount();
             case COST_TOTAL -> entry.costAmount();
             default -> BigDecimal.ZERO;
         };

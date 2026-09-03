@@ -243,6 +243,9 @@ public class ProductController {
         product.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         product.setSecondaryUnit(request.getSecondaryUnit());
         product.setSecondaryUnitMultiplier(request.getSecondaryUnitMultiplier());
+        product.setWithholdingCode(request.getWithholdingCode() == null || request.getWithholdingCode().isBlank() ? null : request.getWithholdingCode().trim());
+        product.setGtipCode(request.getGtipCode() == null || request.getGtipCode().isBlank() ? null : request.getGtipCode().trim());
+        product.setOriginCountry(request.getOriginCountry() == null || request.getOriginCountry().isBlank() ? null : request.getOriginCountry().trim());
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -322,6 +325,9 @@ public class ProductController {
         dto.setMinimumSalePrice(product.getMinimumSalePrice());
         dto.setMinimumPurchasePrice(product.getMinimumPurchasePrice());
         dto.setMinimumMarginPercent(product.getMinimumMarginPercent());
+        dto.setWithholdingCode(product.getWithholdingCode());
+        dto.setGtipCode(product.getGtipCode());
+        dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);
         }

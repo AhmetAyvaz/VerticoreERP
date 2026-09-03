@@ -29,6 +29,24 @@ public class InvoiceDto {
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
+    /** bkz. PROGRESS madde 132 FAZ A - toplam tevkif KDV (salt-okunur, sunucu hesaplar). */
+    private BigDecimal withholdingTaxTotal;
+    /** Salt-okunur: alıcının/satıcının el değiştiren tutarı = grandTotal − withholdingTaxTotal. */
+    private BigDecimal payableTotal;
+    // bkz. PROGRESS madde 132 FAZ A - istisna / döviz / dip iskonto / e-Arşiv internet satış
+    private String taxExemptionReasonCode;
+    private String taxExemptionReason;
+    private BigDecimal exchangeRate;
+    private BigDecimal headerDiscountAmount;
+    private String deliveryTerms;
+    private String paymentMeansCode;
+    private String earsivSiteUrl;
+    private String earsivPaymentMethod;
+    private String earsivPaymentAgent;
+    private java.time.LocalDate earsivPaymentDate;
+    private String earsivCarrierVkn;
+    private String earsivCarrierName;
+    private java.time.LocalDate earsivShipmentDate;
     private String source;
     private String carrierCompany;
     private String driverName;

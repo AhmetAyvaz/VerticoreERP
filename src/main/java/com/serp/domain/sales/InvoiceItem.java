@@ -52,8 +52,41 @@ public class InvoiceItem {
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 
+    /** @deprecated bkz. PROGRESS madde 132 - {@link #withholdingCode} + kesir kullanılır; oran alanı
+     * geriye uyum için korunur (eski kayıtlar). */
+    @Deprecated
     @Column(name = "withholding_rate", precision = 5, scale = 2)
     private BigDecimal withholdingRate = BigDecimal.ZERO;
+
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV kısmi tevkifatı ──
+    /** GİB tevkifat kodu ("601"..."627"); null → tevkifat yok. */
+    @Column(name = "withholding_code", length = 10)
+    private String withholdingCode;
+
+    /** Tevkifat kesri payı snapshot'ı (ör. 7 → 7/10). */
+    @Column(name = "withholding_numerator")
+    private Integer withholdingNumerator;
+
+    /** Tevkifat kesri paydası snapshot'ı (ör. 10). */
+    @Column(name = "withholding_denominator")
+    private Integer withholdingDenominator;
+
+    /** Bu kalemde tevkif edilen KDV tutarı (hesaplanan KDV × kesir). */
+    @Column(name = "withholding_tax_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal withholdingTaxAmount = BigDecimal.ZERO;
+
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-046 / TC-VERGI-107]) - istisna / GTİP / menşe ──
+    /** GİB istisna gerekçe kodu (301 ihracat, 351 diplomatik ...); null → KDV'li normal kalem. */
+    @Column(name = "tax_exemption_reason_code", length = 10)
+    private String taxExemptionReasonCode;
+
+    /** GTİP (Gümrük Tarife İstatistik Pozisyonu) - ihracat/ithalat kalemleri için. */
+    @Column(name = "gtip_code", length = 20)
+    private String gtipCode;
+
+    /** Menşe ülke (ISO-3166 alpha-2, ör. "TR", "DE"). */
+    @Column(name = "origin_country", length = 3)
+    private String originCountry;
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;

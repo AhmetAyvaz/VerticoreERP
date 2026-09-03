@@ -33,6 +33,16 @@ public class PurchaseInvoiceItem {
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV tevkifatı (sorumlu sıfatıyla) ──
+    @Column(name = "withholding_code", length = 10)
+    private String withholdingCode;
+    @Column(name = "withholding_numerator")
+    private Integer withholdingNumerator;
+    @Column(name = "withholding_denominator")
+    private Integer withholdingDenominator;
+    @Column(name = "withholding_tax_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal withholdingTaxAmount = BigDecimal.ZERO;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 

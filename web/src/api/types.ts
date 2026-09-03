@@ -249,6 +249,14 @@ export interface InvoiceItem {
   discountAmount?: number
   vatRate: number
   withholdingRate?: number
+  /** bkz. PROGRESS madde 132 FAZ A - GİB tevkifat kodu + salt-okunur kesir/hesaplanan tevkif KDV. */
+  withholdingCode?: string
+  withholdingNumerator?: number
+  withholdingDenominator?: number
+  withholdingTaxAmount?: number
+  taxExemptionReasonCode?: string
+  gtipCode?: string
+  originCountry?: string
   lineTotal?: number
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
   unitMultiplier?: number
@@ -826,6 +834,22 @@ export interface Invoice {
   netTotal?: number
   vatTotal?: number
   grandTotal?: number
+  /** bkz. PROGRESS madde 132 FAZ A - tevkifat / istisna / döviz / dip iskonto / e-Arşiv internet satış. */
+  withholdingTaxTotal?: number
+  payableTotal?: number
+  taxExemptionReasonCode?: string
+  taxExemptionReason?: string
+  exchangeRate?: number
+  headerDiscountAmount?: number
+  deliveryTerms?: string
+  paymentMeansCode?: string
+  earsivSiteUrl?: string
+  earsivPaymentMethod?: string
+  earsivPaymentAgent?: string
+  earsivPaymentDate?: string
+  earsivCarrierVkn?: string
+  earsivCarrierName?: string
+  earsivShipmentDate?: string
   source?: 'STANDARD' | 'POS' | 'VAN_SALES'
   carrierCompany?: string
   driverName?: string

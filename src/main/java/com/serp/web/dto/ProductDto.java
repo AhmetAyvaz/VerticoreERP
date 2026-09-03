@@ -49,4 +49,8 @@ public class ProductDto {
     private BigDecimal minimumSalePrice;
     private BigDecimal minimumPurchasePrice;
     private BigDecimal minimumMarginPercent;
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - varsayılan GİB tevkifat kodu. */
+    private String withholdingCode;
+    private String gtipCode;
+    private String originCountry;
 }

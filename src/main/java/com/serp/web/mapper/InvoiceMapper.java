@@ -34,6 +34,22 @@ public class InvoiceMapper {
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
+        // bkz. PROGRESS madde 132 FAZ A - tevkifat / istisna / döviz / dip iskonto / e-Arşiv
+        dto.setWithholdingTaxTotal(invoice.getWithholdingTaxTotal());
+        dto.setPayableTotal(nz(invoice.getGrandTotal()).subtract(nz(invoice.getWithholdingTaxTotal())));
+        dto.setTaxExemptionReasonCode(invoice.getTaxExemptionReasonCode());
+        dto.setTaxExemptionReason(invoice.getTaxExemptionReason());
+        dto.setExchangeRate(invoice.getExchangeRate());
+        dto.setHeaderDiscountAmount(invoice.getHeaderDiscountAmount());
+        dto.setDeliveryTerms(invoice.getDeliveryTerms());
+        dto.setPaymentMeansCode(invoice.getPaymentMeansCode());
+        dto.setEarsivSiteUrl(invoice.getEarsivSiteUrl());
+        dto.setEarsivPaymentMethod(invoice.getEarsivPaymentMethod());
+        dto.setEarsivPaymentAgent(invoice.getEarsivPaymentAgent());
+        dto.setEarsivPaymentDate(invoice.getEarsivPaymentDate());
+        dto.setEarsivCarrierVkn(invoice.getEarsivCarrierVkn());
+        dto.setEarsivCarrierName(invoice.getEarsivCarrierName());
+        dto.setEarsivShipmentDate(invoice.getEarsivShipmentDate());
         dto.setSource(invoice.getSource().name());
         dto.setCarrierCompany(invoice.getCarrierCompany());
         dto.setDriverName(invoice.getDriverName());
@@ -67,6 +83,13 @@ public class InvoiceMapper {
             itemDto.setDiscountAmount(item.getDiscountAmount());
             itemDto.setVatRate(item.getVatRate());
             itemDto.setWithholdingRate(item.getWithholdingRate());
+            itemDto.setWithholdingCode(item.getWithholdingCode());
+            itemDto.setWithholdingNumerator(item.getWithholdingNumerator());
+            itemDto.setWithholdingDenominator(item.getWithholdingDenominator());
+            itemDto.setWithholdingTaxAmount(item.getWithholdingTaxAmount());
+            itemDto.setTaxExemptionReasonCode(item.getTaxExemptionReasonCode());
+            itemDto.setGtipCode(item.getGtipCode());
+            itemDto.setOriginCountry(item.getOriginCountry());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
@@ -104,5 +127,9 @@ public class InvoiceMapper {
             // hata durumunda rozet boş kalır - liste render'ını bloke etmez
         }
         return dto;
+    }
+
+    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
     }
 }

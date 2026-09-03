@@ -60,6 +60,9 @@ public class SalesInvoiceController {
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
     private final com.serp.service.IdempotencyService idempotencyService;
+    private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
+    private final com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository;
+    private final com.serp.service.ExchangeRateService exchangeRateService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -81,7 +84,13 @@ public class SalesInvoiceController {
             com.serp.service.pricing.PricingOverrideService pricingOverrideService,
             com.serp.service.OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.DocumentPricingService documentPricingService,
-            com.serp.service.IdempotencyService idempotencyService) {
+            com.serp.service.IdempotencyService idempotencyService,
+            com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
+            com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository,
+            com.serp.service.ExchangeRateService exchangeRateService) {
+        this.taxExemptionReasonRepository = taxExemptionReasonRepository;
+        this.exchangeRateService = exchangeRateService;
+        this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
         this.idempotencyService = idempotencyService;
         this.documentPricingService = documentPricingService;
         this.invoiceRepository = invoiceRepository;
@@ -409,6 +418,44 @@ public class SalesInvoiceController {
         invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         invoice.setNotes(request.getNotes());
 
+        // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-046/096/107], [TC-FIYAT-002]) ──
+        invoice.setHeaderDiscountAmount(request.getHeaderDiscountAmount() == null
+                ? BigDecimal.ZERO : request.getHeaderDiscountAmount());
+        invoice.setDeliveryTerms(blankNull(request.getDeliveryTerms()));
+        invoice.setPaymentMeansCode(blankNull(request.getPaymentMeansCode()));
+        // İstisna / özel matrah: invoice_type ISTISNA/IHRACAT ise gerekçe kodu ZORUNLU (GİB).
+        String invType = request.getInvoiceType();
+        if ("ISTISNA".equals(invType) || "IHRACAT".equals(invType)) {
+            String exCode = blankNull(request.getTaxExemptionReasonCode());
+            if (exCode == null) {
+                throw new BusinessRuleViolationException(
+                        "Fatura tipi " + invType + " için istisna/özel matrah gerekçe kodu zorunludur (GİB kod listesi).");
+            }
+            var reason = taxExemptionReasonRepository.findByCompanyIdAndCode(companyId, exCode)
+                    .filter(r -> Boolean.TRUE.equals(r.getIsActive()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Geçersiz/pasif istisna kodu: " + exCode));
+            invoice.setTaxExemptionReasonCode(exCode);
+            invoice.setTaxExemptionReason(request.getTaxExemptionReason() != null
+                    ? request.getTaxExemptionReason() : reason.getName());
+        } else {
+            invoice.setTaxExemptionReasonCode(null);
+            invoice.setTaxExemptionReason(null);
+        }
+        // e-Arşiv internet satışı alanları (profil EARSIV + site url doldurulmuşsa)
+        invoice.setEarsivSiteUrl(blankNull(request.getEarsivSiteUrl()));
+        invoice.setEarsivPaymentMethod(blankNull(request.getEarsivPaymentMethod()));
+        invoice.setEarsivPaymentAgent(blankNull(request.getEarsivPaymentAgent()));
+        invoice.setEarsivPaymentDate(request.getEarsivPaymentDate());
+        invoice.setEarsivCarrierVkn(blankNull(request.getEarsivCarrierVkn()));
+        invoice.setEarsivCarrierName(blankNull(request.getEarsivCarrierName()));
+        invoice.setEarsivShipmentDate(request.getEarsivShipmentDate());
+        // Dövizli fatura → fatura tarihindeki TCMB satış kuru snapshot'ı (raporlar TL karşılığı için).
+        if (invoice.getCurrency() != null && !"TRY".equals(invoice.getCurrency())) {
+            invoice.setExchangeRate(exchangeRateService.sellingRateInTry(invoice.getCurrency(), request.getInvoiceDate()));
+        } else {
+            invoice.setExchangeRate(null);
+        }
+
         // bkz. PROGRESS madde 130 (test.md BUG-C-001 / BUG-L-001) - fatura kalemi KDV oranı
         // beyaz listeye (ORDER_ALLOWED_VAT_RATES, varsayılan 0,1,10,20) göre doğrulanır; geçersiz
         // master-data seçiminin ürettiği null oran da reddedilir (sessiz 0-KDV faturası engellenir).
@@ -418,6 +465,7 @@ public class SalesInvoiceController {
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
+        BigDecimal withholdingTotal = BigDecimal.ZERO;
         for (InvoiceItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -458,6 +506,32 @@ public class SalesInvoiceController {
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
                     itemDto.getDiscountAmount(), itemDto.getVatRate(), unitMultiplier);
+
+            // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV kısmi tevkifatı: kalem tevkifat
+            // kodu (istemci veya ürün varsayılanı) → kesir → tevkif edilen KDV (alt sınır kontrollü).
+            String whCode = itemDto.getWithholdingCode();
+            if ((whCode == null || whCode.isBlank()) && itemDto.getProductId() != null) {
+                whCode = productRepository.findById(itemDto.getProductId())
+                        .map(com.serp.domain.inventory.Product::getWithholdingCode).orElse(null);
+            }
+            Integer whNum = null;
+            Integer whDen = null;
+            BigDecimal withheldVat = BigDecimal.ZERO;
+            if (whCode != null && !whCode.isBlank()) {
+                var wtc = withholdingTaxCodeRepository.findByCompanyIdAndCode(companyId, whCode.trim())
+                        .filter(w -> Boolean.TRUE.equals(w.getIsActive()))
+                        .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException(
+                                "Geçersiz/pasif tevkifat kodu: " + itemDto.getWithholdingCode()));
+                whNum = wtc.getNumerator();
+                whDen = wtc.getDenominator();
+                BigDecimal lowerLimit = systemParameterService.getBigDecimal(
+                        companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO);
+                withheldVat = com.serp.service.WithholdingCalculator.withheldVat(
+                        totals.vat(), totals.grand(), whNum, whDen, lowerLimit);
+            } else {
+                whCode = null;
+            }
+
             InvoiceItem item = new InvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
@@ -472,6 +546,23 @@ public class SalesInvoiceController {
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
             item.setWithholdingRate(itemDto.getWithholdingRate());
+            item.setWithholdingCode(whCode);
+            item.setWithholdingNumerator(whNum);
+            item.setWithholdingDenominator(whDen);
+            item.setWithholdingTaxAmount(withheldVat);
+            // bkz. PROGRESS madde 132 FAZ A - kalem istisna kodu / GTİP / menşe (istemci veya ürün varsayılanı).
+            item.setTaxExemptionReasonCode(blankNull(itemDto.getTaxExemptionReasonCode()) != null
+                    ? itemDto.getTaxExemptionReasonCode().trim()
+                    : ("ISTISNA".equals(request.getInvoiceType()) || "IHRACAT".equals(request.getInvoiceType())
+                            ? invoice.getTaxExemptionReasonCode() : null));
+            item.setGtipCode(blankNull(itemDto.getGtipCode()) != null ? itemDto.getGtipCode().trim()
+                    : (itemDto.getProductId() == null ? null
+                       : productRepository.findById(itemDto.getProductId())
+                               .map(com.serp.domain.inventory.Product::getGtipCode).orElse(null)));
+            item.setOriginCountry(blankNull(itemDto.getOriginCountry()) != null ? itemDto.getOriginCountry().trim()
+                    : (itemDto.getProductId() == null ? null
+                       : productRepository.findById(itemDto.getProductId())
+                               .map(com.serp.domain.inventory.Product::getOriginCountry).orElse(null)));
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
@@ -502,15 +593,33 @@ public class SalesInvoiceController {
             invoice.getItems().add(item);
             net = net.add(totals.net());
             vat = vat.add(totals.vat());
+            withholdingTotal = withholdingTotal.add(withheldVat);
+        }
+        // bkz. PROGRESS madde 132 FAZ A ([TC-FIYAT-002]) - belge (dip) iskontosu: matrahı ve
+        // KDV'yi orantılı azaltır (KDV Genel Uygulama Tebliği: belge düzeyi AllowanceCharge).
+        BigDecimal headerDisc = invoice.getHeaderDiscountAmount() == null
+                ? BigDecimal.ZERO : invoice.getHeaderDiscountAmount();
+        if (headerDisc.signum() > 0 && net.signum() > 0) {
+            if (headerDisc.compareTo(net) > 0) {
+                throw new BusinessRuleViolationException("Belge geneli iskonto, matrah toplamını aşamaz.");
+            }
+            BigDecimal ratio = net.subtract(headerDisc).divide(net, 8, java.math.RoundingMode.HALF_UP);
+            vat = vat.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP);
+            net = net.subtract(headerDisc);
         }
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+        invoice.setWithholdingTaxTotal(withholdingTotal);
 
         salesRuleValidationService.validateRiskLimit(companyId, request.getCustomerId(), invoice.getGrandTotal());
         salesRuleValidationService.validateOverduePolicy(companyId, request.getCustomerId());
 
         return invoice;
+    }
+
+    private static String blankNull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     /** bkz. GÖREV bölüm 11 (madde 63) - "Taslak" durumundaki bir faturayı "Onay Bekliyor"a

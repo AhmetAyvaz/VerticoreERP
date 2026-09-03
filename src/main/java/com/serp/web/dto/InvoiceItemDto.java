@@ -19,7 +19,18 @@ public class InvoiceItemDto {
     private BigDecimal discount2;
     private BigDecimal discountAmount;
     private BigDecimal vatRate;
+    @Deprecated
     private BigDecimal withholdingRate;
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - GİB tevkifat kodu; null → tevkifat yok. */
+    private String withholdingCode;
+    /** Salt-okunur (sunucu doldurur): kesir + hesaplanan tevkif KDV. */
+    private Integer withholdingNumerator;
+    private Integer withholdingDenominator;
+    private BigDecimal withholdingTaxAmount;
+    /** bkz. PROGRESS madde 132 FAZ A - istisna / GTİP / menşe. */
+    private String taxExemptionReasonCode;
+    private String gtipCode;
+    private String originCountry;
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
     private BigDecimal unitMultiplier;

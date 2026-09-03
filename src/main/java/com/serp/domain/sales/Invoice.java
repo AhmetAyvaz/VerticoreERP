@@ -69,6 +69,46 @@ public class Invoice {
     @Column(name = "grand_total", precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - belgedeki kalemlerin toplam tevkif KDV'si.
+     * {@code grandTotal} bu tutarı İÇERMEZ değil - grand tam KDV'li; tevkif kısmı satıcı tarafından
+     * tahsil edilmez / alıcı tarafından beyan edilir. Yevmiye ve UBL bu alanı kullanır. */
+    @Column(name = "withholding_tax_total", precision = 18, scale = 2, nullable = false)
+    private BigDecimal withholdingTaxTotal = BigDecimal.ZERO;
+
+    // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-046/096/107], [TC-FIYAT-002]) ──
+    /** GİB istisna gerekçe kodu (fatura tipi ISTISNA/IHRACAT iken). */
+    @Column(name = "tax_exemption_reason_code", length = 10)
+    private String taxExemptionReasonCode;
+    @Column(name = "tax_exemption_reason", columnDefinition = "TEXT")
+    private String taxExemptionReason;
+    /** Belge para birimi TL değilse fatura tarihindeki TCMB satış kuru snapshot'ı. */
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
+    /** Belge (dip) iskontosu - tüm kalemlere orantılı yansır (kalem iskontolarına EK). */
+    @Column(name = "header_discount_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal headerDiscountAmount = BigDecimal.ZERO;
+    /** Incoterms teslim şekli (EXW/FOB/CIF...) - ihracat faturası. */
+    @Column(name = "delivery_terms", length = 20)
+    private String deliveryTerms;
+    /** UBL PaymentMeansCode (10=nakit, 42=havale/EFT, 48=kredi kartı, 1=belirtilmemiş). */
+    @Column(name = "payment_means_code", length = 10)
+    private String paymentMeansCode;
+    // e-Arşiv internet satışı (profil EARSIV + internet satışı işaretli iken zorunlu)
+    @Column(name = "earsiv_site_url", length = 300)
+    private String earsivSiteUrl;
+    @Column(name = "earsiv_payment_method", length = 30)
+    private String earsivPaymentMethod;
+    @Column(name = "earsiv_payment_agent", length = 120)
+    private String earsivPaymentAgent;
+    @Column(name = "earsiv_payment_date")
+    private LocalDate earsivPaymentDate;
+    @Column(name = "earsiv_carrier_vkn", length = 11)
+    private String earsivCarrierVkn;
+    @Column(name = "earsiv_carrier_name", length = 200)
+    private String earsivCarrierName;
+    @Column(name = "earsiv_shipment_date")
+    private LocalDate earsivShipmentDate;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private DocumentSource source = DocumentSource.STANDARD;

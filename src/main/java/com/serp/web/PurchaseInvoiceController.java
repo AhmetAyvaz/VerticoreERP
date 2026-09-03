@@ -42,6 +42,8 @@ public class PurchaseInvoiceController {
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
     private final com.serp.service.IdempotencyService idempotencyService;
+    private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
+    private final com.serp.service.SystemParameterService systemParameterService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -56,7 +58,11 @@ public class PurchaseInvoiceController {
             com.serp.repository.CreditNoteRepository creditNoteRepository,
             com.serp.service.OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.DocumentPricingService documentPricingService,
-            com.serp.service.IdempotencyService idempotencyService) {
+            com.serp.service.IdempotencyService idempotencyService,
+            com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
+            com.serp.service.SystemParameterService systemParameterService) {
+        this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
+        this.systemParameterService = systemParameterService;
         this.idempotencyService = idempotencyService;
         this.documentPricingService = documentPricingService;
         this.orderReferenceValidator = orderReferenceValidator;
@@ -257,6 +263,7 @@ public class PurchaseInvoiceController {
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
+        BigDecimal withholdingTotal = BigDecimal.ZERO;
         for (PurchaseInvoiceItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -282,11 +289,38 @@ public class PurchaseInvoiceController {
                     ? lp.finalUnitPrice : itemDto.getUnitPrice();
             LineTotals totals = PricingCalculator.computeLine(
                     itemDto.getQuantity(), effectiveUnitPrice, null, null, null, itemDto.getVatRate(), unitMultiplier);
+
+            // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - alış tarafı KDV tevkifatı (sorumlu sıfatıyla).
+            String whCode = itemDto.getWithholdingCode();
+            if ((whCode == null || whCode.isBlank()) && itemDto.getProductId() != null) {
+                whCode = productRepository.findById(itemDto.getProductId())
+                        .map(com.serp.domain.inventory.Product::getWithholdingCode).orElse(null);
+            }
+            Integer whNum = null;
+            Integer whDen = null;
+            BigDecimal withheldVat = BigDecimal.ZERO;
+            if (whCode != null && !whCode.isBlank()) {
+                var wtc = withholdingTaxCodeRepository.findByCompanyIdAndCode(companyId, whCode.trim())
+                        .filter(w -> Boolean.TRUE.equals(w.getIsActive()))
+                        .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException(
+                                "Geçersiz/pasif tevkifat kodu: " + itemDto.getWithholdingCode()));
+                whNum = wtc.getNumerator();
+                whDen = wtc.getDenominator();
+                withheldVat = com.serp.service.WithholdingCalculator.withheldVat(totals.vat(), totals.grand(),
+                        whNum, whDen, systemParameterService.getBigDecimal(companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO));
+            } else {
+                whCode = null;
+            }
+
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitPrice(effectiveUnitPrice);
             item.setVatRate(itemDto.getVatRate());
+            item.setWithholdingCode(whCode);
+            item.setWithholdingNumerator(whNum);
+            item.setWithholdingDenominator(whDen);
+            item.setWithholdingTaxAmount(withheldVat);
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
@@ -294,10 +328,12 @@ public class PurchaseInvoiceController {
             invoice.getItems().add(item);
             net = net.add(totals.net());
             vat = vat.add(totals.vat());
+            withholdingTotal = withholdingTotal.add(withheldVat);
         }
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+        invoice.setWithholdingTaxTotal(withholdingTotal);
 
         return invoice;
     }

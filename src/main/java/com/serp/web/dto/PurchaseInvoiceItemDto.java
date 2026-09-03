@@ -13,6 +13,11 @@ public class PurchaseInvoiceItemDto {
     private BigDecimal quantity;
     private BigDecimal unitPrice;
     private BigDecimal vatRate;
+    /** bkz. PROGRESS madde 132 FAZ A - KDV tevkifatı (sorumlu sıfatıyla). */
+    private String withholdingCode;
+    private Integer withholdingNumerator;
+    private Integer withholdingDenominator;
+    private BigDecimal withholdingTaxAmount;
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItemDto.unitMultiplier ile AYNI. */
     private BigDecimal unitMultiplier;

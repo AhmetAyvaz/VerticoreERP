@@ -70,6 +70,18 @@ public class Product {
     @Column(name = "default_discount_rate", precision = 5, scale = 2)
     private BigDecimal defaultDiscountRate = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - ürün seçilince fatura kalemine otomatik
+     * dolacak varsayılan GİB tevkifat kodu; null → tevkifata tabi değil. */
+    @Column(name = "withholding_code", length = 10)
+    private String withholdingCode;
+
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-107]) - GTİP + menşe (ihracat kalemlerine otomatik). */
+    @Column(name = "gtip_code", length = 20)
+    private String gtipCode;
+
+    @Column(name = "origin_country", length = 3)
+    private String originCountry;
+
     // bkz. PROGRESS madde 126 - Pricing & Contract Engine (spec §6 Validation Engine, §4.4 Kit Pricing).
     /** Minimum satış birim fiyatı - altına düşen fiyat Validation Engine'e takılır (parametrik aksiyon). */
     @Column(name = "minimum_sale_price", precision = 18, scale = 4)

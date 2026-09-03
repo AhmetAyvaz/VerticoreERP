@@ -34,6 +34,7 @@ public class PurchaseInvoiceMapper {
         dto.setNetTotal(invoice.getNetTotal());
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
+        dto.setWithholdingTaxTotal(invoice.getWithholdingTaxTotal());
         dto.setInvoiceProfile(invoice.getInvoiceProfile());
         dto.setInvoiceType(invoice.getInvoiceType());
         dto.setWaybillNumber(invoice.getWaybillNumber());
@@ -57,6 +58,10 @@ public class PurchaseInvoiceMapper {
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setVatRate(item.getVatRate());
+            itemDto.setWithholdingCode(item.getWithholdingCode());
+            itemDto.setWithholdingNumerator(item.getWithholdingNumerator());
+            itemDto.setWithholdingDenominator(item.getWithholdingDenominator());
+            itemDto.setWithholdingTaxAmount(item.getWithholdingTaxAmount());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());

@@ -85,6 +85,11 @@ public class PurchaseInvoice {
     @Column(name = "grand_total", precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - alıcı sorumlu sıfatıyla tevkif ettiği
+     * toplam KDV (2 No.lu KDV Beyannamesi; yevmiyede 360.03'e). */
+    @Column(name = "withholding_tax_total", precision = 18, scale = 2, nullable = false)
+    private BigDecimal withholdingTaxTotal = BigDecimal.ZERO;
+
     /** field_definitions: purchases.invoices.form / invoice_profile, invoice_type, waybill_number, order_number, contract_number (bkz. V11). */
     @Column(name = "invoice_profile", length = 30)
     private String invoiceProfile;

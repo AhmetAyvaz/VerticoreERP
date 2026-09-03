@@ -29,5 +29,13 @@ public enum AmountBasis {
     /** Banka masrafı üzerinden hesaplanan KDV. */
     BANK_FEE_VAT_AMOUNT,
     /** bkz. bölüm 3 - Cari Bakiyeden Fatura Kapama (Mahsup): mahsup edilen fatura tutarı. */
-    OFFSET_AMOUNT
+    OFFSET_AMOUNT,
+
+    // ── bkz. PROGRESS madde 132 FAZ A - KDV Tevkifatı ([TC-VERGI-003]) ──
+    /** Belgenin toplam tevkif edilen KDV'si (satıcı tahsil etmez; alıcı 2 No.lu beyanname). */
+    WITHHOLDING_VAT_TOTAL,
+    /** grand_total − tevkif KDV (satışta alıcının ödediği / alışta satıcıya ödenen tutar). */
+    GRAND_MINUS_WITHHOLDING,
+    /** vat_total − tevkif KDV (satıcının GERÇEK 391 KDV yükümlülüğü). */
+    VAT_MINUS_WITHHOLDING
 }

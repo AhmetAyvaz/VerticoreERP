@@ -8,101 +8,249 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. kullanicinin "GİB'e Gönder... tam bir UBL-TR 2.1 XML paketleme motoru... tetiklensin"
- * talimati. Bu sinif Satis/Alis Faturasi (UBL {@code Invoice}) ve İrsaliye (UBL {@code
- * DespatchAdvice}) belgelerini, GİB'in resmi UBL-TR 2.1 profilinin cekirdek elemanlarini
- * (UBLVersionID/ProfileID/UUID, Taraf VKN/TCKN+Unvan+Adres, Kalemler, Matrah, KDV,
- * LegalMonetaryTotal) dogru sirada ve gecerli XML olarak ureten HAFIF (harici UBL/JAXB
- * kutuphanesi eklenmeden, duz metin + kacis/escape ile) bir serileyicidir.
+ * bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003] / [TC-VERGI-046] / [TC-VERGI-096] /
+ * [TC-VERGI-107]) - UBL-TR 2.1 Satış/Alış Faturası (UBL {@code Invoice}) ve İrsaliye
+ * ({@code DespatchAdvice}) serileyicisi.
  *
- * <p><b>Durustce belgelenmis kapsam siniri:</b> uretilen XML, GİB'in resmi UBL-TR 2.1
- * XSD/Schematron kural setine karsi DOGRULANMAMISTIR ve Mali Muhur/e-imza icermez - gercek bir
- * GİB test/canli ortamina karsi calisan bir entegrasyon icin bu iki adim (semantik dogrulama +
- * imzalama) ayrica gereklidir; bu projenin sandbox ortaminda gercek GİB kimlik bilgileri
- * olmadigindan test edilemez (bkz. serp-spec.md "e-Fatura gerçek API" - Faz 2). Burada uretilen
- * belge, kullanicinin istedigi TUM alanlari (VKN, Cari, Kalemler, Matrah, KDV, UUID) yapisal
- * olarak dogru bir UBL-TR iskeletinde tasir ve gercek bir entegrator HTTP servisine POST
- * edilebilir gercek bir XML govdesidir - "sahte/placeholder" bir metin DEGILDIR.
+ * <p>madde 132 ile eklenenler: {@code cac:AllowanceCharge} (kalem/belge iskontosu),
+ * {@code cac:WithholdingTaxTotal} + {@code TaxTypeCode} (KDV tevkifatı),
+ * {@code cac:TaxCategory/cac:TaxExemptionReasonCode+Reason} (istisna/özel matrah),
+ * {@code cac:PaymentMeans} (ödeme şekli), {@code cac:Delivery} (teslimat),
+ * {@code cac:AdditionalDocumentReference} (sipariş/irsaliye referansı) ve e-Arşiv
+ * {@code InternetSatis} bloğu (opsiyonel).
+ *
+ * <p><b>Kapsam sınırı:</b> üretilen XML, GİB resmi UBL-TR 2.1 XSD/Schematron kural setine
+ * karşı DOĞRULANMAMIŞTIR ve Mali Mühür/e-imza içermez (Faz 2). Yapısal olarak geçerli,
+ * entegratöre POST edilebilir gerçek bir XML gövdesidir.
  */
 @Component
 public class UblXmlBuilder {
 
-    /** Tek bir belge tarafini (satici veya alici) temsil eder - hem Musteri/Tedarikci hem de
-     * kendi Company kaydimiz bu ortak sekle donusturulerek AYNI XML uretim kodu kullanilir. */
-    public record Party(String taxNumber, String name, String taxOffice, String address) {
+    /** Belge tarafı (satıcı/alıcı). */
+    public record Party(String taxNumber, String name, String taxOffice, String address,
+                        String country, String city, String district) {
         public Party {
             taxNumber = blankToDash(taxNumber);
             name = blankToDash(name);
             taxOffice = blankToDash(taxOffice);
             address = blankToDash(address);
         }
+        /** Geriye uyumlu 4 arg kurucu. */
+        public Party(String taxNumber, String name, String taxOffice, String address) {
+            this(taxNumber, name, taxOffice, address, "Türkiye", null, null);
+        }
     }
 
-    /** Tek bir fatura/irsaliye kalemi. */
+    /** Fatura kalemi (tevkifat + istisna + iskonto dahil). */
     public record Line(
             String stockCode, String productName, String unit, BigDecimal quantity, BigDecimal unitPrice,
-            BigDecimal lineNet, BigDecimal vatRate, BigDecimal vatAmount) {}
+            BigDecimal lineNet, BigDecimal vatRate, BigDecimal vatAmount,
+            BigDecimal lineDiscount,
+            String withholdingCode, Integer withholdingNumerator, Integer withholdingDenominator,
+            BigDecimal withheldVatAmount,
+            String taxExemptionReasonCode, String taxExemptionReason,
+            String gtipCode, String originCountry) {
+
+        /** Geriye uyumlu 8 arg kurucu (tevkifat/istisna/iskonto yok). */
+        public Line(String stockCode, String productName, String unit, BigDecimal quantity,
+                    BigDecimal unitPrice, BigDecimal lineNet, BigDecimal vatRate, BigDecimal vatAmount) {
+            this(stockCode, productName, unit, quantity, unitPrice, lineNet, vatRate, vatAmount,
+                    null, null, null, null, null, null, null, null, null);
+        }
+    }
+
+    /** e-Arşiv internet satışı bloğu (opsiyonel). */
+    public record InternetSales(String webAddress, String paymentMethod, String paymentAgent,
+                                LocalDate paymentDate, String carrierName, String carrierTaxNumber,
+                                LocalDate shipmentDate) {}
+
+    /** Teslimat bloğu (opsiyonel - Incoterms / taşıyıcı). */
+    public record Delivery(String deliveryTerms, String carrierName, String carrierTaxNumber,
+                           String vehiclePlate, LocalDate actualDeliveryDate) {}
+
+    /** Tam UBL girdi nesnesi - servisler alanları doldurur. */
+    public record InvoiceUbl(
+            String documentId, String uuid, LocalDate issueDate,
+            String invoiceTypeCode, String profileId, String currency,
+            BigDecimal exchangeRate,
+            Party supplier, Party customer, List<Line> lines,
+            BigDecimal netTotal, BigDecimal vatTotal, BigDecimal grandTotal,
+            BigDecimal withholdingTaxTotal, BigDecimal headerDiscount,
+            String paymentMeansCode, LocalDate dueDate, String iban,
+            Delivery delivery, InternetSales internetSales,
+            String orderNumber, LocalDate orderDate, String despatchNumber, LocalDate despatchDate,
+            String notes) {}
 
     private static String blankToDash(String s) {
         return s == null || s.isBlank() ? "-" : s;
     }
 
-    /** UBL-TR {@code Invoice} XML'i - Satis Faturasi (biz {@code supplier}), Alis Faturasi (biz
-     * {@code customer}) icin AYNI metod, yalnizca taraf atamasi tersine doner. */
+    /** Geriye uyumlu (madde 131 öncesi) imza - iç olarak {@link InvoiceUbl}'e çevirir. */
     public String buildInvoiceXml(
-            String documentId,
-            String uuid,
-            LocalDate issueDate,
-            String invoiceTypeCode,
-            String profileId,
-            String currency,
-            Party supplier,
-            Party customer,
-            List<Line> lines,
-            BigDecimal netTotal,
-            BigDecimal vatTotal,
-            BigDecimal grandTotal) {
-        StringBuilder xml = new StringBuilder(4096);
+            String documentId, String uuid, LocalDate issueDate, String invoiceTypeCode, String profileId,
+            String currency, Party supplier, Party customer, List<Line> lines,
+            BigDecimal netTotal, BigDecimal vatTotal, BigDecimal grandTotal) {
+        return buildInvoiceXml(new InvoiceUbl(documentId, uuid, issueDate, invoiceTypeCode, profileId, currency,
+                null, supplier, customer, lines, netTotal, vatTotal, grandTotal,
+                BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null, null,
+                null, null, null, null, null));
+    }
+
+    public String buildInvoiceXml(InvoiceUbl d) {
+        BigDecimal wh = nz(d.withholdingTaxTotal());
+        String currency = d.currency() == null ? "TRY" : d.currency();
+        StringBuilder xml = new StringBuilder(8192);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"\n")
                 .append("         xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\n")
                 .append("         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n");
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
-        xml.append("  <cbc:ProfileID>").append(esc(profileId == null ? "TEMELFATURA" : profileId)).append("</cbc:ProfileID>\n");
-        xml.append("  <cbc:ID>").append(esc(documentId)).append("</cbc:ID>\n");
-        xml.append("  <cbc:UUID>").append(esc(uuid)).append("</cbc:UUID>\n");
-        xml.append("  <cbc:IssueDate>").append(issueDate).append("</cbc:IssueDate>\n");
-        xml.append("  <cbc:InvoiceTypeCode>").append(esc(invoiceTypeCode == null ? "SATIS" : invoiceTypeCode)).append("</cbc:InvoiceTypeCode>\n");
-        xml.append("  <cbc:DocumentCurrencyCode>").append(esc(currency == null ? "TRY" : currency)).append("</cbc:DocumentCurrencyCode>\n");
-        xml.append("  <cbc:LineCountNumeric>").append(lines.size()).append("</cbc:LineCountNumeric>\n");
-        xml.append(partyBlock("cac:AccountingSupplierParty", supplier));
-        xml.append(partyBlock("cac:AccountingCustomerParty", customer));
-        for (int i = 0; i < lines.size(); i++) {
-            xml.append(invoiceLineBlock(i + 1, lines.get(i), currency));
+        xml.append("  <cbc:ProfileID>").append(esc(d.profileId() == null ? "TEMELFATURA" : d.profileId())).append("</cbc:ProfileID>\n");
+        xml.append("  <cbc:ID>").append(esc(d.documentId())).append("</cbc:ID>\n");
+        xml.append("  <cbc:UUID>").append(esc(d.uuid())).append("</cbc:UUID>\n");
+        xml.append("  <cbc:IssueDate>").append(d.issueDate()).append("</cbc:IssueDate>\n");
+        xml.append("  <cbc:InvoiceTypeCode>").append(esc(d.invoiceTypeCode() == null ? "SATIS" : d.invoiceTypeCode())).append("</cbc:InvoiceTypeCode>\n");
+        if (d.notes() != null && !d.notes().isBlank()) {
+            xml.append("  <cbc:Note>").append(esc(d.notes())).append("</cbc:Note>\n");
         }
+        xml.append("  <cbc:DocumentCurrencyCode>").append(esc(currency)).append("</cbc:DocumentCurrencyCode>\n");
+        xml.append("  <cbc:LineCountNumeric>").append(d.lines().size()).append("</cbc:LineCountNumeric>\n");
+        if (d.exchangeRate() != null && d.exchangeRate().signum() > 0 && !"TRY".equals(currency)) {
+            xml.append("  <cac:PricingExchangeRate>\n")
+               .append("    <cbc:SourceCurrencyCode>").append(esc(currency)).append("</cbc:SourceCurrencyCode>\n")
+               .append("    <cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode>\n")
+               .append("    <cbc:CalculationRate>").append(rate(d.exchangeRate())).append("</cbc:CalculationRate>\n")
+               .append("  </cac:PricingExchangeRate>\n");
+        }
+        // Sipariş / İrsaliye referansı
+        if (d.orderNumber() != null && !d.orderNumber().isBlank()) {
+            xml.append("  <cac:OrderReference><cbc:ID>").append(esc(d.orderNumber())).append("</cbc:ID>")
+               .append(d.orderDate() != null ? "<cbc:IssueDate>" + d.orderDate() + "</cbc:IssueDate>" : "")
+               .append("</cac:OrderReference>\n");
+        }
+        if (d.despatchNumber() != null && !d.despatchNumber().isBlank()) {
+            xml.append("  <cac:DespatchDocumentReference><cbc:ID>").append(esc(d.despatchNumber())).append("</cbc:ID>")
+               .append(d.despatchDate() != null ? "<cbc:IssueDate>" + d.despatchDate() + "</cbc:IssueDate>" : "")
+               .append("</cac:DespatchDocumentReference>\n");
+        }
+        xml.append(partyBlock("cac:AccountingSupplierParty", d.supplier()));
+        xml.append(partyBlock("cac:AccountingCustomerParty", d.customer()));
+
+        // Teslimat
+        if (d.delivery() != null) {
+            Delivery dv = d.delivery();
+            xml.append("  <cac:Delivery>\n");
+            if (dv.actualDeliveryDate() != null) {
+                xml.append("    <cbc:ActualDeliveryDate>").append(dv.actualDeliveryDate()).append("</cbc:ActualDeliveryDate>\n");
+            }
+            if (dv.carrierName() != null || dv.vehiclePlate() != null) {
+                xml.append("    <cac:CarrierParty><cac:PartyName><cbc:Name>").append(esc(blankToDash(dv.carrierName())))
+                   .append("</cbc:Name></cac:PartyName>");
+                if (dv.carrierTaxNumber() != null) {
+                    xml.append("<cac:PartyIdentification><cbc:ID schemeID=\"VKN\">").append(esc(dv.carrierTaxNumber()))
+                       .append("</cbc:ID></cac:PartyIdentification>");
+                }
+                xml.append("</cac:CarrierParty>\n");
+                if (dv.vehiclePlate() != null) {
+                    xml.append("    <cac:TransportHandlingUnit><cac:TransportEquipment><cbc:ID>")
+                       .append(esc(dv.vehiclePlate())).append("</cbc:ID></cac:TransportEquipment></cac:TransportHandlingUnit>\n");
+                }
+            }
+            if (dv.deliveryTerms() != null) {
+                xml.append("    <cac:DeliveryTerms><cbc:ID>").append(esc(dv.deliveryTerms())).append("</cbc:ID></cac:DeliveryTerms>\n");
+            }
+            xml.append("  </cac:Delivery>\n");
+        }
+
+        // Ödeme şekli / vade
+        if (d.paymentMeansCode() != null && !d.paymentMeansCode().isBlank()) {
+            xml.append("  <cac:PaymentMeans>\n")
+               .append("    <cbc:PaymentMeansCode>").append(esc(d.paymentMeansCode())).append("</cbc:PaymentMeansCode>\n");
+            if (d.dueDate() != null) {
+                xml.append("    <cbc:PaymentDueDate>").append(d.dueDate()).append("</cbc:PaymentDueDate>\n");
+            }
+            if (d.iban() != null && !d.iban().isBlank()) {
+                xml.append("    <cac:PayeeFinancialAccount><cbc:ID>").append(esc(d.iban())).append("</cbc:ID></cac:PayeeFinancialAccount>\n");
+            }
+            xml.append("  </cac:PaymentMeans>\n");
+        }
+
+        // Belge (dip) iskontosu
+        if (nz(d.headerDiscount()).signum() > 0) {
+            xml.append("  <cac:AllowanceCharge>\n")
+               .append("    <cbc:ChargeIndicator>false</cbc:ChargeIndicator>\n")
+               .append("    <cbc:AllowanceChargeReason>Belge Geneli Iskonto</cbc:AllowanceChargeReason>\n")
+               .append("    <cbc:Amount currencyID=\"").append(esc(currency)).append("\">").append(money(d.headerDiscount())).append("</cbc:Amount>\n")
+               .append("  </cac:AllowanceCharge>\n");
+        }
+
+        // KDV toplamı
         xml.append("  <cac:TaxTotal>\n");
-        xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(vatTotal)).append("</cbc:TaxAmount>\n");
+        xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.vatTotal())).append("</cbc:TaxAmount>\n");
+        xml.append("    <cac:TaxSubtotal>\n");
+        xml.append("      <cbc:TaxableAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.netTotal())).append("</cbc:TaxableAmount>\n");
+        xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.vatTotal())).append("</cbc:TaxAmount>\n");
+        xml.append("      <cac:TaxCategory><cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
+        xml.append("    </cac:TaxSubtotal>\n");
         xml.append("  </cac:TaxTotal>\n");
+
+        // Tevkif edilen KDV toplamı
+        if (wh.signum() > 0) {
+            String whCode = d.lines().stream()
+                    .map(Line::withholdingCode).filter(c -> c != null && !c.isBlank())
+                    .findFirst().orElse("601");
+            xml.append("  <cac:WithholdingTaxTotal>\n");
+            xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(wh)).append("</cbc:TaxAmount>\n");
+            xml.append("    <cac:TaxSubtotal>\n");
+            xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(wh)).append("</cbc:TaxAmount>\n");
+            xml.append("      <cac:TaxCategory><cbc:TaxExemptionReasonCode>").append(esc(whCode)).append("</cbc:TaxExemptionReasonCode>")
+               .append("<cac:TaxScheme><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
+            xml.append("    </cac:TaxSubtotal>\n");
+            xml.append("  </cac:WithholdingTaxTotal>\n");
+        }
+
+        // Yasal parasal toplamlar
+        BigDecimal payable = nz(d.grandTotal()).subtract(wh);
         xml.append("  <cac:LegalMonetaryTotal>\n");
-        xml.append("    <cbc:LineExtensionAmount currencyID=\"").append(esc(currency)).append("\">").append(money(netTotal)).append("</cbc:LineExtensionAmount>\n");
-        xml.append("    <cbc:TaxExclusiveAmount currencyID=\"").append(esc(currency)).append("\">").append(money(netTotal)).append("</cbc:TaxExclusiveAmount>\n");
-        xml.append("    <cbc:TaxInclusiveAmount currencyID=\"").append(esc(currency)).append("\">").append(money(grandTotal)).append("</cbc:TaxInclusiveAmount>\n");
-        xml.append("    <cbc:PayableAmount currencyID=\"").append(esc(currency)).append("\">").append(money(grandTotal)).append("</cbc:PayableAmount>\n");
+        xml.append("    <cbc:LineExtensionAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.netTotal())).append("</cbc:LineExtensionAmount>\n");
+        xml.append("    <cbc:TaxExclusiveAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.netTotal())).append("</cbc:TaxExclusiveAmount>\n");
+        xml.append("    <cbc:TaxInclusiveAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.grandTotal())).append("</cbc:TaxInclusiveAmount>\n");
+        if (nz(d.headerDiscount()).signum() > 0) {
+            xml.append("    <cbc:AllowanceTotalAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.headerDiscount())).append("</cbc:AllowanceTotalAmount>\n");
+        }
+        xml.append("    <cbc:PayableAmount currencyID=\"").append(esc(currency)).append("\">").append(money(payable)).append("</cbc:PayableAmount>\n");
         xml.append("  </cac:LegalMonetaryTotal>\n");
+
+        for (int i = 0; i < d.lines().size(); i++) {
+            xml.append(invoiceLineBlock(i + 1, d.lines().get(i), currency));
+        }
+
+        // e-Arşiv internet satışı bloğu
+        if (d.internetSales() != null) {
+            InternetSales is = d.internetSales();
+            xml.append("  <cac:AdditionalDocumentReference>\n")
+               .append("    <cbc:ID>ELEKTRONIK_TICARET</cbc:ID>\n")
+               .append("    <cbc:DocumentType>InternetSatis</cbc:DocumentType>\n")
+               .append("    <cbc:DocumentDescription>WebAdresi=").append(esc(is.webAddress()))
+               .append(";OdemeSekli=").append(esc(is.paymentMethod()))
+               .append(";OdemeAraci=").append(esc(is.paymentAgent()))
+               .append(";OdemeTarihi=").append(is.paymentDate())
+               .append(";KargoUnvan=").append(esc(is.carrierName()))
+               .append(";KargoVKN=").append(esc(is.carrierTaxNumber()))
+               .append(";GonderiTarihi=").append(is.shipmentDate())
+               .append("</cbc:DocumentDescription>\n")
+               .append("  </cac:AdditionalDocumentReference>\n");
+        }
+
         xml.append("</Invoice>\n");
         return xml.toString();
     }
 
     /** UBL-TR {@code DespatchAdvice} XML'i (e-İrsaliye). */
     public String buildDespatchAdviceXml(
-            String documentId,
-            String uuid,
-            LocalDate issueDate,
-            String currency,
-            Party sender,
-            Party receiver,
-            List<Line> lines) {
+            String documentId, String uuid, LocalDate issueDate, String currency,
+            Party sender, Party receiver, List<Line> lines) {
         StringBuilder xml = new StringBuilder(4096);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<DespatchAdvice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2\"\n")
@@ -135,11 +283,18 @@ public class UblXmlBuilder {
     }
 
     private String invoiceLineBlock(int lineNo, Line l, String currency) {
-        StringBuilder sb = new StringBuilder(512);
+        StringBuilder sb = new StringBuilder(768);
         sb.append("  <cac:InvoiceLine>\n");
         sb.append("    <cbc:ID>").append(lineNo).append("</cbc:ID>\n");
         sb.append("    <cbc:InvoicedQuantity unitCode=\"C62\">").append(qty(l.quantity())).append("</cbc:InvoicedQuantity>\n");
         sb.append("    <cbc:LineExtensionAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.lineNet())).append("</cbc:LineExtensionAmount>\n");
+        if (nz(l.lineDiscount()).signum() > 0) {
+            sb.append("    <cac:AllowanceCharge>\n")
+              .append("      <cbc:ChargeIndicator>false</cbc:ChargeIndicator>\n")
+              .append("      <cbc:AllowanceChargeReason>Kalem Iskontosu</cbc:AllowanceChargeReason>\n")
+              .append("      <cbc:Amount currencyID=\"").append(esc(currency)).append("\">").append(money(l.lineDiscount())).append("</cbc:Amount>\n")
+              .append("    </cac:AllowanceCharge>\n");
+        }
         sb.append("    <cac:TaxTotal>\n");
         sb.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.vatAmount())).append("</cbc:TaxAmount>\n");
         sb.append("      <cac:TaxSubtotal>\n");
@@ -147,13 +302,38 @@ public class UblXmlBuilder {
         sb.append("        <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.vatAmount())).append("</cbc:TaxAmount>\n");
         sb.append("        <cbc:Percent>").append(l.vatRate() == null ? "0" : l.vatRate().stripTrailingZeros().toPlainString()).append("</cbc:Percent>\n");
         sb.append("        <cac:TaxCategory>\n");
+        if (l.taxExemptionReasonCode() != null && !l.taxExemptionReasonCode().isBlank()) {
+            sb.append("          <cbc:TaxExemptionReasonCode>").append(esc(l.taxExemptionReasonCode())).append("</cbc:TaxExemptionReasonCode>\n");
+            if (l.taxExemptionReason() != null) {
+                sb.append("          <cbc:TaxExemptionReason>").append(esc(l.taxExemptionReason())).append("</cbc:TaxExemptionReason>\n");
+            }
+        }
         sb.append("          <cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme>\n");
         sb.append("        </cac:TaxCategory>\n");
         sb.append("      </cac:TaxSubtotal>\n");
         sb.append("    </cac:TaxTotal>\n");
+        // Kalem bazında tevkifat
+        if (l.withholdingCode() != null && !l.withholdingCode().isBlank() && nz(l.withheldVatAmount()).signum() > 0) {
+            sb.append("    <cac:WithholdingTaxTotal>\n");
+            sb.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.withheldVatAmount())).append("</cbc:TaxAmount>\n");
+            sb.append("      <cac:TaxSubtotal>\n");
+            sb.append("        <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.withheldVatAmount())).append("</cbc:TaxAmount>\n");
+            sb.append("        <cbc:Percent>").append(l.withholdingNumerator()).append("/").append(l.withholdingDenominator()).append("</cbc:Percent>\n");
+            sb.append("        <cac:TaxCategory><cbc:TaxExemptionReasonCode>").append(esc(l.withholdingCode())).append("</cbc:TaxExemptionReasonCode>")
+              .append("<cac:TaxScheme><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
+            sb.append("      </cac:TaxSubtotal>\n");
+            sb.append("    </cac:WithholdingTaxTotal>\n");
+        }
         sb.append("    <cac:Item>\n");
         sb.append("      <cbc:Name>").append(esc(l.productName())).append("</cbc:Name>\n");
         sb.append("      <cac:SellersItemIdentification><cbc:ID>").append(esc(l.stockCode())).append("</cbc:ID></cac:SellersItemIdentification>\n");
+        if (l.gtipCode() != null && !l.gtipCode().isBlank()) {
+            sb.append("      <cac:CommodityClassification><cbc:ItemClassificationCode listID=\"GTIP\">")
+              .append(esc(l.gtipCode())).append("</cbc:ItemClassificationCode></cac:CommodityClassification>\n");
+        }
+        if (l.originCountry() != null && !l.originCountry().isBlank()) {
+            sb.append("      <cac:OriginCountry><cbc:IdentificationCode>").append(esc(l.originCountry())).append("</cbc:IdentificationCode></cac:OriginCountry>\n");
+        }
         sb.append("    </cac:Item>\n");
         sb.append("    <cac:Price>\n");
         sb.append("      <cbc:PriceAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.unitPrice())).append("</cbc:PriceAmount>\n");
@@ -165,23 +345,35 @@ public class UblXmlBuilder {
 
     private String partyBlock(String tag, Party party) {
         StringBuilder sb = new StringBuilder(512);
-        // TCKN (11 hane, gercek kisi) ile VKN (10 hane, tuzel kisi) ayrimi - bu projenin
-        // musteri/tedarikci formundaki AYNI kural (bkz. EfaturaMukellefiyetLookupService).
         String schemeId = party.taxNumber() != null && party.taxNumber().length() == 11 ? "TCKN" : "VKN";
         sb.append("  <").append(tag).append(">\n");
         sb.append("    <cac:Party>\n");
         sb.append("      <cac:PartyIdentification><cbc:ID schemeID=\"").append(schemeId).append("\">")
                 .append(esc(party.taxNumber())).append("</cbc:ID></cac:PartyIdentification>\n");
         sb.append("      <cac:PartyName><cbc:Name>").append(esc(party.name())).append("</cbc:Name></cac:PartyName>\n");
-        sb.append("      <cac:PostalAddress><cbc:StreetName>").append(esc(party.address())).append("</cbc:StreetName></cac:PostalAddress>\n");
+        sb.append("      <cac:PostalAddress><cbc:StreetName>").append(esc(party.address())).append("</cbc:StreetName>");
+        if (party.city() != null) {
+            sb.append("<cbc:CitySubdivisionName>").append(esc(blankToDash(party.district()))).append("</cbc:CitySubdivisionName>")
+              .append("<cbc:CityName>").append(esc(party.city())).append("</cbc:CityName>");
+        }
+        sb.append("<cac:Country><cbc:Name>").append(esc(party.country() == null ? "Türkiye" : party.country())).append("</cbc:Name></cac:Country>");
+        sb.append("</cac:PostalAddress>\n");
         sb.append("      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>").append(esc(party.taxOffice())).append("</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n");
         sb.append("    </cac:Party>\n");
         sb.append("  </").append(tag).append(">\n");
         return sb.toString();
     }
 
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     private static String money(BigDecimal v) {
-        return (v == null ? BigDecimal.ZERO : v).setScale(2, RoundingMode.HALF_UP).toPlainString();
+        return nz(v).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static String rate(BigDecimal v) {
+        return nz(v).setScale(6, RoundingMode.HALF_UP).toPlainString();
     }
 
     private static String qty(BigDecimal v) {

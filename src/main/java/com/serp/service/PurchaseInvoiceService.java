@@ -369,6 +369,7 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
@@ -526,6 +527,7 @@ public class PurchaseInvoiceService {
                 .netTotal(invoice.getNetTotal())
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
+                .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.

@@ -46,7 +46,10 @@ function daysAgoIso(days: number): string {
  * kaydetmeden ONCE anlik gosterilebilmesi icin (bkz. PROGRESS.md madde 39).
  * bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür ("Miktar × Birim Fiyat × Çarpan"). */
-function computeLineTotals(item: FormItem) {
+interface WithholdingCode { code: string; name: string; numerator: number; denominator: number }
+interface ExemptionReason { code: string; name: string; appliesTo: string }
+
+function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = []) {
   const multiplier = item.unitMultiplier || 1
   // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz bir
   // satırdır; brüt tutar 0'a sabitlenir ki "Toplam İskonto" negatif görünmesin (submit ayrıca
@@ -58,7 +61,11 @@ function computeLineTotals(item: FormItem) {
   if (net < 0) net = 0
   net = Math.round(net * 100) / 100
   const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
-  return { gross, net, vat, grand: net + vat }
+  // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - tevkif edilen KDV (kesir × hesaplanan KDV).
+  let withheld = 0
+  const wc = item.withholdingCode ? whCodes.find((w) => w.code === item.withholdingCode) : undefined
+  if (wc && vat > 0) withheld = Math.round((vat * wc.numerator) / wc.denominator * 100) / 100
+  return { gross, net, vat, grand: net + vat, withheld }
 }
 
 /** bkz. PROGRESS madde 126 FAZ 5 - DRAFT fatura düzenlemede, kayıtlı snapshot alanlarından
@@ -144,6 +151,17 @@ export function SalesInvoiceFormPage() {
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
+  // bkz. PROGRESS madde 132 FAZ A - KDV tevkifatı / istisna / dip iskonto / e-Arşiv internet satış
+  const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
+  const [exemptionReasons, setExemptionReasons] = useState<ExemptionReason[]>([])
+  const [headerDiscountAmount, setHeaderDiscountAmount] = useState(0)
+  const [taxExemptionReasonCode, setTaxExemptionReasonCode] = useState('')
+  const [deliveryTerms, setDeliveryTerms] = useState('')
+  const [earsiv, setEarsiv] = useState({ siteUrl: '', paymentMethod: '', paymentAgent: '', paymentDate: '', carrierVkn: '', carrierName: '', shipmentDate: '' })
+  useEffect(() => {
+    apiClient.get<WithholdingCode[]>('/api/accounting/tax-reference/withholding-codes').then((r) => setWhCodes(r.data)).catch(() => {})
+    apiClient.get<ExemptionReason[]>('/api/accounting/tax-reference/exemption-reasons').then((r) => setExemptionReasons(r.data)).catch(() => {})
+  }, [])
   const { showNotification } = useNotification()
   // bkz. GÖREV bölüm 4 (madde 48) - "[ ] İrsaliye Bilgisi Ekle" toggle'ı: kapalıyken Irsaliye
   // No/Tarihi alanları gizlenir. Faturalaştır akışından geldiyse (bkz. sourceDeliveryNoteIds)
@@ -258,6 +276,16 @@ export function SalesInvoiceFormPage() {
       setNotes(inv.notes ?? '')
       setInvoiceStatus(inv.status)
       setInvoiceNumber(inv.invoiceNumber ?? '')
+      // bkz. PROGRESS madde 132 FAZ A
+      setHeaderDiscountAmount(inv.headerDiscountAmount ?? 0)
+      setTaxExemptionReasonCode(inv.taxExemptionReasonCode ?? '')
+      setDeliveryTerms(inv.deliveryTerms ?? '')
+      setEarsiv({
+        siteUrl: inv.earsivSiteUrl ?? '', paymentMethod: inv.earsivPaymentMethod ?? '',
+        paymentAgent: inv.earsivPaymentAgent ?? '', paymentDate: inv.earsivPaymentDate ?? '',
+        carrierVkn: inv.earsivCarrierVkn ?? '', carrierName: inv.earsivCarrierName ?? '',
+        shipmentDate: inv.earsivShipmentDate ?? '',
+      })
       setItems(
         inv.items.map((it) => ({
           ...it,
@@ -478,13 +506,23 @@ export function SalesInvoiceFormPage() {
   // (status==='DRAFT') tanımı.
   const isReadOnly = !!editId && invoiceStatus !== undefined && invoiceStatus !== 'DRAFT'
 
-  const totals = items.reduce(
+  const rawTotals = items.reduce(
     (acc, item) => {
-      const t = computeLineTotals(item)
-      return { gross: acc.gross + t.gross, net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand }
+      const t = computeLineTotals(item, whCodes)
+      return { gross: acc.gross + t.gross, net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand, withheld: acc.withheld + t.withheld }
     },
-    { gross: 0, net: 0, vat: 0, grand: 0 },
+    { gross: 0, net: 0, vat: 0, grand: 0, withheld: 0 },
   )
+  // bkz. PROGRESS madde 132 FAZ A ([TC-FIYAT-002]) - belge (dip) iskontosu matrahı ve KDV'yi orantılı azaltır.
+  const totals = (() => {
+    let { net, vat } = rawTotals
+    if (headerDiscountAmount > 0 && net > 0) {
+      const ratio = Math.max(0, (net - headerDiscountAmount) / net)
+      vat = Math.round(vat * ratio * 100) / 100
+      net = Math.round((net - headerDiscountAmount) * 100) / 100
+    }
+    return { gross: rawTotals.gross, net, vat, grand: net + vat, withheld: rawTotals.withheld }
+  })()
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   const onSubmit = async (e: FormEvent) => {
@@ -538,6 +576,17 @@ export function SalesInvoiceFormPage() {
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
+        // bkz. PROGRESS madde 132 FAZ A - tevkifat / istisna / dip iskonto / e-Arşiv internet satış
+        headerDiscountAmount: headerDiscountAmount > 0 ? headerDiscountAmount : undefined,
+        taxExemptionReasonCode: taxExemptionReasonCode || undefined,
+        deliveryTerms: deliveryTerms || undefined,
+        earsivSiteUrl: earsiv.siteUrl || undefined,
+        earsivPaymentMethod: earsiv.paymentMethod || undefined,
+        earsivPaymentAgent: earsiv.paymentAgent || undefined,
+        earsivPaymentDate: earsiv.paymentDate || undefined,
+        earsivCarrierVkn: earsiv.carrierVkn || undefined,
+        earsivCarrierName: earsiv.carrierName || undefined,
+        earsivShipmentDate: earsiv.shipmentDate || undefined,
         sourceDeliveryNoteIds,
         // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
         // sales_order_invoices join satırlarını kurar (belge zinciri).
@@ -795,7 +844,7 @@ export function SalesInvoiceFormPage() {
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
                 {(discount1Active || discount2Active) && <th>Iskonto</th>}
-                {withholdingActive && <th>Tevkifat %</th>}
+                {withholdingActive && <th>Tevkifat Kodu</th>}
                 <th>Fiyat Kaynağı</th>
                 <th>Tutar</th>
                 <th></th>
@@ -804,7 +853,7 @@ export function SalesInvoiceFormPage() {
             <tbody>
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
-                const lineTotals = computeLineTotals(item)
+                const lineTotals = computeLineTotals(item, whCodes)
                 return (
                   <tr key={index}>
                     {productIdActive && (
@@ -904,12 +953,22 @@ export function SalesInvoiceFormPage() {
                     )}
                     {withholdingActive && (
                       <td>
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={item.withholdingRate ?? 0}
-                          onChange={(e) => updateItem(index, { withholdingRate: Number(e.target.value) })}
-                        />
+                        <select
+                          value={item.withholdingCode ?? ''}
+                          onChange={(e) => updateItem(index, { withholdingCode: e.target.value || undefined })}
+                          disabled={isReadOnly}
+                          style={{ minWidth: '150px' }}
+                        >
+                          <option value="">— Yok —</option>
+                          {whCodes.map((w) => (
+                            <option key={w.code} value={w.code}>
+                              {w.code} ({w.numerator}/{w.denominator}) {w.name.slice(0, 32)}
+                            </option>
+                          ))}
+                        </select>
+                        {lineTotals.withheld > 0 && (
+                          <div className="form-hint">Tevkif: {money(lineTotals.withheld)}</div>
+                        )}
                       </td>
                     )}
                     <td>
@@ -961,6 +1020,12 @@ export function SalesInvoiceFormPage() {
                 <span>Toplam Iskonto</span>
                 <span>{money(totals.gross - totals.net)}</span>
               </div>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <span>Belge Geneli İskonto (TL)</span>
+                <input type="number" step="0.01" min={0} value={headerDiscountAmount}
+                  onChange={(e) => setHeaderDiscountAmount(Math.max(0, Number(e.target.value)))}
+                  disabled={isReadOnly} style={{ width: '110px', textAlign: 'right' }} />
+              </label>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Hesaplanan KDV</span>
                 <span>{money(totals.vat)}</span>
@@ -971,8 +1036,78 @@ export function SalesInvoiceFormPage() {
                   {money(totals.grand)} {currency}
                 </span>
               </div>
+              {totals.withheld > 0 && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-danger, #b91c1c)' }}>
+                    <span>Tevkif Edilen KDV (−)</span>
+                    <span>{money(totals.withheld)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                    <span>Ödenecek Tutar</span>
+                    <span>{money(totals.grand - totals.withheld)} {currency}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
+
+          {(invoiceType === 'ISTISNA' || invoiceType === 'IHRACAT') && (
+            <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
+              <h4>İstisna / Özel Matrah Bilgisi (GİB)</h4>
+              <label>
+                İstisna Gerekçe Kodu *
+                <select value={taxExemptionReasonCode} onChange={(e) => setTaxExemptionReasonCode(e.target.value)} disabled={isReadOnly} required>
+                  <option value="">— Seçiniz —</option>
+                  {exemptionReasons.map((r) => (
+                    <option key={r.code} value={r.code}>{r.code} — {r.name}</option>
+                  ))}
+                </select>
+              </label>
+              {invoiceType === 'IHRACAT' && (
+                <label>
+                  Teslim Şekli (Incoterms)
+                  <select value={deliveryTerms} onChange={(e) => setDeliveryTerms(e.target.value)} disabled={isReadOnly}>
+                    <option value="">—</option>
+                    {['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'].map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+
+          {invoiceProfile === 'EARSIV' && (
+            <details className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>e-Arşiv İnternet Satışı Bilgileri (opsiyonel)</summary>
+              <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
+                <label>Web Adresi
+                  <input value={earsiv.siteUrl} onChange={(e) => setEarsiv({ ...earsiv, siteUrl: e.target.value })} disabled={isReadOnly} placeholder="https://..." />
+                </label>
+                <label>Ödeme Şekli
+                  <select value={earsiv.paymentMethod} onChange={(e) => setEarsiv({ ...earsiv, paymentMethod: e.target.value })} disabled={isReadOnly}>
+                    <option value="">—</option>
+                    {['KREDIKARTI/BANKAKARTI', 'EFT/HAVALE', 'KAPIDAODEME', 'ODEMEARACISI', 'DIGER'].map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+                <label>Ödeme Aracısı (banka/BKM)
+                  <input value={earsiv.paymentAgent} onChange={(e) => setEarsiv({ ...earsiv, paymentAgent: e.target.value })} disabled={isReadOnly} />
+                </label>
+                <label>Ödeme Tarihi
+                  <input type="date" value={earsiv.paymentDate} onChange={(e) => setEarsiv({ ...earsiv, paymentDate: e.target.value })} disabled={isReadOnly} />
+                </label>
+                <label>Kargo Firma Ünvanı
+                  <input value={earsiv.carrierName} onChange={(e) => setEarsiv({ ...earsiv, carrierName: e.target.value })} disabled={isReadOnly} />
+                </label>
+                <label>Kargo Firma VKN
+                  <input value={earsiv.carrierVkn} onChange={(e) => setEarsiv({ ...earsiv, carrierVkn: e.target.value })} disabled={isReadOnly} maxLength={11} />
+                </label>
+                <label>Gönderi Tarihi
+                  <input type="date" value={earsiv.shipmentDate} onChange={(e) => setEarsiv({ ...earsiv, shipmentDate: e.target.value })} disabled={isReadOnly} />
+                </label>
+              </div>
+            </details>
+          )}
 
           {notesActive && (
             <label style={{ display: 'block', marginTop: '1rem' }}>
