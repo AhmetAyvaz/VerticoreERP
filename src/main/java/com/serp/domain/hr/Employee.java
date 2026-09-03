@@ -28,6 +28,11 @@ public class Employee {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** bkz. PROGRESS madde 131 (test.md GAP-16) - eşzamanlı düzenleme koruması. */
+    @Version
+    @Column(name = "row_version", nullable = false)
+    private Long rowVersion;
+
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 

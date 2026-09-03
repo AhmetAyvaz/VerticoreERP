@@ -18,14 +18,17 @@ interface Line {
   unitPrice: string
   vatRate: string
   discountRate: string
+  discount2: string
+  discountAmount: string
 }
 
-const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0' })
+const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0', discount2: '0', discountAmount: '0' })
 
 function lineNet(l: Line): number {
   const gross = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
-  const afterDisc = gross * (1 - (Number(l.discountRate) || 0) / 100)
-  return Math.max(0, afterDisc)
+  // bkz. PROGRESS madde 131 (test.md GAP-02) - %d1 → %d2 → TL sabit indirim zinciri.
+  const afterPct = gross * (1 - (Number(l.discountRate) || 0) / 100) * (1 - (Number(l.discount2) || 0) / 100)
+  return Math.max(0, afterPct - (Number(l.discountAmount) || 0))
 }
 function lineVat(l: Line): number {
   return (lineNet(l) * (Number(l.vatRate) || 0)) / 100
@@ -97,6 +100,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
           unitPrice: String(it.unitPrice ?? ''),
           vatRate: String(it.vatRate ?? '20'),
           discountRate: String(it.discountRate ?? '0'),
+          discount2: String(it.discount2 ?? '0'),
+          discountAmount: String(it.discountAmount ?? '0'),
         })),
       )
       setLoaded(true)
@@ -162,6 +167,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
         unitPrice: Number(l.unitPrice) || 0,
         vatRate: Number(l.vatRate) || 0,
         discountRate: Number(l.discountRate) || 0,
+        discount2: Number(l.discount2) || 0,
+        discountAmount: Number(l.discountAmount) || 0,
       })),
     }
     setSaving(true)
@@ -267,6 +274,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     <th>BİRİM FİYAT</th>
                     <th>KDV %</th>
                     <th>İSK. %</th>
+                    <th>İSK. 2 %</th>
+                    <th>İSK. TL</th>
                     <th>TUTAR</th>
                     {!readOnly && <th></th>}
                   </tr>
@@ -291,6 +300,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                       <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly} style={{ width: '110px' }} /></td>
                       <td><input type="number" step="0.01" value={l.vatRate} onChange={(e) => setLine(i, { vatRate: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
                       <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
+                      <td><input type="number" step="0.01" value={l.discount2} onChange={(e) => setLine(i, { discount2: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
+                      <td><input type="number" step="0.01" value={l.discountAmount} onChange={(e) => setLine(i, { discountAmount: e.target.value })} disabled={readOnly} style={{ width: '80px' }} /></td>
                       <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
                       {!readOnly && (
                         <td>

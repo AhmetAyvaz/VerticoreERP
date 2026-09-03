@@ -1,9 +1,10 @@
-import { TrendingUp } from 'lucide-react'
+import { FileSpreadsheet, Printer, TrendingUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { IncomeStatementResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
  * Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi, bkz. AGENT_PROGRESS.md) - önceden
@@ -28,9 +29,33 @@ export function IncomeStatementPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    if (!incomeStatement) return
+    exportRowsAsCsv(
+      `gelir-tablosu_${startDate}_${endDate}.csv`,
+      ['Kod', 'Kalem', 'Tutar'],
+      (incomeStatement.lines ?? []).map((l) => [l.code ?? '', l.label, l.amount]),
+    )
+  }
+
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Gelir Tablosu']} title="Gelir Tablosu" badge={{ icon: TrendingUp, text: 'Muhasebe Raporları' }} />
+      <PageHeader
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Gelir Tablosu']}
+        title="Gelir Tablosu"
+        badge={{ icon: TrendingUp, text: 'Muhasebe Raporları' }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!incomeStatement} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+              <Printer size={14} /> Yazdır / PDF
+            </button>
+          </div>
+        }
+      />
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>

@@ -28,14 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
  * Tahakkuk Listesi). Tahakkuk formülleri ve Finans/Muhasebe Entegrasyonu için bkz. {@link
  * PayrollLine} sınıf yorumu.
  *
- * <p><b>SGK/Vergi oranları - bilinçli sadeleştirme:</b> gerçek Türk SGK primi (işveren payı
- * ~%22,5, tavan/taban sınırlı) ve gelir vergisi (dilimli/progresif) hesaplamaları bu ERP'nin
- * kapsamı DIŞINDADIR (bu projede zaten var olan KDV/muhasebe sadeleştirmeleriyle AYNI ilke -
- * bkz. PROGRESS.md'deki tekrarlanan "bilinçli kapsam kararı" notları). Bunun yerine {@code
- * HR_SGK_EMPLOYER_RATE} (varsayılan %22,5) ve {@code HR_INCOME_TAX_RATE} (varsayılan %15, tek
- * düz oran - gerçek gelir vergisi dilimlerinin YERİNE KULLANILMAZ) sistem parametreleriyle
- * SABİT ORANLI bir yaklaşık hesap yapılır; ileride gerçek bordro motoru eklenirse bu iki
- * parametre YERİNE geçecek şekilde tasarlanmıştır.
+ * <p><b>SGK/Vergi hesabı (bkz. PROGRESS madde 131 - test.md LOGIC-13/GAP-09):</b> net sözleşme
+ * modeli ({@code baseNetSalary} = çalışanın eline geçen net tutar) korunur ama artık
+ * parametrik: {@code HR_SGK_CEILING} (SGK prime esas kazanç tavanı), {@code
+ * HR_INCOME_TAX_BRACKETS} (progresif gelir vergisi dilimleri; boşsa düz {@code
+ * HR_INCOME_TAX_RATE}), {@code HR_MIN_LIVING_ALLOWANCE} (AGİ / asgari ücret istisnası),
+ * {@code HR_STAMP_TAX_RATE} (damga vergisi). Hesap {@link PayrollTaxCalculator}'da. Bordro
+ * yevmiye fişi dengesi için SGK toplamı 360, vergi toplamı 361, net ödenecek 335, işveren
+ * maliyeti 770 hesaplarına yansır ({@code employerCost = netPayable + sgkTotal + taxTotal}).
  */
 @Service
 public class PayrollService {
@@ -124,12 +124,28 @@ public class PayrollService {
      * (Ek Mesai/Prim, Avans Kesintisi) düzenlendikten SONRA da yeniden çağrılabilir. */
     @Transactional
     public PayrollLine recalculateLine(Long companyId, PayrollLine line) {
-        BigDecimal sgkRate = new BigDecimal(systemParameterService.getString(companyId, SGK_RATE_PARAM, "22.5"));
-        BigDecimal taxRate = new BigDecimal(systemParameterService.getString(companyId, TAX_RATE_PARAM, "15"));
+        // bkz. PROGRESS madde 131 (test.md BUG-05 / LOGIC-13 / GAP-09) - parametreler güvenli
+        // okunur (virgül/boş → varsayılan, 500 yok); SGK tavanı + progresif gelir vergisi +
+        // AGİ + damga vergisi parametrik.
+        BigDecimal sgkEmployerRate = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, SGK_RATE_PARAM, "22.5"), new BigDecimal("22.5"));
+        BigDecimal sgkEmployeeRate = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, "HR_SGK_EMPLOYEE_RATE", "15"), new BigDecimal("15"));
+        BigDecimal flatTaxRate = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, TAX_RATE_PARAM, "15"), new BigDecimal("15"));
+        BigDecimal sgkCeiling = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, "HR_SGK_CEILING", "0"), BigDecimal.ZERO);
+        BigDecimal stampTaxRate = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, "HR_STAMP_TAX_RATE", "0"), BigDecimal.ZERO);
+        BigDecimal agi = PayrollTaxCalculator.safeDecimal(
+                systemParameterService.getString(companyId, "HR_MIN_LIVING_ALLOWANCE", "0"), BigDecimal.ZERO);
+        String brackets = systemParameterService.getString(companyId, "HR_INCOME_TAX_BRACKETS", "");
 
         BigDecimal grossBase = nz(line.getNetSalary()).add(nz(line.getOvertimeBonus()));
-        BigDecimal sgkEmployer = grossBase.multiply(sgkRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal taxWithholding = grossBase.multiply(taxRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        PayrollTaxCalculator.Result tax = PayrollTaxCalculator.compute(
+                grossBase, sgkEmployerRate, sgkEmployeeRate, sgkCeiling, brackets, flatTaxRate, agi, stampTaxRate);
+        BigDecimal sgkEmployer = tax.sgkTotal();
+        BigDecimal taxWithholding = tax.taxTotal();
         line.setSgkEmployer(sgkEmployer);
         line.setTaxWithholding(taxWithholding);
 
@@ -169,6 +185,13 @@ public class PayrollService {
      * yerleşik "30 günlük ay" konvansiyonu) ile yaklaşık hesaplanır. */
     private BigDecimal missingDayDeduction(Employee employee, LocalDate periodStart, LocalDate periodEnd) {
         List<LeaveRequest> overlapping = leaveRequestRepository.findOverlapping(employee.getId(), LeaveStatus.ONAYLANDI, periodStart, periodEnd);
+        // bkz. PROGRESS madde 131 (test.md LOGIC-14) - eksik gün kesintisi YARATAN izin türleri
+        // artık parametrik (HR_UNPAID_LEAVE_TYPES). Varsayılan: UCRETSIZ + HASTALIK_RAPORU
+        // (ücretli izinler kesinti YARATMAZ - opt-in model korunur).
+        java.util.Set<String> unpaidTypes = java.util.Arrays.stream(
+                        systemParameterService.getString(employee.getCompanyId(), "HR_UNPAID_LEAVE_TYPES",
+                                "UCRETSIZ,HASTALIK_RAPORU").split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
         BigDecimal missingDays = overlapping.stream()
                 // bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master
                 // prompt - leaveType artık Java enum değil, master_data_items (HR_LEAVE_TYPE,
@@ -176,7 +199,7 @@ public class PayrollService {
                 // olarak eski enum adlarının AYNISI (veri taşıma YOK) - admin'in Kurulum
                 // ekranından eklediği YENİ izin türleri (bu iki kodun DIŞINDA) eksik gün
                 // kesintisi TETİKLEMEZ (mevcut, DEĞİŞTİRİLMEYEN davranış).
-                .filter(lr -> "UCRETSIZ".equals(lr.getLeaveType()) || "HASTALIK_RAPORU".equals(lr.getLeaveType()))
+                .filter(lr -> lr.getLeaveType() != null && unpaidTypes.contains(lr.getLeaveType()))
                 .map(lr -> clampToPeriod(lr, periodStart, periodEnd))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (missingDays.signum() == 0 || employee.getBaseNetSalary().signum() == 0) {
@@ -226,21 +249,20 @@ public class PayrollService {
         // kodları) devreye giriyordu. Artık TÜM diğer modüllerle AYNI merkezi
         // JournalPostingService kullanılıyor (bkz. V59 migration - HR_PAYROLL_POSTED kuralı,
         // 770.01/335.01/361.01/360.01 artık /accounting/posting-rules ekranından
-        // değiştirilebilir). PostingContext'in 4 genel tutar alanı bordronun 4 bağımsız
-        // tutarını taşımak için yeniden kullanılır (bkz. V59 yorumu): netTotal=işveren
-        // maliyeti, vatTotal=SGK, grandTotal=net ödenecek, costTotal=vergi.
-        PostingContext context = PostingContext.builder()
-                .companyId(companyId)
-                .eventType(PostingEventType.HR_PAYROLL_POSTED)
-                .sourceDocumentId(period.getId())
-                .netTotal(totalEmployerCost)
-                .vatTotal(totalSgk)
-                .grandTotal(totalNetPayable)
-                .costTotal(totalTax)
-                .entryDate(YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth())
-                .createdBy(actingUserId)
-                .description("Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")")
-                .build();
+        // değiştirilebilir). bkz. PROGRESS madde 131 (test.md CODE-04) - PostingContext'in 4
+        // genel tutar alanının bordro tutarlarına eşlenmesi artık isimli bir istekle
+        // ({@link PostingContext#ofPayroll}) TEK yerde yapılır.
+        PostingContext context = PostingContext.ofPayroll(new PostingContext.PayrollPostingRequest(
+                companyId,
+                PostingEventType.HR_PAYROLL_POSTED,
+                period.getId(),
+                totalEmployerCost,
+                totalSgk,
+                totalNetPayable,
+                totalTax,
+                YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth(),
+                actingUserId,
+                "Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")"));
         JournalEntry saved = journalPostingService.post(context);
 
         period.setStatus(PayrollPeriodStatus.POSTED_TO_FINANCE);

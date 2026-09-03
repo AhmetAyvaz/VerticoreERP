@@ -35,8 +35,7 @@ public class InternalTransferController {
     @Transactional(readOnly = true)
     public List<InternalTransferDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return internalTransferRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(t -> companyId.equals(t.getCompanyId()))
+        return internalTransferRepository.findByCompanyIdOrderByIdDesc(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }

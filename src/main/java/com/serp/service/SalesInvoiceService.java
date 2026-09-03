@@ -27,6 +27,7 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.PaymentRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.UblXmlBuilder;
 import java.math.BigDecimal;
@@ -86,6 +87,8 @@ public class SalesInvoiceService {
     private final OrderFulfillmentService orderFulfillmentService;
     /** bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - onay/iptal fişinde iskonto → 611 reklasifikasyonu. */
     private final com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge;
+    private final NumeratorService numeratorService;
+    private final SalesRuleValidationService salesRuleValidationService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -107,7 +110,11 @@ public class SalesInvoiceService {
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
             OrderFulfillmentService orderFulfillmentService,
-            com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge) {
+            com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge,
+            NumeratorService numeratorService,
+            SalesRuleValidationService salesRuleValidationService) {
+        this.salesRuleValidationService = salesRuleValidationService;
+        this.numeratorService = numeratorService;
         this.orderFulfillmentService = orderFulfillmentService;
         this.pricingAccountingBridge = pricingAccountingBridge;
         this.invoiceRepository = invoiceRepository;
@@ -144,9 +151,26 @@ public class SalesInvoiceService {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + invoiceId);
         }
 
+        // bkz. PROGRESS madde 131 (test.md LOGIC-18) - risk limiti ve vade politikası
+        // yalnız taslak oluşturmada değil ONAYDA da yeniden kontrol edilir: uzun süre bekleyen
+        // taslak fatura, cari bakiyesi bu arada değiştiyse onayda tekrar değerlendirilir.
+        if (invoice.getCustomerId() != null) {
+            salesRuleValidationService.validateRiskLimit(
+                    invoice.getCompanyId(), invoice.getCustomerId(), invoice.getGrandTotal());
+            salesRuleValidationService.validateOverduePolicy(invoice.getCompanyId(), invoice.getCustomerId());
+        }
+
         // Irsaliyeden uretilen faturalar stok hareketi tekrar olusturmaz (bkz. SS1.3).
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
-        if (!fromDeliveryNote) {
+        // bkz. PROGRESS madde 131 (test.md LOGIC-07) - SALES_INV_STOCK_DEDUCT_MOMENT:
+        //   ON_DELIVERY_NOTE → doğrudan (irsaliyesiz) fatura stok HAREKETİ ÜRETMEZ (stok yalnız
+        //     İrsaliye ile hareket eder; kullanıcı İrsaliye→Fatura akışını kullanmalı).
+        //   ON_APPROVE (varsayılan) / ON_SAVE → onayda düşülür (DRAFT'ın stok yan etkisi yok;
+        //     ON_SAVE bu build'de ON_APPROVE gibi ele alınır - taslak = yan etkisiz).
+        String deductMoment = systemParameterService.getString(
+                invoice.getCompanyId(), "SALES_INV_STOCK_DEDUCT_MOMENT", "ON_APPROVE");
+        boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment);
+        if (!fromDeliveryNote && !skipDirectStock) {
             // bkz. PROGRESS.md madde 40 - GÖREV bölüm 3.B.2 "izin verilmiyorsa... engellensin":
             // bu on-kontrol artik INV_ALLOW_NEGATIVE_STOCK parametresini okur; yalnizca BLOCK
             // politikasinda calisir (ALLOW/WARN_AND_ALLOW'da atlanir, StockMovementService.recordOut
@@ -161,10 +185,19 @@ public class SalesInvoiceService {
                     Product product = productRepository
                             .findById(item.getProductId())
                             .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
-                    if (product.getCurrentStock().compareTo(baseUnitQuantity(item)) < 0) {
+                    BigDecimal need = baseUnitQuantity(item);
+                    // bkz. PROGRESS madde 131 (test.md LOGIC-08) - siparişe bağlı OLMAYAN doğrudan
+                    // fatura kalemi KULLANILABİLİR stoğa (current - reserved) göre kontrol edilir;
+                    // siparişten gelen kalem (sourceOrderItemId dolu) zaten kendi rezervasyonunu
+                    // taşıdığından fiziksel stok yeterliliği bakılır (çift-sayım önlenir).
+                    boolean fromOrder = item.getSourceOrderItemId() != null;
+                    BigDecimal reserved = product.getQtyReserved() == null ? BigDecimal.ZERO : product.getQtyReserved();
+                    BigDecimal effective = fromOrder ? nz(product.getCurrentStock())
+                            : nz(product.getCurrentStock()).subtract(reserved);
+                    if (effective.compareTo(need) < 0) {
                         throw new BusinessRuleViolationException(
-                                product.getProductName() + " icin stok yetersiz (mevcut: " + product.getCurrentStock()
-                                        + ", istenen: " + baseUnitQuantity(item) + "). Fatura onaylanamadi.");
+                                product.getProductName() + " icin " + (fromOrder ? "" : "kullanilabilir ") + "stok yetersiz (mevcut: "
+                                        + effective + ", istenen: " + need + "). Fatura onaylanamadi.");
                     }
                 }
             }
@@ -201,6 +234,18 @@ public class SalesInvoiceService {
                 customer.setBalance(nz(customer.getBalance()).add(tlEquivalent(invoice)));
                 customerRepository.save(customer);
             }
+        }
+
+        // bkz. PROGRESS madde 131 (test.md LOGIC-03) - SALES_INV_JOURNAL_MOMENT:
+        //   ON_CONFIRM (varsayılan, geriye uyumlu) → yevmiye fişi yalnızca GİB onayında
+        //     (confirmEfatura) kesilir; onay ile GİB-onay arasında yardımcı defter (cari) ≠
+        //     büyük defter (120) penceresi oluşur.
+        //   ON_APPROVE → yevmiye fişi ONAY anında kesilir (yardımcı defter = büyük defter
+        //     senkron); confirmEfatura idempotent olduğundan tekrar kesmez.
+        String journalMoment = systemParameterService.getString(
+                invoice.getCompanyId(), "SALES_INV_JOURNAL_MOMENT", "ON_CONFIRM");
+        if ("ON_APPROVE".equals(journalMoment)) {
+            postApprovalJournalOnce(invoice, approvedByUserId);
         }
 
         if (invoice.getPaymentType() == PaymentType.CASH) {
@@ -347,6 +392,31 @@ public class SalesInvoiceService {
                     "Sadece Onay Bekliyor (PENDING) durumundaki fatura GİB'de onaylanabilir: id=" + invoiceId);
         }
 
+        // bkz. PROGRESS madde 131 (test.md LOGIC-03) - SALES_INV_JOURNAL_MOMENT=ON_APPROVE ise
+        // yevmiye fişi zaten approve()'da kesildi; burada TEKRAR kesilmez (yardımcı defter =
+        // büyük defter penceresi kapanmış olur).
+        postApprovalJournalOnce(invoice, confirmedByUserId);
+
+        invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
+        invoiceRepository.save(invoice);
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md LOGIC-03) - Satış Faturası tahakkuk yevmiyesini (600/391/120)
+     * kesip iskonto reklasifikasyonunu uygular. Bu fatura için zaten bir SALES_INVOICE_APPROVED
+     * fişi varsa (ON_APPROVE momentinde approve() kesmiş) hiçbir şey yapmaz - idempotent.
+     * Eşleşen aktif kural yoksa {@code @Transactional} rollback → 409 (madde 130 BUG-C-006).
+     */
+    private void postApprovalJournalOnce(Invoice invoice, Long userId) {
+        boolean alreadyPosted = journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                        invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
+                .isPresent();
+        if (alreadyPosted) {
+            return;
+        }
         Map<String, Object> extraFields = new HashMap<>();
         if (invoice.getPaymentType() != null) {
             extraFields.put("payment_type", invoice.getPaymentType().name());
@@ -360,29 +430,15 @@ public class SalesInvoiceService {
                 .vatTotal(invoice.getVatTotal())
                 .grandTotal(invoice.getGrandTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
-                // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
-                // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
-                // bkz. AUDIT_REPORT.md v5 - JournalPostingService'in 120 satırına parti
-                // damgalaması için (Muavin Defter/Cari Ekstre filtresi).
                 .partyType(com.serp.domain.common.PartyType.CUSTOMER)
                 .partyId(invoice.getCustomerId())
                 .entryDate(invoice.getInvoiceDate())
-                .createdBy(confirmedByUserId)
-                // bkz. "SERP Yevmiye Fişi UI Revizyonu..." master prompt bölüm 2 - "İşlem Türü
-                // Başlık Standartları": Belge No zaten "Belge No / Kaynak" sütununda gösterildiği
-                // için açıklamada TEKRAR edilmez; yalnızca standart işlem türü etiketi yazılır.
+                .createdBy(userId)
                 .description("Satış Faturası")
                 .extraFields(extraFields)
                 .build();
-        // bkz. PROGRESS madde 130 (test.md BUG-C-006) - eskiden eşleşen kural yoksa fatura
-        // sessizce CONFIRMED olup yevmiyesiz kalıyordu (mizan/bilanço tutarsızlığı) ama İPTALİ
-        // hata veriyordu (asimetri). Artık onay da bloke edilir: kural yoksa @Transactional
-        // rollback → fatura PENDING'de kalır, kullanıcı 409 ile kuralı yapılandırmaya yönlenir.
         journalPostingService.postOrWarn(context).ifPresentOrElse(
-                // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - iskontoyu 600 içinden çıkarıp
-                // 611 SATIŞ İSKONTOLARI (-) satırına reklasifiye et (RULE-004: Pricing Engine
-                // çağrılmaz, faturaya yazılı fiyat alanları okunur).
                 entry -> pricingAccountingBridge.reclassifySalesDiscountsOnApproval(entry, invoice),
                 () -> {
                     throw new BusinessRuleViolationException(
@@ -390,11 +446,6 @@ public class SalesInvoiceService {
                                     + " (SALES_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
                                     + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
                 });
-
-        invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
-        invoiceRepository.save(invoice);
-        Hibernate.initialize(invoice.getItems());
-        return invoice;
     }
 
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": Yevmiye Fişi
@@ -441,14 +492,24 @@ public class SalesInvoiceService {
         // TL karşılığıyla güncellenir (ham/dövizli tutar DEĞİL).
         BigDecimal tlAmount = tlEquivalent(invoice);
         payment.setAmount(tlAmount);
+        payment.setPartyAppliedAmount(tlAmount);
         payment.setPaymentDate(invoice.getInvoiceDate());
         payment.setMatchedInvoiceId(invoice.getId());
         payment.setCreatedBy(approvedByUserId);
         payment.setCreatedAt(LocalDateTime.now());
+        // bkz. PROGRESS madde 131 (test.md BUG-04) - eskiden status/paymentNumber set edilmiyordu →
+        // "yetim" kayıt (iptal edilemez, filtrelerde görünmez). Artık PaymentController ile tutarlı.
+        payment.setStatus("ACTIVE");
+        payment.setPaymentMethod("NAKIT");
+        try {
+            payment.setPaymentNumber(numeratorService.generate(invoice.getCompanyId(), NumeratorObjectType.PAYMENT, null));
+        } catch (RuntimeException ignore) {
+            // numaratör tanımlı değil - numarasız devam (PaymentController.generatePaymentNumber ile aynı davranış)
+        }
         paymentRepository.save(payment);
 
-        account.setCurrentBalance(account.getCurrentBalance().add(tlAmount));
-        cashBankAccountRepository.save(account);
+        // bkz. PROGRESS madde 131 (test.md CODE-07) - atomik bakiye artışı.
+        cashBankAccountRepository.applyBalanceDelta(account.getId(), tlAmount);
     }
 
     /** bkz. AUDIT_REPORT.md bulgu 1.1 - faturanın `currency` alanı TRY dışıysa fatura
@@ -549,6 +610,10 @@ public class SalesInvoiceService {
                 .partyType(com.serp.domain.common.PartyType.CUSTOMER)
                 .partyId(invoice.getCustomerId())
                 .entryDate(java.time.LocalDate.now())
+                // bkz. PROGRESS madde 131 (test.md LOGIC-06) - dövizli faturanın storno'su, onay
+                // fişini TAM ters kaydeden bir kur kullansın diye FATURA TARİHİ kuruyla çevrilir
+                // (fiş tarihi bugün kalır → dönem kilidi doğru).
+                .fxRateDate(invoice.getInvoiceDate())
                 .createdBy(cancelledByUserId)
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı": otomatik fiş resmi bir
                 // belgenin iptal/ters kaydıysa açıklama "İptal - " ön ekiyle başlar.
@@ -631,8 +696,8 @@ public class SalesInvoiceService {
         if (invoice.getPaymentType() == PaymentType.CASH) {
             CashBankAccount account =
                     cashBankAccountResolverService.resolveSalesCashAccount(invoice.getCompanyId(), invoice.getSource());
-            account.setCurrentBalance(account.getCurrentBalance().subtract(tlEquivalent(invoice)));
-            cashBankAccountRepository.save(account);
+            // bkz. PROGRESS madde 131 (test.md CODE-07) - atomik bakiye azaltımı.
+            cashBankAccountRepository.applyBalanceDelta(account.getId(), tlEquivalent(invoice).negate());
 
             // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.1 - "Hayalet Tahsilat Kaydı": kasa/banka
             // bakiyesi yukarıda ters kaydedilse de, {@link #recordCashCollection}'ın yarattığı

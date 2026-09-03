@@ -88,8 +88,8 @@ public class ProductController {
         for (ProductBarcode b : productBarcodeRepository.findByCompanyIdAndIsDeletedFalseAndIsPrimaryTrue(companyId)) {
             primaryBarcodeByProductId.put(b.getProductId(), b);
         }
-        return productRepository.findAll().stream()
-                .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+        // bkz. PROGRESS madde 131 (test.md CODE-02) - companyId REPO seviyesinde izole.
+        return productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .filter(p -> !Boolean.TRUE.equals(activeCategoryOnly)
                         || p.getCategoryId() == null
                         || !inactiveCategoryIds.contains(p.getCategoryId()))
@@ -244,6 +244,10 @@ public class ProductController {
         product.setSecondaryUnit(request.getSecondaryUnit());
         product.setSecondaryUnitMultiplier(request.getSecondaryUnitMultiplier());
         product.setShelfLocationCode(request.getShelfLocationCode());
+        // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
+        product.setMinimumSalePrice(request.getMinimumSalePrice());
+        product.setMinimumPurchasePrice(request.getMinimumPurchasePrice());
+        product.setMinimumMarginPercent(request.getMinimumMarginPercent());
     }
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
@@ -315,6 +319,9 @@ public class ProductController {
         dto.setCurrency(product.getCurrency());
         dto.setSecondaryUnit(product.getSecondaryUnit());
         dto.setSecondaryUnitMultiplier(product.getSecondaryUnitMultiplier());
+        dto.setMinimumSalePrice(product.getMinimumSalePrice());
+        dto.setMinimumPurchasePrice(product.getMinimumPurchasePrice());
+        dto.setMinimumMarginPercent(product.getMinimumMarginPercent());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);
         }

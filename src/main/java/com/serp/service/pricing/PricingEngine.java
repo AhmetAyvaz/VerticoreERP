@@ -73,7 +73,9 @@ public class PricingEngine {
     private final PricingValidationService validationService;
     private final SystemParameterService systemParameterService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper()
-            .findAndRegisterModules();
+            .findAndRegisterModules()
+            // bkz. PROGRESS madde 131 (test.md BUG-08) - snapshot JSON'unda BigDecimal düz ondalık.
+            .enable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_BIGDECIMAL_AS_PLAIN);
 
     public PricingEngine(
             CommercialAgreementRepository agreementRepository,
@@ -324,11 +326,11 @@ public class PricingEngine {
                 || (priceType == PriceType.PURCHASE && pt != AgreementPartyType.SUPPLIER)) {
             return List.of();
         }
-        LocalDateTime now = docDate.atStartOfDay();
         return agreementRepository
                 .findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(companyId, pt, partyId, AgreementStatus.ACTIVE)
                 .stream()
-                .filter(a -> !a.getValidFrom().isAfter(now.plusDays(1).minusNanos(1)) && !a.getValidTo().isBefore(now))
+                // bkz. test.md CODE-09 - gün-bazlı, her iki uç dahil geçerlilik penceresi (tek kaynak).
+                .filter(a -> PricingValidityWindow.isActiveOn(a.getValidFrom(), a.getValidTo(), docDate))
                 .sorted(Comparator.comparingInt(CommercialAgreement::getPriority).reversed()
                         .thenComparing(CommercialAgreement::getId))
                 .toList();
@@ -400,9 +402,15 @@ public class PricingEngine {
 
     /** spec §4.1 - en spesifik FIXED_PRICE; aynı spesifiklik + aynı priority'de >1 ise AMBIGUOUS. */
     private CandidateRule resolveFixedPrice(List<CandidateRule> candidates) {
-        List<CandidateRule> fixed = candidates.stream()
-                .filter(c -> c.rule.getRuleType() == PricingRuleType.FIXED_PRICE)
+        // bkz. test.md GAP-05 - QUANTITY_TIER_PRICE (kademeye özgü sabit fiyat) FIXED_PRICE gibi
+        // taban fiyatı EZER; miktar aralığı filtresi resolveCandidateRules'ta zaten uygulandığından
+        // eşleşen bir kademe-fiyatı varsa düz FIXED_PRICE'a göre ÖNCELİKLİDİR (daha spesifik niyet).
+        List<CandidateRule> tierPrice = candidates.stream()
+                .filter(c -> c.rule.getRuleType() == PricingRuleType.QUANTITY_TIER_PRICE)
                 .toList();
+        List<CandidateRule> fixed = tierPrice.isEmpty()
+                ? candidates.stream().filter(c -> c.rule.getRuleType() == PricingRuleType.FIXED_PRICE).toList()
+                : tierPrice;
         if (fixed.isEmpty()) {
             return null;
         }
@@ -441,7 +449,8 @@ public class PricingEngine {
         // 2) Varsayılan şirket fiyat listesi
         for (PriceList def : priceListRepository.findByCompanyIdAndPriceTypeAndIsDefaultTrueAndStatusAndIsDeletedFalse(
                 companyId, priceType, PriceListStatus.ACTIVE)) {
-            if (!def.getValidFrom().isAfter(now) && (def.getValidTo() == null || !def.getValidTo().isBefore(now))) {
+            // bkz. test.md CODE-09 - sözleşme filtresiyle AYNI gün-bazlı geçerlilik semantiği.
+            if (PricingValidityWindow.isActiveOn(def.getValidFrom(), def.getValidTo(), docDate)) {
                 PriceListItem item = matchItem(def.getId(), product, lineBaseQty, priceType, now);
                 if (item != null) {
                     return new PriceHit(def, item, null);

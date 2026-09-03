@@ -11,6 +11,7 @@ import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,12 +27,17 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class EmployeeDocumentService {
 
-    private static final Path UPLOAD_ROOT = Paths.get("uploads", "hr", "employees");
+    /** bkz. PROGRESS madde 131 (test.md CODE-08) - yükleme kök dizini CWD'ye bağlı sabit yerine
+     * konfigüre edilebilir (izole test/çoklu-instance ortamları için); varsayılan eski davranış. */
+    private final Path uploadRoot;
 
     private final EmployeeDocumentRepository employeeDocumentRepository;
 
-    public EmployeeDocumentService(EmployeeDocumentRepository employeeDocumentRepository) {
+    public EmployeeDocumentService(
+            EmployeeDocumentRepository employeeDocumentRepository,
+            @Value("${serp.uploads.base-path:uploads}") String uploadsBasePath) {
         this.employeeDocumentRepository = employeeDocumentRepository;
+        this.uploadRoot = Paths.get(uploadsBasePath, "hr", "employees");
     }
 
     public List<EmployeeDocument> list(Long employeeId) {
@@ -44,7 +50,7 @@ public class EmployeeDocumentService {
             throw new BusinessRuleViolationException("Yüklenecek dosya seçilmedi");
         }
         try {
-            Path dir = UPLOAD_ROOT.resolve(String.valueOf(employeeId));
+            Path dir = uploadRoot.resolve(String.valueOf(employeeId));
             Files.createDirectories(dir);
             String originalName = file.getOriginalFilename() == null ? "dosya" : file.getOriginalFilename();
             String extension = originalName.contains(".") ? originalName.substring(originalName.lastIndexOf('.')) : "";

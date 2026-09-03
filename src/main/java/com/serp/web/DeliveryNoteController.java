@@ -114,8 +114,7 @@ public class DeliveryNoteController {
         // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(dn -> companyId.equals(dn.getCompanyId()) && !Boolean.TRUE.equals(dn.getIsDeleted()))
+        List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .filter(dn -> direction == null || dn.getDirection().name().equals(direction))
                 .toList();
         // bkz. GÖREV bölüm 3 - N+1-onleyici: tum satirlardaki urun id'leri TEK sorguda cekilir.

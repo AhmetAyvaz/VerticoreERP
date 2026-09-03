@@ -9,6 +9,9 @@ export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
 export interface ColumnDef<T> {
   key: string
   header: string
+  /** bkz. PROGRESS madde 131 (test.md GAP-14) - kirpilan baslik icin hover tooltip'i;
+   * verilmezse tam baslik metni gosterilir. */
+  headerTooltip?: string
   /** Sirlama, arama ve sutun filtresi bu deger uzerinden calisir. */
   accessor: (row: T) => string | number | null | undefined
   /** Ozel gorunum (verilmezse accessor'un metne cevrilmis hali kullanilir). */
@@ -98,6 +101,11 @@ interface DataTableProps<T> {
   isRowSelectable?: (row: T) => boolean
   /** Secim degistiginde (satir/tumu toggle) cagrilir - secili ID kumesini tasir. */
   onSelectionChange?: (selectedIds: Set<string | number>) => void
+  /** bkz. PROGRESS madde 131 (test.md GAP-12) - hic kayit yokken gosterilecek anlamli mesaj
+   * (varsayilan: "Kayit bulunamadi."). Filtre nedeniyle bosalmissa ayri bir mesaj gosterilir. */
+  emptyMessage?: string
+  /** bkz. GAP-12 - bos-durumda gosterilecek CTA (orn. "+ Yeni ... Ekle" butonu). */
+  emptyAction?: ReactNode
 }
 
 const DEFAULT_ACTIONS_COLUMN_WIDTH = '110px'
@@ -160,6 +168,8 @@ export function DataTable<T>({
   selectable,
   isRowSelectable,
   onSelectionChange,
+  emptyMessage,
+  emptyAction,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null)
@@ -752,7 +762,11 @@ export function DataTable<T>({
             }}
           >
             <div className="data-table-th-row">
-              <div className="data-table-th-label" onClick={() => toggleSort(col.key)} title="Surukleyerek sirala, tiklayarak sirala">
+              <div
+                className="data-table-th-label"
+                onClick={() => toggleSort(col.key)}
+                title={col.headerTooltip ?? col.header}
+              >
                 {col.header}
                 {sort?.key === col.key && <span>{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>}
               </div>
@@ -974,6 +988,21 @@ export function DataTable<T>({
         </div>
       </div>
       </div>
+
+      {/* bkz. PROGRESS madde 131 (test.md GAP-12) - anlamlı boş-durum: hiç kayıt yoksa mesaj + CTA;
+          filtre/arama nedeniyle boşaldıysa ayrı bir ipucu. */}
+      {sortedRows.length === 0 && (
+        <div className="data-table-empty-state" style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--color-text-secondary, #6b7280)' }}>
+          {rows.length > 0 ? (
+            <p style={{ margin: 0 }}>Filtre/arama kriterlerine uyan kayıt yok. Filtreleri temizleyip tekrar deneyin.</p>
+          ) : (
+            <>
+              <p style={{ margin: '0 0 0.75rem' }}>{emptyMessage ?? 'Henüz kayıt bulunmuyor.'}</p>
+              {emptyAction}
+            </>
+          )}
+        </div>
+      )}
 
       <div className="data-table-pagination">
         <button type="button" className="data-table-page-btn" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>

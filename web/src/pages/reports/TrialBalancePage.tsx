@@ -1,9 +1,10 @@
-import { Scale } from 'lucide-react'
+import { FileSpreadsheet, Printer, Scale } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { TrialBalanceResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 const LEVEL_LABELS: Record<string, string> = { GRUP: 'Grup', SINIF: 'Sınıf', ANA_HESAP: 'Ana Hesap', ALT_HESAP: 'Alt Hesap' }
 
@@ -78,9 +79,43 @@ export function TrialBalancePage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    if (!trialBalance) return
+    const rows = (trialBalance.rows ?? []).map((r) => [
+      r.accountCode, r.accountName, LEVEL_LABELS[r.accountLevel ?? ''] ?? '',
+      r.openingDebit, r.openingCredit, r.periodDebit, r.periodCredit, r.balanceDebit, r.balanceCredit,
+    ])
+    rows.push([
+      'GENEL TOPLAM', '', '',
+      trialBalance.totalOpeningDebit, trialBalance.totalOpeningCredit,
+      trialBalance.totalPeriodDebit, trialBalance.totalPeriodCredit,
+      trialBalance.totalBalanceDebit, trialBalance.totalBalanceCredit,
+    ])
+    exportRowsAsCsv(
+      `mizan_${startDate}_${endDate}.csv`,
+      ['Hesap Kodu', 'Hesap Adı', 'Seviye', 'Açılış Borç', 'Açılış Alacak', 'Dönem Borç', 'Dönem Alacak', 'Bakiye Borç', 'Bakiye Alacak'],
+      rows,
+    )
+  }
+
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Mizan']} title="Mizan" badge={{ icon: Scale, text: 'Muhasebe Raporları' }} />
+      <PageHeader
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Mizan']}
+        title="Mizan"
+        badge={{ icon: Scale, text: 'Muhasebe Raporları' }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!trialBalance} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+              <Printer size={14} /> Yazdır / PDF
+            </button>
+          </div>
+        }
+      />
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>

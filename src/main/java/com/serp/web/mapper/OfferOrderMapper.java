@@ -122,6 +122,8 @@ public class OfferOrderMapper {
             id.setUnitPrice(it.getUnitPrice());
             id.setVatRate(it.getVatRate());
             id.setDiscountRate(it.getDiscountRate());
+            id.setDiscount2(it.getDiscount2());
+            id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
             d.getItems().add(id);
         }
@@ -145,8 +147,10 @@ public class OfferOrderMapper {
             it.setQuantity(id.getQuantity());
             it.setUnit(id.getUnit());
             it.setUnitPrice(id.getUnitPrice());
-            it.setVatRate(id.getVatRate() == null ? new BigDecimal("20") : id.getVatRate());
+            it.setVatRate(salesVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
+            it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
             it.setOffer(o);
             o.getItems().add(it);
         }
@@ -186,6 +190,8 @@ public class OfferOrderMapper {
             id.setUnitPrice(it.getUnitPrice());
             id.setVatRate(it.getVatRate());
             id.setDiscountRate(it.getDiscountRate());
+            id.setDiscount2(it.getDiscount2());
+            id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
             d.getItems().add(id);
         }
@@ -208,8 +214,10 @@ public class OfferOrderMapper {
             it.setQuantity(id.getQuantity());
             it.setUnit(id.getUnit());
             it.setUnitPrice(id.getUnitPrice());
-            it.setVatRate(id.getVatRate() == null ? new BigDecimal("20") : id.getVatRate());
+            it.setVatRate(purchaseVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
+            it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
             it.setOffer(o);
             o.getItems().add(it);
         }
@@ -257,6 +265,8 @@ public class OfferOrderMapper {
             id.setUnitPrice(it.getUnitPrice());
             id.setVatRate(it.getVatRate());
             id.setDiscountRate(it.getDiscountRate());
+            id.setDiscount2(it.getDiscount2());
+            id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
             id.setDispatchedQuantity(it.getDispatchedQuantity());
             id.setInvoicedQuantity(it.getInvoicedQuantity());
@@ -289,8 +299,10 @@ public class OfferOrderMapper {
             it.setQuantity(id.getQuantity());
             it.setUnit(id.getUnit());
             it.setUnitPrice(id.getUnitPrice());
-            it.setVatRate(id.getVatRate() == null ? new BigDecimal("20") : id.getVatRate());
+            it.setVatRate(salesVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
+            it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
             it.setOrder(o);
             o.getItems().add(it);
         }
@@ -336,6 +348,8 @@ public class OfferOrderMapper {
             id.setUnitPrice(it.getUnitPrice());
             id.setVatRate(it.getVatRate());
             id.setDiscountRate(it.getDiscountRate());
+            id.setDiscount2(it.getDiscount2());
+            id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
             id.setReceivedQuantity(it.getReceivedQuantity());
             id.setInvoicedQuantity(it.getInvoicedQuantity());
@@ -367,8 +381,10 @@ public class OfferOrderMapper {
             it.setQuantity(id.getQuantity());
             it.setUnit(id.getUnit());
             it.setUnitPrice(id.getUnitPrice());
-            it.setVatRate(id.getVatRate() == null ? new BigDecimal("20") : id.getVatRate());
+            it.setVatRate(purchaseVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
+            it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
             it.setOrder(o);
             o.getItems().add(it);
         }
@@ -399,5 +415,25 @@ public class OfferOrderMapper {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** bkz. PROGRESS madde 131 (test.md LOGIC-05) - DTO KDV oranı boşsa ürün kartındaki
+     * satış/alış KDV oranından çözülür; sabit "20" fallback yalnızca ürün de bulunamazsa. */
+    private BigDecimal salesVat(Long productId, BigDecimal dtoRate) {
+        if (dtoRate != null) return dtoRate;
+        if (productId == null) return new BigDecimal("20");
+        return productRepository.findById(productId)
+                .map(Product::getSalesVatRate)
+                .filter(java.util.Objects::nonNull)
+                .orElse(new BigDecimal("20"));
+    }
+
+    private BigDecimal purchaseVat(Long productId, BigDecimal dtoRate) {
+        if (dtoRate != null) return dtoRate;
+        if (productId == null) return new BigDecimal("20");
+        return productRepository.findById(productId)
+                .map(Product::getPurchaseVatRate)
+                .filter(java.util.Objects::nonNull)
+                .orElse(new BigDecimal("20"));
     }
 }

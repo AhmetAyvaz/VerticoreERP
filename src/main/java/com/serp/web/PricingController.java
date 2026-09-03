@@ -26,12 +26,27 @@ public class PricingController {
     /** spec §9 - POST /api/v1/pricing/calculate : tek satır fiyat hesapla. */
     @PostMapping("/calculate")
     public LineResult calculate(@RequestBody LineInput line) {
+        // bkz. PROGRESS madde 131 (test.md BUG-02) - girdi doğrulaması: eksik productId → 400
+        // (eskiden findById(null) → IllegalArgumentException → 500).
+        if (line == null || line.getProductId() == null) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Fiyat hesabı için ürün (productId) zorunludur.");
+        }
         return pricingEngine.calculate(CurrentUser.get().companyId(), line);
     }
 
     /** spec §9 - POST /api/v1/pricing/calculate-batch : belge geneli toplu satır fiyatı (performans). */
     @PostMapping("/calculate-batch")
     public CalculateResponse calculateBatch(@RequestBody CalculateRequest request) {
+        if (request == null || request.getLines() == null || request.getLines().isEmpty()) {
+            throw new com.serp.service.BusinessRuleViolationException("En az bir satır (lines) gönderilmelidir.");
+        }
+        for (LineInput l : request.getLines()) {
+            if (l == null || l.getProductId() == null) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Her satırda ürün (productId) zorunludur.");
+            }
+        }
         return pricingEngine.calculateBatch(CurrentUser.get().companyId(), request);
     }
 }

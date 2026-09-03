@@ -102,8 +102,7 @@ public class PostingRuleController {
     @Transactional(readOnly = true)
     public List<PostingRuleDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return postingRuleRepository.findAll().stream()
-                .filter(r -> companyId.equals(r.getCompanyId()))
+        return postingRuleRepository.findByCompanyId(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }

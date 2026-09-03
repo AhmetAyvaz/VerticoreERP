@@ -73,12 +73,6 @@ public class InternalTransferService {
         CashBankAccount target = cashBankAccountRepository.findById(targetAccountId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Hedef Hesap bulunamadı."));
 
-        // Kural 2 - Eksi Bakiye Engeli (bkz. sınıf yorumu - PaymentController ile AYNI kural).
-        if (source.getAccountType() == AccountType.KASA && source.getCurrentBalance().subtract(amount).compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessRuleViolationException(
-                    "Yetersiz Kasa Bakiyesi: kasa bakiyesi (" + source.getCurrentBalance() + ") transfer tutarından (" + amount + ") küçük");
-        }
-
         InternalTransfer transfer = new InternalTransfer();
         transfer.setCompanyId(companyId);
         transfer.setTransferNumber(documentNumberingService.next("VRM", LocalDateTime.now().getYear(), internalTransferRepository.countByCompanyId(companyId) + 1));
@@ -91,11 +85,17 @@ public class InternalTransferService {
         transfer.setCreatedBy(createdByUserId);
         transfer.setCreatedAt(LocalDateTime.now());
 
-        // Kural 3 - Atomik İşlem: bakiyeler + Yevmiye Fişi AYNI transaction içinde.
-        source.setCurrentBalance(source.getCurrentBalance().subtract(amount));
-        target.setCurrentBalance(target.getCurrentBalance().add(amount));
-        cashBankAccountRepository.save(source);
-        cashBankAccountRepository.save(target);
+        // Kural 3 - Atomik İşlem (bkz. PROGRESS madde 131 - test.md CODE-07): bakiyeler + Yevmiye
+        // Fişi AYNI transaction içinde; KASA çıkışında bakiye negatife düşecekse koşullu UPDATE
+        // 0 satır günceller → 409 (yarış penceresi yok).
+        int srcUpdated = source.getAccountType() == AccountType.KASA
+                ? cashBankAccountRepository.applyBalanceDeltaIfNonNegative(source.getId(), amount.negate())
+                : cashBankAccountRepository.applyBalanceDelta(source.getId(), amount.negate());
+        if (source.getAccountType() == AccountType.KASA && srcUpdated == 0) {
+            throw new BusinessRuleViolationException(
+                    "Yetersiz Kasa Bakiyesi: transfer tutarı (" + amount + ") kasa bakiyesinden büyük.");
+        }
+        cashBankAccountRepository.applyBalanceDelta(target.getId(), amount);
 
         InternalTransfer saved = internalTransferRepository.save(transfer);
 
@@ -119,10 +119,9 @@ public class InternalTransferService {
         CashBankAccount target = cashBankAccountRepository.findById(transfer.getTargetAccountId())
                 .orElseThrow(() -> new BusinessRuleViolationException("Hedef Hesap bulunamadı."));
 
-        source.setCurrentBalance(source.getCurrentBalance().add(transfer.getAmount()));
-        target.setCurrentBalance(target.getCurrentBalance().subtract(transfer.getAmount()));
-        cashBankAccountRepository.save(source);
-        cashBankAccountRepository.save(target);
+        // bkz. PROGRESS madde 131 (test.md CODE-07) - iptal: atomik ters bakiye hareketi.
+        cashBankAccountRepository.applyBalanceDelta(source.getId(), transfer.getAmount());
+        cashBankAccountRepository.applyBalanceDelta(target.getId(), transfer.getAmount().negate());
 
         journalPostingService.post(postingContext(transfer, source, target, true));
 

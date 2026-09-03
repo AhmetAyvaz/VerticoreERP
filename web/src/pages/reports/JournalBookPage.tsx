@@ -1,9 +1,10 @@
-import { ScrollText } from 'lucide-react'
+import { FileSpreadsheet, Printer, ScrollText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { JournalBookResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
  * PHASE 8 (Muhasebe Altyapısı) — bkz. GÖREV bölümü (Yevmiye Defteri / Journal Book) ve
@@ -26,9 +27,40 @@ export function JournalBookPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    if (!journalBook) return
+    const rows: (string | number | null | undefined)[][] = [
+      ...(journalBook.lines ?? []).map((l) => [
+        l.sequenceNo, l.entryNumber, l.entryDate, l.entryType ?? '', l.accountCode, l.accountName,
+        l.description ?? '', l.debit, l.credit,
+      ]),
+      ['', '', '', '', '', '', 'GENEL TOPLAM', journalBook.totalDebit, journalBook.totalCredit],
+    ]
+    exportRowsAsCsv(
+      `yevmiye-defteri_${startDate}_${endDate}.csv`,
+      ['Sıra No', 'Fiş No', 'Tarih', 'Tip', 'Hesap Kodu', 'Hesap Adı', 'Açıklama', 'Borç', 'Alacak'],
+      rows,
+    )
+  }
+
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Yevmiye Defteri']} title="Yevmiye Defteri" badge={{ icon: ScrollText, text: 'Muhasebe Raporları' }} />
+      <PageHeader
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Yevmiye Defteri']}
+        title="Yevmiye Defteri"
+        badge={{ icon: ScrollText, text: 'Muhasebe Raporları' }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!journalBook} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+              <Printer size={14} /> Yazdır / PDF
+            </button>
+          </div>
+        }
+      />
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>

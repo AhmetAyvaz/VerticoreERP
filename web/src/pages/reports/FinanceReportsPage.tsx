@@ -1,6 +1,8 @@
+import { FileSpreadsheet, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, CashFlowRow, Payment } from '../../api/types'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /** bkz. serp-spec.md SS4.4 (Finans Raporlari). */
 export function FinanceReportsPage() {
@@ -26,9 +28,31 @@ export function FinanceReportsPage() {
     }
   }, [selectedAccount])
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    const rows: (string | number | null | undefined)[][] = []
+    rows.push(['GÜNLÜK KASA', '', ''])
+    dailyCash.forEach((p) => rows.push([p.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat', p.amount, p.paymentDate]))
+    rows.push(['HESAP EKSTRESİ', '', ''])
+    statement.forEach((p) => rows.push([p.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat', p.amount, p.paymentDate]))
+    rows.push(['NAKİT AKIŞ PROJEKSİYONU', 'Beklenen Giriş', 'Beklenen Çıkış'])
+    cashFlow.forEach((r) => rows.push([r.date, r.expectedInflow, r.expectedOutflow]))
+    exportRowsAsCsv('finans-raporlari.csv', ['Alan', 'Tutar/Giriş', 'Tarih/Çıkış'], rows)
+  }
+
   return (
     <div>
-      <h2>Finans Raporlari</h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Finans Raporlari</h2>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+            <FileSpreadsheet size={14} /> Excel
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+            <Printer size={14} /> Yazdır / PDF
+          </button>
+        </div>
+      </div>
 
       <h3>Gunluk Kasa Raporu (bugun)</h3>
       <table>

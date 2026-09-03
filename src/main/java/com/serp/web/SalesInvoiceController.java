@@ -58,6 +58,8 @@ public class SalesInvoiceController {
     private final com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository;
     private final com.serp.service.pricing.PricingOverrideService pricingOverrideService;
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
+    private final com.serp.service.pricing.DocumentPricingService documentPricingService;
+    private final com.serp.service.IdempotencyService idempotencyService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -77,7 +79,11 @@ public class SalesInvoiceController {
             com.serp.repository.SalesOrderRepository salesOrderRepository,
             com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository,
             com.serp.service.pricing.PricingOverrideService pricingOverrideService,
-            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
+            com.serp.service.OrderReferenceValidator orderReferenceValidator,
+            com.serp.service.pricing.DocumentPricingService documentPricingService,
+            com.serp.service.IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
+        this.documentPricingService = documentPricingService;
         this.invoiceRepository = invoiceRepository;
         this.salesInvoiceService = salesInvoiceService;
         this.invoiceMapper = invoiceMapper;
@@ -104,8 +110,7 @@ public class SalesInvoiceController {
         // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return invoiceRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
+        return invoiceRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .map(i -> enrich(invoiceMapper.toDto(i)))
                 .toList();
     }
@@ -242,10 +247,24 @@ public class SalesInvoiceController {
         return dto;
     }
 
+    /** bkz. test/geriye-dönük çağrı yolu - başlıksız 1-arg imza korunur. */
+    public InvoiceDto create(InvoiceDto request) {
+        return create(request, null);
+    }
+
     @PostMapping
     @Transactional
-    public InvoiceDto create(@RequestBody InvoiceDto request) {
+    public InvoiceDto create(
+            @RequestBody InvoiceDto request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         Long companyId = CurrentUser.get().companyId();
+
+        // bkz. PROGRESS madde 131 (test.md GAP-15) - aynı Idempotency-Key ile tekrar → mevcut fatura.
+        var idemHit = idempotencyService.lookup(companyId, "SALES_INVOICE_CREATE", idempotencyKey);
+        if (idemHit.isPresent()) {
+            return enrich(invoiceMapper.toDto(invoiceRepository.findById(idemHit.get())
+                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadi: id=" + idemHit.get()))));
+        }
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
@@ -261,6 +280,7 @@ public class SalesInvoiceController {
         auditPriceOverrides(saved, companyId);
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
         linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
+        idempotencyService.store(companyId, "SALES_INVOICE_CREATE", idempotencyKey, saved.getId());
 
         domainEventDispatcher.publish(DomainEvent.of(
                 DomainEventType.INVOICE_CREATED,
@@ -406,15 +426,42 @@ public class SalesInvoiceController {
                             "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
-            salesRuleValidationService.validateMaxDiscount(companyId, itemDto.getDiscount1(), itemDto.getDiscount2());
+            // bkz. PROGRESS madde 130 (test.md LOGIC-10) - max iskonto kontrolü TL sabit indirimi de kapsar.
+            salesRuleValidationService.validateMaxDiscount(
+                    companyId, itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    itemDto.getDiscountAmount(), itemDto.getQuantity(), itemDto.getUnitPrice(),
+                    itemDto.getUnitMultiplier());
             BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();
+
+            // bkz. PROGRESS madde 131 (test.md BUG-01 / LOGIC-01) - fiyatın nihai otoritesi
+            // backend Pricing Engine'dir. İki mod:
+            //  (a) İstemci FAZ 5 snapshot'ını (netUnitPrice / pricingSnapshot) taşıdıysa → o
+            //      dondurulmuş (RULE-002) snapshot KORUNUR, ama priceLine yine de yetki/gerekçe
+            //      kontrolünü yapar (sözleşme/liste sapması veya min fiyat altı → 409).
+            //  (b) İstemci yalnız unitPrice gönderdiyse (snapshot YOK) → sunucu motoru fiyatı VE
+            //      snapshot'ı üretir (RULE-001; eski BUG-01: istemci fiyatı körü körüne kabul).
+            boolean clientCarriedSnapshot = itemDto.getNetUnitPrice() != null || itemDto.getPricingSnapshot() != null;
+            com.serp.service.pricing.PricingOverrideService.LinePricing lp = documentPricingService.priceLine(
+                    com.serp.service.pricing.DocumentPricingService.Request
+                            .of(companyId, CurrentUser.get().userId(), "SALES_INVOICE",
+                                    com.serp.domain.pricing.PricingEnums.PriceType.SALES)
+                            .party("CUSTOMER", customerId)
+                            .date(request.getInvoiceDate())
+                            .currency(invoice.getCurrency())
+                            .line(null, null, itemDto.getProductId(), itemDto.getQuantity(),
+                                    Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()) ? itemDto.getUnit() : null)
+                            .client(itemDto.getUnitPrice(), itemDto.getOverrideReason(),
+                                    Boolean.TRUE.equals(itemDto.getIsPriceOverridden())));
+            boolean serverPriced = !clientCarriedSnapshot && lp.resolved && lp.finalUnitPrice != null;
+            BigDecimal effectiveUnitPrice = serverPriced ? lp.finalUnitPrice : itemDto.getUnitPrice();
+
             LineTotals totals = PricingCalculator.computeLine(
-                    itemDto.getQuantity(), itemDto.getUnitPrice(), itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    itemDto.getQuantity(), effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
                     itemDto.getDiscountAmount(), itemDto.getVatRate(), unitMultiplier);
             InvoiceItem item = new InvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
-            item.setUnitPrice(itemDto.getUnitPrice());
+            item.setUnitPrice(effectiveUnitPrice);
             // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış ANINDAKİ
             // ürün maliyeti (Product.purchasePrice) snapshot'ı, satış iadesi STMM ters kaydı için.
             item.setUnitCost(itemDto.getProductId() == null
@@ -432,23 +479,25 @@ public class SalesInvoiceController {
             // aktarılır (fiyat hesabının TEK OTORİTESİ backend engine'dir - RULE-001; istemci yalnızca
             // /api/v1/pricing/calculate sonucunu taşır). RULE-002: bu alanlar yalnızca DRAFT create/
             // update'te yazılır, onay sonrası dokunulmaz (mevcut update DRAFT-only kuralı).
-            item.setBaseUnitPrice(itemDto.getBaseUnitPrice());
-            item.setNetUnitPrice(itemDto.getNetUnitPrice());
-            item.setPricingCurrency(itemDto.getPricingCurrency());
-            item.setExchangeRate(itemDto.getExchangeRate());
-            item.setPriceSourceType(itemDto.getPriceSourceType());
-            item.setPriceSourceId(itemDto.getPriceSourceId());
-            item.setPriceRuleId(itemDto.getPriceRuleId());
-            item.setAgreementId(itemDto.getAgreementId());
-            item.setAgreementVersion(itemDto.getAgreementVersion());
-            item.setIsPriceOverridden(Boolean.TRUE.equals(itemDto.getIsPriceOverridden()));
+            // Motor çözebildiyse snapshot alanları SUNUCUDAN yazılır (RULE-001); çözemediyse
+            // istemcinin taşıdığı /calculate sonucu korunur (geriye dönük uyum).
+            item.setBaseUnitPrice(serverPriced ? lp.baseUnitPrice : itemDto.getBaseUnitPrice());
+            item.setNetUnitPrice(serverPriced ? effectiveUnitPrice : itemDto.getNetUnitPrice());
+            item.setPricingCurrency(serverPriced && lp.pricingCurrency != null ? lp.pricingCurrency : itemDto.getPricingCurrency());
+            item.setExchangeRate(serverPriced && lp.exchangeRate != null ? lp.exchangeRate : itemDto.getExchangeRate());
+            item.setPriceSourceType(serverPriced ? lp.priceSourceType : itemDto.getPriceSourceType());
+            item.setPriceSourceId(serverPriced ? lp.priceSourceId : itemDto.getPriceSourceId());
+            item.setPriceRuleId(serverPriced ? lp.priceRuleId : itemDto.getPriceRuleId());
+            item.setAgreementId(serverPriced ? lp.agreementId : itemDto.getAgreementId());
+            item.setAgreementVersion(serverPriced ? lp.agreementVersion : itemDto.getAgreementVersion());
+            item.setIsPriceOverridden(serverPriced ? lp.overridden : Boolean.TRUE.equals(itemDto.getIsPriceOverridden()));
             item.setOverrideReason(itemDto.getOverrideReason());
             // bkz. PROGRESS madde 126 FAZ 6 - override işaretliyse iz kaydını yapan kullanıcı
             // sunucudan (JWT) alınır; istemcinin gönderdiği override_user_id'ye güvenilmez.
-            item.setOverrideUserId(Boolean.TRUE.equals(itemDto.getIsPriceOverridden())
+            item.setOverrideUserId((serverPriced ? lp.overridden : Boolean.TRUE.equals(itemDto.getIsPriceOverridden()))
                     ? CurrentUser.get().userId()
                     : itemDto.getOverrideUserId());
-            item.setPricingSnapshot(itemDto.getPricingSnapshot());
+            item.setPricingSnapshot(serverPriced && lp.pricingSnapshot != null ? lp.pricingSnapshot : itemDto.getPricingSnapshot());
             item.setInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net());

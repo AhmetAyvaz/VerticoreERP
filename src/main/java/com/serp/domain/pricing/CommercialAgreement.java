@@ -28,8 +28,14 @@ public class CommercialAgreement {
     @Column(name = "agreement_no", nullable = false, length = 50)
     private String agreementNo;
 
+    /** İŞ versiyonu (v1, v2 ...) - optimistic lock DEĞİL; bkz. {@link #rowVersion}. */
     @Column(nullable = false)
     private Integer version = 1;
+
+    /** bkz. PROGRESS madde 131 (test.md GAP-16) - eşzamanlı düzenleme koruması. */
+    @Version
+    @Column(name = "row_version", nullable = false)
+    private Long rowVersion;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "party_type", nullable = false, length = 10)

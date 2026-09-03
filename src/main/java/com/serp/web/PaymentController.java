@@ -73,6 +73,7 @@ public class PaymentController {
     private final ExchangeRateService exchangeRateService;
     private final JournalPostingService journalPostingService;
     private final NumeratorService numeratorService;
+    private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -89,7 +90,9 @@ public class PaymentController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             ExchangeRateService exchangeRateService,
             JournalPostingService journalPostingService,
-            NumeratorService numeratorService) {
+            NumeratorService numeratorService,
+            com.serp.service.AccountingPeriodLockService accountingPeriodLockService) {
+        this.accountingPeriodLockService = accountingPeriodLockService;
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -112,8 +115,7 @@ public class PaymentController {
         // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return paymentRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(p -> companyId.equals(p.getCompanyId()))
+        return paymentRepository.findByCompanyIdOrderByIdDesc(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }
@@ -160,18 +162,9 @@ public class PaymentController {
 
         ComputedAmounts computed = computeAmounts(request, paymentType, account);
 
-        // bkz. GOREV bolum 5 - "Kasa Yetersiz Bakiye Guard'i": YALNIZCA yeni NAKIT
-        // odemelerde (kasadan para CIKISI) uygulanir; tahsilat veya banka/POS islemleri bu
-        // kisitin DISINDADIR.
-        if (account != null
-                && account.getAccountType() == AccountType.KASA
-                && paymentType == FinancePaymentType.ODEME
-                && computed.cashDelta.compareTo(BigDecimal.ZERO) < 0
-                && account.getCurrentBalance().add(computed.cashDelta).compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessRuleViolationException(
-                    "Yetersiz Kasa Bakiyesi: kasa bakiyesi (" + account.getCurrentBalance() + ") odeme tutarindan (" + computed.cashDelta.abs()
-                            + ") kucuk");
-        }
+        // bkz. GOREV bolum 5 + PROGRESS madde 131 (test.md CODE-07) - "Kasa Yetersiz Bakiye
+        // Guard'i" artık atomik KOŞULLU UPDATE ile aşağıda (payment + yevmiye ile aynı tx içinde)
+        // uygulanır; yarış penceresi yoktur.
 
         // bkz. PROGRESS madde 114 bölüm 4 - "Yevmiye Otomasyonu TAM RIP-OUT": Tahsilat/Ödeme
         // fişi artık koda gömülü satırlardan (#buildLines) DEĞİL, posting_rules tablosundan
@@ -235,8 +228,20 @@ public class PaymentController {
         saved = paymentRepository.save(saved);
 
         if (account != null) {
-            account.setCurrentBalance(account.getCurrentBalance().add(computed.cashDelta));
-            cashBankAccountRepository.save(account);
+            // bkz. PROGRESS madde 131 (test.md CODE-07) - bakiye ATOMİK native UPDATE
+            // (save + @Version yerine) → eşzamanlı iki tahsilat/ödeme birbirini beklemeden
+            // serileşir. Kasa (KASA) nakit ÇIKIŞInda (ODEME) bakiye negatife düşecekse KOŞULLU
+            // UPDATE 0 satır günceller → 409 (tüm @Transactional rollback: payment + yevmiye).
+            boolean cashOut = account.getAccountType() == AccountType.KASA
+                    && paymentType == FinancePaymentType.ODEME
+                    && computed.cashDelta.compareTo(BigDecimal.ZERO) < 0;
+            int updated = cashOut
+                    ? cashBankAccountRepository.applyBalanceDeltaIfNonNegative(account.getId(), computed.cashDelta)
+                    : cashBankAccountRepository.applyBalanceDelta(account.getId(), computed.cashDelta);
+            if (cashOut && updated == 0) {
+                throw new BusinessRuleViolationException(
+                        "Yetersiz Kasa Bakiyesi: kasa bakiyesi ödeme tutarından (" + computed.cashDelta.abs() + ") küçük.");
+            }
         }
 
         // bkz. PROGRESS.md madde 39 - cari bakiye fatura ONAYINDA artirilir, bu odemenin
@@ -275,6 +280,10 @@ public class PaymentController {
 
         if (original.getJournalEntryId() != null) {
             journalEntryRepository.findById(original.getJournalEntryId()).ifPresent(originalEntry -> {
+                // bkz. PROGRESS madde 131 (test.md GAP-13) - orijinal fişin ait olduğu dönem
+                // muhasebe dönem kilidi VEYA e-Defter kilidi altındaysa ödeme iptal edilemez
+                // (assertNotLocked her ikisini de kontrol eder).
+                accountingPeriodLockService.assertNotLocked(companyId, originalEntry.getEntryDate());
                 List<Line> reversedLines = originalEntry.getLines().stream()
                         .map(l -> l.getDebit() != null && l.getDebit().compareTo(BigDecimal.ZERO) > 0
                                 ? Line.credit(l.getAccountCode(), l.getDebit())
@@ -299,16 +308,17 @@ public class PaymentController {
         CashBankAccount account = original.getCashBankAccountId() == null ? null : cashBankAccountRepository.findById(original.getCashBankAccountId()).orElse(null);
         if (account != null) {
             BigDecimal cashDelta = resolveCashDelta(original);
-            // ters kayit -> orijinal delta'nin TERSI uygulanir. Istisna: bakiye engeli
-            // KONTROL EDILMEZ (bkz. GOREV bolum 5), yalnizca sonuc negatifse loglanir.
-            account.setCurrentBalance(account.getCurrentBalance().subtract(cashDelta));
-            cashBankAccountRepository.save(account);
-            if (account.getCurrentBalance().compareTo(BigDecimal.ZERO) < 0) {
+            // ters kayit -> orijinal delta'nin TERSI uygulanir (bkz. madde 131 - atomik UPDATE).
+            // Istisna: bakiye engeli KONTROL EDILMEZ (bkz. GOREV bolum 5), yalnizca sonuc negatifse loglanir.
+            cashBankAccountRepository.applyBalanceDelta(account.getId(), cashDelta.negate());
+            BigDecimal newBalance = cashBankAccountRepository.findById(account.getId())
+                    .map(CashBankAccount::getCurrentBalance).orElse(BigDecimal.ZERO);
+            if (newBalance.compareTo(BigDecimal.ZERO) < 0) {
                 auditLogService.critical(
                         companyId,
                         "NEGATIVE_CASH_BALANCE",
                         "Negatif Kasa Bakiyesi Mutabakat Ihtiyaci: hesap '" + account.getAccountName() + "' (id=" + account.getId()
-                                + ") iptal/ters kayit sonrasi bakiyesi " + account.getCurrentBalance() + " oldu (odeme id=" + original.getId() + ").",
+                                + ") iptal/ters kayit sonrasi bakiyesi " + newBalance + " oldu (odeme id=" + original.getId() + ").",
                         "CashBankAccount",
                         account.getId(),
                         CurrentUser.get().userId());

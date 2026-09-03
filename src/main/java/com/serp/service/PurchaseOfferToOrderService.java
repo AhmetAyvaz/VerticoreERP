@@ -63,6 +63,8 @@ public class PurchaseOfferToOrderService {
             line.setUnitPrice(oi.getUnitPrice());
             line.setVatRate(oi.getVatRate());
             line.setDiscountRate(oi.getDiscountRate());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
             line.setOrder(order);
             order.getItems().add(line);
         }
@@ -123,6 +125,10 @@ public class PurchaseOfferToOrderService {
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setVatRate(oi.getVatRate());
                 line.setDiscountRate(oi.getDiscountRate());
+                line.setDiscount2(oi.getDiscount2());
+                line.setDiscountAmount(oi.getDiscountAmount());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
                 line.setOrder(order);
                 order.getItems().add(line);
             }

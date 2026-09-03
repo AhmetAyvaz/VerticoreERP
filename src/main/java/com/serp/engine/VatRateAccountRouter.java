@@ -38,9 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class VatRateAccountRouter {
 
-    /** KDV oranı (%) → TDHP alt hesap eki. Tanımsız oranda {@code .01}'e düşülür. */
-    private static final Map<Integer, String> RATE_SUFFIX = Map.of(
-            0, "00", 1, "01", 8, "08", 10, "10", 18, "18", 20, "20");
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VatRateAccountRouter.class);
 
     private static final Set<AmountBasis> SPLITTABLE_BASES =
             Set.of(AmountBasis.NET_TOTAL, AmountBasis.VAT_TOTAL, AmountBasis.COST_TOTAL);
@@ -123,16 +121,18 @@ public class VatRateAccountRouter {
         };
     }
 
-    /** {@code taban + "." + oranEki}; hesap planında yoksa {@code taban + ".01"}. */
+    /** bkz. VatSubAccounts - {@code taban + "." + %02d(oran)}; hesap planında yoksa {@code .01}
+     * fallback + UYARI logu (eskiden sessizdi - test.md LOGIC-11). */
     private static String resolveRateAccount(String baseCode, BigDecimal ratePercent, Set<String> accountCodes) {
-        String fallback = baseCode + ".01";
-        int rate = ratePercent == null ? 0 : ratePercent.setScale(0, RoundingMode.HALF_UP).intValue();
-        String suffix = RATE_SUFFIX.get(rate);
-        if (suffix == null) {
-            return fallback;
+        String candidate = com.serp.engine.VatSubAccounts.account(baseCode, ratePercent);
+        if (accountCodes.contains(candidate)) {
+            return candidate;
         }
-        String candidate = baseCode + "." + suffix;
-        return accountCodes.contains(candidate) ? candidate : fallback;
+        String fallback = baseCode + ".01";
+        log.warn("KDV alt hesabı '{}' (oran %{}) hesap planında yok - '{}' hesabına yönlendirildi. "
+                + "KDV oran-bazlı beyanı etkilenebilir; hesap planına bu alt hesabı ekleyin.",
+                candidate, ratePercent == null ? "0" : ratePercent.stripTrailingZeros().toPlainString(), fallback);
+        return fallback;
     }
 
     private Set<String> accountCodesOf(Long companyId) {

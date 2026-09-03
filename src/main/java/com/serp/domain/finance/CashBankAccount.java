@@ -26,11 +26,13 @@ public class CashBankAccount {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** bkz. PROGRESS madde 130 (test.md BUG-C-002/BUG-C-003) - optimistic locking:
-     * es zamanli ikinci UPDATE ObjectOptimisticLockingFailureException -> 409 OPTIMISTIC_LOCK. */
-    @Version
+    /** bkz. PROGRESS madde 131 (test.md CODE-07) - kasa/banka BAKİYESİ artık ATOMİK native
+     * UPDATE (CashBankAccountRepository.applyBalanceDelta) ile hareket ettirilir; optimistic
+     * locking (@Version, madde 130) yerine bu desen kullanılır - eşzamanlı iki tahsilat/ödeme
+     * birbirini beklemeden serileşir, "2 kasiyer" senaryosu 409 vermez. Sütun DB'de kalır
+     * (kullanılmıyor). */
     @Column(nullable = false)
-    private Long version;
+    private Long version = 0L;
 
     @Column(name = "company_id", nullable = false)
     private Long companyId;

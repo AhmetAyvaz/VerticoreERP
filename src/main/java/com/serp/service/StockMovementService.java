@@ -28,6 +28,8 @@ public class StockMovementService {
     private final WarehouseRepository warehouseRepository;
     private final SystemParameterService systemParameterService;
     private final DomainEventDispatcher domainEventDispatcher;
+    private final WarnAndAllowChannelService warnAndAllowChannelService;
+    private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
 
     public StockMovementService(
             StockMovementRepository stockMovementRepository,
@@ -35,13 +37,17 @@ public class StockMovementService {
             ProductTypeRepository productTypeRepository,
             WarehouseRepository warehouseRepository,
             SystemParameterService systemParameterService,
-            DomainEventDispatcher domainEventDispatcher) {
+            DomainEventDispatcher domainEventDispatcher,
+            WarnAndAllowChannelService warnAndAllowChannelService,
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+        this.warehouseStockRepository = warehouseStockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
         this.productTypeRepository = productTypeRepository;
         this.warehouseRepository = warehouseRepository;
         this.systemParameterService = systemParameterService;
         this.domainEventDispatcher = domainEventDispatcher;
+        this.warnAndAllowChannelService = warnAndAllowChannelService;
     }
 
     /** bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" tipli ürünler (product_types.is_service) hiçbir
@@ -101,7 +107,14 @@ public class StockMovementService {
     @Transactional
     public StockMovement recordToQuarantine(
             Long companyId, Long productId, Long warehouseId, StockMovementType movementType, Long sourceDocumentId, BigDecimal quantity, BigDecimal unitCost) {
-        Product product = productRepository.findById(productId).orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + productId));
+        // bkz. PROGRESS madde 131 (test.md BUG-11) - hizmet ürünü karantinaya girmez;
+        // ürün satırı PESSIMISTIC WRITE kilidiyle okunur (adjustProductStock ile simetrik,
+        // eşzamanlı karantina yazımlarında kayıp güncelleme yok).
+        if (isServiceProduct(companyId, productId)) {
+            return null;
+        }
+        Product product = productRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + productId));
         product.setQuarantineStock((product.getQuarantineStock() == null ? BigDecimal.ZERO : product.getQuarantineStock()).add(quantity));
         productRepository.save(product);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
@@ -137,10 +150,21 @@ public class StockMovementService {
                         "Stok yetersiz, islem engellendi: urun id=" + productId + ", mevcut=" + product.getCurrentStock()
                                 + ", talep edilen dusum=" + delta.abs());
             }
-            // ALLOW / WARN_AND_ALLOW: islem engellenmeden devam eder.
+            if ("WARN_AND_ALLOW".equals(policy)) {
+                // bkz. PROGRESS madde 131 (test.md GAP-06) - eksiye düşülüyor ama iz bırakılıyor.
+                warnAndAllowChannelService.warn(companyId, "NEGATIVE_STOCK_WARN",
+                        "Stok eksiye düştü: urun id=" + productId + ", eski=" + product.getCurrentStock()
+                                + ", yeni=" + newStock, "Product", productId, null);
+            }
         }
         product.setCurrentStock(newStock);
         productRepository.save(product);
+
+        // bkz. PROGRESS madde 131 (test.md GAP-07 / LOGIC-19) - genel toplamla BİRLİKTE depo
+        // kırılımı da güncellenir (depo bilinmiyorsa yalnız genel toplam - eski davranış).
+        if (warehouseId != null) {
+            warehouseStockRepository.applyQuantityDelta(companyId, productId, warehouseId, delta);
+        }
 
         // STOK_LOW: sadece dusus sonrasi kritik seviyeye inildiginde/altina dusuldugunde tetiklenir (bkz. SS12).
         if (delta.signum() < 0

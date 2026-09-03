@@ -28,8 +28,8 @@ public class VehicleController {
     @GetMapping
     public List<VehicleDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return vehicleRepository.findAll().stream()
-                .filter(v -> companyId.equals(v.getCompanyId()) && Boolean.TRUE.equals(v.getIsActive()))
+        return vehicleRepository.findByCompanyId(companyId).stream()
+                .filter(v -> Boolean.TRUE.equals(v.getIsActive()))
                 .map(this::toDto)
                 .toList();
     }

@@ -10,6 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
+    java.util.List<Invoice> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
+
+    /** bkz. PROGRESS madde 131 (test.md CODE-02). */
+    java.util.List<Invoice> findByCompanyIdOrderByIdDesc(Long companyId);
 
     List<Invoice> findByCustomerIdAndStatusAndPaymentTypeAndDueDateBefore(
             Long customerId, DocumentStatus status, PaymentType paymentType, LocalDate date);

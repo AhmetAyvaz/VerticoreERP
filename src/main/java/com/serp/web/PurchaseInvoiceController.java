@@ -40,6 +40,8 @@ public class PurchaseInvoiceController {
     private final com.serp.repository.ProductRepository productRepository;
     private final com.serp.repository.CreditNoteRepository creditNoteRepository;
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
+    private final com.serp.service.pricing.DocumentPricingService documentPricingService;
+    private final com.serp.service.IdempotencyService idempotencyService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -52,7 +54,11 @@ public class PurchaseInvoiceController {
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
             com.serp.repository.ProductRepository productRepository,
             com.serp.repository.CreditNoteRepository creditNoteRepository,
-            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
+            com.serp.service.OrderReferenceValidator orderReferenceValidator,
+            com.serp.service.pricing.DocumentPricingService documentPricingService,
+            com.serp.service.IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
+        this.documentPricingService = documentPricingService;
         this.orderReferenceValidator = orderReferenceValidator;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
@@ -72,8 +78,7 @@ public class PurchaseInvoiceController {
         // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return purchaseInvoiceRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
+        return purchaseInvoiceRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .map(i -> enrich(purchaseInvoiceMapper.toDto(i)))
                 .toList();
     }
@@ -155,8 +160,16 @@ public class PurchaseInvoiceController {
 
     @PostMapping
     @Transactional
-    public PurchaseInvoiceDto create(@RequestBody PurchaseInvoiceDto request) {
+    public PurchaseInvoiceDto create(
+            @RequestBody PurchaseInvoiceDto request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         Long companyId = CurrentUser.get().companyId();
+        // bkz. PROGRESS madde 131 (test.md GAP-15)
+        var idemHit = idempotencyService.lookup(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey);
+        if (idemHit.isPresent()) {
+            return enrich(purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.findById(idemHit.get())
+                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadi: id=" + idemHit.get()))));
+        }
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(companyId);
         invoice.setInvoiceNumber(
@@ -169,6 +182,7 @@ public class PurchaseInvoiceController {
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
+        idempotencyService.store(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey, saved.getId());
         return enrich(purchaseInvoiceMapper.toDto(saved));
     }
 
@@ -252,12 +266,26 @@ public class PurchaseInvoiceController {
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
             BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();
+            // bkz. PROGRESS madde 131 (test.md BUG-01) - alış tarafı fiyat motoru: tedarikçi
+            // anlaşması / alış fiyat listesi / ürün kartı alış fiyatı sunucuda çözülür.
+            com.serp.service.pricing.PricingOverrideService.LinePricing lp = documentPricingService.priceLine(
+                    com.serp.service.pricing.DocumentPricingService.Request
+                            .of(companyId, com.serp.security.CurrentUser.get().userId(), "PURCHASE_INVOICE",
+                                    com.serp.domain.pricing.PricingEnums.PriceType.PURCHASE)
+                            .party("SUPPLIER", request.getSupplierId())
+                            .date(request.getInvoiceDate())
+                            .currency(invoice.getCurrency())
+                            .line(null, null, itemDto.getProductId(), itemDto.getQuantity(),
+                                    Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()) ? itemDto.getUnit() : null)
+                            .client(itemDto.getUnitPrice(), null, Boolean.FALSE));
+            BigDecimal effectiveUnitPrice = (lp.resolved && lp.finalUnitPrice != null)
+                    ? lp.finalUnitPrice : itemDto.getUnitPrice();
             LineTotals totals = PricingCalculator.computeLine(
-                    itemDto.getQuantity(), itemDto.getUnitPrice(), null, null, null, itemDto.getVatRate(), unitMultiplier);
+                    itemDto.getQuantity(), effectiveUnitPrice, null, null, null, itemDto.getVatRate(), unitMultiplier);
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
-            item.setUnitPrice(itemDto.getUnitPrice());
+            item.setUnitPrice(effectiveUnitPrice);
             item.setVatRate(itemDto.getVatRate());
             item.setUnitMultiplier(unitMultiplier);
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));

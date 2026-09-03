@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long> {
+    java.util.List<DeliveryNote> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
 
     List<DeliveryNote> findByPartyIdAndDirectionAndStatusAndDeliveryDateBefore(
             Long partyId, Direction direction, DeliveryNoteStatus status, LocalDate date);

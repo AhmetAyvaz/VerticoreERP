@@ -64,8 +64,8 @@ public class ChartOfAccountController {
     @Transactional(readOnly = true)
     public List<ChartOfAccountDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        List<ChartOfAccount> accounts = chartOfAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
+        List<ChartOfAccount> accounts = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()))
                 .toList();
         Map<String, ChartOfAccount> byCode = new HashMap<>();
         accounts.forEach(a -> byCode.put(a.getAccountCode(), a));

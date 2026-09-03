@@ -44,4 +44,9 @@ public class ProductDto {
     private String currency;
     private String secondaryUnit;
     private BigDecimal secondaryUnitMultiplier;
+    /** bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru (spek §6)
+     * girdileri: bu 3 alan DB/entity'de vardı ama DTO+form'da yoktu → hiçbir yerden girilemiyordu. */
+    private BigDecimal minimumSalePrice;
+    private BigDecimal minimumPurchasePrice;
+    private BigDecimal minimumMarginPercent;
 }

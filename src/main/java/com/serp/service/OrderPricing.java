@@ -18,6 +18,18 @@ public final class OrderPricing {
                 nz(quantity), nz(unitPrice), nz(discountRate), null, null, nz(vatRate));
     }
 
+    /** bkz. PROGRESS madde 131 (test.md GAP-02) - discount2 (2. kademe %) + discountAmount (TL). */
+    public static LineTotals line(
+            BigDecimal quantity,
+            BigDecimal unitPrice,
+            BigDecimal discountRate,
+            BigDecimal discount2,
+            BigDecimal discountAmount,
+            BigDecimal vatRate) {
+        return PricingCalculator.computeLine(
+                nz(quantity), nz(unitPrice), nz(discountRate), nz(discount2), nz(discountAmount), nz(vatRate));
+    }
+
     /** Brüt (iskonto öncesi) satır tutarı - "Toplam İskonto" dip toplamı için. */
     public static BigDecimal gross(BigDecimal quantity, BigDecimal unitPrice) {
         return nz(quantity).multiply(nz(unitPrice)).setScale(2, RoundingMode.HALF_UP);

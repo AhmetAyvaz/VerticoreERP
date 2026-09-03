@@ -28,6 +28,7 @@ public class SalesRuleValidationService {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final FieldDefinitionRepository fieldDefinitionRepository;
     private final SalesOrderRepository salesOrderRepository;
+    private final WarnAndAllowChannelService warnAndAllowChannelService;
 
     public SalesRuleValidationService(
             SystemParameterService systemParameterService,
@@ -35,13 +36,15 @@ public class SalesRuleValidationService {
             InvoiceRepository invoiceRepository,
             DeliveryNoteRepository deliveryNoteRepository,
             FieldDefinitionRepository fieldDefinitionRepository,
-            SalesOrderRepository salesOrderRepository) {
+            SalesOrderRepository salesOrderRepository,
+            WarnAndAllowChannelService warnAndAllowChannelService) {
         this.systemParameterService = systemParameterService;
         this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.fieldDefinitionRepository = fieldDefinitionRepository;
         this.salesOrderRepository = salesOrderRepository;
+        this.warnAndAllowChannelService = warnAndAllowChannelService;
     }
 
     /** SALES_CUST_RISK_EXCEEDED_ACTION: ALLOW, WARN_AND_ALLOW, BLOCK. */
@@ -70,16 +73,20 @@ public class SalesRuleValidationService {
                 .add(nz(newInvoiceGrandTotal))
                 .add(unconfirmedInvoices)
                 .add(openOrders);
-        if (projectedBalance.compareTo(customer.getRiskLimit()) > 0 && "BLOCK".equals(action)) {
-            throw new BusinessRuleViolationException(
-                    "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
-                            + ", tahmini bakiye=" + projectedBalance
-                            + " (cari bakiye " + customer.getBalance()
-                            + " + yeni belge " + nz(newInvoiceGrandTotal)
-                            + " + acik faturalar " + unconfirmedInvoices
-                            + (openOrders.signum() > 0 ? " + acik siparisler " + openOrders : "") + ")");
+        if (projectedBalance.compareTo(customer.getRiskLimit()) > 0) {
+            String detail = "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
+                    + ", tahmini bakiye=" + projectedBalance
+                    + " (cari bakiye " + customer.getBalance()
+                    + " + yeni belge " + nz(newInvoiceGrandTotal)
+                    + " + acik faturalar " + unconfirmedInvoices
+                    + (openOrders.signum() > 0 ? " + acik siparisler " + openOrders : "") + ")";
+            if ("BLOCK".equals(action)) {
+                throw new BusinessRuleViolationException(detail);
+            }
+            // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN_AND_ALLOW: engellenmez ama iz bırakılır.
+            warnAndAllowChannelService.warn(
+                    companyId, "RISK_LIMIT_EXCEEDED_WARN", detail, "Customer", customerId, null);
         }
-        // WARN_AND_ALLOW: Faz 1'de ayri bir uyari kanali olmadigindan islem engellenmeden devam eder.
     }
 
     /**
@@ -92,6 +99,17 @@ public class SalesRuleValidationService {
      * kendisi (mantigi) aynen korundu.
      */
     public void validateMaxDiscount(Long companyId, BigDecimal discount1, BigDecimal discount2) {
+        validateMaxDiscount(companyId, discount1, discount2, null, null, null, null);
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md LOGIC-10) - artık TL sabit indirimi ({@code discountAmount})
+     * de EFEKTİF iskonto yüzdesine çevrilip toplama katılır; yüzde + TL indirimi birlikte
+     * kullanılarak {@code iskonto_1.max_value} sınırı aşılamaz.
+     */
+    public void validateMaxDiscount(
+            Long companyId, BigDecimal discount1, BigDecimal discount2, BigDecimal discountAmount,
+            BigDecimal quantity, BigDecimal unitPrice, BigDecimal unitMultiplier) {
         BigDecimal maxDiscount = fieldDefinitionRepository
                 .findByCompanyIdAndScreenKeyAndFieldKeyAndIsDeletedFalse(companyId, "sales.invoices.form", "iskonto_1")
                 .map(f -> f.getMaxValue())
@@ -100,9 +118,26 @@ public class SalesRuleValidationService {
             return;
         }
         BigDecimal totalDiscount = nz(discount1).add(nz(discount2));
+        BigDecimal amount = nz(discountAmount);
+        if (amount.signum() > 0 && quantity != null && unitPrice != null) {
+            BigDecimal mult = unitMultiplier == null || unitMultiplier.signum() <= 0 ? BigDecimal.ONE : unitMultiplier;
+            BigDecimal gross = quantity.multiply(unitPrice).multiply(mult);
+            if (gross.signum() > 0) {
+                // yüzde indirimlerinden SONRAKİ tutar üzerinden TL indirimin efektif oranı
+                BigDecimal afterPct = gross.multiply(
+                        java.math.BigDecimal.valueOf(100).subtract(totalDiscount)).divide(
+                        java.math.BigDecimal.valueOf(100), 6, java.math.RoundingMode.HALF_UP);
+                BigDecimal amountPct = afterPct.signum() > 0
+                        ? amount.min(afterPct).multiply(java.math.BigDecimal.valueOf(100))
+                                .divide(gross, 4, java.math.RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+                totalDiscount = totalDiscount.add(amountPct);
+            }
+        }
         if (totalDiscount.compareTo(maxDiscount) > 0) {
             throw new BusinessRuleViolationException(
-                    "Iskonto orani izin verilen maksimumu asiyor: " + totalDiscount + "% > " + maxDiscount + "%");
+                    "Iskonto orani (yuzde + TL sabit indirim) izin verilen maksimumu asiyor: "
+                            + totalDiscount.stripTrailingZeros().toPlainString() + "% > " + maxDiscount + "%");
         }
     }
 
@@ -121,6 +156,13 @@ public class SalesRuleValidationService {
                         customerId, DocumentStatus.APPROVED, PaymentType.CREDIT, LocalDate.now())
                 .isEmpty();
         if (hasOverdueInvoice) {
+            // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN_AND_ALLOW: engelleme yerine iz bırak.
+            if ("WARN_AND_ALLOW".equals(policy)) {
+                warnAndAllowChannelService.warn(companyId, "OVERDUE_INVOICE_WARN",
+                        "Musterinin vadesi gecmis odenmemis faturasi var (policy=WARN_AND_ALLOW)",
+                        "Customer", customerId, null);
+                return;
+            }
             throw new BusinessRuleViolationException(
                     "Musterinin vadesi gecmis odenmemis faturasi var (policy=" + policy + ")");
         }
@@ -129,7 +171,7 @@ public class SalesRuleValidationService {
     /** SALES_DN_DEADLINE_ACTION=BLOCK_NEW_DN ise, SALES_DN_INVOICING_DEADLINE_DAYS'i asan acik irsaliyesi olan taraf icin yeni irsaliye engellenir. */
     public void validateDeliveryNoteDeadline(Long companyId, Long partyId, Direction direction) {
         String action = systemParameterService.getString(companyId, "SALES_DN_DEADLINE_ACTION", "WARN");
-        if (!"BLOCK_NEW_DN".equals(action) || partyId == null) {
+        if (partyId == null || (!"BLOCK_NEW_DN".equals(action) && !"WARN".equals(action) && !"WARN_AND_ALLOW".equals(action))) {
             return;
         }
         int deadlineDays = systemParameterService.getInteger(companyId, "SALES_DN_INVOICING_DEADLINE_DAYS", 7);
@@ -137,10 +179,15 @@ public class SalesRuleValidationService {
         boolean hasOverdueOpenNote = !deliveryNoteRepository
                 .findByPartyIdAndDirectionAndStatusAndDeliveryDateBefore(partyId, direction, DeliveryNoteStatus.OPEN, cutoff)
                 .isEmpty();
-        if (hasOverdueOpenNote) {
-            throw new BusinessRuleViolationException(
-                    "Taraf icin faturalandirma suresi (" + deadlineDays + " gun) gecmis acik irsaliye var; yeni irsaliye engellendi");
+        if (!hasOverdueOpenNote) {
+            return;
         }
+        String detail = "Taraf icin faturalandirma suresi (" + deadlineDays + " gun) gecmis acik irsaliye var";
+        if ("BLOCK_NEW_DN".equals(action)) {
+            throw new BusinessRuleViolationException(detail + "; yeni irsaliye engellendi");
+        }
+        // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN / WARN_AND_ALLOW: iz bırak, engelleme.
+        warnAndAllowChannelService.warn(companyId, "DN_INVOICING_DEADLINE_WARN", detail, "Party", partyId, null);
     }
 
     private BigDecimal nz(BigDecimal value) {

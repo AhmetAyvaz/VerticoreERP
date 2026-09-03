@@ -27,16 +27,19 @@ public class SalesOfferToOrderService {
     private final SalesOfferOrderRepository offerOrderRepository;
     private final SalesOrderService salesOrderService;
     private final WarehouseRepository warehouseRepository;
+    private final SystemParameterService systemParameterService;
 
     public SalesOfferToOrderService(
             SalesOfferRepository offerRepository,
             SalesOfferOrderRepository offerOrderRepository,
             SalesOrderService salesOrderService,
-            WarehouseRepository warehouseRepository) {
+            WarehouseRepository warehouseRepository,
+            SystemParameterService systemParameterService) {
         this.offerRepository = offerRepository;
         this.offerOrderRepository = offerOrderRepository;
         this.salesOrderService = salesOrderService;
         this.warehouseRepository = warehouseRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @Transactional
@@ -50,6 +53,18 @@ public class SalesOfferToOrderService {
         }
         if (offer.getConvertedOrderId() != null || !offerOrderRepository.findByIdOfferId(offerId).isEmpty()) {
             throw new BusinessRuleViolationException("Bu teklif zaten bir siparişe dönüştürülmüş.");
+        }
+        // bkz. PROGRESS madde 131 (test.md GAP-17) - geçerlilik tarihi geçmiş teklifin
+        // siparişe dönüşümü SALES_OFFER_EXPIRED_CONVERT_POLICY parametresine bağlıdır
+        // (BLOCK varsayılan / ALLOW / WARN_AND_ALLOW).
+        if (offer.getValidUntilDate() != null && offer.getValidUntilDate().isBefore(LocalDate.now())) {
+            String policy = systemParameterService.getString(
+                    companyId, "SALES_OFFER_EXPIRED_CONVERT_POLICY", "BLOCK");
+            if ("BLOCK".equalsIgnoreCase(policy)) {
+                throw new BusinessRuleViolationException(
+                        "Teklifin geçerlilik tarihi geçmiş (" + offer.getValidUntilDate()
+                                + "); siparişe dönüştürülemez. Teklifi revize edin veya geçerlilik tarihini güncelleyin.");
+            }
         }
 
         SalesOrder order = new SalesOrder();
@@ -69,6 +84,8 @@ public class SalesOfferToOrderService {
             line.setUnitPrice(oi.getUnitPrice());
             line.setVatRate(oi.getVatRate());
             line.setDiscountRate(oi.getDiscountRate());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
             line.setOrder(order);
             order.getItems().add(line);
         }
@@ -130,6 +147,10 @@ public class SalesOfferToOrderService {
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setVatRate(oi.getVatRate());
                 line.setDiscountRate(oi.getDiscountRate());
+                line.setDiscount2(oi.getDiscount2());
+                line.setDiscountAmount(oi.getDiscountAmount());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
                 line.setOrder(order);
                 order.getItems().add(line);
             }
@@ -150,12 +171,15 @@ public class SalesOfferToOrderService {
         if (requested != null) {
             return requested;
         }
-        return warehouseRepository.findByCompanyIdAndIsDefaultTrueAndIsDeletedFalse(companyId).stream()
-                .findFirst()
-                .map(w -> w.getId())
-                .orElseGet(() -> warehouseRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
-                        .findFirst()
-                        .map(w -> w.getId())
-                        .orElse(null));
+        // bkz. PROGRESS madde 131 (test.md BUG-09) - fallback depo AKTİF olmalı (pasif depo
+        // seçilirse salesOrderService.create → "Pasif depoya" 409 ile teklif dönüşümü kırılırdı).
+        return warehouseRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
+                .filter(w -> Boolean.TRUE.equals(w.getIsActive()))
+                .min(java.util.Comparator
+                        .comparing((com.serp.domain.inventory.Warehouse w) -> !Boolean.TRUE.equals(w.getIsDefault()))
+                        .thenComparing(com.serp.domain.inventory.Warehouse::getId))
+                .map(com.serp.domain.inventory.Warehouse::getId)
+                .orElseThrow(() -> new BusinessRuleViolationException(
+                        "Dönüşüm için aktif bir depo bulunamadı. Lütfen depo seçin veya bir depoyu aktifleştirin."));
     }
 }

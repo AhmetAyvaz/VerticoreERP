@@ -76,13 +76,29 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
+  // bkz. PROGRESS madde 131 (test.md BUG-03) - fetch sessizce başarısız olursa liste "0 Fiş"
+  // görünüp kullanıcıyı yanıltıyordu; artık hata görünür kılınır ve yanıt dizi değilse boş sayılır.
+  const [loadError, setLoadError] = useState<string | null>(null)
   // bkz. PROGRESS madde 122 bölüm 4 - "Bağlı Belgeler" artık ortak `RelatedDocumentsDrawer`
   // (madde 118 `DocumentChainService` BFS'i): zincir Yevmiye Fişi'nden GERİYE Fatura → Sipariş →
   // Teklif'e kadar eksiksiz. Eski `JournalEntryTraceability` (yalnız Fatura→Yevmiye) kaldırıldı.
   const [traceId, setTraceId] = useState<number | null>(null)
 
   const load = () => {
-    apiClient.get<JournalEntry[]>('/api/accounting/journal-entries').then((res) => setEntries(res.data))
+    setLoadError(null)
+    apiClient
+      .get<JournalEntry[]>('/api/accounting/journal-entries')
+      .then((res) => {
+        setEntries(Array.isArray(res.data) ? res.data : [])
+        if (!Array.isArray(res.data)) setLoadError('Sunucu beklenmeyen bir yanıt döndürdü.')
+      })
+      .catch((err) => {
+        setEntries([])
+        setLoadError(
+          (err?.response?.data as { message?: string })?.message ??
+            'Yevmiye fişleri yüklenemedi. Lütfen sayfayı yenileyin.',
+        )
+      })
   }
 
   useEffect(load, [])
@@ -181,6 +197,12 @@ export function JournalEntryListPage() {
           </button>
         }
       />
+      {loadError && (
+        <div className="alert alert-error" style={{ margin: '0 0 1rem' }} role="alert">
+          {loadError}{' '}
+          <button type="button" className="btn btn-sm" onClick={load}>Yeniden Dene</button>
+        </div>
+      )}
       <DataTable
         rows={entries}
         columns={columns}

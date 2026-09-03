@@ -88,8 +88,7 @@ public class ReturnController {
     @Transactional(readOnly = true)
     public List<CreditNoteDto> list(@RequestParam(required = false) String direction) {
         Long companyId = CurrentUser.get().companyId();
-        return creditNoteRepository.findAll().stream()
-                .filter(cn -> companyId.equals(cn.getCompanyId()) && !Boolean.TRUE.equals(cn.getIsDeleted()))
+        return creditNoteRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .filter(cn -> direction == null || cn.getDirection().name().equals(direction))
                 .map(this::toDto)
                 .toList();

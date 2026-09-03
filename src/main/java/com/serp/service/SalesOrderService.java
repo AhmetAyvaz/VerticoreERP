@@ -11,6 +11,9 @@ import com.serp.repository.SalesOrderDeliveryNoteRepository;
 import com.serp.repository.SalesOrderInvoiceRepository;
 import com.serp.repository.SalesOrderRepository;
 import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.domain.pricing.PricingEnums.PriceType;
+import com.serp.service.pricing.DocumentPricingService;
+import com.serp.service.pricing.PricingOverrideService.LinePricing;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -46,6 +49,7 @@ public class SalesOrderService {
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
     private final SalesRuleValidationService salesRuleValidationService;
     private final OrderReferenceValidator orderReferenceValidator;
+    private final DocumentPricingService documentPricingService;
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
@@ -55,7 +59,9 @@ public class SalesOrderService {
             SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
             SalesOrderInvoiceRepository orderInvoiceRepository,
             SalesRuleValidationService salesRuleValidationService,
-            OrderReferenceValidator orderReferenceValidator) {
+            OrderReferenceValidator orderReferenceValidator,
+            DocumentPricingService documentPricingService) {
+        this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.stockReservationService = stockReservationService;
@@ -94,6 +100,7 @@ public class SalesOrderService {
         }
         draft.setOrderNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.SALES_ORDER, null, "SIP", "SALES_ORDER"));
+        applyEnginePricing(companyId, userId, draft);
         recalc(draft);
         return orderRepository.save(draft);
     }
@@ -122,8 +129,39 @@ public class SalesOrderService {
             existing.getItems().add(item);
         }
         existing.setUpdatedAt(LocalDateTime.now());
+        applyEnginePricing(companyId, existing.getCreatedBy(), existing);
         recalc(existing);
         return orderRepository.save(existing);
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md BUG-01 / LOGIC-01 / LOGIC-05) - her kalem için Pricing
+     * Engine çözülür: aktif cari anlaşma / fiyat listesi / ürün kartı fiyatı sunucuda yeniden
+     * belirlenir (istemci fiyatı yalnızca yetkili override akışında korunur). KDV oranı boşsa
+     * ürünün {@code salesVatRate}'inden alınır (sabit %20 varsayılanı kaldırıldı).
+     */
+    private void applyEnginePricing(Long companyId, Long userId, SalesOrder order) {
+        for (SalesOrderItem it : order.getItems()) {
+            if (it.getProductId() == null) {
+                continue;
+            }
+            if (it.getVatRate() == null) {
+                productRepository.findById(it.getProductId())
+                        .map(Product::getSalesVatRate)
+                        .ifPresent(it::setVatRate);
+            }
+            LinePricing lp = documentPricingService.priceLine(
+                    DocumentPricingService.Request
+                            .of(companyId, userId, "SALES_ORDER", PriceType.SALES)
+                            .party("CUSTOMER", order.getCustomerId())
+                            .date(order.getOrderDate())
+                            .currency(order.getCurrency())
+                            .line(order.getId(), it.getId(), it.getProductId(), it.getQuantity(), it.getUnit())
+                            .client(it.getUnitPrice(), null, Boolean.FALSE));
+            if (lp.resolved && lp.finalUnitPrice != null) {
+                it.setUnitPrice(lp.finalUnitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+            }
+        }
     }
 
     @Transactional
@@ -337,7 +375,7 @@ public class SalesOrderService {
         BigDecimal grand = BigDecimal.ZERO;
         BigDecimal discount = BigDecimal.ZERO;
         for (SalesOrderItem it : order.getItems()) {
-            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getVatRate());
+            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getDiscount2(), it.getDiscountAmount(), it.getVatRate());
             it.setLineTotal(t.net());
             net = net.add(t.net());
             vat = vat.add(t.vat());

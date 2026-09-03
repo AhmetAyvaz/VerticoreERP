@@ -103,8 +103,7 @@ public class CustomerController {
                 companyId, PartyType.CUSTOMER)) {
             groupNameById.put(g.getId(), g.getName());
         }
-        return customerRepository.findAll().stream()
-                .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
+        return customerRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(c -> toDto(c, defaultAddressByPartyId.get(c.getId()), lastTransactionByCustomerId.get(c.getId()), groupNameById))
                 .toList();
     }

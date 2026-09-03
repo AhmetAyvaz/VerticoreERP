@@ -137,23 +137,25 @@ class Madde130E2EFindingsTest {
     }
 
     @Test
-    void cashBankAccount_staleWrite_throwsOptimisticLock() {
+    void cashBankAccount_atomicBalanceDelta_noLostUpdate() {
+        // bkz. PROGRESS madde 131 (test.md CODE-07) - @Version yerine ATOMİK native UPDATE:
+        // ardışık delta'lar kayıp güncelleme olmadan birikir; koşullu UPDATE negatife düşürmez.
         CashBankAccount acc = new CashBankAccount();
         acc.setCompanyId(COMPANY);
-        acc.setAccountName("MADDE130-KASA-" + System.nanoTime());
+        acc.setAccountName("MADDE131-KASA-" + System.nanoTime());
         acc.setAccountType(AccountType.KASA);
         acc.setCurrentBalance(new BigDecimal("500"));
         CashBankAccount saved = cashBankAccountRepository.saveAndFlush(acc);
         entityManager.clear();
 
-        CashBankAccount stale = cashBankAccountRepository.findById(saved.getId()).orElseThrow();
-        entityManager.createNativeQuery("UPDATE cash_bank_accounts SET version = version + 1 WHERE id = :id")
-                .setParameter("id", saved.getId())
-                .executeUpdate();
+        cashBankAccountRepository.applyBalanceDelta(saved.getId(), new BigDecimal("300"));
+        cashBankAccountRepository.applyBalanceDelta(saved.getId(), new BigDecimal("-100"));
+        int blocked = cashBankAccountRepository.applyBalanceDeltaIfNonNegative(saved.getId(), new BigDecimal("-9999"));
+        entityManager.clear();
 
-        stale.setCurrentBalance(new BigDecimal("200"));
-        assertThatThrownBy(() -> cashBankAccountRepository.saveAndFlush(stale))
-                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(blocked).isZero();
+        assertThat(cashBankAccountRepository.findById(saved.getId()).orElseThrow().getCurrentBalance())
+                .isEqualByComparingTo("700"); // 500 + 300 - 100
     }
 
     // ─────────────── OBS-C-007 · risk projeksiyonu ───────────────

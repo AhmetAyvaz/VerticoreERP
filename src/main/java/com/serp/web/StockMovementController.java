@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** bkz. serp-spec.md SS3.4 (Stok Hareketleri) ve GÖREV bölüm 3.B.1 (Stok Açılış Fişi). */
@@ -56,6 +57,7 @@ public class StockMovementController {
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final PosReceiptRepository posReceiptRepository;
+    private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
 
     public StockMovementController(
             StockMovementRepository stockMovementRepository,
@@ -69,7 +71,9 @@ public class StockMovementController {
             StockCountingRepository stockCountingRepository,
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
-            PosReceiptRepository posReceiptRepository) {
+            PosReceiptRepository posReceiptRepository,
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+        this.warehouseStockRepository = warehouseStockRepository;
         this.posReceiptRepository = posReceiptRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
@@ -90,6 +94,35 @@ public class StockMovementController {
         return stockMovementRepository.findByCompanyIdOrderByMovementDateDesc(companyId).stream()
                 .map(this::toDto)
                 .toList();
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md GAP-07 / LOGIC-19) - DEPO-BAZLI stok bakiyeleri.
+     * {@code productId} verilirse o ürünün depo kırılımı, verilmezse tüm satırlar.
+     */
+    @GetMapping("/warehouse-balances")
+    public List<java.util.Map<String, Object>> warehouseBalances(
+            @RequestParam(required = false) Long productId) {
+        Long companyId = CurrentUser.get().companyId();
+        List<com.serp.domain.inventory.WarehouseStock> rows = productId != null
+                ? warehouseStockRepository.findByCompanyIdAndProductId(companyId, productId)
+                : warehouseStockRepository.findAll().stream()
+                        .filter(w -> companyId.equals(w.getCompanyId())).toList();
+        java.util.Map<Long, String> whNames = new java.util.HashMap<>();
+        java.util.Map<Long, String> prNames = new java.util.HashMap<>();
+        return rows.stream().map(w -> {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("productId", w.getProductId());
+            m.put("productName", prNames.computeIfAbsent(w.getProductId(),
+                    id -> productRepository.findById(id).map(com.serp.domain.inventory.Product::getProductName).orElse(null)));
+            m.put("warehouseId", w.getWarehouseId());
+            m.put("warehouseName", whNames.computeIfAbsent(w.getWarehouseId(),
+                    id -> warehouseRepository.findById(id).map(com.serp.domain.inventory.Warehouse::getWarehouseName).orElse(null)));
+            m.put("quantity", w.getQuantity());
+            m.put("qtyReserved", w.getQtyReserved());
+            m.put("availableQuantity", w.getQuantity().subtract(w.getQtyReserved()));
+            return m;
+        }).toList();
     }
 
     /** bkz. GÖREV bölüm 3.B.1 - stok miktarı karttan elle değiştirilemez; ilk stok girişi bu uc

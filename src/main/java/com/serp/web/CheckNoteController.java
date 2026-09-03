@@ -69,6 +69,7 @@ public class CheckNoteController {
     private final JournalEntryRepository journalEntryRepository;
     private final FinanceJournalPostingService financeJournalPostingService;
     private final SystemParameterService systemParameterService;
+    private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
 
     public CheckNoteController(
             CheckNoteRepository checkNoteRepository,
@@ -77,7 +78,9 @@ public class CheckNoteController {
             SupplierRepository supplierRepository,
             JournalEntryRepository journalEntryRepository,
             FinanceJournalPostingService financeJournalPostingService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.service.AccountingPeriodLockService accountingPeriodLockService) {
+        this.accountingPeriodLockService = accountingPeriodLockService;
         this.checkNoteRepository = checkNoteRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.customerRepository = customerRepository;
@@ -92,8 +95,7 @@ public class CheckNoteController {
         // bkz. "SERP Yevmiye Fişi UI, Otomatik Açıklama, e-İrsaliye/Fatura Paralel Mantığı &
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order".
         Long companyId = CurrentUser.get().companyId();
-        return checkNoteRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
+        return checkNoteRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }
@@ -253,8 +255,8 @@ public class CheckNoteController {
         checkNote.setJournalEntryId(entry.getId());
 
         BigDecimal balanceDelta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount() : checkNote.getAmount().negate();
-        account.setCurrentBalance(account.getCurrentBalance().add(balanceDelta));
-        cashBankAccountRepository.save(account);
+        // bkz. PROGRESS madde 131 (test.md CODE-07) - atomik bakiye hareketi.
+        cashBankAccountRepository.applyBalanceDelta(account.getId(), balanceDelta);
     }
 
     /** bkz. sınıf yorumu "Ters Kayıt" - AUDIT_REPORT.md v5 bulgu 1.1'in ikinci yarısı: eskiden
@@ -269,8 +271,7 @@ public class CheckNoteController {
             if (checkNote.getCashBankAccountId() != null) {
                 cashBankAccountRepository.findById(checkNote.getCashBankAccountId()).ifPresent(account -> {
                     BigDecimal delta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount().negate() : checkNote.getAmount();
-                    account.setCurrentBalance(account.getCurrentBalance().add(delta));
-                    cashBankAccountRepository.save(account);
+                    cashBankAccountRepository.applyBalanceDelta(account.getId(), delta);
                 });
             }
         }
@@ -285,6 +286,9 @@ public class CheckNoteController {
         journalEntryRepository
                 .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(checkNote.getCompanyId(), sourceEvent, checkNote.getId())
                 .ifPresent(original -> {
+                    // bkz. PROGRESS madde 131 (test.md GAP-13) - orijinal fişin dönemi muhasebe
+                    // dönem kilidi VEYA e-Defter kilidi altındaysa çek/senet durumu geri alınamaz.
+                    accountingPeriodLockService.assertNotLocked(original.getCompanyId(), original.getEntryDate());
                     List<Line> reversedLines = original.getLines().stream()
                             .map(l -> l.getDebit() != null && l.getDebit().compareTo(BigDecimal.ZERO) > 0
                                     ? new Line(l.getAccountCode(), false, l.getDebit(), l.getPartyType(), l.getPartyId())

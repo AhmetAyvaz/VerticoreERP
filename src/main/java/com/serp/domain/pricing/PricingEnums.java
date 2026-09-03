@@ -75,6 +75,9 @@ public final class PricingEnums {
         DISCOUNT_AMOUNT,
         /** Miktar kademesi: min/max quantity aralığında ek yüzde iskonto. */
         QUANTITY_TIER,
+        /** bkz. test.md GAP-05 - Miktar kademesi: min/max aralığında SABİT birim fiyat
+         * (liste fiyatını EZER; kademeye özgü fiyat - "100+ adet alana 45 TL"). */
+        QUANTITY_TIER_PRICE,
         /** Bedelsiz / FOC - birim fiyat 0, min fiyat/marj by-pass (spec §4.4). */
         PROMOTIONAL_FREE
     }

@@ -29,16 +29,19 @@ public class PurchaseOrderController {
     private final PurchaseOrderToDeliveryNoteService toDeliveryNoteService;
     private final PurchaseOrderToInvoiceService toInvoiceService;
     private final OfferOrderMapper mapper;
+    private final com.serp.service.IdempotencyService idempotencyService;
 
     public PurchaseOrderController(
             PurchaseOrderService orderService,
             PurchaseOrderToDeliveryNoteService toDeliveryNoteService,
             PurchaseOrderToInvoiceService toInvoiceService,
-            OfferOrderMapper mapper) {
+            OfferOrderMapper mapper,
+            com.serp.service.IdempotencyService idempotencyService) {
         this.orderService = orderService;
         this.toDeliveryNoteService = toDeliveryNoteService;
         this.toInvoiceService = toInvoiceService;
         this.mapper = mapper;
+        this.idempotencyService = idempotencyService;
     }
 
     @GetMapping
@@ -55,10 +58,19 @@ public class PurchaseOrderController {
 
     @PostMapping
     @Transactional
-    public ResponseEntity<OrderDto> create(@RequestBody OrderDto req) {
+    public ResponseEntity<OrderDto> create(
+            @RequestBody OrderDto req,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
         var u = CurrentUser.get();
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(mapper.toDto(orderService.create(u.companyId(), u.userId(), mapper.toPurchaseOrder(req))));
+        // bkz. PROGRESS madde 131 (test.md GAP-15)
+        var hit = idempotencyService.lookup(u.companyId(), "PURCHASE_ORDER_CREATE", idempotencyKey);
+        if (hit.isPresent()) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(mapper.toDto(orderService.get(u.companyId(), hit.get())));
+        }
+        var saved = orderService.create(u.companyId(), u.userId(), mapper.toPurchaseOrder(req));
+        idempotencyService.store(u.companyId(), "PURCHASE_ORDER_CREATE", idempotencyKey, saved.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toDto(saved));
     }
 
     @PutMapping("/{id}")

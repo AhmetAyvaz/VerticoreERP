@@ -1,9 +1,10 @@
-import { BookText } from 'lucide-react'
+import { BookText, FileSpreadsheet, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { LedgerResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
  * Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi, bkz. AGENT_PROGRESS.md) - önceden
@@ -28,9 +29,41 @@ export function GeneralLedgerPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    if (!ledger) return
+    const rows: (string | number | null | undefined)[][] = [
+      ['Devir Bakiyesi', '', '', '', '', '', '', ledger.openingDebit, ledger.openingCredit],
+      ...(ledger.lines ?? []).map((l) => [
+        l.entryNumber, l.entryDate, l.entryType ?? '', l.description ?? '', l.counterAccount ?? '',
+        l.debit, l.credit, l.balanceDebit, l.balanceCredit,
+      ]),
+      ['Dönem Toplamı / Kapanış', '', '', '', '', ledger.totalDebit, ledger.totalCredit, ledger.closingDebit, ledger.closingCredit],
+    ]
+    exportRowsAsCsv(
+      `muavin_${ledger.accountCode}_${startDate}_${endDate}.csv`,
+      ['Fiş No', 'Tarih', 'Tip', 'Açıklama', 'Karşı Hesap', 'Borç', 'Alacak', 'Bakiye Borç', 'Bakiye Alacak'],
+      rows,
+    )
+  }
+
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Muavin Defter']} title="Muavin Defter" badge={{ icon: BookText, text: 'Muhasebe Raporları' }} />
+      <PageHeader
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Muavin Defter']}
+        title="Muavin Defter"
+        badge={{ icon: BookText, text: 'Muhasebe Raporları' }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!ledger} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+              <Printer size={14} /> Yazdır / PDF
+            </button>
+          </div>
+        }
+      />
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>

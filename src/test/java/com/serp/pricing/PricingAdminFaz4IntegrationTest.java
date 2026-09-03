@@ -274,22 +274,27 @@ class PricingAdminFaz4IntegrationTest {
     }
 
     @Test
-    void conflict_newVersionEditConflictsWithStillActivePriorVersion() {
+    void newVersion_doesNotConflictWithOwnPriorVersion_andApprovalRetiresIt() {
+        // bkz. PROGRESS madde 131 (test.md LOGIC-16) - aynı sözleşme no'nun bir sonraki versiyonu
+        // önceki versiyonuyla ÇAKIŞMAZ; v2 onaylanınca v1 otomatik CANCELLED olur (Pricing Engine
+        // aynı anda tek versiyon görür → AMBIGUOUS_PRICING_RULE engellenir).
         Customer c = customer();
         Product p = product("100");
         AgreementDto a = agreementDto(AgreementNoUnique(), c.getId());
         a.getRules().add(ruleDto("PRODUCT", p.getId(), "DISCOUNT_PERCENT", "10", 1));
         AgreementDto created = agreementService.create(COMPANY, a);
         agreementService.transition(COMPANY, created.getId(), "submit", USER);
-        agreementService.transition(COMPANY, created.getId(), "approve", USER); // v1 ACTIVE kalır
+        agreementService.transition(COMPANY, created.getId(), "approve", USER); // v1 ACTIVE
 
         AgreementDto v2 = agreementService.createNewVersion(COMPANY, created.getId());
+        v2.getRules().clear();
         v2.getRules().add(ruleDto("PRODUCT", p.getId(), "DISCOUNT_PERCENT", "12", 1));
-        // v1 hâlâ ACTIVE + aynı cari + aynı kapsam + aynı tip + örtüşen tarih -> CONFLICTING
-        assertThatThrownBy(() -> agreementService.update(COMPANY, v2.getId(), v2))
-                .isInstanceOf(PricingResolutionException.class)
-                .satisfies(e -> assertThat(((PricingResolutionException) e).getCode())
-                        .isEqualTo(PricingResolutionException.Code.CONFLICTING_PRICING_RULE));
+        AgreementDto v2Updated = agreementService.update(COMPANY, v2.getId(), v2); // çakışma YOK
+        agreementService.transition(COMPANY, v2Updated.getId(), "submit", USER);
+        AgreementDto v2Active = agreementService.transition(COMPANY, v2Updated.getId(), "approve", USER);
+
+        assertThat(v2Active.getStatus()).isEqualTo("ACTIVE");
+        assertThat(agreementService.get(COMPANY, created.getId()).getStatus()).isEqualTo("CANCELLED");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

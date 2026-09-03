@@ -189,6 +189,10 @@ export interface Product {
    * master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılan
    * varsayılan iskonto oranı (%). */
   defaultDiscountRate?: number
+  /** bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - fiyat motoru min fiyat / marj kontrolü. */
+  minimumSalePrice?: number
+  minimumPurchasePrice?: number
+  minimumMarginPercent?: number
   criticalStockLevel?: number
   currentStock?: number
   /** bkz. PROGRESS madde 116 - Onaylı satış siparişleri nedeniyle taahhüt edilen miktar. */
@@ -1732,6 +1736,9 @@ export interface OfferItem {
   unitPrice?: number
   vatRate?: number
   discountRate?: number
+  /** bkz. PROGRESS madde 131 (test.md GAP-02) - 2. kademe % iskonto + TL sabit iskonto. */
+  discount2?: number
+  discountAmount?: number
   lineTotal?: number
 }
 
@@ -1770,6 +1777,9 @@ export interface OrderItem {
   unitPrice?: number
   vatRate?: number
   discountRate?: number
+  /** bkz. PROGRESS madde 131 (test.md GAP-02) - 2. kademe % iskonto + TL sabit iskonto. */
+  discount2?: number
+  discountAmount?: number
   lineTotal?: number
   dispatchedQuantity?: number
   receivedQuantity?: number

@@ -168,7 +168,7 @@ public class PurchaseOfferService {
         BigDecimal grand = BigDecimal.ZERO;
         BigDecimal discount = BigDecimal.ZERO;
         for (PurchaseOfferItem it : offer.getItems()) {
-            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getVatRate());
+            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getDiscount2(), it.getDiscountAmount(), it.getVatRate());
             it.setLineTotal(t.net());
             net = net.add(t.net());
             vat = vat.add(t.vat());

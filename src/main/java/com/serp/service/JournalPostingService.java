@@ -34,6 +34,7 @@ public class JournalPostingService {
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final ExchangeRateService exchangeRateService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
+    private final SystemParameterService systemParameterService;
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
@@ -41,7 +42,9 @@ public class JournalPostingService {
             DocumentNumberGenerator documentNumberGenerator,
             AccountingPeriodLockService accountingPeriodLockService,
             ExchangeRateService exchangeRateService,
-            JournalVoucherTypeResolver journalVoucherTypeResolver) {
+            JournalVoucherTypeResolver journalVoucherTypeResolver,
+            SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberGenerator = documentNumberGenerator;
@@ -68,8 +71,10 @@ public class JournalPostingService {
         // bkz. AUDIT_REPORT.md bulgu 1.1 - TRY dışı belgelerde tutarlar kural motoruna GEÇMEDEN
         // ÖNCE o belgenin tarihindeki TCMB satış kuruyla TL karşılığına çevrilir.
         boolean isForeignCurrency = context.getCurrency() != null && !"TRY".equalsIgnoreCase(context.getCurrency());
+        // bkz. PROGRESS madde 131 (test.md LOGIC-06) - kur tarihi: storno fişlerinde orijinal
+        // belge tarihi (fxRateDate), diğerlerinde fiş tarihi (entryDate).
         BigDecimal exchangeRate = isForeignCurrency
-                ? exchangeRateService.sellingRateInTry(context.getCurrency(), context.getEntryDate())
+                ? exchangeRateService.sellingRateInTry(context.getCurrency(), context.effectiveFxRateDate())
                 : null;
         PostingContext effectiveContext = isForeignCurrency
                 ? context.toBuilder()
@@ -85,6 +90,16 @@ public class JournalPostingService {
 
         Optional<ResolvedPosting> resolvedPosting = postingRuleEngine.resolve(effectiveContext);
         if (resolvedPosting.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // bkz. PROGRESS madde 131 (test.md LOGIC-12) - tüm satırları 0 tutarlı bir fiş
+        // (ör. %100 iskontolu / grandTotal=0 fatura) yalnız ACCT_ALLOW_ZERO_AMOUNT_JOURNAL=true ise
+        // üretilir; false ise defter kirlenmez, boş Optional döner.
+        boolean allZero = resolvedPosting.get().lines().stream()
+                .allMatch(l -> l.amount() == null || l.amount().signum() == 0);
+        if (allZero && !systemParameterService.getBoolean(
+                context.getCompanyId(), "ACCT_ALLOW_ZERO_AMOUNT_JOURNAL", true)) {
             return Optional.empty();
         }
 

@@ -34,6 +34,11 @@ public class PostingContext {
      * APPROVED olayında doldurulur; diğer olaylarda null/0). */
     private final BigDecimal costTotal;
     private final LocalDate entryDate;
+    /** bkz. PROGRESS madde 131 (test.md LOGIC-06) - dövizli belge tutarlarının TL karşılığı bu
+     * tarihteki kurla hesaplanır (null → {@code entryDate}). Storno/iptal fişleri, orijinal
+     * onay fişini TAM ters kaydeden bir kur kullansın diye orijinal belge tarihini geçirir
+     * (fiş TARİHİ ise bugün kalır → dönem kilidi doğru çalışır). */
+    private final LocalDate fxRateDate;
     private final Long createdBy;
     private final String description;
     /** bkz. AUDIT_REPORT.md bulgu 1.1 - kaynak belgenin (fatura vb.) para birimi; null/"TRY"
@@ -65,6 +70,11 @@ public class PostingContext {
     @Builder.Default
     private final List<VatBreakdownLine> vatBreakdown = List.of();
 
+    /** Dövizli tutarların TL'ye çevrileceği kur tarihi ({@code fxRateDate} verilmemişse {@code entryDate}). */
+    public LocalDate effectiveFxRateDate() {
+        return fxRateDate != null ? fxRateDate : entryDate;
+    }
+
     public Object getField(String fieldName) {
         return switch (fieldName) {
             case "source" -> source != null ? source.name() : null;
@@ -75,4 +85,42 @@ public class PostingContext {
             default -> extraFields.get(fieldName);
         };
     }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md CODE-04) - Bordro tahakkuku, {@link PostingContext}'in
+     * 4 genel tutar alanını KENDİ 4 bağımsız tutarı için yeniden kullanır (V59 HR_PAYROLL_POSTED
+     * kuralı bu eşlemeye göre yazılıdır). Bu eşleme artık TEK bir yerde, isimli bir istekle
+     * yapılır - {@link PayrollPostingRequest} - çağıran servis alanları elle "overload" etmez,
+     * generic bir tüketici için de eşlemenin niyeti bu factory + record'da görünür kalır.
+     *
+     * <p>Eşleme: {@code netTotal}=işveren maliyeti · {@code vatTotal}=SGK işveren payı ·
+     * {@code grandTotal}=net ödenecek · {@code costTotal}=gelir vergisi stopajı.
+     */
+    public static PostingContext ofPayroll(PayrollPostingRequest r) {
+        return PostingContext.builder()
+                .companyId(r.companyId())
+                .eventType(r.eventType())
+                .sourceDocumentId(r.sourceDocumentId())
+                .netTotal(r.employerCost())
+                .vatTotal(r.sgkEmployer())
+                .grandTotal(r.netPayable())
+                .costTotal(r.incomeTaxWithholding())
+                .entryDate(r.entryDate())
+                .createdBy(r.createdBy())
+                .description(r.description())
+                .build();
+    }
+
+    /** bkz. {@link #ofPayroll} - bordro tahakkuk fişi için isimli tutar taşıyıcısı. */
+    public record PayrollPostingRequest(
+            Long companyId,
+            PostingEventType eventType,
+            Long sourceDocumentId,
+            BigDecimal employerCost,
+            BigDecimal sgkEmployer,
+            BigDecimal netPayable,
+            BigDecimal incomeTaxWithholding,
+            LocalDate entryDate,
+            Long createdBy,
+            String description) {}
 }

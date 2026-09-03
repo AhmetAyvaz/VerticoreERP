@@ -95,8 +95,7 @@ public class SupplierController {
             lastTransactionBySupplierId.put((Long) row[0], (LocalDate) row[1]);
         }
         Map<Long, String> groupNameById = groupNameMap(companyId);
-        return supplierRepository.findAll().stream()
-                .filter(s -> companyId.equals(s.getCompanyId()) && !Boolean.TRUE.equals(s.getIsDeleted()))
+        return supplierRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId()), groupNameById))
                 .toList();
     }

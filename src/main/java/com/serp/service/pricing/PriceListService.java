@@ -157,6 +157,7 @@ public class PriceListService {
         if (dtos == null || dtos.isEmpty()) {
             return;
         }
+        List<PriceListItem> built = new java.util.ArrayList<>();
         for (PriceListItemDto d : dtos) {
             if (d.getProductId() == null || d.getUnitPrice() == null) {
                 throw new BusinessRuleViolationException("Fiyat listesi satırında ürün ve birim fiyat zorunludur.");
@@ -176,7 +177,39 @@ public class PriceListService {
             it.setMaximumQuantity(d.getMaximumQuantity());
             it.setUnitPrice(d.getUnitPrice());
             it.setCurrency(d.getCurrency() == null || d.getCurrency().isBlank() ? "TRY" : d.getCurrency().trim().toUpperCase());
-            itemRepository.save(it);
+            built.add(it);
+        }
+        validateNoTierOverlap(built);
+        itemRepository.saveAll(built);
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md GAP-11) - aynı (ürün, birim) için kademe satırlarının
+     * [minimumQuantity, maximumQuantity] aralıkları çakışamaz; açık üst-sınır (max = null)
+     * yalnızca en yüksek min'e sahip son kademede olabilir. Çakışma → belirsiz kademe fiyatı.
+     */
+    private void validateNoTierOverlap(List<PriceListItem> items) {
+        Map<String, List<PriceListItem>> byProductUnit = new java.util.LinkedHashMap<>();
+        for (PriceListItem it : items) {
+            String key = it.getProductId() + "|" + (it.getUnit() == null ? "" : it.getUnit().toLowerCase());
+            byProductUnit.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(it);
+        }
+        for (List<PriceListItem> group : byProductUnit.values()) {
+            if (group.size() < 2) {
+                continue;
+            }
+            group.sort(java.util.Comparator.comparing(PriceListItem::getMinimumQuantity));
+            for (int i = 0; i < group.size() - 1; i++) {
+                PriceListItem cur = group.get(i);
+                PriceListItem next = group.get(i + 1);
+                BigDecimal curMax = cur.getMaximumQuantity();
+                if (curMax == null || curMax.compareTo(next.getMinimumQuantity()) >= 0) {
+                    throw new BusinessRuleViolationException(
+                            "Ürün " + cur.getProductId() + " için kademe aralıkları çakışıyor: ["
+                                    + cur.getMinimumQuantity() + "," + (curMax == null ? "∞" : curMax) + "] ile ["
+                                    + next.getMinimumQuantity() + ",…]. Kademeler kesişmeyen aralıklar olmalı.");
+                }
+            }
         }
     }
 
@@ -251,7 +284,8 @@ public class PriceListService {
         if (pl.getStatus() == PriceListStatus.DRAFT) {
             return PriceListStatus.DRAFT;
         }
-        if (pl.getValidTo() != null && pl.getValidTo().isBefore(LocalDateTime.now())) {
+        // bkz. test.md CODE-09 - gün-bazlı: valid_to bugünse GÜN SONUNA kadar hâlâ geçerli.
+        if (com.serp.service.pricing.PricingValidityWindow.isExpiredAsOf(pl.getValidTo(), LocalDate.now())) {
             return PriceListStatus.EXPIRED;
         }
         return pl.getStatus();

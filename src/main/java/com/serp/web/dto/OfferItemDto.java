@@ -19,5 +19,9 @@ public class OfferItemDto {
     private BigDecimal unitPrice;
     private BigDecimal vatRate;
     private BigDecimal discountRate;
+    /** bkz. test.md GAP-02 - ikinci kademe yüzde iskonto. */
+    private BigDecimal discount2;
+    /** bkz. test.md GAP-02 - satır bazında TL sabit iskonto. */
+    private BigDecimal discountAmount;
     private BigDecimal lineTotal;
 }

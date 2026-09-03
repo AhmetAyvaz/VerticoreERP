@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long> {
 
+    /** bkz. PROGRESS madde 131 (test.md CODE-02). */
+    List<JournalEntry> findByCompanyIdOrderByIdDesc(Long companyId);
+
     long countByCompanyId(Long companyId);
 
     /** bkz. PROGRESS madde 127 FAZ 3 - bir e-Defter döneminin (ay) fişleri; e-Defter kapsamı

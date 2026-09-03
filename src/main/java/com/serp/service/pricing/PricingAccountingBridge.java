@@ -39,10 +39,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PricingAccountingBridge {
 
-    /** KDV oranı (%) → TDHP 600/611 alt hesap eki (VatRateAccountRouter ile AYNI tablo). */
-    private static final Map<Integer, String> RATE_SUFFIX = Map.of(
-            0, "00", 1, "01", 8, "08", 10, "10", 18, "18", 20, "20");
-
     private final JournalEntryRepository journalEntryRepository;
     private final SystemParameterService systemParameterService;
 
@@ -151,8 +147,8 @@ public class PricingAccountingBridge {
     }
 
     private static String rateSuffix(BigDecimal vatRate) {
-        int r = nz(vatRate).setScale(0, RoundingMode.HALF_UP).intValueExact();
-        return RATE_SUFFIX.getOrDefault(r, "01");
+        // bkz. PROGRESS madde 131 (test.md CODE-01) - tek kaynak VatSubAccounts.
+        return com.serp.engine.VatSubAccounts.suffix(nz(vatRate));
     }
 
     private static BigDecimal nz(BigDecimal v) {

@@ -34,7 +34,7 @@ public class PostingRuleEngine {
     }
 
     public Optional<ResolvedPosting> resolve(PostingContext context) {
-        List<PostingRule> candidates = postingRuleRepository.findByCompanyIdAndEventTypeAndIsActiveTrueOrderByPriorityAsc(
+        List<PostingRule> candidates = postingRuleRepository.findByCompanyIdAndEventTypeAndIsActiveTrueOrderByPriorityAscIdAsc(
                 context.getCompanyId(), context.getEventType());
 
         for (PostingRule rule : candidates) {

@@ -39,6 +39,8 @@ public class SalesOrderToInvoiceService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
     private final SalesRuleValidationService salesRuleValidationService;
+    private final SystemParameterService systemParameterService;
+    private final OrderReferenceValidator orderReferenceValidator;
 
     public SalesOrderToInvoiceService(
             SalesOrderService salesOrderService,
@@ -46,13 +48,35 @@ public class SalesOrderToInvoiceService {
             ProductRepository productRepository,
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderInvoiceRepository orderInvoiceRepository,
-            SalesRuleValidationService salesRuleValidationService) {
+            SalesRuleValidationService salesRuleValidationService,
+            SystemParameterService systemParameterService,
+            OrderReferenceValidator orderReferenceValidator) {
         this.salesOrderService = salesOrderService;
         this.invoiceRepository = invoiceRepository;
         this.productRepository = productRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.salesRuleValidationService = salesRuleValidationService;
+        this.systemParameterService = systemParameterService;
+        this.orderReferenceValidator = orderReferenceValidator;
+    }
+
+    /**
+     * bkz. PROGRESS madde 131 (test.md LOGIC-04 / LOGIC-09 / CODE-11) - dönüşümle üretilen fatura
+     * da doğrudan fatura girişindeki (SalesInvoiceController) AYNI doğrulamalardan geçer:
+     * Fatura Senaryosu/Tipi varsayılanı doldurulur (aksi halde onay 400 verir), vade politikası
+     * (SALES_INV_OVERDUE_POLICY) ve KDV beyaz listesi uygulanır.
+     */
+    private void applyInvoiceDefaultsAndValidate(Long companyId, Invoice invoice) {
+        if (invoice.getInvoiceProfile() == null || invoice.getInvoiceProfile().isBlank()) {
+            invoice.setInvoiceProfile(systemParameterService.getString(companyId, "SALES_INV_DEFAULT_PROFILE", "TEMEL_FATURA"));
+        }
+        if (invoice.getInvoiceType() == null || invoice.getInvoiceType().isBlank()) {
+            invoice.setInvoiceType(systemParameterService.getString(companyId, "SALES_INV_DEFAULT_TYPE", "SATIS"));
+        }
+        orderReferenceValidator.requireExplicitAllowedVatRates(
+                companyId, invoice.getItems().stream().map(com.serp.domain.sales.InvoiceItem::getVatRate).toList());
+        salesRuleValidationService.validateOverduePolicy(companyId, invoice.getCustomerId());
     }
 
     @Transactional
@@ -102,7 +126,7 @@ public class SalesOrderToInvoiceService {
                                 + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
             }
             LineTotals t = PricingCalculator.computeLine(
-                    qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                    qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
             InvoiceItem line = new InvoiceItem();
             line.setProductId(oi.getProductId());
             line.setQuantity(qty);
@@ -111,6 +135,8 @@ public class SalesOrderToInvoiceService {
                     ? null
                     : productRepository.findById(oi.getProductId()).map(Product::getPurchasePrice).orElse(null));
             line.setDiscount1(oi.getDiscountRate());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
             line.setVatRate(oi.getVatRate());
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setLineTotal(t.grand());
@@ -129,7 +155,7 @@ public class SalesOrderToInvoiceService {
         invoice.setGrandTotal(net.add(vat));
 
         salesRuleValidationService.validateRiskLimit(companyId, invoice.getCustomerId(), invoice.getGrandTotal());
-
+        applyInvoiceDefaultsAndValidate(companyId, invoice);
         Invoice saved = invoiceRepository.save(invoice);
         orderInvoiceRepository.save(new SalesOrderInvoice(order.getId(), saved.getId()));
         return saved;
@@ -194,7 +220,7 @@ public class SalesOrderToInvoiceService {
                     continue;
                 }
                 LineTotals t = PricingCalculator.computeLine(
-                        remaining, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                        remaining, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
                 InvoiceItem line = new InvoiceItem();
                 line.setProductId(oi.getProductId());
                 line.setQuantity(remaining);
@@ -203,6 +229,8 @@ public class SalesOrderToInvoiceService {
                         ? null
                         : productRepository.findById(oi.getProductId()).map(Product::getPurchasePrice).orElse(null));
                 line.setDiscount1(oi.getDiscountRate());
+                line.setDiscount2(oi.getDiscount2());
+                line.setDiscountAmount(oi.getDiscountAmount());
                 line.setVatRate(oi.getVatRate());
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setLineTotal(t.grand());
@@ -222,7 +250,7 @@ public class SalesOrderToInvoiceService {
         invoice.setGrandTotal(net.add(vat));
 
         salesRuleValidationService.validateRiskLimit(companyId, invoice.getCustomerId(), invoice.getGrandTotal());
-
+        applyInvoiceDefaultsAndValidate(companyId, invoice);
         Invoice saved = invoiceRepository.save(invoice);
         for (SalesOrder order : orders) {
             orderInvoiceRepository.save(new SalesOrderInvoice(order.getId(), saved.getId()));

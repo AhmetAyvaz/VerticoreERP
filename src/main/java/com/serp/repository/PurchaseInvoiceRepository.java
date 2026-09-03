@@ -9,6 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice, Long> {
+    java.util.List<com.serp.domain.purchase.PurchaseInvoice> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
+
+    java.util.List<com.serp.domain.purchase.PurchaseInvoice> findByCompanyIdOrderByIdDesc(Long companyId);
+
 
     boolean existsBySupplierId(Long supplierId);
 

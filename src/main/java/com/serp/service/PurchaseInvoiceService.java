@@ -535,6 +535,8 @@ public class PurchaseInvoiceService {
                 .partyType(com.serp.domain.common.PartyType.SUPPLIER)
                 .partyId(invoice.getSupplierId())
                 .entryDate(java.time.LocalDate.now())
+                // bkz. PROGRESS madde 131 (test.md LOGIC-06) - storno, fatura tarihi kuruyla çevrilir.
+                .fxRateDate(invoice.getInvoiceDate())
                 .createdBy(cancelledByUserId)
                 // bkz. GÖREV bölüm 2 - "Storno / İptal Prefix Kuralı".
                 .description("İptal - Alış Faturası")

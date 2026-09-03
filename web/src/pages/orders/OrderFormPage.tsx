@@ -18,15 +18,21 @@ interface Line {
   unitPrice: string
   vatRate: string
   discountRate: string
+  discount2: string
+  discountAmount: string
   dispatchedQuantity?: number
   receivedQuantity?: number
   invoicedQuantity?: number
 }
 
-const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0' })
+const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0', discount2: '0', discountAmount: '0' })
 
-const lineNet = (l: Line) =>
-  Math.max(0, (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * (1 - (Number(l.discountRate) || 0) / 100))
+// bkz. PROGRESS madde 131 (test.md GAP-02) - iskonto zinciri: brüt → %d1 → %d2 → TL sabit indirim.
+const lineNet = (l: Line) => {
+  const gross = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
+  const afterPct = gross * (1 - (Number(l.discountRate) || 0) / 100) * (1 - (Number(l.discount2) || 0) / 100)
+  return Math.max(0, afterPct - (Number(l.discountAmount) || 0))
+}
 const lineVat = (l: Line) => (lineNet(l) * (Number(l.vatRate) || 0)) / 100
 
 /** bkz. PROGRESS madde 116 bölüm 30/31 - Satış/Satın Alma Siparişi Formu (ortak bileşen). */
@@ -109,6 +115,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           unitPrice: String(it.unitPrice ?? ''),
           vatRate: String(it.vatRate ?? '20'),
           discountRate: String(it.discountRate ?? '0'),
+          discount2: String(it.discount2 ?? '0'),
+          discountAmount: String(it.discountAmount ?? '0'),
           dispatchedQuantity: it.dispatchedQuantity,
           receivedQuantity: it.receivedQuantity,
           invoicedQuantity: it.invoicedQuantity,
@@ -188,6 +196,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
         unitPrice: Number(l.unitPrice) || 0,
         vatRate: Number(l.vatRate) || 0,
         discountRate: Number(l.discountRate) || 0,
+        discount2: Number(l.discount2) || 0,
+        discountAmount: Number(l.discountAmount) || 0,
       })),
     }
     if (kind === 'SALES') {
@@ -315,6 +325,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                     <th>BİRİM FİYAT</th>
                     <th>KDV %</th>
                     <th>İSK. %</th>
+                    <th>İSK. 2 %</th>
+                    <th>İSK. TL</th>
                     <th>TUTAR</th>
                     {!readOnly && <th></th>}
                   </tr>
@@ -352,6 +364,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                         <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly} style={{ width: '100px' }} /></td>
                         <td><input type="number" step="0.01" value={l.vatRate} onChange={(e) => setLine(i, { vatRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
                         <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discount2} onChange={(e) => setLine(i, { discount2: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discountAmount} onChange={(e) => setLine(i, { discountAmount: e.target.value })} disabled={readOnly} style={{ width: '80px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
                         {!readOnly && (
                           <td>

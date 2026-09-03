@@ -44,8 +44,7 @@ public class WarehouseController {
     @GetMapping
     public List<WarehouseDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return warehouseRepository.findAll().stream()
-                .filter(w -> companyId.equals(w.getCompanyId()) && !Boolean.TRUE.equals(w.getIsDeleted()))
+        return warehouseRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }

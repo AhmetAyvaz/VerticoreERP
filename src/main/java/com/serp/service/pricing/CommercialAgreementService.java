@@ -103,14 +103,25 @@ public class CommercialAgreementService {
             case "submit" -> require(from, AgreementStatus.DRAFT, AgreementStatus.PENDING_APPROVAL);
             case "approve" -> {
                 require(from, AgreementStatus.PENDING_APPROVAL, AgreementStatus.ACTIVE);
-                checkConflicts(companyId, a); // onay anında da doğrula
+                // bkz. PROGRESS madde 131 (test.md LOGIC-16) - aynı sözleşme no'nun ÖNCEKİ aktif
+                // versiyonu bu yeni versiyon aktifleşince otomatik SÜRESİ DOLMUŞ sayılır; böylece
+                // versiyonlama (createNewVersion) sürekli çakışma vermeden çalışır.
+                retirePreviousActiveVersions(companyId, a);
+                checkConflicts(companyId, a); // onay anında da doğrula (kendi no'sunun diğer versiyonları hariç)
                 a.setApprovedBy(userId);
                 a.setApprovedAt(LocalDateTime.now());
                 yield AgreementStatus.ACTIVE;
             }
             case "reject" -> require(from, AgreementStatus.PENDING_APPROVAL, AgreementStatus.DRAFT);
             case "suspend" -> require(from, AgreementStatus.ACTIVE, AgreementStatus.SUSPENDED);
-            case "resume" -> require(from, AgreementStatus.SUSPENDED, AgreementStatus.ACTIVE);
+            case "resume" -> {
+                require(from, AgreementStatus.SUSPENDED, AgreementStatus.ACTIVE);
+                // bkz. PROGRESS madde 131 (test.md LOGIC-17) - resume de çakışma kontrolünden geçer
+                // (SUSPENDED iken aynı kapsamda başka bir sözleşme aktifleştirilmiş olabilir →
+                // iki ACTIVE FIXED_PRICE → calc anında AMBIGUOUS_PRICING_RULE engellenir).
+                checkConflicts(companyId, a);
+                yield AgreementStatus.ACTIVE;
+            }
             case "cancel" -> {
                 if (from == AgreementStatus.CANCELLED) {
                     throw new BusinessRuleViolationException("Sözleşme zaten iptal.");
@@ -177,6 +188,24 @@ public class CommercialAgreementService {
 
     // ── conflict detection (spec §4.1) ──────────────────────────────────────
 
+    /** bkz. PROGRESS madde 131 (test.md LOGIC-16) - yeni bir versiyon aktifleşince aynı sözleşme
+     * no'nun önceki ACTIVE versiyonları CANCELLED yapılır (Pricing Engine aynı anda yalnızca tek
+     * versiyonu görür → AMBIGUOUS_PRICING_RULE engellenir). */
+    private void retirePreviousActiveVersions(Long companyId, CommercialAgreement approving) {
+        for (CommercialAgreement peer : agreementRepository.findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(
+                companyId, approving.getPartyType(), approving.getPartyId(), AgreementStatus.ACTIVE)) {
+            if (peer.getId().equals(approving.getId())) {
+                continue;
+            }
+            if (approving.getAgreementNo() != null && approving.getAgreementNo().equals(peer.getAgreementNo())
+                    && peer.getVersion() < approving.getVersion()) {
+                peer.setStatus(AgreementStatus.CANCELLED);
+                peer.setUpdatedAt(LocalDateTime.now());
+                agreementRepository.save(peer);
+            }
+        }
+    }
+
     private void checkConflicts(Long companyId, CommercialAgreement a) {
         List<CommercialAgreement> peers = agreementRepository
                 .findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(
@@ -186,6 +215,12 @@ public class CommercialAgreementService {
 
         for (CommercialAgreement peer : peers) {
             if (a.getId() != null && a.getId().equals(peer.getId())) {
+                continue;
+            }
+            // bkz. PROGRESS madde 131 (test.md LOGIC-16) - aynı sözleşme no'nun başka bir versiyonu
+            // ÇAKIŞMA sayılmaz (yeni versiyon aktifleşince öncekiler retirePreviousActiveVersions
+            // ile süresi dolmuş sayılır).
+            if (a.getAgreementNo() != null && a.getAgreementNo().equals(peer.getAgreementNo())) {
                 continue;
             }
             if (!datesOverlap(a, peer)) {
@@ -213,7 +248,9 @@ public class CommercialAgreementService {
     }
 
     private static boolean datesOverlap(CommercialAgreement x, CommercialAgreement y) {
-        return !x.getValidFrom().isAfter(y.getValidTo()) && !y.getValidFrom().isAfter(x.getValidTo());
+        // bkz. test.md CODE-09 - gün-bazlı, her iki uç dahil kesişim (tek kaynak).
+        return PricingValidityWindow.overlaps(
+                x.getValidFrom(), x.getValidTo(), y.getValidFrom(), y.getValidTo());
     }
 
     // ── internal ────────────────────────────────────────────────────────────
@@ -267,9 +304,16 @@ public class CommercialAgreementService {
                 throw new BusinessRuleViolationException("Kapsam " + scope + " için kapsam id zorunlu.");
             }
             if ((type == PricingRuleType.FIXED_PRICE || type == PricingRuleType.DISCOUNT_PERCENT
-                    || type == PricingRuleType.DISCOUNT_AMOUNT || type == PricingRuleType.QUANTITY_TIER)
+                    || type == PricingRuleType.DISCOUNT_AMOUNT || type == PricingRuleType.QUANTITY_TIER
+                    || type == PricingRuleType.QUANTITY_TIER_PRICE)
                     && (d.getValue() == null || d.getValue().signum() < 0)) {
                 throw new BusinessRuleViolationException(type + " kuralı için pozitif bir değer zorunlu.");
+            }
+            // bkz. test.md GAP-05 - kademe-fiyatı kuralında miktar aralığı anlamlı olmalı.
+            if (type == PricingRuleType.QUANTITY_TIER_PRICE
+                    && d.getMinimumQuantity() == null && d.getMaximumQuantity() == null) {
+                throw new BusinessRuleViolationException(
+                        "QUANTITY_TIER_PRICE kuralı için en az bir miktar sınırı (min/max) zorunlu.");
             }
             CommercialAgreementRule r = new CommercialAgreementRule();
             r.setScopeType(scope);
@@ -326,8 +370,9 @@ public class CommercialAgreementService {
     }
 
     private AgreementStatus effectiveStatus(CommercialAgreement a) {
-        if (a.getStatus() == AgreementStatus.ACTIVE && a.getValidTo() != null
-                && a.getValidTo().isBefore(LocalDateTime.now())) {
+        // bkz. test.md CODE-09 - gün-bazlı: valid_to bugünse GÜN SONUNA kadar hâlâ ACTIVE.
+        if (a.getStatus() == AgreementStatus.ACTIVE
+                && PricingValidityWindow.isExpiredAsOf(a.getValidTo(), java.time.LocalDate.now())) {
             return AgreementStatus.EXPIRED;
         }
         return a.getStatus();

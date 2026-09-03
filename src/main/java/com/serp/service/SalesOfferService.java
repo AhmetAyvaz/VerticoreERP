@@ -5,10 +5,16 @@ import com.serp.domain.order.OfferStatus;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOfferItem;
 import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.pricing.PricingEnums.PriceType;
+import com.serp.repository.ProductRepository;
 import com.serp.repository.SalesOfferOrderRepository;
 import com.serp.repository.SalesOfferRepository;
 import com.serp.service.PricingCalculator.LineTotals;
+import com.serp.service.pricing.DocumentPricingService;
+import com.serp.service.pricing.PricingOverrideService.LinePricing;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,14 +34,45 @@ public class SalesOfferService {
     private final SalesOfferRepository offerRepository;
     private final SalesOfferOrderRepository offerOrderRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final DocumentPricingService documentPricingService;
+    private final ProductRepository productRepository;
 
     public SalesOfferService(
             SalesOfferRepository offerRepository,
             SalesOfferOrderRepository offerOrderRepository,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            DocumentPricingService documentPricingService,
+            ProductRepository productRepository) {
         this.offerRepository = offerRepository;
         this.offerOrderRepository = offerOrderRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.documentPricingService = documentPricingService;
+        this.productRepository = productRepository;
+    }
+
+    /** bkz. PROGRESS madde 131 - Pricing Engine + KDV oranı ürün kartından (bkz. SalesOrderService). */
+    private void applyEnginePricing(Long companyId, Long userId, SalesOffer offer) {
+        for (SalesOfferItem it : offer.getItems()) {
+            if (it.getProductId() == null) {
+                continue;
+            }
+            if (it.getVatRate() == null) {
+                productRepository.findById(it.getProductId())
+                        .map(Product::getSalesVatRate)
+                        .ifPresent(it::setVatRate);
+            }
+            LinePricing lp = documentPricingService.priceLine(
+                    DocumentPricingService.Request
+                            .of(companyId, userId, "SALES_OFFER", PriceType.SALES)
+                            .party("CUSTOMER", offer.getCustomerId())
+                            .date(offer.getOfferDate() != null ? offer.getOfferDate() : LocalDate.now())
+                            .currency(offer.getCurrency())
+                            .line(offer.getId(), it.getId(), it.getProductId(), it.getQuantity(), it.getUnit())
+                            .client(it.getUnitPrice(), null, Boolean.FALSE));
+            if (lp.resolved && lp.finalUnitPrice != null) {
+                it.setUnitPrice(lp.finalUnitPrice.setScale(2, RoundingMode.HALF_UP));
+            }
+        }
     }
 
     public List<SalesOffer> list(Long companyId) {
@@ -64,6 +101,7 @@ public class SalesOfferService {
         draft.getItems().forEach(it -> it.setOffer(draft));
         draft.setOfferNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.SALES_OFFER, null, "TEK", "SALES_OFFER"));
+        applyEnginePricing(companyId, userId, draft);
         recalc(draft);
         return offerRepository.save(draft);
     }
@@ -93,6 +131,7 @@ public class SalesOfferService {
             existing.getItems().add(item);
         }
         existing.setUpdatedAt(LocalDateTime.now());
+        applyEnginePricing(companyId, existing.getCreatedBy(), existing);
         recalc(existing);
         return offerRepository.save(existing);
     }
@@ -173,7 +212,7 @@ public class SalesOfferService {
         BigDecimal grand = BigDecimal.ZERO;
         BigDecimal discount = BigDecimal.ZERO;
         for (SalesOfferItem it : offer.getItems()) {
-            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getVatRate());
+            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getDiscount2(), it.getDiscountAmount(), it.getVatRate());
             it.setLineTotal(t.net());
             net = net.add(t.net());
             vat = vat.add(t.vat());

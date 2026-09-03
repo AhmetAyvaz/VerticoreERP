@@ -48,8 +48,7 @@ public class StockTransferController {
     @Transactional(readOnly = true)
     public List<StockTransferDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return stockTransferRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(t -> companyId.equals(t.getCompanyId()) && !Boolean.TRUE.equals(t.getIsDeleted()))
+        return stockTransferRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }

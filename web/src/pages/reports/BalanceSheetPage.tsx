@@ -1,9 +1,10 @@
-import { ChevronDown, ChevronRight, Columns2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Columns2, FileSpreadsheet, Printer } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { BalanceSheetResponse, BalanceSheetRow } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 type DetailLevel = 'TUMU' | 'OZET' | 'ANA_HESAP' | 'ALT_HESAP'
 
@@ -82,9 +83,44 @@ export function BalanceSheetPage() {
     )
   }
 
+  // bkz. PROGRESS madde 131 (test.md GAP-08) - Excel (CSV) / PDF (Yazdır) dışa aktarım.
+  const exportCsv = () => {
+    if (!balanceSheet) return
+    const rows: (string | number | null | undefined)[][] = []
+    const walk = (side: string, r: BalanceSheetRow, depth: number) => {
+      rows.push([side, '  '.repeat(depth) + r.accountCode, r.accountName, r.amount])
+      ;(r.children ?? []).forEach((c) => walk(side, c, depth + 1))
+    }
+    ;(balanceSheet.aktifSections ?? []).forEach((s) => {
+      s.rows.forEach((r) => walk('AKTİF', r, 0))
+      rows.push(['AKTİF', '', s.title + ' - Ara Toplam', s.subtotal])
+    })
+    rows.push(['AKTİF', '', 'AKTİF TOPLAM', balanceSheet.totalAktif])
+    ;(balanceSheet.pasifSections ?? []).forEach((s) => {
+      s.rows.forEach((r) => walk('PASİF', r, 0))
+      rows.push(['PASİF', '', s.title + ' - Ara Toplam', s.subtotal])
+    })
+    rows.push(['PASİF', '', 'PASİF TOPLAM', balanceSheet.totalPasif])
+    exportRowsAsCsv(`bilanco_${asOfDate}.csv`, ['Taraf', 'Hesap Kodu', 'Hesap Adı', 'Tutar'], rows)
+  }
+
   return (
     <div>
-      <PageHeader breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Bilanço']} title="Bilanço" badge={{ icon: Columns2, text: 'Muhasebe Raporları' }} />
+      <PageHeader
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Bilanço']}
+        title="Bilanço"
+        badge={{ icon: Columns2, text: 'Muhasebe Raporları' }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!balanceSheet} title="Excel (CSV)">
+              <FileSpreadsheet size={14} /> Excel
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
+              <Printer size={14} /> Yazdır / PDF
+            </button>
+          </div>
+        }
+      />
 
       <div className="card">
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>

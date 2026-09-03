@@ -53,6 +53,8 @@ public class DeliveryNoteToInvoiceService {
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final SalesRuleValidationService salesRuleValidationService;
     private final PurchaseInvoiceService purchaseInvoiceService;
+    private final OrderReferenceValidator orderReferenceValidator;
+    private final com.serp.service.pricing.DocumentPricingService documentPricingService;
 
     private static final String SALES_SCREEN_KEY = "sales.invoices.form";
     private static final String PURCHASE_SCREEN_KEY = "purchases.invoices.form";
@@ -67,7 +69,11 @@ public class DeliveryNoteToInvoiceService {
             ProductRepository productRepository,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             SalesRuleValidationService salesRuleValidationService,
-            PurchaseInvoiceService purchaseInvoiceService) {
+            PurchaseInvoiceService purchaseInvoiceService,
+            OrderReferenceValidator orderReferenceValidator,
+            com.serp.service.pricing.DocumentPricingService documentPricingService) {
+        this.orderReferenceValidator = orderReferenceValidator;
+        this.documentPricingService = documentPricingService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceRepository = invoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
@@ -104,7 +110,20 @@ public class DeliveryNoteToInvoiceService {
      * varsayılanına düşülür. */
     private BigDecimal resolveVatRate(Product product, boolean forSales) {
         BigDecimal productRate = forSales ? product.getSalesVatRate() : product.getPurchaseVatRate();
-        return productRate == null ? DEFAULT_VAT_RATE : productRate;
+        BigDecimal rate = productRate == null ? DEFAULT_VAT_RATE : productRate;
+        // bkz. PROGRESS madde 131 (test.md LOGIC-15) - irsaliye→fatura yolunda da KDV oranı
+        // ORDER_ALLOWED_VAT_RATES beyaz listesiyle doğrulanır (eski %18 gibi mevzuat-dışı bir
+        // ürün kartı oranı sessizce faturaya taşınmaz).
+        java.util.Set<BigDecimal> allowed = orderReferenceValidator.allowedVatRates(product.getCompanyId());
+        if (allowed.stream().noneMatch(a -> a.compareTo(rate) == 0)) {
+            throw new BusinessRuleViolationException(
+                    "Ürün '" + product.getProductName() + "' kartındaki KDV oranı (%"
+                            + rate.stripTrailingZeros().toPlainString() + ") güncel mevzuata uygun değil. "
+                            + "İrsaliye faturaya dönüştürülemedi - ürün kartını geçerli bir oranla güncelleyin ("
+                            + allowed.stream().map(x -> "%" + x.stripTrailingZeros().toPlainString())
+                                    .collect(java.util.stream.Collectors.joining(", ")) + ").");
+        }
+        return rate;
     }
 
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master

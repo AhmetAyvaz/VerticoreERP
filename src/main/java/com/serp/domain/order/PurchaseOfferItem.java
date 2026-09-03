@@ -40,6 +40,14 @@ public class PurchaseOfferItem {
     @Column(name = "discount_rate", precision = 5, scale = 2)
     private BigDecimal discountRate = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 131 (test.md GAP-02) - ikinci kademe yüzde iskonto. */
+    @Column(name = "discount2", precision = 5, scale = 2)
+    private BigDecimal discount2 = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 131 (test.md GAP-02) - satır bazında TL sabit iskonto (yüzdelerden SONRA). */
+    @Column(name = "discount_amount", precision = 18, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal = BigDecimal.ZERO;
 }

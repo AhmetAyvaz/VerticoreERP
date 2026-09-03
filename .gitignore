@@ -5,3 +5,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+# bkz. PROGRESS madde 131 (test.md CODE-08) - yerel dosya yükleme kökü (test/çalışma
+# artefaktları); üretimde serp.uploads.base-path ile kalıcı bir konuma taşınır.
+uploads/

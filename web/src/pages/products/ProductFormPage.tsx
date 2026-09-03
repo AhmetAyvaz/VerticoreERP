@@ -56,6 +56,10 @@ export function ProductFormPage() {
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
   // master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılır.
   const [defaultDiscountRate, setDefaultDiscountRate] = useState('0')
+  // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - fiyat motoru minimum fiyat / marj kontrolü.
+  const [minimumSalePrice, setMinimumSalePrice] = useState('')
+  const [minimumPurchasePrice, setMinimumPurchasePrice] = useState('')
+  const [minimumMarginPercent, setMinimumMarginPercent] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [vatIncludedEntry, setVatIncludedEntry] = useState(false)
   const [criticalStockLevel, setCriticalStockLevel] = useState('0')
@@ -128,6 +132,9 @@ export function ProductFormPage() {
         setPurchaseVatRate(String(p.purchaseVatRate ?? 20))
         setSalesVatRate(String(p.salesVatRate ?? 20))
         setDefaultDiscountRate(String(p.defaultDiscountRate ?? 0))
+        setMinimumSalePrice(p.minimumSalePrice != null ? String(p.minimumSalePrice) : '')
+        setMinimumPurchasePrice(p.minimumPurchasePrice != null ? String(p.minimumPurchasePrice) : '')
+        setMinimumMarginPercent(p.minimumMarginPercent != null ? String(p.minimumMarginPercent) : '')
         setCurrency(p.currency ?? 'TRY')
         setCriticalStockLevel(String(p.criticalStockLevel ?? 0))
         setMaxStockLevel(p.maxStockLevel != null ? String(p.maxStockLevel) : '')
@@ -234,6 +241,9 @@ export function ProductFormPage() {
       purchaseVatRate: purchaseVatRateActive ? Number(purchaseVatRate) : undefined,
       salesVatRate: salesVatRateActive ? Number(salesVatRate) : undefined,
       defaultDiscountRate: Number(defaultDiscountRate) || 0,
+      minimumSalePrice: minimumSalePrice.trim() ? Number(minimumSalePrice) : undefined,
+      minimumPurchasePrice: minimumPurchasePrice.trim() ? Number(minimumPurchasePrice) : undefined,
+      minimumMarginPercent: minimumMarginPercent.trim() ? Number(minimumMarginPercent) : undefined,
       currency,
       criticalStockLevel: !isService && criticalStockLevelActive ? Number(criticalStockLevel) : undefined,
       maxStockLevel: !isService && maxStockLevel.trim() ? Number(maxStockLevel) : undefined,
@@ -447,6 +457,24 @@ export function ProductFormPage() {
                   onChange={(e) => setDefaultDiscountRate(e.target.value)}
                 />
                 <span className="form-hint">Fatura kalemine bu urun secildiginde iskonto orani otomatik doldurulur.</span>
+              </label>
+              {/* bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - fiyat motoru min fiyat / marj kontrolu. */}
+              <label>
+                Minimum Satis Fiyati (KDV Haric)
+                <input type="number" min={0} step="0.01" value={minimumSalePrice}
+                  onChange={(e) => setMinimumSalePrice(e.target.value)} placeholder="Sinir yok" />
+                <span className="form-hint">Bu fiyatin altina satis, PRICING_MIN_PRICE_ACTION parametresine gore uyarilir/engellenir.</span>
+              </label>
+              <label>
+                Minimum Alis Fiyati (KDV Haric)
+                <input type="number" min={0} step="0.01" value={minimumPurchasePrice}
+                  onChange={(e) => setMinimumPurchasePrice(e.target.value)} placeholder="Sinir yok" />
+              </label>
+              <label>
+                Minimum Kar Marji (%)
+                <input type="number" min={0} max={100} step="0.01" value={minimumMarginPercent}
+                  onChange={(e) => setMinimumMarginPercent(e.target.value)} placeholder="Sinir yok" />
+                <span className="form-hint">Satis fiyati - maliyet marji bu yuzdenin altindaysa PRICING_MARGIN_ACTION uygulanir.</span>
               </label>
               <label>
                 Para Birimi

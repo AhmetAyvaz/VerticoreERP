@@ -81,10 +81,7 @@ public class Supplier {
     @Column(name = "purchasing_owner", length = 100)
     private String purchasingOwner;
 
-    // bkz. "DEPO TRANSFER FİŞİ..." master promptu + ERP Bütünlük Denetimi bulgusu "Tedarikçi
-    // Risk Limiti Tamamen Dekoratif": `creditLimit` (eski "Risk Limiti / Teminat") alanı
-    // Musteri.riskLimit'in aksine HİÇBİR yerde (satın alma faturası onayında) gerçekten
-    // uygulanmıyordu - kullanıcı kararıyla KALDIRILDI (bkz. V56 migration, DROP COLUMN).
+    // Not: eski `creditLimit` alanı V56'da kaldırıldı (satın alma tarafında risk limiti kullanılmıyor).
 
     @Column(name = "is_active")
     private Boolean isActive = true;

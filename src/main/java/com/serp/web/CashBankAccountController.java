@@ -59,8 +59,7 @@ public class CashBankAccountController {
     @GetMapping
     public List<CashBankAccountDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return cashBankAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
+        return cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId).stream()
                 .map(this::toDto)
                 .toList();
     }

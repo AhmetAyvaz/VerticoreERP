@@ -94,8 +94,8 @@ public class JournalEntryController {
         // Tablo Layout Refactoring" master prompt bölüm 3 - "Strict DESC Order": varsayılan
         // sıralama HER ZAMAN en yeni kayıt en üstte (id DESC).
         Long companyId = CurrentUser.get().companyId();
-        return journalEntryRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
-                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
+        return journalEntryRepository.findByCompanyIdOrderByIdDesc(companyId).stream()
+                .filter(e -> !Boolean.TRUE.equals(e.getIsDeleted()))
                 .map(e -> toDto(e, companyId))
                 .toList();
     }
