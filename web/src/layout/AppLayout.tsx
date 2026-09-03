@@ -182,6 +182,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/operations/e-defter': BookLock,
   '/accounting/operations/fx-revaluation': Coins,
   '/accounting/operations/fixed-assets': Building2,
+  '/accounting/operations/period-end-close': CalendarRange,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
@@ -340,6 +341,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/operations/e-defter',
   '/accounting/operations/fx-revaluation',
   '/accounting/operations/fixed-assets',
+  '/accounting/operations/period-end-close',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.

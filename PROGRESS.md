@@ -1370,6 +1370,13 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `invoice_items`/`purchase_invoice_items`/`delivery_note_items` + `unit_code`. Test: `Madde133UnitEngineTest`.
   - **Testler:** `Madde133UnitEngineTest` + `Madde133CostEngineTest` + `Madde133PosSplitTest` + `Madde133DepreciationTest` + `Madde133GarnishmentTest` (çok seviyeli birim; FIFO/WAC + dengeli SMM 621/153; POS N-bileşen + tahsilat 100/108→120; amortisman planı + 770.20/257.01; İİK 1/4 + nafaka önceliği). Tüm suite **282/282** yeşil; `npm run build` temiz.
 
+- [ ] 134. feat: **FAZ C — Mizan, Dönem Sonu Aktarımları ve Performans Güvenliği** (`test_audit_results.md` BÖLÜM B/C/E kalanlar). Migration V111 (dönem sonu kapatma), V112 (catch-weight + per-warehouse maliyet), V113 (çek/senet FX + yemek çeki cari), V114 (traceability + mutabakat), V115 (DB index + perf).
+  - **C1 — Dönem Sonu Maliyet Aktarımı / 7/A → 7/B Kapatma ([TC-MIZAN-005]) — ÇÖZÜLDÜ:** V111. Eksik TDHP
+    branşı (632/771/690/679.03/689.03/522.01). `period_end_closings` + `PeriodEndClosing`.
+    `PeriodEndClosingService`: REFLECTION (77x → 771 → 632 wash-out) + RESULT_TRANSFER (gelir/gider → 690);
+    ters kayıtla geri alınabilir; period-lock. `DepreciationService.revalue()` (VUK Mük.298 → 522.01) +
+    `dispose()` (elden çıkarma → 679.03/689.03). Yeni "Dönem Sonu Kapatma" ekranı. Test: `Madde134PeriodEndTest`.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

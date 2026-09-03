@@ -80,5 +80,15 @@ public enum PostingEventType {
     /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-008]) - Dönem Sonu Amortisman Fişi: 770.20
      * (Amortisman Gideri) BORÇ / 257.01 (Birikmiş Amortismanlar) ALACAK, NET_TOTAL = o ay tüm
      * duran varlıkların amortisman toplamı. {@code sourceDocumentId} = YYYYMM (dönem anahtarı). */
-    DEPRECIATION_POSTED
+    DEPRECIATION_POSTED,
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - VUK Mük.298 Yeniden Değerleme: 25x
+     * (varlık maliyeti) BORÇ + 257 BORÇ/ALACAK farkı / 522.01 (Yeniden Değerleme Artışları)
+     * ALACAK. {@code sourceDocumentId} = fixed_assets.id. */
+    ASSET_REVALUATION_POSTED,
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - Duran Varlık Elden Çıkarma: 257 BORÇ +
+     * 100/120 BORÇ (tahsilat) / 25x ALACAK (maliyet) + 679.03/689.03 (satış kâr/zarar).
+     * {@code sourceDocumentId} = fixed_assets.id. */
+    ASSET_DISPOSAL_POSTED
 }

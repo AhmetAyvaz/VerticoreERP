@@ -3,6 +3,7 @@ package com.serp.service;
 import com.serp.domain.accounting.DepreciationScheduleEntry;
 import com.serp.domain.accounting.FixedAsset;
 import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.engine.PostingContext;
 import com.serp.repository.DepreciationScheduleRepository;
@@ -28,12 +29,21 @@ public class DepreciationService {
     private final FixedAssetRepository assetRepository;
     private final DepreciationScheduleRepository scheduleRepository;
     private final JournalPostingService journalPostingService;
+    private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public DepreciationService(FixedAssetRepository assetRepository, DepreciationScheduleRepository scheduleRepository,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            com.serp.repository.JournalEntryRepository journalEntryRepository,
+            DocumentNumberGenerator documentNumberGenerator,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.assetRepository = assetRepository;
         this.scheduleRepository = scheduleRepository;
         this.journalPostingService = journalPostingService;
+        this.journalEntryRepository = journalEntryRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     public List<FixedAsset> list(Long companyId) {
@@ -75,6 +85,7 @@ public class DepreciationService {
         for (int i = existing.size() - 1; i > lastPostedIndex; i--) {
             scheduleRepository.delete(existing.get(i));
         }
+        scheduleRepository.flush(); // (asset_id, year, month) UNIQUE - insert'ten önce delete'ler DB'ye gitmeli
 
         BigDecimal cost = asset.getAcquisitionCost();
         BigDecimal salvage = nz(asset.getSalvageValue());
@@ -175,15 +186,116 @@ public class DepreciationService {
         return entry;
     }
 
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - Duran Varlık Elden Çıkarma. proceeds =
+     * satış bedeli (KDV hariç), tahsilAccount = 100.01 (nakit) / 120.01 (vadeli). Fiş: 257 birikmiş
+     * amortisman BORÇ + tahsilat BORÇ / 25x maliyet ALACAK + kâr 679.03 / zarar 689.03. */
     @Transactional
-    public FixedAsset dispose(Long companyId, Long assetId, LocalDate date) {
+    public FixedAsset dispose(Long companyId, Long assetId, LocalDate date, BigDecimal proceeds, String collectionAccount, Long userId) {
         FixedAsset a = assetRepository.findById(assetId)
                 .filter(x -> companyId.equals(x.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Demirbaş bulunamadı: id=" + assetId));
+        if ("DISPOSED".equals(a.getStatus())) {
+            throw new BusinessRuleViolationException("Bu duran varlık zaten elden çıkarılmış.");
+        }
+        LocalDate d = date != null ? date : LocalDate.now();
+        accountingPeriodLockService.assertNotLocked(companyId, d);
+        BigDecimal cost = nz(a.getAcquisitionCost());
+        BigDecimal accum = nz(a.getAccumulatedDepreciation());
+        BigDecimal netBook = cost.subtract(accum);
+        BigDecimal cash = nz(proceeds).max(BigDecimal.ZERO);
+        BigDecimal gainLoss = cash.subtract(netBook); // + kâr, - zarar
+        String collAcc = (collectionAccount == null || collectionAccount.isBlank()) ? "100.01" : collectionAccount.trim();
+
+        java.util.List<JournalEntryLine> lines = new java.util.ArrayList<>();
+        if (accum.signum() > 0) {
+            lines.add(jline(a.getAccumDeprAccount(), accum, true, "Birikmiş amortisman kapama"));
+        }
+        if (cash.signum() > 0) {
+            lines.add(jline(collAcc, cash, true, "Satış bedeli tahsilat"));
+        }
+        lines.add(jline(a.getAssetAccount(), cost, false, "Varlık maliyeti çıkışı"));
+        if (gainLoss.signum() > 0) {
+            lines.add(jline("679.03", gainLoss, false, "Sabit kıymet satış kârı"));
+        } else if (gainLoss.signum() < 0) {
+            lines.add(jline("689.03", gainLoss.negate(), true, "Sabit kıymet satış zararı"));
+        }
+        JournalEntry entry = buildManualEntry(companyId, d, userId,
+                "Duran Varlık Elden Çıkarma - " + a.getAssetCode() + " (" + a.getName() + ")", lines,
+                PostingEventType.ASSET_DISPOSAL_POSTED, a.getId());
+        journalEntryRepository.save(entry);
+
         a.setStatus("DISPOSED");
-        a.setDisposalDate(date != null ? date : LocalDate.now());
-        // ileride: 252-257 kapama + 679/689 kâr-zarar fişi (Kısmi - dokümante)
+        a.setDisposalDate(d);
         return assetRepository.save(a);
+    }
+
+    /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - VUK Mük.298 Yeniden Değerleme:
+     * maliyet ve birikmiş amortisman {@code rate}% oranında artırılır; net artış 522.01
+     * (Yeniden Değerleme Artışları) özkaynağına yazılır. */
+    @Transactional
+    public FixedAsset revalue(Long companyId, Long assetId, BigDecimal ratePercent, LocalDate date, Long userId) {
+        FixedAsset a = assetRepository.findById(assetId)
+                .filter(x -> companyId.equals(x.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Demirbaş bulunamadı: id=" + assetId));
+        if (ratePercent == null || ratePercent.signum() <= 0) {
+            throw new BusinessRuleViolationException("Yeniden değerleme oranı pozitif olmalı.");
+        }
+        LocalDate d = date != null ? date : LocalDate.now();
+        accountingPeriodLockService.assertNotLocked(companyId, d);
+        BigDecimal factor = ratePercent.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
+        BigDecimal costIncrease = nz(a.getAcquisitionCost()).multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal accumIncrease = nz(a.getAccumulatedDepreciation()).multiply(factor).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal equityIncrease = costIncrease.subtract(accumIncrease);
+
+        java.util.List<JournalEntryLine> lines = new java.util.ArrayList<>();
+        lines.add(jline(a.getAssetAccount(), costIncrease, true, "Yeniden değerleme - maliyet artışı"));
+        if (accumIncrease.signum() > 0) {
+            lines.add(jline(a.getAccumDeprAccount(), accumIncrease, false, "Yeniden değerleme - birikmiş amortisman artışı"));
+        }
+        lines.add(jline("522.01", equityIncrease, false, "MDV yeniden değerleme artışı"));
+        JournalEntry entry = buildManualEntry(companyId, d, userId,
+                "VUK Mük.298 Yeniden Değerleme - " + a.getAssetCode() + " (%" + ratePercent + ")", lines,
+                PostingEventType.ASSET_REVALUATION_POSTED, a.getId());
+        journalEntryRepository.save(entry);
+
+        a.setAcquisitionCost(nz(a.getAcquisitionCost()).add(costIncrease));
+        a.setAccumulatedDepreciation(nz(a.getAccumulatedDepreciation()).add(accumIncrease));
+        assetRepository.save(a);
+        rebuildSchedule(a);
+        return a;
+    }
+
+    private JournalEntry buildManualEntry(Long companyId, LocalDate date, Long userId, String description,
+            java.util.List<JournalEntryLine> lines, PostingEventType event, Long sourceDocId) {
+        JournalEntry entry = new JournalEntry();
+        entry.setCompanyId(companyId);
+        entry.setEntryNumber(documentNumberGenerator.generate(
+                companyId, com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
+                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
+        entry.setEntryDate(date);
+        entry.setEntryType(com.serp.domain.accounting.JournalEntryType.MAHSUP);
+        entry.setVoucherType(com.serp.domain.accounting.JournalVoucherType.MAHSUP);
+        entry.setSourceEvent(event);
+        entry.setSourceDocumentId(sourceDocId);
+        entry.setDescription(description);
+        entry.setCreatedBy(userId);
+        entry.setCreatedAt(java.time.LocalDateTime.now());
+        entry.setStatus(com.serp.domain.accounting.JournalStatus.POSTED);
+        lines.forEach(entry::addLine);
+        return entry;
+    }
+
+    private static JournalEntryLine jline(String accountCode, BigDecimal amount, boolean debit, String desc) {
+        JournalEntryLine l = new JournalEntryLine();
+        l.setAccountCode(accountCode);
+        l.setDescription(desc);
+        BigDecimal a = amount.abs().setScale(2, RoundingMode.HALF_UP);
+        if (debit) {
+            l.setDebit(a);
+        } else {
+            l.setCredit(a);
+        }
+        return l;
     }
 
     private static BigDecimal nz(BigDecimal v) {

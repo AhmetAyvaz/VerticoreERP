@@ -50,7 +50,17 @@ public class FixedAssetController {
     public Map<String, Object> dispose(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> b) {
         Long companyId = CurrentUser.get().companyId();
         LocalDate date = b != null && b.get("disposalDate") != null ? LocalDate.parse(String.valueOf(b.get("disposalDate"))) : LocalDate.now();
-        return view(depreciationService.dispose(companyId, id, date));
+        BigDecimal proceeds = b != null && b.get("proceeds") != null ? new BigDecimal(String.valueOf(b.get("proceeds"))) : BigDecimal.ZERO;
+        String collAcc = b != null && b.get("collectionAccount") != null ? String.valueOf(b.get("collectionAccount")) : "100.01";
+        return view(depreciationService.dispose(companyId, id, date, proceeds, collAcc, CurrentUser.get().userId()));
+    }
+
+    @PostMapping("/{id}/revalue")
+    public Map<String, Object> revalue(@PathVariable Long id, @RequestBody Map<String, Object> b) {
+        Long companyId = CurrentUser.get().companyId();
+        BigDecimal rate = new BigDecimal(String.valueOf(b.get("ratePercent")));
+        LocalDate date = b.get("date") != null ? LocalDate.parse(String.valueOf(b.get("date"))) : LocalDate.now();
+        return view(depreciationService.revalue(companyId, id, rate, date, CurrentUser.get().userId()));
     }
 
     /** Bir dönemin tüm duran varlık amortismanını tek yevmiye fişine aktarır. */

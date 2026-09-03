@@ -11,6 +11,7 @@ import { JournalEntryDetailPage } from './pages/accounting/JournalEntryDetailPag
 import { JournalEntryListPage } from './pages/accounting/JournalEntryListPage'
 import { FxRevaluationPage } from './pages/accounting/FxRevaluationPage'
 import { FixedAssetsPage } from './pages/accounting/FixedAssetsPage'
+import { PeriodEndClosePage } from './pages/accounting/PeriodEndClosePage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
 import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
@@ -253,6 +254,7 @@ function App() {
           <Route path="accounting/operations/e-defter" element={<EdefterPage />} />
           <Route path="accounting/operations/fx-revaluation" element={<FxRevaluationPage />} />
           <Route path="accounting/operations/fixed-assets" element={<FixedAssetsPage />} />
+          <Route path="accounting/operations/period-end-close" element={<PeriodEndClosePage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

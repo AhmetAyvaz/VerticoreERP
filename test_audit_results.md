@@ -196,6 +196,20 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Yeni Ekran / Alan İhtiyacı:** **EVET** — 2 yeni belge tipi + stopaj otomasyonu + yevmiye (müstahsil: 153/770 + 360 stopaj).
 - **Ticari Satışa Engel Derecesi:** **YÜKSEK** (tarım/gıda toptancıları — müstahsil) · **ORTA** (serbest meslek — e-SMM).
 
+## [TC-MIZAN-005] ✅ ÇÖZÜLDÜ (madde 134 FAZ C) — Dönem Sonu Maliyet Aktarımı ve 7/A → 7/B Kapatma
+> **ÇÖZÜLDÜ — madde 134 FAZ C (V111 + PeriodEndClosingService):** Eksik TDHP branşı eklendi
+> (632/771 yansıtma, 690 Dönem Kârı/Zararı, 679.03/689.03 sabit kıymet satış kâr/zarar, 522.01
+> yeniden değerleme artışları). `period_end_closings` tablosu + `PeriodEndClosing` entity.
+> `PeriodEndClosingService`: **REFLECTION** (77x gider → 771 yansıtma → 632 sonuç, wash-out fiş) +
+> **RESULT_TRANSFER** (tüm gelir/gider → 690'a kapama, dönem kâr/zarar); her koşu ters kayıtla
+> geri alınabilir; `AccountingPeriodLockService` devrede. `DepreciationService` +
+> **`revalue()`** (VUK Mük.298: maliyet & birikmiş amortisman % artış, net artış → 522.01) +
+> **`dispose()`** (elden çıkarma yevmiyesi: 257 borç + tahsilat / 25x + 679.03/689.03 kâr-zarar).
+> Yeni "Dönem Sonu Kapatma" ekranı (`/accounting/operations/period-end-close`) + FixedAssets'e
+> yeniden değerleme/elden çıkarma aksiyonları. Test: `Madde134PeriodEndTest` (yansıtma dengesi +
+> disposal 679 + revaluation 522). Kısmi: 691 kurumlar vergisi tahakkuku (param hazır),
+> `FiscalYearClosingService`'in 690→692→590 zinciriyle tam entegrasyonu.
+
 ## [TC-MIZAN-003] Fatura Onayı ↔ Yevmiye Zamanlama Penceresi (Parametrik ama Varsayılan Açık)
 - **İnceleyen Rol:** YMM
 - **Problem Açıklaması:** madde 131 ile `SALES_INV_JOURNAL_MOMENT=ON_APPROVE` seçeneği eklendi (yardımcı defter = büyük defter senkron). **Varsayılan hâlâ `ON_CONFIRM`** — yani yevmiye fişi GİB "Onaylandı" simülasyonunda kesiliyor. APPROVED+PENDING penceresinde: Cari Ekstre borç gösterir, **Mizan'da 120 ALICILAR göstermez.** Kağıt/e-Arşiv fatura akışında GİB onay adımı olmadığından bu pencere hiç kapanmayabilir.
