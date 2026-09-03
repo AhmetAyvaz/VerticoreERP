@@ -208,6 +208,7 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/operations/e-defter", "e-Defter Listesi", "ACCOUNTING"),
             // bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - Dönem Sonu Kur Değerleme.
             MenuEntryDefinition.always("/accounting/operations/fx-revaluation", "Dönem Sonu Kur Değerleme", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/operations/fixed-assets", "Duran Varlık & Amortisman", "ACCOUNTING"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

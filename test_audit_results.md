@@ -160,7 +160,19 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 - **Teknik Detay & Adımlar:** `grep -rn "MOVING_AVERAGE\|FIFO\|hareketli ortalama\|weightedAverage\|INV_VALUATION_METHOD" src/main` → 0. `SalesInvoiceService` COGS satırında `product.getPurchasePrice()` (son alış) kullanır.
 - **Ticari Satışa Engel Derecesi:** **YÜKSEK** (imalat, toptan, perakende — maliyet hassasiyeti olan her firma).
 
-## [TC-MIZAN-008 / TC-EKRAN-008] Amortisman / Duran Varlık Modülü Yok
+## [TC-MIZAN-008 / TC-EKRAN-008] ✅ ÇÖZÜLDÜ (madde 133 FAZ B) — Sabit Kıymet & Amortisman Modülü
+> **ÇÖZÜLDÜ — madde 133 FAZ B (V109 + DepreciationService):** TDHP 25x/257 branşı + 770.20 hesabı
+> eklendi (bu şirkette sınıf 2 hiç yoktu). Yeni: `fixed_assets` (kart: maliyet, hurda değeri,
+> faydalı ömür, yöntem, kıst amortisman bayrağı, hesap kodları) + `depreciation_schedule` (aylık
+> plan). `DepreciationService`: **Eşit Tutarlı (STRAIGHT_LINE)** + **Azalan Bakiyeler
+> (DECLINING_BALANCE, oran ×2 / max %50)** + kıst amortisman; kart kaydında plan otomatik üretilir
+> (aktarılmış satırlar korunur). "Dönem Sonu Amortisman Fişi": bir dönemin tüm varlık satırları
+> TEK dengeli yevmiyeye (`DEPRECIATION_POSTED`: 770.20 BORÇ / 257.01 ALACAK) toplanır; satırlar
+> posted işaretlenir, kart birikmiş amortismanı güncellenir. Yeni "Duran Varlık & Amortisman"
+> ekranı (`/accounting/operations/fixed-assets` - kart CRUD + amortisman tablosu + fiş üretimi).
+> Test: `Madde133DepreciationTest`. Kısmi: yeniden değerleme (VUK mük.298), varlık satış/elden
+> çıkarma kâr-zarar fişi (679/689), enflasyon muhasebesi.
+
 - **İnceleyen Rol:** YMM / Denetçi
 - **Problem Açıklaması:** 252/253/254/255/257/268 duran varlık kayıtları, faydalı ömür, amortisman yöntemi (normal/azalan bakiyeler), kıst amortisman, yeniden değerleme (VUK mükerrer 298), amortisman tablosu ve dönem sonu amortisman fişi **yok.** Aktif kıymeti olan hiçbir firma tam muhasebe tutamaz.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET.** Yeni modül: Duran Varlık Kartı + Amortisman Tablosu + Dönem Sonu Amortisman Fişi (`DEPRECIATION_POSTED`).

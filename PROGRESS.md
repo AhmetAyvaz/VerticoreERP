@@ -1348,6 +1348,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `{PARTY_ACCOUNT}`=bileşen hesabı [`POS_ACCT_*` param] BORÇ / 120.01 ALACAK); açık hesap → fiş yok.
     Eski istemci-orkestrasyonlu POS `/api/finance/payments` akışı kaldırıldı. POS Terminali PARÇALI
     modda 4 alan. Test: `Madde133PosSplitTest`. Kısmi: yemek çeki firması cari + komisyon + uzlaşma raporu.
+  - **B4 — Sabit Kıymet & Amortisman Motoru ([TC-MIZAN-008]) — ÇÖZÜLDÜ:** V109. TDHP 25x/257 + 770.20
+    branşı eklendi. `fixed_assets` + `depreciation_schedule` tabloları + entity/repo. `DepreciationService`:
+    Eşit Tutarlı + Azalan Bakiyeler (×2, max %50) + kıst amortisman; aylık plan otomatik üretim.
+    "Dönem Sonu Amortisman Fişi" — bir dönemin tüm varlıkları TEK dengeli yevmiyeye (`DEPRECIATION_POSTED`:
+    770.20/257.01). Yeni "Duran Varlık & Amortisman" ekranı. Test: `Madde133DepreciationTest`.
+    Kısmi: yeniden değerleme (VUK mük.298), elden çıkarma kâr-zarar fişi.
   - **B1 — Çok Seviyeli Birim Motoru ([TC-BIRIM-001/036]) — ÇÖZÜLDÜ:** V106. `product_units` tablosu
     (unit_code / base_multiplier / is_stock_unit / is_default_sales_unit / is_purchase_unit / barcode)
     + `ProductUnit` entity/repo; migration mevcut ana+ikincil birimi taşıdı. Ürün kartında "Alternatif

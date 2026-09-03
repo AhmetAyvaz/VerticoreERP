@@ -75,5 +75,10 @@ public enum PostingEventType {
      * ALACAK); {@code {PARTY_ACCOUNT}} = bileşen hesabı (extraFields.party_account_code). Açık
      * hesap bileşeni için fiş üretilmez. {@code sourceDocumentId} ilgili {@code
      * sales_pos_receipts.id}'dir. */
-    POS_RECEIPT_POSTED
+    POS_RECEIPT_POSTED,
+
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-008]) - Dönem Sonu Amortisman Fişi: 770.20
+     * (Amortisman Gideri) BORÇ / 257.01 (Birikmiş Amortismanlar) ALACAK, NET_TOTAL = o ay tüm
+     * duran varlıkların amortisman toplamı. {@code sourceDocumentId} = YYYYMM (dönem anahtarı). */
+    DEPRECIATION_POSTED
 }

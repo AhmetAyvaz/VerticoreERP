@@ -179,6 +179,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. PROGRESS madde 128 - e-Defter Listesi (eski EDEFTER modül ikonu korunur).
   '/accounting/operations/e-defter': BookLock,
   '/accounting/operations/fx-revaluation': Coins,
+  '/accounting/operations/fixed-assets': Building2,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
@@ -335,6 +336,7 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. PROGRESS madde 128 - e-Defter Listesi (Muhasebe > İşlemler).
   '/accounting/operations/e-defter',
   '/accounting/operations/fx-revaluation',
+  '/accounting/operations/fixed-assets',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.
