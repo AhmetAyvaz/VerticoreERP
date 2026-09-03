@@ -108,11 +108,33 @@ public class CustomerController {
                 .toList();
     }
 
+    /** bkz. PROGRESS madde 135 BÖLÜM E ([TC-PERF-006]) - sunucu-taraflı sayfalama + arama.
+     * Ana {@link #list()} ekranı geriye dönük uyumlu kalır; bu uç büyük veri için opt-in'dir. */
+    @GetMapping("/search")
+    public com.serp.web.dto.PagedResponse<CustomerDto> search(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "") String q) {
+        Long companyId = CurrentUser.get().companyId();
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        String needle = q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase() + "%";
+        var pageResult = customerRepository.searchByCompany(companyId, needle,
+                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize,
+                        org.springframework.data.domain.Sort.by("companyName").ascending()));
+        Map<Long, String> groupNameById = groupNameMap(companyId);
+        List<CustomerDto> content = pageResult.getContent().stream()
+                .map(c -> toDto(c, null, null, groupNameById))
+                .toList();
+        return com.serp.web.dto.PagedResponse.of(pageResult, content);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<CustomerDto> get(@PathVariable Long id) {
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-SEC-001]) - şirket-scoped erişim (IDOR koruması).
+        Long companyId = CurrentUser.get().companyId();
         return customerRepository
-                .findById(id)
-                .map(c -> ResponseEntity.ok(toDto(c, null, null, groupNameMap(c.getCompanyId()))))
+                .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .map(c -> ResponseEntity.ok(toDto(c, null, null, groupNameMap(companyId))))
                 .orElse(ResponseEntity.notFound().build());
     }
 

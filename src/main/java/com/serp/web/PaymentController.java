@@ -20,6 +20,7 @@ import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.AuditLogService;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.CashTevsikPolicy;
 import com.serp.service.ExchangeRateService;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.FinanceJournalPostingService;
@@ -174,6 +175,21 @@ public class PaymentController {
         // OLUŞTURULMAZ, kayıt yine kaydedilir ve kullanıcıya toast uyarısı döner (bölüm 4.3).
         BigDecimal partyAmountForBalance = computed.partyAmount;
         String warning = null;
+
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-VERGI-171]) - VUK 459 nakit tevsik zorunluluğu.
+        {
+            BigDecimal tevsikLimit = systemParameterService.getBigDecimal(companyId, "ACCT_CASH_TEVSIK_LIMIT", null);
+            BigDecimal cashAmount = computed.grossAmount != null ? computed.grossAmount : computed.partyAmount;
+            String policy = systemParameterService.getString(companyId, "ACCT_CASH_TEVSIK_POLICY", "WARN_AND_ALLOW");
+            CashTevsikPolicy.Outcome outcome =
+                    CashTevsikPolicy.evaluate(request.getPaymentMethod(), cashAmount, tevsikLimit, policy);
+            if (outcome == CashTevsikPolicy.Outcome.BLOCK) {
+                throw new BusinessRuleViolationException(CashTevsikPolicy.message(tevsikLimit));
+            }
+            if (outcome == CashTevsikPolicy.Outcome.WARN) {
+                warning = CashTevsikPolicy.message(tevsikLimit);
+            }
+        }
 
         Payment payment = new Payment();
         payment.setCompanyId(companyId);

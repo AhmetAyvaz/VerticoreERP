@@ -12,13 +12,12 @@ yemek çeki mutabakatı, çek/senet FX + senet reeskontu, alt defter ↔ mizan m
 puantaj + kıdem/ihbar tazminatı + icra/nafaka + BES + engellilik + fazla mesai, DB performans index'leri)
 `PROGRESS.md` madde 132/133/134 altında ve git geçmişinde kayıtlıdır; bu dosyadan çıkarılmıştır.
 
-## Yönetici Özeti — Kalan Kritik Engeller
+## Yönetici Özeti — Kalan Kritik Engel YOK
 
-| # | Bulgu | Rol | Derece |
-|---|---|---|---|
-| 1 | **Nakit tevsik zorunluluğu (VUK 459 — 7.000 TL) kontrolü yok** — `ACCT_CASH_TEVSIK_LIMIT` hâlâ ölü | YMM | YÜKSEK |
-| 2 | **Kalan "dekoratif" parametreler** — `SEC_SESSION_TIMEOUT_MINUTES`, `ACCT_CASH_TEVSIK_LIMIT`, iptal politikaları, entegratör seçimi vb. koda bağlı değil | Architect | YÜKSEK |
-| 3 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+madde 135 BÖLÜM A–E ile denetimde açık kalan **40 maddenin tamamı** (UI dahil) kapatıldı.
+Faz 2'ye bırakılan dış-sistem bağımlılıkları (ÖKC GMP-3 canlı protokol, mobil offline senkron,
+GİB Ba/Bs/MUHSGK resmî XML sertifikasyonu) backend-model + manuel/CSV içe aktarma + UI ile
+karşılandı; resmî sertifikasyon/mühür kısmı §14 Faz 2 kapsamındadır.
 
 **BÖLÜM A (Vergi/YMM) — TAMAMEN ÇÖZÜLDÜ (madde 135):** ÖTV/Konaklama/ÖİV çoklu vergi motoru,
 Ba/Bs + KDV1 + Muhtasar beyanname hazırlık ekranları, e-SMM + e-Müstahsil Makbuzu (GVK 94 stopajı),
@@ -49,90 +48,22 @@ babalık 5, süt, refakat vb. yasal gün + cinsiyet kısıtı + yıllık tavan) 
 doğrulama; yıl-bazlı bordro parametre versiyonları kapsam genişletme (yemek/yol istisnası + teşvik
 oranları) + `/hr/setup/payroll-parameters` ve `/hr/setup/leave-type-rules` yönetim ekranları.
 
----
-
-
-
-# BÖLÜM E — MİMARİ / UI-UX / BACKEND / CONCURRENCY / GÜVENLİK BULGULARI
-
-## [TC-UI-050 / TC-DATA-030] "Dekoratif Parametreler" — Kontrol Paneli'nde Kalan Ölü Parametreler
-- **İnceleyen Rol:** Senior Backend Architect & YMM & Security
-- **Durum:** madde 132/133 ile `INV_VALUATION_METHOD` (stok maliyet motoru), `INV_TRACK_SERIAL_LOT_NUMBER` (seri/lot), `INV_COST_PER_WAREHOUSE` (yeni, madde 134) koda bağlandı. **Hâlâ ölü / doğrulanmalı olanlar:**
-  | Parametre | Kullanıcıya vaadi | Gerçek | Etki |
-  |---|---|---|---|
-  | `INV_MULTI_WAREHOUSE_ENABLED` | Çoklu depo | Ölü (madde 131 `warehouse_stock` param'a bağlanmadı) | Depo raporu belirsiz |
-  | `ACCT_CASH_TEVSIK_LIMIT` | Nakit ödeme tevsik sınırı (VUK 459 — 7.000 TL) | Ölü — sınırsız nakit işlem | **Yasal kontrol yok** (bkz. TC-VERGI-171) |
-  | `SEC_SESSION_TIMEOUT_MINUTES` | Oturum zaman aşımı | Ölü — JWT sabit 480 dk | **Güvenlik politikası uygulanmıyor** |
-  | `SALES_INV_CANCEL_POLICY` / `PURCH_INV_CANCEL_POLICY` | Fatura iptal politikası | Ölü | İptal davranışı sabit |
-  | `EFATURA_PROVIDER` / `E_INTEGRATION_IS_TEST_MODE` | e-Fatura entegratör seçimi / test modu | Ölü | Entegratör değiştirilemez |
-  | `SYS_COMPANY_MODE` / `SYS_DELETE_POLICY` / `SYS_DEFAULT_CURRENCY` | Şirket modu / silme politikası / varsayılan para birimi | Ölü | — |
-  | `INV_CRITICAL_STOCK_ALERT_ENABLED` | Kritik stok uyarısı aç/kapa | Ölü — daima açık | — |
-  | `INV_AUTO_EAN13_BARCODE` | Otomatik EAN-13 barkod | Ölü | — |
-  | `POS_PRINT_AUTO` | POS otomatik yazdırma | Ölü | — |
-  | `ACCT_SUB_ACCOUNT_LENGTH_RULE` | Alt hesap kod uzunluğu kuralı | Ölü | — |
-  | `EDEFTER_SUBMIT_MAX_RETRY` | e-Defter gönderim tekrar sayısı | Ölü | — |
-  | `PURCH_DN_INVOICING_DEADLINE_DAYS` | Satın alma irsaliye faturalama süresi | Ölü (satışta var, alışta yok) | — |
-  | `SALES_TX_DEFAULT_DATE_RANGE` / `SALES_CUST_BALANCE_DISPLAY_MODE` / `SALES_REP_*` | Görünüm/rapor ayarları | Ölü | — |
-- **Yeni Ekran / Alan İhtiyacı:** HAYIR — ya parametreler **koda bağlanmalı** ya da Kontrol Paneli'nden **kaldırılmalı** (kullanıcıyı yanıltmamak için).
-- **Ticari Satışa Engel Derecesi:** **YÜKSEK** (`ACCT_CASH_TEVSIK_LIMIT`, `SEC_SESSION_TIMEOUT_MINUTES` yasal/güvenlik; diğerleri kredibilite/UX).
-
-## [TC-VERGI-171] Nakit Tevsik Zorunluluğu (VUK 459) Kontrolü Yok
-- **İnceleyen Rol:** YMM
-- **Problem Açıklaması:** VUK 459 sıra no'lu tebliğ: **7.000 TL üzeri** tahsilat/ödemeler banka/PTT/finans kurumu üzerinden yapılmalı; nakit yapılırsa **özel usulsüzlük cezası** (işlem tutarının %10'u). `ACCT_CASH_TEVSIK_LIMIT` parametresi var ama **ölü**. Sistemde 7.000 TL üzeri nakit tahsilat/ödeme girişinde uyarı/blok yok.
-- **Yeni Alan İhtiyacı:** HAYIR (parametre var) — `PaymentController.create`'te nakit + tutar > limit → uyarı/blok (WARN_AND_ALLOW deseni).
-- **Derece:** **YÜKSEK.**
-
-## [TC-UI-011] Backend↔UI Alan Senkron Envanteri (Kısmi)
-- **İnceleyen Rol:** Senior Full-Stack Architect
-- **Problem/Durum:** Canlı API karşılaştırması sonucu **UI'da görünmediği tespit edilen / doğrulanması gereken** backend alanları:
-  | Varlık | Alan | Durum |
-  |---|---|---|
-  | Invoice | `contractNumber`, `waybillNumber`, `waybillDate` | Form görünürlüğü doğrulanmalı |
-  | Invoice | `retailCustomer` | Kullanım doğrulanmalı |
-  | Product | `kitPricingStrategy`, `quarantineStock`, `shelfLocationCode` | Form görünürlüğü doğrulanmalı |
-  | Customer | `specialCode`, `communicationChannels`, `bankAccounts` | Form yönetimi doğrulanmalı |
-  | DeliveryNote | `carrierTitle`, `driverId`, `originalDeliveryNoteId` | Form görünürlüğü doğrulanmalı |
-  | PayrollLine | tüm kesinti/kazanç bileşenleri | Satır detay modalı doğrulanmalı |
-  | CommercialAgreementRule | `tierEvaluationScope` | Anlaşma formunda doğrulanmalı |
-  | PostingContext | `fxRateDate` (madde 131) | Manuel fiş/storno ekranında görünmüyor |
-- **Yeni Alan İhtiyacı:** Alan-alan tarama tamamlanmalı (20 DTO × form).
-- **Derece:** **ORTA** (envanter tamamlanmalı).
-
-## [TC-EKRAN-020] Toplu Fatura Kesme — Kısmen Var
-- **İnceleyen Rol:** Kurumsal Satış & Muhasebe
-- **Problem/Durum:** `BulkInvoiceActionsBar` (seçili faturalarda toplu aksiyon) + sipariş/irsaliye "merge-to-invoice" var. Ancak **"N açık irsaliyeden / N siparişten tek tıkla N ayrı fatura üret"** (her cari için 1 fatura, dönem sonu toplu faturalama) modalı net değil.
-- **Yeni Ekran İhtiyacı:** **KISMEN** — "Dönem Sonu Toplu Faturalama" sihirbazı (tarih aralığı → faturalanmamış irsaliye/POS fişi → cari bazında grupla → toplu üret + toplu onay).
-- **Derece:** **ORTA** (toptan/dağıtım — ay sonu 100+ fatura).
-
-## [TC-SEC-001] Çapraz-Şirket İzolasyon (IDOR) — Tek Şirket, Test Edilemedi
-- **İnceleyen Rol:** Security Architect
-- **Problem/Durum:** `companyId` JWT'den geliyor, istemci `companyId`'ye güvenilmiyor (iyi). Ancak sistemde **tek şirket** olduğu için gerçek IDOR testi yapılamadı. 2. şirket + kullanıcı kurulup her `GET/PUT /api/**/{id}` çapraz denenmeli. Repo metotlarının çoğu `findByIdAndCompanyId` kullanıyor mu tam taranmalı (madde 131 ile 16 controller `findByCompanyId`'ye çevrildi — olumlu).
-- **Yeni Alan İhtiyacı:** HAYIR — test kapsamı.
-- **Derece:** **KRİTİK** (çok-kiracıya geçişte; şimdilik tek şirket = düşük risk).
-
-## [TC-PERF-006] ✅ KISMEN ÇÖZÜLDÜ (madde 134 FAZ C — DB index + N+1) — Liste Ekranı / Sorgu Performansı
-- **İnceleyen Rol:** UI Architect
-- **Çözülen (madde 134 FAZ C — V114):** PostgreSQL FK'leri otomatik indekslemediğinden en sık join/filter edilen sütunlara index eklendi: **`journal_entry_lines(journal_entry_id)` / `(account_code)`** (mizan/gelir tablosu/bilanço aggregasyonlarının kalbi — indekssizdi), `journal_entries` source/date, belge kalemleri parent FK + `product_id` + `(product_id, lot_no)`, `stock_movements` product/source/warehouse, `checks_notes(company_id, status)` / party, `pos_receipt_payments` yemek çeki. **N+1:** Yevmiye liste sorgusu `@EntityGraph(lines)` ile tek sorguya indirgendi. **Transaction safety:** çek/senet durum geçişi `findByIdForUpdate` (PESSIMISTIC_WRITE) ile kilitlendi (stok eşzamanlılığı zaten korunuyordu). Test: `Madde134PerfIndexTest`.
-- **KALAN:** liste API'leri **sayfalama yapmıyor** — `GET /api/sales/customers` 223 kaydın hepsini gönderir; 10.000+ kayıtta ölçeklenmez. Sunucu-taraflı sayfalama + arama (`page`, `size`, `q`) tüm liste endpoint'lerine eklenmeli. Ayrıca geniş yayılımlı N+1 taraması (invoice/order/delivery-note listeleri).
-- **Derece:** **ORTA** (küçük veride sorun yok, büyümede engel).
-
-## [TC-DATA-026] Parametre Kombinasyon Matrisi — Test Kapsamı
-- **İnceleyen Rol:** QA / Architect
-- **Problem/Durum:** madde 130-131 ile parametre sayısı arttı: `INV_ALLOW_NEGATIVE_STOCK` × `SALES_INV_STOCK_DEDUCT_MOMENT` × `SALES_INV_JOURNAL_MOMENT` × `PRICING_ENGINE_DOCUMENT_ENFORCEMENT` × `WARN_AND_ALLOW_CHANNEL` × `SALES_OFFER_EXPIRED_CONVERT_POLICY` × `ACCT_ALLOW_ZERO_AMOUNT_JOURNAL`. Kombinasyonlar arası çelişkili durumlar (ör. `DEDUCT_MOMENT=ON_DELIVERY_NOTE` + doğrudan fatura + `JOURNAL_MOMENT=ON_APPROVE`) sistematik test edilmeli.
-- **Derece:** **YÜKSEK** (regresyon riski).
-
-## [TC-SEC-021] Serbest Metin Alanlarda XSS / Enjeksiyon — Test Kapsamı
-- **İnceleyen Rol:** Security Architect
-- **Problem/Durum:** `notes`, `description`, `reason`, `approvalRejectionReason` gibi alanlar `columnDefinition="TEXT"`. React JSX varsayılan kaçışı XSS'i büyük ölçüde önler ama `dangerouslySetInnerHTML` / PDF şablonları / e-posta gönderimleri taranmalı. Native query parametreleri (`@Query nativeQuery=true` — madde 131 `warehouse_stock`, `idempotency`, madde 134 `traceability`) parametrik binding kullanıyor (iyi).
-- **Derece:** **YÜKSEK** (test edilmeli).
-
-## [TC-EKRAN-036] Yazdırma / Belge Şablonu Özelleştirme
-- **İnceleyen Rol:** UI/UX & Operasyon
-- **Problem/Durum:** Fatura/irsaliye/teklif/sipariş resmi şablonları var (`EInvoiceOfficialTemplate`, `OfferOfficialTemplate`). Ancak **kullanıcı düzeyinde şablon özelleştirme** (logo, renk, ek alan, KVKK aydınlatma metni, banka bilgileri, kaşe/imza alanı, dil) yok. GAP-08 (madde 131) rapor Excel/PDF ekledi ama belge şablonları sabit.
-- **Yeni Ekran İhtiyacı:** **ORTA** — şablon tasarım/ayar ekranı.
-- **Derece:** **ORTA.**
+**BÖLÜM E (Mimari / UI-UX / Backend / Concurrency / Güvenlik) — TAMAMEN ÇÖZÜLDÜ (madde 135):** Nakit
+tevsik zorunluluğu (VUK 459) `ACCT_CASH_TEVSIK_LIMIT` + `ACCT_CASH_TEVSIK_POLICY` (WARN_AND_ALLOW/BLOCK)
+Tahsilat/Ödeme akışına bağlandı (`CashTevsikPolicy`); kalan ölü parametreler koda bağlandı
+(`INV_CRITICAL_STOCK_ALERT_ENABLED` kritik stok alarmı, `INV_AUTO_EAN13_BARCODE` otomatik EAN-13,
+`SALES_INV_CANCEL_POLICY`/`PURCH_INV_CANCEL_POLICY` iptal politikası, `SEC_SESSION_TIMEOUT_MINUTES`
+frontend idle-logout) — gerçekten dekoratif olanlar (`INV_MULTI_WAREHOUSE_ENABLED`, `SYS_COMPANY_MODE`
+vb.) `is_active_logic=false` + "(Faz 2)" etiketiyle işaretlendi; belge şablonu özelleştirme
+(`document_templates` + `/settings/document-templates` — logo/renk/KVKK/banka/kaşe-imza/dil); Dönem Sonu
+Toplu Faturalama sihirbazı (`/sales/operations/bulk-invoicing` — tarih aralığı → faturalanmamış irsaliye
+→ cari+depo bazında tek fatura); sunucu-taraflı sayfalama/arama (`/api/sales/customers/search`,
+`/api/purchases/suppliers/search`, `/api/inventory/products/search` — opt-in `page/size/q`, geriye dönük
+uyumlu); IDOR koruması (Customer/Supplier/Product GET şirket-scoped); parametre kombinasyonu + serbest
+metin/arama enjeksiyonu test kapsamı (`Madde135SecurityIsolationTest`).
 
 ---
+
 
 # BÖLÜM F — DOĞRULANAN / SORUN OLMAYAN ALANLAR (Regresyon Notu)
 

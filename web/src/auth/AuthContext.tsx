@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiClient, clearSessionField, clearToken, readSessionField, readToken, writeSessionField, writeToken } from '../api/client'
 import type { LoginResponse } from '../api/types'
 
@@ -54,6 +54,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsername(null)
     setRole(null)
   }
+
+  // bkz. PROGRESS madde 135 BÖLÜM E ([TC-UI-050]) - SEC_SESSION_TIMEOUT_MINUTES koda bağlandı:
+  // parametre dakikası kadar işlem yapılmazsa oturum otomatik sonlandırılır.
+  const idleTimer = useRef<number | undefined>(undefined)
+  const timeoutMinutes = useRef<number>(0)
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    const arm = () => {
+      window.clearTimeout(idleTimer.current)
+      if (timeoutMinutes.current > 0) {
+        idleTimer.current = window.setTimeout(() => logout(), timeoutMinutes.current * 60_000)
+      }
+    }
+    apiClient
+      .get<Array<{ paramKey: string; value?: string; paramValue?: string }>>('/api/settings/parameters', { params: { module: 'SYSTEM' } })
+      .then((r) => {
+        if (cancelled) return
+        const row = r.data.find((p) => p.paramKey === 'SEC_SESSION_TIMEOUT_MINUTES')
+        const raw = row?.value ?? row?.paramValue
+        timeoutMinutes.current = raw ? Number(raw) || 0 : 0
+        arm()
+      })
+      .catch(() => { /* parametre okunamazsa idle-logout devre dışı */ })
+    const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'scroll', 'touchstart']
+    events.forEach((e) => window.addEventListener(e, arm, { passive: true }))
+    return () => {
+      cancelled = true
+      window.clearTimeout(idleTimer.current)
+      events.forEach((e) => window.removeEventListener(e, arm))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
 
   const value = useMemo(() => ({ token, username, role, login, logout }), [token, username, role])
 

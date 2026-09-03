@@ -18,6 +18,8 @@ import { TaxDeclarationsPage } from './pages/accounting/TaxDeclarationsPage'
 import { ProfessionalReceiptsPage } from './pages/accounting/ProfessionalReceiptsPage'
 import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
+import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
+import { PeriodEndBulkInvoicePage } from './pages/sales/PeriodEndBulkInvoicePage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequisitionsPage } from './pages/purchases/PurchaseRequisitionsPage'
 import { ConsignmentPage } from './pages/inventory/ConsignmentPage'
@@ -181,6 +183,7 @@ function App() {
           <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
+          <Route path="sales/operations/bulk-invoicing" element={<PeriodEndBulkInvoicePage />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
           <Route path="purchases/suppliers/new" element={<SupplierFormPage />} />
           <Route path="purchases/suppliers/:id/edit" element={<SupplierFormPage />} />
@@ -282,6 +285,7 @@ function App() {
           <Route path="accounting/operations/professional-receipts" element={<ProfessionalReceiptsPage />} />
           <Route path="settings/payment-terms" element={<PaymentTermsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
+          <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
           <Route path="sales/approvals" element={<ApprovalWorkflowPage />} />
           <Route path="purchases/requisitions" element={<PurchaseRequisitionsPage />} />
           <Route path="inventory/consignment" element={<ConsignmentPage />} />

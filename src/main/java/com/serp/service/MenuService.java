@@ -232,6 +232,9 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/warehouse-locations", "Adresli Depo (Lokasyon)", "INVENTORY"),
             MenuEntryDefinition.always("/pos/shifts", "POS Vardiya / Z Raporu", "SALES"),
             MenuEntryDefinition.always("/pos/okc", "ÖKC / Yazarkasa Mutabakat", "SALES"),
+            // bkz. PROGRESS madde 135 BÖLÜM E.
+            MenuEntryDefinition.always("/sales/operations/bulk-invoicing", "Dönem Sonu Toplu Faturalama", "SALES"),
+            MenuEntryDefinition.always("/settings/document-templates", "Belge Şablonları", "SYSTEM"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

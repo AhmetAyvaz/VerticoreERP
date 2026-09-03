@@ -15,6 +15,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByCompanyIdAndStockCodeAndIsDeletedFalse(Long companyId, String stockCode);
 
+    /** bkz. PROGRESS madde 135 BÖLÜM E ([TC-PERF-006]) - sunucu-taraflı sayfalama + arama. */
+    @Query("SELECT p FROM Product p WHERE p.companyId = :companyId AND p.isDeleted = false AND ("
+            + ":q = '' OR LOWER(p.productName) LIKE :q OR LOWER(p.stockCode) LIKE :q)")
+    org.springframework.data.domain.Page<Product> searchByCompany(
+            @Param("companyId") Long companyId, @Param("q") String q, org.springframework.data.domain.Pageable pageable);
+
     /** bkz. PROGRESS madde 129 BUG-1 - Sipariş kalemlerindeki her ürün için varlık + şirket +
      * mantıksal-silinme doğrulaması. */
     Optional<Product> findByIdAndCompanyIdAndIsDeletedFalse(Long id, Long companyId);

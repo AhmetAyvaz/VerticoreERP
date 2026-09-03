@@ -127,12 +127,32 @@ public class ProductController {
         return d;
     }
 
+    /** bkz. PROGRESS madde 135 BÖLÜM E ([TC-PERF-006]) - sunucu-taraflı sayfalama + arama (opt-in). */
+    @GetMapping("/search")
+    public com.serp.web.dto.PagedResponse<ProductDto> search(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "") String q) {
+        Long companyId = CurrentUser.get().companyId();
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        String needle = q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase() + "%";
+        var pageResult = productRepository.searchByCompany(companyId, needle,
+                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize,
+                        org.springframework.data.domain.Sort.by("productName").ascending()));
+        Map<Long, String> categoryPathLabelById = categoryPathLabelMap(companyId);
+        List<ProductDto> content = pageResult.getContent().stream()
+                .map(p -> toDto(p, categoryPathLabelById, null, null))
+                .toList();
+        return com.serp.web.dto.PagedResponse.of(pageResult, content);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ProductDto> get(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
         Map<Long, String> categoryPathLabelById = categoryPathLabelMap(companyId);
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-SEC-001]) - şirket-scoped erişim (IDOR koruması).
         return productRepository
-                .findById(id)
+                .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
                 .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById, barcodesOf(companyId, id), null)))
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -173,6 +193,14 @@ public class ProductController {
         product.setIsActive(true);
         Product saved = productRepository.save(product);
 
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-UI-050]) - INV_AUTO_EAN13_BARCODE koda bağlandı:
+        // barkod girilmediyse ürün id'sinden deterministik bir EAN-13 üretilir (13. hane MOD10).
+        boolean noBarcode = request.getBarcodes() == null || request.getBarcodes().isEmpty()
+                || request.getBarcodes().stream().allMatch(b -> b.getBarcode() == null || b.getBarcode().isBlank());
+        if (noBarcode && systemParameterService.getBoolean(companyId, "INV_AUTO_EAN13_BARCODE", false)) {
+            request.setBarcodes(new ArrayList<>(List.of(autoEan13Barcode(saved.getId()))));
+        }
+
         // bkz. GÖREV bölüm 2-3 - Barkod Yonetimi (Sistem + Harici barkodlar) urunle AYNI
         // transaction'da yazilir (PartyAddress/PartyContact upsert ile ayni desen).
         productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
@@ -212,6 +240,23 @@ public class ProductController {
             map.put(c.getId(), c.getPathLabel());
         }
         return map;
+    }
+
+    /** bkz. [TC-UI-050] - INV_AUTO_EAN13_BARCODE: 200 + 9 haneli ürün id + MOD10 kontrol hanesi. */
+    private static ProductBarcodeDto autoEan13Barcode(Long productId) {
+        String base12 = String.format("200%09d", productId % 1_000_000_000L);
+        int sum = 0;
+        for (int i = 0; i < 12; i++) {
+            int d = base12.charAt(i) - '0';
+            sum += (i % 2 == 0) ? d : d * 3;
+        }
+        int check = (10 - (sum % 10)) % 10;
+        ProductBarcodeDto dto = new ProductBarcodeDto();
+        dto.setBarcode(base12 + check);
+        dto.setSourceType("SYSTEM");
+        dto.setIsPrimary(true);
+        dto.setDescription("Otomatik EAN-13");
+        return dto;
     }
 
     private List<ProductBarcodeDto> barcodesOf(Long companyId, Long productId) {

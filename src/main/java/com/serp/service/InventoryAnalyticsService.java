@@ -59,6 +59,7 @@ public class InventoryAnalyticsService {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final com.serp.repository.ProductTypeRepository productTypeRepository;
+    private final SystemParameterService systemParameterService;
 
     public InventoryAnalyticsService(
             ProductRepository productRepository,
@@ -68,7 +69,9 @@ public class InventoryAnalyticsService {
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
-            com.serp.repository.ProductTypeRepository productTypeRepository) {
+            com.serp.repository.ProductTypeRepository productTypeRepository,
+            SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -119,6 +122,11 @@ public class InventoryAnalyticsService {
     /** Ekran 2 - Kritik Stok Alarmı (bkz. GÖREV bölüm 4). SQL WHERE'in Java karşılığı:
      * {@code qty_available <= min_limit AND min_limit > 0}. */
     public List<ReorderAlertRowDto> reorderAlerts(Long companyId) {
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-UI-050]) - INV_CRITICAL_STOCK_ALERT_ENABLED
+        // artık koda bağlı: kapalıysa kritik stok alarmı üretilmez.
+        if (!systemParameterService.getBoolean(companyId, "INV_CRITICAL_STOCK_ALERT_ENABLED", true)) {
+            return List.of();
+        }
         Map<Long, BigDecimal> reservedByProduct = reservedQuantitiesByProduct(companyId);
         Map<Long, BigDecimal> onWayByProduct = onWayQuantitiesByProduct(companyId);
         Map<Long, String> warehouseNames = warehouseNamesById(companyId);

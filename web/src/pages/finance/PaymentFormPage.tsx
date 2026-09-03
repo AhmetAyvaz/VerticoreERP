@@ -242,10 +242,16 @@ export function PaymentFormPage() {
           ? `${resp.data.paymentNumber} numaralı Tahsilat/Ödeme fişi oluşturuldu.`
           : 'Tahsilat/Ödeme başarıyla kaydedildi.',
       })
-      // bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif yevmiye otomasyon kuralı yoksa
-      // kayıt oluşur ama fiş üretilmez; kullanıcıya bunu bildiren toast.
+      // bkz. PROGRESS madde 114 bölüm 4.3 / madde 135 BÖLÜM E ([TC-VERGI-171]) - eşleşen aktif
+      // yevmiye otomasyon kuralı yoksa VEYA VUK 459 nakit tevsik sınırı aşıldıysa kayıt oluşur
+      // ama kullanıcı uyarılır.
       if (resp.data?.warning) {
-        showNotification({ type: 'warning', title: 'Yevmiye Fişi Oluşturulmadı', message: resp.data.warning })
+        const isTevsik = resp.data.warning.includes('VUK 459')
+        showNotification({
+          type: 'warning',
+          title: isTevsik ? 'Nakit Tevsik Uyarısı (VUK 459)' : 'Yevmiye Fişi Oluşturulmadı',
+          message: resp.data.warning,
+        })
       }
       navigate(BACK_ROUTE)
     } catch (err: any) {

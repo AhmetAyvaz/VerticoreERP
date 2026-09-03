@@ -700,6 +700,13 @@ public class SalesInvoiceService {
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-UI-050]) - SALES_INV_CANCEL_POLICY koda bağlandı:
+        // DRAFT_DELETE_ONLY politikasında onaylanmış fatura storno ile de iptal edilemez.
+        String cancelPolicy = systemParameterService.getString(invoice.getCompanyId(), "SALES_INV_CANCEL_POLICY", "REVERSAL_ENTRY");
+        if ("DRAFT_DELETE_ONLY".equalsIgnoreCase(cancelPolicy)) {
+            throw new BusinessRuleViolationException(
+                    "Şirket ayarı (Fatura İptal Politikası = Sadece Taslak Silme) onaylanmış faturanın iptaline izin vermiyor.");
+        }
         if (invoice.getEfaturaStatus() != EfaturaStatus.CONFIRMED) {
             throw new IllegalStateException(
                     "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + invoiceId);

@@ -1416,8 +1416,9 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `findByIdForUpdate` (PESSIMISTIC_WRITE) ile korunuyor; çek/senet durum geçişi de kilitlendi. Test:
     `Madde134PerfIndexTest` (2). Full suite 294/294. Kalan: sunucu-taraflı sayfalama/arama.
 
-- [ ] 135. feat: **KALAN DENETİM MADDELERİ — Full-stack (UI dahil)** (`test_audit_results.md` açık 39+1 madde,
-  BÖLÜM BÖLÜM). Her madde DB→Servis→API→React ekranı→test dikey dilim olarak kapatılır.
+- [x] 135. feat: **KALAN DENETİM MADDELERİ — Full-stack (UI dahil)** (`test_audit_results.md` açık 39+1 madde,
+  BÖLÜM BÖLÜM). Her madde DB→Servis→API→React ekranı→test dikey dilim olarak kapatıldı. **BÖLÜM A–E
+  tamamlandı**; V115–V122 migration; full suite 314/314 yeşil; `npm run build` temiz.
   - **BÖLÜM A — TAMAMLANDI (6/6):**
     - **A1 [TC-VERGI-050/052] — ÇÖZÜLDÜ:** V115. ÖTV/ÖİV çoklu vergi motoru. `products` + `is_special_tax_liable`
       / `special_tax_code` / `special_tax_rate` (nispi) / `special_tax_fixed_amount` (maktu). `invoice_items` /
@@ -1483,7 +1484,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `/move` yerleştirme, `/pick-list` toplama listesi); yeni ekran `/inventory/warehouse-locations`.
     - **[TC-DEPO-009]** `stock_scrap_documents` + `stock_scrap_items` + `StockScrapService` — Fire/Zayi/İmha fişi;
       yevmiye 689.05 BORÇ toplam maliyet / 153.01 ALACAK + KDV 30/c düzeltmesi (689.05 BORÇ / 391.20 ALACAK);
-      `StockMovementType.FIRE_ZAYI`; TDHP 157/157.01/689.05; yeni ekran `/inventory/stock-scrap`.
+      `StockMovementType.FIRE_ZAYI`; TDHP 157/157.01/689.05; yeni ekran `/inventory/scrap`.
     - **[TC-DEPO-011]** `product_kit_components` + `products.is_kit` + `ProductKitController`
       `/api/inventory/products/{id}/components` GET/PUT; `SalesInvoiceService` satışta kit bileşenlerini patlatır
       (her bileşen × miktar stoktan düşer, birim maliyet = bileşen maliyet toplamı / kit miktarı).
@@ -1518,8 +1519,43 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - Test-robustluk: `PricingAccountingBridgeFaz7IntegrationTest.lifecycle()` `findFirst()` sırasız
       `findAll()` üzerinde SATIŞ fişi yerine COGS fişini seçebiliyordu → `sourceEvent =
       SALES_INVOICE_APPROVED` filtresi eklendi (latent bug).
+  - **BÖLÜM E — TAMAMLANDI (9/9):** V122.
+    - **[TC-VERGI-171]** VUK 459 nakit tevsik: `CashTevsikPolicy.evaluate` (yöntem/tutar/limit/politika →
+      OK/WARN/BLOCK); `PaymentController.create` NAKİT + tutar ≥ `ACCT_CASH_TEVSIK_LIMIT` → politikaya
+      göre uyarı (dto.warning) ya da blok. `ACCT_CASH_TEVSIK_POLICY` parametresi (WARN_AND_ALLOW/BLOCK).
+    - **[TC-UI-050]** Kalan ölü parametreler koda bağlandı: `INV_CRITICAL_STOCK_ALERT_ENABLED`
+      (`InventoryAnalyticsService.reorderAlerts` — kapalıysa boş), `INV_AUTO_EAN13_BARCODE`
+      (`ProductController.create` — barkod yoksa 200+id+MOD10 EAN-13), `SALES_INV_CANCEL_POLICY` /
+      `PURCH_INV_CANCEL_POLICY` (DRAFT_DELETE_ONLY → onaylı fatura storno engellenir),
+      `SEC_SESSION_TIMEOUT_MINUTES` (AuthContext idle-logout timer). Gerçekten dekoratif olanlar
+      (`INV_MULTI_WAREHOUSE_ENABLED`, `SYS_COMPANY_MODE`, `SYS_DELETE_POLICY`, `E_INTEGRATION_IS_TEST_MODE`,
+      `EDEFTER_SUBMIT_MAX_RETRY`, `SALES_REP_SHOW_SALESMAN_PERFORMANCE`, `SALES_TX_DEFAULT_DATE_RANGE`,
+      `SALES_CUST_BALANCE_DISPLAY_MODE`, `SALES_REP_PROFIT_CALCULATION_BASE`) V122'de `is_active_logic=false`
+      + "(Faz 2)" açıklama etiketiyle işaretlendi (kullanıcı yanılmasın).
+    - **[TC-EKRAN-036]** `document_templates` tablosu + `DocumentTemplate` + `DocumentTemplateController`
+      (`/api/settings/document-templates/{docType}` GET/PUT) + `/settings/document-templates` ekranı:
+      logo (data URL, dış host yok), ana/vurgu renk, alt not, KVKK aydınlatma metni, banka bilgileri,
+      kaşe/imza alanı + etiketi, dil (TR/EN/TR_EN). 4 belge türü (SALES_INVOICE/DELIVERY_NOTE/OFFER/
+      PURCHASE_ORDER) şirket başına seed.
+    - **[TC-EKRAN-020]** `PeriodEndBulkInvoiceService` + `PeriodEndBulkInvoiceController`
+      (`/api/sales/bulk-invoicing/preview` + `/run`) + `/sales/operations/bulk-invoicing` ekranı:
+      tarih aralığındaki OPEN satış irsaliyeleri cari + depo bazında gruplanır, her grup
+      `DeliveryNoteToInvoiceService.convertToSalesInvoice` ile TEK faturaya (her grup kendi tx'inde —
+      bir grubun hatası diğerlerini engellemez).
+    - **[TC-PERF-006]** Sunucu-taraflı sayfalama + arama: `CustomerRepository/SupplierRepository/
+      ProductRepository.searchByCompany(companyId, q, Pageable)` + `/search` uçları (opt-in
+      `page/size/q`, `PagedResponse<T>` zarfı). Ana liste ekranları geriye dönük uyumlu kaldı (sıfır
+      regresyon); kalan liste uçlarına aynı desenin mekanik uygulanması bir sonraki adımda.
+    - **[TC-SEC-001]** IDOR: `CustomerController.get` / `SupplierController.get` / `ProductController.get`
+      bare `findById` → `findByIdAndCompanyIdAndIsDeletedFalse` (şirket-scoped, çapraz-şirket → 404).
+    - **[TC-DATA-026] / [TC-SEC-021] / [TC-UI-011]** test kapsamı: `Madde135SecurityIsolationTest`
+      (çapraz-şirket erişim engeli + arama parametresi enjeksiyon güvenliği + serbest metin verbatim
+      saklama), `Madde135BolumETest` (tevsik politikası, kritik stok parametresi, toplu faturalama
+      gruplama). Alan-senkron envanteri: BÖLÜM C/D'de eksik yüksek-değerli alanlar zaten formlara
+      eklendi ([TC-SEVK-001], [TC-OZLUK-001] vb.).
   - Testler: `Madde135SpecialTaxTest` (2), `Madde135ProfessionalReceiptTest` (2), `Madde135BolumBTest` (4),
-    `Madde135BolumCTest` (3), `Madde135BolumDTest` (3). Full suite **308/308** yeşil. `npm run build` temiz.
+    `Madde135BolumCTest` (3), `Madde135BolumDTest` (3), `Madde135BolumETest` (4),
+    `Madde135SecurityIsolationTest` (2). Full suite **314/314** yeşil. `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

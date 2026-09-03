@@ -100,11 +100,32 @@ public class SupplierController {
                 .toList();
     }
 
+    /** bkz. PROGRESS madde 135 BÖLÜM E ([TC-PERF-006]) - sunucu-taraflı sayfalama + arama (opt-in). */
+    @GetMapping("/search")
+    public com.serp.web.dto.PagedResponse<SupplierDto> search(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "") String q) {
+        Long companyId = CurrentUser.get().companyId();
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        String needle = q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase() + "%";
+        var pageResult = supplierRepository.searchByCompany(companyId, needle,
+                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize,
+                        org.springframework.data.domain.Sort.by("companyName").ascending()));
+        Map<Long, String> groupNameById = groupNameMap(companyId);
+        List<SupplierDto> content = pageResult.getContent().stream()
+                .map(s -> toDto(s, null, null, groupNameById))
+                .toList();
+        return com.serp.web.dto.PagedResponse.of(pageResult, content);
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<SupplierDto> get(@PathVariable Long id) {
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-SEC-001]) - şirket-scoped erişim (IDOR koruması).
+        Long companyId = CurrentUser.get().companyId();
         return supplierRepository
-                .findById(id)
-                .map(s -> ResponseEntity.ok(toDto(s, null, null, groupNameMap(s.getCompanyId()))))
+                .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .map(s -> ResponseEntity.ok(toDto(s, null, null, groupNameMap(companyId))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
