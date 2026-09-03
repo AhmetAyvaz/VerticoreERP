@@ -567,6 +567,7 @@ public class SalesInvoiceController {
             item.setLotNo(blankNull(itemDto.getLotNo()));
             item.setSerialNo(blankNull(itemDto.getSerialNo()));
             item.setUnitMultiplier(unitMultiplier);
+            item.setUnitCode(blankNull(itemDto.getUnitCode()));
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları istemciden

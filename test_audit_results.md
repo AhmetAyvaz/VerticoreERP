@@ -191,7 +191,18 @@ _Eski başlık:_ KDV Tevkifatı — `withholdingRate` Ölü Alan
 
 # BÖLÜM B — KURUMSAL SATIŞ / SATIN ALMA / FİYATLANDIRMA BULGULARI
 
-## [TC-BIRIM-001 / TC-BIRIM-036] Çok Seviyeli Birim Dönüşümü Yok (Tek `secondaryUnit`)
+## [TC-BIRIM-001 / TC-BIRIM-036] ✅ ÇÖZÜLDÜ (madde 133 FAZ B) — Çok Seviyeli Birim Dönüşümü
+> **ÇÖZÜLDÜ — madde 133 FAZ B (V106 + ProductUnit):** Yeni `product_units` tablosu (unit_code,
+> base_multiplier, is_stock_unit, is_default_sales_unit, is_purchase_unit, barcode) + `ProductUnit`
+> entity/repo. Migration mevcut ürünlerin ana + ikincil birimini taşıdı (geri uyum). Ürün kartında
+> "Alternatif Birimler" çoklu-satır editörü (ADET→KOLİ ×12→PALET ×480). `UnitConversionService`
+> çok seviyeli `baseMultiplierOf` / `toBaseQuantity` (units listesi bazlı; legacy secondary fallback).
+> Fatura/İrsaliye/Alış kalem satırında **birim dropdown** (product.units) → seçilince `unit_code` +
+> `unit_multiplier` snapshot'ı; tüm miktar/stok matematiği (`baseUnitQuantity`) DEĞİŞMEDEN o snapshot
+> üzerinden. `invoice_items`/`purchase_invoice_items`/`delivery_note_items` + `unit_code` kolonu.
+> Test: `Madde133UnitEngineTest`. Kısmi (FAZ C): satış birimi ≠ stok birimi ≠ paketleme birimi
+> ayrı-ayrı zorlama, birim-başına fiyat listesi, catch-weight (TC-BIRIM-003 ayrı madde).
+
 - **İnceleyen Rol:** Kurumsal Satış Direktörü & Depo Sorumlusu
 - **Problem Açıklaması:** `Product` yalnızca `unit` (String) + `secondary_unit` + `secondary_unit_multiplier` (TEK dönüşüm). Gerçek sektör ihtiyacı: **ADET → KOLİ (×12) → PALET (×480)** veya **KG → ÇUVAL (×25) → TON**. Ayrıca **satış birimi ≠ stok birimi ≠ paketleme birimi** (3 farklı) desteklenmiyor. `UnitConversionService` yalnız 1 seviye çevirir.
 - **Yeni Ekran / Alan İhtiyacı:** **EVET.**

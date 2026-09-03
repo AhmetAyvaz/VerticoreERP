@@ -27,6 +27,8 @@ public class PurchaseInvoiceItemDto {
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItemDto.unitMultiplier ile AYNI. */
     private BigDecimal unitMultiplier;
+    /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
+    private String unitCode;
     private Boolean isSecondaryUnit;
 
     /** bkz. GÖREV bölüm 4 (madde 48) - InvoiceItemDto ile AYNI. */

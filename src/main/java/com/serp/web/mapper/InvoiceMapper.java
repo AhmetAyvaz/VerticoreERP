@@ -95,6 +95,7 @@ public class InvoiceMapper {
             itemDto.setExpiryDate(item.getExpiryDate());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
+            itemDto.setUnitCode(item.getUnitCode());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             itemDto.setSourceDespatchId(item.getSourceDespatchId());
             // bkz. GÖREV bölüm 4 (madde 48) - kalıcı olarak saklanmayan KDV Tutarı, kayıt

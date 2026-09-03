@@ -53,6 +53,7 @@ public class DeliveryNoteMapper {
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setNotes(item.getNotes());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
+            itemDto.setUnitCode(item.getUnitCode());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             itemDto.setAcceptedQuantity(item.getAcceptedQuantity());
             itemDto.setRejectedQuantity(item.getRejectedQuantity());

@@ -219,6 +219,21 @@ export interface Product {
   originCountry?: string
   /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - NONE | SERIAL | LOT | LOT_EXPIRY. */
   trackingType?: 'NONE' | 'SERIAL' | 'LOT' | 'LOT_EXPIRY'
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim tanımları. */
+  units?: ProductUnit[]
+}
+
+/** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - ürün alternatif birimi. */
+export interface ProductUnit {
+  id?: number
+  unitCode: string
+  /** 1 unitCode = baseMultiplier × ana birim. */
+  baseMultiplier: number
+  isStockUnit?: boolean
+  isDefaultSalesUnit?: boolean
+  isPurchaseUnit?: boolean
+  barcode?: string
+  sortOrder?: number
 }
 
 /** bkz. GÖREV bölüm 2-3 (madde 45) - Ürün Kartı "Barkod Yönetimi" bölümü. */
@@ -271,6 +286,8 @@ export interface InvoiceItem {
   lineTotal?: number
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
   unitMultiplier?: number
+  /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
+  unitCode?: string
   isSecondaryUnit?: boolean
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
@@ -458,6 +475,8 @@ export interface DeliveryNoteItem {
   notes?: string
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
   unitMultiplier?: number
+  /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
+  unitCode?: string
   isSecondaryUnit?: boolean
   /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
@@ -932,6 +951,8 @@ export interface PurchaseInvoiceItem {
   supplierBatchRef?: string
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI. */
   unitMultiplier?: number
+  /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
+  unitCode?: string
   isSecondaryUnit?: boolean
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string

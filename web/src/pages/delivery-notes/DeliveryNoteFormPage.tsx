@@ -17,6 +17,8 @@ interface Line {
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince Ana Birim'e cevirme carpani. */
   unitMultiplier: number
   isSecondaryUnit: boolean
+  /** bkz. PROGRESS madde 133 FAZ B - seçilen alternatif birim kodu. */
+  unitCode?: string
   /** bkz. PROGRESS madde 124 bölüm 1 - hangi siparişten geldiği (çoklu-sipariş seçimi). */
   sourceOrderId?: number
 }
@@ -162,6 +164,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           notes: it.notes ?? '',
           unitMultiplier: it.unitMultiplier ?? 1,
           isSecondaryUnit: it.isSecondaryUnit ?? false,
+          unitCode: it.unitCode,
         })),
       )
     })
@@ -234,6 +237,12 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       unitMultiplier: useSecondary ? Number(product?.secondaryUnitMultiplier ?? 1) : 1,
     })
   }
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim. */
+  const onLineUnitCodeChange = (index: number, product: Product | undefined, unitCode: string) => {
+    const u = (product?.units ?? []).find((x) => x.unitCode === unitCode)
+    const isBase = !u || u.unitCode.toUpperCase() === (product?.unit ?? '').toUpperCase()
+    updateLine(index, { unitCode, unitMultiplier: isBase ? 1 : Number(u?.baseMultiplier ?? 1), isSecondaryUnit: !isBase })
+  }
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -265,6 +274,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             notes: itemNotesActive ? l.notes || undefined : undefined,
             unitMultiplier: l.unitMultiplier,
             isSecondaryUnit: l.isSecondaryUnit,
+            unitCode: l.unitCode,
           })),
         // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
         // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
@@ -461,7 +471,20 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   <td>
                     {/* bkz. GÖREV bölüm 4 (madde 46) - stok, Ikincil Birim secildiginde Miktar ×
                         Çarpan kadar Ana Birim olarak hareket eder (bkz. DeliveryNoteService). */}
-                    {lineProduct?.secondaryUnit && lineProduct?.secondaryUnitMultiplier ? (
+                    {lineProduct?.units && lineProduct.units.length > 1 ? (
+                      <select
+                        value={line.unitCode ?? lineProduct.unit ?? ''}
+                        onChange={(e) => onLineUnitCodeChange(index, lineProduct, e.target.value)}
+                        disabled={isReadOnly}
+                      >
+                        {lineProduct.units.map((u) => (
+                          <option key={u.unitCode} value={u.unitCode}>
+                            {u.unitCode}
+                            {u.unitCode.toUpperCase() !== (lineProduct.unit ?? '').toUpperCase() ? ` (×${u.baseMultiplier})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : lineProduct?.secondaryUnit && lineProduct?.secondaryUnitMultiplier ? (
                       <select
                         value={line.isSecondaryUnit ? 'secondary' : 'primary'}
                         onChange={(e) => onLineUnitModeChange(index, lineProduct, e.target.value === 'secondary')}

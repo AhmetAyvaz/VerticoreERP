@@ -176,6 +176,12 @@ export function PurchaseInvoiceFormPage() {
       unitMultiplier: useSecondary ? Number(product?.secondaryUnitMultiplier ?? 1) : 1,
     })
   }
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim. */
+  const onUnitCodeChange = (index: number, product: Product | undefined, unitCode: string) => {
+    const u = (product?.units ?? []).find((x) => x.unitCode === unitCode)
+    const isBase = !u || u.unitCode.toUpperCase() === (product?.unit ?? '').toUpperCase()
+    updateItem(index, { unitCode, unitMultiplier: isBase ? 1 : Number(u?.baseMultiplier ?? 1), isSecondaryUnit: !isBase })
+  }
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
 
@@ -447,7 +453,16 @@ export function PurchaseInvoiceFormPage() {
                       </td>
                     )}
                     <td>
-                      {product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
+                      {product?.units && product.units.length > 1 ? (
+                        <select value={item.unitCode ?? product.unit ?? ''} onChange={(e) => onUnitCodeChange(index, product, e.target.value)}>
+                          {product.units.map((u) => (
+                            <option key={u.unitCode} value={u.unitCode}>
+                              {u.unitCode}
+                              {u.unitCode.toUpperCase() !== (product.unit ?? '').toUpperCase() ? ` (×${u.baseMultiplier})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
                         <select
                           value={item.isSecondaryUnit ? 'secondary' : 'primary'}
                           onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}

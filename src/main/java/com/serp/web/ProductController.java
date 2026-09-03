@@ -44,6 +44,7 @@ public class ProductController {
     private final ProductBarcodeRepository productBarcodeRepository;
     private final ProductBarcodeUpsertService productBarcodeUpsertService;
     private final com.serp.service.SystemParameterService systemParameterService;
+    private final com.serp.repository.ProductUnitRepository productUnitRepository;
 
     public ProductController(
             ProductRepository productRepository,
@@ -54,7 +55,9 @@ public class ProductController {
             NumeratorService numeratorService,
             ProductBarcodeRepository productBarcodeRepository,
             ProductBarcodeUpsertService productBarcodeUpsertService,
-            com.serp.service.SystemParameterService systemParameterService) {
+            com.serp.service.SystemParameterService systemParameterService,
+            com.serp.repository.ProductUnitRepository productUnitRepository) {
+        this.productUnitRepository = productUnitRepository;
         this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -91,13 +94,37 @@ public class ProductController {
         for (ProductBarcode b : productBarcodeRepository.findByCompanyIdAndIsDeletedFalseAndIsPrimaryTrue(companyId)) {
             primaryBarcodeByProductId.put(b.getProductId(), b);
         }
+        // bkz. PROGRESS madde 133 FAZ B - çok seviyeli birimler liste ekranında da lazım
+        // (fatura/irsaliye formu bu listeden `product.units` okur); tek sorguyla toplu çekilir.
+        Map<Long, List<com.serp.web.dto.ProductUnitDto>> unitsByProduct = new HashMap<>();
+        for (com.serp.domain.inventory.ProductUnit u : productUnitRepository.findByCompanyIdOrderBySortOrderAscUnitCodeAsc(companyId)) {
+            unitsByProduct.computeIfAbsent(u.getProductId(), k -> new ArrayList<>()).add(toUnitDto(u));
+        }
         // bkz. PROGRESS madde 131 (test.md CODE-02) - companyId REPO seviyesinde izole.
-        return productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
+        List<ProductDto> dtos = new ArrayList<>();
+        productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .filter(p -> !Boolean.TRUE.equals(activeCategoryOnly)
                         || p.getCategoryId() == null
                         || !inactiveCategoryIds.contains(p.getCategoryId()))
-                .map(p -> toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId())))
-                .toList();
+                .forEach(p -> {
+                    ProductDto d = toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId()));
+                    d.setUnits(unitsByProduct.getOrDefault(p.getId(), List.of()));
+                    dtos.add(d);
+                });
+        return dtos;
+    }
+
+    private com.serp.web.dto.ProductUnitDto toUnitDto(com.serp.domain.inventory.ProductUnit u) {
+        com.serp.web.dto.ProductUnitDto d = new com.serp.web.dto.ProductUnitDto();
+        d.setId(u.getId());
+        d.setUnitCode(u.getUnitCode());
+        d.setBaseMultiplier(u.getBaseMultiplier());
+        d.setIsStockUnit(u.getIsStockUnit());
+        d.setIsDefaultSalesUnit(u.getIsDefaultSalesUnit());
+        d.setIsPurchaseUnit(u.getIsPurchaseUnit());
+        d.setBarcode(u.getBarcode());
+        d.setSortOrder(u.getSortOrder());
+        return d;
     }
 
     @GetMapping("/{id}")
@@ -149,6 +176,7 @@ public class ProductController {
         // bkz. GÖREV bölüm 2-3 - Barkod Yonetimi (Sistem + Harici barkodlar) urunle AYNI
         // transaction'da yazilir (PartyAddress/PartyContact upsert ile ayni desen).
         productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
+        upsertUnits(companyId, saved, request.getUnits());
 
         return toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null);
     }
@@ -172,6 +200,7 @@ public class ProductController {
                     }
                     Product saved = productRepository.save(product);
                     productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
+                    upsertUnits(companyId, saved, request.getUnits());
                     return ResponseEntity.ok(toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -191,6 +220,59 @@ public class ProductController {
             result.add(toBarcodeDto(b));
         }
         return result;
+    }
+
+    // bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim upsert (replace).
+    private List<com.serp.web.dto.ProductUnitDto> unitsOf(Long companyId, Long productId) {
+        List<com.serp.web.dto.ProductUnitDto> out = new ArrayList<>();
+        for (com.serp.domain.inventory.ProductUnit u :
+                productUnitRepository.findByCompanyIdAndProductIdOrderBySortOrderAscUnitCodeAsc(companyId, productId)) {
+            out.add(toUnitDto(u));
+        }
+        return out;
+    }
+
+    private void upsertUnits(Long companyId, Product product, List<com.serp.web.dto.ProductUnitDto> units) {
+        if (units == null) {
+            return; // alan gönderilmedi → mevcut birimler korunur
+        }
+        productUnitRepository.deleteByCompanyIdAndProductId(companyId, product.getId());
+        String base = product.getUnit() == null ? null : product.getUnit().trim().toUpperCase();
+        boolean baseSeen = false;
+        int order = 0;
+        for (com.serp.web.dto.ProductUnitDto d : units) {
+            if (d.getUnitCode() == null || d.getUnitCode().isBlank()) {
+                continue;
+            }
+            String code = d.getUnitCode().trim().toUpperCase();
+            com.serp.domain.inventory.ProductUnit u = new com.serp.domain.inventory.ProductUnit();
+            u.setCompanyId(companyId);
+            u.setProductId(product.getId());
+            u.setUnitCode(code);
+            u.setBaseMultiplier(code.equals(base) ? BigDecimal.ONE
+                    : (d.getBaseMultiplier() == null || d.getBaseMultiplier().signum() <= 0 ? BigDecimal.ONE : d.getBaseMultiplier()));
+            u.setIsStockUnit(Boolean.TRUE.equals(d.getIsStockUnit()) || code.equals(base));
+            u.setIsDefaultSalesUnit(Boolean.TRUE.equals(d.getIsDefaultSalesUnit()));
+            u.setIsPurchaseUnit(Boolean.TRUE.equals(d.getIsPurchaseUnit()));
+            u.setBarcode(d.getBarcode() == null || d.getBarcode().isBlank() ? null : d.getBarcode().trim());
+            u.setSortOrder(d.getSortOrder() != null ? d.getSortOrder() : (order += 10));
+            productUnitRepository.save(u);
+            if (code.equals(base)) {
+                baseSeen = true;
+            }
+        }
+        if (!baseSeen && base != null && !base.isBlank()) {
+            com.serp.domain.inventory.ProductUnit u = new com.serp.domain.inventory.ProductUnit();
+            u.setCompanyId(companyId);
+            u.setProductId(product.getId());
+            u.setUnitCode(base);
+            u.setBaseMultiplier(BigDecimal.ONE);
+            u.setIsStockUnit(true);
+            u.setIsDefaultSalesUnit(true);
+            u.setIsPurchaseUnit(true);
+            u.setSortOrder(0);
+            productUnitRepository.save(u);
+        }
     }
 
     /** bkz. GÖREV bölüm 3.B.4 - ayni Stok Kodu ile ikinci urun engellenir (servis katmani;
@@ -333,6 +415,9 @@ public class ProductController {
         dto.setCurrency(product.getCurrency());
         dto.setSecondaryUnit(product.getSecondaryUnit());
         dto.setSecondaryUnitMultiplier(product.getSecondaryUnitMultiplier());
+        if (product.getId() != null && barcodes != null) {
+            dto.setUnits(unitsOf(product.getCompanyId(), product.getId()));
+        }
         dto.setMinimumSalePrice(product.getMinimumSalePrice());
         dto.setMinimumPurchasePrice(product.getMinimumPurchasePrice());
         dto.setMinimumMarginPercent(product.getMinimumMarginPercent());

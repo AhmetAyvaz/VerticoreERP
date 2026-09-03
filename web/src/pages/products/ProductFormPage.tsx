@@ -73,6 +73,8 @@ export function ProductFormPage() {
   const [secondaryUnitMultiplier, setSecondaryUnitMultiplier] = useState('')
   const [shelfLocationCode, setShelfLocationCode] = useState('')
   const [trackingType, setTrackingType] = useState('NONE')
+  type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
+  const [altUnits, setAltUnits] = useState<AltUnit[]>([])
   const [isActive, setIsActive] = useState(true)
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
@@ -147,6 +149,18 @@ export function ProductFormPage() {
         setSecondaryUnitMultiplier(p.secondaryUnitMultiplier != null ? String(p.secondaryUnitMultiplier) : '')
         setShelfLocationCode(p.shelfLocationCode ?? '')
         setTrackingType(p.trackingType ?? 'NONE')
+        setAltUnits(
+          (p.units ?? [])
+            .filter((u) => (u.unitCode ?? '').toUpperCase() !== (p.unit ?? '').toUpperCase())
+            .map((u) => ({
+              unitCode: u.unitCode,
+              baseMultiplier: String(u.baseMultiplier ?? 1),
+              isStockUnit: !!u.isStockUnit,
+              isDefaultSalesUnit: !!u.isDefaultSalesUnit,
+              isPurchaseUnit: !!u.isPurchaseUnit,
+              barcode: u.barcode ?? '',
+            })),
+        )
         setIsActive(p.isActive ?? true)
         setLoaded(true)
       })
@@ -254,6 +268,22 @@ export function ProductFormPage() {
       secondaryUnitMultiplier: secondaryUnitMultiplier.trim() ? Number(secondaryUnitMultiplier) : undefined,
       shelfLocationCode: !isService && shelfActive ? shelfLocationCode || undefined : undefined,
       trackingType: !isService ? trackingType : undefined,
+      units: !isService
+        ? [
+            { unitCode: unit, baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
+            ...altUnits
+              .filter((u) => u.unitCode.trim())
+              .map((u, i) => ({
+                unitCode: u.unitCode.trim(),
+                baseMultiplier: Number(u.baseMultiplier) || 1,
+                isStockUnit: u.isStockUnit,
+                isDefaultSalesUnit: u.isDefaultSalesUnit,
+                isPurchaseUnit: u.isPurchaseUnit,
+                barcode: u.barcode.trim() || undefined,
+                sortOrder: (i + 1) * 10,
+              })),
+          ]
+        : undefined,
       isActive,
     }
     setSaving(true)
@@ -551,6 +581,81 @@ export function ProductFormPage() {
                 />
               </label>
             </div>
+
+            {/* bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - cok seviyeli birim tablosu.
+                Ana birim ({unit}) otomatik eklenir; alt birimler ana birim cinsinden katsayiyla girilir
+                (orn. KOLI = 12, PALET = 480). */}
+            <h4 style={{ marginTop: 'var(--space-4)', marginBottom: 'var(--space-2)' }}>
+              Alternatif Birimler (Ana Birim: {unit || '-'})
+            </h4>
+            <div className="report-table-scroll">
+              <table className="items-table">
+                <thead>
+                  <tr>
+                    <th>Birim Kodu</th>
+                    <th style={{ textAlign: 'right' }}>1 birim = kac {unit || 'ana'}</th>
+                    <th style={{ textAlign: 'center' }}>Stok Birimi</th>
+                    <th style={{ textAlign: 'center' }}>Varsayilan Satis</th>
+                    <th style={{ textAlign: 'center' }}>Alis Birimi</th>
+                    <th>Barkod</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {altUnits.length === 0 && (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                        Alternatif birim yok. "+ Birim Ekle" ile KOLI / PALET / TON vb. tanimlayin.
+                      </td>
+                    </tr>
+                  )}
+                  {altUnits.map((u, i) => {
+                    const upd = (patch: Partial<AltUnit>) => setAltUnits((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+                    return (
+                      <tr key={i}>
+                        <td>
+                          <input value={u.unitCode} onChange={(e) => upd({ unitCode: e.target.value.toUpperCase() })} style={{ width: '90px' }} />
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <input type="number" min={0} step="0.0001" value={u.baseMultiplier}
+                            onChange={(e) => upd({ baseMultiplier: e.target.value })} style={{ width: '90px', textAlign: 'right' }} />
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <input type="checkbox" checked={u.isStockUnit} onChange={(e) => upd({ isStockUnit: e.target.checked })} />
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <input type="checkbox" checked={u.isDefaultSalesUnit} onChange={(e) => upd({ isDefaultSalesUnit: e.target.checked })} />
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <input type="checkbox" checked={u.isPurchaseUnit} onChange={(e) => upd({ isPurchaseUnit: e.target.checked })} />
+                        </td>
+                        <td>
+                          <input value={u.barcode} onChange={(e) => upd({ barcode: e.target.value })} style={{ width: '130px' }} />
+                        </td>
+                        <td>
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => setAltUnits((prev) => prev.filter((_, j) => j !== i))}>
+                            Sil
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ marginTop: 'var(--space-2)' }}
+              onClick={() =>
+                setAltUnits((prev) => [
+                  ...prev,
+                  { unitCode: '', baseMultiplier: '1', isStockUnit: false, isDefaultSalesUnit: false, isPurchaseUnit: false, barcode: '' },
+                ])
+              }
+            >
+              + Birim Ekle
+            </button>
           </FormSectionCard>
         </div>
       </form>

@@ -1,9 +1,11 @@
 package com.serp.service.pricing;
 
 import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.ProductUnit;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -99,6 +101,38 @@ public class UnitConversionService {
         }
         throw new UnitConversionException(
                 "Fiyat birimi çözülemedi: ürün '" + product.getStockCode() + "' için '" + priceUnit + "'.");
+    }
+
+    // ── bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim ──
+
+    /** {@code unitCode}'un ana birim başına katsayısı; {@code product_units}'te varsa oradan,
+     * yoksa legacy {@code secondaryUnit}/ana birim çözümü. Bulunamazsa {@link UnitConversionException}. */
+    public BigDecimal baseMultiplierOf(Product product, List<ProductUnit> units, String unitCode) {
+        String base = norm(product.getUnit());
+        String code = norm(unitCode);
+        if (code == null || code.equals(base)) {
+            return BigDecimal.ONE;
+        }
+        if (units != null) {
+            for (ProductUnit u : units) {
+                if (code.equals(norm(u.getUnitCode())) && isPositive(u.getBaseMultiplier())) {
+                    return u.getBaseMultiplier();
+                }
+            }
+        }
+        String secondary = norm(product.getSecondaryUnit());
+        if (secondary != null && secondary.equals(code) && isPositive(product.getSecondaryUnitMultiplier())) {
+            return product.getSecondaryUnitMultiplier();
+        }
+        throw new UnitConversionException(
+                "Birim dönüşümü çözülemedi: ürün '" + product.getStockCode() + "' için '" + unitCode + "' birimi tanımlı değil.");
+    }
+
+    public BigDecimal toBaseQuantity(Product product, List<ProductUnit> units, BigDecimal qty, String fromUnit) {
+        if (qty == null) {
+            return BigDecimal.ZERO;
+        }
+        return qty.multiply(baseMultiplierOf(product, units, fromUnit));
     }
 
     private static String norm(String s) {

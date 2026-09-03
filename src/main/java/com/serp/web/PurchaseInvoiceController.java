@@ -328,6 +328,7 @@ public class PurchaseInvoiceController {
             item.setExpiryDate(itemDto.getExpiryDate());
             item.setSupplierBatchRef(blankNull(itemDto.getSupplierBatchRef()));
             item.setUnitMultiplier(unitMultiplier);
+            item.setUnitCode(blankNull(itemDto.getUnitCode()));
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setLineTotal(totals.grand());
             item.setPurchaseInvoice(invoice);

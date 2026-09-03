@@ -434,6 +434,17 @@ export function SalesInvoiceFormPage() {
     })
   }
 
+  /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - cok seviyeli birim secimi. */
+  const onUnitCodeChange = (index: number, product: Product | undefined, unitCode: string) => {
+    const u = (product?.units ?? []).find((x) => x.unitCode === unitCode)
+    const isBase = !u || u.unitCode.toUpperCase() === (product?.unit ?? '').toUpperCase()
+    updateItem(index, {
+      unitCode,
+      unitMultiplier: isBase ? 1 : Number(u?.baseMultiplier ?? 1),
+      isSecondaryUnit: !isBase,
+    })
+  }
+
   const toggleDiscountMode = (index: number, mode: 'percent' | 'amount') => {
     if (mode === 'percent') {
       updateItem(index, { discountMode: 'percent', discountAmount: 0 })
@@ -872,9 +883,21 @@ export function SalesInvoiceFormPage() {
                       </td>
                     )}
                     <td>
-                      {/* bkz. GÖREV bölüm 4 (madde 46) - urun bir Ikincil Birim/Carpan tanimliyorsa
-                          gercek bir secim sunulur; yoksa eskisi gibi salt-okunur Ana Birim gosterilir. */}
-                      {product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
+                      {/* bkz. PROGRESS madde 133 FAZ B - çok seviyeli birim; product.units varsa
+                          tam liste, yoksa legacy ikincil birim toggle'i, o da yoksa salt-okunur. */}
+                      {product?.units && product.units.length > 1 ? (
+                        <select
+                          value={item.unitCode ?? product.unit ?? ''}
+                          onChange={(e) => onUnitCodeChange(index, product, e.target.value)}
+                        >
+                          {product.units.map((u) => (
+                            <option key={u.unitCode} value={u.unitCode}>
+                              {u.unitCode}
+                              {u.unitCode.toUpperCase() !== (product.unit ?? '').toUpperCase() ? ` (×${u.baseMultiplier})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : product?.secondaryUnit && product?.secondaryUnitMultiplier ? (
                         <select
                           value={item.isSecondaryUnit ? 'secondary' : 'primary'}
                           onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}

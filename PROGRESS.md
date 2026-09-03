@@ -1333,6 +1333,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     ödeme ekranı kur-farkı-faturası öneri butonu ileride.
   - **Testler:** `Madde132WithholdingTest` + `Madde132LegalPayrollTest` + `Madde132LotTrackingTest` + `Madde132FxRevaluationTest` (tevkifat/istisna; bordro brüt→net + kümülatif GV + gross-up + dengeli yevmiye; kıdem/ihbar; FEFO + SKT blokajı; kur değerleme + dengeli 646/656 + geri alma). Tüm suite yeşil.
 
+- [ ] 133. feat: **FAZ B — Operasyonel Finans ve Maliyet Mimarisi** (`test_audit_results.md` BÖLÜM B/C/E). Migration V106 (çok seviyeli birim), V107 (stok maliyet motoru FIFO/ortalama), V108 (POS parçalı ödeme), V109 (sabit kıymet/amortisman), V110 (FAZ A carryover: icra + irsaliye lot + kasa/banka kur).
+  - **B1 — Çok Seviyeli Birim Motoru ([TC-BIRIM-001/036]) — ÇÖZÜLDÜ:** V106. `product_units` tablosu
+    (unit_code / base_multiplier / is_stock_unit / is_default_sales_unit / is_purchase_unit / barcode)
+    + `ProductUnit` entity/repo; migration mevcut ana+ikincil birimi taşıdı. Ürün kartında "Alternatif
+    Birimler" çoklu-satır editörü; `UnitConversionService.baseMultiplierOf/toBaseQuantity` çok seviyeli
+    (units listesi + legacy fallback). Fatura/İrsaliye/Alış kaleminde birim dropdown → `unit_code` +
+    `unit_multiplier` snapshot (miktar matematiği `baseUnitQuantity` DEĞİŞMEDEN o snapshot üzerinden).
+    `invoice_items`/`purchase_invoice_items`/`delivery_note_items` + `unit_code`. Test: `Madde133UnitEngineTest`.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

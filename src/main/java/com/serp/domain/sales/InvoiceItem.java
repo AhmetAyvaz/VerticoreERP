@@ -106,6 +106,10 @@ public class InvoiceItem {
     @Column(name = "unit_multiplier", precision = 18, scale = 4)
     private BigDecimal unitMultiplier = BigDecimal.ONE;
 
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - seçilen alternatif birim kodu (görünüm); miktar matematiği unitMultiplier snapshot'ı üzerinden. */
+    @Column(name = "unit_code", length = 20)
+    private String unitCode;
+
     /** bkz. GÖREV bölüm 4 - yalnızca GÖRÜNÜM içindir (hangi birimin seçildiğini hatırlar);
      * gerçek hesap/stok dönüşümü DAİMA {@link #unitMultiplier} ile yapılır. */
     @Column(name = "is_secondary_unit")

@@ -55,4 +55,7 @@ public class ProductDto {
     private String originCountry;
     /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - NONE | SERIAL | LOT | LOT_EXPIRY. */
     private String trackingType;
+    /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - çok seviyeli birim tanımları
+     * (ana birim dahil). Boş gelirse mevcut birimler korunur. */
+    private List<ProductUnitDto> units;
 }
