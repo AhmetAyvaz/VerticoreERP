@@ -359,6 +359,7 @@ public class ProductController {
         product.setMinOrderQty(request.getMinOrderQty());
         product.setPreferredSupplierId(request.getPreferredSupplierId());
         product.setIsConsignmentTracked(Boolean.TRUE.equals(request.getIsConsignmentTracked()));
+        product.setIsKit(Boolean.TRUE.equals(request.getIsKit()));
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -461,6 +462,7 @@ public class ProductController {
         dto.setMinOrderQty(product.getMinOrderQty());
         dto.setPreferredSupplierId(product.getPreferredSupplierId());
         dto.setIsConsignmentTracked(product.getIsConsignmentTracked());
+        dto.setIsKit(product.getIsKit());
         dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);

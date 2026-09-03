@@ -85,6 +85,7 @@ export function ProductFormPage() {
   // bkz. PROGRESS madde 135 ([TC-BIRIM-006] / [TC-DEPO-013] / [TC-SAT-010]) - lojistik / tedarik / konsinye.
   const [logi, setLogi] = useState({ grossWeightKg: '', netWeightKg: '', widthCm: '', heightCm: '', depthCm: '', volumeM3: '', leadTimeDays: '', minOrderQty: '' })
   const [isConsignmentTracked, setIsConsignmentTracked] = useState(false)
+  const [isKit, setIsKit] = useState(false)
   type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
   const [altUnits, setAltUnits] = useState<AltUnit[]>([])
   const [isActive, setIsActive] = useState(true)
@@ -169,6 +170,7 @@ export function ProductFormPage() {
         setSpecialTaxRate(p.specialTaxRate != null ? String(p.specialTaxRate) : '')
         setSpecialTaxFixedAmount(p.specialTaxFixedAmount != null ? String(p.specialTaxFixedAmount) : '')
         setIsConsignmentTracked(p.isConsignmentTracked ?? false)
+        setIsKit(p.isKit ?? false)
         setLogi({
           grossWeightKg: p.grossWeightKg != null ? String(p.grossWeightKg) : '',
           netWeightKg: p.netWeightKg != null ? String(p.netWeightKg) : '',
@@ -306,6 +308,7 @@ export function ProductFormPage() {
       specialTaxRate: isSpecialTaxLiable && specialTaxRate.trim() ? Number(specialTaxRate) : undefined,
       specialTaxFixedAmount: isSpecialTaxLiable && specialTaxFixedAmount.trim() ? Number(specialTaxFixedAmount) : undefined,
       isConsignmentTracked: !isService ? isConsignmentTracked : undefined,
+      isKit: !isService ? isKit : undefined,
       grossWeightKg: logi.grossWeightKg.trim() ? Number(logi.grossWeightKg) : undefined,
       netWeightKg: logi.netWeightKg.trim() ? Number(logi.netWeightKg) : undefined,
       widthCm: logi.widthCm.trim() ? Number(logi.widthCm) : undefined,
@@ -651,6 +654,9 @@ export function ProductFormPage() {
                 <label>Min. Sipariş Miktarı<input type="number" step="0.001" value={logi.minOrderQty} onChange={(e) => setLogi({ ...logi, minOrderQty: e.target.value })} /></label>
                 <label className="field-checkbox">
                   <input type="checkbox" checked={isConsignmentTracked} onChange={(e) => setIsConsignmentTracked(e.target.checked)} /> Konsinye Takipli
+                </label>
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={isKit} onChange={(e) => setIsKit(e.target.checked)} /> Set / Paket Ürün (satışta bileşenler stoktan düşer)
                 </label>
               </div>
             </FormSectionCard>

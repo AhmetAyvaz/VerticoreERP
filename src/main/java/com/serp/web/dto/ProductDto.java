@@ -79,4 +79,6 @@ public class ProductDto {
     private BigDecimal minOrderQty;
     private Long preferredSupplierId;
     private Boolean isConsignmentTracked;
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-011]) - set/paket ürün. */
+    private Boolean isKit;
 }

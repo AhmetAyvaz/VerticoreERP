@@ -44,6 +44,11 @@ public class Warehouse {
     @Column(name = "is_default")
     private Boolean isDefault = false;
 
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-004]) - depo-bazlı eksi stok politikası; NULL = şirket
+     * geneli parametre ({@code INV_ALLOW_NEGATIVE_STOCK}); ALLOW | WARN_AND_ALLOW | BLOCK. */
+    @Column(name = "allow_negative_stock", length = 20)
+    private String allowNegativeStock;
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 

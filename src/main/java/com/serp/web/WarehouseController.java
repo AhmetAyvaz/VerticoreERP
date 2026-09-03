@@ -85,6 +85,7 @@ public class WarehouseController {
         dto.setResponsiblePhone(warehouse.getResponsiblePhone());
         dto.setResponsibleEmail(warehouse.getResponsibleEmail());
         dto.setIsDefault(warehouse.getIsDefault());
+        dto.setAllowNegativeStock(warehouse.getAllowNegativeStock());
         dto.setIsActive(warehouse.getIsActive());
         return dto;
     }

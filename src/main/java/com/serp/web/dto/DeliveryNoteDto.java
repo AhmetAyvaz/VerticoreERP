@@ -30,6 +30,17 @@ public class DeliveryNoteDto {
      * Architecture" master prompt bölüm 6.C - Taşıyıcı Firma İsmi + seçilen Şoför kartının id'si. */
     private String carrierTitle;
     private Long driverId;
+    /** bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]). */
+    private String driver2Name;
+    private String driver2Tckn;
+    private String trailerPlate;
+    private Integer packageCount;
+    private String packageType;
+    private String transportMode;
+    private java.time.LocalDateTime departureTime;
+    private String receiverName;
+    private String receiverTckn;
+    private Boolean isConsignment;
     private String status;
     /** bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
      * bölüm 2 - TEK ve MERKEZİ state machine alanı (TASLAK/ONAY_BEKLIYOR/GONDERIME_HAZIR/

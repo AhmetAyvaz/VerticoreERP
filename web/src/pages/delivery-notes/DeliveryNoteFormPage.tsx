@@ -63,6 +63,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [driverName, setDriverName] = useState('')
   const [carrierTitle, setCarrierTitle] = useState('')
   const [drivers, setDrivers] = useState<Driver[]>([])
+  // bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]) - e-İrsaliye eksik alanları + konsinye.
+  const [sevk, setSevk] = useState({ driver2Name: '', driver2Tckn: '', trailerPlate: '', packageCount: '', packageType: '', transportMode: '', receiverName: '', receiverTckn: '' })
+  const [isConsignment, setIsConsignment] = useState(false)
   const [lines, setLines] = useState<Line[]>([emptyLine()])
   // bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi": seçilen müşterinin açık siparişlerinden
   // bir/birden fazlasını seçip kalemlerini irsaliyeye aktarır (Fatura formundaki desenle simetrik).
@@ -160,6 +163,12 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       setDriverId(dn.driverId ? String(dn.driverId) : '')
       setDriverName(dn.driverName ?? '')
       setCarrierTitle(dn.carrierTitle ?? '')
+      setSevk({
+        driver2Name: dn.driver2Name ?? '', driver2Tckn: dn.driver2Tckn ?? '', trailerPlate: dn.trailerPlate ?? '',
+        packageCount: dn.packageCount != null ? String(dn.packageCount) : '', packageType: dn.packageType ?? '',
+        transportMode: dn.transportMode ?? '', receiverName: dn.receiverName ?? '', receiverTckn: dn.receiverTckn ?? '',
+      })
+      setIsConsignment(dn.isConsignment ?? false)
       setNoteState(dn.state)
       setDeliveryNoteNumber(dn.deliveryNoteNumber ?? '')
       setLines(
@@ -275,6 +284,15 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         driverId: driverId ? Number(driverId) : undefined,
         driverName: driverName || undefined,
         carrierTitle: carrierTitle || undefined,
+        driver2Name: sevk.driver2Name || undefined,
+        driver2Tckn: sevk.driver2Tckn || undefined,
+        trailerPlate: sevk.trailerPlate || undefined,
+        packageCount: sevk.packageCount ? Number(sevk.packageCount) : undefined,
+        packageType: sevk.packageType || undefined,
+        transportMode: sevk.transportMode || undefined,
+        receiverName: sevk.receiverName || undefined,
+        receiverTckn: sevk.receiverTckn || undefined,
+        isConsignment: isConsignment || undefined,
         items: lines
           .filter((l) => l.productId)
           .map((l) => ({
@@ -448,6 +466,16 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 {vknGuardWarning && <span className="form-hint" style={{ color: 'var(--color-danger)' }}>{vknGuardWarning}</span>}
               </label>
             )}
+            {/* bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]) - e-İrsaliye eksik alanları + konsinye. */}
+            <label>2. Şoför Ad Soyad<input value={sevk.driver2Name} onChange={(e) => setSevk({ ...sevk, driver2Name: e.target.value })} disabled={isReadOnly} /></label>
+            <label>2. Şoför TCKN<input value={sevk.driver2Tckn} onChange={(e) => setSevk({ ...sevk, driver2Tckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
+            <label>Dorse Plakası<input value={sevk.trailerPlate} onChange={(e) => setSevk({ ...sevk, trailerPlate: e.target.value })} disabled={isReadOnly} /></label>
+            <label>Kap Adedi<input type="number" value={sevk.packageCount} onChange={(e) => setSevk({ ...sevk, packageCount: e.target.value })} disabled={isReadOnly} /></label>
+            <label>Kap Cinsi<select value={sevk.packageType} onChange={(e) => setSevk({ ...sevk, packageType: e.target.value })} disabled={isReadOnly}><option value="">—</option><option>KOLI</option><option>PALET</option><option>CUVAL</option><option>KAFES</option><option>VARIL</option></select></label>
+            <label>Taşıma Şekli<select value={sevk.transportMode} onChange={(e) => setSevk({ ...sevk, transportMode: e.target.value })} disabled={isReadOnly}><option value="">—</option><option value="KENDI_ARACI">Kendi Aracı</option><option value="NAKLIYECI">Nakliyeci</option><option value="KARGO">Kargo</option></select></label>
+            <label>Teslim Alan Ad Soyad<input value={sevk.receiverName} onChange={(e) => setSevk({ ...sevk, receiverName: e.target.value })} disabled={isReadOnly} /></label>
+            <label>Teslim Alan TCKN<input value={sevk.receiverTckn} onChange={(e) => setSevk({ ...sevk, receiverTckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
+            <label className="field-checkbox"><input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat</label>
           </div>
           <table className="items-table">
             <thead>

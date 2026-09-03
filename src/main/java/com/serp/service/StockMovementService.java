@@ -157,7 +157,16 @@ public class StockMovementService {
                         "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
                                 + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
             }
+            // bkz. PROGRESS madde 135 ([TC-DEPO-004]) - depo-bazlı ezme: deponun kendi
+            // allow_negative_stock ayarı doluysa şirket parametresinin YERİNE geçer.
             String policy = systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
+            if (warehouseId != null) {
+                String whPolicy = warehouseRepository.findById(warehouseId)
+                        .map(com.serp.domain.inventory.Warehouse::getAllowNegativeStock).orElse(null);
+                if (whPolicy != null && !whPolicy.isBlank()) {
+                    policy = whPolicy;
+                }
+            }
             if ("BLOCK".equals(policy)) {
                 throw new InsufficientStockException(
                         "Stok yetersiz, islem engellendi: urun id=" + productId + ", mevcut=" + product.getCurrentStock()

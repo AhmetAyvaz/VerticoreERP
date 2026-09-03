@@ -34,4 +34,9 @@ public class ReorderAlertRowDto {
     /** Ek, GÖREV'in şemasında olmayan ama sıralama/önceliklendirme için pratik bir alan:
      * minLimit - qtyAvailable (ne kadar altında kaldığı - büyüdükçe aciliyet artar). */
     private BigDecimal shortageQty;
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-013]) - önerilen sipariş miktarı: (maxStockLevel ya da
+     * 2×minLimit) − qtyAvailable − qtyOnWay, MOQ'ye yukarı yuvarlanmış. */
+    private BigDecimal suggestedOrderQty;
+    private Integer leadTimeDays;
+    private Long preferredSupplierId;
 }

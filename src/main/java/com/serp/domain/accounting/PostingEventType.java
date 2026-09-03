@@ -84,6 +84,10 @@ public enum PostingEventType {
     PROFESSIONAL_RECEIPT_POSTED,
     PROFESSIONAL_RECEIPT_CANCELLED,
 
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire/Zayi/İmma Fişi: 689.05 BORÇ / 153.01 ALACAK
+     * (+ KDV 30/c düzeltmesi: 689.05 BORÇ / 391.20 ALACAK). FinanceJournalPostingService ile doğrudan. */
+    STOCK_SCRAP_POSTED,
+
     /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003 / TC-POS-004]) - POS kasa fişi parçalı ödeme
      * TAHSİLATI: her ödeme bileşeni için ayrı, dengeli bir fiş ([bileşen hesabı] BORÇ / 120.01
      * ALACAK); {@code {PARTY_ACCOUNT}} = bileşen hesabı (extraFields.party_account_code). Açık

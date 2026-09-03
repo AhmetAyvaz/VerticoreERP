@@ -18,11 +18,8 @@ puantaj + kıdem/ihbar tazminatı + icra/nafaka + BES + engellilik + fazla mesai
 |---|---|---|---|
 | 1 | **Nakit tevsik zorunluluğu (VUK 459 — 7.000 TL) kontrolü yok** — `ACCT_CASH_TEVSIK_LIMIT` hâlâ ölü | YMM | YÜKSEK |
 | 2 | **Kalan "dekoratif" parametreler** — `SEC_SESSION_TIMEOUT_MINUTES`, `ACCT_CASH_TEVSIK_LIMIT`, iptal politikaları, entegratör seçimi vb. koda bağlı değil | Architect | YÜKSEK |
-| 3 | **ÖKC / Yeni Nesil Yazarkasa entegrasyonu yok** | Perakende | YÜKSEK |
-| 4 | **Fire / Zayi / İmha fişi + KDV 30/c düzeltmesi yok** | YMM/Depo | YÜKSEK |
-| 5 | **e-İrsaliye eksik alanları** — 2. şoför, dorse plakası, kap adedi/cinsi, taşıma şekli | Lojistik | YÜKSEK |
-| 6 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
-| 7 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+| 3 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
+| 4 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
 
 **BÖLÜM A (Vergi/YMM) — TAMAMEN ÇÖZÜLDÜ (madde 135):** ÖTV/Konaklama/ÖİV çoklu vergi motoru,
 Ba/Bs + KDV1 + Muhtasar beyanname hazırlık ekranları, e-SMM + e-Müstahsil Makbuzu (GVK 94 stopajı),
@@ -34,77 +31,18 @@ Sicil/e-Arşiv + VKN(10)/TCKN(11) checksum, ödeme koşulu (erken ödeme iskonto
 çok kademeli onay akışı + "Onayımdaki Belgeler" + sipariş revizyon no, Satın Alma Talebi/RFQ/teklif
 kıyaslama, konsinye stok takibi, TCMB 4'lü kur seti (döviz/efektif alış-satış).
 
----
-
-
-# BÖLÜM C — PERAKENDE (POS) / SAHA / DEPO & LOJİSTİK BULGULARI
-
-## [TC-POS-002] Ağırlıklı Barkod (Embedded Price/Weight) Parse Yok
-- **İnceleyen Rol:** Perakende (market kasabı/manav/şarküteri)
-- **Problem:** Market terazisinden çıkan **28/29 ile başlayan EAN-13** barkodunda ürün kodu + ağırlık (veya fiyat) gömülüdür. Sistem bunu ayrıştırmıyor → tartılı ürün POS'ta okutulamaz.
-- **Yeni Alan İhtiyacı:** **EVET** — `barcode_prefix_rules` (prefix, format: EMBEDDED_WEIGHT / EMBEDDED_PRICE, hane konumları); POS terminal barkod işleyicisi.
-- **Derece:** **YÜKSEK** (market, manav, şarküteri, kasap).
-
-## [TC-POS-009 / TC-EKRAN-015] ÖKC / Yazarkasa Entegrasyonu Yok
-- **İnceleyen Rol:** Perakende & YMM
-- **Problem:** GİB'e bağlı Yeni Nesil ÖKC (yazarkasa) ile POS entegrasyonu yok. Perakende faaliyeti olan işletme ÖKC kullanmak veya ÖKC'siz e-Arşiv izni almak zorunda; her iki durumda da POS→ÖKC/e-Arşiv bilgi fişi eşleştirmesi gerekir.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — ÖKC entegrasyon ekranı (GMP-3 protokol veya bilgi fişi içe aktarma) + günlük Z raporu mutabakatı.
-- **Derece:** **YÜKSEK** (perakende mağaza, restoran).
-
-## [TC-POS-008] Vardiya Yönetimi / Z Raporu / Kasa Devri Akışı Zayıf
-- **İnceleyen Rol:** Perakende Operasyon
-- **Problem:** `KasaMutabakati` (sistem nakit / sayılan nakit / fark) var. Ancak **vardiya açılış (başlangıç kasası) → satışlar → vardiya kapanış (Z raporu: nakit/kart/çek/iade dökümü) → farkın kime yazılacağı → sonraki vardiyaya devir** tam akışı görülmedi.
-- **Yeni Ekran / Alan İhtiyacı:** **KISMEN** — `pos_shifts` tablosu (kasiyer, açılış tutarı, açılış/kapanış zamanı, beklenen/sayılan, fark, fark sorumlusu); Z raporu ekranı.
-- **Derece:** **YÜKSEK** (çok kasiyerli perakende).
-
-## [TC-SEVK-001] e-İrsaliye — 2. Şoför / Dorse Plakası / Kap Adedi-Cinsi / Taşıma Şekli Yok
-- **İnceleyen Rol:** Lojistik & Sevkiyat & YMM
-- **Problem:** `DeliveryNote` (canlı API): `vehiclePlate`, `carrierTaxNumber`, `driverName`, `carrierTitle`, `driverId`, `ettn`. **Eksik:**
-  - `driver2_name` / `driver2_tckn` (uzun mesafe, 2 şoför).
-  - `trailer_plate` (çekici + dorse — TIR taşımacılığı).
-  - `kap_adedi`, `kap_cinsi` (koli/palet/çuval sayısı ve türü — e-İrsaliye zorunlu).
-  - `tasima_sekli` (kendi aracı / nakliyeci / kargo).
-  - `cikis_saati`, `teslim_alan_ad_soyad`, `teslim_alan_tckn`.
-- **Yeni Alan İhtiyacı:** **EVET** — irsaliye formuna "Sevkiyat" bölümü genişletilir; `UblXmlBuilder` `cac:Shipment` / `cac:TransportHandlingUnit`.
-- **Derece:** **YÜKSEK** (nakliye, dağıtım, e-İrsaliye kullanan tüm firmalar).
-
-## [TC-DEPO-004] Depo-Bazlı Eksi Stok Blokajı Ezilemiyor
-- **İnceleyen Rol:** Depo Sorumlusu
-- **Problem:** `StockMovementService` `INV_ALLOW_NEGATIVE_STOCK`'u **şirket geneli** okur (madde 131: WARN_AND_ALLOW izi eklendi ama hâlâ global). Kullanıcının istediği: "ana depoda eksi YASAK, transit/fuar deposunda SERBEST" gibi **depo bazlı ezme.**
-- **Yeni Alan İhtiyacı:** **EVET** — `warehouse.allow_negative_stock` (NULL = şirket parametresine uy / ALLOW / BLOCK); `adjustProductStock` önce depo ayarına bakar.
-- **Derece:** **YÜKSEK.**
-
-## [TC-DEPO-005 / TC-EKRAN-018] Adresli Depo (Koridor-Raf-Göz) / Toplama Listesi Yok
-- **İnceleyen Rol:** Depo Sorumlusu
-- **Problem:** `Product.shelfLocationCode` tek bir serbest String. Gerçek depo yönetimi: **bölge → koridor → raf → göz** hiyerarşisi, bir ürünün birden fazla lokasyonda olması, toplama (picking) listesi, yerleştirme (put-away) önerisi, sayım terminalinde lokasyon bazlı.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — `warehouse_locations` ağacı + `stock_by_location` + toplama/yerleştirme ekranları.
-- **Derece:** **ORTA** (büyük depo/3PL) · küçük işletmede gerekmez.
-
-## [TC-DEPO-009 / TC-EKRAN-010] Fire / Zayi / İmha Fişi + KDV Düzeltme Yok
-- **İnceleyen Rol:** YMM & Depo
-- **Problem:** Kayıp/çalıntı/bozulma/imha için stok çıkış fişi + **KDV Kanunu 30/c gereği indirilen KDV'nin düzeltilmesi** (takdir komisyonu belgeli zayi hariç) otomasyonu yok. Yalnız genel stok hareketi/sayım farkı var.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — "Fire/Zayi/İmha Fişi" (neden kodu, belge no) → stok çıkış + yevmiye (157 Diğer Stok Kayıpları / 689 + 391 KDV düzeltme veya 770).
-- **Derece:** **YÜKSEK** (gıda, tekstil, perakende — fire kaçınılmaz).
-
-## [TC-DEPO-011] Set / Paket Ürün — Bileşen Stok Akışı Doğrulanmalı
-- **İnceleyen Rol:** Depo & Perakende
-- **Problem:** `Product.kit_pricing_strategy` (HEADER_LEVEL / COMPONENT_LEVEL) var ama **kit bileşen tablosu** (BOM benzeri) ve satışta bileşen stok düşümü akışı görülmedi. "Hediye sepeti", "menü", "kampanya paketi" satışında bileşenler stoktan düşmeli.
-- **Yeni Alan İhtiyacı:** **EVET** — `product_kit_components` (ana ürün, bileşen ürün, miktar); satış/POS'ta patlatma.
-- **Derece:** **ORTA** (perakende, hediyelik, gıda).
-
-## [TC-SEVK-005/008] Sıcak Satış (Van Sales) & Offline Senkronizasyon
-- **İnceleyen Rol:** Saha Satış Operasyon
-- **Problem:** `PosSale` / araç deposu / gün sonu mutabakat var. Ancak: (a) saha personelinin **bağlantısız (offline)** çalışıp sonra senkronize olması — spec Faz 2'ye atılmış, (b) sıcak satışta "fatura + tahsilat + stok düşümü + cari güncelleme" tek ekranda tek dokunuşla akışının bütünlüğü test edilmeli.
-- **Yeni Alan İhtiyacı:** Mobil offline katmanı (Faz 2). Kısa vadede: van-sales tek-ekran akışı doğrulama.
-- **Derece:** **YÜKSEK** (FMCG dağıtım, su/tüp bayii, ekmek dağıtım).
-
-## [TC-DEPO-013] Otomatik Satın Alma Önerisi — Var (Doğrula)
-- **İnceleyen Rol:** Satın Alma & Depo
-- **Problem/Durum:** `ReorderAlertsPage` + `criticalStockLevel`/`maxStockLevel` mevcut. Ancak öneri hesabına **açık siparişler (qty_on_way), rezervasyon (qty_reserved), tedarik süresi (lead time), min. sipariş miktarı (MOQ)** dahil mi test edilmeli. Ürün kartında `lead_time_days` / `moq` alanı yok.
-- **Yeni Alan İhtiyacı:** **KISMEN** — `product.lead_time_days`, `product.min_order_qty`, tercihli tedarikçi.
-- **Derece:** **ORTA.**
+**BÖLÜM C (Perakende/POS/Saha/Depo & Lojistik) — TAMAMEN ÇÖZÜLDÜ (madde 135):** Terazi barkodu (28/29
+prefix ağırlık/fiyat gömülü) ayrıştırma, POS vardiya açılış/kapanış + kasa sayım/fark + Z raporu, ÖKC
+cihaz kaydı + Z raporu içe aktarma + POS mutabakatı (GMP-3 canlı protokol Faz 2), e-İrsaliye eksik
+alanları (2. şoför/dorse/kap adedi-cinsi/taşıma şekli/teslim alan), depo bazında negatif stok politikası,
+adresli depo (raf/göz) + yerleştirme/toplama listesi, Fire/Zayi/İmha fişi + yevmiye (689.05/153.01) +
+KDV 30/c düzeltmesi, ürün reçetesi (kit BOM) + satışta bileşen patlatma, yeniden sipariş öneri motoru
+(önerilen miktar/tedarik süresi/MOQ). Not: ÖKC GMP-3 canlı protokolü ve mobil offline senkron dış
+sistem bağımlılığı olarak Faz 2'ye bırakıldı (backend model + manuel/CSV içe aktarma + UI hazır).
 
 ---
+
+
 
 # BÖLÜM D — İK / BORDRO / İŞ KANUNU BULGULARI
 

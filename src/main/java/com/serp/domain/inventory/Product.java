@@ -191,6 +191,9 @@ public class Product {
     /** bkz. PROGRESS madde 135 ([TC-SAT-010]) - konsinye takipli ürün. */
     @Column(name = "is_consignment_tracked", nullable = false)
     private Boolean isConsignmentTracked = false;
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-011]) - set/paket ürün (BOM); satışta bileşenler stoktan düşer. */
+    @Column(name = "is_kit", nullable = false)
+    private Boolean isKit = false;
 
     @Column(name = "is_active")
     private Boolean isActive = true;

@@ -83,6 +83,29 @@ public class DeliveryNote {
     @Column(name = "driver_id")
     private Long driverId;
 
+    /** bkz. PROGRESS madde 135 ([TC-SEVK-001]) - e-İrsaliye eksik alanları. */
+    @Column(name = "driver2_name", length = 120)
+    private String driver2Name;
+    @Column(name = "driver2_tckn", length = 11)
+    private String driver2Tckn;
+    @Column(name = "trailer_plate", length = 20)
+    private String trailerPlate;
+    @Column(name = "package_count")
+    private Integer packageCount;
+    @Column(name = "package_type", length = 30)
+    private String packageType;
+    @Column(name = "transport_mode", length = 20)
+    private String transportMode;
+    @Column(name = "departure_time")
+    private java.time.LocalDateTime departureTime;
+    @Column(name = "receiver_name", length = 120)
+    private String receiverName;
+    @Column(name = "receiver_tckn", length = 11)
+    private String receiverTckn;
+    /** bkz. PROGRESS madde 135 ([TC-SAT-010]) - konsinye irsaliye. */
+    @Column(name = "is_consignment", nullable = false)
+    private Boolean isConsignment = false;
+
     /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
      * e-İrsaliye Visual Template" master prompt bölüm 4.5 - resmi GİB e-İrsaliye şablonunun
      * "ETTN (UUID)" alanı için (V42). `invoices.efatura_uuid` ile AYNI ilke - kayıt anında

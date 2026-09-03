@@ -1467,8 +1467,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - **[TC-DOVIZ-002/003/008]** `exchange_rates` + `buying_rate/effective_buying/effective_selling`;
       `ExchangeRateService.buyingRateInTry/effectiveBuyingInTry/effectiveSellingInTry` (null → satış kuruna düşüş);
       `FX_FORWARD_FILL_DAYS` parametresi; `ExchangeRateController` GET `/set` + POST upsert; yeni ekran `/settings/exchange-rates`.
-  - Testler: `Madde135SpecialTaxTest` (2), `Madde135ProfessionalReceiptTest` (2), `Madde135BolumBTest` (4).
-    Full suite **302/302** yeşil.
+  - **BÖLÜM C — TAMAMLANDI (10/10):** V120.
+    - **[TC-POS-002]** `barcode_prefix_rules` (+28 EMBEDDED_WEIGHT / 29 EMBEDDED_PRICE seed); `BarcodeParseController`
+      `/api/pos/barcode/parse` → terazi barkodundan ürün kodu + gömülü ağırlık/fiyat + satır tutarı çözer.
+    - **[TC-POS-008]** `pos_shifts` + `PosShiftController` `/open` `/{id}/close`; kapanışta ödeme yöntemi bazında
+      `pos_receipt_payments` toplanır, beklenen = açılış kasası + nakit − iade, fark = sayılan + devir − beklenen.
+    - **[TC-POS-009]** `okc_devices` + `okc_z_reports` + `OkcController` (cihaz kaydı, Z raporu içe aktarma + aynı
+      gün POS satış toplamıyla eşleştirme + `/reconciliation`). GMP-3 canlı donanım protokolü Faz 2 — manuel/CSV
+      içe aktarma + tutar mutabakatı bu fazda; yeni ekran `/pos/okc`.
+    - **[TC-SEVK-001]** `delivery_notes` + 2. şoför (ad/TCKN), dorse plakası, kap adedi/cinsi, taşıma şekli,
+      hareket saati, teslim alan (ad/TCKN); e-İrsaliye form ekranına "Sevkiyat" alanları.
+    - **[TC-DEPO-004]** `warehouses.allow_negative_stock`; `StockMovementService.adjustProductStock` önce depo
+      politikasına, yoksa `INV_ALLOW_NEGATIVE_STOCK` şirket parametresine bakar; depo kartında onay kutusu.
+    - **[TC-DEPO-005]** `warehouse_locations` + `stock_by_location` + `WarehouseLocationController` (raf/göz CRUD,
+      `/move` yerleştirme, `/pick-list` toplama listesi); yeni ekran `/inventory/warehouse-locations`.
+    - **[TC-DEPO-009]** `stock_scrap_documents` + `stock_scrap_items` + `StockScrapService` — Fire/Zayi/İmha fişi;
+      yevmiye 689.05 BORÇ toplam maliyet / 153.01 ALACAK + KDV 30/c düzeltmesi (689.05 BORÇ / 391.20 ALACAK);
+      `StockMovementType.FIRE_ZAYI`; TDHP 157/157.01/689.05; yeni ekran `/inventory/stock-scrap`.
+    - **[TC-DEPO-011]** `product_kit_components` + `products.is_kit` + `ProductKitController`
+      `/api/inventory/products/{id}/components` GET/PUT; `SalesInvoiceService` satışta kit bileşenlerini patlatır
+      (her bileşen × miktar stoktan düşer, birim maliyet = bileşen maliyet toplamı / kit miktarı).
+    - **[TC-DEPO-013]** `ReorderAlertRowDto` + önerilen sipariş miktarı / tedarik süresi / tercih edilen tedarikçi;
+      `InventoryAnalyticsService.reorderAlerts` hedef (maxStockLevel ya da 2×minLimit) − eldeki − yoldaki,
+      MOQ'ya yukarı yuvarlama.
+    - **[TC-SEVK-005/008]** Sıcak/van satış akışı mevcut `PosSale` üzerinden doğrulandı; mobil offline
+      senkronizasyon dış sistem bağımlılığı → Faz 2.
+  - Testler: `Madde135SpecialTaxTest` (2), `Madde135ProfessionalReceiptTest` (2), `Madde135BolumBTest` (4),
+    `Madde135BolumCTest` (3). Full suite **305/305** yeşil.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

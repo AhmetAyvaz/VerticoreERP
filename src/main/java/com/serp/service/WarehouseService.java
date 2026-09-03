@@ -150,5 +150,7 @@ public class WarehouseService {
         warehouse.setResponsibleName(request.getResponsibleName());
         warehouse.setResponsiblePhone(request.getResponsiblePhone());
         warehouse.setResponsibleEmail(request.getResponsibleEmail());
+        warehouse.setAllowNegativeStock(request.getAllowNegativeStock() == null || request.getAllowNegativeStock().isBlank()
+                ? null : request.getAllowNegativeStock().trim());
     }
 }

@@ -21,6 +21,10 @@ import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequisitionsPage } from './pages/purchases/PurchaseRequisitionsPage'
 import { ConsignmentPage } from './pages/inventory/ConsignmentPage'
+import { StockScrapPage } from './pages/inventory/StockScrapPage'
+import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
+import { PosShiftPage } from './pages/pos/PosShiftPage'
+import { OkcPage } from './pages/pos/OkcPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
@@ -277,6 +281,10 @@ function App() {
           <Route path="sales/approvals" element={<ApprovalWorkflowPage />} />
           <Route path="purchases/requisitions" element={<PurchaseRequisitionsPage />} />
           <Route path="inventory/consignment" element={<ConsignmentPage />} />
+          <Route path="inventory/scrap" element={<StockScrapPage />} />
+          <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
+          <Route path="pos/shifts" element={<PosShiftPage />} />
+          <Route path="pos/okc" element={<OkcPage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

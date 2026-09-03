@@ -36,6 +36,16 @@ public class DeliveryNoteMapper {
         dto.setDriverName(deliveryNote.getDriverName());
         dto.setCarrierTitle(deliveryNote.getCarrierTitle());
         dto.setDriverId(deliveryNote.getDriverId());
+        dto.setDriver2Name(deliveryNote.getDriver2Name());
+        dto.setDriver2Tckn(deliveryNote.getDriver2Tckn());
+        dto.setTrailerPlate(deliveryNote.getTrailerPlate());
+        dto.setPackageCount(deliveryNote.getPackageCount());
+        dto.setPackageType(deliveryNote.getPackageType());
+        dto.setTransportMode(deliveryNote.getTransportMode());
+        dto.setDepartureTime(deliveryNote.getDepartureTime());
+        dto.setReceiverName(deliveryNote.getReceiverName());
+        dto.setReceiverTckn(deliveryNote.getReceiverTckn());
+        dto.setIsConsignment(deliveryNote.getIsConsignment());
         dto.setStatus(deliveryNote.getStatus().name());
         dto.setState(deliveryNote.getState() == null ? null : deliveryNote.getState().name());
         dto.setApprovalRejectionReason(deliveryNote.getApprovalRejectionReason());

@@ -43,5 +43,7 @@ public enum StockMovementType {
      * bölüm 2.C.1 "STOK_CIKIS" - perakende kasa fişi satışı, `PosReceiptService#complete`. */
     POS_CIKIS,
     /** bkz. aynı GÖREV bölüm 3.B "Fiş İptal" - "STOK_GIRIS" (ters kayıt), `PosReceiptService#cancel`. */
-    POS_IPTAL
+    POS_IPTAL,
+    /** bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire / Zayi / İmha çıkışı. */
+    FIRE_ZAYI
 }

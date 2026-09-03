@@ -134,7 +134,19 @@ public class InventoryAnalyticsService {
                     BigDecimal qtyAvailable = qtyPhysical.subtract(qtyReserved);
                     BigDecimal minLimit = p.getCriticalStockLevel();
                     BigDecimal qtyOnWay = onWayByProduct.getOrDefault(p.getId(), BigDecimal.ZERO);
-                    return new ReorderAlertRowDto(
+                    // bkz. PROGRESS madde 135 ([TC-DEPO-013]) - önerilen sipariş: hedef stok (maxStockLevel
+                    // ya da 2×kritik) − kullanılabilir − yolda; MOQ'ye yukarı yuvarlanır.
+                    BigDecimal target = p.getMaxStockLevel() != null && p.getMaxStockLevel().signum() > 0
+                            ? p.getMaxStockLevel() : minLimit.multiply(java.math.BigDecimal.valueOf(2));
+                    BigDecimal suggested = target.subtract(qtyAvailable).subtract(qtyOnWay);
+                    if (suggested.signum() < 0) {
+                        suggested = java.math.BigDecimal.ZERO;
+                    }
+                    BigDecimal moq = p.getMinOrderQty();
+                    if (moq != null && moq.signum() > 0 && suggested.signum() > 0 && suggested.compareTo(moq) < 0) {
+                        suggested = moq;
+                    }
+                    ReorderAlertRowDto row = new ReorderAlertRowDto(
                             p.getId(),
                             p.getStockCode(),
                             p.getProductName(),
@@ -146,7 +158,11 @@ public class InventoryAnalyticsService {
                             qtyAvailable,
                             minLimit,
                             qtyOnWay,
-                            minLimit.subtract(qtyAvailable));
+                            minLimit.subtract(qtyAvailable),
+                            suggested,
+                            p.getLeadTimeDays(),
+                            p.getPreferredSupplierId());
+                    return row;
                 })
                 .filter(row -> row.getQtyAvailable().compareTo(row.getMinLimit()) <= 0)
                 .sorted(Comparator.comparing(ReorderAlertRowDto::getShortageQty).reversed())

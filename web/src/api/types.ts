@@ -249,6 +249,7 @@ export interface Product {
   minOrderQty?: number
   preferredSupplierId?: number
   isConsignmentTracked?: boolean
+  isKit?: boolean
 }
 
 /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - ürün alternatif birimi. */
@@ -549,6 +550,16 @@ export interface DeliveryNote {
    * Architecture" master prompt bölüm 6.C - "Şoför Seç" oto-doldurmasının ürettiği alanlar. */
   carrierTitle?: string
   driverId?: number
+  /** bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]). */
+  driver2Name?: string
+  driver2Tckn?: string
+  trailerPlate?: string
+  packageCount?: number
+  packageType?: string
+  transportMode?: string
+  receiverName?: string
+  receiverTckn?: string
+  isConsignment?: boolean
   status?: string
   /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - TEK ve MERKEZİ
    * state machine alanı, ORTAK 5 statü: 'TASLAK' | 'GONDERIME_HAZIR' | 'KESINLESTI' |

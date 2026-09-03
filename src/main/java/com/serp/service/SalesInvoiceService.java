@@ -75,6 +75,7 @@ public class SalesInvoiceService {
     private final CustomerRepository customerRepository;
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final com.serp.repository.ProductKitComponentRepository productKitComponentRepository;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
     private final ExchangeRateService exchangeRateService;
     private final DeliveryNoteRepository deliveryNoteRepository;
@@ -103,6 +104,7 @@ public class SalesInvoiceService {
             CustomerRepository customerRepository,
             SystemParameterService systemParameterService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
+            com.serp.repository.ProductKitComponentRepository productKitComponentRepository,
             InvoicePaymentStatusService invoicePaymentStatusService,
             ExchangeRateService exchangeRateService,
             DeliveryNoteRepository deliveryNoteRepository,
@@ -131,6 +133,7 @@ public class SalesInvoiceService {
         this.customerRepository = customerRepository;
         this.systemParameterService = systemParameterService;
         this.journalEntryRepository = journalEntryRepository;
+        this.productKitComponentRepository = productKitComponentRepository;
         this.exchangeRateService = exchangeRateService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
@@ -205,6 +208,25 @@ public class SalesInvoiceService {
                 }
             }
             for (InvoiceItem item : invoice.getItems()) {
+                // bkz. PROGRESS madde 135 ([TC-DEPO-011]) - set/paket ürün: kit'in KENDİSİ stoktan
+                // düşmez; BİLEŞENLERİ (BOM) düşer. Maliyet = bileşenlerin toplam maliyeti.
+                Product kitProd = productRepository.findById(item.getProductId()).orElse(null);
+                if (kitProd != null && Boolean.TRUE.equals(kitProd.getIsKit())) {
+                    BigDecimal kitCost = BigDecimal.ZERO;
+                    for (var comp : productKitComponentRepository.findByCompanyIdAndKitProductId(
+                            invoice.getCompanyId(), item.getProductId())) {
+                        BigDecimal compQty = comp.getQuantity().multiply(baseUnitQuantity(item));
+                        var m = stockMovementService.recordOut(invoice.getCompanyId(), comp.getComponentProductId(),
+                                invoice.getWarehouseId(), StockMovementType.FATURA_CIKIS, invoice.getId(), compQty, null);
+                        if (m != null && m.getUnitCost() != null) {
+                            kitCost = kitCost.add(compQty.multiply(m.getUnitCost()));
+                        }
+                    }
+                    if (baseUnitQuantity(item).signum() > 0) {
+                        item.setUnitCost(kitCost.divide(baseUnitQuantity(item), 2, java.math.RoundingMode.HALF_UP));
+                    }
+                    continue;
+                }
                 var outMovement = stockMovementService.recordOut(
                         invoice.getCompanyId(),
                         item.getProductId(),

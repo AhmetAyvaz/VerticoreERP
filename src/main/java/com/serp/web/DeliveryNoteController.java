@@ -286,6 +286,17 @@ public class DeliveryNoteController {
         // Architecture" master prompt bölüm 6.C - "Şoför Seç" oto-doldurma akışının ürettiği alanlar.
         deliveryNote.setCarrierTitle(request.getCarrierTitle());
         deliveryNote.setDriverId(request.getDriverId());
+        // bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]) - e-İrsaliye eksik alanları + konsinye.
+        deliveryNote.setDriver2Name(req(request.getDriver2Name()));
+        deliveryNote.setDriver2Tckn(req(request.getDriver2Tckn()));
+        deliveryNote.setTrailerPlate(req(request.getTrailerPlate()));
+        deliveryNote.setPackageCount(request.getPackageCount());
+        deliveryNote.setPackageType(req(request.getPackageType()));
+        deliveryNote.setTransportMode(req(request.getTransportMode()));
+        deliveryNote.setDepartureTime(request.getDepartureTime());
+        deliveryNote.setReceiverName(req(request.getReceiverName()));
+        deliveryNote.setReceiverTckn(req(request.getReceiverTckn()));
+        deliveryNote.setIsConsignment(Boolean.TRUE.equals(request.getIsConsignment()));
 
         for (DeliveryNoteItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
@@ -435,5 +446,9 @@ public class DeliveryNoteController {
         deliveryNote.setIsDeleted(true);
         deliveryNoteRepository.save(deliveryNote);
         return ResponseEntity.noContent().build();
+    }
+
+    private static String req(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }
