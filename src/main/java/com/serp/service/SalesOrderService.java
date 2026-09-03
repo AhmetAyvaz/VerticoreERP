@@ -45,6 +45,7 @@ public class SalesOrderService {
     private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
     private final SalesRuleValidationService salesRuleValidationService;
+    private final OrderReferenceValidator orderReferenceValidator;
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
@@ -53,7 +54,8 @@ public class SalesOrderService {
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
             SalesOrderInvoiceRepository orderInvoiceRepository,
-            SalesRuleValidationService salesRuleValidationService) {
+            SalesRuleValidationService salesRuleValidationService,
+            OrderReferenceValidator orderReferenceValidator) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.stockReservationService = stockReservationService;
@@ -61,6 +63,7 @@ public class SalesOrderService {
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.salesRuleValidationService = salesRuleValidationService;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     public List<SalesOrder> list(Long companyId) {
@@ -76,6 +79,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder create(Long companyId, Long userId, SalesOrder draft) {
         validate(draft);
+        validateReferencesAndRules(companyId, draft);
         draft.setId(null);
         draft.setCompanyId(companyId);
         draft.setCreatedBy(userId);
@@ -99,6 +103,7 @@ public class SalesOrderService {
         SalesOrder existing = get(companyId, id);
         assertEditable(existing.getStatus());
         validate(updated);
+        validateReferencesAndRules(companyId, updated);
         existing.setCustomerId(updated.getCustomerId());
         existing.setWarehouseId(updated.getWarehouseId());
         existing.setOrderDate(updated.getOrderDate());
@@ -169,6 +174,9 @@ public class SalesOrderService {
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
         SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.APPROVED);
+
+        // bkz. PROGRESS madde 129 BUG-2 - pasif/silinmiş depoya rezervasyon YAPILMAZ.
+        orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
 
         // bkz. bölüm 28 - mevcut cari risk kontrolü (SALES_CUST_RISK_EXCEEDED_ACTION); yeni bir
         // paralel risk hesabı KURULMAZ, Fatura akışının kullandığı AYNI servis çağrılır.
@@ -277,6 +285,17 @@ public class SalesOrderService {
                     "Yalnızca TASLAK durumundaki sipariş düzenlenebilir (mevcut: " + status
                             + "). Kilitli belgeyi değiştirmek için iptal edip yeni sipariş oluşturun.");
         }
+    }
+
+    /** bkz. PROGRESS madde 129 BUG-1 (referans bütünlüğü) + BUG-6 (KDV beyaz listesi).
+     * {@link #validate} (null / işaret kontrolleri) BAŞARILI olduktan sonra çağrılır. */
+    private void validateReferencesAndRules(Long companyId, SalesOrder order) {
+        orderReferenceValidator.requireCustomer(companyId, order.getCustomerId());
+        orderReferenceValidator.requireWarehouse(companyId, order.getWarehouseId());
+        orderReferenceValidator.requireProducts(
+                companyId, order.getItems().stream().map(SalesOrderItem::getProductId).toList());
+        orderReferenceValidator.requireAllowedVatRates(
+                companyId, order.getItems().stream().map(SalesOrderItem::getVatRate).toList());
     }
 
     private void validate(SalesOrder order) {

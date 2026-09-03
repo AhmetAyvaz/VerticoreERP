@@ -78,10 +78,47 @@ public class OrderFulfillmentService {
         applyDeliveryNoteEffect(dn, +1);
     }
 
-    /** bkz. bölüm 12 - İrsaliye ONAYLANDI → TASLAK geri alındığında / OPEN iptal edildiğinde. */
+    /** bkz. bölüm 12 - İrsaliye ONAYLANDI → TASLAK geri alındığında / OPEN iptal edildiğinde /
+     * bkz. PROGRESS madde 129 BUG-4 - GİB TAM RED (GIB_REDDEDILDI) geldiğinde. Tüm İrsaliye
+     * miktarı kadar {@code dispatched_quantity} geri düşer, rezervasyon yeniden kurulur, sipariş
+     * statüsü yeniden hesaplanır. */
     @Transactional
     public void onDeliveryNoteReversed(DeliveryNote dn) {
         applyDeliveryNoteEffect(dn, -1);
+    }
+
+    /**
+     * bkz. PROGRESS madde 129 BUG-4 - GİB KISMİ RED (KISMI_ONAYLANDI): YALNIZCA reddedilen
+     * (Karantina'ya giden) {@code rejected_quantity} kadar sevkiyat geri alınır; kabul edilen
+     * kısım siparişte sevk edilmiş kalır.
+     */
+    @Transactional
+    public void onDeliveryNotePartiallyRejected(DeliveryNote dn) {
+        if (dn.getDirection() != Direction.SALES) {
+            return; // satın alma kısmi reddi mevcut İade modülüyle yönetilir.
+        }
+        for (var link : salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId())) {
+            salesOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
+                for (DeliveryNoteItem dnItem : dn.getItems()) {
+                    BigDecimal rejected = nz(dnItem.getRejectedQuantity());
+                    if (dnItem.getSourceOrderItemId() == null || rejected.signum() <= 0) {
+                        continue;
+                    }
+                    SalesOrderItem oi = order.getItems().stream()
+                            .filter(x -> x.getId().equals(dnItem.getSourceOrderItemId()))
+                            .findFirst().orElse(null);
+                    if (oi == null) {
+                        continue;
+                    }
+                    BigDecimal qty = rejected.multiply(
+                            dnItem.getUnitMultiplier() == null ? BigDecimal.ONE : dnItem.getUnitMultiplier());
+                    oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
+                    stockReservationService.reserveForReversal(oi.getProductId(), qty);
+                }
+                salesOrderService.recomputeFulfillmentStatus(order);
+                salesOrderRepository.save(order);
+            });
+        }
     }
 
     private void applyDeliveryNoteEffect(DeliveryNote dn, int sign) {
@@ -159,7 +196,7 @@ public class OrderFulfillmentService {
                         oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
                         if (!fromDeliveryNote) {
                             oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
-                            stockReservationService.reserve(order.getCompanyId(), oi.getProductId(), qty, null);
+                            stockReservationService.reserveForReversal(oi.getProductId(), qty);
                         }
                     }
                 }
@@ -225,8 +262,9 @@ public class OrderFulfillmentService {
                 stockReservationService.release(oi.getProductId(), qty);
             } else {
                 oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
-                // İrsaliye geri alındı → sipariş hâlâ karşılanmayı bekliyor: rezervasyon geri kurulur.
-                stockReservationService.reserve(order.getCompanyId(), oi.getProductId(), qty, null);
+                // İrsaliye geri alındı → sipariş hâlâ karşılanmayı bekliyor: rezervasyon geri kurulur
+                // (bkz. PROGRESS madde 129 BUG-4 - taahhüt geri yüklemesi, BLOCK'ta bile koşulsuz).
+                stockReservationService.reserveForReversal(oi.getProductId(), qty);
             }
         }
     }

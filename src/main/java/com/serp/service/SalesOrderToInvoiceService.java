@@ -88,7 +88,7 @@ public class SalesOrderToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         boolean anyLine = false;
         for (SalesOrderItem oi : order.getItems()) {
-            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+            BigDecimal remaining = directInvoiceRemaining(oi);
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -189,7 +189,7 @@ public class SalesOrderToInvoiceService {
         boolean anyLine = false;
         for (SalesOrder order : orders) {
             for (SalesOrderItem oi : order.getItems()) {
-                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+                BigDecimal remaining = directInvoiceRemaining(oi);
                 if (remaining.signum() <= 0) {
                     continue;
                 }
@@ -244,6 +244,22 @@ public class SalesOrderToInvoiceService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /**
+     * bkz. PROGRESS madde 129 BUG-3 - DOĞRUDAN (irsaliyesiz) sipariş→fatura akışında bir kalemin
+     * faturalanabilir kalanı {@code quantity - max(dispatched_quantity, invoiced_quantity)}'dir:
+     * <ul>
+     *   <li>{@code invoiced_quantity} → zaten faturalanmış kısım tekrar faturalanamaz;</li>
+     *   <li>{@code dispatched_quantity} → İrsaliye ile sevk edilmiş ama henüz faturalanmamış kısım
+     *       bu YOLDAN faturalanamaz (İrsaliye → Fatura akışıyla, {@link DeliveryNoteToInvoiceService},
+     *       kesilmelidir) - aksi halde {@link SalesInvoiceService#approve} stoğu İKİNCİ KEZ düşürürdü.</li>
+     * </ul>
+     * Normal doğrudan akışta ikisi de 0 → kalan = {@code quantity} (eski davranışla aynı).
+     */
+    static BigDecimal directInvoiceRemaining(SalesOrderItem oi) {
+        BigDecimal consumed = nz(oi.getDispatchedQuantity()).max(nz(oi.getInvoicedQuantity()));
+        return nz(oi.getQuantity()).subtract(consumed);
     }
 
     private static String strip(BigDecimal v) {

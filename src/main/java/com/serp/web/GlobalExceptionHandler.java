@@ -56,6 +56,25 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /**
+     * bkz. PROGRESS madde 129 BUG-5 - Sipariş (SalesOrder/PurchaseOrder + kalemleri) üzerinde
+     * {@code @Version} optimistic locking. İki eşzamanlı yazım (güncelleme veya İrsaliye/Fatura
+     * dönüşümü) çarpıştığında ikinci commit bu istisnayı fırlatır; işlem TAMAMEN rollback olur
+     * (kısmi miktar/rezervasyon değişikliği kalıcı OLMAZ). Kullanıcıya 409 + "yeniden dene".
+     */
+    @ExceptionHandler({
+        org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+        jakarta.persistence.OptimisticLockException.class
+    })
+    public ResponseEntity<Object> handleOptimisticLock(Exception ex) {
+        log.warn("Optimistic lock çatışması: {}", ex.getMessage());
+        return body(
+                HttpStatus.CONFLICT,
+                "Bu belge siz düzenlerken başka bir işlem tarafından değiştirildi. "
+                        + "Lütfen sayfayı yenileyip işlemi tekrar deneyin.",
+                Map.of("errorCode", "OPTIMISTIC_LOCK"));
+    }
+
     /** bkz. PROGRESS madde 126 - Pricing Engine çözümleme hataları (spec §4.1). */
     @ExceptionHandler(com.serp.service.pricing.PricingResolutionException.class)
     public ResponseEntity<Object> handlePricingResolution(com.serp.service.pricing.PricingResolutionException ex) {

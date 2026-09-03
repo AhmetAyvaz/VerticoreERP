@@ -457,7 +457,12 @@ public class DeliveryNoteService {
                         StockMovementType.IRSALIYE_RED_KARANTINA, dn.getId(), baseUnitQuantity(item), item.getUnitPrice());
             }
         }
-        return deliveryNoteRepository.save(dn);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        // bkz. PROGRESS madde 129 BUG-4 - GİB TAM RED: bağlı sipariş(ler)de dispatched_quantity
+        // geri düşer, rezervasyon yeniden kurulur ve sipariş statüsü APPROVED/PARTIALLY_FULFILLED'a
+        // yeniden hesaplanır (askıda FULFILLED kalmaz). Sipariş bağı yoksa no-op.
+        orderFulfillmentService.onDeliveryNoteReversed(saved);
+        return saved;
     }
 
     /** bkz. sınıf yorumu - "GİB'e Gönder / Sorgula" simülasyonu: Kısmi Kabul (state artık
@@ -495,7 +500,11 @@ public class DeliveryNoteService {
                         item.getUnitPrice());
             }
         }
-        return deliveryNoteRepository.save(dn);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        // bkz. PROGRESS madde 129 BUG-4 - GİB KISMİ RED: bağlı sipariş(ler)de YALNIZCA reddedilen
+        // miktar kadar dispatched_quantity geri düşer + rezervasyon yeniden kurulur.
+        orderFulfillmentService.onDeliveryNotePartiallyRejected(saved);
+        return saved;
     }
 
     private String randomQuarantineReason() {

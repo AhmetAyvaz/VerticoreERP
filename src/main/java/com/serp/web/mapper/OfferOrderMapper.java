@@ -240,6 +240,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setVersion(o.getVersion());
         d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.SALES_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(salesOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(salesOrderInvoiceRepository.findByIdOrderId(o.getId()).size());
@@ -318,6 +319,7 @@ public class OfferOrderMapper {
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
         d.setGrandTotal(o.getGrandTotal());
+        d.setVersion(o.getVersion());
         d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(purchaseOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(purchaseOrderInvoiceRepository.findByIdOrderId(o.getId()).size());

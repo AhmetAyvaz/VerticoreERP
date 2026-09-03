@@ -1,10 +1,12 @@
 package com.serp.service;
 
+import com.serp.domain.inventory.Product;
 import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.PurchaseOrderItem;
 import com.serp.domain.order.PurchaseOrderStateMachine;
 import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
@@ -12,6 +14,8 @@ import com.serp.service.PricingCalculator.LineTotals;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,23 +29,35 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PurchaseOrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(PurchaseOrderService.class);
+    static final String MAX_STOCK_ACTION_PARAM = "PURCH_MAX_STOCK_EXCEEDED_ACTION";
+
     private final PurchaseOrderRepository orderRepository;
+    private final ProductRepository productRepository;
     private final StockReservationService stockReservationService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final PurchaseOrderInvoiceRepository orderInvoiceRepository;
+    private final OrderReferenceValidator orderReferenceValidator;
+    private final SystemParameterService systemParameterService;
 
     public PurchaseOrderService(
             PurchaseOrderRepository orderRepository,
+            ProductRepository productRepository,
             StockReservationService stockReservationService,
             DocumentNumberGenerator documentNumberGenerator,
             PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository,
-            PurchaseOrderInvoiceRepository orderInvoiceRepository) {
+            PurchaseOrderInvoiceRepository orderInvoiceRepository,
+            OrderReferenceValidator orderReferenceValidator,
+            SystemParameterService systemParameterService) {
         this.orderRepository = orderRepository;
+        this.productRepository = productRepository;
         this.stockReservationService = stockReservationService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.orderInvoiceRepository = orderInvoiceRepository;
+        this.orderReferenceValidator = orderReferenceValidator;
+        this.systemParameterService = systemParameterService;
     }
 
     public List<PurchaseOrder> list(Long companyId) {
@@ -58,6 +74,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder create(Long companyId, Long userId, PurchaseOrder draft) {
         validate(draft);
+        validateReferencesAndRules(companyId, draft);
         draft.setId(null);
         draft.setCompanyId(companyId);
         draft.setCreatedBy(userId);
@@ -84,6 +101,7 @@ public class PurchaseOrderService {
                     "Yalnızca TASLAK durumundaki sipariş düzenlenebilir (mevcut: " + existing.getStatus() + ").");
         }
         validate(updated);
+        validateReferencesAndRules(companyId, updated);
         existing.setSupplierId(updated.getSupplierId());
         existing.setWarehouseId(updated.getWarehouseId());
         existing.setOrderDate(updated.getOrderDate());
@@ -149,6 +167,12 @@ public class PurchaseOrderService {
     public PurchaseOrder approve(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
         PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.APPROVED);
+
+        // bkz. PROGRESS madde 129 BUG-2 - pasif/silinmiş depoya beklenen tedarik yazılmaz.
+        orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
+        // bkz. PROGRESS madde 129 BUG-7 - Maksimum Stok Seviyesi aşımı politikası.
+        assertMaxStockLevelNotExceeded(companyId, order);
+
         for (PurchaseOrderItem it : order.getItems()) {
             stockReservationService.addOnWay(it.getProductId(), it.getQuantity());
         }
@@ -221,6 +245,46 @@ public class PurchaseOrderService {
             order.setStatus(target);
             order.setUpdatedAt(LocalDateTime.now());
         }
+    }
+
+    /** bkz. PROGRESS madde 129 BUG-1 (referans bütünlüğü) + BUG-6 (KDV beyaz listesi). */
+    private void validateReferencesAndRules(Long companyId, PurchaseOrder order) {
+        orderReferenceValidator.requireSupplier(companyId, order.getSupplierId());
+        orderReferenceValidator.requireWarehouse(companyId, order.getWarehouseId());
+        orderReferenceValidator.requireProducts(
+                companyId, order.getItems().stream().map(PurchaseOrderItem::getProductId).toList());
+        orderReferenceValidator.requireAllowedVatRates(
+                companyId, order.getItems().stream().map(PurchaseOrderItem::getVatRate).toList());
+    }
+
+    /** bkz. PROGRESS madde 129 BUG-7 - onay anında öngörülen stok (mevcut + yoldaki + bu sipariş)
+     * ürünün {@code max_stock_level}'ini aşarsa {@code PURCH_MAX_STOCK_EXCEEDED_ACTION} politikası:
+     * {@code BLOCK} → istisna · {@code WARN} → log + devam · {@code ALLOW} (varsayılan) → sessiz. */
+    private void assertMaxStockLevelNotExceeded(Long companyId, PurchaseOrder order) {
+        String action = systemParameterService.getString(companyId, MAX_STOCK_ACTION_PARAM, "ALLOW");
+        if ("ALLOW".equalsIgnoreCase(action)) {
+            return;
+        }
+        for (PurchaseOrderItem it : order.getItems()) {
+            Product p = productRepository.findByIdAndCompanyIdAndIsDeletedFalse(it.getProductId(), companyId).orElse(null);
+            if (p == null || p.getMaxStockLevel() == null || p.getMaxStockLevel().signum() <= 0) {
+                continue;
+            }
+            BigDecimal projected = nz(p.getCurrentStock()).add(nz(p.getQtyOnWay())).add(nz(it.getQuantity()));
+            if (projected.compareTo(p.getMaxStockLevel()) > 0) {
+                String msg = "Maksimum stok seviyesi aşılıyor: " + p.getProductName()
+                        + " (öngörülen: " + strip(projected) + ", maks: " + strip(p.getMaxStockLevel()) + ").";
+                if ("BLOCK".equalsIgnoreCase(action)) {
+                    throw new BusinessRuleViolationException(msg + " Satın Alma Siparişi onaylanamaz.");
+                }
+                log.warn("PURCH_MAX_STOCK_EXCEEDED (WARN) - şirket {}, sipariş {}: {}",
+                        companyId, order.getOrderNumber(), msg);
+            }
+        }
+    }
+
+    private static String strip(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v).stripTrailingZeros().toPlainString();
     }
 
     private void validate(PurchaseOrder order) {

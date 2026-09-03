@@ -95,6 +95,13 @@ public class SalesOrder {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. PROGRESS madde 129 BUG-5 - eşzamanlı dönüşüm/güncelleme yarış durumu koruması.
+     * Hibernate her UPDATE'te arttırır; bayat sürümle kaydeden ikinci istek
+     * {@code ObjectOptimisticLockingFailureException} alır → tüm tx rollback (409). */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SalesOrderItem> items = new ArrayList<>();
 }

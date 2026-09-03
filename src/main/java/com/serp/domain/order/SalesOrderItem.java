@@ -53,4 +53,9 @@ public class SalesOrderItem {
 
     @Column(name = "invoiced_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal invoicedQuantity = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 129 BUG-5 - satır seviyesinde eşzamanlı miktar güncellemesi koruması. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
 }

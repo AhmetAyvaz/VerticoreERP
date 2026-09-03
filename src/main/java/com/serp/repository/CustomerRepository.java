@@ -2,12 +2,17 @@ package com.serp.repository;
 
 import com.serp.domain.sales.Customer;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
     List<Customer> findByCompanyIdAndTaxNumberAndIsDeletedFalse(Long companyId, String taxNumber);
+
+    /** bkz. PROGRESS madde 129 BUG-1 - Sipariş oluşturma/güncellemede müşterinin varlığı +
+     * şirket sahipliği + mantıksal-silinme durumu doğrulanır (eskiden yalnız {@code != null}). */
+    Optional<Customer> findByIdAndCompanyIdAndIsDeletedFalse(Long id, Long companyId);
 
     List<Customer> findByCompanyIdAndIsDeletedFalse(Long companyId);
 

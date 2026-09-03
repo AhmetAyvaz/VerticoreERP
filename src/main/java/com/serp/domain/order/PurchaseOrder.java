@@ -90,6 +90,11 @@ public class PurchaseOrder {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. PROGRESS madde 129 BUG-5 - {@link SalesOrder#version} ile aynı gerekçe. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PurchaseOrderItem> items = new ArrayList<>();
 }

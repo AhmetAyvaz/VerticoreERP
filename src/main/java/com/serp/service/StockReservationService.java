@@ -88,6 +88,21 @@ public class StockReservationService {
         }
     }
 
+    /**
+     * bkz. PROGRESS madde 129 BUG-4 - bir İrsaliye/Fatura GERİ ALINDIĞINDA (iptal, GİB reddi)
+     * sipariş satırının rezervasyonu YENİDEN kurulur. Bu bir "yeni talep" değil, daha önce
+     * GEÇERLİ olan bir taahhüdün geri yüklenmesidir → {@code INV_ALLOW_NEGATIVE_STOCK=BLOCK}
+     * olsa bile KOŞULSUZ artırılır (aksi halde tetikleyen webhook/iptal işlemi hata alıp
+     * rollback olurdu). Servis ürünü yine atlanır.
+     */
+    @Transactional
+    public void reserveForReversal(Long productId, BigDecimal qty) {
+        if (productId == null || !isPositive(qty) || isServiceProduct(productId)) {
+            return;
+        }
+        productRepository.reserveUnconditional(productId, qty);
+    }
+
     /** bkz. bölüm 9 - iptalde YALNIZCA henüz sevk edilmemiş rezervasyon çözülür; negatife düşmez. */
     @Transactional
     public void release(Long productId, BigDecimal qty) {

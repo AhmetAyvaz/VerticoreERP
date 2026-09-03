@@ -44,6 +44,9 @@ public class OrderDto {
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
     private List<OrderItemDto> items = new ArrayList<>();
+    /** bkz. PROGRESS madde 129 BUG-5 - optimistic locking sürüm sayacı (salt-okunur yanıt;
+     * her başarılı güncellemede artar). */
+    private Long version;
     /** Salt-okunur (yanıt) - bağlı belge sayıları (İrsaliye/Fatura) - LinkedDocumentsModal için. */
     private Integer linkedDeliveryNoteCount;
     private Integer linkedInvoiceCount;

@@ -15,6 +15,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByCompanyIdAndStockCodeAndIsDeletedFalse(Long companyId, String stockCode);
 
+    /** bkz. PROGRESS madde 129 BUG-1 - Sipariş kalemlerindeki her ürün için varlık + şirket +
+     * mantıksal-silinme doğrulaması. */
+    Optional<Product> findByIdAndCompanyIdAndIsDeletedFalse(Long id, Long companyId);
+
     /** bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ..." master prompt bölüm 2, kural 3
      * (Eşzamanlılık Güvenliği) - stok düşüm/artırım işlemlerinde race condition'ı engellemek
      * için `SELECT ... FOR UPDATE` (Pessimistic Locking). Yalnızca {@link

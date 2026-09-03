@@ -77,7 +77,7 @@ public class PurchaseOrderToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         boolean anyLine = false;
         for (PurchaseOrderItem oi : order.getItems()) {
-            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+            BigDecimal remaining = directInvoiceRemaining(oi);
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -167,7 +167,7 @@ public class PurchaseOrderToInvoiceService {
         boolean anyLine = false;
         for (PurchaseOrder order : orders) {
             for (PurchaseOrderItem oi : order.getItems()) {
-                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+                BigDecimal remaining = directInvoiceRemaining(oi);
                 if (remaining.signum() <= 0) {
                     continue;
                 }
@@ -218,6 +218,13 @@ public class PurchaseOrderToInvoiceService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** bkz. PROGRESS madde 129 BUG-3 - {@link SalesOrderToInvoiceService#directInvoiceRemaining}
+     * ile aynı: doğrudan sipariş→fatura kalanı {@code quantity - max(received, invoiced)}. */
+    static BigDecimal directInvoiceRemaining(PurchaseOrderItem oi) {
+        BigDecimal consumed = nz(oi.getReceivedQuantity()).max(nz(oi.getInvoicedQuantity()));
+        return nz(oi.getQuantity()).subtract(consumed);
     }
 
     private static String strip(BigDecimal v) {

@@ -51,4 +51,9 @@ public class PurchaseOrderItem {
 
     @Column(name = "invoiced_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal invoicedQuantity = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 129 BUG-5. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
 }
