@@ -421,6 +421,12 @@ public class SalesInvoiceController {
         // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-046/096/107], [TC-FIYAT-002]) ──
         invoice.setHeaderDiscountAmount(request.getHeaderDiscountAmount() == null
                 ? BigDecimal.ZERO : request.getHeaderDiscountAmount());
+        // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi oranı (istemci; boşsa parametreden).
+        invoice.setAccommodationTaxRate(request.getAccommodationTaxRate() != null
+                ? request.getAccommodationTaxRate()
+                : (Boolean.TRUE.equals(request.getApplyAccommodationTax())
+                        ? systemParameterService.getBigDecimal(companyId, "TAX_ACCOMMODATION_RATE", new BigDecimal("2.0"))
+                        : BigDecimal.ZERO));
         invoice.setDeliveryTerms(blankNull(request.getDeliveryTerms()));
         invoice.setPaymentMeansCode(blankNull(request.getPaymentMeansCode()));
         // İstisna / özel matrah: invoice_type ISTISNA/IHRACAT ise gerekçe kodu ZORUNLU (GİB).
@@ -466,6 +472,7 @@ public class SalesInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         BigDecimal withholdingTotal = BigDecimal.ZERO;
+        BigDecimal specialTaxTotal = BigDecimal.ZERO;   // bkz. madde 135 ([TC-VERGI-050]) - ÖTV (net'e katlanır)
         for (InvoiceItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -514,6 +521,23 @@ public class SalesInvoiceController {
                     pricingQty, effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
                     itemDto.getDiscountAmount(), itemDto.getVatRate(), pricingMultiplier);
 
+            // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV: net üzerinden hesaplanır, KDV
+            // matrahına DAHİL edilir (KDV = (net + ÖTV) × oran). Ürün kartı ÖTV alanlarından gelir.
+            BigDecimal lineSpecialTax = BigDecimal.ZERO;
+            if (itemDto.getProductId() != null) {
+                var prodForTax = productRepository.findById(itemDto.getProductId()).orElse(null);
+                if (prodForTax != null && Boolean.TRUE.equals(prodForTax.getIsSpecialTaxLiable())) {
+                    BigDecimal baseQty = pricingQty.multiply(pricingMultiplier);
+                    lineSpecialTax = com.serp.service.SpecialTaxCalculator.lineSpecialTax(
+                            totals.net(), baseQty, prodForTax.getSpecialTaxRate(), prodForTax.getSpecialTaxFixedAmount());
+                }
+            }
+            BigDecimal effVat = lineSpecialTax.signum() > 0
+                    ? com.serp.service.SpecialTaxCalculator.vatOnNetPlusSpecial(totals.net(), lineSpecialTax, itemDto.getVatRate())
+                    : totals.vat();
+            BigDecimal effLineBase = totals.net().add(lineSpecialTax);   // KDV matrahı (net + ÖTV)
+            BigDecimal effGrand = effLineBase.add(effVat);
+
             // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV kısmi tevkifatı: kalem tevkifat
             // kodu (istemci veya ürün varsayılanı) → kesir → tevkif edilen KDV (alt sınır kontrollü).
             String whCode = itemDto.getWithholdingCode();
@@ -534,7 +558,7 @@ public class SalesInvoiceController {
                 BigDecimal lowerLimit = systemParameterService.getBigDecimal(
                         companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO);
                 withheldVat = com.serp.service.WithholdingCalculator.withheldVat(
-                        totals.vat(), totals.grand(), whNum, whDen, lowerLimit);
+                        effVat, effGrand, whNum, whDen, lowerLimit);
             } else {
                 whCode = null;
             }
@@ -577,7 +601,8 @@ public class SalesInvoiceController {
             item.setUnitCode(blankNull(itemDto.getUnitCode()));
             item.setCatchWeight(itemDto.getCatchWeight());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
-            item.setLineTotal(totals.grand());
+            item.setSpecialTaxAmount(lineSpecialTax);
+            item.setLineTotal(effGrand);
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları istemciden
             // aktarılır (fiyat hesabının TEK OTORİTESİ backend engine'dir - RULE-001; istemci yalnızca
             // /api/v1/pricing/calculate sonucunu taşır). RULE-002: bu alanlar yalnızca DRAFT create/
@@ -603,8 +628,9 @@ public class SalesInvoiceController {
             item.setPricingSnapshot(serverPriced && lp.pricingSnapshot != null ? lp.pricingSnapshot : itemDto.getPricingSnapshot());
             item.setInvoice(invoice);
             invoice.getItems().add(item);
-            net = net.add(totals.net());
-            vat = vat.add(totals.vat());
+            net = net.add(totals.net()).add(lineSpecialTax);
+            vat = vat.add(effVat);
+            specialTaxTotal = specialTaxTotal.add(lineSpecialTax);
             withholdingTotal = withholdingTotal.add(withheldVat);
         }
         // bkz. PROGRESS madde 132 FAZ A ([TC-FIYAT-002]) - belge (dip) iskontosu: matrahı ve
@@ -619,6 +645,19 @@ public class SalesInvoiceController {
             vat = vat.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP);
             net = net.subtract(headerDisc);
         }
+        // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi (%2): konaklama hizmet bedeli
+        // (KDV hariç, ÖTV hariç) üzerinden; KDV matrahına DAHİL DEĞİL, net toplama eklenir.
+        BigDecimal accRate = invoice.getAccommodationTaxRate() != null && invoice.getAccommodationTaxRate().signum() > 0
+                ? invoice.getAccommodationTaxRate()
+                : BigDecimal.ZERO;
+        BigDecimal accAmount = BigDecimal.ZERO;
+        if (accRate.signum() > 0) {
+            accAmount = com.serp.service.SpecialTaxCalculator.accommodationTax(net.subtract(specialTaxTotal), accRate);
+            net = net.add(accAmount);
+        }
+        invoice.setAccommodationTaxRate(accRate);
+        invoice.setAccommodationTaxAmount(accAmount);
+        invoice.setSpecialTaxTotal(specialTaxTotal);
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));

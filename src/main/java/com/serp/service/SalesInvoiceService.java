@@ -262,9 +262,17 @@ public class SalesInvoiceService {
         //     büyük defter (120) penceresi oluşur.
         //   ON_APPROVE → yevmiye fişi ONAY anında kesilir (yardımcı defter = büyük defter
         //     senkron); confirmEfatura idempotent olduğundan tekrar kesmez.
+        // bkz. PROGRESS madde 135 ([TC-MIZAN-003]) - varsayılan artık ON_APPROVE (yardımcı defter =
+        // büyük defter senkron). Ayrıca e-Arşiv / kağıt faturada GİB "Onaylandı" adımı olmadığından
+        // (confirmEfatura tetiklenmeyebilir) yevmiye DAİMA onay anında kesilir - aksi halde 120
+        // ALICILAR mizana hiç yansımaz.
         String journalMoment = systemParameterService.getString(
-                invoice.getCompanyId(), "SALES_INV_JOURNAL_MOMENT", "ON_CONFIRM");
-        if ("ON_APPROVE".equals(journalMoment)) {
+                invoice.getCompanyId(), "SALES_INV_JOURNAL_MOMENT", "ON_APPROVE");
+        boolean noGibConfirmStep = invoice.getInvoiceProfile() != null
+                && (invoice.getInvoiceProfile().toUpperCase().contains("EARSIV")
+                        || invoice.getInvoiceProfile().toUpperCase().contains("ARSIV")
+                        || invoice.getInvoiceProfile().toUpperCase().contains("KAGIT"));
+        if ("ON_APPROVE".equals(journalMoment) || noGibConfirmStep) {
             postApprovalJournalOnce(invoice, approvedByUserId);
         }
 
@@ -370,7 +378,8 @@ public class SalesInvoiceService {
                 invoice.getPaymentMeansCode(), invoice.getDueDate(), null,
                 ublDelivery(invoice), ublInternetSales(invoice),
                 invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
-                invoice.getNotes()));
+                invoice.getNotes(),
+                invoice.getSpecialTaxTotal(), invoice.getAccommodationTaxAmount()));
 
         EInvoiceIntegratorClient.IntegratorSendResult result =
                 eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, xml);
@@ -487,6 +496,35 @@ public class SalesInvoiceService {
                                     + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
                 });
         postCogs(invoice, userId);
+        postSpecialTax(invoice, userId, false);
+    }
+
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV/konaklama vergisi
+     * reklasifikasyonu (600.01 → 360.05/360.06). {@code cancelled=true} ise ters kayıt. */
+    private void postSpecialTax(Invoice invoice, Long userId, boolean cancelled) {
+        BigDecimal otv = nzTax(invoice.getSpecialTaxTotal());
+        BigDecimal acc = nzTax(invoice.getAccommodationTaxAmount());
+        if (otv.signum() <= 0 && acc.signum() <= 0) {
+            return;
+        }
+        PostingContext ctx = PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(cancelled ? PostingEventType.SPECIAL_TAX_CANCELLED : PostingEventType.SPECIAL_TAX_POSTED)
+                .sourceDocumentId(invoice.getId())
+                .grandTotal(otv.add(acc))
+                .specialTaxTotal(otv)
+                .accommodationTaxTotal(acc)
+                .currency(invoice.getCurrency())
+                .fxRateDate(invoice.getInvoiceDate())
+                .entryDate(cancelled ? java.time.LocalDate.now() : invoice.getInvoiceDate())
+                .createdBy(userId)
+                .description((cancelled ? "İptal - " : "") + "Özel Vergiler (ÖTV/Konaklama) - Fatura " + invoice.getInvoiceNumber())
+                .build();
+        journalPostingService.postOrWarn(ctx);
+    }
+
+    private static BigDecimal nzTax(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     /** bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - Satılan Malın Maliyeti fişi (621.01
@@ -715,6 +753,9 @@ public class SalesInvoiceService {
                         journalEntryRepository.save(reversalEntry);
                     });
         }
+
+        // bkz. PROGRESS madde 135 - ÖTV/konaklama reklasifikasyonunun ters kaydı.
+        postSpecialTax(invoice, cancelledByUserId, true);
 
         Hibernate.initialize(invoice.getItems());
         return invoice;

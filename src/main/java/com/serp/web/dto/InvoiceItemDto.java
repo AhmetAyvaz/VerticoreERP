@@ -36,6 +36,8 @@ public class InvoiceItemDto {
     private String lotNo;
     private String serialNo;
     private java.time.LocalDate expiryDate;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - kaleme isabet eden ÖTV (salt-okunur, sunucu). */
+    private BigDecimal specialTaxAmount;
     private BigDecimal lineTotal;
     /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
     private BigDecimal unitMultiplier;

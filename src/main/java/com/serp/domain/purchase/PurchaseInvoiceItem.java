@@ -58,6 +58,10 @@ public class PurchaseInvoiceItem {
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - alış tarafında ÖTV (maliyete dahil / 153). */
+    @Column(name = "special_tax_amount", precision = 18, scale = 2, nullable = false)
+    private java.math.BigDecimal specialTaxAmount = BigDecimal.ZERO;
+
     /** bkz. GÖREV bölüm 4 (madde 46) - bkz. InvoiceItem.unitMultiplier ile AYNI ilke. */
     @Column(name = "unit_multiplier", precision = 18, scale = 4)
     private BigDecimal unitMultiplier = BigDecimal.ONE;

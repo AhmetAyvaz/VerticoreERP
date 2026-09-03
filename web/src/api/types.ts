@@ -225,6 +225,11 @@ export interface Product {
   isCatchWeight?: boolean
   nominalWeight?: number
   weightTolerancePct?: number
+  /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV'ye tabi ürün. */
+  isSpecialTaxLiable?: boolean
+  specialTaxCode?: string
+  specialTaxRate?: number
+  specialTaxFixedAmount?: number
 }
 
 /** bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - ürün alternatif birimi. */
@@ -287,6 +292,8 @@ export interface InvoiceItem {
   expiryDate?: string
   productionDate?: string
   supplierBatchRef?: string
+  /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - kaleme isabet eden ÖTV (salt-okunur). */
+  specialTaxAmount?: number
   lineTotal?: number
   /** bkz. GÖREV bölüm 4 (madde 46) - Ikincil Birim secilince gonderilen carpan (Ana Birim'de 1). */
   unitMultiplier?: number
@@ -883,6 +890,11 @@ export interface Invoice {
   taxExemptionReason?: string
   exchangeRate?: number
   headerDiscountAmount?: number
+  /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (salt-okunur) + konaklama vergisi. */
+  specialTaxTotal?: number
+  applyAccommodationTax?: boolean
+  accommodationTaxRate?: number
+  accommodationTaxAmount?: number
   deliveryTerms?: string
   paymentMeansCode?: string
   earsivSiteUrl?: string

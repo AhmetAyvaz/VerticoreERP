@@ -14,6 +14,8 @@ import { FixedAssetsPage } from './pages/accounting/FixedAssetsPage'
 import { PeriodEndClosePage } from './pages/accounting/PeriodEndClosePage'
 import { NoteRediscountPage } from './pages/accounting/NoteRediscountPage'
 import { SubLedgerReconciliationPage } from './pages/accounting/SubLedgerReconciliationPage'
+import { TaxDeclarationsPage } from './pages/accounting/TaxDeclarationsPage'
+import { ProfessionalReceiptsPage } from './pages/accounting/ProfessionalReceiptsPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
@@ -263,6 +265,8 @@ function App() {
           <Route path="accounting/operations/period-end-close" element={<PeriodEndClosePage />} />
           <Route path="accounting/operations/note-rediscount" element={<NoteRediscountPage />} />
           <Route path="accounting/reports/sub-ledger-reconciliation" element={<SubLedgerReconciliationPage />} />
+          <Route path="accounting/reports/tax-declarations" element={<TaxDeclarationsPage />} />
+          <Route path="accounting/operations/professional-receipts" element={<ProfessionalReceiptsPage />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />

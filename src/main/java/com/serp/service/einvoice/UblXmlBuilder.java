@@ -79,7 +79,27 @@ public class UblXmlBuilder {
             String paymentMeansCode, LocalDate dueDate, String iban,
             Delivery delivery, InternetSales internetSales,
             String orderNumber, LocalDate orderDate, String despatchNumber, LocalDate despatchDate,
-            String notes) {}
+            String notes,
+            /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV/ÖİV + konaklama vergisi. */
+            BigDecimal specialTaxTotal, BigDecimal accommodationTaxTotal) {
+
+        /** Geriye-uyumlu (madde 135 öncesi) - özel vergisiz. */
+        public InvoiceUbl(
+                String documentId, String uuid, LocalDate issueDate,
+                String invoiceTypeCode, String profileId, String currency, BigDecimal exchangeRate,
+                Party supplier, Party customer, List<Line> lines,
+                BigDecimal netTotal, BigDecimal vatTotal, BigDecimal grandTotal,
+                BigDecimal withholdingTaxTotal, BigDecimal headerDiscount,
+                String paymentMeansCode, LocalDate dueDate, String iban,
+                Delivery delivery, InternetSales internetSales,
+                String orderNumber, LocalDate orderDate, String despatchNumber, LocalDate despatchDate,
+                String notes) {
+            this(documentId, uuid, issueDate, invoiceTypeCode, profileId, currency, exchangeRate,
+                    supplier, customer, lines, netTotal, vatTotal, grandTotal, withholdingTaxTotal, headerDiscount,
+                    paymentMeansCode, dueDate, iban, delivery, internetSales,
+                    orderNumber, orderDate, despatchNumber, despatchDate, notes, null, null);
+        }
+    }
 
     private static String blankToDash(String s) {
         return s == null || s.isBlank() ? "-" : s;
@@ -194,6 +214,28 @@ public class UblXmlBuilder {
         xml.append("      <cac:TaxCategory><cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
         xml.append("    </cac:TaxSubtotal>\n");
         xml.append("  </cac:TaxTotal>\n");
+
+        // bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV/ÖİV (4171) + Konaklama Vergisi (0059).
+        BigDecimal otv = nz(d.specialTaxTotal());
+        if (otv.signum() > 0) {
+            xml.append("  <cac:TaxTotal>\n");
+            xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(otv)).append("</cbc:TaxAmount>\n");
+            xml.append("    <cac:TaxSubtotal>\n");
+            xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(otv)).append("</cbc:TaxAmount>\n");
+            xml.append("      <cac:TaxCategory><cac:TaxScheme><cbc:Name>OTV</cbc:Name><cbc:TaxTypeCode>4171</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
+            xml.append("    </cac:TaxSubtotal>\n");
+            xml.append("  </cac:TaxTotal>\n");
+        }
+        BigDecimal acc = nz(d.accommodationTaxTotal());
+        if (acc.signum() > 0) {
+            xml.append("  <cac:TaxTotal>\n");
+            xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(acc)).append("</cbc:TaxAmount>\n");
+            xml.append("    <cac:TaxSubtotal>\n");
+            xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(acc)).append("</cbc:TaxAmount>\n");
+            xml.append("      <cac:TaxCategory><cac:TaxScheme><cbc:Name>KONAKLAMA VERGISI</cbc:Name><cbc:TaxTypeCode>0059</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
+            xml.append("    </cac:TaxSubtotal>\n");
+            xml.append("  </cac:TaxTotal>\n");
+        }
 
         // Tevkif edilen KDV toplamı
         if (wh.signum() > 0) {

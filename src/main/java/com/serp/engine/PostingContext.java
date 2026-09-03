@@ -36,6 +36,10 @@ public class PostingContext {
     /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - belgenin toplam tevkif edilen KDV'si.
      * Satışta: 391 bu kadar azalır (alıcının yükümlülüğü). Alışta: 360.03'e sorumlu sıfatıyla. */
     private final BigDecimal withholdingVatTotal;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - belgenin ÖTV/ÖİV toplamı (600 → 360.05). */
+    private final BigDecimal specialTaxTotal;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-052]) - belgenin konaklama vergisi toplamı (600 → 360.06). */
+    private final BigDecimal accommodationTaxTotal;
     private final LocalDate entryDate;
     /** bkz. PROGRESS madde 131 (test.md LOGIC-06) - dövizli belge tutarlarının TL karşılığı bu
      * tarihteki kurla hesaplanır (null → {@code entryDate}). Storno/iptal fişleri, orijinal
@@ -85,6 +89,8 @@ public class PostingContext {
             case "vat_total" -> vatTotal;
             case "grand_total" -> grandTotal;
             case "cost_total" -> costTotal;
+            case "special_tax_total" -> specialTaxTotal;
+            case "accommodation_tax_total" -> accommodationTaxTotal;
             case "withholding_vat_total" -> withholdingVatTotal;
             // bkz. PROGRESS madde 132 FAZ A - tevkifatlı yevmiye kuralının koşulu.
             case "withholding_present" -> String.valueOf(withholdingVatTotal != null && withholdingVatTotal.signum() > 0);

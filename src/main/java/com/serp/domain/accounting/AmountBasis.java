@@ -37,5 +37,11 @@ public enum AmountBasis {
     /** grand_total − tevkif KDV (satışta alıcının ödediği / alışta satıcıya ödenen tutar). */
     GRAND_MINUS_WITHHOLDING,
     /** vat_total − tevkif KDV (satıcının GERÇEK 391 KDV yükümlülüğü). */
-    VAT_MINUS_WITHHOLDING
+    VAT_MINUS_WITHHOLDING,
+
+    // ── bkz. PROGRESS madde 135 - Özel Vergiler ([TC-VERGI-050 / TC-VERGI-052]) ──
+    /** Belgenin toplam ÖTV/ÖİV tutarı (600 → 360.05 reklasifikasyonu). */
+    SPECIAL_TAX_TOTAL,
+    /** Belgenin konaklama vergisi tutarı (600 → 360.06 reklasifikasyonu). */
+    ACCOMMODATION_TAX_TOTAL
 }

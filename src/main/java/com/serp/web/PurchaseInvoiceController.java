@@ -264,6 +264,7 @@ public class PurchaseInvoiceController {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         BigDecimal withholdingTotal = BigDecimal.ZERO;
+        BigDecimal specialTaxTotal = BigDecimal.ZERO;   // bkz. madde 135 ([TC-VERGI-050])
         for (PurchaseInvoiceItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -295,6 +296,22 @@ public class PurchaseInvoiceController {
             LineTotals totals = PricingCalculator.computeLine(
                     pricingQty, effectiveUnitPrice, null, null, null, itemDto.getVatRate(), pricingMultiplier);
 
+            // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - alış tarafında ÖTV: maliyete dahil (net+ÖTV),
+            // KDV = (net+ÖTV) × oran (191 indirilecek KDV).
+            BigDecimal lineSpecialTax = BigDecimal.ZERO;
+            if (itemDto.getProductId() != null) {
+                var prodForTax = productRepository.findById(itemDto.getProductId()).orElse(null);
+                if (prodForTax != null && Boolean.TRUE.equals(prodForTax.getIsSpecialTaxLiable())) {
+                    BigDecimal baseQty = pricingQty.multiply(pricingMultiplier);
+                    lineSpecialTax = com.serp.service.SpecialTaxCalculator.lineSpecialTax(
+                            totals.net(), baseQty, prodForTax.getSpecialTaxRate(), prodForTax.getSpecialTaxFixedAmount());
+                }
+            }
+            BigDecimal effVat = lineSpecialTax.signum() > 0
+                    ? com.serp.service.SpecialTaxCalculator.vatOnNetPlusSpecial(totals.net(), lineSpecialTax, itemDto.getVatRate())
+                    : totals.vat();
+            BigDecimal effGrand = totals.net().add(lineSpecialTax).add(effVat);
+
             // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - alış tarafı KDV tevkifatı (sorumlu sıfatıyla).
             String whCode = itemDto.getWithholdingCode();
             if ((whCode == null || whCode.isBlank()) && itemDto.getProductId() != null) {
@@ -311,7 +328,7 @@ public class PurchaseInvoiceController {
                                 "Geçersiz/pasif tevkifat kodu: " + itemDto.getWithholdingCode()));
                 whNum = wtc.getNumerator();
                 whDen = wtc.getDenominator();
-                withheldVat = com.serp.service.WithholdingCalculator.withheldVat(totals.vat(), totals.grand(),
+                withheldVat = com.serp.service.WithholdingCalculator.withheldVat(effVat, effGrand,
                         whNum, whDen, systemParameterService.getBigDecimal(companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO));
             } else {
                 whCode = null;
@@ -336,16 +353,19 @@ public class PurchaseInvoiceController {
             item.setUnitCode(blankNull(itemDto.getUnitCode()));
             item.setCatchWeight(itemDto.getCatchWeight());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
-            item.setLineTotal(totals.grand());
+            item.setSpecialTaxAmount(lineSpecialTax);
+            item.setLineTotal(effGrand);
             item.setPurchaseInvoice(invoice);
             invoice.getItems().add(item);
-            net = net.add(totals.net());
-            vat = vat.add(totals.vat());
+            net = net.add(totals.net()).add(lineSpecialTax);
+            vat = vat.add(effVat);
+            specialTaxTotal = specialTaxTotal.add(lineSpecialTax);
             withholdingTotal = withholdingTotal.add(withheldVat);
         }
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
+        invoice.setSpecialTaxTotal(specialTaxTotal);
         invoice.setWithholdingTaxTotal(withholdingTotal);
 
         return invoice;

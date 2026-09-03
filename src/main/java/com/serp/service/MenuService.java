@@ -218,6 +218,10 @@ public class MenuService {
             MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Mutabakat", "FINANCE"),
             // bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-009]) - alt defter ↔ mizan mutabakatı.
             MenuEntryDefinition.always("/accounting/reports/sub-ledger-reconciliation", "Alt Defter / Mizan Mutabakatı", "ACCOUNTING"),
+            // bkz. PROGRESS madde 135 ([TC-VERGI-142/143]) - Ba/Bs + KDV1 + Muhtasar beyanname hazırlık.
+            MenuEntryDefinition.always("/accounting/reports/tax-declarations", "Beyanname Hazırlık (Ba/Bs · KDV · Muhtasar)", "ACCOUNTING"),
+            // bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu.
+            MenuEntryDefinition.always("/accounting/operations/professional-receipts", "e-SMM / e-Müstahsil Makbuzu", "ACCOUNTING"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
             // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -

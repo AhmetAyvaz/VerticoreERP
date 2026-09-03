@@ -1416,6 +1416,35 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `findByIdForUpdate` (PESSIMISTIC_WRITE) ile korunuyor; çek/senet durum geçişi de kilitlendi. Test:
     `Madde134PerfIndexTest` (2). Full suite 294/294. Kalan: sunucu-taraflı sayfalama/arama.
 
+- [ ] 135. feat: **KALAN DENETİM MADDELERİ — Full-stack (UI dahil)** (`test_audit_results.md` açık 39+1 madde,
+  BÖLÜM BÖLÜM). Her madde DB→Servis→API→React ekranı→test dikey dilim olarak kapatılır.
+  - **BÖLÜM A — TAMAMLANDI (6/6):**
+    - **A1 [TC-VERGI-050/052] — ÇÖZÜLDÜ:** V115. ÖTV/ÖİV çoklu vergi motoru. `products` + `is_special_tax_liable`
+      / `special_tax_code` / `special_tax_rate` (nispi) / `special_tax_fixed_amount` (maktu). `invoice_items` /
+      `purchase_invoice_items` + `special_tax_amount`. `invoices` + `special_tax_total` / `accommodation_tax_rate`
+      / `accommodation_tax_amount`. `SpecialTaxCalculator`: ÖTV = net×oran + baseQty×maktu, **KDV = (net+ÖTV)×oran**
+      (ÖTV matraha dahil). Konaklama vergisi %2 KDV matrahına dahil DEĞİL. `SalesInvoiceController` /
+      `PurchaseInvoiceController` ÖTV'yi net'e katlar; `SPECIAL_TAX_POSTED` yevmiye kuralı (600.01 → 360.05 ÖTV +
+      360.06 Konaklama) + iptal ters kaydı; yeni `AmountBasis.SPECIAL_TAX_TOTAL`/`ACCOMMODATION_TAX_TOTAL` +
+      strateji. `UblXmlBuilder` `cac:TaxTotal` (4171 ÖTV, 0059 Konaklama). UI: ürün kartı "Özel Vergiler" kartı +
+      fatura dip toplamda ÖTV satırı + "Konaklama Vergisi (%2)" onay kutusu. TDHP 360.05/06/07. Test:
+      `Madde135SpecialTaxTest` (2).
+    - **A2 [TC-VERGI-142/143] — ÇÖZÜLDÜ:** V116. `TaxDeclarationService` — Ba/Bs (mükellef bazında aylık ≥ eşik
+      alım/satım), KDV1 (391 hesaplanan / 191 indirilecek / 190 devir / 360.03 tevkifat / 360.05-07 özel vergi →
+      ödenecek/devreden), Muhtasar (360.01 GV+DV stopajı + 360.03 + 361 SGK). Yeni sekmeli ekran
+      `/accounting/reports/tax-declarations` + Excel dışa aktarım. TDHP 190 Devreden KDV. GİB XML/BEDS Faz 2.
+    - **A3 [TC-VERGI-105/106] — ÇÖZÜLDÜ:** V117. `professional_receipts` + `ProfessionalReceipt` + `ProfessionalReceiptService`:
+      SMM (770.30 + 191 BORÇ / 360.09 GVK stopajı + Kasa/Banka), Müştahsil (153.01 BORÇ / 360.09 + Kasa/Banka),
+      GVK 94 stopajı (SMM %20, müstahsil %2) parametrik; iptal ters kaydı. Yeni ekran
+      `/accounting/operations/professional-receipts` (liste + form). TDHP 360.09, 770.30. e-Belge gönderimi Faz 2.
+      Test: `Madde135ProfessionalReceiptTest` (2).
+    - **A4 [TC-MIZAN-003 / TC-MIZAN-001-002] — ÇÖZÜLDÜ:** V118. `SALES_INV_JOURNAL_MOMENT` varsayılanı
+      ON_CONFIRM → **ON_APPROVE** (seed değerinde kalmış satırlar); e-Arşiv/kağıt faturada GİB onay adımı
+      olmadığından yevmiye DAİMA onay anında kesilir. Hesap silme guard'ına **aktif Yevmiye Otomasyon kuralı
+      kullanımı** kontrolü eklendi (mevcut alt-hesap + yevmiye hareketi + kasa/banka kontrollerine ek).
+      TC-VERGI-052 (konaklama) A1'de.
+  - Testler: `Madde135SpecialTaxTest` (2) + `Madde135ProfessionalReceiptTest` (2). Full suite **298/298** yeşil.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

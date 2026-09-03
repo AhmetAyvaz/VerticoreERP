@@ -74,6 +74,18 @@ public class Product {
     @Column(name = "weight_tolerance_pct", precision = 5, scale = 2, nullable = false)
     private BigDecimal weightTolerancePct = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV'ye tabi ürün. {@code specialTaxRate}
+     * nispi (%), {@code specialTaxFixedAmount} maktu (ana birim başına); ikisi de kullanılabilir.
+     * ÖTV, KDV matrahına DAHİL edilir. */
+    @Column(name = "is_special_tax_liable", nullable = false)
+    private Boolean isSpecialTaxLiable = false;
+    @Column(name = "special_tax_code", length = 20)
+    private String specialTaxCode;
+    @Column(name = "special_tax_rate", precision = 9, scale = 4, nullable = false)
+    private BigDecimal specialTaxRate = BigDecimal.ZERO;
+    @Column(name = "special_tax_fixed_amount", precision = 18, scale = 4, nullable = false)
+    private BigDecimal specialTaxFixedAmount = BigDecimal.ZERO;
+
     @Column(name = "sales_price", precision = 18, scale = 2)
     private BigDecimal salesPrice = BigDecimal.ZERO;
 

@@ -49,7 +49,7 @@ function daysAgoIso(days: number): string {
 interface WithholdingCode { code: string; name: string; numerator: number; denominator: number }
 interface ExemptionReason { code: string; name: string; appliesTo: string }
 
-function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = []) {
+function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = [], product?: Product) {
   // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde brüt = fiili ağırlık × birim fiyat.
   const catchWeightLine = (item.catchWeight || 0) > 0
   const multiplier = catchWeightLine ? 1 : item.unitMultiplier || 1
@@ -63,12 +63,17 @@ function computeLineTotals(item: FormItem, whCodes: WithholdingCode[] = []) {
   let net = afterD2 - (item.discountAmount || 0)
   if (net < 0) net = 0
   net = Math.round(net * 100) / 100
-  const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
+  // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV: net üzerinden, KDV matrahına DAHİL.
+  let specialTax = 0
+  if (product?.isSpecialTaxLiable) {
+    specialTax = Math.round((net * (product.specialTaxRate || 0) / 100 + effectiveQty * multiplier * (product.specialTaxFixedAmount || 0)) * 100) / 100
+  }
+  const vat = Math.round(((net + specialTax) * (item.vatRate || 0)) / 100 * 100) / 100
   // bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - tevkif edilen KDV (kesir × hesaplanan KDV).
   let withheld = 0
   const wc = item.withholdingCode ? whCodes.find((w) => w.code === item.withholdingCode) : undefined
   if (wc && vat > 0) withheld = Math.round((vat * wc.numerator) / wc.denominator * 100) / 100
-  return { gross, net, vat, grand: net + vat, withheld }
+  return { gross, net: net + specialTax, specialTax, vat, grand: net + specialTax + vat, withheld }
 }
 
 /** bkz. PROGRESS madde 126 FAZ 5 - DRAFT fatura düzenlemede, kayıtlı snapshot alanlarından
@@ -158,6 +163,9 @@ export function SalesInvoiceFormPage() {
   const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
   const [exemptionReasons, setExemptionReasons] = useState<ExemptionReason[]>([])
   const [headerDiscountAmount, setHeaderDiscountAmount] = useState(0)
+  // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi (%2).
+  const [applyAccommodationTax, setApplyAccommodationTax] = useState(false)
+  const accommodationRate = 2
   const [taxExemptionReasonCode, setTaxExemptionReasonCode] = useState('')
   const [deliveryTerms, setDeliveryTerms] = useState('')
   const [earsiv, setEarsiv] = useState({ siteUrl: '', paymentMethod: '', paymentAgent: '', paymentDate: '', carrierVkn: '', carrierName: '', shipmentDate: '' })
@@ -281,6 +289,7 @@ export function SalesInvoiceFormPage() {
       setInvoiceNumber(inv.invoiceNumber ?? '')
       // bkz. PROGRESS madde 132 FAZ A
       setHeaderDiscountAmount(inv.headerDiscountAmount ?? 0)
+      setApplyAccommodationTax((inv.accommodationTaxRate ?? 0) > 0)
       setTaxExemptionReasonCode(inv.taxExemptionReasonCode ?? '')
       setDeliveryTerms(inv.deliveryTerms ?? '')
       setEarsiv({
@@ -522,10 +531,10 @@ export function SalesInvoiceFormPage() {
 
   const rawTotals = items.reduce(
     (acc, item) => {
-      const t = computeLineTotals(item, whCodes)
-      return { gross: acc.gross + t.gross, net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand, withheld: acc.withheld + t.withheld }
+      const t = computeLineTotals(item, whCodes, products.find((p) => p.id === item.productId))
+      return { gross: acc.gross + t.gross, net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand, withheld: acc.withheld + t.withheld, specialTax: acc.specialTax + t.specialTax }
     },
-    { gross: 0, net: 0, vat: 0, grand: 0, withheld: 0 },
+    { gross: 0, net: 0, vat: 0, grand: 0, withheld: 0, specialTax: 0 },
   )
   // bkz. PROGRESS madde 132 FAZ A ([TC-FIYAT-002]) - belge (dip) iskontosu matrahı ve KDV'yi orantılı azaltır.
   const totals = (() => {
@@ -535,7 +544,11 @@ export function SalesInvoiceFormPage() {
       vat = Math.round(vat * ratio * 100) / 100
       net = Math.round((net - headerDiscountAmount) * 100) / 100
     }
-    return { gross: rawTotals.gross, net, vat, grand: net + vat, withheld: rawTotals.withheld }
+    // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi %2 (KDV matrahına dahil değil).
+    const accBase = net - rawTotals.specialTax
+    const accAmount = applyAccommodationTax ? Math.round(accBase * accommodationRate) / 100 : 0
+    net = Math.round((net + accAmount) * 100) / 100
+    return { gross: rawTotals.gross, net, vat, grand: net + vat, withheld: rawTotals.withheld, specialTax: rawTotals.specialTax, accAmount }
   })()
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -592,6 +605,7 @@ export function SalesInvoiceFormPage() {
         notes: notesActive ? notes || undefined : undefined,
         // bkz. PROGRESS madde 132 FAZ A - tevkifat / istisna / dip iskonto / e-Arşiv internet satış
         headerDiscountAmount: headerDiscountAmount > 0 ? headerDiscountAmount : undefined,
+        applyAccommodationTax: applyAccommodationTax || undefined,
         taxExemptionReasonCode: taxExemptionReasonCode || undefined,
         deliveryTerms: deliveryTerms || undefined,
         earsivSiteUrl: earsiv.siteUrl || undefined,
@@ -868,7 +882,7 @@ export function SalesInvoiceFormPage() {
             <tbody>
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
-                const lineTotals = computeLineTotals(item, whCodes)
+                const lineTotals = computeLineTotals(item, whCodes, product)
                 return (
                   <tr key={index}>
                     {productIdActive && (
@@ -1082,6 +1096,19 @@ export function SalesInvoiceFormPage() {
                 <input type="number" step="0.01" min={0} value={headerDiscountAmount}
                   onChange={(e) => setHeaderDiscountAmount(Math.max(0, Number(e.target.value)))}
                   disabled={isReadOnly} style={{ width: '110px', textAlign: 'right' }} />
+              </label>
+              {totals.specialTax > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>ÖTV (matraha dahil)</span>
+                  <span>{money(totals.specialTax)}</span>
+                </div>
+              )}
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <span>
+                  <input type="checkbox" checked={applyAccommodationTax}
+                    onChange={(e) => setApplyAccommodationTax(e.target.checked)} disabled={isReadOnly} /> Konaklama Vergisi (%2)
+                </span>
+                <span>{money(totals.accAmount ?? 0)}</span>
               </label>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Hesaplanan KDV</span>

@@ -35,6 +35,7 @@ public class PurchaseInvoiceMapper {
         dto.setVatTotal(invoice.getVatTotal());
         dto.setGrandTotal(invoice.getGrandTotal());
         dto.setWithholdingTaxTotal(invoice.getWithholdingTaxTotal());
+        dto.setSpecialTaxTotal(invoice.getSpecialTaxTotal());
         dto.setInvoiceProfile(invoice.getInvoiceProfile());
         dto.setInvoiceType(invoice.getInvoiceType());
         dto.setWaybillNumber(invoice.getWaybillNumber());

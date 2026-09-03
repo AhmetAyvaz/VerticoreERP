@@ -62,4 +62,9 @@ public class ProductDto {
     private Boolean isCatchWeight;
     private BigDecimal nominalWeight;
     private BigDecimal weightTolerancePct;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV'ye tabi ürün. */
+    private Boolean isSpecialTaxLiable;
+    private String specialTaxCode;
+    private BigDecimal specialTaxRate;
+    private BigDecimal specialTaxFixedAmount;
 }

@@ -97,6 +97,10 @@ public class InvoiceItem {
     @Column(name = "expiry_date")
     private java.time.LocalDate expiryDate;
 
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - bu kaleme isabet eden ÖTV (KDV matrahına dahil). */
+    @Column(name = "special_tax_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal specialTaxAmount = BigDecimal.ZERO;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 

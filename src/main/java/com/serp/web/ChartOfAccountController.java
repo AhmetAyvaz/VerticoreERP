@@ -48,16 +48,19 @@ public class ChartOfAccountController {
     private final ChartOfAccountImportService chartOfAccountImportService;
     private final JournalEntryLineRepository journalEntryLineRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
+    private final jakarta.persistence.EntityManager entityManager;
 
     public ChartOfAccountController(
             ChartOfAccountRepository chartOfAccountRepository,
             ChartOfAccountImportService chartOfAccountImportService,
             JournalEntryLineRepository journalEntryLineRepository,
-            CashBankAccountRepository cashBankAccountRepository) {
+            CashBankAccountRepository cashBankAccountRepository,
+            jakarta.persistence.EntityManager entityManager) {
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.chartOfAccountImportService = chartOfAccountImportService;
         this.journalEntryLineRepository = journalEntryLineRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
+        this.entityManager = entityManager;
     }
 
     @GetMapping
@@ -189,6 +192,18 @@ public class ChartOfAccountController {
         if (cashBankAccountRepository.existsByCompanyIdAndAccountCode(companyId, account.getAccountCode())) {
             throw new BusinessRuleViolationException(
                     "Bu hesap bir Kasa/Banka hesabına bağlı olduğu için silinemez: " + account.getAccountCode());
+        }
+        // bkz. PROGRESS madde 135 ([TC-MIZAN-001/002]) - aktif bir Yevmiye Otomasyon kuralında
+        // kullanılan hesap silinirse otomatik fişler sessizce bozulur; bu da engellenir.
+        Number ruleUse = (Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM posting_rule_lines l JOIN posting_rules r ON r.id = l.posting_rule_id "
+                                + "WHERE r.company_id = :cid AND r.is_active = true AND l.account_code = :acc")
+                .setParameter("cid", companyId)
+                .setParameter("acc", account.getAccountCode())
+                .getSingleResult();
+        if (ruleUse.longValue() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap aktif bir Yevmiye Otomasyon kuralında kullanıldığı için silinemez: " + account.getAccountCode());
         }
     }
 

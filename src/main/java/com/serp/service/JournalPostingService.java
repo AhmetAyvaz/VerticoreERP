@@ -82,6 +82,8 @@ public class JournalPostingService {
                         .vatTotal(convert(context.getVatTotal(), exchangeRate))
                         .grandTotal(convert(context.getGrandTotal(), exchangeRate))
                         .costTotal(convert(context.getCostTotal(), exchangeRate))
+                        .specialTaxTotal(convert(context.getSpecialTaxTotal(), exchangeRate))
+                        .accommodationTaxTotal(convert(context.getAccommodationTaxTotal(), exchangeRate))
                         // bkz. PROGRESS madde 115 QA (FINDING-26) - VatRateAccountRouter kırılım
                         // tutarlarını da TRY üzerinden çalıştırabilsin diye burada çevrilir.
                         .vatBreakdown(convertBreakdown(context.getVatBreakdown(), exchangeRate))

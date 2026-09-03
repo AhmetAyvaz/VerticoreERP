@@ -70,6 +70,20 @@ public enum PostingEventType {
      * {@code sourceDocumentId} ilgili faturanın id'sidir. */
     COGS_POSTED,
 
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - Özel Vergiler Reklasifikasyonu:
+     * satış onayında ana gelir fişinden AYRI, 600.01 BORÇ / 360.05 (ÖTV) + 360.06 (Konaklama)
+     * ALACAK. ÖTV/konaklama vergisi fatura tutarına (net'e) katlandığından 600 fazla görünür;
+     * bu fiş vergiyi gelirden çıkarıp ödenecek vergiye taşır. {@code sourceDocumentId} = fatura id. */
+    SPECIAL_TAX_POSTED,
+    /** bkz. {@link #SPECIAL_TAX_POSTED} - fatura iptalinde ters kayıt (360.05/360.06 BORÇ / 600.01 ALACAK). */
+    SPECIAL_TAX_CANCELLED,
+
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu: gider/153 BORÇ +
+     * 191 BORÇ (SMM KDV) / 360.09 (GVK 94 stopajı) + [Kasa/Banka] ALACAK. FinanceJournalPostingService
+     * ile doğrudan (tutarlar her makbuzda farklı). */
+    PROFESSIONAL_RECEIPT_POSTED,
+    PROFESSIONAL_RECEIPT_CANCELLED,
+
     /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003 / TC-POS-004]) - POS kasa fişi parçalı ödeme
      * TAHSİLATI: her ödeme bileşeni için ayrı, dengeli bir fiş ([bileşen hesabı] BORÇ / 120.01
      * ALACAK); {@code {PARTY_ACCOUNT}} = bileşen hesabı (extraFields.party_account_code). Açık

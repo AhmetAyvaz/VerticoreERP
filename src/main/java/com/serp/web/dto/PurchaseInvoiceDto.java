@@ -30,6 +30,8 @@ public class PurchaseInvoiceDto {
     private BigDecimal grandTotal;
     /** bkz. PROGRESS madde 132 FAZ A - sorumlu sıfatıyla tevkif edilen toplam KDV. */
     private BigDecimal withholdingTaxTotal;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - alış tarafı ÖTV toplamı (maliyete dahil). */
+    private BigDecimal specialTaxTotal;
     private String invoiceProfile;
     private String invoiceType;
     private String waybillNumber;

@@ -16,68 +16,23 @@ puantaj + kıdem/ihbar tazminatı + icra/nafaka + BES + engellilik + fazla mesai
 
 | # | Bulgu | Rol | Derece |
 |---|---|---|---|
-| 1 | **Ba/Bs, KDV Beyanname, Muhtasar (MUHSGK) hazırlık ekranları yok** | YMM | YÜKSEK |
-| 2 | **ÖTV / Konaklama Vergisi / ÖİV / Ek Mali Yükümlülükler yok** — ÖTV matrahı, konaklama vergisi ayrı satırı | YMM | KRİTİK (akaryakıt/oto/tütün) · YÜKSEK (turizm) |
-| 3 | **Nakit tevsik zorunluluğu (VUK 459 — 7.000 TL) kontrolü yok** — `ACCT_CASH_TEVSIK_LIMIT` hâlâ ölü | YMM | YÜKSEK |
-| 4 | **e-SMM / e-Müstahsil Makbuzu modülü yok** (GVK 94 stopajı) | YMM | YÜKSEK (tarım/gıda toptan) |
-| 5 | **Kalan "dekoratif" parametreler** — `SEC_SESSION_TIMEOUT_MINUTES`, `ACCT_CASH_TEVSIK_LIMIT`, iptal politikaları, entegratör seçimi vb. koda bağlı değil | Architect | YÜKSEK |
-| 6 | **ÖKC / Yeni Nesil Yazarkasa entegrasyonu yok** | Perakende | YÜKSEK |
-| 7 | **Fire / Zayi / İmha fişi + KDV 30/c düzeltmesi yok** | YMM/Depo | YÜKSEK |
-| 8 | **e-İrsaliye eksik alanları** — 2. şoför, dorse plakası, kap adedi/cinsi, taşıma şekli | Lojistik | YÜKSEK |
-| 9 | **3+ kademeli bileşik iskonto & fatura geneli iskonto sonrası kalanlar** (dip iskonto çözüldü; 3+ adım zinciri açık) | Fiyatlandırma | YÜKSEK |
-| 10 | **Müşteri grubu → fiyat listesi bağı zayıf; KEP/MERSİS/TCKN-VKN checksum yok** | YMM/Satış | YÜKSEK |
-| 11 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
-| 12 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+| 1 | **Nakit tevsik zorunluluğu (VUK 459 — 7.000 TL) kontrolü yok** — `ACCT_CASH_TEVSIK_LIMIT` hâlâ ölü | YMM | YÜKSEK |
+| 2 | **Kalan "dekoratif" parametreler** — `SEC_SESSION_TIMEOUT_MINUTES`, `ACCT_CASH_TEVSIK_LIMIT`, iptal politikaları, entegratör seçimi vb. koda bağlı değil | Architect | YÜKSEK |
+| 3 | **ÖKC / Yeni Nesil Yazarkasa entegrasyonu yok** | Perakende | YÜKSEK |
+| 4 | **Fire / Zayi / İmha fişi + KDV 30/c düzeltmesi yok** | YMM/Depo | YÜKSEK |
+| 5 | **e-İrsaliye eksik alanları** — 2. şoför, dorse plakası, kap adedi/cinsi, taşıma şekli | Lojistik | YÜKSEK |
+| 6 | **3+ kademeli bileşik iskonto zinciri** (dip iskonto + konaklama vergisi çözüldü; 3+ adım açık) | Fiyatlandırma | YÜKSEK |
+| 7 | **Müşteri grubu → fiyat listesi bağı zayıf; KEP/MERSİS/TCKN-VKN checksum yok** | YMM/Satış | YÜKSEK |
+| 8 | **SGK teşvikleri, yemek/yol yardımı, yıl-bazlı bordro parametre versiyonlama** (motor var, bu kalemler bağlı değil) | İK | YÜKSEK |
+| 9 | **Sunucu-taraflı sayfalama/arama yok** (DB index'leri eklendi; `page/size/q` hâlâ yok) | Architect | ORTA |
+
+**BÖLÜM A (Vergi/YMM) — TAMAMEN ÇÖZÜLDÜ (madde 135):** ÖTV/Konaklama/ÖİV çoklu vergi motoru,
+Ba/Bs + KDV1 + Muhtasar beyanname hazırlık ekranları, e-SMM + e-Müstahsil Makbuzu (GVK 94 stopajı),
+yevmiye anı varsayılanı ON_APPROVE + e-Arşiv/kağıt zorlaması, hesap silme guard'ı (aktif yevmiye
+kuralı kontrolü eklendi). Bkz. `PROGRESS.md` madde 135.
 
 ---
 
-# BÖLÜM A — YMM / GİB / MUHASEBE MEVZUAT BULGULARI
-
-## [TC-VERGI-050] ÖTV / Konaklama Vergisi / ÖİV / Ek Mali Yükümlülükler Yok
-- **İnceleyen Rol:** YMM / Sektör Uzmanı (akaryakıt, turizm, telekom, tütün)
-- **Problem Açıklaması:** `grep -rniE "otv|bsmv|konaklama|excise|specialBase"` → yalnız `GlobalExceptionHandler` (alakasız). Fatura kaleminde yalnızca KDV var. ÖTV'li ürünlerde (akaryakıt, otomobil, tütün, alkol, kola) **ÖTV matraha dahil, KDV = (matrah + ÖTV) × oran** kuralı hesaplanamaz. Konaklama vergisi (%2, 1.1.2023'ten beri yürürlükte) otel faturasında ayrı satır olmalı, KDV matrahına dahil değil.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET.**
-  - Kalem: `otv_orani`/`otv_tutari`, `otv_matrah_tipi` (maktu/nispi).
-  - `product`: `otv_tabi` (bool) + `otv_kodu` (GİB ÖTV listesi I/II/III/IV sayılı liste).
-  - Fatura dip: `diger_vergiler` (JSON/tablo — kod, matrah, oran, tutar).
-  - `UblXmlBuilder`: `cac:TaxTotal` çoklu `TaxSubtotal`.
-- **Teknik Detay & Adımlar:** `PricingCalculator.computeLine` yalnız `discount1/discount2/discountAmount/vatRate` alır — ÖTV parametresi yok.
-- **Ticari Satışa Engel Derecesi:** **KRİTİK** (akaryakıt bayii, oto galeri, tütün/alkol toptancısı) · **YÜKSEK** (otel/turizm).
-
-## [TC-VERGI-142/143 / TC-EKRAN-005/006/007] Ba/Bs, KDV Beyanname, Muhtasar Hazırlık Ekranları Yok
-- **İnceleyen Rol:** YMM
-- **Problem Açıklaması:**
-  - **Ba/Bs formu:** aylık, 5.000 TL üzeri alım (Ba) / satım (Bs) mükellef bazında özeti. Yok.
-  - **KDV1 beyanname hazırlık:** hesaplanan KDV (oran bazında matrah), indirilecek KDV, tevkifat, istisna, önceki dönem devir, ödenecek/devreden. Kısmi (mizan) ama derli toplu ekran yok.
-  - **Muhtasar ve Prim Hizmet Beyannamesi (MUHSGK):** ücret stopajı + kira stopajı + serbest meslek stopajı + SGK APHB birleşik. Yok.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — 3 ayrı beyanname hazırlık ekranı (dışa aktarım: GİB XML/BEDS uyumlu ideal, en azından döküm + Excel).
-- **Ticari Satışa Engel Derecesi:** **YÜKSEK** (her mükellef aylık beyanname verir; mali müşavir bu ekranları bekler).
-
-## [TC-VERGI-105/106 / TC-EKRAN-016] e-SMM ve e-Müstahsil Makbuzu Modülü Yok
-- **İnceleyen Rol:** YMM
-- **Problem Açıklaması:** Serbest meslek erbabı (avukat, doktor, mühendis, danışman) **e-Serbest Meslek Makbuzu** kesmek zorunda — modül yok. Tarım/hayvancılık ürünü alan toptancı/gıda firması, defter tutmayan çiftçiden alımda **e-Müstahsil Makbuzu** düzenler ve **GVK 94 stopajı** (%2/%4) yapar — modül yok.
-- **Yeni Ekran / Alan İhtiyacı:** **EVET** — 2 yeni belge tipi + stopaj otomasyonu + yevmiye (müstahsil: 153/770 + 360 stopaj).
-- **Ticari Satışa Engel Derecesi:** **YÜKSEK** (tarım/gıda toptancıları — müstahsil) · **ORTA** (serbest meslek — e-SMM).
-
-## [TC-MIZAN-003] Fatura Onayı ↔ Yevmiye Zamanlama Penceresi (Parametrik ama Varsayılan Açık)
-- **İnceleyen Rol:** YMM
-- **Problem Açıklaması:** madde 131 ile `SALES_INV_JOURNAL_MOMENT=ON_APPROVE` seçeneği eklendi (yardımcı defter = büyük defter senkron). **Varsayılan hâlâ `ON_CONFIRM`** — yani yevmiye fişi GİB "Onaylandı" simülasyonunda kesiliyor. APPROVED+PENDING penceresinde: Cari Ekstre borç gösterir, **Mizan'da 120 ALICILAR göstermez.** Kağıt/e-Arşiv fatura akışında GİB onay adımı olmadığından bu pencere hiç kapanmayabilir.
-- **Yeni Ekran / Alan İhtiyacı:** **KISMEN** — parametre var; kurulum sihirbazında "yevmiye anı" varsayılanı `ON_APPROVE` önerilmeli; e-Arşiv/kağıt faturalarda otomatik `ON_APPROVE` zorlanmalı.
-- **Ticari Satışa Engel Derecesi:** **YÜKSEK** (mizan/cari tutarsızlığı, denetim bulgusu).
-
-## [TC-MIZAN-001/002] Bakiye Veren Silinmiş Hesap & Silme Guard'ı — Doğrulanmalı
-- **İnceleyen Rol:** YMM
-- **Problem Açıklaması:** `ChartOfAccountController` liste (madde 131) `findByCompanyId().filter(!isDeleted)`. Bakiyesi olan bir hesabın silinmesini engelleyen bir guard **açıkça görülmedi** — soft-delete işaretlenirse mizanda kaybolur ama tarihsel hareket kalır → mizan denksizliği riski.
-- **Yeni Ekran / Alan İhtiyacı:** HAYIR — servis guard'ı: `is_deleted=true` yapılmadan önce "bu hesabın hareketi/bakiyesi var" kontrolü.
-- **Ticari Satışa Engel Derecesi:** **ORTA** (test edilmeli; kanıt bulunamadı).
-
-## [TC-VERGI-052] Konaklama Vergisi — Turizm Sektörü Engeli
-- **İnceleyen Rol:** YMM (turizm)
-- **Problem:** (Bkz. TC-VERGI-050) Konaklama vergisi %2, konaklama tesisi faturasında **KDV matrahına dahil edilmeden** ayrı gösterilir. Alan yok.
-- **Yeni Alan İhtiyacı:** **EVET** — fatura dip toplam "Konaklama Vergisi" satırı + `CONACCOMMODATION_TAX` OtherTax kodu.
-- **Derece:** **YÜKSEK** (otel/pansiyon/tatil köyü).
-
----
 
 # BÖLÜM B — KURUMSAL SATIŞ / SATIN ALMA / FİYATLANDIRMA BULGULARI
 

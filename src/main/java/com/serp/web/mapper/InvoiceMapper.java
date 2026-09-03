@@ -41,6 +41,9 @@ public class InvoiceMapper {
         dto.setTaxExemptionReason(invoice.getTaxExemptionReason());
         dto.setExchangeRate(invoice.getExchangeRate());
         dto.setHeaderDiscountAmount(invoice.getHeaderDiscountAmount());
+        dto.setSpecialTaxTotal(invoice.getSpecialTaxTotal());
+        dto.setAccommodationTaxRate(invoice.getAccommodationTaxRate());
+        dto.setAccommodationTaxAmount(invoice.getAccommodationTaxAmount());
         dto.setDeliveryTerms(invoice.getDeliveryTerms());
         dto.setPaymentMeansCode(invoice.getPaymentMeansCode());
         dto.setEarsivSiteUrl(invoice.getEarsivSiteUrl());
@@ -94,6 +97,7 @@ public class InvoiceMapper {
             itemDto.setSerialNo(item.getSerialNo());
             itemDto.setExpiryDate(item.getExpiryDate());
             itemDto.setLineTotal(item.getLineTotal());
+            itemDto.setSpecialTaxAmount(item.getSpecialTaxAmount());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());
             itemDto.setUnitCode(item.getUnitCode());
             itemDto.setCatchWeight(item.getCatchWeight());

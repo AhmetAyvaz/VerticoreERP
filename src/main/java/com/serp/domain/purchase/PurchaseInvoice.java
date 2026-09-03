@@ -85,6 +85,10 @@ public class PurchaseInvoice {
     @Column(name = "grand_total", precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - alış tarafında ÖTV toplamı (maliyete dahil). */
+    @Column(name = "special_tax_total", precision = 18, scale = 2, nullable = false)
+    private BigDecimal specialTaxTotal = BigDecimal.ZERO;
+
     /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - alıcı sorumlu sıfatıyla tevkif ettiği
      * toplam KDV (2 No.lu KDV Beyannamesi; yevmiyede 360.03'e). */
     @Column(name = "withholding_tax_total", precision = 18, scale = 2, nullable = false)

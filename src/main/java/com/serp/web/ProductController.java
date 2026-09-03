@@ -342,6 +342,12 @@ public class ProductController {
         product.setIsCatchWeight(Boolean.TRUE.equals(request.getIsCatchWeight()));
         product.setNominalWeight(request.getNominalWeight());
         product.setWeightTolerancePct(request.getWeightTolerancePct() == null ? BigDecimal.ZERO : request.getWeightTolerancePct());
+        // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV alanları.
+        product.setIsSpecialTaxLiable(Boolean.TRUE.equals(request.getIsSpecialTaxLiable()));
+        product.setSpecialTaxCode(request.getSpecialTaxCode() == null || request.getSpecialTaxCode().isBlank()
+                ? null : request.getSpecialTaxCode().trim());
+        product.setSpecialTaxRate(request.getSpecialTaxRate() == null ? BigDecimal.ZERO : request.getSpecialTaxRate());
+        product.setSpecialTaxFixedAmount(request.getSpecialTaxFixedAmount() == null ? BigDecimal.ZERO : request.getSpecialTaxFixedAmount());
         product.setShelfLocationCode(request.getShelfLocationCode());
         // bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru girdileri.
         product.setMinimumSalePrice(request.getMinimumSalePrice());
@@ -430,6 +436,10 @@ public class ProductController {
         dto.setIsCatchWeight(product.getIsCatchWeight());
         dto.setNominalWeight(product.getNominalWeight());
         dto.setWeightTolerancePct(product.getWeightTolerancePct());
+        dto.setIsSpecialTaxLiable(product.getIsSpecialTaxLiable());
+        dto.setSpecialTaxCode(product.getSpecialTaxCode());
+        dto.setSpecialTaxRate(product.getSpecialTaxRate());
+        dto.setSpecialTaxFixedAmount(product.getSpecialTaxFixedAmount());
         dto.setOriginCountry(product.getOriginCountry());
         if (barcodes != null) {
             dto.setBarcodes(barcodes);

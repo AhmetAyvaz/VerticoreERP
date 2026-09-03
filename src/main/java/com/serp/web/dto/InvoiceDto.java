@@ -38,6 +38,13 @@ public class InvoiceDto {
     private String taxExemptionReason;
     private BigDecimal exchangeRate;
     private BigDecimal headerDiscountAmount;
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (salt-okunur, sunucu) +
+     * konaklama vergisi (oran girdi; tutar salt-okunur). */
+    private BigDecimal specialTaxTotal;
+    /** İstemci girdi: konaklama vergisini uygula (oran parametreden) - `accommodationTaxRate` verilmişse o kullanılır. */
+    private Boolean applyAccommodationTax;
+    private BigDecimal accommodationTaxRate;
+    private BigDecimal accommodationTaxAmount;
     private String deliveryTerms;
     private String paymentMeansCode;
     private String earsivSiteUrl;

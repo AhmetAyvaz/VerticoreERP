@@ -77,6 +77,11 @@ export function ProductFormPage() {
   const [isCatchWeight, setIsCatchWeight] = useState(false)
   const [nominalWeight, setNominalWeight] = useState('')
   const [weightTolerancePct, setWeightTolerancePct] = useState('')
+  // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV alanları.
+  const [isSpecialTaxLiable, setIsSpecialTaxLiable] = useState(false)
+  const [specialTaxCode, setSpecialTaxCode] = useState('')
+  const [specialTaxRate, setSpecialTaxRate] = useState('')
+  const [specialTaxFixedAmount, setSpecialTaxFixedAmount] = useState('')
   type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
   const [altUnits, setAltUnits] = useState<AltUnit[]>([])
   const [isActive, setIsActive] = useState(true)
@@ -156,6 +161,10 @@ export function ProductFormPage() {
         setIsCatchWeight(p.isCatchWeight ?? false)
         setNominalWeight(p.nominalWeight != null ? String(p.nominalWeight) : '')
         setWeightTolerancePct(p.weightTolerancePct != null ? String(p.weightTolerancePct) : '')
+        setIsSpecialTaxLiable(p.isSpecialTaxLiable ?? false)
+        setSpecialTaxCode(p.specialTaxCode ?? '')
+        setSpecialTaxRate(p.specialTaxRate != null ? String(p.specialTaxRate) : '')
+        setSpecialTaxFixedAmount(p.specialTaxFixedAmount != null ? String(p.specialTaxFixedAmount) : '')
         setAltUnits(
           (p.units ?? [])
             .filter((u) => (u.unitCode ?? '').toUpperCase() !== (p.unit ?? '').toUpperCase())
@@ -278,6 +287,10 @@ export function ProductFormPage() {
       isCatchWeight: !isService ? isCatchWeight : undefined,
       nominalWeight: !isService && isCatchWeight && nominalWeight.trim() ? Number(nominalWeight) : undefined,
       weightTolerancePct: !isService && isCatchWeight && weightTolerancePct.trim() ? Number(weightTolerancePct) : undefined,
+      isSpecialTaxLiable,
+      specialTaxCode: isSpecialTaxLiable && specialTaxCode.trim() ? specialTaxCode.trim() : undefined,
+      specialTaxRate: isSpecialTaxLiable && specialTaxRate.trim() ? Number(specialTaxRate) : undefined,
+      specialTaxFixedAmount: isSpecialTaxLiable && specialTaxFixedAmount.trim() ? Number(specialTaxFixedAmount) : undefined,
       units: !isService
         ? [
             { unitCode: unit, baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
@@ -571,6 +584,36 @@ export function ProductFormPage() {
               </label>
             </div>
           </FormSectionCard>
+
+          {!isService && (
+            <FormSectionCard icon={DollarSign} title="Özel Vergiler (ÖTV / ÖİV)">
+              <div className="form-grid-2">
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={isSpecialTaxLiable} onChange={(e) => setIsSpecialTaxLiable(e.target.checked)} />
+                  ÖTV / ÖİV'ye Tabi Ürün
+                </label>
+                {isSpecialTaxLiable && (
+                  <>
+                    <label>
+                      ÖTV Kodu (GİB listesi)
+                      <input value={specialTaxCode} onChange={(e) => setSpecialTaxCode(e.target.value)} placeholder="Örn. I / II-A / III / IV" />
+                    </label>
+                    <label>
+                      Nispi Oran (%)
+                      <input type="number" min={0} step="0.0001" value={specialTaxRate}
+                        onChange={(e) => setSpecialTaxRate(e.target.value)} placeholder="0" />
+                    </label>
+                    <label>
+                      Maktu Tutar (ana birim başına)
+                      <input type="number" min={0} step="0.0001" value={specialTaxFixedAmount}
+                        onChange={(e) => setSpecialTaxFixedAmount(e.target.value)} placeholder="0" />
+                      <span className="form-hint">ÖTV, KDV matrahına dahil edilir: KDV = (net + ÖTV) × oran.</span>
+                    </label>
+                  </>
+                )}
+              </div>
+            </FormSectionCard>
+          )}
 
           <FormSectionCard icon={Ruler} title="Birimler">
             <div className="form-grid-2">

@@ -87,6 +87,15 @@ public class Invoice {
     /** Belge (dip) iskontosu - tüm kalemlere orantılı yansır (kalem iskontolarına EK). */
     @Column(name = "header_discount_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal headerDiscountAmount = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (KDV matrahına dahil,
+     * yevmiyede 600 → 360.05 reklasifiye edilir) + konaklama vergisi (%2, KDV matrahına dahil DEĞİL). */
+    @Column(name = "special_tax_total", precision = 18, scale = 2, nullable = false)
+    private BigDecimal specialTaxTotal = BigDecimal.ZERO;
+    @Column(name = "accommodation_tax_rate", precision = 5, scale = 2, nullable = false)
+    private BigDecimal accommodationTaxRate = BigDecimal.ZERO;
+    @Column(name = "accommodation_tax_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal accommodationTaxAmount = BigDecimal.ZERO;
     /** Incoterms teslim şekli (EXW/FOB/CIF...) - ihracat faturası. */
     @Column(name = "delivery_terms", length = 20)
     private String deliveryTerms;
