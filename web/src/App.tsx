@@ -23,6 +23,7 @@ import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
 import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
+import { StockVoucherFormPage } from './pages/inventory/StockVoucherFormPage'
 import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
@@ -290,6 +291,9 @@ function App() {
           <Route path="purchases/requisitions" element={<Navigate to="/purchases/requests-and-offers" replace />} />
           {/* bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine). */}
           <Route path="inventory/vouchers" element={<StockVouchersPage />} />
+          {/* bkz. PROGRESS madde 138 - fiş girişi modal DEĞİL, Yevmiye Fişi standardında tam sayfa. */}
+          <Route path="inventory/vouchers/new" element={<StockVoucherFormPage />} />
+          <Route path="inventory/vouchers/edit/:id" element={<StockVoucherFormPage />} />
           <Route path="inventory/consignment" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/scrap" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />

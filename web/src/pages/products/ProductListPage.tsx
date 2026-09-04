@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, ProductType } from '../../api/types'
-import { FileInput, Package, Plus } from 'lucide-react'
+import { Package, Plus } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
-import { DynamicVoucherModal } from '../inventory/DynamicVoucherModal'
 
 /**
  * bkz. serp-spec.md SS3.1/SS3.2 (Urun Karti Tanimlama ve Stok/Urun
@@ -32,9 +31,6 @@ const PRODUCT_TYPE_BADGE_CLASS: Record<string, string> = {
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
-  // bkz. PROGRESS madde 137 - dağınık "Fiş İşlemleri ▾" droplist KALDIRILDI; tek "+ Yeni Fiş Ekle"
-  // butonu Merkezi Stok Fişleri Konsolunun dinamik formunu (DynamicVoucherModal) açar.
-  const [voucherModalOpen, setVoucherModalOpen] = useState(false)
   const navigate = useNavigate()
 
   const load = () => {
@@ -139,14 +135,14 @@ export function ProductListPage() {
         title="Urunler"
         badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
         actions={
-          // bkz. PROGRESS madde 137 - sıra: [İşlemler (Excel)] → [+ Yeni Fiş Ekle] → [+ Yeni Stok Ekle].
-          // "Fiş İşlemleri ▾" droplist tamamen kaldırıldı; tek buton dinamik fiş formunu açar.
+          // bkz. PROGRESS madde 137/138 - "Fiş İşlemleri ▾" droplist tamamen kaldırıldı; tek
+          // "Yeni Fiş Ekle" butonu Merkezi Stok Fişleri Konsolunun tam-sayfa formuna gider.
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <ExcelDataOperationsDropdown entityKey="PRODUCTS" entityLabel="Stok/Ürün" onImported={load} />
             <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
               <>
-                <button type="button" className="btn btn-secondary" onClick={() => setVoucherModalOpen(true)}>
-                  <FileInput size={15} /> Yeni Fiş Ekle
+                <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/vouchers/new')}>
+                  Yeni Fiş Ekle
                 </button>
                 <button type="button" className="btn btn-primary" onClick={openNew}>
                   <Plus size={15} /> Yeni Stok Ekle
@@ -168,15 +164,6 @@ export function ProductListPage() {
         searchPlaceholder="Urun ara..."
         storageKey="table_product_v1"
       />
-      {voucherModalOpen && (
-        <DynamicVoucherModal
-          onClose={() => setVoucherModalOpen(false)}
-          onSaved={() => {
-            setVoucherModalOpen(false)
-            load()
-          }}
-        />
-      )}
     </div>
   )
 }

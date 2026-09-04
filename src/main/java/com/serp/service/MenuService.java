@@ -170,6 +170,10 @@ public class MenuService {
             // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (dinamik ürün tipi tanımı).
             // Route "/settings/" içerdiğinden categorize() otomatik "Tanımlamalar" alt kategorisine koyar.
             MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
+            // bkz. PROGRESS madde 138 - "Adresli Depo (Lokasyon)" → "Depo Lokasyon Listesi", STOK >
+            // TANIMLAMALAR altına taşındı (rota "/settings" içermediğinden AppLayout.tsx categorize()
+            // içinde açık özel-durumla SETUP'a yönlendirilir). Tekil tanım + toplu sihirbaz + ağaç.
+            MenuEntryDefinition.always("/inventory/warehouse-locations", "Depo Lokasyon Listesi", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
 
             // FİYAT VE ANLAŞMA YÖNETİMİ (bkz. PROGRESS madde 126 - Pricing & Contract Engine).
@@ -237,9 +241,6 @@ public class MenuService {
             // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
             // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
             MenuEntryDefinition.always("/purchases/requests-and-offers", "Satın Alma Talep & Teklif Yönetimi", "PURCHASE"),
-            // bkz. PROGRESS madde 137 - "Konsinye Stok Takibi" + "Fire / Zayi / İmha Fişi" sidebar
-            // kayıtları KALDIRILDI; Merkezi Stok Fişleri Konsoluna (fiş türü seçimiyle) taşındı.
-            MenuEntryDefinition.always("/inventory/warehouse-locations", "Adresli Depo (Lokasyon)", "INVENTORY"),
             // bkz. PROGRESS madde 136 MODÜL 1 - "/pos/shifts", "/pos/okc" ve
             // "/sales/operations/bulk-invoicing" sidebar kayıtları kaldırıldı: ilk ikisi POS
             // Operasyon Konsolu sekmelerine, üçüncüsü İrsaliye Listesi > İşlemler dropdown'ına taşındı.

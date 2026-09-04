@@ -39,6 +39,14 @@ public class StockVoucherItem {
     @Column(name = "vat_rate", nullable = false, precision = 5, scale = 2)
     private BigDecimal vatRate = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 138 - LOCATION_TRANSFER: kaynak adresli-depo lokasyonu. */
+    @Column(name = "source_location_id")
+    private Long sourceLocationId;
+
+    /** bkz. PROGRESS madde 138 - LOCATION_TRANSFER: hedef adresli-depo lokasyonu. */
+    @Column(name = "target_location_id")
+    private Long targetLocationId;
+
     @Column(name = "lot_no", length = 60)
     private String lotNo;
 

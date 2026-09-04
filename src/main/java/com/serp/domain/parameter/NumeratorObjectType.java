@@ -41,5 +41,9 @@ public enum NumeratorObjectType {
     SALES_OFFER,
     PURCHASE_OFFER,
     SALES_ORDER,
-    PURCHASE_ORDER
+    PURCHASE_ORDER,
+    /** bkz. PROGRESS madde 138 - Merkezi Stok Fişi (Voucher Engine). Numaratör tanımlı değilse
+     * {@link com.serp.service.DocumentNumberGenerator} tür bazlı önek fallback'ine düşer
+     * (FIRE-/KNS-/DAT-/DIT-/SAF-/SYF-{YYYY}-{000000}, tür başına atomik sequence). */
+    STOCK_VOUCHER
 }

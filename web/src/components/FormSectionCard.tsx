@@ -8,12 +8,12 @@ import { forwardRef, type ReactNode } from 'react'
  */
 export const FormSectionCard = forwardRef<
   HTMLDivElement,
-  { icon: LucideIcon; title: string; description?: string; children: ReactNode }
+  { icon?: LucideIcon; title: string; description?: string; children: ReactNode }
 >(function FormSectionCard({ icon: Icon, title, description, children }, ref) {
   return (
     <div className="form-section-card" ref={ref}>
       <div className="form-section-card-header">
-        <Icon size={18} strokeWidth={2} />
+        {Icon && <Icon size={18} strokeWidth={2} />}
         <h3 className="form-section-card-title">{title}</h3>
       </div>
       {description && <p className="form-section-card-description">{description}</p>}

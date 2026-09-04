@@ -42,11 +42,16 @@ public class DocumentNumberGenerator {
      */
     public String generate(
             Long companyId, NumeratorObjectType type, String fallbackFormatKey, String fallbackPrefix, String sequenceKey) {
-        try {
-            return numeratorService.generate(companyId, type, null);
-        } catch (IllegalStateException numeratorNotDefined) {
-            long sequence = documentSequenceService.next(companyId, sequenceKey);
-            return documentNumberingService.generate(companyId, fallbackFormatKey, fallbackPrefix, sequence);
+        // bkz. PROGRESS madde 138 - önce fırlatmadan kontrol: numaratör tanımsızken doğrudan
+        // fallback'e düş (çevreleyen transaction'ı "rollback-only" işaretlememek için).
+        if (numeratorService.isDefined(companyId, type)) {
+            try {
+                return numeratorService.generate(companyId, type, null);
+            } catch (IllegalStateException numeratorRaceRemoved) {
+                // kontrol ile üretim arasında numaratör silindiyse fallback'e düş.
+            }
         }
+        long sequence = documentSequenceService.next(companyId, sequenceKey);
+        return documentNumberingService.generate(companyId, fallbackFormatKey, fallbackPrefix, sequence);
     }
 }

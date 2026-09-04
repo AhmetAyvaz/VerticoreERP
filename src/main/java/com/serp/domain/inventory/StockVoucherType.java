@@ -11,5 +11,8 @@ public enum StockVoucherType {
     /** Sayım farkı (eksik/fazla) - Stok Sayım Panelinden otomatik TASLAK doğar. */
     COUNT_DIFF,
     /** Stok açılış / manuel düzeltme - yön (IN/OUT) toggle. */
-    OPENING
+    OPENING,
+    /** bkz. PROGRESS madde 138 - depo içi lokasyon transferi: genel depo stoğu + yevmiye
+     * ETKİLENMEZ, yalnızca stock_by_location bakiyesi kaynak lokasyondan hedef lokasyona taşınır. */
+    LOCATION_TRANSFER
 }

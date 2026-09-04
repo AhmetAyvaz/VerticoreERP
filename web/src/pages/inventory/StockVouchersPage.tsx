@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Eye, FileInput, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, StockVoucher, StockVoucherType, Warehouse } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
@@ -8,12 +8,12 @@ import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
-import { DynamicVoucherModal } from './DynamicVoucherModal'
 
 /**
- * bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine). Dağınık Fire/Zayi +
- * Konsinye + Depo Transfer + Sayım Farkı + Stok Açılış akışları TEK tabloda (`VoucherTable`)
- * ve TEK dinamik formda (`DynamicVoucherModal`) birleşir.
+ * bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine): dağınık Fire/Zayi +
+ * Konsinye + Transfer + Sayım Farkı + Açılış akışları TEK tabloda.
+ * bkz. PROGRESS madde 138 - fiş girişi/düzenleme artık MODAL DEĞİL, tam-sayfa
+ * (`/inventory/vouchers/new` + `/inventory/vouchers/edit/:id`). İkon/emoji YOKTUR.
  *
  * <p>Yaşam döngüsü: TASLAK → (Onayla) → ONAYLANDI → (İptal) → İPTAL. TASLAK dışında stok/muhasebe
  * etkisi yoktur; onay anında stok hareketi + parametrik yevmiye + (konsinyede) resmi irsaliye
@@ -21,11 +21,12 @@ import { DynamicVoucherModal } from './DynamicVoucherModal'
  */
 
 const TYPE_LABEL: Record<StockVoucherType, string> = {
-  CONSIGNMENT: '📦 Konsinye',
-  SCRAP: '⚠️ Fire / Zayi / İmha',
-  TRANSFER: '🔄 Depo Transfer',
-  COUNT_DIFF: '📊 Sayım Farkı',
-  OPENING: '🚀 Stok Açılış / Düzeltme',
+  CONSIGNMENT: 'Konsinye',
+  SCRAP: 'Fire / Zayi / İmha',
+  TRANSFER: 'Depolar Arası Transfer',
+  LOCATION_TRANSFER: 'Depo İçi Lokasyon Transferi',
+  COUNT_DIFF: 'Sayım Farkı',
+  OPENING: 'Stok Açılış / Düzeltme',
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -36,12 +37,11 @@ const STATUS_BADGE: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { DRAFT: 'TASLAK', APPROVED: 'ONAYLANDI', CANCELLED: 'İPTAL' }
 
 export function StockVouchersPage() {
+  const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<StockVoucher[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<StockVoucher | null>(null)
   const [detail, setDetail] = useState<StockVoucher | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
@@ -66,9 +66,15 @@ export function StockVouchersPage() {
     try {
       if (action === 'delete') await apiClient.delete(`/api/inventory/vouchers/${v.id}`)
       else await apiClient.post(`/api/inventory/vouchers/${v.id}/${action}`)
-      const msg = action === 'approve' ? 'Fiş onaylandı: stok + yevmiye işlendi.' : action === 'cancel' ? 'Fiş iptal edildi (ters kayıtlar oluştu).' : 'TASLAK fiş silindi.'
+      const msg =
+        action === 'approve'
+          ? 'Fiş onaylandı: stok + muhasebe işlendi.'
+          : action === 'cancel'
+            ? 'Fiş iptal edildi (ters kayıtlar oluştu).'
+            : 'TASLAK fiş silindi.'
       showNotification({ type: 'success', title: 'Tamam', message: msg })
       load()
+      setDetail(null)
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
       showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'İşlem başarısız' })
@@ -82,51 +88,75 @@ export function StockVouchersPage() {
     setDetail(r.data)
   }
 
-  const counts = useMemo(() => ({
-    draft: rows.filter((r) => r.status === 'DRAFT').length,
-    approved: rows.filter((r) => r.status === 'APPROVED').length,
-    cancelled: rows.filter((r) => r.status === 'CANCELLED').length,
-  }), [rows])
+  const counts = useMemo(
+    () => ({
+      draft: rows.filter((r) => r.status === 'DRAFT').length,
+      approved: rows.filter((r) => r.status === 'APPROVED').length,
+    }),
+    [rows],
+  )
+
+  const scopeText = (v: StockVoucher) => {
+    if (v.voucherType === 'TRANSFER') return `${warehouseName(v.sourceWarehouseId)} → ${warehouseName(v.targetWarehouseId)}`
+    if (v.voucherType === 'LOCATION_TRANSFER') return `${warehouseName(v.warehouseId)} (depo içi)`
+    return `${warehouseName(v.warehouseId)}${v.direction ? ` (${v.direction === 'IN' ? 'Giriş' : 'Çıkış'})` : ''}`
+  }
 
   const columns: ColumnDef<StockVoucher>[] = [
     {
-      key: 'voucherNo', header: 'Fiş No', accessor: (v) => v.voucherNo ?? '', filterType: 'text', width: '150px',
-      render: (v) => <button type="button" className="doc-number-badge" onClick={() => openDetail(v)}>{v.voucherNo}</button>,
+      key: 'voucherNo',
+      header: 'Fiş No',
+      accessor: (v) => v.voucherNo ?? '',
+      filterType: 'text',
+      width: '160px',
+      render: (v) => (
+        <button type="button" className="doc-number-badge" onClick={() => openDetail(v)}>
+          {v.voucherNo}
+        </button>
+      ),
     },
     {
-      key: 'voucherType', header: 'Tür', accessor: (v) => TYPE_LABEL[v.voucherType], filterType: 'enum',
-      enumOptions: Object.values(TYPE_LABEL), width: '190px',
+      key: 'voucherType',
+      header: 'Tür',
+      accessor: (v) => TYPE_LABEL[v.voucherType],
+      filterType: 'enum',
+      enumOptions: Object.values(TYPE_LABEL),
+      width: '200px',
     },
     { key: 'voucherDate', header: 'Tarih', accessor: (v) => v.voucherDate ?? '', filterType: 'dateRange', width: '120px' },
-    {
-      key: 'scope', header: 'Depo / Yön', accessor: (v) =>
-        v.voucherType === 'TRANSFER'
-          ? `${warehouseName(v.sourceWarehouseId)} → ${warehouseName(v.targetWarehouseId)}`
-          : `${warehouseName(v.warehouseId)}${v.direction ? ` (${v.direction === 'IN' ? 'Giriş' : 'Çıkış'})` : ''}`,
-      filterType: 'text',
-    },
+    { key: 'scope', header: 'Depo / Yön', accessor: scopeText, filterType: 'text' },
     { key: 'itemCount', header: 'Kalem', accessor: (v) => v.items?.length ?? 0, width: '80px' },
     {
-      key: 'totalCost', header: 'Maliyet', accessor: (v) => v.totalCost ?? 0, filterType: 'numberRange', width: '130px',
+      key: 'totalCost',
+      header: 'Maliyet',
+      accessor: (v) => v.totalCost ?? 0,
+      filterType: 'numberRange',
+      width: '130px',
       render: (v) => <span style={{ textAlign: 'right', display: 'block' }}>{formatMoney(v.totalCost ?? 0)}</span>,
     },
     {
-      key: 'status', header: 'Durum', accessor: (v) => STATUS_LABEL[v.status ?? 'DRAFT'], filterType: 'enum',
-      enumOptions: Object.values(STATUS_LABEL), width: '120px',
+      key: 'status',
+      header: 'Durum',
+      accessor: (v) => STATUS_LABEL[v.status ?? 'DRAFT'],
+      filterType: 'enum',
+      enumOptions: Object.values(STATUS_LABEL),
+      width: '120px',
       render: (v) => <span className={`status-badge ${STATUS_BADGE[v.status ?? 'DRAFT']}`}>{STATUS_LABEL[v.status ?? 'DRAFT']}</span>,
     },
   ]
+
+  const linkBtn = { background: 'none', border: 'none', color: 'var(--color-primary, #7C3AED)', cursor: 'pointer', padding: '0 0.35rem', fontSize: '0.82rem' } as const
 
   return (
     <div>
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok Fişleri']}
         title="Stok Fişleri Konsolu"
-        badge={{ icon: FileInput, text: `${counts.draft} Taslak · ${counts.approved} Onaylı` }}
+        subtitle={`${counts.draft} taslak · ${counts.approved} onaylı`}
         actions={
           <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => { setEditing(null); setFormOpen(true) }}>
-              <Plus size={15} /> Yeni Fiş Ekle
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/vouchers/new')}>
+              Yeni Fiş Ekle
             </button>
           </PermissionGuard>
         }
@@ -136,57 +166,98 @@ export function StockVouchersPage() {
         rows={rows}
         columns={columns}
         getRowId={(v) => v.id!}
-        searchPlaceholder="Fiş ara…"
+        searchPlaceholder="Fiş ara..."
         storageKey="table_stock_vouchers_v1"
         emptyMessage="Henüz stok fişi yok."
         renderRowActions={(v) => (
-          <div style={{ display: 'flex', gap: '0.25rem' }}>
-            <button type="button" title="Detay" onClick={() => openDetail(v)}><Eye size={15} /></button>
+          <div style={{ display: 'flex', gap: '0.15rem', flexWrap: 'wrap' }}>
+            <button type="button" style={linkBtn} onClick={() => openDetail(v)}>
+              Detay
+            </button>
             {v.status === 'DRAFT' && (
               <>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                  <button type="button" title="Düzenle" onClick={() => { setEditing(v); setFormOpen(true) }}><Pencil size={15} /></button>
+                  <button type="button" style={linkBtn} onClick={() => navigate(`/inventory/vouchers/edit/${v.id}`)}>
+                    Düzenle
+                  </button>
                 </PermissionGuard>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                  <button type="button" title="Onayla" disabled={busyId === v.id} onClick={() => act(v, 'approve')}><CheckCircle2 size={15} /></button>
+                  <button type="button" style={linkBtn} disabled={busyId === v.id} onClick={() => act(v, 'approve')}>
+                    Onayla
+                  </button>
                 </PermissionGuard>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.DELETE">
-                  <button type="button" title="Sil" disabled={busyId === v.id} onClick={() => act(v, 'delete')}><Trash2 size={15} /></button>
+                  <button type="button" style={{ ...linkBtn, color: 'var(--color-danger)' }} disabled={busyId === v.id} onClick={() => act(v, 'delete')}>
+                    Sil
+                  </button>
                 </PermissionGuard>
               </>
             )}
             {v.status === 'APPROVED' && (
               <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                <button type="button" title="İptal" disabled={busyId === v.id} onClick={() => act(v, 'cancel')}><XCircle size={15} /></button>
+                <button type="button" style={{ ...linkBtn, color: 'var(--color-danger)' }} disabled={busyId === v.id} onClick={() => act(v, 'cancel')}>
+                  İptal
+                </button>
               </PermissionGuard>
             )}
           </div>
         )}
-        actionsWidth="200px"
+        actionsWidth="240px"
       />
-
-      {formOpen && (
-        <DynamicVoucherModal
-          initial={editing}
-          onClose={() => setFormOpen(false)}
-          onSaved={() => { setFormOpen(false); setEditing(null); load() }}
-        />
-      )}
 
       {detail && (
         <Modal title={`${TYPE_LABEL[detail.voucherType]} · ${detail.voucherNo}`} onClose={() => setDetail(null)} wide>
           <div className="form-grid-3" style={{ marginBottom: 'var(--space-3)' }}>
-            <div><strong>Durum:</strong> <span className={`status-badge ${STATUS_BADGE[detail.status ?? 'DRAFT']}`}>{STATUS_LABEL[detail.status ?? 'DRAFT']}</span></div>
-            <div><strong>Tarih:</strong> {detail.voucherDate}</div>
-            <div><strong>Depo:</strong> {detail.voucherType === 'TRANSFER' ? `${warehouseName(detail.sourceWarehouseId)} → ${warehouseName(detail.targetWarehouseId)}` : warehouseName(detail.warehouseId)}</div>
-            {detail.reasonCode && <div><strong>Neden:</strong> {detail.reasonCode}</div>}
-            {detail.referenceNo && <div><strong>Referans Belge:</strong> {detail.referenceNo}</div>}
-            {detail.voucherType === 'SCRAP' && <div><strong>KDV 30/c:</strong> {detail.vatAdjustment ? 'Evet' : 'Hayır'}</div>}
-            {detail.partyId && <div><strong>Cari:</strong> {detail.partyType} #{detail.partyId}</div>}
-            {detail.inventoryCountId && <div><strong>Sayım Fiş No:</strong> #{detail.inventoryCountId}</div>}
-            {detail.deliveryNoteId && <div><strong>İrsaliye:</strong> #{detail.deliveryNoteId}</div>}
-            {detail.journalEntryId && <div><strong>Yevmiye Fişi:</strong> #{detail.journalEntryId}</div>}
-            {detail.reversalJournalEntryId && <div><strong>Ters Yevmiye:</strong> #{detail.reversalJournalEntryId}</div>}
+            <div>
+              <strong>Durum:</strong>{' '}
+              <span className={`status-badge ${STATUS_BADGE[detail.status ?? 'DRAFT']}`}>{STATUS_LABEL[detail.status ?? 'DRAFT']}</span>
+            </div>
+            <div>
+              <strong>Tarih:</strong> {detail.voucherDate}
+            </div>
+            <div>
+              <strong>Kapsam:</strong> {scopeText(detail)}
+            </div>
+            {detail.reasonCode && (
+              <div>
+                <strong>Neden:</strong> {detail.reasonCode}
+              </div>
+            )}
+            {detail.referenceNo && (
+              <div>
+                <strong>Referans Belge:</strong> {detail.referenceNo}
+              </div>
+            )}
+            {detail.voucherType === 'SCRAP' && (
+              <div>
+                <strong>KDV 30/c:</strong> {detail.vatAdjustment ? 'Evet' : 'Hayır'}
+              </div>
+            )}
+            {detail.partyId && (
+              <div>
+                <strong>Cari:</strong> {detail.partyType} #{detail.partyId}
+              </div>
+            )}
+            {detail.inventoryCountId && (
+              <div>
+                <strong>Sayım Fiş No:</strong> #{detail.inventoryCountId}
+              </div>
+            )}
+            {detail.deliveryNoteId && (
+              <div>
+                <strong>İrsaliye:</strong> #{detail.deliveryNoteId}
+              </div>
+            )}
+            {detail.journalEntryId && (
+              <div>
+                <strong>Yevmiye Fişi:</strong> #{detail.journalEntryId}
+              </div>
+            )}
+            {detail.reversalJournalEntryId && (
+              <div>
+                <strong>Ters Yevmiye:</strong> #{detail.reversalJournalEntryId}
+              </div>
+            )}
           </div>
           <table className="items-table">
             <thead>
@@ -211,18 +282,30 @@ export function StockVouchersPage() {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={2}><strong>Toplam Maliyet</strong></td>
-                <td style={{ textAlign: 'right' }}><strong>{formatMoney(detail.totalCost ?? 0)}</strong></td>
+                <td colSpan={2}>
+                  <strong>Toplam Maliyet</strong>
+                </td>
+                <td style={{ textAlign: 'right' }}>
+                  <strong>{formatMoney(detail.totalCost ?? 0)}</strong>
+                </td>
                 <td style={{ textAlign: 'right' }}>{detail.totalVatAdjustment ? formatMoney(detail.totalVatAdjustment) : ''}</td>
                 <td />
               </tr>
             </tfoot>
           </table>
-          {detail.notes && <p style={{ marginTop: 'var(--space-3)' }}><strong>Not:</strong> {detail.notes}</p>}
+          {detail.notes && (
+            <p style={{ marginTop: 'var(--space-3)' }}>
+              <strong>Not:</strong> {detail.notes}
+            </p>
+          )}
           {detail.status === 'DRAFT' && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-4)' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => { setEditing(detail); setDetail(null); setFormOpen(true) }}>Düzenle</button>
-              <button type="button" className="btn btn-primary" disabled={busyId === detail.id} onClick={async () => { await act(detail, 'approve'); setDetail(null) }}>Onayla</button>
+              <button type="button" className="btn btn-secondary" onClick={() => navigate(`/inventory/vouchers/edit/${detail.id}`)}>
+                Düzenle
+              </button>
+              <button type="button" className="btn btn-primary" disabled={busyId === detail.id} onClick={() => act(detail, 'approve')}>
+                Onayla
+              </button>
             </div>
           )}
         </Modal>

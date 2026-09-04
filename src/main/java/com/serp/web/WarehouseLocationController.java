@@ -5,25 +5,31 @@ import com.serp.domain.inventory.WarehouseLocation;
 import com.serp.repository.StockByLocationRepository;
 import com.serp.repository.WarehouseLocationRepository;
 import com.serp.security.CurrentUser;
-import com.serp.service.BusinessRuleViolationException;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import com.serp.service.WarehouseLocationService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. PROGRESS madde 135 ([TC-DEPO-005]) - adresli depo (koridor-raf-göz) + yerleştirme/toplama. */
+/**
+ * bkz. PROGRESS madde 135 ([TC-DEPO-005]) - adresli depo (koridor-raf-göz) + toplama listesi.
+ * bkz. PROGRESS madde 138 - "Depo Lokasyon Listesi" tanım sayfası: tekil tanım + toplu sihirbaz
+ * ({@code /bulk}) + guard'lı silme. Lokasyonlar arası miktar hareketleri artık Merkezi Stok Fişi
+ * (LOCATION_TRANSFER) üzerinden yapılır - eski {@code POST /move} ucu KALDIRILDI.
+ */
 @RestController
 @RequestMapping("/api/inventory/warehouse-locations")
 public class WarehouseLocationController {
 
     private final WarehouseLocationRepository locationRepository;
     private final StockByLocationRepository stockRepository;
+    private final WarehouseLocationService locationService;
 
-    public WarehouseLocationController(WarehouseLocationRepository locationRepository, StockByLocationRepository stockRepository) {
+    public WarehouseLocationController(WarehouseLocationRepository locationRepository,
+            StockByLocationRepository stockRepository, WarehouseLocationService locationService) {
         this.locationRepository = locationRepository;
         this.stockRepository = stockRepository;
+        this.locationService = locationService;
     }
 
     @GetMapping
@@ -38,45 +44,34 @@ public class WarehouseLocationController {
         return locationRepository.save(body);
     }
 
+    @DeleteMapping("/{id}")
+    @Transactional
+    public void delete(@PathVariable Long id) {
+        locationService.deleteLocation(CurrentUser.get().companyId(), id);
+    }
+
+    /** bkz. PROGRESS madde 138 bölüm 3 - Toplu Lokasyon Sihirbazı. */
+    @PostMapping("/bulk")
+    @Transactional
+    public WarehouseLocationService.BulkResult bulk(@RequestBody Map<String, Object> body) {
+        Long companyId = CurrentUser.get().companyId();
+        Long warehouseId = num(body.get("warehouseId"));
+        @SuppressWarnings("unchecked")
+        List<String> zones = body.get("zones") instanceof List<?> l
+                ? l.stream().map(String::valueOf).toList() : List.of();
+        return locationService.bulkGenerate(companyId, warehouseId, zones,
+                intOf(body.get("aisleFrom"), 1), intOf(body.get("aisleTo"), 1),
+                intOf(body.get("rackFrom"), 1), intOf(body.get("rackTo"), 1),
+                intOf(body.get("binFrom"), 1), intOf(body.get("binTo"), 1),
+                body.get("separator") == null ? "-" : String.valueOf(body.get("separator")),
+                intOf(body.get("pad"), 2),
+                body.get("locationType") == null ? "BIN" : String.valueOf(body.get("locationType")),
+                body.get("isPickable") == null || Boolean.parseBoolean(String.valueOf(body.get("isPickable"))));
+    }
+
     @GetMapping("/{locationId}/stock")
     public List<StockByLocation> stockOf(@PathVariable Long locationId) {
         return stockRepository.findByCompanyIdAndLocationId(CurrentUser.get().companyId(), locationId);
-    }
-
-    /** Yerleştirme (put-away) veya lokasyonlar arası taşıma. */
-    @PostMapping("/move")
-    @Transactional
-    public Map<String, Object> move(@RequestBody Map<String, Object> body) {
-        Long companyId = CurrentUser.get().companyId();
-        Long productId = Long.valueOf(String.valueOf(body.get("productId")));
-        BigDecimal qty = new BigDecimal(String.valueOf(body.get("quantity")));
-        Long fromId = body.get("fromLocationId") == null ? null : Long.valueOf(String.valueOf(body.get("fromLocationId")));
-        Long toId = body.get("toLocationId") == null ? null : Long.valueOf(String.valueOf(body.get("toLocationId")));
-        if (fromId != null) {
-            adjust(companyId, fromId, productId, qty.negate());
-        }
-        if (toId != null) {
-            adjust(companyId, toId, productId, qty);
-        }
-        return Map.of("ok", true);
-    }
-
-    private void adjust(Long companyId, Long locationId, Long productId, BigDecimal delta) {
-        StockByLocation s = stockRepository.findByCompanyIdAndLocationIdAndProductId(companyId, locationId, productId)
-                .orElseGet(() -> {
-                    StockByLocation n = new StockByLocation();
-                    n.setCompanyId(companyId);
-                    n.setLocationId(locationId);
-                    n.setProductId(productId);
-                    return n;
-                });
-        BigDecimal next = s.getQuantity().add(delta);
-        if (next.signum() < 0) {
-            throw new BusinessRuleViolationException("Lokasyon stoğu negatife düşemez (lokasyon #" + locationId + ")");
-        }
-        s.setQuantity(next);
-        s.setUpdatedAt(LocalDateTime.now());
-        stockRepository.save(s);
     }
 
     /** Bir ürünün toplama listesi: hangi lokasyonlarda ne kadar var (toplanabilir lokasyonlar). */
@@ -94,5 +89,16 @@ public class WarehouseLocationController {
                     m.put("quantity", s.getQuantity());
                     return m;
                 }).toList();
+    }
+
+    private static Long num(Object v) {
+        return v == null ? null : Long.valueOf(String.valueOf(v).trim());
+    }
+
+    private static int intOf(Object v, int fallback) {
+        if (v == null || String.valueOf(v).isBlank()) {
+            return fallback;
+        }
+        return (int) Math.round(Double.parseDouble(String.valueOf(v).trim()));
     }
 }

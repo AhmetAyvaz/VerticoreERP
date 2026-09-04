@@ -36,6 +36,17 @@ public class NumeratorService {
      * TEK native UPDATE'te yapılır; bu metod o değeri prefix/separator/padding (ve varsa
      * EAN-13 check digit) ile birleştirip NİHAİ kodu döner.
      */
+    /**
+     * bkz. PROGRESS madde 138 - {@link #generate} bir {@link IllegalStateException} fırlattığında
+     * (numaratör tanımsız) çevreleyen {@code @Transactional} "rollback-only" işaretlenir; çağıran
+     * onu yutup fallback'e düşse bile commit {@code UnexpectedRollbackException} ile patlar. Bu
+     * yüzden {@link DocumentNumberGenerator} önce buradan var-mı diye sorar (fırlatmadan).
+     */
+    @Transactional(readOnly = true)
+    public boolean isDefined(Long companyId, NumeratorObjectType objectType) {
+        return numeratorRepository.findByCompanyIdAndObjectType(companyId, objectType).isPresent();
+    }
+
     @Transactional
     public String generate(Long companyId, NumeratorObjectType objectType, Long categoryId) {
         Numerator numerator = numeratorRepository

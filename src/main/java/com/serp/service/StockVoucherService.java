@@ -20,6 +20,7 @@ import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockVoucherItemRepository;
 import com.serp.repository.StockVoucherRepository;
+import com.serp.repository.WarehouseLocationRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -55,11 +56,14 @@ public class StockVoucherService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ConsignmentBalanceRepository consignmentBalanceRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
+    private final WarehouseLocationRepository warehouseLocationRepository;
+    private final WarehouseLocationService warehouseLocationService;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
-            ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository) {
+            ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
+            WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -68,6 +72,8 @@ public class StockVoucherService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.consignmentBalanceRepository = consignmentBalanceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
+        this.warehouseLocationRepository = warehouseLocationRepository;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -199,6 +205,14 @@ public class StockVoucherService {
                     stockMovementService.recordIn(companyId, it.getProductId(), v.getTargetWarehouseId(),
                             StockMovementType.TRANSFER_IN, v.getId(), it.getQuantity(), sealedCost);
                 }
+                case LOCATION_TRANSFER -> {
+                    // bkz. madde 138 - genel depo stoğu / stock_movements / yevmiye ETKİLENMEZ;
+                    // yalnızca stock_by_location bakiyesi kaynak lokasyondan hedef lokasyona taşınır.
+                    requireLocations(v, it);
+                    warehouseLocationService.adjustBalance(companyId, it.getSourceLocationId(), it.getProductId(), it.getQuantity().negate());
+                    warehouseLocationService.adjustBalance(companyId, it.getTargetLocationId(), it.getProductId(), it.getQuantity());
+                    sealedCost = BigDecimal.ZERO;
+                }
                 case CONSIGNMENT -> {
                     if (isOut(v)) {
                         sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
@@ -279,6 +293,11 @@ public class StockVoucherService {
                             StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
                     stockMovementService.recordOut(companyId, it.getProductId(), v.getTargetWarehouseId(),
                             StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
+                }
+                case LOCATION_TRANSFER -> {
+                    // ters: hedef lokasyondan düş, kaynak lokasyona geri ekle
+                    warehouseLocationService.adjustBalance(companyId, it.getTargetLocationId(), it.getProductId(), it.getQuantity().negate());
+                    warehouseLocationService.adjustBalance(companyId, it.getSourceLocationId(), it.getProductId(), it.getQuantity());
                 }
                 case CONSIGNMENT -> {
                     if (isOut(v)) {
@@ -485,6 +504,11 @@ public class StockVoucherService {
                     throw new BusinessRuleViolationException("Çıkış Deposu ile Hedef Depo aynı olamaz.");
                 }
             }
+            case LOCATION_TRANSFER -> {
+                if (v.getWarehouseId() == null) {
+                    throw new BusinessRuleViolationException("Depo seçilmelidir.");
+                }
+            }
             case CONSIGNMENT -> {
                 if (v.getPartyId() == null) {
                     throw new BusinessRuleViolationException("İlişkili cari seçilmelidir.");
@@ -517,7 +541,7 @@ public class StockVoucherService {
                     : PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED;
             case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED
                     : PostingEventType.STOCK_VOUCHER_OPENING_APPROVED;
-            case TRANSFER, CONSIGNMENT -> null;
+            case TRANSFER, CONSIGNMENT, LOCATION_TRANSFER -> null;
         };
     }
 
@@ -528,7 +552,7 @@ public class StockVoucherService {
                     : PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED;
             case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED
                     : PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED;
-            case TRANSFER, CONSIGNMENT -> null;
+            case TRANSFER, CONSIGNMENT, LOCATION_TRANSFER -> null;
         };
     }
 
@@ -536,23 +560,51 @@ public class StockVoucherService {
         String type = switch (v.getVoucherType()) {
             case SCRAP -> "Fire/Zayi/İmha";
             case COUNT_DIFF -> "Sayım Farkı";
-            case TRANSFER -> "Depo Transfer";
+            case TRANSFER -> "Depolar Arası Transfer";
+            case LOCATION_TRANSFER -> "Depo İçi Lokasyon Transferi";
             case OPENING -> "Stok Açılış/Düzeltme";
             case CONSIGNMENT -> "Konsinye";
         };
         return type + " Fişi - " + v.getVoucherNo();
     }
 
+    /**
+     * bkz. PROGRESS madde 138 - tür bazlı temiz önek: {@code FIRE-2026-000001} / {@code DIT-2026-000001}.
+     * Numaratör (NumeratorObjectType.STOCK_VOUCHER) tanımlı değilse {@link DocumentNumberGenerator}
+     * fallback'i {@code {PREFIX}-{YYYY}-{000000}} üretir; {@code sequenceKey} tür başına ayrı
+     * olduğundan her tür kendi atomik sayacına sahiptir.
+     */
     private String nextVoucherNo(Long companyId, StockVoucherType type) {
         String prefix = switch (type) {
             case SCRAP -> "FIRE";
             case COUNT_DIFF -> "SYF";
-            case TRANSFER -> "TRF";
+            case TRANSFER -> "DAT";
+            case LOCATION_TRANSFER -> "DIT";
             case OPENING -> "SAF";
             case CONSIGNMENT -> "KNS";
         };
-        return prefix + "-" + documentNumberGenerator.generate(companyId,
-                NumeratorObjectType.PAYMENT, "ACCT_JOURNAL_NUMBERING_FORMAT", prefix, "STOCK_VOUCHER_" + prefix);
+        return documentNumberGenerator.generate(companyId, NumeratorObjectType.STOCK_VOUCHER,
+                "STOCK_VOUCHER_NUMBERING_FORMAT", prefix, "STOCK_VOUCHER_" + prefix);
+    }
+
+    /** LOCATION_TRANSFER kalemi: kaynak/hedef lokasyon dolu, ikisi de fişin deposuna ait, farklı,
+     * kaynak lokasyon bakiyesi yeterli. */
+    private void requireLocations(StockVoucher v, StockVoucherItem it) {
+        if (it.getSourceLocationId() == null || it.getTargetLocationId() == null) {
+            throw new BusinessRuleViolationException("Her kalemde kaynak ve hedef lokasyon seçilmelidir.");
+        }
+        if (it.getSourceLocationId().equals(it.getTargetLocationId())) {
+            throw new BusinessRuleViolationException("Kaynak ve hedef lokasyon aynı olamaz.");
+        }
+        var source = warehouseLocationRepository.findById(it.getSourceLocationId())
+                .filter(l -> v.getCompanyId().equals(l.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Kaynak lokasyon bulunamadı."));
+        var target = warehouseLocationRepository.findById(it.getTargetLocationId())
+                .filter(l -> v.getCompanyId().equals(l.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Hedef lokasyon bulunamadı."));
+        if (!v.getWarehouseId().equals(source.getWarehouseId()) || !v.getWarehouseId().equals(target.getWarehouseId())) {
+            throw new BusinessRuleViolationException("Kaynak ve hedef lokasyon fişin deposuna ait olmalıdır.");
+        }
     }
 
     private static BigDecimal nz(BigDecimal v) {

@@ -1,11 +1,11 @@
-import { Info, Warehouse as WarehouseIcon } from 'lucide-react'
+import { Grid3x3, Info, Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
-import type { Warehouse } from '../../api/types'
+import type { Warehouse, WarehouseLocation } from '../../api/types'
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
@@ -49,6 +49,8 @@ export function WarehouseFormPage() {
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
   const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle')
+  // bkz. PROGRESS madde 138 - düzenleme modunda "Depo İçi Lokasyonlar & Raf Yapısı" özet bloğu.
+  const [locations, setLocations] = useState<WarehouseLocation[]>([])
 
   const nameRef = useRef<HTMLInputElement>(null)
   // bkz. yorum - yalnizca YENI depo formunda, mount'ta BIR KEZ tetiklenir (duzenleme modunda
@@ -70,6 +72,10 @@ export function WarehouseFormPage() {
         setIsActive(w.isActive ?? true)
         setLoaded(true)
       })
+      apiClient
+        .get<WarehouseLocation[]>('/api/inventory/warehouse-locations', { params: { warehouseId: id } })
+        .then((res) => setLocations(res.data))
+        .catch(() => {})
     } else if (!generateOnce.current) {
       generateOnce.current = true
       setCodeStatus('loading')
@@ -194,6 +200,45 @@ export function WarehouseFormPage() {
               </label>
             </div>
           </FormSectionCard>
+
+          {id && (
+            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
+                <span className="form-hint">{locations.length} lokasyon tanımlı</span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => navigate(`/inventory/warehouse-locations?warehouseId=${id}`)}
+                >
+                  + Yeni Lokasyon Ekle
+                </button>
+              </div>
+              {locations.length === 0 ? (
+                <p className="form-hint">Bu depo için henüz lokasyon tanımlanmamış.</p>
+              ) : (
+                <div className="report-table-scroll" style={{ maxHeight: '18rem' }}>
+                  <table className="items-table">
+                    <thead>
+                      <tr>
+                        <th>Kod</th>
+                        <th>Tip</th>
+                        <th>Toplanabilir</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {locations.map((l) => (
+                        <tr key={l.id}>
+                          <td>{l.code}</td>
+                          <td>{l.locationType}</td>
+                          <td>{l.isPickable === false ? 'Hayır' : 'Evet'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </FormSectionCard>
+          )}
         </div>
       </form>
     </div>

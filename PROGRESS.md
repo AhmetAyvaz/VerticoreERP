@@ -1652,6 +1652,44 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     SCRAP iptal ters kayıt, TRANSFER depo-arası (yevmiyesiz), OPENING giriş stok+yevmiye, Sayım Paneli
     fark→TASLAK fiş→onay, Konsinye onay bakiye+irsaliye, ONAYLANDI fiş düzenlenemez. Full suite **326/326**.
 
+- [x] 138. refactor, feat: **ADRESLİ DEPO YENİDEN YAPILANDIRMASI + STOK FİŞİ TAM-SAYFA FORMU + DEPO İÇİ
+  LOKASYON TRANSFERİ.** Migration **V126** (`madde138_location_transfer`). Full suite **332/332** yeşil;
+  `npm run build` temiz.
+  - **Stok Fişi girişi artık MODAL DEĞİL, tam-sayfa** (`/inventory/vouchers/new` + `/inventory/vouchers/edit/:id`,
+    Yevmiye Fişi ekranı standardı). `DynamicVoucherModal` silindi → yeni `StockVoucherFormPage`. Sol üstte
+    "← Stok Fiş Listesine Dön" + başlık; aksiyon barında `[Taslak Olarak Kaydet]` + `[Onayla & İşle]`
+    (kaydeder + hemen `/approve` çağırır). ONAYLANDI/İPTAL fiş salt-okunur açılır. `FormSectionCard`
+    (`icon` prop'u opsiyonel yapıldı) ile 3 dikey blok: Fiş Bilgileri / Kalemler / Açıklama.
+  - **Dinamik kalem kolonları:** `Birim Fiyat` + `Toplam Tutar` yalnız maliyet-etkili fişlerde
+    (SCRAP/CONSIGNMENT/OPENING/COUNT_DIFF) — OPENING'de editable, SCRAP/CONSIGNMENT'te salt-okunur WACC
+    (onayda mühürlenir). `Kaynak/Hedef Lokasyon` yalnız LOCATION_TRANSFER'de (seçili depo lokasyonları).
+    TRANSFER + LOCATION_TRANSFER'de fiyat kolonları gizli. `KDV %` yalnız SCRAP+30/c.
+  - **Yeni fiş türü `LOCATION_TRANSFER` (Depo İçi Lokasyon Transferi):** genel depo stoğu +
+    `stock_movements` + yevmiye ETKİLENMEZ; yalnızca `stock_by_location` bakiyesi kaynak lokasyondan
+    hedef lokasyona taşınır. `stock_voucher_items` + `source_location_id`/`target_location_id`.
+    `StockVoucherService.approve/cancel` yeni switch dalları; `requireLocations` (kaynak≠hedef, ikisi de
+    fişin deposuna ait, kaynak bakiyesi yeterli). Mevcut TRANSFER → "**Depolar Arası Transfer**" olarak
+    yeniden adlandırıldı.
+  - **Fiş No madde 137'den kalma çift önek düzeltmesi:** yeni `NumeratorObjectType.STOCK_VOUCHER` +
+    `nextVoucherNo` yeniden yazıldı → tür bazlı temiz önek `FIRE-2026-000001` / `KNS-` / `DAT-` (depolar
+    arası) / `DIT-` (depo içi) / `SAF-` / `SYF-`, tür başına atomik sequence, yıllık sıfırlama.
+    Numaratör SEED EDİLMEZ (DocumentNumberGenerator fallback yolu).
+  - **İkon/emoji temizliği:** Stok Fişleri konsolu + form; fiş türü dropdown, tablo başlıkları, buton ve
+    etiketlerde lucide/emoji YOK. Satır aksiyonları metin bağlantısı (Detay/Düzenle/Onayla/Sil/İptal),
+    sil butonu `✕` (Yevmiye Fişi standardı). Stok/Ürün Listesi "Yeni Fiş Ekle" → `/inventory/vouchers/new`.
+  - **Depo Lokasyon Listesi** (`/inventory/warehouse-locations`, "Adresli Depo" adı değişti, STOK >
+    **TANIMLAMALAR** altına taşındı — `AppLayout.categorize()` özel-durum): Cari Tanımlama tarzı dikey
+    bloklu tanım sayfası — (1) Tekil Lokasyon Tanımlama (Parent/Kod/Tip `Zone|Aisle|Rack|Cabinet|Drawer|Bin`/
+    Pickable), (2) Toplu Lokasyon Sihirbazı (`POST /bulk` — bölge listesi + koridor/raf/göz aralıkları →
+    matris, çakışanlar atlanır, canlı önizleme), (3) Tanımlı Lokasyonlar `DataTable` + guard'lı silme.
+    Eski "Yerleştirme/Taşıma" bloğu + `POST /move` ucu KALDIRILDI (artık LOCATION_TRANSFER fişi).
+    Yeni `WarehouseLocationService` (adjustBalance / bulkGenerate / deleteLocation).
+  - **Depo Kartı** (düzenleme modu): yeni "Depo İçi Lokasyonlar & Raf Yapısı" `FormSectionCard` — salt-okunur
+    özet liste + `[+ Yeni Lokasyon Ekle]` → `/inventory/warehouse-locations?warehouseId={id}`.
+  - Testler: `Madde138LocationVoucherTest` (6) — LOCATION_TRANSFER onay lokasyon bakiyesi taşır/genel stok
+    sabit/yevmiye yok, iptal ters kayıt, kaynak bakiye yetersiz reddi, lokasyon-depo eşleşmezliği reddi,
+    tür bazlı fiş no (`FIRE-\d{4}-\d{6}`), toplu sihirbaz matrisi + çakışma atlama. Full suite **332/332**.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

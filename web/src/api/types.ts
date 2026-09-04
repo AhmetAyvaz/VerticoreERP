@@ -193,6 +193,9 @@ export interface Product {
   salesPrice?: number
   purchaseVatRate?: number
   salesVatRate?: number
+  /** bkz. PROGRESS madde 133 - hareketli ağırlıklı ortalama maliyet (WACC); stok fişlerinde
+   * maliyet-tahmini için salt-okunur gösterilir, onayda mühürlenir. */
+  movingAvgCost?: number
   /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
    * master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılan
    * varsayılan iskonto oranı (%). */
@@ -480,7 +483,14 @@ export interface StockTransfer {
 }
 
 // bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine).
-export type StockVoucherType = 'CONSIGNMENT' | 'SCRAP' | 'TRANSFER' | 'COUNT_DIFF' | 'OPENING'
+// bkz. PROGRESS madde 138 - LOCATION_TRANSFER (depo içi lokasyon transferi) türü.
+export type StockVoucherType =
+  | 'CONSIGNMENT'
+  | 'SCRAP'
+  | 'TRANSFER'
+  | 'COUNT_DIFF'
+  | 'OPENING'
+  | 'LOCATION_TRANSFER'
 export type StockVoucherStatus = 'DRAFT' | 'APPROVED' | 'CANCELLED'
 
 export interface StockVoucherItem {
@@ -489,9 +499,25 @@ export interface StockVoucherItem {
   quantity: number
   unitCost?: number
   vatRate?: number
+  /** bkz. madde 138 - yalnız LOCATION_TRANSFER: kaynak/hedef adresli-depo lokasyonu. */
+  sourceLocationId?: number
+  targetLocationId?: number
   lotNo?: string
   expiryDate?: string
   lineNote?: string
+}
+
+// bkz. PROGRESS madde 138 - adresli depo lokasyonu.
+export interface WarehouseLocation {
+  id?: number
+  companyId?: number
+  warehouseId: number
+  code: string
+  parentId?: number
+  /** ZONE | AISLE | RACK | CABINET | DRAWER | BIN */
+  locationType: string
+  isPickable?: boolean
+  isActive?: boolean
 }
 
 export interface StockVoucher {

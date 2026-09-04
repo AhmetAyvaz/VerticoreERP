@@ -453,6 +453,9 @@ function categorize(route: string): SubCategory {
   // bkz. PROGRESS madde 117 - Plasiyer Listesi master-data'dır (SATIŞ > TANIMLAMALAR);
   // rotası "/sales/representatives" genel "/settings" desenine uymadığından açık özel-durum.
   if (route === '/sales/representatives') return 'SETUP'
+  // bkz. PROGRESS madde 138 - "Depo Lokasyon Listesi" bir tanım sayfasıdır (STOK > TANIMLAMALAR);
+  // rotası "/inventory/warehouse-locations" genel "/settings" desenine uymadığından açık özel-durum.
+  if (route === '/inventory/warehouse-locations') return 'SETUP'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),
