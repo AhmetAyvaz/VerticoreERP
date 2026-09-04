@@ -20,7 +20,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master promptu. */
+/**
+ * bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master promptu.
+ *
+ * @deprecated bkz. PROGRESS madde 137 - depo transferi artık Merkezi Stok Fişleri Konsolunda
+ *     (fiş türü TRANSFER, {@code /api/inventory/vouchers}). Bu uçlar geriye uyumluluk + test
+ *     kararlılığı için korunur, yeni UI çağırmaz. {@code warehouse-balance} yardımcı ucu hâlâ
+ *     kullanılabilir.
+ */
+@Deprecated
 @RestController
 @RequestMapping("/api/inventory/stock-transfers")
 public class StockTransferController {

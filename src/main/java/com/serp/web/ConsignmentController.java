@@ -15,7 +15,12 @@ import org.springframework.web.bind.annotation.*;
  * bkz. PROGRESS madde 135 ([TC-SAT-010]) - konsinye stok takibi. Konsinye sevkiyat/mal kabul
  * bakiyeyi artırır; müşteri/biz sattıkça "tüketim" ile düşülür; kalan tüketim toplu faturaya
  * baz oluşturur (fatura mevcut Satış/Alış Faturası akışıyla kesilir).
+ *
+ * @deprecated bkz. PROGRESS madde 137 - konsinye artık Merkezi Stok Fişleri Konsolunda
+ *     (fiş türü CONSIGNMENT, {@code /api/inventory/vouchers}). Bu uçlar geriye uyumluluk +
+ *     test kararlılığı için korunur, yeni UI çağırmaz.
  */
+@Deprecated
 @RestController
 @RequestMapping("/api/inventory/consignment")
 public class ConsignmentController {

@@ -54,9 +54,13 @@ export function StockCountingDiffAnalysisPage() {
     setSaving(true)
     try {
       await apiClient.post(`/api/inventory/counting/${counting.id}/approve`)
-      showNotification({ type: 'success', title: 'Sayım Onaylandı', message: 'Stok sayımı başarıyla onaylandı.' })
+      showNotification({
+        type: 'success',
+        title: 'Sayım Analiz Edildi',
+        message: 'Farklar için TASLAK stok fişleri oluşturuldu. Stok Fişleri Konsolundan onaylayarak kesinleştirin.',
+      })
       setShowApproveModal(false)
-      navigate('/inventory/counting/list')
+      navigate('/inventory/vouchers')
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       showNotification({ type: 'error', title: 'Sayım Onaylanamadı', message: message ?? 'Sayim onaylanamadi' })
@@ -258,7 +262,9 @@ export function StockCountingDiffAnalysisPage() {
       {canApprove && (
         <div className="card" style={{ marginTop: 'var(--space-4)', background: '#fffbeb', borderColor: '#fcd34d' }}>
           <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <AlertOctagon size={16} /> Onaylandiginda eksikler icin &quot;Sayim Fire/Eksigi Fisi&quot;, fazlalar icin &quot;Sayim Fazlasi Fisi&quot; otomatik kesilecektir.
+            <AlertOctagon size={16} /> Analiz edildiginde eksikler icin &quot;Fire/Zayi (Sayim Eksigi)&quot;, fazlalar icin
+            &quot;Stok Giris (Sayim Fazlasi)&quot; TASLAK stok fisleri olusturulur; stok/muhasebe duzeltmesi
+            Stok Fisleri Konsolundan &quot;Onayla&quot; ile kesinlesir.
           </p>
         </div>
       )}
@@ -269,20 +275,21 @@ export function StockCountingDiffAnalysisPage() {
             ❌ Sayimi Iptal Et
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setShowApproveModal(true)}>
-            <Zap size={14} /> Onayla ve Guncelle
+            <Zap size={14} /> Sayımı Bitir ve Fişe Aktar
           </button>
         </div>
       )}
 
       {showApproveModal && (
-        <Modal title="Sayimi Onayla" onClose={() => setShowApproveModal(false)}>
-          <p>Farklar onaylanip stok seviyeleri guncellensin mi? Bu islem geri alinamaz.</p>
+        <Modal title="Sayimi Bitir ve Fise Aktar" onClose={() => setShowApproveModal(false)}>
+          <p>Sayim TAMAMLANDI olarak isaretlenecek ve farklar icin TASLAK stok fisleri
+            olusturulacak. Stok seviyeleri yalnizca Stok Fisleri Konsolundan onaylandiginda degisir.</p>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShowApproveModal(false)}>
               Vazgec
             </button>
             <button type="button" className="btn btn-primary" onClick={approve} disabled={saving}>
-              Evet, Onayla
+              Evet, Fise Aktar
             </button>
           </div>
         </Modal>

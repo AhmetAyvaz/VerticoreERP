@@ -1,0 +1,568 @@
+package com.serp.service;
+
+import com.serp.domain.accounting.PostingEventType;
+import com.serp.domain.common.Direction;
+import com.serp.domain.common.PartyType;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.inventory.ConsignmentBalance;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.StockMovement;
+import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.inventory.StockVoucher;
+import com.serp.domain.inventory.StockVoucherItem;
+import com.serp.domain.inventory.StockVoucherStatus;
+import com.serp.domain.inventory.StockVoucherType;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.engine.PostingContext;
+import com.serp.repository.ConsignmentBalanceRepository;
+import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.StockVoucherItemRepository;
+import com.serp.repository.StockVoucherRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine). Dağınık Fire/Zayi +
+ * Konsinye + Depo Transfer + Sayım Farkı + Stok Açılış/Manuel Düzeltme akışları burada birleşir.
+ *
+ * <p>Yaşam döngüsü:
+ * <ul>
+ *   <li><b>DRAFT</b> - stok/muhasebe/irsaliye etkisi YOK. Güncellenebilir / silinebilir.</li>
+ *   <li><b>APPROVED</b> - atomik: birim maliyet mühürlenir (WACC snapshot), stok hareketi işlenir,
+ *       parametrik yevmiye (posting_rules) atılır, konsinyede resmi Konsinye İrsaliyesi doğar.</li>
+ *   <li><b>CANCELLED</b> - ters stok hareketi + ters yevmiye kaydı.</li>
+ * </ul>
+ *
+ * <p>Muhasebe hesap kodları KODA GÖMÜLÜ DEĞİLDİR - {@code STOCK_VOUCHER_*} posting event'leri
+ * üzerinden {@code /accounting/posting-rules} (Yevmiye Otomasyonu) tablosundan okunur.
+ */
+@Service
+public class StockVoucherService {
+
+    private final StockVoucherRepository repository;
+    private final StockVoucherItemRepository itemRepository;
+    private final ProductRepository productRepository;
+    private final StockMovementService stockMovementService;
+    private final JournalPostingService journalPostingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
+    private final ConsignmentBalanceRepository consignmentBalanceRepository;
+    private final DeliveryNoteRepository deliveryNoteRepository;
+
+    public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
+            ProductRepository productRepository, StockMovementService stockMovementService,
+            JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
+            ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository) {
+        this.repository = repository;
+        this.itemRepository = itemRepository;
+        this.productRepository = productRepository;
+        this.stockMovementService = stockMovementService;
+        this.journalPostingService = journalPostingService;
+        this.documentNumberGenerator = documentNumberGenerator;
+        this.consignmentBalanceRepository = consignmentBalanceRepository;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+    }
+
+    // ─────────────────────────────── sorgular ───────────────────────────────
+
+    public List<StockVoucher> list(Long companyId) {
+        return repository.findByCompanyIdOrderByVoucherDateDescIdDesc(companyId);
+    }
+
+    public StockVoucher get(Long companyId, Long id) {
+        StockVoucher v = repository.findWithItemsById(id)
+                .filter(x -> companyId.equals(x.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Stok fişi bulunamadı: id=" + id));
+        return v;
+    }
+
+    // ─────────────────────────────── DRAFT CRUD ───────────────────────────────
+
+    @Transactional
+    public StockVoucher create(Long companyId, Long userId, StockVoucher draft, List<StockVoucherItem> items) {
+        draft.setId(null);
+        draft.setCompanyId(companyId);
+        draft.setCreatedBy(userId);
+        draft.setStatus(StockVoucherStatus.DRAFT);
+        draft.setJournalEntryId(null);
+        draft.setReversalJournalEntryId(null);
+        draft.setDeliveryNoteId(null);
+        draft.setApprovedAt(null);
+        draft.setApprovedBy(null);
+        draft.setCancelledAt(null);
+        draft.setCancelledBy(null);
+        if (draft.getVoucherDate() == null) {
+            draft.setVoucherDate(LocalDate.now());
+        }
+        if (draft.getVoucherNo() == null || draft.getVoucherNo().isBlank()) {
+            draft.setVoucherNo(nextVoucherNo(companyId, draft.getVoucherType()));
+        }
+        if (repository.existsByCompanyIdAndVoucherNo(companyId, draft.getVoucherNo())) {
+            throw new BusinessRuleViolationException("Bu fiş numarası zaten var: " + draft.getVoucherNo());
+        }
+        validateHeader(draft);
+        draft.getItems().clear();
+        StockVoucher saved = repository.save(draft);
+        attachItems(saved, items);
+        return get(companyId, saved.getId());
+    }
+
+    @Transactional
+    public StockVoucher update(Long companyId, Long id, StockVoucher patch, List<StockVoucherItem> items) {
+        StockVoucher v = get(companyId, id);
+        requireDraft(v);
+        v.setVoucherType(patch.getVoucherType());
+        v.setVoucherDate(patch.getVoucherDate() == null ? v.getVoucherDate() : patch.getVoucherDate());
+        v.setDirection(patch.getDirection());
+        v.setWarehouseId(patch.getWarehouseId());
+        v.setSourceWarehouseId(patch.getSourceWarehouseId());
+        v.setTargetWarehouseId(patch.getTargetWarehouseId());
+        v.setPartyType(patch.getPartyType());
+        v.setPartyId(patch.getPartyId());
+        v.setReasonCode(patch.getReasonCode());
+        v.setReferenceNo(patch.getReferenceNo());
+        v.setVatAdjustment(patch.getVatAdjustment() != null && patch.getVatAdjustment());
+        v.setInventoryCountId(patch.getInventoryCountId());
+        v.setNotes(patch.getNotes());
+        validateHeader(v);
+        itemRepository.deleteByVoucherId(v.getId());
+        v.getItems().clear();
+        repository.save(v);
+        attachItems(v, items);
+        return get(companyId, id);
+    }
+
+    @Transactional
+    public void delete(Long companyId, Long id) {
+        StockVoucher v = get(companyId, id);
+        requireDraft(v);
+        repository.delete(v);
+    }
+
+    // ─────────────────────────────── APPROVE ───────────────────────────────
+
+    @Transactional
+    public StockVoucher approve(Long companyId, Long id, Long userId) {
+        StockVoucher v = get(companyId, id);
+        requireDraft(v);
+        if (v.getItems().isEmpty()) {
+            throw new BusinessRuleViolationException("Fişte hiç kalem yok.");
+        }
+
+        BigDecimal totalCost = BigDecimal.ZERO;
+        BigDecimal totalVat = BigDecimal.ZERO;
+
+        for (StockVoucherItem it : v.getItems()) {
+            Product product = productRepository.findById(it.getProductId())
+                    .orElseThrow(() -> new BusinessRuleViolationException("Ürün bulunamadı: id=" + it.getProductId()));
+            BigDecimal fallbackCost = positive(product.getMovingAvgCost(), product.getPurchasePrice());
+
+            BigDecimal sealedCost;
+            switch (v.getVoucherType()) {
+                case SCRAP -> {
+                    sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.FIRE_ZAYI, v.getId(), fallbackCost);
+                    if (Boolean.TRUE.equals(v.getVatAdjustment())) {
+                        BigDecimal rate = it.getVatRate() != null && it.getVatRate().signum() > 0
+                                ? it.getVatRate() : nz(product.getPurchaseVatRate());
+                        it.setVatRate(rate);
+                        BigDecimal lineCost = it.getQuantity().multiply(sealedCost).setScale(2, RoundingMode.HALF_UP);
+                        totalVat = totalVat.add(lineCost.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
+                    }
+                }
+                case COUNT_DIFF -> {
+                    if (isOut(v)) {
+                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), fallbackCost);
+                    } else {
+                        sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
+                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.SAYIM, v.getId(), it.getQuantity(), sealedCost);
+                    }
+                }
+                case OPENING -> {
+                    if (isOut(v)) {
+                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
+                    } else {
+                        sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
+                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                    }
+                }
+                case TRANSFER -> {
+                    sealedCost = applyOut(companyId, it, v.getSourceWarehouseId(), StockMovementType.TRANSFER_OUT, v.getId(), fallbackCost);
+                    stockMovementService.recordIn(companyId, it.getProductId(), v.getTargetWarehouseId(),
+                            StockMovementType.TRANSFER_IN, v.getId(), it.getQuantity(), sealedCost);
+                }
+                case CONSIGNMENT -> {
+                    if (isOut(v)) {
+                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
+                    } else {
+                        sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
+                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                    }
+                    adjustConsignmentBalance(companyId, v, it, it.getQuantity());
+                }
+                default -> throw new BusinessRuleViolationException("Bilinmeyen fiş türü: " + v.getVoucherType());
+            }
+            it.setUnitCost(sealedCost.setScale(2, RoundingMode.HALF_UP));
+            itemRepository.save(it);
+            totalCost = totalCost.add(it.getQuantity().multiply(it.getUnitCost()).setScale(2, RoundingMode.HALF_UP));
+        }
+
+        v.setTotalCost(totalCost.setScale(2, RoundingMode.HALF_UP));
+        v.setTotalVatAdjustment(totalVat.setScale(2, RoundingMode.HALF_UP));
+
+        // konsinye → otomatik resmi Konsinye İrsaliyesi
+        if (v.getVoucherType() == StockVoucherType.CONSIGNMENT) {
+            v.setDeliveryNoteId(createConsignmentDeliveryNote(companyId, v).getId());
+        }
+
+        // parametrik yevmiye (posting_rules) - transfer + konsinye hariç
+        PostingEventType event = approvalEvent(v);
+        if (event != null && (totalCost.signum() > 0 || totalVat.signum() > 0)) {
+            PostingContext ctx = PostingContext.builder()
+                    .companyId(companyId)
+                    .eventType(event)
+                    .sourceDocumentId(v.getId())
+                    .costTotal(totalCost)
+                    .vatTotal(totalVat)
+                    .entryDate(v.getVoucherDate())
+                    .description(voucherLabel(v))
+                    .build();
+            journalPostingService.postOrWarn(ctx).ifPresent(je -> v.setJournalEntryId(je.getId()));
+        }
+
+        v.setStatus(StockVoucherStatus.APPROVED);
+        v.setApprovedAt(LocalDateTime.now());
+        v.setApprovedBy(userId);
+        return repository.save(v);
+    }
+
+    // ─────────────────────────────── CANCEL ───────────────────────────────
+
+    @Transactional
+    public StockVoucher cancel(Long companyId, Long id, Long userId) {
+        StockVoucher v = get(companyId, id);
+        if (v.getStatus() != StockVoucherStatus.APPROVED) {
+            throw new BusinessRuleViolationException("Yalnızca ONAYLANDI durumundaki fiş iptal edilebilir.");
+        }
+
+        for (StockVoucherItem it : v.getItems()) {
+            BigDecimal cost = it.getUnitCost();
+            switch (v.getVoucherType()) {
+                case SCRAP -> reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
+                case COUNT_DIFF -> {
+                    if (isOut(v)) {
+                        reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
+                    } else {
+                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.SAYIM, v.getId(), it.getQuantity(), cost);
+                    }
+                }
+                case OPENING -> {
+                    if (isOut(v)) {
+                        reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
+                    } else {
+                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.VOUCHER_IPTAL, v.getId(), it.getQuantity(), cost);
+                    }
+                }
+                case TRANSFER -> {
+                    stockMovementService.recordIn(companyId, it.getProductId(), v.getSourceWarehouseId(),
+                            StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
+                    stockMovementService.recordOut(companyId, it.getProductId(), v.getTargetWarehouseId(),
+                            StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
+                }
+                case CONSIGNMENT -> {
+                    if (isOut(v)) {
+                        reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
+                    } else {
+                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
+                                StockMovementType.VOUCHER_IPTAL, v.getId(), it.getQuantity(), cost);
+                    }
+                    adjustConsignmentBalance(companyId, v, it, it.getQuantity().negate());
+                }
+                default -> { /* yok */ }
+            }
+        }
+
+        // ters yevmiye
+        PostingEventType reversalEvent = cancellationEvent(v);
+        if (reversalEvent != null && v.getJournalEntryId() != null
+                && (v.getTotalCost().signum() > 0 || v.getTotalVatAdjustment().signum() > 0)) {
+            PostingContext ctx = PostingContext.builder()
+                    .companyId(companyId)
+                    .eventType(reversalEvent)
+                    .sourceDocumentId(v.getId())
+                    .costTotal(v.getTotalCost())
+                    .vatTotal(v.getTotalVatAdjustment())
+                    .entryDate(LocalDate.now())
+                    .description("İptal - " + voucherLabel(v))
+                    .build();
+            journalPostingService.postOrWarn(ctx).ifPresent(je -> v.setReversalJournalEntryId(je.getId()));
+        }
+
+        // konsinye irsaliyesi iptal
+        if (v.getDeliveryNoteId() != null) {
+            deliveryNoteRepository.findById(v.getDeliveryNoteId()).ifPresent(dn -> {
+                dn.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.CANCELLED);
+                deliveryNoteRepository.save(dn);
+            });
+        }
+
+        v.setStatus(StockVoucherStatus.CANCELLED);
+        v.setCancelledAt(LocalDateTime.now());
+        v.setCancelledBy(userId);
+        return repository.save(v);
+    }
+
+    // ─────────────────────────────── Sayım entegrasyonu ───────────────────────────────
+
+    /** bkz. PROGRESS madde 137 bölüm 5 - Sayım Panelinden fişe dönüşüm: fark eksik → SCRAP(OUT),
+     * fark fazla → COUNT_DIFF(IN); ikisi de TASLAK olarak Merkezi Konsola düşer. */
+    @Transactional
+    public List<StockVoucher> createFromCountDiffs(Long companyId, Long userId, Long inventoryCountId,
+            Long warehouseId, String countingNumber,
+            List<CountDiffLine> deficits, List<CountDiffLine> surpluses) {
+        List<StockVoucher> created = new java.util.ArrayList<>();
+        // aynı sayım için mevcut TASLAK fişler varsa yenilenir (idempotent tekrar-analiz)
+        repository.findByCompanyIdAndInventoryCountId(companyId, inventoryCountId).stream()
+                .filter(x -> x.getStatus() == StockVoucherStatus.DRAFT)
+                .forEach(repository::delete);
+
+        if (!deficits.isEmpty()) {
+            StockVoucher d = new StockVoucher();
+            d.setVoucherType(StockVoucherType.COUNT_DIFF);
+            d.setDirection("OUT");
+            d.setWarehouseId(warehouseId);
+            d.setReasonCode("SAYIM_EKSIGI");
+            d.setInventoryCountId(inventoryCountId);
+            d.setNotes("Sayım Eksiği - " + countingNumber);
+            created.add(create(companyId, userId, d, toItems(deficits)));
+        }
+        if (!surpluses.isEmpty()) {
+            StockVoucher s = new StockVoucher();
+            s.setVoucherType(StockVoucherType.COUNT_DIFF);
+            s.setDirection("IN");
+            s.setWarehouseId(warehouseId);
+            s.setReasonCode("SAYIM_FAZLASI");
+            s.setInventoryCountId(inventoryCountId);
+            s.setNotes("Sayım Fazlası - " + countingNumber);
+            created.add(create(companyId, userId, s, toItems(surpluses)));
+        }
+        return created;
+    }
+
+    public record CountDiffLine(Long productId, BigDecimal quantity, BigDecimal unitCost) {}
+
+    private List<StockVoucherItem> toItems(List<CountDiffLine> lines) {
+        return lines.stream().map(l -> {
+            StockVoucherItem it = new StockVoucherItem();
+            it.setProductId(l.productId());
+            it.setQuantity(l.quantity());
+            it.setUnitCost(l.unitCost() == null ? BigDecimal.ZERO : l.unitCost());
+            return it;
+        }).toList();
+    }
+
+    // ─────────────────────────────── yardımcılar ───────────────────────────────
+
+    private void attachItems(StockVoucher v, List<StockVoucherItem> items) {
+        if (items == null) {
+            return;
+        }
+        for (StockVoucherItem it : items) {
+            if (it.getProductId() == null || it.getQuantity() == null || it.getQuantity().signum() <= 0) {
+                throw new BusinessRuleViolationException("Her kalemde ürün ve sıfırdan büyük miktar zorunludur.");
+            }
+            it.setId(null);
+            it.setVoucher(v);
+            if (it.getUnitCost() == null) {
+                it.setUnitCost(BigDecimal.ZERO);
+            }
+            if (it.getVatRate() == null) {
+                it.setVatRate(BigDecimal.ZERO);
+            }
+            itemRepository.save(it);
+            // İlişkinin her iki ucunu da güncel tut - aynı persistence context içinde (tek
+            // transaction'lık akışlar + testler) get() birinci-seviye önbellekten döndüğünde
+            // items koleksiyonu boş kalmasın (bkz. madde 137 - approve "kalem yok" hatası).
+            v.getItems().add(it);
+        }
+    }
+
+    private BigDecimal applyOut(Long companyId, StockVoucherItem it, Long warehouseId, StockMovementType type,
+            Long sourceId, BigDecimal fallbackCost) {
+        StockMovement mv = stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type,
+                sourceId, it.getQuantity(), fallbackCost);
+        return mv != null && mv.getUnitCost() != null && mv.getUnitCost().signum() > 0 ? mv.getUnitCost() : fallbackCost;
+    }
+
+    private void reverseOut(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost) {
+        stockMovementService.recordIn(companyId, it.getProductId(), warehouseId,
+                StockMovementType.VOUCHER_IPTAL, sourceId, it.getQuantity(), cost);
+    }
+
+    private void adjustConsignmentBalance(Long companyId, StockVoucher v, StockVoucherItem it, BigDecimal delta) {
+        String direction = "IN".equalsIgnoreCase(v.getDirection()) ? "IN" : "OUT";
+        String partyType = v.getPartyType() == null ? "CUSTOMER" : v.getPartyType();
+        ConsignmentBalance b = consignmentBalanceRepository
+                .findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
+                        companyId, direction, partyType, v.getPartyId(), it.getProductId())
+                .orElseGet(() -> {
+                    ConsignmentBalance n = new ConsignmentBalance();
+                    n.setCompanyId(companyId);
+                    n.setDirection(direction);
+                    n.setPartyType(partyType);
+                    n.setPartyId(v.getPartyId());
+                    n.setProductId(it.getProductId());
+                    return n;
+                });
+        BigDecimal next = nz(b.getQtyOnHand()).add(delta);
+        if (next.signum() < 0) {
+            throw new BusinessRuleViolationException("Konsinye bakiye negatife düşemez (kalan: " + b.getQtyOnHand() + ")");
+        }
+        b.setQtyOnHand(next);
+        b.setUpdatedAt(LocalDateTime.now());
+        consignmentBalanceRepository.save(b);
+    }
+
+    private DeliveryNote createConsignmentDeliveryNote(Long companyId, StockVoucher v) {
+        Direction dir = "IN".equalsIgnoreCase(v.getDirection()) ? Direction.PURCHASE : Direction.SALES;
+        NumeratorObjectType numType = dir == Direction.SALES
+                ? NumeratorObjectType.SALES_DELIVERY_NOTE : NumeratorObjectType.PURCHASE_DELIVERY_NOTE;
+        String formatKey = dir == Direction.SALES ? "SALES_DN_NUMBERING_FORMAT" : "PURCH_DN_NUMBERING_FORMAT";
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(companyId);
+        dn.setDirection(dir);
+        dn.setDeliveryNoteNumber(documentNumberGenerator.generate(companyId, numType, formatKey,
+                dir == Direction.SALES ? "IRS" : "GIRS", numType.name()));
+        dn.setPartyType(v.getPartyType() == null ? PartyType.CUSTOMER : PartyType.valueOf(v.getPartyType()));
+        dn.setPartyId(v.getPartyId());
+        dn.setWarehouseId(v.getWarehouseId());
+        dn.setDeliveryDate(v.getVoucherDate());
+        dn.setIsConsignment(true);
+        dn.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN);
+        dn.setState(com.serp.domain.deliverynote.DeliveryNoteState.TASLAK);
+        dn.setEttn(UUID.randomUUID().toString());
+        dn.setCreatedAt(LocalDateTime.now());
+        for (StockVoucherItem it : v.getItems()) {
+            DeliveryNoteItem dni = new DeliveryNoteItem();
+            dni.setDeliveryNote(dn);
+            dni.setProductId(it.getProductId());
+            dni.setQuantity(it.getQuantity());
+            dni.setUnitPrice(it.getUnitCost());
+            dn.getItems().add(dni);
+        }
+        return deliveryNoteRepository.save(dn);
+    }
+
+    private void validateHeader(StockVoucher v) {
+        if (v.getVoucherType() == null) {
+            throw new BusinessRuleViolationException("Fiş türü zorunludur.");
+        }
+        switch (v.getVoucherType()) {
+            case SCRAP, COUNT_DIFF, OPENING -> {
+                if (v.getWarehouseId() == null) {
+                    throw new BusinessRuleViolationException("Depo seçilmelidir.");
+                }
+                if (v.getVoucherType() != StockVoucherType.SCRAP && (v.getDirection() == null || v.getDirection().isBlank())) {
+                    throw new BusinessRuleViolationException("İşlem yönü (Giriş/Çıkış) seçilmelidir.");
+                }
+            }
+            case TRANSFER -> {
+                if (v.getSourceWarehouseId() == null || v.getTargetWarehouseId() == null) {
+                    throw new BusinessRuleViolationException("Çıkış ve Hedef Depo seçilmelidir.");
+                }
+                if (v.getSourceWarehouseId().equals(v.getTargetWarehouseId())) {
+                    throw new BusinessRuleViolationException("Çıkış Deposu ile Hedef Depo aynı olamaz.");
+                }
+            }
+            case CONSIGNMENT -> {
+                if (v.getPartyId() == null) {
+                    throw new BusinessRuleViolationException("İlişkili cari seçilmelidir.");
+                }
+                if (v.getDirection() == null || v.getDirection().isBlank()) {
+                    throw new BusinessRuleViolationException("İşlem yönü (Giriş/Çıkış) seçilmelidir.");
+                }
+                if (v.getWarehouseId() == null) {
+                    throw new BusinessRuleViolationException("Depo seçilmelidir.");
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private static boolean isOut(StockVoucher v) {
+        return "OUT".equalsIgnoreCase(v.getDirection());
+    }
+
+    private static void requireDraft(StockVoucher v) {
+        if (v.getStatus() != StockVoucherStatus.DRAFT) {
+            throw new BusinessRuleViolationException("Bu işlem yalnızca TASLAK durumundaki fişte yapılabilir.");
+        }
+    }
+
+    private PostingEventType approvalEvent(StockVoucher v) {
+        return switch (v.getVoucherType()) {
+            case SCRAP -> PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED;
+            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED
+                    : PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED;
+            case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED
+                    : PostingEventType.STOCK_VOUCHER_OPENING_APPROVED;
+            case TRANSFER, CONSIGNMENT -> null;
+        };
+    }
+
+    private PostingEventType cancellationEvent(StockVoucher v) {
+        return switch (v.getVoucherType()) {
+            case SCRAP -> PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED;
+            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED
+                    : PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED;
+            case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED
+                    : PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED;
+            case TRANSFER, CONSIGNMENT -> null;
+        };
+    }
+
+    private static String voucherLabel(StockVoucher v) {
+        String type = switch (v.getVoucherType()) {
+            case SCRAP -> "Fire/Zayi/İmha";
+            case COUNT_DIFF -> "Sayım Farkı";
+            case TRANSFER -> "Depo Transfer";
+            case OPENING -> "Stok Açılış/Düzeltme";
+            case CONSIGNMENT -> "Konsinye";
+        };
+        return type + " Fişi - " + v.getVoucherNo();
+    }
+
+    private String nextVoucherNo(Long companyId, StockVoucherType type) {
+        String prefix = switch (type) {
+            case SCRAP -> "FIRE";
+            case COUNT_DIFF -> "SYF";
+            case TRANSFER -> "TRF";
+            case OPENING -> "SAF";
+            case CONSIGNMENT -> "KNS";
+        };
+        return prefix + "-" + documentNumberGenerator.generate(companyId,
+                NumeratorObjectType.PAYMENT, "ACCT_JOURNAL_NUMBERING_FORMAT", prefix, "STOCK_VOUCHER_" + prefix);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal positive(BigDecimal a, BigDecimal b) {
+        if (a != null && a.signum() > 0) {
+            return a;
+        }
+        return b == null ? BigDecimal.ZERO : b;
+    }
+}

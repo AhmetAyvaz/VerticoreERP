@@ -118,10 +118,11 @@ public class StockCountingController {
         return toDto(stockCountingService.complete(companyId, id));
     }
 
+    /** bkz. PROGRESS madde 137 - "Sayımı Bitir / Analiz Et": farkları TASLAK stok fişine dönüştürür. */
     @PostMapping("/{id}/approve")
     public StockCountingDto approve(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        return toDto(stockCountingService.approve(companyId, id));
+        return toDto(stockCountingService.approve(companyId, id, CurrentUser.get().userId()));
     }
 
     @PostMapping("/{id}/cancel")

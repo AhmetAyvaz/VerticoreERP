@@ -1612,6 +1612,46 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - Testler: `Madde136PosDayEndTest` (1), `Madde136PosShiftRegisterTest` (1), `Madde136B2bRetailIsolationTest`
     (1), `Madde136PurchaseComparisonTest` (1). Full suite **318/318** yeşil. `npm run build` temiz.
 
+- [x] 137. refactor, feat: **MERKEZİ STOK FİŞLERİ KONSOLU (Voucher Engine).** Dağınık/belgesiz Fire-Zayi-İmha
+  ve Konsinye ekranları kaldırıldı; TÜM stok hareketleri tek `stock_vouchers` + `stock_voucher_items`
+  modelinde ve tek dinamik formda birleşti. Migration **V125** (`madde137_stock_voucher_engine`). Full
+  suite **326/326** yeşil; `npm run build` temiz.
+  - **Yaşam döngüsü — 3 durum:** TASLAK (manuel veya Sayım Panelinden otomatik; stok/muhasebe/irsaliye
+    etkisi YOK; düzenlenebilir/silinebilir) → ONAYLANDI (`[Onayla]`: stok_movements yazılır, güncel WACC
+    birim maliyet `unit_cost`'a mühürlenir, konsinye → resmi İrsaliye, fire/zayi + sayım eksiği → maliyet
+    üzerinden otomatik yevmiye) → İPTAL (ters stok hareketi + ters yevmiye). Hiçbir sayım sonucu / manuel
+    fiş stoğu doğrudan güncelleyemez; her kayıt TASLAK doğar.
+  - **Backend:** `StockVoucher`/`StockVoucherItem` entity + `StockVoucherType` (CONSIGNMENT/SCRAP/TRANSFER/
+    COUNT_DIFF/OPENING) + `StockVoucherStatus` (DRAFT/APPROVED/CANCELLED) enum; `StockVoucherService`
+    (create/update/delete/approve/cancel + `createFromCountDiffs`); `StockVoucherController`
+    (`/api/inventory/vouchers` — RbacGuard `/api/inventory/*` → INVENTORY otomatik); `StockMovementType` +
+    VOUCHER_IN/VOUCHER_OUT/VOUCHER_IPTAL. FIFO çift-tüketimi önlemek için mühürlenen maliyet `recordOut`'un
+    döndürdüğü `StockMovement.getUnitCost()`'tan okunur.
+  - **Yevmiye Otomasyonu (hesap kodları KODA GÖMÜLÜ DEĞİL):** yeni `PostingEventType`
+    STOCK_VOUCHER_{SCRAP,SURPLUS,OPENING}_{APPROVED,CANCELLED}; V125 tüm şirketlere `posting_rules` +
+    `posting_rule_lines` seed'ler (SCRAP/sayım eksiği: 689.05 B / 153.01 A + 30/c → 689.05 B / 391.20 A;
+    sayım fazlası: 153.01 B / 679.02 A; açılış: 153.01 B / 500.01 A) — hepsi `/accounting/mapping-rules`
+    (posting_rules) üzerinden yönetilir. Eksik TDHP hesapları (500, 500.01, 679.02, 689.05) idempotent seed.
+    TRANSFER + CONSIGNMENT için yevmiye YOK.
+  - **Sayım Paneli entegrasyonu:** `StockCountingService.approve(companyId, id, userId)` artık doğrudan
+    stok/yevmiye UYGULAMAZ — sistem vs fiziki farkı hesaplar, Fiziki<Sistem → `COUNT_DIFF/OUT`
+    (SAYIM_EKSIGI), Fiziki>Sistem → `COUNT_DIFF/IN` (SAYIM_FAZLASI) TASLAK fişleri üretir; bunlar
+    `/inventory/vouchers`'a düşer, depo sorumlusu `[Onayla]` ile kesinleştirir. `StockCountingDiffAnalysisPage`
+    butonu "Sayımı Bitir ve Fişe Aktar" → onay sonrası `/inventory/vouchers`'a yönlendirir.
+  - **Frontend:** sidebar STOK > İŞLEMLER: "Konsinye Stok Takibi" + "Fire / Zayi / İmha Fişi" kaldırıldı;
+    "Stok Sayım Fişleri" → "Stok Sayım"; yeni "Stok Fişleri" (`/inventory/vouchers`). Tek `VoucherTable`
+    (`StockVouchersPage`) + tek `DynamicVoucherModal` (fiş türüne göre değişen alanlar: Konsinye = yön
+    toggle + cari picker; Fire/Zayi = neden dropdown + referans belge + KDV 30/c checkbox; Transfer =
+    kaynak+hedef depo; Açılış/Manuel = yön + depo). Stok/Ürün Listesi'ndeki "Fiş İşlemleri ▾" droplist
+    TAMAMEN kaldırıldı → tek `[+ Yeni Fiş Ekle]` butonu. Eski `ConsignmentPage`/`StockScrapPage`/
+    `StockOpeningFormPage`/`StockTransferModal` dosyaları silindi; eski rotalar `<Navigate>` ile
+    `/inventory/vouchers`'a yönlendirilir.
+  - **Deprecation:** `ConsignmentController`/`StockScrapController`/`StockTransferController` `@Deprecated`
+    (uçlar + `StockScrapService` geriye uyumluluk + `Madde135BolumCTest` için korunur).
+  - Testler: `Madde137StockVoucherTest` (8) — TASLAK etkisizliği, SCRAP onay stok+dengeli yevmiye+30/c,
+    SCRAP iptal ters kayıt, TRANSFER depo-arası (yevmiyesiz), OPENING giriş stok+yevmiye, Sayım Paneli
+    fark→TASLAK fiş→onay, Konsinye onay bakiye+irsaliye, ONAYLANDI fiş düzenlenemez. Full suite **326/326**.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

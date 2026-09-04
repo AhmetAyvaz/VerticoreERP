@@ -120,5 +120,16 @@ public enum PostingEventType {
      * [Banka] BORÇ (net) + 653.02 BORÇ (komisyon) + 191 BORÇ (komisyon KDV) / 108.02 ALACAK (brüt).
      * {@code sourceDocumentId} = meal_ticket_settlements.id. */
     MEAL_TICKET_SETTLEMENT_POSTED,
-    MEAL_TICKET_SETTLEMENT_REVERSED
+    MEAL_TICKET_SETTLEMENT_REVERSED,
+
+    /** bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu. Hesap kodları koda gömülü DEĞİL,
+     * posting_rules (Yevmiye Otomasyonu) üzerinden parametrik. COST_TOTAL = kalem maliyet toplamı;
+     * VAT_TOTAL = SCRAP KDV 30/c düzeltmesi. SCRAP: fire/zayi + sayım eksiği + açılış(OUT).
+     * SURPLUS: sayım fazlası + manuel giriş. OPENING: stok açılış (153 → 500). */
+    STOCK_VOUCHER_SCRAP_APPROVED,
+    STOCK_VOUCHER_SCRAP_CANCELLED,
+    STOCK_VOUCHER_SURPLUS_APPROVED,
+    STOCK_VOUCHER_SURPLUS_CANCELLED,
+    STOCK_VOUCHER_OPENING_APPROVED,
+    STOCK_VOUCHER_OPENING_CANCELLED
 }

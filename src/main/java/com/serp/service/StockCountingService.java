@@ -47,6 +47,7 @@ public class StockCountingService {
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
     private final JournalPostingService journalPostingService;
+    private final StockVoucherService stockVoucherService;
 
     public StockCountingService(
             StockCountingRepository stockCountingRepository,
@@ -58,7 +59,9 @@ public class StockCountingService {
             StockMovementService stockMovementService,
             DocumentSequenceService documentSequenceService,
             DocumentNumberingService documentNumberingService,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            StockVoucherService stockVoucherService) {
+        this.stockVoucherService = stockVoucherService;
         this.stockCountingRepository = stockCountingRepository;
         this.stockCountingItemRepository = stockCountingItemRepository;
         this.stockCountingSnapshotRepository = stockCountingSnapshotRepository;
@@ -283,26 +286,21 @@ public class StockCountingService {
         return stockCountingRepository.save(counting);
     }
 
-    /** bkz. GÖREV bölüm 3 "[⚡ ONAYLA VE GÜNCELLE]" - "Otomatik Düzeltme Motoru": Fark =
-     * Sayılan - Sistem (dondurulmuş snapshot). Fark&lt;0 -&gt; jenerik {@link
-     * StockMovementService#recordOut} ("Sayım Fire/Eksiği Fişi"), Fark&gt;0 -&gt; {@link
-     * StockMovementService#recordIn} ("Sayım Fazlası Fişi"), Fark==0 -&gt; hiçbir işlem YOK.
-     * Her iki yön de {@link StockMovementType#SAYIM} (bkz. madde 87'deki AYNI gerekçe - yön
-     * quantity_in/quantity_out ayrımıyla ifade edilir, ayrı COUNT_DEFICIT/COUNT_EXCESS türleri
-     * İCAT EDİLMEDİ) kullanır. */
+    /** bkz. PROGRESS madde 137 bölüm 5 - "Sayımı Bitir / Analiz Et": sistem stoğu (dondurulmuş
+     * snapshot) ile sayılanı kıyaslar; Fark&lt;0 → TASLAK "Fire/Zayi (Sayım Eksiği)" fişi,
+     * Fark&gt;0 → TASLAK "Stok Giriş (Sayım Fazlası)" fişi oluşturur. Fişler DOĞRUDAN Merkezi
+     * Stok Fişleri Konsoluna (/inventory/vouchers) TASLAK statüsünde düşer - stok/muhasebe
+     * düzeltmesi orada `[Onayla]` ile kesinleşir. Sayımın kendisi bu adımda TAMAMLANDI olur. */
     @Transactional
-    public StockCounting approve(Long companyId, Long id) {
+    public StockCounting approve(Long companyId, Long id, Long userId) {
         StockCounting counting = getById(companyId, id);
         if (counting.getStatus() != StockCountingStatus.ONAY_BEKLIYOR) {
-            throw new BusinessRuleViolationException("Sadece Onay Bekliyor durumundaki bir sayim onaylanabilir: id=" + id);
+            throw new BusinessRuleViolationException("Sadece Onay Bekliyor durumundaki bir sayim analiz edilebilir: id=" + id);
         }
 
         Map<Long, BigDecimal> consolidated = consolidatedQuantities(id);
-        // bkz. AUDIT_REPORT.md bulgu 1.5 - "Stok Sayım Fark Fişleri Hiçbir Yevmiye Kaydı
-        // Üretmiyor": stok hareketi (aşağıda) yanında artık fark tutarı (diff × unitCost) da
-        // biriktirilip onay sonunda TEK bir Yevmiye Fişi'ne (153/679/689) postalanır.
-        BigDecimal totalSurplusValue = BigDecimal.ZERO;
-        BigDecimal totalDeficitValue = BigDecimal.ZERO;
+        List<StockVoucherService.CountDiffLine> deficits = new java.util.ArrayList<>();
+        List<StockVoucherService.CountDiffLine> surpluses = new java.util.ArrayList<>();
         for (StockCountingSnapshot snapshot : stockCountingSnapshotRepository.findByStockCountingId(id)) {
             BigDecimal countedQty = consolidated.getOrDefault(snapshot.getProductId(), BigDecimal.ZERO);
             BigDecimal diff = countedQty.subtract(snapshot.getSystemQuantity());
@@ -310,34 +308,19 @@ public class StockCountingService {
                 continue;
             }
             Product product = productRepository.findById(snapshot.getProductId()).orElse(null);
-            BigDecimal unitCost = product == null ? null : product.getPurchasePrice();
-            BigDecimal diffValue = diff.abs().multiply(unitCost == null ? BigDecimal.ZERO : unitCost);
+            BigDecimal unitCost = product == null ? BigDecimal.ZERO
+                    : (product.getMovingAvgCost() != null && product.getMovingAvgCost().signum() > 0
+                            ? product.getMovingAvgCost() : product.getPurchasePrice());
             if (diff.signum() < 0) {
-                stockMovementService.recordOut(
-                        companyId, snapshot.getProductId(), counting.getWarehouseId(), StockMovementType.SAYIM, counting.getId(), diff.abs(), unitCost);
-                totalDeficitValue = totalDeficitValue.add(diffValue);
+                deficits.add(new StockVoucherService.CountDiffLine(snapshot.getProductId(), diff.abs(), unitCost));
             } else {
-                stockMovementService.recordIn(
-                        companyId, snapshot.getProductId(), counting.getWarehouseId(), StockMovementType.SAYIM, counting.getId(), diff, unitCost);
-                totalSurplusValue = totalSurplusValue.add(diffValue);
+                surpluses.add(new StockVoucherService.CountDiffLine(snapshot.getProductId(), diff, unitCost));
             }
         }
 
-        if (totalSurplusValue.signum() > 0 || totalDeficitValue.signum() > 0) {
-            PostingContext context = PostingContext.builder()
-                    .companyId(companyId)
-                    .eventType(PostingEventType.STOCK_COUNT_ADJUSTED)
-                    .sourceDocumentId(counting.getId())
-                    // bkz. V60 migration yorumu - netTotal=sayım FAZLASI değeri (679'a),
-                    // vatTotal=sayım EKSİĞİ değeri (689'dan) - PayrollService#postToFinance ile
-                    // AYNI, genel PostingContext alanlarının bilinçli yeniden kullanım deseni.
-                    .netTotal(totalSurplusValue)
-                    .vatTotal(totalDeficitValue)
-                    .entryDate(LocalDateTime.now().toLocalDate())
-                    .description("Stok Sayım Fark Fişi (" + counting.getCountingNumber() + ")")
-                    .build();
-            journalPostingService.post(context);
-        }
+        // bkz. madde 137 - stok/muhasebe DOĞRUDAN uygulanmaz; TASLAK fişler üretilir.
+        stockVoucherService.createFromCountDiffs(companyId, userId,
+                counting.getId(), counting.getWarehouseId(), counting.getCountingNumber(), deficits, surpluses);
 
         counting.setStatus(StockCountingStatus.TAMAMLANDI);
         counting.setApprovedAt(LocalDateTime.now());

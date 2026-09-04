@@ -45,5 +45,10 @@ public enum StockMovementType {
     /** bkz. aynı GÖREV bölüm 3.B "Fiş İptal" - "STOK_GIRIS" (ters kayıt), `PosReceiptService#cancel`. */
     POS_IPTAL,
     /** bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire / Zayi / İmha çıkışı. */
-    FIRE_ZAYI
+    FIRE_ZAYI,
+    /** bkz. PROGRESS madde 137 - Merkezi Stok Fişi (açılış/manuel düzeltme + konsinye) hareketi.
+     * Yön (giriş/çıkış) quantity_in/quantity_out ile ifade edilir; iptalde VOUCHER_IPTAL. */
+    VOUCHER_IN,
+    VOUCHER_OUT,
+    VOUCHER_IPTAL
 }

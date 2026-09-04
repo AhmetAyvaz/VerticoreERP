@@ -479,6 +479,52 @@ export interface StockTransfer {
   items: StockTransferItem[]
 }
 
+// bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine).
+export type StockVoucherType = 'CONSIGNMENT' | 'SCRAP' | 'TRANSFER' | 'COUNT_DIFF' | 'OPENING'
+export type StockVoucherStatus = 'DRAFT' | 'APPROVED' | 'CANCELLED'
+
+export interface StockVoucherItem {
+  id?: number
+  productId: number
+  quantity: number
+  unitCost?: number
+  vatRate?: number
+  lotNo?: string
+  expiryDate?: string
+  lineNote?: string
+}
+
+export interface StockVoucher {
+  id?: number
+  companyId?: number
+  voucherNo?: string
+  voucherType: StockVoucherType
+  voucherDate?: string
+  status?: StockVoucherStatus
+  /** 'IN' | 'OUT' - SCRAP daima OUT. */
+  direction?: string
+  warehouseId?: number
+  sourceWarehouseId?: number
+  targetWarehouseId?: number
+  /** 'CUSTOMER' | 'SUPPLIER' (konsinye). */
+  partyType?: string
+  partyId?: number
+  reasonCode?: string
+  referenceNo?: string
+  vatAdjustment?: boolean
+  inventoryCountId?: number
+  notes?: string
+  totalCost?: number
+  totalVatAdjustment?: number
+  journalEntryId?: number
+  reversalJournalEntryId?: number
+  deliveryNoteId?: number
+  approvedAt?: string
+  cancelledAt?: string
+  createdAt?: string
+  items: StockVoucherItem[]
+}
+
 // bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN) VE YEVMİYE OTOMASYONU ENTEGRASYONU" master promptu.
 export interface InternalTransfer {
   id?: number

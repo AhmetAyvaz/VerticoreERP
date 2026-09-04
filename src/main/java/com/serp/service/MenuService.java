@@ -144,7 +144,12 @@ public class MenuService {
             // yalnızca listedeki durum-bazlı aksiyon butonlarından açılır (bkz.
             // StockCountingListPage.tsx). Rota öneki AYNI "/inventory/..." gerekçesiyle
             // (madde 73/87) GÖREV'in "/stock/counting/..." önerisinden uyarlanmaya devam eder.
-            MenuEntryDefinition.always("/inventory/counting/list", "Stok Sayim Fisleri", "INVENTORY"),
+            // bkz. PROGRESS madde 137 - "Stok Sayim Fisleri" → "Stok Sayım" (sayım operasyonu,
+            // sonuçlarını Merkezi Stok Fişleri Konsoluna aktarır).
+            MenuEntryDefinition.always("/inventory/counting/list", "Stok Sayım", "INVENTORY"),
+            // bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine): dağınık
+            // Fire/Zayi + Konsinye + Depo Transfer + Sayım Farkı + Açılış/Manuel Düzeltme buraya birleşti.
+            MenuEntryDefinition.always("/inventory/vouchers", "Stok Fişleri", "INVENTORY"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok
@@ -232,8 +237,8 @@ public class MenuService {
             // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
             // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
             MenuEntryDefinition.always("/purchases/requests-and-offers", "Satın Alma Talep & Teklif Yönetimi", "PURCHASE"),
-            MenuEntryDefinition.always("/inventory/consignment", "Konsinye Stok Takibi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/scrap", "Fire / Zayi / İmha Fişi", "INVENTORY"),
+            // bkz. PROGRESS madde 137 - "Konsinye Stok Takibi" + "Fire / Zayi / İmha Fişi" sidebar
+            // kayıtları KALDIRILDI; Merkezi Stok Fişleri Konsoluna (fiş türü seçimiyle) taşındı.
             MenuEntryDefinition.always("/inventory/warehouse-locations", "Adresli Depo (Lokasyon)", "INVENTORY"),
             // bkz. PROGRESS madde 136 MODÜL 1 - "/pos/shifts", "/pos/okc" ve
             // "/sales/operations/bulk-invoicing" sidebar kayıtları kaldırıldı: ilk ikisi POS

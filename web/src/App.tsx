@@ -22,8 +22,7 @@ import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
 import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
-import { ConsignmentPage } from './pages/inventory/ConsignmentPage'
-import { StockScrapPage } from './pages/inventory/StockScrapPage'
+import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
 import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
@@ -54,7 +53,6 @@ import { UserListPage } from './pages/users/UserListPage'
 import { PosTerminalPage } from './pages/pos/PosTerminalPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
-import { StockOpeningFormPage } from './pages/products/StockOpeningFormPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
 import { BalanceSheetPage } from './pages/reports/BalanceSheetPage'
 import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
@@ -177,7 +175,8 @@ function App() {
           <Route path="inventory/drivers" element={<DriverListPage />} />
           <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
           <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
-          <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
+          {/* bkz. PROGRESS madde 137 - Stok Açılış artık Merkezi Stok Fişleri Konsolunda (OPENING türü). */}
+          <Route path="inventory/stock-opening" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
           {/* bkz. PROGRESS madde 136 MODÜL 1 - Dönem Sonu Toplu Faturalama artık İrsaliye Listesi
@@ -289,8 +288,10 @@ function App() {
           {/* bkz. PROGRESS madde 136 MODÜL 3 - Satın Alma Talep & Teklif Konsolu. */}
           <Route path="purchases/requests-and-offers" element={<PurchaseRequestsOffersConsolePage />} />
           <Route path="purchases/requisitions" element={<Navigate to="/purchases/requests-and-offers" replace />} />
-          <Route path="inventory/consignment" element={<ConsignmentPage />} />
-          <Route path="inventory/scrap" element={<StockScrapPage />} />
+          {/* bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine). */}
+          <Route path="inventory/vouchers" element={<StockVouchersPage />} />
+          <Route path="inventory/consignment" element={<Navigate to="/inventory/vouchers" replace />} />
+          <Route path="inventory/scrap" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
           {/* bkz. PROGRESS madde 136 MODÜL 1 - POS Operasyon & Kasa Yönetimi Konsolu (3 sekme). */}
           <Route path="sales/pos-operations" element={<PosOperationsConsolePage />} />

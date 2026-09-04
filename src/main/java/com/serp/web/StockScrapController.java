@@ -7,7 +7,14 @@ import com.serp.service.StockScrapService;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire / Zayi / İmha Fişi ekranı. */
+/**
+ * bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire / Zayi / İmha Fişi ekranı.
+ *
+ * @deprecated bkz. PROGRESS madde 137 - Fire/Zayi/İmha artık Merkezi Stok Fişleri Konsolunda
+ *     (fiş türü SCRAP, {@code /api/inventory/vouchers}). Bu uç geriye uyumluluk + test
+ *     kararlılığı için korunur, yeni UI çağırmaz.
+ */
+@Deprecated
 @RestController
 @RequestMapping("/api/inventory/scrap")
 public class StockScrapController {
