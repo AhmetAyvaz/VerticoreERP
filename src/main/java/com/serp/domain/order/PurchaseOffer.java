@@ -66,6 +66,13 @@ public class PurchaseOffer {
     @Column(name = "converted_order_id")
     private Long convertedOrderId;
 
+    /** bkz. PROGRESS madde 136 MODÜL 3 - bir satın alma talebine bağlı teklif (RFQ akışı). */
+    @Column(name = "requisition_id")
+    private Long requisitionId;
+
+    @Column(name = "delivery_days")
+    private Integer deliveryDays;
+
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal = BigDecimal.ZERO;
 

@@ -1,13 +1,17 @@
-import { BarChart3, FileSpreadsheet, FileText, Percent, Printer, TrendingUp, Wallet, X } from 'lucide-react'
+import { BarChart3, ChevronDown, ChevronRight, FileSpreadsheet, Percent, Printer, TrendingUp, Users, Wallet, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Bar, BarChart, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiClient } from '../../api/client'
-import type { B2bCustomerInvoiceRow, B2bSalesAnalysisResponse, B2bSalesRow, PartyGroup } from '../../api/types'
-import { Modal } from '../../components/Modal'
+import type { B2bCustomerDrillDown, B2bSalesAnalysisResponse, B2bSalesRow, PartyGroup } from '../../api/types'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+
+const CHART_COLORS = ['#4f46e5', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#9333ea']
+const safePct = (n: unknown) => (Number.isFinite(Number(n)) ? Number(n) : 0)
+const ABC_BADGE: Record<string, string> = { A: 'status-badge-green', B: 'status-badge-amber', C: 'status-badge-gray' }
 
 type Preset = 'THIS_MONTH' | 'LAST_3_MONTHS' | 'THIS_YEAR' | 'CUSTOM'
 
@@ -58,8 +62,8 @@ export function B2bSalesAnalysisPage() {
   const size = 20
   const [data, setData] = useState<B2bSalesAnalysisResponse | null>(null)
   const [loading, setLoading] = useState(false)
-  const [detailCustomer, setDetailCustomer] = useState<B2bSalesRow | null>(null)
-  const [detailInvoices, setDetailInvoices] = useState<B2bCustomerInvoiceRow[]>([])
+  const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [drillDown, setDrillDown] = useState<B2bCustomerDrillDown | null>(null)
 
   useEffect(() => {
     apiClient
@@ -111,13 +115,16 @@ export function B2bSalesAnalysisPage() {
     setPage(0)
   }
 
-  const openCustomerDetail = (row: B2bSalesRow) => {
-    setDetailCustomer(row)
+  const toggleRow = (row: B2bSalesRow) => {
+    if (expandedId === row.customerId) { setExpandedId(null); return }
+    setExpandedId(row.customerId)
+    setDrillDown(null)
     apiClient
-      .get<B2bCustomerInvoiceRow[]>(`/api/reports/b2b-sales-analysis/customers/${row.customerId}/invoices`, {
+      .get<B2bCustomerDrillDown>(`/api/reports/b2b-sales-analysis/customers/${row.customerId}/drilldown`, {
         params: { from, to, currency },
       })
-      .then((res) => setDetailInvoices(res.data))
+      .then((res) => setDrillDown(res.data))
+      .catch(() => setDrillDown(null))
   }
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalElements / size)) : 1
@@ -269,48 +276,63 @@ export function B2bSalesAnalysisPage() {
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-purple">
-                <TrendingUp size={13} />
-              </span>
-              Brüt Satış Tutarı
+              <span className="kpi-card-icon kpi-card-icon-blue"><Wallet size={13} /></span>
+              Net B2B Ciro
             </div>
-            <div className="kpi-card-value">
-              {formatMoney(kpi?.grossSalesAmount)} {data?.currency}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-green">
-                <Percent size={13} />
-              </span>
-              Toplam İskonto & İade
-            </div>
-            <div className="kpi-card-value">
-              {formatMoney((kpi?.discountAmount ?? 0) + (kpi?.returnAmount ?? 0))} {data?.currency}
-            </div>
-            <div className="kpi-card-sub">
-              İskonto %{kpi?.discountPercentOfSales ?? 0} · İade %{kpi?.returnPercentOfSales ?? 0}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-blue">
-                <Wallet size={13} />
-              </span>
-              Net Ciro
-            </div>
-            <div className="kpi-card-value">
+            <div className="kpi-card-value" style={{ fontSize: '1.5rem' }}>
               {formatMoney(kpi?.netRevenue)} {data?.currency}
             </div>
           </div>
           <div className="kpi-card">
             <div className="kpi-card-label">
-              <span className="kpi-card-icon kpi-card-icon-yellow">
-                <FileText size={13} />
-              </span>
-              Toplam Fatura Adedi
+              <span className="kpi-card-icon kpi-card-icon-green"><Percent size={13} /></span>
+              Toplam İskonto Oranı & Tutarı
             </div>
-            <div className="kpi-card-value">{kpi?.invoiceCount ?? 0}</div>
+            <div className="kpi-card-value">%{safePct(kpi?.discountPercentOfSales).toFixed(2)}</div>
+            <div className="kpi-card-sub">{formatMoney(kpi?.discountAmount)} {data?.currency}</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-orange"><TrendingUp size={13} /></span>
+              Toplam İade Oranı & Tutarı
+            </div>
+            <div className="kpi-card-value">%{safePct(kpi?.returnPercentOfSales).toFixed(2)}</div>
+            <div className="kpi-card-sub">{formatMoney(kpi?.returnAmount)} {data?.currency} · Net ciroya oranla</div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-label">
+              <span className="kpi-card-icon kpi-card-icon-purple"><Users size={13} /></span>
+              Aktif B2B Cari & Müşteri Başına Ciro
+            </div>
+            <div className="kpi-card-value">{kpi?.activeCustomerCount ?? 0} cari</div>
+            <div className="kpi-card-sub">{formatMoney(kpi?.revenuePerCustomer)} {data?.currency} / cari · {kpi?.invoiceCount ?? 0} fatura</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)', marginBottom: 'var(--space-5)' }}>
+          <div className="card" style={{ padding: 'var(--space-4)' }}>
+            <h4 style={{ marginBottom: 'var(--space-3)' }}>Plasiyer Performansı (Net Ciro)</h4>
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={data?.salesRepPerformance ?? []} layout="vertical" margin={{ left: 20 }}>
+                <XAxis type="number" fontSize={11} tickFormatter={(v) => formatMoney(Number(v))} />
+                <YAxis type="category" dataKey="label" fontSize={11} width={110} />
+                <Tooltip formatter={(value) => `${formatMoney(Number(value))} ${data?.currency ?? ''}`} />
+                <Bar dataKey="netRevenue" fill="#4f46e5" name="Net Ciro" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="card" style={{ padding: 'var(--space-4)' }}>
+            <h4 style={{ marginBottom: 'var(--space-3)' }}>Segment Bazlı Ciro Dağılımı</h4>
+            <ResponsiveContainer width="100%" height={280}>
+              <PieChart>
+                <Pie data={data?.segmentBreakdown ?? []} dataKey="netRevenue" nameKey="label" cx="50%" cy="50%" innerRadius={55} outerRadius={95}
+                  label={(e: unknown) => `${(e as { label?: string }).label ?? ''} %${safePct((e as { sharePercent?: number }).sharePercent).toFixed(0)}`}>
+                  {(data?.segmentBreakdown ?? []).map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                </Pie>
+                <Tooltip formatter={(value) => `${formatMoney(Number(value))} ${data?.currency ?? ''}`} />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
@@ -344,24 +366,69 @@ export function B2bSalesAnalysisPage() {
             </thead>
             <tbody>
               {(data?.rows ?? []).map((row) => (
-                <tr key={row.customerId} style={{ cursor: 'pointer' }} onClick={() => openCustomerDetail(row)}>
-                  <td>
-                    <Link to={`/sales/customers/${row.customerId}/edit`} onClick={(e) => e.stopPropagation()}>
-                      {row.customerCode}
-                    </Link>
-                  </td>
-                  <td>{row.customerName}</td>
-                  <td>{row.customerGroupName && <span className="status-badge status-default">{row.customerGroupName}</span>}</td>
-                  <td>{row.salesmanCode ?? '-'}</td>
-                  <td>{row.invoiceCount}</td>
-                  <td>{formatMoney(row.grossAmount)}</td>
-                  <td>{formatMoney(row.discountAmount)}</td>
-                  <td>{formatMoney(row.returnAmount)}</td>
-                  <td>
-                    <strong>{formatMoney(row.netAmount)}</strong>
-                  </td>
-                  <td>%{row.sharePercent}</td>
-                </tr>
+                <>
+                  <tr key={row.customerId} style={{ cursor: 'pointer' }} onClick={() => toggleRow(row)}>
+                    <td>
+                      {expandedId === row.customerId ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{' '}
+                      <Link to={`/sales/customers/${row.customerId}/edit`} onClick={(e) => e.stopPropagation()}>
+                        {row.customerCode}
+                      </Link>
+                    </td>
+                    <td>{row.customerName}</td>
+                    <td>
+                      {row.customerGroupName && <span className="status-badge status-default">{row.customerGroupName}</span>}
+                      {row.abcClass && <span className={`status-badge ${ABC_BADGE[row.abcClass]}`} style={{ marginLeft: 4 }}>{row.abcClass}</span>}
+                    </td>
+                    <td>{row.salesmanCode ?? '-'}</td>
+                    <td>{row.invoiceCount}</td>
+                    <td>{formatMoney(row.grossAmount)}</td>
+                    <td>{formatMoney(row.discountAmount)}</td>
+                    <td>{formatMoney(row.returnAmount)}</td>
+                    <td><strong>{formatMoney(row.netAmount)}</strong></td>
+                    <td>%{safePct(row.sharePercent).toFixed(2)}</td>
+                  </tr>
+                  {expandedId === row.customerId && (
+                    <tr key={`${row.customerId}-x`}>
+                      <td colSpan={10} style={{ background: 'var(--color-bg-subtle, #f8fafc)' }}>
+                        {!drillDown ? (
+                          <p className="form-hint">Yükleniyor…</p>
+                        ) : (
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-4)' }}>
+                            <div>
+                              <strong>Ürün Kategorileri</strong>
+                              <ul style={{ margin: '0.3rem 0', paddingLeft: '1rem' }}>
+                                {drillDown.categories.slice(0, 8).map((c, i) => (
+                                  <li key={i}>{c.category}: {formatMoney(c.netAmount)}</li>
+                                ))}
+                                {drillDown.categories.length === 0 && <li className="form-hint">-</li>}
+                              </ul>
+                            </div>
+                            <div>
+                              <strong>Dönem Faturaları ({drillDown.invoices.length})</strong>
+                              <ul style={{ margin: '0.3rem 0', paddingLeft: '1rem', maxHeight: 140, overflow: 'auto' }}>
+                                {drillDown.invoices.map((inv) => (
+                                  <li key={inv.invoiceId}>{inv.invoiceNumber} · {inv.invoiceDate} · {formatMoney(inv.netAmountConverted)}</li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div>
+                              <strong>Vadesi Geçmiş Borç Riski</strong>
+                              <p style={{ margin: '0.3rem 0' }}>
+                                <span className={`status-badge ${drillDown.overdueRisk.overdueAmount > 0 ? 'status-badge-red' : 'status-badge-green'}`}>
+                                  Gecikmiş: {formatMoney(drillDown.overdueRisk.overdueAmount)} {data?.currency}
+                                </span>
+                              </p>
+                              <p className="form-hint">
+                                Açık toplam: {formatMoney(drillDown.overdueRisk.openAmount)}
+                                {drillDown.overdueRisk.oldestDueDate && ` · En eski vade: ${drillDown.overdueRisk.oldestDueDate}`}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </>
               ))}
               {(!data || data.rows.length === 0) && (
                 <tr>
@@ -388,42 +455,6 @@ export function B2bSalesAnalysisPage() {
           </div>
         )}
       </div>
-
-      {detailCustomer && (
-        <Modal title={`${detailCustomer.customerName} - Dönem Faturaları`} onClose={() => setDetailCustomer(null)} wide>
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Fatura No</th>
-                <th>Tarih</th>
-                <th>Fatura Tipi</th>
-                <th>Para Birimi</th>
-                <th>Tutar</th>
-                <th>Tutar ({data?.currency})</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detailInvoices.map((inv) => (
-                <tr key={inv.invoiceId}>
-                  <td>{inv.invoiceNumber}</td>
-                  <td>{inv.invoiceDate}</td>
-                  <td>{inv.paymentType === 'CREDIT' ? 'Açık Hesap' : 'Peşin'}</td>
-                  <td>{inv.currency}</td>
-                  <td>{formatMoney(inv.netAmount)}</td>
-                  <td>{formatMoney(inv.netAmountConverted)}</td>
-                </tr>
-              ))}
-              {detailInvoices.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Bu dönemde fatura bulunamadı.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Modal>
-      )}
     </div>
   )
 }

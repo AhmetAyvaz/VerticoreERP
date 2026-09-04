@@ -107,7 +107,9 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/api/v1/edefter/")) {
             return ErpModule.EDEFTER;
         }
-        if (uri.startsWith("/api/sales/") || uri.startsWith("/api/sales-representatives")) {
+        if (uri.startsWith("/api/sales/") || uri.startsWith("/api/sales-representatives")
+                // bkz. PROGRESS madde 136 - POS uçları (registers/shifts/okc/day-end) SALES modülü.
+                || uri.startsWith("/api/pos/")) {
             return ErpModule.SALES;
         }
         if (uri.startsWith("/api/purchases/")) {

@@ -11,6 +11,7 @@ import com.serp.repository.CreditNoteRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PartyGroupRepository;
+import com.serp.web.dto.report.B2bCustomerDrillDownDto;
 import com.serp.web.dto.report.B2bCustomerInvoiceRowDto;
 import com.serp.web.dto.report.B2bSalesAnalysisResponseDto;
 import com.serp.web.dto.report.B2bSalesKpiDto;
@@ -43,18 +44,47 @@ public class B2bSalesAnalysisService {
     private final CreditNoteRepository creditNoteRepository;
     private final PartyGroupRepository partyGroupRepository;
     private final ExchangeRateService exchangeRateService;
+    private final SystemParameterService systemParameterService;
+    private final com.serp.repository.ProductRepository productRepository;
+    private final com.serp.service.CategoryService categoryService;
 
     public B2bSalesAnalysisService(
             InvoiceRepository invoiceRepository,
             CustomerRepository customerRepository,
             CreditNoteRepository creditNoteRepository,
             PartyGroupRepository partyGroupRepository,
-            ExchangeRateService exchangeRateService) {
+            ExchangeRateService exchangeRateService,
+            SystemParameterService systemParameterService,
+            com.serp.repository.ProductRepository productRepository,
+            com.serp.service.CategoryService categoryService) {
         this.invoiceRepository = invoiceRepository;
         this.customerRepository = customerRepository;
         this.creditNoteRepository = creditNoteRepository;
         this.partyGroupRepository = partyGroupRepository;
         this.exchangeRateService = exchangeRateService;
+        this.systemParameterService = systemParameterService;
+        this.productRepository = productRepository;
+        this.categoryService = categoryService;
+    }
+
+    /** bkz. PROGRESS madde 136 MODÜL 2 - Perakende (Nihai Tüketici) carileri B2B analizinden süzülür. */
+    private java.util.Set<Long> retailCustomerIds(Long companyId, Map<Long, Customer> customersById) {
+        java.util.Set<Long> ids = new HashSet<>();
+        Long posDefault = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
+        if (posDefault != null) {
+            ids.add(posDefault);
+        }
+        java.util.Set<String> retailTax = new HashSet<>(java.util.List.of("1111111111", "2222222222", "11111111111"));
+        String paramTckn = systemParameterService.getString(companyId, "SALES_DEFAULT_RETAIL_TCKN", "");
+        if (paramTckn != null && !paramTckn.isBlank()) {
+            retailTax.add(paramTckn.trim());
+        }
+        for (Customer c : customersById.values()) {
+            if (c.getTaxNumber() != null && retailTax.contains(c.getTaxNumber().trim())) {
+                ids.add(c.getId());
+            }
+        }
+        return ids;
     }
 
     private record CustomerAgg(
@@ -78,6 +108,7 @@ public class B2bSalesAnalysisService {
         for (Customer c : customerRepository.findByCompanyIdAndIsDeletedFalse(companyId)) {
             customersById.put(c.getId(), c);
         }
+        java.util.Set<Long> retailIds = retailCustomerIds(companyId, customersById);
         Map<Long, String> groupNames = new HashMap<>();
         partyGroupRepository
                 .findByCompanyIdAndPartyTypeAndIsDeletedFalseOrderByParentIdAscNameAsc(
@@ -92,6 +123,9 @@ public class B2bSalesAnalysisService {
         for (CreditNote cn :
                 creditNoteRepository.findByCompanyIdAndDirectionAndStatusAndCreditNoteDateBetweenAndIsDeletedFalse(
                         companyId, Direction.SALES, DocumentStatus.APPROVED, from, to)) {
+            if (retailIds.contains(cn.getPartyId())) {
+                continue;
+            }
             BigDecimal converted =
                     exchangeRateService.convert(cn.getNetTotal(), "TRY", targetCurrency, cn.getCreditNoteDate());
             creditNoteReturnsByCustomer.merge(cn.getPartyId(), converted, BigDecimal::add);
@@ -106,6 +140,10 @@ public class B2bSalesAnalysisService {
         for (Invoice inv : invoices) {
             Customer customer = customersById.get(inv.getCustomerId());
             if (customer == null) {
+                continue;
+            }
+            // bkz. PROGRESS madde 136 MODÜL 2 - Perakende izolasyonu.
+            if (retailIds.contains(customer.getId())) {
                 continue;
             }
             if (customerGroupIds != null && !customerGroupIds.isEmpty()
@@ -199,7 +237,8 @@ public class B2bSalesAnalysisService {
                     round2(discount),
                     round2(ret),
                     round2(net),
-                    BigDecimal.ZERO));
+                    BigDecimal.ZERO,
+                    null));
         }
 
         // Ciro Payı % - toplam Net Ciro'ya göre (0 bölünmesine karşı korumalı).
@@ -218,7 +257,42 @@ public class B2bSalesAnalysisService {
                         r.netAmount(),
                         finalTotalNet.compareTo(BigDecimal.ZERO) == 0
                                 ? BigDecimal.ZERO
-                                : r.netAmount().multiply(BigDecimal.valueOf(100)).divide(finalTotalNet, 2, RoundingMode.HALF_UP)))
+                                : r.netAmount().multiply(BigDecimal.valueOf(100)).divide(finalTotalNet, 2, RoundingMode.HALF_UP),
+                        null))
+                .toList();
+
+        // bkz. PROGRESS madde 136 MODÜL 2 - ABC (Pareto) sınıfı: Net Ciro DESC kümülatif pay
+        // ≤%80 A, ≤%95 B, kalan C. Sayfalamadan ÖNCE tüm sette.
+        List<B2bSalesRowDto> byNetDesc = new ArrayList<>(rows);
+        byNetDesc.sort(Comparator.comparing(B2bSalesRowDto::netAmount).reversed());
+        Map<Long, String> abcByCustomer = new HashMap<>();
+        BigDecimal cumulative = BigDecimal.ZERO;
+        for (B2bSalesRowDto r : byNetDesc) {
+            cumulative = cumulative.add(r.netAmount().max(BigDecimal.ZERO));
+            BigDecimal cumPct = finalTotalNet.signum() == 0 ? BigDecimal.ZERO
+                    : cumulative.multiply(BigDecimal.valueOf(100)).divide(finalTotalNet, 2, RoundingMode.HALF_UP);
+            abcByCustomer.put(r.customerId(),
+                    cumPct.compareTo(BigDecimal.valueOf(80)) <= 0 ? "A"
+                            : cumPct.compareTo(BigDecimal.valueOf(95)) <= 0 ? "B" : "C");
+        }
+        rows = rows.stream().map(r -> new B2bSalesRowDto(r.customerId(), r.customerCode(), r.customerName(),
+                r.customerGroupName(), r.salesmanCode(), r.invoiceCount(), r.grossAmount(), r.discountAmount(),
+                r.returnAmount(), r.netAmount(), r.sharePercent(), abcByCustomer.get(r.customerId()))).toList();
+
+        // Grafik verileri (tüm set).
+        Map<String, BigDecimal> byRep = new java.util.LinkedHashMap<>();
+        Map<String, BigDecimal> bySegment = new java.util.LinkedHashMap<>();
+        for (B2bSalesRowDto r : rows) {
+            byRep.merge(r.salesmanCode() == null || r.salesmanCode().isBlank() ? "Atanmamış" : r.salesmanCode(), r.netAmount(), BigDecimal::add);
+            bySegment.merge(r.customerGroupName() == null || r.customerGroupName().isBlank() ? "Grupsuz" : r.customerGroupName(), r.netAmount(), BigDecimal::add);
+        }
+        List<B2bSalesAnalysisResponseDto.ChartPoint> repChart = byRep.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .map(e -> new B2bSalesAnalysisResponseDto.ChartPoint(e.getKey(), round2(e.getValue()), pct(e.getValue(), finalTotalNet)))
+                .toList();
+        List<B2bSalesAnalysisResponseDto.ChartPoint> segChart = bySegment.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .map(e -> new B2bSalesAnalysisResponseDto.ChartPoint(e.getKey(), round2(e.getValue()), pct(e.getValue(), finalTotalNet)))
                 .toList();
 
         rows = sortRows(rows, sortBy, sortDir);
@@ -231,14 +305,81 @@ public class B2bSalesAnalysisService {
         BigDecimal discountPct = totalGross.compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO
                 : totalDiscount.multiply(BigDecimal.valueOf(100)).divide(totalGross, 2, RoundingMode.HALF_UP);
-        BigDecimal returnPct = totalGross.compareTo(BigDecimal.ZERO) == 0
+        // bkz. PROGRESS madde 136 MODÜL 2 - İade Oranı artık Net Ciro'ya göre (spec: Toplam İade / Net Ciro).
+        BigDecimal returnPct = totalNet.compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO
-                : totalReturn.multiply(BigDecimal.valueOf(100)).divide(totalGross, 2, RoundingMode.HALF_UP);
+                : totalReturn.multiply(BigDecimal.valueOf(100)).divide(totalNet, 2, RoundingMode.HALF_UP);
+
+        long activeCustomerCount = rows.stream().filter(r -> r.netAmount().signum() > 0).count();
+        BigDecimal revenuePerCustomer = activeCustomerCount == 0 ? BigDecimal.ZERO
+                : totalNet.divide(BigDecimal.valueOf(activeCustomerCount), 2, RoundingMode.HALF_UP);
 
         B2bSalesKpiDto kpi = new B2bSalesKpiDto(
-                round2(totalGross), round2(totalDiscount), discountPct, round2(totalReturn), returnPct, round2(totalNet), totalInvoiceCount);
+                round2(totalGross), round2(totalDiscount), discountPct, round2(totalReturn), returnPct,
+                round2(totalNet), totalInvoiceCount, activeCustomerCount, revenuePerCustomer);
 
-        return new B2bSalesAnalysisResponseDto(kpi, pageRows, totalElements, page, size, targetCurrency);
+        return new B2bSalesAnalysisResponseDto(kpi, pageRows, totalElements, page, size, targetCurrency, repChart, segChart);
+    }
+
+    private static BigDecimal pct(BigDecimal part, BigDecimal whole) {
+        return whole == null || whole.signum() == 0 ? BigDecimal.ZERO
+                : part.multiply(BigDecimal.valueOf(100)).divide(whole, 2, RoundingMode.HALF_UP);
+    }
+
+    /** bkz. PROGRESS madde 136 MODÜL 2 - accordion drill-down: kategori dağılımı + faturalar + overdue risk. */
+    public B2bCustomerDrillDownDto customerDrillDown(Long companyId, Long customerId, LocalDate from, LocalDate to,
+            String currency) {
+        String targetCurrency = (currency == null || currency.isBlank()) ? "TRY" : currency.toUpperCase();
+        Map<Long, String> productCategory = new HashMap<>();
+        Map<Long, String> categoryLabel = new HashMap<>();
+        categoryService.list(companyId).forEach(c -> categoryLabel.put(c.getId(), c.getPathLabel()));
+        productRepository.findByCompanyIdAndIsDeletedFalse(companyId).forEach(p ->
+                productCategory.put(p.getId(), p.getCategoryId() == null ? "Kategorisiz"
+                        : categoryLabel.getOrDefault(p.getCategoryId(), "Kategorisiz")));
+
+        Map<String, BigDecimal> byCategory = new java.util.LinkedHashMap<>();
+        List<B2bCustomerInvoiceRowDto> invoices = new ArrayList<>();
+        BigDecimal overdue = BigDecimal.ZERO;
+        BigDecimal openTotal = BigDecimal.ZERO;
+        LocalDate oldestDue = null;
+        LocalDate today = LocalDate.now();
+
+        for (Invoice inv : invoiceRepository.findApprovedSalesForPeriod(companyId, from, to)) {
+            if (!customerId.equals(inv.getCustomerId())) {
+                continue;
+            }
+            String invCurrency = inv.getCurrency() == null ? "TRY" : inv.getCurrency();
+            BigDecimal netConverted = exchangeRateService.convert(inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
+            invoices.add(new B2bCustomerInvoiceRowDto(inv.getId(), inv.getInvoiceNumber(), inv.getInvoiceDate(),
+                    inv.getPaymentType() == null ? null : inv.getPaymentType().name(), invCurrency, inv.getNetTotal(),
+                    round2(netConverted)));
+            for (InvoiceItem item : inv.getItems() == null ? List.<InvoiceItem>of() : inv.getItems()) {
+                String cat = item.getProductId() == null ? "Kategorisiz"
+                        : productCategory.getOrDefault(item.getProductId(), "Kategorisiz");
+                BigDecimal qty = item.getQuantity() == null ? BigDecimal.ZERO : item.getQuantity();
+                BigDecimal price = item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice();
+                BigDecimal lineNet = exchangeRateService.convert(qty.multiply(price), invCurrency, targetCurrency, inv.getInvoiceDate());
+                byCategory.merge(cat, lineNet, BigDecimal::add);
+            }
+            // vadesi geçmiş / açık: fatura CREDIT + due date geçmiş → risk (basitleştirilmiş).
+            if (inv.getPaymentType() != null && inv.getPaymentType() == PaymentType.CREDIT) {
+                BigDecimal payable = inv.getGrandTotal() == null ? BigDecimal.ZERO : inv.getGrandTotal();
+                openTotal = openTotal.add(payable);
+                LocalDate due = inv.getDueDate() != null ? inv.getDueDate() : inv.getInvoiceDate();
+                if (due != null && due.isBefore(today)) {
+                    overdue = overdue.add(payable);
+                    if (oldestDue == null || due.isBefore(oldestDue)) {
+                        oldestDue = due;
+                    }
+                }
+            }
+        }
+        List<B2bCustomerDrillDownDto.CategorySpend> categories = byCategory.entrySet().stream()
+                .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .map(e -> new B2bCustomerDrillDownDto.CategorySpend(e.getKey(), round2(e.getValue())))
+                .toList();
+        return new B2bCustomerDrillDownDto(categories, invoices,
+                new B2bCustomerDrillDownDto.OverdueRisk(round2(overdue), oldestDue, round2(openTotal)));
     }
 
     /** bkz. Rapor 1 - satır tıklanınca açılan Modal: o müşterinin dönem içindeki tüm faturaları. */

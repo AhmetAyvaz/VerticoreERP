@@ -27,18 +27,70 @@ public class PurchaseOfferService {
     private final PurchaseOfferRepository offerRepository;
     private final PurchaseOfferOrderRepository offerOrderRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final com.serp.repository.PurchaseRequisitionRepository requisitionRepository;
+    private final com.serp.repository.PurchaseRequisitionItemRepository requisitionItemRepository;
 
     public PurchaseOfferService(
             PurchaseOfferRepository offerRepository,
             PurchaseOfferOrderRepository offerOrderRepository,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            com.serp.repository.PurchaseRequisitionRepository requisitionRepository,
+            com.serp.repository.PurchaseRequisitionItemRepository requisitionItemRepository) {
         this.offerRepository = offerRepository;
         this.offerOrderRepository = offerOrderRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.requisitionRepository = requisitionRepository;
+        this.requisitionItemRepository = requisitionItemRepository;
     }
 
     public List<PurchaseOffer> list(Long companyId) {
         return offerRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId);
+    }
+
+    public List<PurchaseOffer> listByRequisition(Long companyId, Long requisitionId) {
+        return offerRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
+                .filter(o -> requisitionId.equals(o.getRequisitionId()))
+                .toList();
+    }
+
+    /** bkz. PROGRESS madde 136 MODÜL 3 - talepten seçilen tedarikçilere DRAFT teklif üretir (RFQ). */
+    @Transactional
+    public List<PurchaseOffer> createFromRequisition(Long companyId, Long userId, Long requisitionId, List<Long> supplierIds) {
+        com.serp.domain.purchase.PurchaseRequisition req = requisitionRepository.findById(requisitionId)
+                .filter(r -> companyId.equals(r.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Satın alma talebi bulunamadı"));
+        List<com.serp.domain.purchase.PurchaseRequisitionItem> items = requisitionItemRepository.findByRequisitionId(requisitionId);
+        List<com.serp.domain.purchase.PurchaseRequisitionItem> withProduct = items.stream()
+                .filter(it -> it.getProductId() != null).toList();
+        if (withProduct.isEmpty()) {
+            throw new BusinessRuleViolationException(
+                    "Talep kalemlerinde ürün seçili değil. RFQ göndermek için kalemlere ürün seçin.");
+        }
+        if (supplierIds == null || supplierIds.isEmpty()) {
+            throw new BusinessRuleViolationException("En az bir tedarikçi seçin.");
+        }
+        List<PurchaseOffer> created = new java.util.ArrayList<>();
+        for (Long supplierId : supplierIds) {
+            PurchaseOffer draft = new PurchaseOffer();
+            draft.setSupplierId(supplierId);
+            draft.setOfferDate(LocalDate.now());
+            draft.setRequisitionId(requisitionId);
+            draft.setNotes("Talep " + req.getRequisitionNo() + " için RFQ");
+            for (com.serp.domain.purchase.PurchaseRequisitionItem ri : withProduct) {
+                PurchaseOfferItem oi = new PurchaseOfferItem();
+                oi.setProductId(ri.getProductId());
+                oi.setQuantity(ri.getQuantity());
+                oi.setUnit(ri.getUnit());
+                oi.setUnitPrice(ri.getEstimatedUnitPrice() == null ? BigDecimal.ZERO : ri.getEstimatedUnitPrice());
+                draft.getItems().add(oi);
+            }
+            created.add(create(companyId, userId, draft));
+        }
+        if (!"COMPLETED".equals(req.getStatus()) && !"CANCELLED".equals(req.getStatus())) {
+            req.setStatus("RFQ_SENT");
+            requisitionRepository.save(req);
+        }
+        return created;
     }
 
     public PurchaseOffer get(Long companyId, Long id) {
@@ -84,6 +136,11 @@ public class PurchaseOfferService {
         existing.setPaymentType(updated.getPaymentType());
         existing.setNotes(updated.getNotes());
         existing.setTerms(updated.getTerms());
+        // bkz. PROGRESS madde 136 MODÜL 3 - RFQ bağlantısı + teslim süresi düzenlenebilir.
+        existing.setDeliveryDays(updated.getDeliveryDays());
+        if (updated.getRequisitionId() != null) {
+            existing.setRequisitionId(updated.getRequisitionId());
+        }
         existing.getItems().clear();
         for (PurchaseOfferItem item : updated.getItems()) {
             item.setId(null);

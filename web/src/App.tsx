@@ -19,14 +19,12 @@ import { ProfessionalReceiptsPage } from './pages/accounting/ProfessionalReceipt
 import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
-import { PeriodEndBulkInvoicePage } from './pages/sales/PeriodEndBulkInvoicePage'
+import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
-import { PurchaseRequisitionsPage } from './pages/purchases/PurchaseRequisitionsPage'
+import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
 import { ConsignmentPage } from './pages/inventory/ConsignmentPage'
 import { StockScrapPage } from './pages/inventory/StockScrapPage'
 import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
-import { PosShiftPage } from './pages/pos/PosShiftPage'
-import { OkcPage } from './pages/pos/OkcPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
@@ -53,7 +51,6 @@ import { NotFoundPage } from './pages/users/NotFoundPage'
 import { RoleListPage } from './pages/users/RoleListPage'
 import { SecuritySettingsPage } from './pages/users/SecuritySettingsPage'
 import { UserListPage } from './pages/users/UserListPage'
-import { PosReceiptsPage } from './pages/pos/PosReceiptsPage'
 import { PosTerminalPage } from './pages/pos/PosTerminalPage'
 import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
@@ -183,7 +180,9 @@ function App() {
           <Route path="inventory/stock-opening" element={<StockOpeningFormPage />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
-          <Route path="sales/operations/bulk-invoicing" element={<PeriodEndBulkInvoicePage />} />
+          {/* bkz. PROGRESS madde 136 MODÜL 1 - Dönem Sonu Toplu Faturalama artık İrsaliye Listesi
+              > İşlemler dropdown'ından açılan bir Drawer (bağımsız rota kaldırıldı). */}
+          <Route path="sales/operations/bulk-invoicing" element={<Navigate to="/sales/delivery-notes" replace />} />
           <Route path="purchases/suppliers" element={<SupplierListPage />} />
           <Route path="purchases/suppliers/new" element={<SupplierFormPage />} />
           <Route path="purchases/suppliers/:id/edit" element={<SupplierFormPage />} />
@@ -287,12 +286,16 @@ function App() {
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
           <Route path="sales/approvals" element={<ApprovalWorkflowPage />} />
-          <Route path="purchases/requisitions" element={<PurchaseRequisitionsPage />} />
+          {/* bkz. PROGRESS madde 136 MODÜL 3 - Satın Alma Talep & Teklif Konsolu. */}
+          <Route path="purchases/requests-and-offers" element={<PurchaseRequestsOffersConsolePage />} />
+          <Route path="purchases/requisitions" element={<Navigate to="/purchases/requests-and-offers" replace />} />
           <Route path="inventory/consignment" element={<ConsignmentPage />} />
           <Route path="inventory/scrap" element={<StockScrapPage />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
-          <Route path="pos/shifts" element={<PosShiftPage />} />
-          <Route path="pos/okc" element={<OkcPage />} />
+          {/* bkz. PROGRESS madde 136 MODÜL 1 - POS Operasyon & Kasa Yönetimi Konsolu (3 sekme). */}
+          <Route path="sales/pos-operations" element={<PosOperationsConsolePage />} />
+          <Route path="pos/shifts" element={<Navigate to="/sales/pos-operations" replace />} />
+          <Route path="pos/okc" element={<Navigate to="/sales/pos-operations" replace />} />
           {/* bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi (SATIŞ > TANIMLAMALAR). */}
           <Route path="sales/representatives" element={<SalesRepresentativeListPage />} />
           <Route path="sales/representatives/new" element={<SalesRepresentativeFormPage />} />
@@ -307,7 +310,7 @@ function App() {
           <Route path="sales/orders/new" element={<OrderFormPage kind="SALES" />} />
           <Route path="sales/orders/:id" element={<OrderFormPage kind="SALES" />} />
           <Route path="sales/orders/:id/edit" element={<OrderFormPage kind="SALES" />} />
-          <Route path="purchases/offers" element={<OfferListPage kind="PURCHASE" />} />
+          <Route path="purchases/offers" element={<Navigate to="/purchases/requests-and-offers" replace />} />
           <Route path="purchases/offers/new" element={<OfferFormPage kind="PURCHASE" />} />
           <Route path="purchases/offers/:id" element={<OfferFormPage kind="PURCHASE" />} />
           <Route path="purchases/offers/:id/edit" element={<OfferFormPage kind="PURCHASE" />} />
@@ -418,7 +421,7 @@ function App() {
               prompt - eski tekil `/sales/pos` (basit "sepeti doğrudan faturaya çevir" prototipi,
               PosPage.tsx) bu iki ekranla DEĞİŞTİRİLDİ (bkz. PROGRESS.md madde 91). */}
           <Route path="sales/pos/terminal" element={<PosTerminalPage />} />
-          <Route path="sales/pos/receipts" element={<PosReceiptsPage />} />
+          <Route path="sales/pos/receipts" element={<Navigate to="/sales/pos-operations" replace />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           <Route path="accounting/posting-rules" element={<PostingRulesPage />} />
           <Route path="soon/*" element={<PlaceholderPage />} />

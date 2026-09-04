@@ -36,8 +36,12 @@ public class PurchaseRequisition {
     private Long requesterUserId;
 
     /** DRAFT | PENDING | APPROVED | REJECTED | RFQ_SENT | ORDERED */
-    @Column(nullable = false, length = 15)
+    @Column(nullable = false, length = 20)
     private String status = "DRAFT";
+
+    /** bkz. PROGRESS madde 136 MODÜL 3 - ACIL / NORMAL / DUSUK. */
+    @Column(nullable = false, length = 10)
+    private String priority = "NORMAL";
 
     @Column(length = 500)
     private String notes;

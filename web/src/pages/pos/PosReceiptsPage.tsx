@@ -9,8 +9,6 @@ import { PageHeader } from '../../components/PageHeader'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
 import { PosReceiptPrintModal } from './PosTerminalPage'
 
-const RETAIL_CUSTOMER_TAX_NUMBER = '11111111111'
-
 const money = (n?: number) => `${formatMoney(n ?? 0)} TRY`
 
 function isToday(dateStr?: string): boolean {
@@ -30,7 +28,7 @@ const PAYMENT_COLOR: Record<string, string> = { NAKIT: 'status-badge-green', KRE
  * doğrudan çağırır - bkz. PosReceiptService'in sınıf yorumu, AYNI gerekçe (ikinci bir kopya iş
  * mantığı YAZILMADI).
  */
-export function PosReceiptsPage() {
+export function PosReceiptsPage({ embedded = false }: { embedded?: boolean }) {
   const [receipts, setReceipts] = useState<PosReceipt[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -97,16 +95,21 @@ export function PosReceiptsPage() {
     {
       key: 'invoiceStatus',
       header: 'Fatura Durumu',
-      accessor: (r) => (r.status === 'IPTAL' ? 'İptal' : r.invoiceStatus === 'FATURALANDI' ? 'Faturalandı' : 'Faturalanmadı'),
+      accessor: (r) =>
+        r.status === 'IPTAL' ? 'İptal'
+          : r.corporateEinvoice ? 'Direkt e-Fatura'
+          : r.invoiceStatus === 'FATURALANDI' ? 'Faturalandı' : 'Bekliyor',
       filterType: 'enum',
-      enumOptions: ['Faturalandı', 'Faturalanmadı', 'İptal'],
-      width: '120px',
+      enumOptions: ['Faturalandı', 'Bekliyor', 'Direkt e-Fatura', 'İptal'],
+      width: '130px',
       render: (r) =>
         r.status === 'IPTAL' ? (
           <span className="status-badge status-badge-red">İptal</span>
+        ) : r.corporateEinvoice ? (
+          <span className="status-badge status-badge-blue">Direkt e-Fatura</span>
         ) : (
           <span className={`status-badge ${r.invoiceStatus === 'FATURALANDI' ? 'status-badge-green' : 'status-badge-amber'}`}>
-            {r.invoiceStatus === 'FATURALANDI' ? 'Faturalandı' : 'Faturalanmadı'}
+            {r.invoiceStatus === 'FATURALANDI' ? 'Faturalandı' : 'Bekliyor'}
           </span>
         ),
     },
@@ -114,18 +117,27 @@ export function PosReceiptsPage() {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Satış Yönetimi', 'İşlemler', 'Sıcak Satış ve POS Kasa Fişleri']}
-        title="Sıcak Satış ve POS Kasa Fişleri"
-        badge={{ icon: ReceiptText, text: `Toplam: ${receipts.length} Fiş` }}
-        actions={
+      {!embedded && (
+        <PageHeader
+          breadcrumb={['Satış Yönetimi', 'İşlemler', 'Sıcak Satış ve POS Kasa Fişleri']}
+          title="Sıcak Satış ve POS Kasa Fişleri"
+          badge={{ icon: ReceiptText, text: `Toplam: ${receipts.length} Fiş` }}
+          actions={
+            <button type="button" className="btn btn-primary" onClick={() => setShowZReport(true)}>
+              <Moon size={14} /> Gün Sonu Yap ve Faturalandır
+            </button>
+          }
+        />
+      )}
+      {embedded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--space-3)' }}>
           <button type="button" className="btn btn-primary" onClick={() => setShowZReport(true)}>
             <Moon size={14} /> Gün Sonu Yap ve Faturalandır
           </button>
-        }
-      />
+        </div>
+      )}
 
-      <div className="kpi-grid">
+      <div className="kpi-grid" style={embedded ? { display: 'none' } : undefined}>
         <div className="kpi-card">
           <div className="kpi-card-label">
             <span className="kpi-card-icon kpi-card-icon-blue">
@@ -316,10 +328,11 @@ function ConvertToInvoiceModal({
   )
 }
 
-/** bkz. GÖREV bölüm 3.C "Gün Sonu (Z-Raporu) İş Akışı". */
+/** bkz. GÖREV bölüm 3.C + PROGRESS madde 136 - Gün Sonu (Z-Raporu): faturalanmamış perakende
+ * fişleri Nihai Tüketici adına TEK e-Arşiv faturasına konsolide eder. Konsolidasyon artık
+ * sunucuda (`POST /api/pos/day-end`) — istemci-orkestrasyonu kaldırıldı. */
 function ZReportModal({
   warehouses,
-  customers,
   onClose,
   onDone,
 }: {
@@ -329,67 +342,47 @@ function ZReportModal({
   onDone: () => void
 }) {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [warehouseId, setWarehouseId] = useState<number | ''>(warehouses[0]?.id ?? '')
-  const [pending, setPending] = useState<PosReceipt[] | null>(null)
+  const [warehouseId, setWarehouseId] = useState<number | ''>('')
+  const [preview, setPreview] = useState<{ receiptCount: number; total: number; cash: number; card: number; vat: number } | null>(null)
   const [saving, setSaving] = useState(false)
   const { showNotification } = useNotification()
   const [result, setResult] = useState<{ count: number; total: number; cash: number; card: number; vat: number; invoiceNumber?: string } | null>(null)
 
   useEffect(() => {
-    setPending(null)
+    setPreview(null)
     setResult(null)
-    if (!warehouseId) return
-    apiClient.get<PosReceipt[]>('/api/sales/pos-receipts/pending', { params: { warehouseId, date } }).then((res) => setPending(res.data))
+    apiClient
+      .get<{ receiptCount: number; total: number; cash: number; card: number; vat: number }>('/api/pos/day-end/preview', {
+        params: { date, warehouseId: warehouseId || undefined },
+      })
+      .then((res) => setPreview(res.data))
+      .catch(() => setPreview({ receiptCount: 0, total: 0, cash: 0, card: 0, vat: 0 }))
   }, [warehouseId, date])
 
-  const summary = useMemo(() => {
-    const list = pending ?? []
-    return {
-      count: list.length,
-      total: list.reduce((s, r) => s + (r.grandTotal ?? 0), 0),
-      cash: list.reduce((s, r) => s + (r.cashAmount ?? 0), 0),
-      card: list.reduce((s, r) => s + (r.cardAmount ?? 0), 0),
-      vat: list.reduce((s, r) => s + (r.vatTotal ?? 0), 0),
-    }
-  }, [pending])
+  const summary = useMemo(
+    () => ({
+      count: preview?.receiptCount ?? 0,
+      total: preview?.total ?? 0,
+      cash: preview?.cash ?? 0,
+      card: preview?.card ?? 0,
+      vat: preview?.vat ?? 0,
+    }),
+    [preview],
+  )
 
   const runZReport = async () => {
-    if (!pending || pending.length === 0) return
+    if (!preview || preview.receiptCount === 0) return
     setSaving(true)
     try {
-      // bkz. GÖREV bölüm 3.C.2/3 - "sistem durum Faturalanmadı olan tüm perakende fişleri TEK bir
-      // sepette birleştirir" + "Nihai Tüketici adına TEK BİR Toplu e-Arşiv Satış Faturası keser".
-      const retailCustomer = customers.find((c) => c.taxNumber === RETAIL_CUSTOMER_TAX_NUMBER)
-      if (!retailCustomer?.id) {
-        throw new Error('Nihai Tüketici (Perakende Müşteri) bulunamadı. Lütfen önce POS Terminali sayfasını bir kez açın.')
-      }
-      const byProduct = new Map<string, { productId: number; quantity: number; unitPrice: number; vatRate: number }>()
-      for (const r of pending) {
-        for (const it of r.items) {
-          const effectiveUnitPrice = (it.netAmount ?? 0) / it.quantity
-          const key = `${it.productId}-${effectiveUnitPrice.toFixed(2)}-${it.vatRate}`
-          const existing = byProduct.get(key)
-          if (existing) existing.quantity += it.quantity
-          else byProduct.set(key, { productId: it.productId, quantity: it.quantity, unitPrice: effectiveUnitPrice, vatRate: it.vatRate })
-        }
-      }
-      const invoiceRes = await apiClient.post('/api/sales/invoices', {
-        customerId: retailCustomer.id,
-        invoiceDate: date,
-        paymentType: 'CASH',
-        source: 'POS',
-        invoiceProfile: 'EARSIV',
-        invoiceType: 'SATIS',
-        notes: `Gün Sonu (Z-Raporu) - ${date} - ${pending.length} fiş`,
-        items: [...byProduct.values()],
+      const res = await apiClient.post<{ invoiceNumber: string; receiptCount: number; total: number; cash: number; card: number; vat: number }>(
+        '/api/pos/day-end',
+        { date, warehouseId: warehouseId || undefined },
+      )
+      setResult({
+        count: res.data.receiptCount, total: res.data.total, cash: res.data.cash, card: res.data.card, vat: res.data.vat,
+        invoiceNumber: res.data.invoiceNumber,
       })
-      await apiClient.post(`/api/sales/invoices/${invoiceRes.data.id}/approve`)
-      await apiClient.post('/api/sales/pos-receipts/batch-link-invoice', {
-        receiptIds: pending.map((r) => r.id),
-        invoiceId: invoiceRes.data.id,
-      })
-      setResult({ ...summary, invoiceNumber: invoiceRes.data.invoiceNumber })
-      showNotification({ type: 'success', title: 'Gün Sonu Tamamlandı', message: `${pending.length} fiş faturalandırıldı (${invoiceRes.data.invoiceNumber}).` })
+      showNotification({ type: 'success', title: 'Gün Sonu Tamamlandı', message: `${res.data.receiptCount} fiş faturalandırıldı (${res.data.invoiceNumber}).` })
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Gün Sonu İşlemi Tamamlanamadı', message: err.response?.data?.message ?? err.message ?? 'Gün sonu işlemi tamamlanamadı' })
     } finally {
@@ -438,8 +431,9 @@ function ZReportModal({
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label>
-          Depo
-          <select value={warehouseId} onChange={(e) => setWarehouseId(Number(e.target.value))}>
+          Depo (opsiyonel — boş: tüm depolar)
+          <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">Tüm Depolar</option>
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.warehouseName}
@@ -448,9 +442,9 @@ function ZReportModal({
           </select>
         </label>
       </div>
-      {pending == null ? (
+      {preview == null ? (
         <p className="form-hint">Yükleniyor...</p>
-      ) : pending.length === 0 ? (
+      ) : preview.receiptCount === 0 ? (
         <p className="form-hint">Bu tarih/depo için faturalanmamış fiş bulunamadı.</p>
       ) : (
         <div className="kpi-grid">
@@ -468,7 +462,7 @@ function ZReportModal({
         <button type="button" className="btn btn-secondary" onClick={onClose}>
           Vazgeç
         </button>
-        <button type="button" className="btn btn-primary" disabled={saving || !pending || pending.length === 0} onClick={runZReport}>
+        <button type="button" className="btn btn-primary" disabled={saving || !preview || preview.receiptCount === 0} onClick={runZReport}>
           {saving ? 'İşleniyor...' : 'Onayla ve Faturalandır'}
         </button>
       </div>

@@ -46,17 +46,40 @@ public class PurchaseRequisitionController {
         return service.setStatus(CurrentUser.get().companyId(), id, body.get("status"));
     }
 
+    // bkz. PROGRESS madde 136 MODÜL 3 - RFQ → PurchaseOffer akışı + kıyaslama matrisi.
+    @PostMapping("/{id}/send-rfq")
+    public List<com.serp.domain.order.PurchaseOffer> sendRfq(@PathVariable Long id, @RequestBody Map<String, List<Long>> body) {
+        return service.sendRfq(CurrentUser.get().companyId(), id,
+                body.getOrDefault("supplierIds", List.of()), CurrentUser.get().userId());
+    }
+
+    @GetMapping("/{id}/comparison")
+    public com.serp.web.dto.PurchaseComparisonMatrixDto comparison(@PathVariable Long id) {
+        return service.comparison(CurrentUser.get().companyId(), id);
+    }
+
+    @PostMapping("/offers/{offerId}/select-and-order")
+    public com.serp.domain.order.PurchaseOrder selectAndOrder(@PathVariable Long offerId, @RequestBody(required = false) Map<String, Object> body) {
+        Long warehouseId = body != null && body.get("warehouseId") != null
+                ? Long.valueOf(String.valueOf(body.get("warehouseId"))) : null;
+        return service.selectAndOrder(CurrentUser.get().companyId(), offerId, CurrentUser.get().userId(), warehouseId);
+    }
+
+    // ── bkz. PROGRESS madde 136 MODÜL 3 - eski hafif RfqQuote akışı emekliye ayrıldı (geri uyumluluk). ──
+    @Deprecated
     @GetMapping("/{id}/quotes")
     public List<RfqQuote> quotes(@PathVariable Long id) {
         return service.quotes(CurrentUser.get().companyId(), id);
     }
 
+    @Deprecated
     @PostMapping("/{id}/quotes")
     public RfqQuote addQuote(@PathVariable Long id, @RequestBody RfqQuote q) {
         q.setRequisitionId(id);
         return service.addQuote(CurrentUser.get().companyId(), q);
     }
 
+    @Deprecated
     @PostMapping("/quotes/{quoteId}/select")
     public RfqQuote selectQuote(@PathVariable Long quoteId) {
         return service.selectQuote(CurrentUser.get().companyId(), quoteId);

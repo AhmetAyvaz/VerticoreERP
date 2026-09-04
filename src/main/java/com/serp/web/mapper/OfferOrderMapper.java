@@ -46,6 +46,7 @@ public class OfferOrderMapper {
     private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
     private final com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository;
     private final com.serp.service.DocumentChainService documentChainService;
+    private final com.serp.repository.PurchaseRequisitionRepository purchaseRequisitionRepository;
 
     public OfferOrderMapper(
             CustomerRepository customerRepository,
@@ -57,7 +58,9 @@ public class OfferOrderMapper {
             PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
             com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository,
-            com.serp.service.DocumentChainService documentChainService) {
+            com.serp.service.DocumentChainService documentChainService,
+            com.serp.repository.PurchaseRequisitionRepository purchaseRequisitionRepository) {
+        this.purchaseRequisitionRepository = purchaseRequisitionRepository;
         this.documentChainService = documentChainService;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
@@ -174,6 +177,10 @@ public class OfferOrderMapper {
         d.setNotes(o.getNotes());
         d.setTerms(o.getTerms());
         d.setConvertedOrderId(o.getConvertedOrderId());
+        d.setRequisitionId(o.getRequisitionId());
+        d.setRequisitionNo(o.getRequisitionId() == null ? null
+                : purchaseRequisitionRepository.findById(o.getRequisitionId()).map(r -> r.getRequisitionNo()).orElse(null));
+        d.setDeliveryDays(o.getDeliveryDays());
         d.setNetTotal(o.getNetTotal());
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
@@ -208,6 +215,8 @@ public class OfferOrderMapper {
         o.setPaymentType(d.getPaymentType());
         o.setNotes(d.getNotes());
         o.setTerms(d.getTerms());
+        o.setRequisitionId(d.getRequisitionId());
+        o.setDeliveryDays(d.getDeliveryDays());
         for (OfferItemDto id : d.getItems()) {
             PurchaseOfferItem it = new PurchaseOfferItem();
             it.setProductId(id.getProductId());

@@ -35,6 +35,10 @@ public class OfferDto {
     private String notes;
     private String terms;
     private Long convertedOrderId;
+    // bkz. PROGRESS madde 136 MODÜL 3
+    private Long requisitionId;
+    private String requisitionNo;
+    private Integer deliveryDays;
     private BigDecimal netTotal;
     private BigDecimal discountTotal;
     private BigDecimal vatTotal;

@@ -873,6 +873,12 @@ export interface PosReceipt {
   saleDatetime?: string
   warehouseId: number
   warehouseName?: string
+  // bkz. PROGRESS madde 136 - çoklu kasa + gün sonu.
+  registerId?: number
+  registerName?: string
+  shiftId?: number
+  corporateEinvoice?: boolean
+  dayEnded?: boolean
   customerId: number
   customerName?: string
   cashierUserId?: number
@@ -1353,6 +1359,9 @@ export interface B2bSalesKpi {
   returnPercentOfSales: number
   netRevenue: number
   invoiceCount: number
+  // bkz. PROGRESS madde 136 MODÜL 2
+  activeCustomerCount: number
+  revenuePerCustomer: number
 }
 
 export interface B2bSalesRow {
@@ -1367,6 +1376,13 @@ export interface B2bSalesRow {
   returnAmount: number
   netAmount: number
   sharePercent: number
+  abcClass: 'A' | 'B' | 'C' | null
+}
+
+export interface B2bChartPoint {
+  label: string
+  netRevenue: number
+  sharePercent: number
 }
 
 export interface B2bSalesAnalysisResponse {
@@ -1376,6 +1392,14 @@ export interface B2bSalesAnalysisResponse {
   page: number
   size: number
   currency: string
+  salesRepPerformance: B2bChartPoint[]
+  segmentBreakdown: B2bChartPoint[]
+}
+
+export interface B2bCustomerDrillDown {
+  categories: { category: string; netAmount: number }[]
+  invoices: B2bCustomerInvoiceRow[]
+  overdueRisk: { overdueAmount: number; oldestDueDate: string | null; openAmount: number }
 }
 
 export interface B2bCustomerInvoiceRow {
@@ -1967,12 +1991,41 @@ export interface Offer {
   notes?: string
   terms?: string
   convertedOrderId?: number
+  // bkz. PROGRESS madde 136 MODÜL 3
+  requisitionId?: number
+  requisitionNo?: string
+  deliveryDays?: number
   netTotal?: number
   discountTotal?: number
   vatTotal?: number
   grandTotal?: number
   items: OfferItem[]
   relatedDocuments?: RelatedDocument[]
+}
+
+// bkz. PROGRESS madde 136 MODÜL 3 - Teklif Kıyaslama Matrisi
+export interface PurchaseComparisonMatrix {
+  requisitionId: number
+  requisitionNo: string
+  items: { key: string; label: string; unit?: string; quantity: number }[]
+  offers: {
+    offerId: number
+    offerNumber: string
+    supplierId: number
+    supplierName: string
+    supplierCode?: string
+    currency?: string
+    paymentType?: string
+    deliveryDays?: number
+    grandTotal?: number
+    status: string
+    convertedOrderId?: number
+    convertedOrderNumber?: string
+    lowestPrice: boolean
+    fastestDelivery: boolean
+    evaluation: 'CHEAP' | 'BALANCED' | 'EXPENSIVE'
+    lines: Record<string, { unitPrice?: number; lineTotal?: number }>
+  }[]
 }
 
 export interface OrderItem {

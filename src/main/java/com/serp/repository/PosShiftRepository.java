@@ -9,4 +9,10 @@ public interface PosShiftRepository extends JpaRepository<PosShift, Long> {
     List<PosShift> findByCompanyIdOrderByOpenedAtDesc(Long companyId);
     Optional<PosShift> findFirstByCompanyIdAndCashierUserIdAndStatusOrderByOpenedAtDesc(
             Long companyId, Long cashierUserId, String status);
+
+    /** bkz. PROGRESS madde 136 - kasa bazlı tek açık vardiya kuralı. */
+    Optional<PosShift> findFirstByCompanyIdAndRegisterIdAndStatusOrderByOpenedAtDesc(
+            Long companyId, Long registerId, String status);
+
+    List<PosShift> findByCompanyIdAndStatusOrderByOpenedAtDesc(Long companyId, String status);
 }

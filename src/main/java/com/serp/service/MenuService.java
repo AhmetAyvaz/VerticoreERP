@@ -42,7 +42,10 @@ public class MenuService {
             // talebi - `PresetWizardService`'in POS_ENABLED parametresinin KENDİSİ, sistem
             // parametresi olarak, DOKUNULMADAN kalır; yalnızca sidebar'ın ona bakması kaldırıldı).
             MenuEntryDefinition.always("/sales/pos/terminal", "POS Terminali", "SALES"),
-            MenuEntryDefinition.always("/sales/pos/receipts", "Sicak Satis ve POS Kasa Fisleri", "SALES"),
+            // bkz. PROGRESS madde 136 MODÜL 1 - eski 3 ayrı POS sayfası (Sıcak Satış Fişleri +
+            // Vardiya/Z-Raporu + ÖKC Mutabakatı) TEK sekmeli konsolda birleştirildi. Eski rotalar
+            // App.tsx'te bu rotaya <Navigate> ediyor.
+            MenuEntryDefinition.always("/sales/pos-operations", "POS Operasyon & Kasa Yönetimi", "SALES"),
             // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master
             // prompt bölüm 1 - Satış/Satın Alma/Stok Hareketleri İŞLEMLER'den RAPORLAR'a taşındı;
             // rota "/reports/movements" öneki aldığı için AppLayout.tsx'in categorize() otomatik
@@ -226,14 +229,15 @@ public class MenuService {
             MenuEntryDefinition.always("/settings/payment-terms", "Ödeme Koşulları", "SYSTEM"),
             MenuEntryDefinition.always("/settings/exchange-rates", "Döviz Kurları", "ACCOUNTING"),
             MenuEntryDefinition.always("/sales/approvals", "Onay Akışı / Onayımdaki Belgeler", "SALES"),
-            MenuEntryDefinition.always("/purchases/requisitions", "Satın Alma Talebi / RFQ", "PURCHASE"),
+            // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
+            // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
+            MenuEntryDefinition.always("/purchases/requests-and-offers", "Satın Alma Talep & Teklif Yönetimi", "PURCHASE"),
             MenuEntryDefinition.always("/inventory/consignment", "Konsinye Stok Takibi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/scrap", "Fire / Zayi / İmha Fişi", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/warehouse-locations", "Adresli Depo (Lokasyon)", "INVENTORY"),
-            MenuEntryDefinition.always("/pos/shifts", "POS Vardiya / Z Raporu", "SALES"),
-            MenuEntryDefinition.always("/pos/okc", "ÖKC / Yazarkasa Mutabakat", "SALES"),
-            // bkz. PROGRESS madde 135 BÖLÜM E.
-            MenuEntryDefinition.always("/sales/operations/bulk-invoicing", "Dönem Sonu Toplu Faturalama", "SALES"),
+            // bkz. PROGRESS madde 136 MODÜL 1 - "/pos/shifts", "/pos/okc" ve
+            // "/sales/operations/bulk-invoicing" sidebar kayıtları kaldırıldı: ilk ikisi POS
+            // Operasyon Konsolu sekmelerine, üçüncüsü İrsaliye Listesi > İşlemler dropdown'ına taşındı.
             MenuEntryDefinition.always("/settings/document-templates", "Belge Şablonları", "SYSTEM"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
             // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM

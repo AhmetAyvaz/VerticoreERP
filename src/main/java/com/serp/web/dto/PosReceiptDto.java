@@ -16,6 +16,12 @@ public class PosReceiptDto {
     private LocalDateTime saleDatetime;
     private Long warehouseId;
     private String warehouseName;
+    // bkz. PROGRESS madde 136 - çoklu kasa + gün sonu.
+    private Long registerId;
+    private String registerName;
+    private Long shiftId;
+    private Boolean corporateEinvoice;
+    private Boolean dayEnded;
     private Long customerId;
     private String customerName;
     private Long cashierUserId;

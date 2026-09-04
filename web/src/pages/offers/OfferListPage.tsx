@@ -14,8 +14,9 @@ import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '.
 import { BulkOfferActionsBar } from './BulkOfferActionsBar'
 import { OfferOfficialTemplate } from './OfferOfficialTemplate'
 
-/** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Teklifi Listesi (ortak bileşen). */
-export function OfferListPage({ kind }: { kind: ModuleKind }) {
+/** bkz. PROGRESS madde 116/118 + madde 136 MODÜL 3 - Satış/Satın Alma Teklifi Listesi (ortak bileşen).
+ * `embedded` true iken konsol sekmesi olarak render edilir (PageHeader gizli). */
+export function OfferListPage({ kind, embedded = false }: { kind: ModuleKind; embedded?: boolean }) {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const { hasPermission } = usePermissions()
@@ -185,21 +186,31 @@ export function OfferListPage({ kind }: { kind: ModuleKind }) {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={[kind === 'SALES' ? 'Satış' : 'Satın Alma', 'İşlemler', title]}
-        title={title}
-        badge={{ icon: FileText, text: `Toplam: ${rows.length}` }}
-        actions={
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <BulkOfferActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
-            <PermissionGuard permission={`${perm}.CREATE`}>
-              <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
-                + Yeni Teklif
-              </button>
-            </PermissionGuard>
-          </div>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          breadcrumb={[kind === 'SALES' ? 'Satış' : 'Satın Alma', 'İşlemler', title]}
+          title={title}
+          badge={{ icon: FileText, text: `Toplam: ${rows.length}` }}
+          actions={
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <BulkOfferActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
+              <PermissionGuard permission={`${perm}.CREATE`}>
+                <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
+                  + Yeni Teklif
+                </button>
+              </PermissionGuard>
+            </div>
+          }
+        />
+      )}
+      {embedded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: 'var(--space-3)' }}>
+          <BulkOfferActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
+          <PermissionGuard permission={`${perm}.CREATE`}>
+            <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>+ Yeni Teklif</button>
+          </PermissionGuard>
+        </div>
+      )}
       <DataTable
         rows={rows}
         columns={columns}

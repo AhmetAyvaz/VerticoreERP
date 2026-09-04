@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, CheckCircle2, FileText, FileOutput, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarRange, CheckCircle2, ChevronDown, FileText, FileOutput, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
@@ -13,6 +13,7 @@ import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/Relate
 import { todayLocalDate } from '../../utils/date'
 import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
 import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
+import { PeriodEndBulkInvoiceDrawer } from '../sales/PeriodEndBulkInvoiceDrawer'
 
 /**
  * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
@@ -116,6 +117,8 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [products, setProducts] = useState<Product[]>([])
   const { showNotification } = useNotification()
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
+  const [opsMenuOpen, setOpsMenuOpen] = useState(false)
+  const [bulkInvoiceDrawerOpen, setBulkInvoiceDrawerOpen] = useState(false)
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
   // bkz. sınıf yorumu - "Sorgula UX Kuralı": tıklanan satırın id'si burada tutulur, buton
@@ -447,6 +450,27 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         actions={
           mode === 'sent' ? undefined : (
             <div style={{ display: 'flex', gap: '0.5rem' }}>
+              {direction === 'SALES' && (
+                <div className="no-print" style={{ position: 'relative', display: 'inline-block' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setOpsMenuOpen((v) => !v)}>
+                    İşlemler <ChevronDown size={14} />
+                  </button>
+                  {opsMenuOpen && (
+                    <>
+                      <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setOpsMenuOpen(false)} />
+                      <div className="dropdown-menu" style={{ position: 'absolute', right: 0, top: '100%', zIndex: 41, minWidth: 260 }}>
+                        <button
+                          type="button"
+                          className="dropdown-item"
+                          onClick={() => { setOpsMenuOpen(false); setBulkInvoiceDrawerOpen(true) }}
+                        >
+                          <CalendarRange size={14} /> Dönem Sonu Toplu Faturalama
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
               <BulkDeliveryNoteActionsBar selectedIds={selectedIds} onDone={load} />
               {canInvoiceSelection && (
                 <button type="button" className="btn btn-secondary" onClick={() => setInvoicingModalOpen(true)}>
@@ -728,6 +752,9 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
             </table>
           </div>
         </Drawer>
+      )}
+      {bulkInvoiceDrawerOpen && (
+        <PeriodEndBulkInvoiceDrawer onClose={() => setBulkInvoiceDrawerOpen(false)} onDone={load} />
       )}
     </div>
   )

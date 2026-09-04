@@ -2,7 +2,7 @@ package com.serp.web.dto.report;
 
 import java.math.BigDecimal;
 
-/** bkz. PROGRESS.md madde 69 (Rapor 1 - Müşteri Bazlı Satış Analizi tablosu). */
+/** bkz. PROGRESS.md madde 69 + madde 136 MODÜL 2 - Müşteri Bazlı Satış Analizi tablo satırı. */
 public record B2bSalesRowDto(
         Long customerId,
         String customerCode,
@@ -14,4 +14,6 @@ public record B2bSalesRowDto(
         BigDecimal discountAmount,
         BigDecimal returnAmount,
         BigDecimal netAmount,
-        BigDecimal sharePercent) {}
+        BigDecimal sharePercent,
+        /** bkz. madde 136 MODÜL 2 - Pareto (ABC) sınıfı: kümülatif ciro payına göre A/B/C. */
+        String abcClass) {}

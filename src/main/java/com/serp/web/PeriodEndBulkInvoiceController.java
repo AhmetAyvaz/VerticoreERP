@@ -25,11 +25,14 @@ public class PeriodEndBulkInvoiceController {
         return service.preview(CurrentUser.get().companyId(), LocalDate.parse(from), LocalDate.parse(to));
     }
 
+    public record RunRequest(String from, String to, String invoiceDate,
+            List<PeriodEndBulkInvoiceService.GroupSelector> groups) {}
+
     @PostMapping("/run")
-    public List<PeriodEndBulkInvoiceService.ResultRow> run(
-            @RequestParam String from, @RequestParam String to,
-            @RequestParam(required = false) String invoiceDate) {
-        LocalDate inv = invoiceDate == null || invoiceDate.isBlank() ? LocalDate.now() : LocalDate.parse(invoiceDate);
-        return service.run(CurrentUser.get().companyId(), LocalDate.parse(from), LocalDate.parse(to), inv);
+    public List<PeriodEndBulkInvoiceService.ResultRow> run(@RequestBody RunRequest req) {
+        LocalDate inv = req.invoiceDate() == null || req.invoiceDate().isBlank()
+                ? LocalDate.now() : LocalDate.parse(req.invoiceDate());
+        return service.run(CurrentUser.get().companyId(), LocalDate.parse(req.from()), LocalDate.parse(req.to()),
+                inv, req.groups());
     }
 }

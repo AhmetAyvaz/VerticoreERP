@@ -27,6 +27,13 @@ public class PosReceipt {
     @Column(name = "warehouse_id", nullable = false)
     private Long warehouseId;
 
+    /** bkz. PROGRESS madde 136 - çoklu kasa: kasa (pos_terminals.id) + o kasanın açık vardiyası. */
+    @Column(name = "register_id")
+    private Long registerId;
+
+    @Column(name = "shift_id")
+    private Long shiftId;
+
     @Column(name = "customer_id", nullable = false)
     private Long customerId;
 
@@ -96,6 +103,15 @@ public class PosReceipt {
 
     @Column(name = "invoice_id")
     private Long invoiceId;
+
+    /** bkz. PROGRESS madde 136 - gün sonu icmaline dahil edildi mi (çift faturalanmayı önler). */
+    @Column(name = "is_day_ended", nullable = false)
+    private Boolean isDayEnded = false;
+
+    /** bkz. PROGRESS madde 136 - kasadan doğrudan kesilmiş münferit kurumsal e-Fatura fişi
+     * (gün sonu icmal havuzuna girmez). */
+    @Column(name = "is_corporate_einvoice", nullable = false)
+    private Boolean isCorporateEinvoice = false;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;

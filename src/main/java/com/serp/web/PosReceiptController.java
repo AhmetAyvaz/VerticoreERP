@@ -37,6 +37,7 @@ public class PosReceiptController {
     private final CashBankAccountRepository cashBankAccountRepository;
     private final ProductRepository productRepository;
     private final InvoiceRepository invoiceRepository;
+    private final com.serp.repository.PosTerminalRepository posTerminalRepository;
 
     public PosReceiptController(
             PosReceiptService posReceiptService,
@@ -45,7 +46,9 @@ public class PosReceiptController {
             UserRepository userRepository,
             CashBankAccountRepository cashBankAccountRepository,
             ProductRepository productRepository,
-            InvoiceRepository invoiceRepository) {
+            InvoiceRepository invoiceRepository,
+            com.serp.repository.PosTerminalRepository posTerminalRepository) {
+        this.posTerminalRepository = posTerminalRepository;
         this.posReceiptService = posReceiptService;
         this.warehouseRepository = warehouseRepository;
         this.customerRepository = customerRepository;
@@ -121,6 +124,12 @@ public class PosReceiptController {
         dto.setSaleDatetime(receipt.getSaleDatetime());
         dto.setWarehouseId(receipt.getWarehouseId());
         dto.setWarehouseName(warehouseRepository.findById(receipt.getWarehouseId()).map(Warehouse::getWarehouseName).orElse(null));
+        dto.setRegisterId(receipt.getRegisterId());
+        dto.setRegisterName(receipt.getRegisterId() == null ? null
+                : posTerminalRepository.findById(receipt.getRegisterId()).map(t -> t.getTerminalName()).orElse(null));
+        dto.setShiftId(receipt.getShiftId());
+        dto.setCorporateEinvoice(receipt.getIsCorporateEinvoice());
+        dto.setDayEnded(receipt.getIsDayEnded());
         dto.setCustomerId(receipt.getCustomerId());
         dto.setCustomerName(customerRepository.findById(receipt.getCustomerId()).map(Customer::getCompanyName).orElse(null));
         dto.setCashierUserId(receipt.getCashierUserId());

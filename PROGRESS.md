@@ -1557,6 +1557,61 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `Madde135BolumCTest` (3), `Madde135BolumDTest` (3), `Madde135BolumETest` (4),
     `Madde135SecurityIsolationTest` (2). Full suite **314/314** yeşil. `npm run build` temiz.
 
+- [x] 136. refactor, feat: **3-MODÜL REFACTORING — POS Operasyon Konsolu · B2B Satış Analizi · Satın Alma
+  Talep/Teklif Konsolu.** Kıdemli ERP/UI-UX mimarı prompt'u: navigasyon konsolidasyonu + modern kompakt
+  UI + uçtan uca iş akışları. Migration V123 (POS register/shift/gün sonu), V124 (PurchaseOffer↔talep
+  bağlantısı). Full suite **318/318** yeşil; `npm run build` temiz.
+  - **MODÜL 1 — POS Operasyon & Kasa Yönetimi Konsolu:**
+    - Navigasyon: sidebar'dan 3 ayrı POS sayfası (`/sales/pos/receipts`, `/pos/shifts`, `/pos/okc`) +
+      `/sales/operations/bulk-invoicing` kaldırıldı; TEK yeni ekran `/sales/pos-operations` (3 canlı KPI
+      widget + 3 sekme). Eski rotalar `<Navigate>` ile yönlendirilir; eski sayfalar `embedded` prop'lu
+      alt-bileşen olarak korunur (kod silinmedi).
+    - Çoklu kasa: mevcut `pos_terminals` "Kasa" olarak kullanılır (V37 seed'li); `pos_shifts` +
+      `register_id`, `sales_pos_receipts` + `register_id`/`shift_id`/`is_day_ended`/`is_corporate_einvoice`.
+      `PosRegisterController` (`/api/pos/registers` CRUD), `PosShiftController` kasa-bazlı tek açık vardiya
+      kuralı + `/carry` (kasa devir), `PosReceiptService.create` kasa verildiyse açık vardiya zorunlu.
+    - Gün sonu mimarisi: `PosDayEndService` (faturalanmamış perakende fişler → Nihai Tüketici
+      `POS_DEFAULT_CUSTOMER_ID` adına TEK e-Arşiv faturası, mevcut `SalesInvoiceController.create` yolu —
+      client-orchestration kaldırıldı), `PosDayEndController` (`/api/pos/day-end` + `/preview`),
+      `PosDayEndScheduledJob` (`@Scheduled` 23:59, `POS_AUTO_DAYEND_ENABLED` varsayılan true, sistem
+      principal ile şirket-bazlı). `RbacGuardInterceptor` `/api/pos/*` → SALES (pre-existing gap).
+    - POS Terminali: kasa seçici (localStorage) + açık vardiya yoksa backdrop + zorunlu modal +
+      `[Münferit E-Fatura / Cari Satış]` (fiş `is_corporate_einvoice=true`, anında faturalandırılır,
+      icmal havuzuna girmez).
+    - Dönem Sonu Toplu Faturalama: `PeriodEndBulkInvoiceDrawer` (İrsaliye Listesi > `İşlemler ▾`
+      dropdown'ından açılır); `preview` çözümlenmiş cari/depo isim+kod (`Unvan (Kod)` formatı), checkbox
+      grup seçimi, accordion irsaliye detayı, canlı Genel Toplam; `run` seçili grupları işler.
+  - **MODÜL 2 — B2B Satış Analizi (in-place refactor, yeni dosya/rota YOK):**
+    - Perakende izolasyonu: `POS_DEFAULT_CUSTOMER_ID` + retail tax template'leri (`1111111111`/
+      `2222222222`/`SALES_DEFAULT_RETAIL_TCKN`) B2B analizinden süzülür (fatura + credit note döngüsü).
+    - KPI: 4 kart (Net B2B Ciro / İskonto Oranı+Tutar / İade Oranı+Tutar / Aktif Cari + Müşteri Başına
+      Ciro). **Formül düzeltmesi:** `returnPercentOfSales` artık Net Ciro'ya göre (`/gross` → `/netRevenue`);
+      `% Ciro Payı` NaN guard (`safePct`).
+    - ABC (Pareto) sınıfı: Net Ciro DESC kümülatif ≤%80 A / ≤%95 B / kalan C (tüm sette, sayfalamadan önce);
+      tablo `Müşteri Grubu & ABC` kolonu.
+    - Grafikler (`recharts`): Grafik A yatay BarChart (plasiyer performansı), Grafik B Donut PieChart
+      (segment dağılımı). `B2bSalesAnalysisResponseDto` + `salesRepPerformance`/`segmentBreakdown`.
+    - Drill-down: satır accordion (Modal yerine) → `GET .../drilldown` → ürün kategorileri + dönem
+      faturaları + vadesi geçmiş borç riski özeti (`B2bCustomerDrillDownDto`).
+  - **MODÜL 3 — Satın Alma Talep & Teklif Yönetimi Konsolu:**
+    - Navigasyon: `/purchases/requisitions` + `/purchases/offers` (route) kaldırıldı; TEK yeni ekran
+      `/purchases/requests-and-offers` (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
+      Eski rotalar `<Navigate>`.
+    - Model kararı: olgun `PurchaseOffer` "Tedarikçi Teklifi" olur (kalemli, PDF/e-posta, PO'ya dönüştürme,
+      durum makinesi); `purchase_offers` + `requisition_id`/`delivery_days`; `purchase_requisitions` +
+      `priority`. Hafif `RfqQuote` akışı `@Deprecated` (tablo + eski uçlar korunur, yeni UI kullanmaz).
+    - `PurchaseOfferService.createFromRequisition` (RFQ: seçilen tedarikçilere talep kalemlerinden
+      ön-doldurulmuş DRAFT teklif), `PurchaseRequisitionService.sendRfq` / `comparison`
+      (`PurchaseComparisonMatrixDto` — kalem pivot + en düşük fiyat 🏆 / en hızlı teslim ⚡ / evaluation
+      CHEAP/BALANCED/EXPENSIVE) / `selectAndOrder` (DRAFT→SENT→ACCEPTED→PurchaseOrder, talep COMPLETED).
+    - Tab 1: talep listesi + accordion kalemler + öncelik badge + `RFQ Gönder` (tedarikçi çoklu-seçim
+      modalı). Tab 2: `<OfferListPage kind="PURCHASE" embedded />`. Tab 3: talep seç → pivot matris +
+      `[Seç & Sipariş Et]` → `/purchases/orders/{id}`.
+  - **DB temizliği:** kullanıcı onayıyla, canlı UI'dan eklenen test-düşmanı `approval_rules` (id=15,
+    SALES_ORDER, min=0) satırı silindi (14 sipariş testini kırıyordu).
+  - Testler: `Madde136PosDayEndTest` (1), `Madde136PosShiftRegisterTest` (1), `Madde136B2bRetailIsolationTest`
+    (1), `Madde136PurchaseComparisonTest` (1). Full suite **318/318** yeşil. `npm run build` temiz.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

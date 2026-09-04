@@ -91,6 +91,15 @@ const money = (n: number) => `${formatMoney(n)} TRY`
 export function PosTerminalPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [warehouseId, setWarehouseId] = useState<number | null>(null)
+  // bkz. PROGRESS madde 136 MODÜL 1 - çoklu kasa: kasa seçimi + açık vardiya zorunluluğu.
+  const [registers, setRegisters] = useState<{ id: number; code: string; name: string; isActive: boolean }[]>([])
+  const [registerId, setRegisterId] = useState<number | null>(() => {
+    try { const v = localStorage.getItem('serp.pos.registerId'); return v ? Number(v) : null } catch { return null }
+  })
+  const [currentShift, setCurrentShift] = useState<{ id: number } | null>(null)
+  const [shiftChecked, setShiftChecked] = useState(false)
+  const [openFloat, setOpenFloat] = useState('')
+  const [corporateModal, setCorporateModal] = useState(false)
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [cashAccountId, setCashAccountId] = useState<number | null>(null)
   const [cardAccountId, setCardAccountId] = useState<number | null>(null)
@@ -134,8 +143,35 @@ export function PosTerminalPage() {
     })
     apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data.filter((p) => p.isActive !== false)))
     apiClient.get<Category[]>('/api/inventory/categories').then((res) => setCategories(res.data))
+    apiClient.get<{ id: number; code: string; name: string; isActive: boolean }[]>('/api/pos/registers').then((res) => {
+      setRegisters(res.data)
+      setRegisterId((prev) => prev ?? res.data.find((r) => r.isActive)?.id ?? null)
+    })
     loadCustomers()
   }, [])
+
+  // bkz. PROGRESS madde 136 - seçili kasa için açık vardiya kontrolü.
+  useEffect(() => {
+    if (registerId == null) { setCurrentShift(null); setShiftChecked(true); return }
+    try { localStorage.setItem('serp.pos.registerId', String(registerId)) } catch { /* yut */ }
+    setShiftChecked(false)
+    apiClient.get<{ id: number } | null>('/api/pos/shifts/current', { params: { registerId } })
+      .then((r) => setCurrentShift(r.data))
+      .catch(() => setCurrentShift(null))
+      .finally(() => setShiftChecked(true))
+  }, [registerId])
+
+  const startShift = async () => {
+    if (registerId == null) return
+    try {
+      const r = await apiClient.post<{ id: number }>('/api/pos/shifts/open', { registerId, warehouseId, openingFloat: Number(openFloat) || 0 })
+      setCurrentShift(r.data)
+      setOpenFloat('')
+      showNotification({ type: 'success', title: 'Vardiya Başlatıldı', message: 'Kasa açıldı, satışa başlayabilirsiniz.' })
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Vardiya açılamadı' })
+    }
+  }
 
   const loadCustomers = () => {
     apiClient.get<Customer[]>('/api/sales/customers').then(async (res) => {
@@ -313,6 +349,7 @@ export function PosTerminalPage() {
       const cardPortion = legs.filter((l) => l.method === 'KREDI_KARTI').reduce((s, l) => s + l.amount, 0)
       const receiptRes = await apiClient.post<PosReceipt>('/api/sales/pos-receipts', {
         warehouseId,
+        registerId: registerId ?? undefined,
         customerId: customer.id,
         paymentType: paymentMode,
         cashAmount: cashPortion,
@@ -358,7 +395,34 @@ export function PosTerminalPage() {
 
   return (
     <div className="pos-terminal">
+      {/* bkz. PROGRESS madde 136 - kasa seçili + açık vardiya yoksa terminal karartılır, zorunlu modal. */}
+      {registerId != null && shiftChecked && !currentShift && (
+        <div className="pos-lock-overlay">
+          <Lock size={44} />
+          <p style={{ maxWidth: 420, textAlign: 'center' }}>
+            <strong>{registers.find((r) => r.id === registerId)?.name ?? 'Kasa'}</strong> için Açık Vardiya Bulunamadı.
+            <br />Lütfen Açılış Kasası (Bozuk Para) Tutarını Girerek Vardiyayı Başlatın.
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
+            <label style={{ color: '#fff' }}>Açılış Kasası<br />
+              <input type="number" value={openFloat} onChange={(e) => setOpenFloat(e.target.value)} autoFocus />
+            </label>
+            <button type="button" className="btn btn-primary" onClick={startShift}>
+              <Unlock size={16} /> Vardiyayı Başlat
+            </button>
+          </div>
+        </div>
+      )}
       <div className="pos-header">
+        <div className="pos-header-field">
+          <label>Kasa</label>
+          <select value={registerId ?? ''} onChange={(e) => setRegisterId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Kasa seçiniz…</option>
+            {registers.filter((r) => r.isActive).map((r) => (
+              <option key={r.id} value={r.id}>{r.name} ({r.code})</option>
+            ))}
+          </select>
+        </div>
         <div className="pos-header-field">
           <label>Depo</label>
           <select value={warehouseId ?? ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
@@ -594,6 +658,15 @@ export function PosTerminalPage() {
           <button type="button" className="btn btn-primary pos-complete-btn" disabled={!canComplete || saving} onClick={completeSale}>
             {saving ? 'İşleniyor...' : 'Satışı Tamamla'}
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary pos-complete-btn"
+            style={{ marginTop: '0.4rem' }}
+            disabled={cart.length === 0 || saving}
+            onClick={() => setCorporateModal(true)}
+          >
+            Münferit E-Fatura / Cari Satış
+          </button>
         </div>
       </div>
 
@@ -619,7 +692,108 @@ export function PosTerminalPage() {
       )}
 
       {receiptToPrint && <PosReceiptPrintModal receipt={receiptToPrint} onClose={() => setReceiptToPrint(null)} />}
+      {corporateModal && (
+        <CorporateEinvoiceModal
+          cart={cart}
+          customers={customers}
+          warehouseId={warehouseId}
+          registerId={registerId}
+          onClose={() => setCorporateModal(false)}
+          onDone={(receipt) => {
+            setCorporateModal(false)
+            setReceiptToPrint(receipt)
+            resetSale()
+            loadCustomers()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/** bkz. PROGRESS madde 136 MODÜL 1 - kasadan doğrudan kesilen münferit kurumsal e-Fatura/e-Arşiv.
+ * Fiş `is_corporate_einvoice=true` işaretlenir (gün sonu icmaline girmez), hemen faturalandırılır. */
+function CorporateEinvoiceModal({
+  cart,
+  customers,
+  warehouseId,
+  registerId,
+  onClose,
+  onDone,
+}: {
+  cart: CartLine[]
+  customers: Customer[]
+  warehouseId: number | null
+  registerId: number | null
+  onClose: () => void
+  onDone: (receipt: PosReceipt) => void
+}) {
+  const { showNotification } = useNotification()
+  const [companyName, setCompanyName] = useState('')
+  const [taxNumber, setTaxNumber] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    if (!companyName.trim() || !taxNumber.trim()) {
+      showNotification({ type: 'error', title: 'Eksik', message: 'Unvan ve VKN/TCKN zorunludur.' })
+      return
+    }
+    if (!warehouseId || cart.length === 0) return
+    setSaving(true)
+    try {
+      let customerId = customers.find((c) => c.taxNumber === taxNumber.trim())?.id
+      if (!customerId) {
+        const created = await apiClient.post<Customer>('/api/sales/customers', {
+          companyName: companyName.trim(),
+          taxNumber: taxNumber.trim(),
+          riskLimit: 0,
+        })
+        customerId = created.data.id
+      }
+      const receiptRes = await apiClient.post<PosReceipt>('/api/sales/pos-receipts', {
+        warehouseId,
+        registerId: registerId ?? undefined,
+        customerId,
+        corporateEinvoice: true,
+        paymentType: 'NAKIT',
+        cashAmount: 0,
+        payments: [{ method: 'NAKIT', amount: cart.reduce((s, l) => s + l.quantity * l.unitPrice * (1 + l.vatRate / 100), 0) }],
+        items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+      })
+      const invoiceRes = await apiClient.post<{ id: number; invoiceNumber: string }>('/api/sales/invoices', {
+        customerId,
+        invoiceDate: new Date().toISOString().slice(0, 10),
+        paymentType: 'CASH',
+        invoiceProfile: 'EARSIV',
+        invoiceType: 'SATIS',
+        notes: `Münferit e-Fatura (POS Fiş ${receiptRes.data.receiptNumber})`,
+        items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+      })
+      await apiClient.post(`/api/sales/invoices/${invoiceRes.data.id}/approve`)
+      await apiClient.post(`/api/sales/pos-receipts/${receiptRes.data.id}/link-invoice`, { invoiceId: invoiceRes.data.id })
+      showNotification({ type: 'success', title: 'e-Fatura Kesildi', message: `${invoiceRes.data.invoiceNumber} numaralı fatura oluşturuldu.` })
+      onDone(receiptRes.data)
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'e-Fatura Kesilemedi', message: err.response?.data?.message ?? 'İşlem tamamlanamadı' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal title="Münferit E-Fatura / Cari Satış" onClose={onClose}>
+      <div className="card-field-grid">
+        <label>Müşteri Unvanı *<input value={companyName} onChange={(e) => setCompanyName(e.target.value)} /></label>
+        <label>VKN / TCKN *<input value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} /></label>
+      </div>
+      <p className="form-hint">Bu satış icmal havuzuna girmez; doğrudan e-Fatura/e-Arşiv olarak kesilir.</p>
+      <div className="card-actions">
+        <button type="button" className="btn btn-secondary" onClick={onClose}>Vazgeç</button>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={submit}>
+          {saving ? 'Kesiliyor...' : 'e-Fatura Kes'}
+        </button>
+      </div>
+    </Modal>
   )
 }
 

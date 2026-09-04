@@ -25,6 +25,10 @@ public class PosShift {
     @Column(name = "warehouse_id")
     private Long warehouseId;
 
+    /** bkz. PROGRESS madde 136 - kasa (pos_terminals.id). Çoklu kasa mimarisi. */
+    @Column(name = "register_id")
+    private Long registerId;
+
     @Column(name = "cashier_user_id", nullable = false)
     private Long cashierUserId;
 

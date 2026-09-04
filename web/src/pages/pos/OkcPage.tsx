@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Printer, Plus } from 'lucide-react'
+import { Printer, Plus, RefreshCw } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -19,19 +19,29 @@ interface ZReport {
   reconciled: boolean
 }
 
-/** bkz. PROGRESS madde 135 ([TC-POS-009]) - ÖKC cihaz kaydı + Z raporu içe aktarma + POS mutabakatı. */
-export function OkcPage() {
+/** bkz. PROGRESS madde 135 ([TC-POS-009]) + madde 136 MODÜL 1 - ÖKC & Yazarkasa Mutabakatı.
+ * Mod A (Entegre): cihaz + tarih → otomatik kıyas. Mod B (Harici): manuel Z-raporu girişi. */
+export function OkcPage({ embedded = false }: { embedded?: boolean }) {
   const { showNotification } = useNotification()
+  const [mode, setMode] = useState<'A' | 'B'>('A')
   const [devices, setDevices] = useState<Device[]>([])
   const [reports, setReports] = useState<ZReport[]>([])
   const [dev, setDev] = useState({ deviceSerial: '', deviceLabel: '' })
   const [z, setZ] = useState({ deviceSerial: '', reportNo: '', reportDate: new Date().toISOString().slice(0, 10), grossSales: '', vatTotal: '', cashTotal: '', cardTotal: '' })
+  const [reconDate, setReconDate] = useState(new Date().toISOString().slice(0, 10))
+  const [recon, setRecon] = useState<{ zReportTotal: number; posTotal: number; difference: number } | null>(null)
 
   const load = () => {
     apiClient.get<Device[]>('/api/pos/okc/devices').then((r) => setDevices(r.data))
     apiClient.get<ZReport[]>('/api/pos/okc/z-reports').then((r) => setReports(r.data))
   }
   useEffect(() => { load() }, [])
+
+  const runRecon = () => {
+    apiClient.get<{ zReportTotal: number; posTotal: number; difference: number }>('/api/pos/okc/reconciliation', { params: { date: reconDate } })
+      .then((r) => setRecon(r.data))
+      .catch(() => showNotification({ type: 'error', title: 'Hata', message: 'Mutabakat alınamadı' }))
+  }
 
   const saveDevice = async () => {
     try { await apiClient.post('/api/pos/okc/devices', dev); setDev({ deviceSerial: '', deviceLabel: '' }); load() }
@@ -51,29 +61,64 @@ export function OkcPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['POS', 'ÖKC / Yazarkasa']} title="ÖKC Entegrasyonu (Z Raporu Mutabakatı)" badge={{ icon: Printer, text: 'GMP-3 canlı protokol Faz 2' }} />
+      {!embedded && (
+        <PageHeader breadcrumb={['POS', 'ÖKC / Yazarkasa']} title="ÖKC Entegrasyonu (Z Raporu Mutabakatı)" badge={{ icon: Printer, text: 'GMP-3 canlı protokol Faz 2' }} />
+      )}
+
       <div className="card">
-        <h4>Cihazlar</h4>
-        <div className="form-grid-3">
-          <label>Cihaz Seri No<input value={dev.deviceSerial} onChange={(e) => setDev({ ...dev, deviceSerial: e.target.value })} /></label>
-          <label>Etiket<input value={dev.deviceLabel} onChange={(e) => setDev({ ...dev, deviceLabel: e.target.value })} /></label>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-secondary" onClick={saveDevice}><Plus size={14} /> Cihaz Ekle</button></div>
+        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)' }}>
+          <button className={`btn btn-sm ${mode === 'A' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMode('A')}>Mod A — Anlık Entegre Cihaz</button>
+          <button className={`btn btn-sm ${mode === 'B' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMode('B')}>Mod B — Harici / Manuel</button>
         </div>
-        <ul>{devices.map((d) => <li key={d.id}>{d.deviceSerial}{d.deviceLabel ? ` — ${d.deviceLabel}` : ''}</li>)}</ul>
+
+        {mode === 'A' ? (
+          <div>
+            <div className="report-toolbar">
+              <label>Mutabakat Tarihi<input type="date" value={reconDate} onChange={(e) => setReconDate(e.target.value)} /></label>
+              <button className="btn btn-primary" onClick={runRecon}><RefreshCw size={14} /> Z-Raporu ile Kıyasla</button>
+            </div>
+            {recon && (
+              <div className="kpi-grid">
+                <div className="kpi-card"><div className="kpi-card-label">ÖKC Z-Raporu Toplamı</div><div className="kpi-card-value">{formatMoney(recon.zReportTotal)} TL</div></div>
+                <div className="kpi-card"><div className="kpi-card-label">ERP POS Satış Toplamı</div><div className="kpi-card-value">{formatMoney(recon.posTotal)} TL</div></div>
+                <div className="kpi-card">
+                  <div className="kpi-card-label">Fark</div>
+                  <div className="kpi-card-value">
+                    <span className={`status-badge ${Math.abs(recon.difference) <= 1 ? 'status-badge-green' : 'status-badge-red'}`}>
+                      {Math.abs(recon.difference) <= 1 ? 'MUTABIK' : `${formatMoney(recon.difference)} TL FARK`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div>
+            <h4>Cihazlar</h4>
+            <div className="form-grid-3">
+              <label>Cihaz Seri No<input value={dev.deviceSerial} onChange={(e) => setDev({ ...dev, deviceSerial: e.target.value })} /></label>
+              <label>Etiket<input value={dev.deviceLabel} onChange={(e) => setDev({ ...dev, deviceLabel: e.target.value })} /></label>
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-secondary" onClick={saveDevice}><Plus size={14} /> Cihaz Ekle</button></div>
+            </div>
+            <ul>{devices.map((d) => <li key={d.id}>{d.deviceSerial}{d.deviceLabel ? ` — ${d.deviceLabel}` : ''}</li>)}</ul>
+            <h4>Z Raporu İçe Aktar (Manuel)</h4>
+            <div className="form-grid-4">
+              <label>Cihaz<select value={z.deviceSerial} onChange={(e) => setZ({ ...z, deviceSerial: e.target.value })}><option value="">Seç…</option>{devices.map((d) => <option key={d.id} value={d.deviceSerial}>{d.deviceSerial}</option>)}</select></label>
+              <label>Z No<input type="number" value={z.reportNo} onChange={(e) => setZ({ ...z, reportNo: e.target.value })} /></label>
+              <label>Tarih<input type="date" value={z.reportDate} onChange={(e) => setZ({ ...z, reportDate: e.target.value })} /></label>
+              <label>Brüt Satış<input type="number" value={z.grossSales} onChange={(e) => setZ({ ...z, grossSales: e.target.value })} /></label>
+              <label>KDV<input type="number" value={z.vatTotal} onChange={(e) => setZ({ ...z, vatTotal: e.target.value })} /></label>
+              <label>Nakit<input type="number" value={z.cashTotal} onChange={(e) => setZ({ ...z, cashTotal: e.target.value })} /></label>
+              <label>Kart<input type="number" value={z.cardTotal} onChange={(e) => setZ({ ...z, cardTotal: e.target.value })} /></label>
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-primary" onClick={importZ}>İçe Aktar</button></div>
+            </div>
+            <button className="btn btn-ghost btn-sm" disabled title="XML/Excel dosya yükleme bu sürümde yapılandırılmadı (Faz 2) - manuel form kullanın.">
+              XML / Excel Dosyası Yükle (Faz 2)
+            </button>
+          </div>
+        )}
       </div>
-      <div className="card">
-        <h4>Z Raporu İçe Aktar</h4>
-        <div className="form-grid-4">
-          <label>Cihaz<select value={z.deviceSerial} onChange={(e) => setZ({ ...z, deviceSerial: e.target.value })}><option value="">Seç…</option>{devices.map((d) => <option key={d.id} value={d.deviceSerial}>{d.deviceSerial}</option>)}</select></label>
-          <label>Z No<input type="number" value={z.reportNo} onChange={(e) => setZ({ ...z, reportNo: e.target.value })} /></label>
-          <label>Tarih<input type="date" value={z.reportDate} onChange={(e) => setZ({ ...z, reportDate: e.target.value })} /></label>
-          <label>Brüt Satış<input type="number" value={z.grossSales} onChange={(e) => setZ({ ...z, grossSales: e.target.value })} /></label>
-          <label>KDV<input type="number" value={z.vatTotal} onChange={(e) => setZ({ ...z, vatTotal: e.target.value })} /></label>
-          <label>Nakit<input type="number" value={z.cashTotal} onChange={(e) => setZ({ ...z, cashTotal: e.target.value })} /></label>
-          <label>Kart<input type="number" value={z.cardTotal} onChange={(e) => setZ({ ...z, cardTotal: e.target.value })} /></label>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-primary" onClick={importZ}>İçe Aktar</button></div>
-        </div>
-      </div>
+
       <div className="card">
         <div className="report-table-scroll">
           <table className="items-table">
@@ -85,7 +130,7 @@ export function OkcPage() {
                   <td>{r.reportDate}</td><td>{r.deviceSerial}</td><td>{r.reportNo}</td>
                   <td style={{ textAlign: 'right' }}>{formatMoney(r.grossSales)}</td>
                   <td style={{ textAlign: 'right' }}>{r.matchedPosAmount != null ? formatMoney(r.matchedPosAmount) : '-'}</td>
-                  <td style={{ textAlign: 'center' }}><span className={`status-badge ${r.reconciled ? 'status-approved' : 'status-rejected'}`}>{r.reconciled ? 'EVET' : 'FARK VAR'}</span></td>
+                  <td style={{ textAlign: 'center' }}><span className={`status-badge ${r.reconciled ? 'status-approved' : 'status-rejected'}`}>{r.reconciled ? 'MUTABIK' : 'FARK VAR'}</span></td>
                 </tr>
               ))}
             </tbody>

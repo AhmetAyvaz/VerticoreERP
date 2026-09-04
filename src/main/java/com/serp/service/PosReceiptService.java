@@ -49,6 +49,7 @@ public class PosReceiptService {
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository;
     private final JournalPostingService journalPostingService;
+    private final com.serp.repository.PosShiftRepository posShiftRepository;
 
     public PosReceiptService(
             PosReceiptRepository posReceiptRepository,
@@ -59,7 +60,9 @@ public class PosReceiptService {
             DocumentNumberingService documentNumberingService,
             SystemParameterService systemParameterService,
             com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            com.serp.repository.PosShiftRepository posShiftRepository) {
+        this.posShiftRepository = posShiftRepository;
         this.posReceiptRepository = posReceiptRepository;
         this.posReceiptItemRepository = posReceiptItemRepository;
         this.productRepository = productRepository;
@@ -110,6 +113,16 @@ public class PosReceiptService {
         if (request.getWarehouseId() == null) throw new BusinessRuleViolationException("Depo seçiniz");
         if (request.getCustomerId() == null) throw new BusinessRuleViolationException("Müşteri seçiniz");
         if (request.getItems() == null || request.getItems().isEmpty()) throw new BusinessRuleViolationException("Sepet boş");
+
+        // bkz. PROGRESS madde 136 - çoklu kasa: kasa verildiyse o kasada AÇIK vardiya zorunlu.
+        Long shiftId = null;
+        if (request.getRegisterId() != null) {
+            com.serp.domain.pos.PosShift openShift = posShiftRepository
+                    .findFirstByCompanyIdAndRegisterIdAndStatusOrderByOpenedAtDesc(companyId, request.getRegisterId(), "OPEN")
+                    .orElseThrow(() -> new BusinessRuleViolationException(
+                            "Bu kasa için açık vardiya bulunamadı. Lütfen önce vardiya başlatın."));
+            shiftId = openShift.getId();
+        }
         PosReceiptPaymentType paymentType;
         try {
             paymentType = PosReceiptPaymentType.valueOf(request.getPaymentType());
@@ -120,6 +133,9 @@ public class PosReceiptService {
         PosReceipt receipt = new PosReceipt();
         receipt.setCompanyId(companyId);
         receipt.setWarehouseId(request.getWarehouseId());
+        receipt.setRegisterId(request.getRegisterId());
+        receipt.setShiftId(shiftId);
+        receipt.setIsCorporateEinvoice(Boolean.TRUE.equals(request.getCorporateEinvoice()));
         receipt.setCustomerId(request.getCustomerId());
         receipt.setCashierUserId(cashierUserId);
         receipt.setReceiptNumber(nextReceiptNumber(companyId));

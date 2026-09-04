@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.repository.CustomerRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.B2bSalesAnalysisService;
+import com.serp.web.dto.report.B2bCustomerDrillDownDto;
 import com.serp.web.dto.report.B2bCustomerInvoiceRowDto;
 import com.serp.web.dto.report.B2bSalesAnalysisResponseDto;
 import java.time.LocalDate;
@@ -58,6 +59,15 @@ public class B2bSalesAnalysisController {
             @RequestParam(required = false, defaultValue = "TRY") String currency) {
         Long companyId = CurrentUser.get().companyId();
         return service.customerInvoices(companyId, customerId, from, to, currency);
+    }
+
+    @GetMapping("/customers/{customerId}/drilldown")
+    public B2bCustomerDrillDownDto drilldown(
+            @PathVariable Long customerId,
+            @RequestParam LocalDate from,
+            @RequestParam LocalDate to,
+            @RequestParam(required = false, defaultValue = "TRY") String currency) {
+        return service.customerDrillDown(CurrentUser.get().companyId(), customerId, from, to, currency);
     }
 
     @GetMapping("/salesmen")

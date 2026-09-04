@@ -12,6 +12,10 @@ import lombok.Setter;
 @NoArgsConstructor
 public class PosReceiptCreateRequestDto {
     private Long warehouseId;
+    /** bkz. PROGRESS madde 136 - çoklu kasa: verilirse o kasada açık vardiya zorunlu. */
+    private Long registerId;
+    /** bkz. PROGRESS madde 136 - kasadan doğrudan kesilen münferit kurumsal e-Fatura fişi işareti. */
+    private Boolean corporateEinvoice;
     private Long customerId;
     /** NAKIT | KREDI_KARTI | PARCALI. */
     private String paymentType;
