@@ -61,7 +61,6 @@ import { GeneralLedgerPage } from './pages/reports/GeneralLedgerPage'
 import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
 import { ReorderAlertsPage } from './pages/inventory-reports/ReorderAlertsPage'
-import { StockMovementAuditTrailPage } from './pages/inventory-reports/StockMovementAuditTrailPage'
 import { ExpiringLotsPage } from './pages/inventory-reports/ExpiringLotsPage'
 import { StockValuationPage } from './pages/inventory-reports/StockValuationPage'
 import { StockCountingListPage } from './pages/inventory-counting/StockCountingListPage'
@@ -227,7 +226,8 @@ function App() {
            * (InventoryReportsPage.tsx) TAMAMEN kaldırıldı, yerine 3 ayrı rapor rotası geldi. */}
           <Route path="inventory/reports/current-status" element={<CurrentStockStatusPage />} />
           <Route path="inventory/reports/reorder-alerts" element={<ReorderAlertsPage />} />
-          <Route path="inventory/reports/audit-trail" element={<StockMovementAuditTrailPage />} />
+          {/* bkz. PROGRESS madde 139 - "Stok Hareket Logu" Stok Hareketleri'ne konsolide edildi (Bakiye kolonu taşındı). */}
+          <Route path="inventory/reports/audit-trail" element={<Navigate to="/inventory/reports/movements" replace />} />
           <Route path="inventory/reports/expiring-lots" element={<ExpiringLotsPage />} />
           <Route path="inventory/reports/stock-valuation" element={<StockValuationPage />} />
           <Route path="inventory/reports/traceability" element={<TraceabilityMatrixPage />} />

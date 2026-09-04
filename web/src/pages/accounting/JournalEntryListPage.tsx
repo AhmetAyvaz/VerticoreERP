@@ -1,12 +1,23 @@
 import { BookOpen, Link2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { JournalEntry } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryAccountsCell } from '../../components/JournalEntryAccountsCell'
+import { PortalMenu } from '../../components/PortalMenu'
 import { RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
+
+// bkz. PROGRESS madde 139 - eskiden MUHASEBE > İŞLEMLER altında 4 ayrı sidebar sayfası olan
+// dönem sonu operasyonları, tek "İşlemler ▾" dropdown'ında toplandı (sidebar sadeleştirmesi).
+// İkon YOK - sade metin (GÖREV bölüm 4).
+const PERIOD_END_OPERATIONS = [
+  { label: 'Dönem Sonu Kur Değerleme (VUK 280)', route: '/accounting/operations/fx-revaluation' },
+  { label: 'Duran Varlık & Amortisman Hesaplama', route: '/accounting/operations/fixed-assets' },
+  { label: 'Senet Reeskontu Hesaplama', route: '/accounting/operations/note-rediscount' },
+  { label: 'Dönem Sonu Hesap Kapama (Yansıtma Fişleri)', route: '/accounting/operations/period-end-close' },
+]
 
 /** bkz. GÖREV bölüm 1 (madde 48) - Fiş Tipi kolonu YALNIZCA yasal türleri gösterir; OTOMATIK
  * (faturadan üretilmiş) fişler kendi "türü" yerine en yakın yasal karşılığıyla (Mahsup Fişi -
@@ -76,6 +87,9 @@ const STATUS_BADGE_CLASS: Record<string, string> = { DRAFT: 'status-draft', POST
 export function JournalEntryListPage() {
   const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
+  // bkz. PROGRESS madde 139 - "İşlemler ▾" dropdown'ı (dönem sonu operasyonları).
+  const [opsMenuOpen, setOpsMenuOpen] = useState(false)
+  const opsTriggerRef = useRef<HTMLButtonElement>(null)
   // bkz. PROGRESS madde 131 (test.md BUG-03) - fetch sessizce başarısız olursa liste "0 Fiş"
   // görünüp kullanıcıyı yanıltıyordu; artık hata görünür kılınır ve yanıt dizi değilse boş sayılır.
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -192,9 +206,29 @@ export function JournalEntryListPage() {
         title="Yevmiye Fiş Listesi"
         badge={{ icon: BookOpen, text: `Toplam: ${entries.length} Fiş` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/journal-entries/create')}>
-            + Yeni Yevmiye Fişi
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <button ref={opsTriggerRef} type="button" className="btn btn-secondary" onClick={() => setOpsMenuOpen((v) => !v)}>
+              İşlemler ▾
+            </button>
+            <PortalMenu open={opsMenuOpen} anchorRef={opsTriggerRef} onClose={() => setOpsMenuOpen(false)} align="right" minWidth={280}>
+              {PERIOD_END_OPERATIONS.map((op) => (
+                <button
+                  key={op.route}
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpsMenuOpen(false)
+                    navigate(op.route)
+                  }}
+                >
+                  {op.label}
+                </button>
+              ))}
+            </PortalMenu>
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/journal-entries/create')}>
+              + Yeni Yevmiye Fişi
+            </button>
+          </div>
         }
       />
       {loadError && (

@@ -741,6 +741,9 @@ export interface StockMovement {
   warehouseName?: string
   relatedDocumentNumber?: string
   partyName?: string
+  /** bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" ekranından taşınan, ürün bazında
+   * kronolojik sırada biriken bakiye. */
+  runningBalance?: number
 }
 
 export interface CashBankAccount {

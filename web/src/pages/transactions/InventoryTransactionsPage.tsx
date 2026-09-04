@@ -156,7 +156,10 @@ export function InventoryTransactionsPage() {
       header: 'Tarih & Saat',
       accessor: (m) => m.movementDate ?? '',
       filterType: 'dateRange',
-      render: (m) => formatDateTR(m.movementDate),
+      // bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" ekranı saniye hassasiyetinde zaman
+      // damgası gösteriyordu; bu sayfaya (formatDateTR dakika hassasiyetinde) tam ISO değer
+      // title tooltip'i olarak korunur.
+      render: (m) => <span title={m.movementDate?.replace('T', ' ').slice(0, 19)}>{formatDateTR(m.movementDate)}</span>,
     },
     {
       key: 'product',
@@ -198,6 +201,20 @@ export function InventoryTransactionsPage() {
       accessor: (m) => Math.abs(signedQuantity(m, bucketOf(m))) * (m.unitCost ?? 0),
       filterType: 'numberRange',
       render: (m) => money(Math.abs(signedQuantity(m, bucketOf(m))) * (m.unitCost ?? 0)),
+    },
+    {
+      // bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" (audit-trail) ekranı silindi;
+      // ürün bazında biriken "Bakiye" kolonu buraya taşındı.
+      key: 'runningBalance',
+      header: 'Bakiye',
+      accessor: (m) => m.runningBalance ?? 0,
+      filterType: 'numberRange',
+      width: '110px',
+      render: (m) => (
+        <span className={(m.runningBalance ?? 0) < 0 ? 'cell-danger' : undefined} style={{ textAlign: 'right', display: 'block' }}>
+          <strong>{(m.runningBalance ?? 0).toLocaleString('tr-TR', { maximumFractionDigits: 3 })}</strong>
+        </span>
+      ),
     },
     {
       key: 'relatedDocumentNumber',

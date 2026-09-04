@@ -139,7 +139,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/movements': Repeat,
   '/inventory/reports/current-status': Gauge,
   '/inventory/reports/reorder-alerts': AlertTriangle,
-  '/inventory/reports/audit-trail': History,
   '/inventory/reports/expiring-lots': AlertTriangle,
   '/inventory/reports/stock-valuation': Scale,
   '/inventory/reports/traceability': GitBranch,
@@ -286,7 +285,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/reports/transactions',
   '/inventory/reports/current-status',
   '/inventory/reports/reorder-alerts',
-  '/inventory/reports/audit-trail',
   '/inventory/reports/expiring-lots',
   '/inventory/reports/stock-valuation',
   '/finance/reports',
@@ -456,6 +454,10 @@ function categorize(route: string): SubCategory {
   // bkz. PROGRESS madde 138 - "Depo Lokasyon Listesi" bir tanım sayfasıdır (STOK > TANIMLAMALAR);
   // rotası "/inventory/warehouse-locations" genel "/settings" desenine uymadığından açık özel-durum.
   if (route === '/inventory/warehouse-locations') return 'SETUP'
+  // bkz. PROGRESS madde 139 - "Mali Yıl" İŞLEMLER'den TANIMLAMALAR'a taşındı; rotası
+  // "/accounting/fiscal-years" genel "/settings"/"/setup" desenine uymadığından açık özel-durum
+  // (rota bilinçli olarak DEĞİŞTİRİLMEDİ - mevcut linkler/yer imleri bozulmasın).
+  if (route === '/accounting/fiscal-years') return 'SETUP'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),

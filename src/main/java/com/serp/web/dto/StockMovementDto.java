@@ -36,4 +36,8 @@ public class StockMovementDto {
     /** İlgili evraktan çözülen cari unvanı (Müşteri/Tedarikçi) - cari içermeyen hareketlerde
      * (ACILIS/SAYIM/MANUEL/TRANSFER) null kalır. */
     private String partyName;
+
+    /** bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" ekranından taşındı: ürün bazında,
+     * kronolojik sırada biriken (giriş - çıkış) bakiye. */
+    private BigDecimal runningBalance;
 }

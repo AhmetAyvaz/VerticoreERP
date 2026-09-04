@@ -30,8 +30,13 @@ import com.serp.service.StockMovementService;
 import com.serp.web.dto.StockMovementDto;
 import com.serp.web.dto.StockOpeningLineDto;
 import com.serp.web.dto.StockOpeningRequestDto;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -91,9 +96,38 @@ public class StockMovementController {
     @GetMapping
     public List<StockMovementDto> list() {
         Long companyId = CurrentUser.get().companyId();
-        return stockMovementRepository.findByCompanyIdOrderByMovementDateDesc(companyId).stream()
-                .map(this::toDto)
-                .toList();
+        List<StockMovement> all = stockMovementRepository.findByCompanyIdOrderByMovementDateDesc(companyId);
+        Map<Long, BigDecimal> runningBalances = runningBalancesByMovementId(all);
+        return all.stream().map(m -> toDto(m, runningBalances.get(m.getId()))).toList();
+    }
+
+    /**
+     * bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" (`/inventory/reports/audit-trail`,
+     * artık silindi) ekranındaki "Bakiye" kolonu Stok Hareketleri'ne taşındı. Ürün bazında
+     * kronolojik (tarih, id) sırada biriken (giriş - çıkış) bakiye hesaplanır
+     * ({@link com.serp.service.InventoryAnalyticsService#auditTrail} ile AYNI algoritma).
+     */
+    private Map<Long, BigDecimal> runningBalancesByMovementId(List<StockMovement> all) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        Map<Long, List<StockMovement>> byProduct = all.stream()
+                .filter(m -> m.getProductId() != null)
+                .collect(Collectors.groupingBy(StockMovement::getProductId));
+        for (List<StockMovement> sameProduct : byProduct.values()) {
+            List<StockMovement> sorted = sameProduct.stream()
+                    .sorted(Comparator.comparing(StockMovement::getMovementDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                            .thenComparing(StockMovement::getId))
+                    .toList();
+            BigDecimal balance = BigDecimal.ZERO;
+            for (StockMovement m : sorted) {
+                balance = balance.add(nz(m.getQuantityIn())).subtract(nz(m.getQuantityOut()));
+                result.put(m.getId(), balance);
+            }
+        }
+        return result;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     /**
@@ -156,10 +190,10 @@ public class StockMovementController {
                     line.getQuantity(),
                     line.getUnitCost()));
         }
-        return created.stream().map(this::toDto).toList();
+        return created.stream().map(m -> toDto(m, null)).toList();
     }
 
-    private StockMovementDto toDto(StockMovement movement) {
+    private StockMovementDto toDto(StockMovement movement, BigDecimal runningBalance) {
         StockMovementDto dto = new StockMovementDto();
         dto.setId(movement.getId());
         dto.setProductId(movement.getProductId());
@@ -170,6 +204,7 @@ public class StockMovementController {
         dto.setQuantityOut(movement.getQuantityOut());
         dto.setUnitCost(movement.getUnitCost());
         dto.setMovementDate(movement.getMovementDate());
+        dto.setRunningBalance(runningBalance);
 
         Product product = movement.getProductId() == null ? null : productRepository.findById(movement.getProductId()).orElse(null);
         if (product != null) {

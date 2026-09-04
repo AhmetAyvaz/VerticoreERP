@@ -1690,6 +1690,31 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sabit/yevmiye yok, iptal ters kayıt, kaynak bakiye yetersiz reddi, lokasyon-depo eşleşmezliği reddi,
     tür bazlı fiş no (`FIRE-\d{4}-\d{6}`), toplu sihirbaz matrisi + çakışma atlama. Full suite **332/332**.
 
+- [x] 139. refactor: **NAVİGASYON SADELEŞTİRMESİ VE SAYFA KONSOLİDASYONU** (Stok Hareketleri/Hareket Logu
+  birleştirme, Yevmiye Fiş Listesi "İşlemler ▾" dropdown, Muhasebe sidebar temizliği). Migration YOK
+  (yalnızca kod/menü). Full suite **332/332** yeşil; `npm run build` temiz.
+  - **Stok Hareketleri + Stok Hareket Logu birleştirme:** `InventoryTransactionsPage`
+    (`/inventory/reports/movements`) tablosuna **Bakiye** kolonu eklendi — `StockMovementController#list`
+    artık ürün bazında kronolojik biriken `runningBalance`'ı da döner (`InventoryAnalyticsService#auditTrail`
+    ile AYNI algoritma, `StockMovementDto.runningBalance`). "Tarih & Saat" kolonu artık tam ISO zaman
+    damgasını `title` tooltip'inde korur (saniye hassasiyeti). `StockMovementAuditTrailPage.tsx` **silindi**;
+    `/inventory/reports/audit-trail` rotası `<Navigate>` ile `/inventory/reports/movements`'a yönlendirir;
+    sidebar'dan "Stok Hareket Logu" kaydı kaldırıldı (STOK > RAPORLAR'da yalnızca "Stok Hareketleri" kaldı).
+    Backend `InventoryAnalyticsController#auditTrail` ucu `@Deprecated` (geriye uyumluluk için korunur).
+  - **Yevmiye Fiş Listesi "İşlemler ▾" dropdown'ı:** `JournalEntryListPage.tsx`'te `+ Yeni Yevmiye Fişi`
+    butonunun soluna `PortalMenu` tabanlı sade (ikonsuz) dropdown eklendi — 4 seçenek (Dönem Sonu Kur
+    Değerleme, Duran Varlık & Amortisman, Senet Reeskontu, Dönem Sonu Hesap Kapama) ilgili mevcut sayfalara
+    (`/accounting/operations/fx-revaluation` / `fixed-assets` / `note-rediscount` / `period-end-close`)
+    yönlendirir. Rotalar/backend DEĞİŞMEDİ.
+  - **Muhasebe sidebar sadeleştirmesi:** `MUHASEBE > İŞLEMLER` altından bu 4 sayfanın sidebar kaydı
+    KALDIRILDI — artık yalnızca **Yevmiye Fiş Listesi** + **e-Defter Listesi** kalır (diğer sayfalara
+    yukarıdaki dropdown'dan erişilir). **Mali Yıl** (`/accounting/fiscal-years`) İŞLEMLER'den
+    **TANIMLAMALAR**'a taşındı — rota bilinçli olarak korundu, `AppLayout.tsx` `categorize()`'a
+    `/sales/representatives`/`/inventory/warehouse-locations` ile AYNI desende özel-durum eklendi.
+  - Full suite **332/332** (yeni test yok — saf konsolidasyon/UI, davranış değişikliği mevcut test
+    kapsamınca doğrulandı); canlı smoke: menüde audit-trail/4 operasyon kaydı yok, Mali Yıl+dropdown
+    rotaları çalışıyor, `stock-movements` yanıtında `runningBalance` dolu.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

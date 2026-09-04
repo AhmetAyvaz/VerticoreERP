@@ -158,7 +158,8 @@ public class MenuService {
             // AYNI desen).
             MenuEntryDefinition.always("/inventory/reports/current-status", "Anlik Stok Durumu", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/reports/audit-trail", "Stok Hareket Logu", "INVENTORY"),
+            // bkz. PROGRESS madde 139 - "Stok Hareket Logu" sidebar kaydı KALDIRILDI; "Bakiye"
+            // kolonu "Stok Hareketleri"ne taşındı, tekil takip ekranı olarak o kaldı.
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-002/003]).
             MenuEntryDefinition.always("/inventory/reports/expiring-lots", "SKT Yaklasan / Gecen Stok", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/stock-valuation", "Stok Degerleme Raporu", "INVENTORY"),
@@ -220,12 +221,12 @@ public class MenuService {
             // categorize() otomatik olarak "İşlemler" alt kategorisine yerleştirir. Backend
             // enum/API/şema DEĞİŞMEDİ (API hâlâ /api/v1/edefter/**, RBAC hâlâ EDEFTER modülü).
             MenuEntryDefinition.always("/accounting/operations/e-defter", "e-Defter Listesi", "ACCOUNTING"),
-            // bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - Dönem Sonu Kur Değerleme.
-            MenuEntryDefinition.always("/accounting/operations/fx-revaluation", "Dönem Sonu Kur Değerleme", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/operations/fixed-assets", "Duran Varlık & Amortisman", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/operations/period-end-close", "Dönem Sonu Kapatma (7/A -> 7/B)", "ACCOUNTING"),
-            // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - senet reeskontu (VUK 281/285).
-            MenuEntryDefinition.always("/accounting/operations/note-rediscount", "Senet Reeskontu", "ACCOUNTING"),
+            // bkz. PROGRESS madde 139 - Dönem Sonu Kur Değerleme / Duran Varlık & Amortisman /
+            // Senet Reeskontu / Dönem Sonu Kapatma sidebar kayıtları KALDIRILDI; MUHASEBE ->
+            // İŞLEMLER altında artık SADECE Yevmiye Fiş Listesi + e-Defter Listesi kalır. Bu 4
+            // sayfaya artık Yevmiye Fiş Listesi'ndeki "İşlemler ▾" dropdown'ından erişilir
+            // (bkz. JournalEntryListPage.tsx) - rotalar/backend DEĞİŞMEDİ, yalnızca sidebar
+            // girişleri kaldırıldı.
             // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008] / [TC-POS-004]) - yemek çeki firması mutabakat.
             MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Mutabakat", "FINANCE"),
             // bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-009]) - alt defter ↔ mizan mutabakatı.
@@ -261,6 +262,8 @@ public class MenuService {
             // categorize()'ın "route.includes('/reports')" kuralı otomatik yerleştirir).
             MenuEntryDefinition.always("/accounting/reports/transactions", "Muhasebe Hareketleri", "ACCOUNTING"),
             // bkz. PHASE 1 (Muhasebe Altyapısı) - Mali Yıl (Fiscal Year) yönetimi.
+            // bkz. PROGRESS madde 139 - İŞLEMLER'den TANIMLAMALAR'a taşındı (rota bilinçli
+            // olarak korundu; AppLayout.tsx categorize() özel-durumu SETUP'a yönlendirir).
             MenuEntryDefinition.always("/accounting/fiscal-years", "Mali Yıl", "ACCOUNTING"),
             // bkz. AGENT_PROGRESS.md "Raporlarin Ayri Sayfalara Bolunmesi" (kullanici talebi) -
             // eskiden tek bir birlesik "Muhasebe Raporlari" (/accounting/reports) sayfasiydi;

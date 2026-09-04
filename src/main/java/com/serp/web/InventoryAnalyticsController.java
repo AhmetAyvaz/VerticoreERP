@@ -45,9 +45,16 @@ public class InventoryAnalyticsController {
         return inventoryAnalyticsService.reorderAlerts(CurrentUser.get().companyId());
     }
 
-    /** Ekran 3 - Stok Hareket Logu. {@code dateFrom}/{@code dateTo} (YYYY-MM-DD) isteğe
+    /**
+     * Ekran 3 - Stok Hareket Logu. {@code dateFrom}/{@code dateTo} (YYYY-MM-DD) isteğe
      * bağlıdır - verilmezse tüm geçmiş döner (mevcut "Stok Hareketleri" ekranıyla AYNI
-     * davranış). */
+     * davranış).
+     *
+     * @deprecated bkz. PROGRESS madde 139 - "Stok Hareket Logu" ekranı kaldırıldı; "Bakiye"
+     *     kolonu {@code GET /api/inventory/stock-movements}'e (StockMovementController) taşındı.
+     *     Bu uç geriye uyumluluk için korunur, yeni UI çağırmaz.
+     */
+    @Deprecated
     @GetMapping("/audit-trail")
     public List<StockMovementLogRowDto> auditTrail(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,

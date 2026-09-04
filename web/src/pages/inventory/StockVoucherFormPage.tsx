@@ -10,20 +10,22 @@ import type {
   Warehouse,
   WarehouseLocation,
 } from '../../api/types'
-import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 import { todayLocalDate } from '../../utils/date'
 
 /**
- * bkz. PROGRESS madde 138 - Merkezi Stok Fişi girişi artık MODAL DEĞİL, Yevmiye Fişi ekranı
- * standardında tam-sayfa form (`/inventory/vouchers/new` + `/inventory/vouchers/edit/:id`).
- * Fiş türüne göre üst alanlar VE kalem tablosu kolonları dinamik değişir. İkon/emoji YOKTUR.
+ * bkz. PROGRESS madde 138/139 - Merkezi Stok Fişi girişi MODAL DEĞİL, Yevmiye Fişi ekranıyla
+ * (bkz. JournalEntryCreatePage.tsx + JournalEntryForm.tsx) BİREBİR AYNI mimaride tam-sayfa form:
+ * sade "← Listeye Dön" + başlık üst satırı (sticky aksiyon barı YOK), TEK düz `.card` içinde
+ * `.card-field-grid` üst alanlar + `table-layout:fixed` kalem tablosu + alt `.card-actions`
+ * kaydet satırı. Fiş türüne göre üst alanlar VE kalem tablosu kolonları dinamik değişir.
+ * İkon/emoji YOKTUR.
  *
- * <p>Aksiyonlar: [Taslak Olarak Kaydet] (DRAFT bırakır) ve [Onayla & İşle] (kaydeder + hemen
- * `/approve` çağırır → stok + yevmiye + irsaliye tek atomik işlemde). ONAYLANDI/İPTAL fiş
- * yalnızca salt-okunur açılır.
+ * <p>Aksiyonlar (Yevmiye'deki gibi TEK card'ın altında, sağ üstte DEĞİL): [Taslak Olarak Kaydet]
+ * (DRAFT bırakır) ve [Onayla & İşle] (kaydeder + hemen `/approve` çağırır → stok + yevmiye +
+ * irsaliye tek atomik işlemde). ONAYLANDI/İPTAL fiş yalnızca salt-okunur açılır.
  */
 
 type CreatableType = Exclude<StockVoucherType, 'COUNT_DIFF'>
@@ -193,6 +195,7 @@ export function StockVoucherFormPage() {
   }
 
   const validRows = rows.filter((r) => r.productId !== '' && Number(r.quantity) > 0)
+  const totalCost = validRows.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.unitCost) || 0), 0)
 
   const canSave = useMemo(() => {
     if (readOnly || validRows.length === 0) return false
@@ -290,60 +293,45 @@ export function StockVoucherFormPage() {
   const title = id ? `Stok Fişi ${readOnly ? 'Görüntüle' : 'Düzenle'}${voucherNo ? ` · ${voucherNo}` : ''}` : 'Yeni Stok Fişi'
 
   return (
-    <div className="form-page">
-      <div className="form-page-header">
-        <div className="form-page-header-left">
-          <button type="button" className="form-page-back" onClick={() => navigate('/inventory/vouchers')}>
-            ← Stok Fiş Listesine Dön
-          </button>
-          <h2 className="form-page-title">{title}</h2>
-        </div>
-        <div className="form-page-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/vouchers')}>
-            {readOnly ? 'Kapat' : 'Vazgeç'}
-          </button>
-          {!readOnly && (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
-                {saving === 'draft' ? 'Kaydediliyor...' : 'Taslak Olarak Kaydet'}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
-                {saving === 'approve' ? 'İşleniyor...' : 'Onayla & İşle'}
-              </button>
-            </>
-          )}
-        </div>
+    <div>
+      {/* bkz. JournalEntryCreatePage.tsx ile BİREBİR AYNI üst satır - sticky aksiyon barı YOK,
+          yalnızca geri linki + başlık. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: '0.35rem' }}>
+        <button type="button" className="form-page-back" onClick={() => navigate('/inventory/vouchers')}>
+          ← Stok Fiş Listesine Dön
+        </button>
+        <h2 style={{ margin: 0 }}>{title}</h2>
       </div>
+      <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
+        {TYPE_OPTIONS.find((t) => t.value === voucherType)?.hint}
+      </p>
 
-      <div className="form-page-body">
+      <div className="card">
         <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
-          <FormSectionCard title="Fiş Bilgileri">
-            <div className="form-grid-3">
-              <label>
-                Fiş Türü
-                {id ? (
-                  <input value={ALL_TYPE_LABELS[voucherType as StockVoucherType] ?? voucherType} disabled />
-                ) : (
-                  <select value={voucherType} onChange={(e) => setVoucherType(e.target.value as CreatableType)}>
-                    {TYPE_OPTIONS.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </label>
-              <label>
-                Fiş Tarihi
-                <input type="date" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
-              </label>
-              <p className="form-hint" style={{ alignSelf: 'end', margin: 0 }}>
-                {TYPE_OPTIONS.find((t) => t.value === voucherType)?.hint}
-              </p>
-            </div>
+          {/* bkz. JournalEntryForm.tsx `.card-field-grid` ile BİREBİR AYNI - üst alanlar TEK satır
+              akışında, ayrı kutulu bölümler YOK. */}
+          <div className="card-field-grid">
+            <label>
+              Fiş Türü
+              {id ? (
+                <input value={ALL_TYPE_LABELS[voucherType as StockVoucherType] ?? voucherType} disabled />
+              ) : (
+                <select value={voucherType} onChange={(e) => setVoucherType(e.target.value as CreatableType)}>
+                  {TYPE_OPTIONS.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+            <label>
+              Fiş Tarihi
+              <input type="date" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
+            </label>
 
             {voucherType === 'CONSIGNMENT' && (
-              <div className="form-grid-3">
+              <>
                 <label>
                   İşlem Yönü
                   <select value={direction} onChange={(e) => setDirection(e.target.value as 'IN' | 'OUT')}>
@@ -351,7 +339,7 @@ export function StockVoucherFormPage() {
                     <option value="IN">Giriş — Cari malı bize</option>
                   </select>
                 </label>
-                <label>
+                <label style={{ minWidth: '15rem' }}>
                   İlişkili Cari ({partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi'})
                   <SearchableSelect
                     value={partyId}
@@ -373,11 +361,11 @@ export function StockVoucherFormPage() {
                     ))}
                   </select>
                 </label>
-              </div>
+              </>
             )}
 
             {voucherType === 'SCRAP' && (
-              <div className="form-grid-3">
+              <>
                 <label>
                   Hareket Nedeni
                   <select value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}>
@@ -403,16 +391,16 @@ export function StockVoucherFormPage() {
                     ))}
                   </select>
                 </label>
-                <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
+                <label className="field-checkbox" style={{ flex: '1 1 100%' }}>
                   <input type="checkbox" checked={vatAdjustment} onChange={(e) => setVatAdjustment(e.target.checked)} />
                   KDV Düzeltmesi (KDVK 30/c) — belgeli zayi ise işareti kaldırın. İşaretliyse onayda 391 Hesaplanan KDV satırı
                   ürün kartının varsayılan alış KDV oranıyla eklenir.
                 </label>
-              </div>
+              </>
             )}
 
             {isWarehouseTransfer && (
-              <div className="form-grid-3">
+              <>
                 <label>
                   Çıkış Deposu (Kaynak)
                   <select value={sourceWarehouseId} onChange={(e) => setSourceWarehouseId(e.target.value ? Number(e.target.value) : '')}>
@@ -436,34 +424,27 @@ export function StockVoucherFormPage() {
                   </select>
                 </label>
                 {sourceWarehouseId !== '' && sourceWarehouseId === targetWarehouseId && (
-                  <div className="form-error" style={{ alignSelf: 'end' }}>Kaynak ve hedef depo aynı olamaz.</div>
+                  <div className="form-error" style={{ alignSelf: 'center' }}>Kaynak ve hedef depo aynı olamaz.</div>
                 )}
-              </div>
+              </>
             )}
 
             {isLocationTransfer && (
-              <div className="form-grid-3">
-                <label>
-                  Depo
-                  <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="form-hint" style={{ alignSelf: 'end', margin: 0 }}>
-                  {warehouseId === ''
-                    ? 'Depo seçince satırlarda Kaynak/Hedef Lokasyon kolonları açılır.'
-                    : `${locations.length} lokasyon tanımlı. Genel depo stoğu değişmez.`}
-                </p>
-              </div>
+              <label>
+                Depo
+                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
+                  <option value="">Seçiniz...</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.warehouseName}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
 
             {voucherType === 'OPENING' && (
-              <div className="form-grid-3">
+              <>
                 <label>
                   İşlem Yönü
                   <select value={direction} onChange={(e) => setDirection(e.target.value as 'IN' | 'OUT')}>
@@ -482,145 +463,175 @@ export function StockVoucherFormPage() {
                     ))}
                   </select>
                 </label>
-              </div>
+              </>
             )}
 
             {id && inventoryCountId && (
-              <p className="form-hint">İlişkili Sayım Fiş No: #{inventoryCountId} (Stok Sayım Panelinden otomatik oluşturuldu)</p>
+              <label>
+                İlişkili Sayım Fiş No
+                <input value={`#${inventoryCountId}`} disabled title="Stok Sayım Panelinden otomatik oluşturuldu" />
+              </label>
             )}
-          </FormSectionCard>
+          </div>
 
-          <FormSectionCard title="Kalemler">
-            <div style={{ width: '100%', overflowX: 'auto' }}>
-              <table className="items-table" style={{ tableLayout: 'fixed', minWidth: isLocationTransfer ? '1000px' : '820px' }}>
-                <thead>
-                  <tr>
-                    <th style={{ width: isLocationTransfer ? '24%' : '30%' }}>Stok Kodu / Adı</th>
-                    <th style={{ width: '10%' }}>Miktar</th>
-                    <th style={{ width: '8%' }}>Birim</th>
-                    {costRelevant && <th style={{ width: '12%' }}>Birim Fiyat</th>}
-                    {costRelevant && <th style={{ width: '12%' }}>Toplam Tutar</th>}
-                    {showVat && <th style={{ width: '8%' }}>KDV %</th>}
-                    {isLocationTransfer && <th style={{ width: '17%' }}>Kaynak Lokasyon</th>}
-                    {isLocationTransfer && <th style={{ width: '17%' }}>Hedef Lokasyon</th>}
-                    <th>Açıklama</th>
-                    <th style={{ width: '36px' }} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, i) => {
-                    const product = products.find((p) => p.id === row.productId)
-                    const lineTotal = (Number(row.quantity) || 0) * (Number(row.unitCost) || 0)
-                    return (
-                      <tr key={i}>
-                        <td>
-                          <SearchableSelect
-                            value={row.productId}
-                            onChange={(pid) => onProductChange(i, pid)}
-                            options={products}
-                            getId={(p) => p.id ?? 0}
-                            getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName ?? ''}`}
-                            placeholder="Ürün ara..."
-                            tableCell
-                          />
-                        </td>
+          {/* bkz. JournalEntryForm.tsx kalem tablosu ile AYNI standart: table-layout:fixed, tek
+              `✕` sil butonu, "+ Satır Ekle" metin butonu. */}
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table className="items-table" style={{ tableLayout: 'fixed', minWidth: isLocationTransfer ? '1000px' : '820px' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: isLocationTransfer ? '24%' : '30%' }}>Stok Kodu / Adı</th>
+                  <th style={{ width: '10%' }}>Miktar</th>
+                  <th style={{ width: '8%' }}>Birim</th>
+                  {costRelevant && <th style={{ width: '12%' }}>Birim Fiyat</th>}
+                  {costRelevant && <th style={{ width: '12%' }}>Toplam Tutar</th>}
+                  {showVat && <th style={{ width: '8%' }}>KDV %</th>}
+                  {isLocationTransfer && <th style={{ width: '17%' }}>Kaynak Lokasyon</th>}
+                  {isLocationTransfer && <th style={{ width: '17%' }}>Hedef Lokasyon</th>}
+                  <th>Açıklama</th>
+                  <th style={{ width: '3%' }} />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => {
+                  const product = products.find((p) => p.id === row.productId)
+                  const lineTotal = (Number(row.quantity) || 0) * (Number(row.unitCost) || 0)
+                  return (
+                    <tr key={i}>
+                      <td>
+                        <SearchableSelect
+                          value={row.productId}
+                          onChange={(pid) => onProductChange(i, pid)}
+                          options={products}
+                          getId={(p) => p.id ?? 0}
+                          getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName ?? ''}`}
+                          placeholder="Ürün ara..."
+                          tableCell
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          value={row.quantity}
+                          onChange={(e) => updateRow(i, { quantity: e.target.value })}
+                        />
+                      </td>
+                      <td>{product?.unit ?? '-'}</td>
+                      {costRelevant && (
                         <td>
                           <input
                             type="number"
                             min="0"
-                            step="0.001"
-                            value={row.quantity}
-                            onChange={(e) => updateRow(i, { quantity: e.target.value })}
+                            step="0.01"
+                            value={row.unitCost}
+                            disabled={!unitCostEditable}
+                            title={unitCostEditable ? undefined : 'Onayda güncel WACC birim maliyeti ile mühürlenir'}
+                            onChange={(e) => updateRow(i, { unitCost: e.target.value })}
                           />
                         </td>
-                        <td>{product?.unit ?? '-'}</td>
-                        {costRelevant && (
-                          <td>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={row.unitCost}
-                              disabled={!unitCostEditable}
-                              title={unitCostEditable ? undefined : 'Onayda güncel WACC birim maliyeti ile mühürlenir'}
-                              onChange={(e) => updateRow(i, { unitCost: e.target.value })}
-                            />
-                          </td>
-                        )}
-                        {costRelevant && <td style={{ textAlign: 'right' }}>{formatMoney(lineTotal)}</td>}
-                        {showVat && (
-                          <td>
-                            <input
-                              type="number"
-                              step="1"
-                              value={row.vatRate}
-                              placeholder={product?.purchaseVatRate ? String(product.purchaseVatRate) : '20'}
-                              onChange={(e) => updateRow(i, { vatRate: e.target.value })}
-                            />
-                          </td>
-                        )}
-                        {isLocationTransfer && (
-                          <td>
-                            <select
-                              value={row.sourceLocationId}
-                              onChange={(e) => updateRow(i, { sourceLocationId: e.target.value ? Number(e.target.value) : '' })}
-                            >
-                              <option value="">Seçiniz...</option>
-                              {locations.map((l) => (
-                                <option key={l.id} value={l.id}>
-                                  {l.code}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        )}
-                        {isLocationTransfer && (
-                          <td>
-                            <select
-                              value={row.targetLocationId}
-                              onChange={(e) => updateRow(i, { targetLocationId: e.target.value ? Number(e.target.value) : '' })}
-                            >
-                              <option value="">Seçiniz...</option>
-                              {locations.map((l) => (
-                                <option key={l.id} value={l.id}>
-                                  {l.code}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        )}
+                      )}
+                      {costRelevant && <td style={{ textAlign: 'right' }}>{formatMoney(lineTotal)}</td>}
+                      {showVat && (
                         <td>
-                          <input value={row.lineNote} onChange={(e) => updateRow(i, { lineNote: e.target.value })} />
+                          <input
+                            type="number"
+                            step="1"
+                            value={row.vatRate}
+                            placeholder={product?.purchaseVatRate ? String(product.purchaseVatRate) : '20'}
+                            onChange={(e) => updateRow(i, { vatRate: e.target.value })}
+                          />
                         </td>
+                      )}
+                      {isLocationTransfer && (
                         <td>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => removeRow(i)}
-                            disabled={rows.length === 1}
-                            style={{ padding: '0.35rem 0.5rem' }}
+                          <select
+                            value={row.sourceLocationId}
+                            onChange={(e) => updateRow(i, { sourceLocationId: e.target.value ? Number(e.target.value) : '' })}
                           >
-                            ✕
-                          </button>
+                            <option value="">Seçiniz...</option>
+                            {locations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.code}
+                              </option>
+                            ))}
+                          </select>
                         </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                      )}
+                      {isLocationTransfer && (
+                        <td>
+                          <select
+                            value={row.targetLocationId}
+                            onChange={(e) => updateRow(i, { targetLocationId: e.target.value ? Number(e.target.value) : '' })}
+                          >
+                            <option value="">Seçiniz...</option>
+                            {locations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.code}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+                      <td>
+                        <input value={row.lineNote} onChange={(e) => updateRow(i, { lineNote: e.target.value })} />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => removeRow(i)}
+                          disabled={rows.length === 1}
+                          style={{ padding: '0.35rem 0.5rem' }}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!readOnly && (
+            <div className="card-actions">
+              <button type="button" className="btn btn-secondary" onClick={addRow}>
+                + Satır Ekle
+              </button>
             </div>
-            {!readOnly && (
-              <div className="card-actions">
-                <button type="button" className="btn btn-secondary" onClick={addRow}>
-                  + Satır Ekle
-                </button>
-              </div>
-            )}
-          </FormSectionCard>
+          )}
 
-          <FormSectionCard title="Açıklama / Not">
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Opsiyonel..." style={{ width: '100%' }} />
-          </FormSectionCard>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-muted)', marginTop: 'var(--space-4)' }}>
+            Açıklama / Not
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Opsiyonel..." />
+          </label>
+
+          {/* bkz. JournalEntryForm.tsx alt bölümü ile AYNI yerleşim - toplam rozeti + Kaydet
+              butonları + durum ipucu, sağ üst değil kartın altında. */}
+          {costRelevant && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
+              <span className="status-badge status-default">Toplam Tutar: {formatMoney(totalCost)}</span>
+            </div>
+          )}
+
+          <div className="card-actions">
+            {readOnly ? (
+              <span className="form-hint">
+                Bu fiş {status === 'APPROVED' ? 'ONAYLANDI' : 'İPTAL'} durumundadır; salt-okunur görüntüleniyor.
+              </span>
+            ) : (
+              <>
+                <button type="button" className="btn btn-secondary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
+                  {saving === 'draft' ? 'Kaydediliyor...' : 'Taslak Olarak Kaydet'}
+                </button>
+                <button type="button" className="btn btn-primary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
+                  {saving === 'approve' ? 'İşleniyor...' : 'Onayla & İşle'}
+                </button>
+                {!canSave && <span className="form-hint">Kaydetmek için fiş türüne göre zorunlu alanlar ve en az 1 geçerli kalem gereklidir.</span>}
+              </>
+            )}
+          </div>
         </fieldset>
       </div>
     </div>
