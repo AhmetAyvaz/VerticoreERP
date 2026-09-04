@@ -1,8 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useState, type FormEvent } from 'react'
 import { apiClient } from '../api/client'
 import type { MasterDataItem } from '../api/types'
 import { useNotification } from '../layout/NotificationContext'
 import { Modal } from './Modal'
+
+/** bkz. PROGRESS madde 140 - "+ Yeni ... Ekle" tetikleyicisi artık bu bileşenin İÇİNDE bir
+ * satır DEĞİL, üst sağ aksiyon alanında (bkz. MasterDataSetupPage.tsx); bu handle üzerinden
+ * o butonun onClick'i buradaki `openNew`'i tetikler. */
+export interface MasterDataSectionHandle {
+  openNew: () => void
+}
 
 /**
  * bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" modulundeki her
@@ -20,14 +27,7 @@ import { Modal } from './Modal'
  * eder, yalnizca MasterDataConfigController'in besledigi YENI dropdown'larda
  * (useMasterData) gizlenir.
  */
-export function MasterDataSection({
-  category,
-  itemLabel,
-  showCode,
-  codeLabel,
-  extraLabel,
-  extraOptions,
-}: {
+export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
   category: string
   /** Tekil isim - "Yeni Musteri Grubu Ekle" gibi baslıklarda kullanilir. */
   itemLabel: string
@@ -38,7 +38,14 @@ export function MasterDataSection({
    * Durumu": Ücretli/Ücretsiz) - verilirse `extraLabel` alanı serbest metin yerine bu sabit
    * seçeneklerden oluşan bir `<select>` olarak render edilir (bkz. MasterDataItemForm). */
   extraOptions?: string[]
-}) {
+}>(function MasterDataSection({
+  category,
+  itemLabel,
+  showCode,
+  codeLabel,
+  extraLabel,
+  extraOptions,
+}, ref) {
   const [items, setItems] = useState<MasterDataItem[]>([])
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<MasterDataItem | undefined>(undefined)
@@ -54,6 +61,8 @@ export function MasterDataSection({
     setModalOpen(true)
   }
 
+  useImperativeHandle(ref, () => ({ openNew }))
+
   const openEdit = (item: MasterDataItem) => {
     setEditing(item)
     setModalOpen(true)
@@ -66,12 +75,9 @@ export function MasterDataSection({
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <span className="form-hint">{items.length} kayit</span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={openNew}>
-          + Yeni {itemLabel} Ekle
-        </button>
-      </div>
+      {/* bkz. PROGRESS madde 140 - "+ Yeni ... Ekle" tetikleyicisi + kayıt sayacı satırı
+          KALDIRILDI; buton artık üst sağ aksiyon alanında (bkz. MasterDataSetupPage.tsx),
+          gereksiz dikey boşluk temizlendi. */}
       <div className="data-table-container">
         <table>
           <thead>
@@ -135,7 +141,7 @@ export function MasterDataSection({
       )}
     </div>
   )
-}
+})
 
 function MasterDataItemForm({
   category,

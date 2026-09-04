@@ -78,11 +78,44 @@ public enum PostingEventType {
     /** bkz. {@link #SPECIAL_TAX_POSTED} - fatura iptalinde ters kayıt (360.05/360.06 BORÇ / 600.01 ALACAK). */
     SPECIAL_TAX_CANCELLED,
 
-    /** bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu: gider/153 BORÇ +
-     * 191 BORÇ (SMM KDV) / 360.09 (GVK 94 stopajı) + [Kasa/Banka] ALACAK. FinanceJournalPostingService
-     * ile doğrudan (tutarlar her makbuzda farklı). */
+    /**
+     * @deprecated bkz. PROGRESS madde 140 - eski, {@code FinanceJournalPostingService} ile
+     *     elle satır kurulan (hesap kodları Java'da sabit) e-SMM/e-Müstahsil akışının etiketiydi.
+     *     Yeni akış {@link #PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED}/{@link
+     *     #PROFESSIONAL_RECEIPT_SMM_POSTED} ile parametrik posting_rules üzerinden çalışır. Var
+     *     olan eski {@code journal_entries.source_event} satırları bu değere sahip olabileceğinden
+     *     enum'dan SİLİNMEZ (silinirse @Enumerated(STRING) hydrate hatası - bkz. madde 140
+     *     PERIOD_END_REFLECTION_POSTED bulgusuyla AYNI risk).
+     */
+    @Deprecated
     PROFESSIONAL_RECEIPT_POSTED,
+    @Deprecated
     PROFESSIONAL_RECEIPT_CANCELLED,
+
+    /** bkz. PROGRESS madde 140 - e-Müstahsil Makbuzu (GVK 94, KDV'siz): dinamik Mal/Stok hesabı
+     * (varsayılan 153.01) BORÇ (NET_TOTAL=brüt) / 360.09 ALACAK (COST_TOTAL=stopaj) /
+     * {SELECTED_CASH_ACCOUNT} ALACAK (GRAND_TOTAL=net ödenen). Hesap kodları posting_rules
+     * (Yevmiye Otomasyonu) üzerinden yönetici tarafından değiştirilebilir. */
+    PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED,
+    PROFESSIONAL_RECEIPT_MUSTAHSIL_CANCELLED,
+
+    /** bkz. PROGRESS madde 140 - e-Serbest Meslek Makbuzu (e-SMM): dinamik Hizmet/Gider hesabı
+     * (varsayılan 770.30) BORÇ (NET_TOTAL=brüt) + dinamik İndirilecek KDV hesabı (varsayılan
+     * 191.20) BORÇ (VAT_TOTAL) / 360.09 ALACAK (COST_TOTAL=stopaj) / {SELECTED_CASH_ACCOUNT}
+     * ALACAK (GRAND_TOTAL=net ödenen). */
+    PROFESSIONAL_RECEIPT_SMM_POSTED,
+    PROFESSIONAL_RECEIPT_SMM_CANCELLED,
+
+    /**
+     * bkz. PROGRESS madde 140 - {@link com.serp.service.PeriodEndClosingService#reflect} için
+     * V111'de seed'lenmiş posting_rules satırı, ama bu enum'da HİÇ TANIMLI DEĞİLDİ - {@code
+     * PostingRule.eventType} {@code @Enumerated(STRING)} olduğundan {@code
+     * PostingRuleRepository.findByCompanyId} bu satırı hydrate ederken TÜM listeyi 500 ile
+     * çökertiyordu (Yevmiye Otomasyonu ekranı boş/hatalı görünüyordu). Servis kendi 632.01/
+     * 771.01 mantığıyla ({@link com.serp.service.PeriodEndClosingService}) doğrudan çalışır,
+     * bu event'i FİİLEN kullanmaz - yalnızca enum'a eklenerek eski seed satırının hydrate
+     * edilebilmesi (ve dolayısıyla listenin çökmemesi) sağlanır. */
+    PERIOD_END_REFLECTION_POSTED,
 
     /** bkz. PROGRESS madde 135 ([TC-DEPO-009]) - Fire/Zayi/İmma Fişi: 689.05 BORÇ / 153.01 ALACAK
      * (+ KDV 30/c düzeltmesi: 689.05 BORÇ / 391.20 ALACAK). FinanceJournalPostingService ile doğrudan. */

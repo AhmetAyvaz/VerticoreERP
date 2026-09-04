@@ -135,4 +135,47 @@ public class PostingContext {
             LocalDate entryDate,
             Long createdBy,
             String description) {}
+
+    /**
+     * bkz. PROGRESS madde 140 - {@link #ofPayroll} ile AYNI desen: e-SMM/e-Müstahsil Makbuzu
+     * 4 genel tutar alanını kendi 4 bağımsız tutarı için yeniden kullanır (V127 PROFESSIONAL_
+     * RECEIPT_MUSTAHSIL/SMM_* kuralları bu eşlemeye göre yazılıdır).
+     *
+     * <p>Eşleme: {@code netTotal}=brüt tutar · {@code vatTotal}=KDV (yalnız e-SMM) ·
+     * {@code costTotal}=GVK 94 stopajı (bordronun gelir vergisi stopajı ile AYNI alanın yeniden
+     * kullanımı) · {@code grandTotal}=net ödenen. Ödemenin çıktığı Kasa/Banka hesabı, işleme
+     * özgü olduğundan sabit bir hesap kodu DEĞİL, {@code {SELECTED_CASH_ACCOUNT}} token'ı ile
+     * {@code extraFields.selected_account_code}'dan çözülür (bkz. {@link
+     * com.serp.engine.token.SelectedCashAccountTokenStrategy} - Tahsilat/Ödeme akışlarıyla AYNI
+     * mekanizma).
+     */
+    public static PostingContext ofProfessionalReceipt(ProfessionalReceiptPostingRequest r) {
+        return PostingContext.builder()
+                .companyId(r.companyId())
+                .eventType(r.eventType())
+                .sourceDocumentId(r.sourceDocumentId())
+                .netTotal(r.grossAmount())
+                .vatTotal(r.vatAmount())
+                .costTotal(r.withholdingAmount())
+                .grandTotal(r.netPayable())
+                .entryDate(r.entryDate())
+                .createdBy(r.createdBy())
+                .description(r.description())
+                .extraFields(new HashMap<>(Map.of("selected_account_code", r.cashAccountCode())))
+                .build();
+    }
+
+    /** bkz. {@link #ofProfessionalReceipt} - e-SMM/e-Müstahsil Makbuzu için isimli tutar taşıyıcısı. */
+    public record ProfessionalReceiptPostingRequest(
+            Long companyId,
+            PostingEventType eventType,
+            Long sourceDocumentId,
+            BigDecimal grossAmount,
+            BigDecimal vatAmount,
+            BigDecimal withholdingAmount,
+            BigDecimal netPayable,
+            String cashAccountCode,
+            LocalDate entryDate,
+            Long createdBy,
+            String description) {}
 }

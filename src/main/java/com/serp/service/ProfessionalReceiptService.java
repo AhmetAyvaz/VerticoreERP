@@ -2,68 +2,152 @@ package com.serp.service;
 
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.PostingEventType;
+import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.finance.ProfessionalReceipt;
+import com.serp.engine.PostingContext;
 import com.serp.repository.CashBankAccountRepository;
-import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.ProfessionalReceiptRepository;
-import com.serp.service.FinanceJournalPostingService.Line;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM ve e-Müstahsil Makbuzu.
  * <ul>
- *   <li><b>MUSTAHSIL</b> (defter tutmayan çiftçiden alım, KDV'siz): 153 BORÇ (brüt) /
- *       360.09 (GVK stopajı) + [Kasa/Banka] (net) ALACAK.</li>
- *   <li><b>SMM</b> (serbest meslek hizmeti): 770.30 BORÇ (brüt) + 191 BORÇ (KDV) /
- *       360.09 (GVK stopajı) + [Kasa/Banka] (net = brüt + KDV − stopaj) ALACAK.</li>
+ *   <li><b>MUSTAHSIL</b> (defter tutmayan çiftçiden alım, KDV'siz): dinamik Mal/Stok hesabı
+ *       BORÇ (brüt) / 360.09 (GVK stopajı) + [Kasa/Banka] (net) ALACAK.</li>
+ *   <li><b>SMM</b> (serbest meslek hizmeti): dinamik Hizmet/Gider hesabı BORÇ (brüt) + dinamik
+ *       İndirilecek KDV hesabı BORÇ (KDV) / 360.09 (GVK stopajı) + [Kasa/Banka]
+ *       (net = brüt + KDV − stopaj) ALACAK.</li>
  * </ul>
- * e-Belge (GİB) gönderimi Faz 2 (dış sistem); burada makbuz + yevmiye + stopaj üretilir.
+ *
+ * <p>bkz. PROGRESS madde 140 - yaşam döngüsü artık TASLAK→ONAY (StockVoucherService ile AYNI
+ * mimari): {@link #create} yalnızca hesaplar, muhasebe/kasa-banka bakiye etkisi YOK; {@link
+ * #approve} onayda tek atomik işlemde yevmiyeyi postalar + bakiyeyi düşer. Hesap kodları KODA
+ * GÖMÜLÜ DEĞİL - {@code PROFESSIONAL_RECEIPT_MUSTAHSIL_*}/{@code PROFESSIONAL_RECEIPT_SMM_*}
+ * posting event'leri üzerinden {@code /accounting/posting-rules} (Yevmiye Otomasyonu)
+ * tablosundan okunur (bkz. V127 seed'i).
+ *
+ * <p>e-Belge (GİB) gönderimi Faz 2 (dış sistem); burada makbuz + yevmiye + stopaj üretilir.
  */
 @Service
 public class ProfessionalReceiptService {
 
-    private static final String WITHHOLDING_ACCOUNT = "360.09";
-    private static final String MUSTAHSIL_ACCOUNT = "153.01";
-    private static final String SMM_DEFAULT_EXPENSE = "770.30";
-    private static final String SMM_VAT_ACCOUNT = "191.20";
-
     private final ProfessionalReceiptRepository repository;
     private final CashBankAccountRepository cashBankAccountRepository;
-    private final JournalEntryRepository journalEntryRepository;
-    private final FinanceJournalPostingService financeJournalPostingService;
+    private final JournalPostingService journalPostingService;
     private final SystemParameterService systemParameterService;
     private final DocumentNumberGenerator documentNumberGenerator;
 
     public ProfessionalReceiptService(ProfessionalReceiptRepository repository,
             CashBankAccountRepository cashBankAccountRepository,
-            JournalEntryRepository journalEntryRepository,
-            FinanceJournalPostingService financeJournalPostingService,
+            JournalPostingService journalPostingService,
             SystemParameterService systemParameterService,
             DocumentNumberGenerator documentNumberGenerator) {
         this.repository = repository;
         this.cashBankAccountRepository = cashBankAccountRepository;
-        this.journalEntryRepository = journalEntryRepository;
-        this.financeJournalPostingService = financeJournalPostingService;
+        this.journalPostingService = journalPostingService;
         this.systemParameterService = systemParameterService;
         this.documentNumberGenerator = documentNumberGenerator;
     }
 
-    public List<ProfessionalReceipt> list(Long companyId) {
+    public java.util.List<ProfessionalReceipt> list(Long companyId) {
         return repository.findByCompanyIdOrderByReceiptDateDescIdDesc(companyId);
     }
 
+    public ProfessionalReceipt get(Long companyId, Long id) {
+        return repository.findById(id)
+                .filter(x -> companyId.equals(x.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Makbuz bulunamadı: id=" + id));
+    }
+
+    // ─────────────────────────── TASLAK CRUD ───────────────────────────
+
     @Transactional
     public ProfessionalReceipt create(Long companyId, ProfessionalReceipt r, Long userId) {
-        boolean smm = "SMM".equalsIgnoreCase(r.getReceiptType());
-        r.setReceiptType(smm ? "SMM" : "MUSTAHSIL");
+        r.setId(null);
         r.setCompanyId(companyId);
         r.setCreatedBy(userId);
+        r.setStatus("DRAFT");
+        r.setJournalEntryId(null);
+        r.setReversalEntryId(null);
+        applyCalculations(companyId, r);
+        assignReceiptNumberIfBlank(companyId, r);
+        return repository.save(r);
+    }
+
+    @Transactional
+    public ProfessionalReceipt update(Long companyId, Long id, ProfessionalReceipt patch, Long userId) {
+        ProfessionalReceipt r = get(companyId, id);
+        requireDraft(r);
+        r.setReceiptType("SMM".equalsIgnoreCase(patch.getReceiptType()) ? "SMM" : "MUSTAHSIL");
+        r.setReceiptDate(patch.getReceiptDate() == null ? r.getReceiptDate() : patch.getReceiptDate());
+        r.setPartyName(patch.getPartyName());
+        r.setPartyTckn(patch.getPartyTckn());
+        r.setPartyId(patch.getPartyId());
+        r.setDescription(patch.getDescription());
+        r.setGrossAmount(patch.getGrossAmount());
+        r.setWithholdingRate(patch.getWithholdingRate());
+        r.setVatRate(patch.getVatRate());
+        r.setCashBankAccountId(patch.getCashBankAccountId());
+        applyCalculations(companyId, r);
+        return repository.save(r);
+    }
+
+    @Transactional
+    public void delete(Long companyId, Long id) {
+        ProfessionalReceipt r = get(companyId, id);
+        requireDraft(r);
+        repository.delete(r);
+    }
+
+    // ─────────────────────────── ONAYLA / İPTAL ───────────────────────────
+
+    @Transactional
+    public ProfessionalReceipt approve(Long companyId, Long id, Long userId) {
+        ProfessionalReceipt r = get(companyId, id);
+        requireDraft(r);
+        CashBankAccount bank = requireBank(companyId, r);
+
+        PostingContext ctx = PostingContext.ofProfessionalReceipt(new PostingContext.ProfessionalReceiptPostingRequest(
+                companyId, approvalEvent(r), r.getId(),
+                r.getGrossAmount(), r.getVatAmount(), r.getWithholdingAmount(), r.getNetPayable(),
+                bank.getAccountCode(), r.getReceiptDate(), userId, receiptLabel(r)));
+        JournalEntry entry = journalPostingService.post(ctx);
+
+        r.setJournalEntryId(entry.getId());
+        r.setStatus("POSTED");
+        cashBankAccountRepository.applyBalanceDelta(bank.getId(), r.getNetPayable().negate());
+        return repository.save(r);
+    }
+
+    @Transactional
+    public ProfessionalReceipt cancel(Long companyId, Long id, Long userId) {
+        ProfessionalReceipt r = get(companyId, id);
+        if (!"POSTED".equals(r.getStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca ONAYLANDI durumundaki bir makbuz iptal edilebilir");
+        }
+        CashBankAccount bank = requireBank(companyId, r);
+
+        PostingContext ctx = PostingContext.ofProfessionalReceipt(new PostingContext.ProfessionalReceiptPostingRequest(
+                companyId, cancellationEvent(r), r.getId(),
+                r.getGrossAmount(), r.getVatAmount(), r.getWithholdingAmount(), r.getNetPayable(),
+                bank.getAccountCode(), LocalDate.now(), userId, "İptal - " + receiptLabel(r)));
+        JournalEntry rev = journalPostingService.post(ctx);
+
+        r.setReversalEntryId(rev.getId());
+        r.setStatus("CANCELLED");
+        cashBankAccountRepository.applyBalanceDelta(bank.getId(), r.getNetPayable());
+        return repository.save(r);
+    }
+
+    // ─────────────────────────── yardımcılar ───────────────────────────
+
+    private void applyCalculations(Long companyId, ProfessionalReceipt r) {
+        boolean smm = "SMM".equalsIgnoreCase(r.getReceiptType());
+        r.setReceiptType(smm ? "SMM" : "MUSTAHSIL");
         if (r.getReceiptDate() == null) {
             r.setReceiptDate(LocalDate.now());
         }
@@ -73,9 +157,7 @@ public class ProfessionalReceiptService {
         if (r.getCashBankAccountId() == null) {
             throw new BusinessRuleViolationException("Ödemenin yapıldığı Kasa/Banka hesabı seçilmelidir");
         }
-        var bank = cashBankAccountRepository.findById(r.getCashBankAccountId())
-                .filter(a -> companyId.equals(a.getCompanyId()))
-                .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka hesabı bulunamadı"));
+        requireBank(companyId, r);
 
         BigDecimal defaultWh = systemParameterService.getBigDecimal(companyId,
                 smm ? "TAX_SMM_WITHHOLDING_RATE" : "TAX_MUSTAHSIL_WITHHOLDING_RATE",
@@ -94,10 +176,11 @@ public class ProfessionalReceiptService {
         r.setVatRate(vatRate);
         r.setVatAmount(vat);
         r.setNetPayable(net);
-        if (r.getExpenseAccount() == null || r.getExpenseAccount().isBlank()) {
-            r.setExpenseAccount(smm ? SMM_DEFAULT_EXPENSE : MUSTAHSIL_ACCOUNT);
-        }
+    }
+
+    private void assignReceiptNumberIfBlank(Long companyId, ProfessionalReceipt r) {
         if (r.getReceiptNumber() == null || r.getReceiptNumber().isBlank()) {
+            boolean smm = "SMM".equals(r.getReceiptType());
             r.setReceiptNumber((smm ? "SMM-" : "MUS-") + documentNumberGenerator.generate(companyId,
                     com.serp.domain.parameter.NumeratorObjectType.PAYMENT, "ACCT_JOURNAL_NUMBERING_FORMAT", "REF",
                     "ACCT_JOURNAL"));
@@ -105,55 +188,33 @@ public class ProfessionalReceiptService {
         if (repository.existsByCompanyIdAndReceiptTypeAndReceiptNumber(companyId, r.getReceiptType(), r.getReceiptNumber())) {
             throw new BusinessRuleViolationException("Bu makbuz numarası zaten var: " + r.getReceiptNumber());
         }
-        ProfessionalReceipt saved = repository.save(r);
-
-        List<Line> lines = new ArrayList<>();
-        lines.add(Line.debit(saved.getExpenseAccount(), gross));
-        if (vat.signum() > 0) {
-            lines.add(Line.debit(SMM_VAT_ACCOUNT, vat));
-        }
-        if (withholding.signum() > 0) {
-            lines.add(Line.credit(WITHHOLDING_ACCOUNT, withholding));
-        }
-        lines.add(Line.credit(bank.getAccountCode(), net));
-
-        JournalEntry entry = financeJournalPostingService.post(companyId, saved.getReceiptDate(),
-                PostingEventType.PROFESSIONAL_RECEIPT_POSTED, saved.getId(),
-                (smm ? "e-SMM " : "e-Müstahsil ") + saved.getReceiptNumber() + " - " + saved.getPartyName(),
-                userId, lines);
-        saved.setJournalEntryId(entry.getId());
-        cashBankAccountRepository.applyBalanceDelta(bank.getId(), net.negate());
-        return repository.save(saved);
     }
 
-    @Transactional
-    public ProfessionalReceipt cancel(Long companyId, Long id, Long userId) {
-        ProfessionalReceipt r = repository.findById(id)
-                .filter(x -> companyId.equals(x.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Makbuz bulunamadı: id=" + id));
-        if (!"POSTED".equals(r.getStatus())) {
-            throw new BusinessRuleViolationException("Yalnızca AKTİF bir makbuz iptal edilebilir");
+    private CashBankAccount requireBank(Long companyId, ProfessionalReceipt r) {
+        return cashBankAccountRepository.findById(r.getCashBankAccountId())
+                .filter(a -> companyId.equals(a.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka hesabı bulunamadı"));
+    }
+
+    private static void requireDraft(ProfessionalReceipt r) {
+        if (!"DRAFT".equals(r.getStatus())) {
+            throw new BusinessRuleViolationException("Bu işlem yalnızca TASLAK durumundaki makbuzda yapılabilir.");
         }
-        var bank = r.getCashBankAccountId() == null ? null
-                : cashBankAccountRepository.findById(r.getCashBankAccountId()).orElse(null);
-        List<Line> lines = new ArrayList<>();
-        lines.add(Line.credit(r.getExpenseAccount(), r.getGrossAmount()));
-        if (r.getVatAmount().signum() > 0) {
-            lines.add(Line.credit(SMM_VAT_ACCOUNT, r.getVatAmount()));
-        }
-        if (r.getWithholdingAmount().signum() > 0) {
-            lines.add(Line.debit(WITHHOLDING_ACCOUNT, r.getWithholdingAmount()));
-        }
-        if (bank != null) {
-            lines.add(Line.debit(bank.getAccountCode(), r.getNetPayable()));
-            cashBankAccountRepository.applyBalanceDelta(bank.getId(), r.getNetPayable());
-        }
-        JournalEntry rev = financeJournalPostingService.post(companyId, LocalDate.now(),
-                PostingEventType.PROFESSIONAL_RECEIPT_CANCELLED, r.getId(),
-                "İptal - " + ("SMM".equals(r.getReceiptType()) ? "e-SMM " : "e-Müstahsil ") + r.getReceiptNumber(),
-                userId, lines);
-        r.setReversalEntryId(rev.getId());
-        r.setStatus("CANCELLED");
-        return repository.save(r);
+    }
+
+    private static PostingEventType approvalEvent(ProfessionalReceipt r) {
+        return "SMM".equals(r.getReceiptType())
+                ? PostingEventType.PROFESSIONAL_RECEIPT_SMM_POSTED
+                : PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED;
+    }
+
+    private static PostingEventType cancellationEvent(ProfessionalReceipt r) {
+        return "SMM".equals(r.getReceiptType())
+                ? PostingEventType.PROFESSIONAL_RECEIPT_SMM_CANCELLED
+                : PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_CANCELLED;
+    }
+
+    private static String receiptLabel(ProfessionalReceipt r) {
+        return ("SMM".equals(r.getReceiptType()) ? "e-SMM " : "e-Müstahsil ") + r.getReceiptNumber() + " - " + r.getPartyName();
     }
 }

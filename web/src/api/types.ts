@@ -746,6 +746,27 @@ export interface StockMovement {
   runningBalance?: number
 }
 
+// bkz. PROGRESS madde 140 - e-SMM / e-Müstahsil Makbuzu TASLAK→ONAY yaşam döngüsü.
+export interface ProfessionalReceipt {
+  id?: number
+  receiptType: 'SMM' | 'MUSTAHSIL'
+  receiptNumber?: string
+  receiptDate: string
+  partyName: string
+  partyTckn?: string
+  description?: string
+  grossAmount: number
+  withholdingRate?: number
+  withholdingAmount?: number
+  vatRate?: number
+  vatAmount?: number
+  netPayable?: number
+  cashBankAccountId: number
+  journalEntryId?: number
+  reversalEntryId?: number
+  status?: 'DRAFT' | 'POSTED' | 'CANCELLED'
+}
+
 export interface CashBankAccount {
   id?: number
   companyId?: number

@@ -29,7 +29,17 @@ export function PostingRulesPage() {
   const { showNotification } = useNotification()
 
   const load = () => {
-    apiClient.get<PostingRule[]>('/api/accounting/posting-rules').then((res) => setRules(res.data))
+    // bkz. PROGRESS madde 140 - .catch() eklendi: bir posting_rules satırının event_type'ı
+    // PostingEventType enum'ında karşılıksız kalırsa (bkz. PERIOD_END_REFLECTION_POSTED bulgusu)
+    // uç 500 döner; önceden burada hiç ele alınmadığından liste sessizce boş kalıp kullanıcıyı
+    // yanıltıyordu (bkz. Madde136PosDayEndTest'teki AYNI "sessiz boş liste" dersi).
+    apiClient
+      .get<PostingRule[]>('/api/accounting/posting-rules')
+      .then((res) => setRules(res.data))
+      .catch((err) => {
+        const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+        showNotification({ type: 'error', title: 'Kurallar Yüklenemedi', message: message ?? 'Yevmiye Otomasyonu kuralları alınamadı.' })
+      })
   }
 
   useEffect(() => {

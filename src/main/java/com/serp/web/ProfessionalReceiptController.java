@@ -5,9 +5,13 @@ import com.serp.security.CurrentUser;
 import com.serp.service.ProfessionalReceiptService;
 import java.util.List;
 import java.util.Map;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu ekranı. */
+/**
+ * bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu ekranı.
+ * bkz. PROGRESS madde 140 - TASLAK CRUD + Onayla + İptal (StockVoucherController ile AYNI mimari).
+ */
 @RestController
 @RequestMapping("/api/accounting/professional-receipts")
 public class ProfessionalReceiptController {
@@ -23,12 +27,37 @@ public class ProfessionalReceiptController {
         return service.list(CurrentUser.get().companyId()).stream().map(ProfessionalReceiptController::view).toList();
     }
 
+    @GetMapping("/{id}")
+    public Map<String, Object> getById(@PathVariable Long id) {
+        return view(service.get(CurrentUser.get().companyId(), id));
+    }
+
     @PostMapping
+    @Transactional
     public Map<String, Object> create(@RequestBody ProfessionalReceipt body) {
         return view(service.create(CurrentUser.get().companyId(), body, CurrentUser.get().userId()));
     }
 
+    @PutMapping("/{id}")
+    @Transactional
+    public Map<String, Object> update(@PathVariable Long id, @RequestBody ProfessionalReceipt body) {
+        return view(service.update(CurrentUser.get().companyId(), id, body, CurrentUser.get().userId()));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public void delete(@PathVariable Long id) {
+        service.delete(CurrentUser.get().companyId(), id);
+    }
+
+    @PostMapping("/{id}/approve")
+    @Transactional
+    public Map<String, Object> approve(@PathVariable Long id) {
+        return view(service.approve(CurrentUser.get().companyId(), id, CurrentUser.get().userId()));
+    }
+
     @PostMapping("/{id}/cancel")
+    @Transactional
     public Map<String, Object> cancel(@PathVariable Long id) {
         return view(service.cancel(CurrentUser.get().companyId(), id, CurrentUser.get().userId()));
     }
@@ -48,9 +77,9 @@ public class ProfessionalReceiptController {
         m.put("vatRate", r.getVatRate());
         m.put("vatAmount", r.getVatAmount());
         m.put("netPayable", r.getNetPayable());
-        m.put("expenseAccount", r.getExpenseAccount());
         m.put("cashBankAccountId", r.getCashBankAccountId());
         m.put("journalEntryId", r.getJournalEntryId());
+        m.put("reversalEntryId", r.getReversalEntryId());
         m.put("status", r.getStatus());
         return m;
     }

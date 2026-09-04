@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Warehouse, WarehouseLocation } from '../../api/types'
-import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { FormSectionCard } from '../../components/FormSectionCard'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
- * bkz. PROGRESS madde 138 - "Depo Lokasyon Listesi" (STOK > TANIMLAMALAR). Cari Tanımlama tarzı
- * dikey bloklu tanım sayfası: (1) Tekil Lokasyon Tanımlama, (2) Toplu Lokasyon Sihirbazı,
- * (3) Tanımlı Lokasyon Ağacı. Lokasyonlar arası miktar hareketleri artık burada DEĞİL, Merkezi
- * Stok Fişi (Depo İçi Lokasyon Transferi) üzerinden yapılır (eski "Yerleştirme/Taşıma" bloğu kaldırıldı).
+ * bkz. PROGRESS madde 140 - "Depo Lokasyon Listesi" artık `/inventory/settings/categories`
+ * (Kategori İlişki Listesi, bkz. CategoryTreePage.tsx) ile AYNI mimari: dev dikey form
+ * blokları KALDIRILDI; katlanabilir ağaç (`.category-tree-*` sınıfları - yapısal, kategoriye
+ * özgü değil, aynen yeniden kullanılır) + Tekil Ekleme Modalı + Toplu Sihirbaz Modalı. Backend
+ * uçları madde 138'de kuruldu, DEĞİŞMEDİ (`GET/POST/DELETE /api/inventory/warehouse-locations`,
+ * `POST /bulk`) - `POST` id içeren body ile çağrılırsa upsert (düzenleme) olarak çalışır
+ * (`WarehouseLocationRepository.save` deseni, ayrı bir PUT ucu gerekmez).
  */
 
 const LOCATION_TYPES = ['ZONE', 'AISLE', 'RACK', 'CABINET', 'DRAWER', 'BIN']
@@ -24,14 +27,331 @@ const TYPE_LABEL: Record<string, string> = {
   BIN: 'Bin (Göz)',
 }
 
+type SingleModalState = { mode: 'create' | 'edit'; parentId: number | null; location?: WarehouseLocation }
+
 export function WarehouseLocationsPage() {
   const { showNotification } = useNotification()
   const [searchParams] = useSearchParams()
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [whId, setWhId] = useState<number | ''>(searchParams.get('warehouseId') ? Number(searchParams.get('warehouseId')) : '')
   const [locs, setLocs] = useState<WarehouseLocation[]>([])
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [singleModal, setSingleModal] = useState<SingleModalState | null>(null)
+  const [bulkModalOpen, setBulkModalOpen] = useState(false)
+  const [highlightId, setHighlightId] = useState<number | null>(null)
 
-  const [single, setSingle] = useState({ parentId: '' as number | '', code: '', locationType: 'BIN', isPickable: true })
+  useEffect(() => {
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => {
+      setWarehouses(r.data)
+      if (whId === '' && r.data[0]?.id) setWhId(r.data[0].id)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const load = () => {
+    if (!whId) {
+      setLocs([])
+      return
+    }
+    apiClient.get<WarehouseLocation[]>('/api/inventory/warehouse-locations', { params: { warehouseId: whId } }).then((r) => setLocs(r.data))
+  }
+  useEffect(load, [whId])
+
+  useEffect(() => {
+    if (highlightId == null) return
+    const t = setTimeout(() => setHighlightId(null), 1500)
+    return () => clearTimeout(t)
+  }, [highlightId])
+
+  const childrenByParent = useMemo(() => {
+    const map = new Map<number | 'root', WarehouseLocation[]>()
+    for (const l of locs) {
+      const key = l.parentId ?? 'root'
+      if (!map.has(key)) map.set(key, [])
+      map.get(key)!.push(l)
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.code.localeCompare(b.code, 'tr'))
+    }
+    return map
+  }, [locs])
+  const roots = childrenByParent.get('root') ?? []
+
+  const toggle = (id: number) => {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const openCreate = (parentId: number | null) => setSingleModal({ mode: 'create', parentId })
+  const openEdit = (loc: WarehouseLocation) => setSingleModal({ mode: 'edit', parentId: loc.parentId ?? null, location: loc })
+
+  const onDelete = async (loc: WarehouseLocation) => {
+    if (!window.confirm(`${loc.code} lokasyonu silinsin mi?`)) return
+    try {
+      await apiClient.delete(`/api/inventory/warehouse-locations/${loc.id}`)
+      showNotification({ type: 'success', title: 'Silindi', message: `${loc.code} lokasyonu silindi.` })
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Silinemedi', message: e.response?.data?.message ?? 'Lokasyon silinemedi' })
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Stok Yönetimi', 'Tanımlamalar', 'Depo Lokasyon Listesi']}
+        title="Depo Lokasyon Listesi"
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <select value={whId} onChange={(e) => setWhId(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Depo Seçiniz...</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.warehouseName}
+                  {w.warehouseCode ? ` (${w.warehouseCode})` : ''}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-primary" onClick={() => openCreate(null)} disabled={!whId}>
+              + Yeni Lokasyon Ekle
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setBulkModalOpen(true)} disabled={!whId}>
+              ⚡ Toplu Lokasyon Sihirbazı
+            </button>
+          </div>
+        }
+      />
+
+      <div className="card">
+        {!whId && <p className="form-hint">Lokasyonları görmek için önce bir depo seçin.</p>}
+        {whId !== '' && roots.length === 0 && <p className="form-hint">Bu depoda henüz lokasyon tanımlanmamış.</p>}
+        {roots.map((l) => (
+          <LocationTreeRow
+            key={l.id}
+            location={l}
+            depth={0}
+            childrenByParent={childrenByParent}
+            expanded={expanded}
+            onToggle={toggle}
+            onAddChild={openCreate}
+            onEdit={openEdit}
+            onDelete={onDelete}
+            highlightId={highlightId}
+          />
+        ))}
+      </div>
+
+      {singleModal && whId !== '' && (
+        <Modal title={singleModal.mode === 'create' ? 'Yeni Depo Lokasyonu' : 'Depo Lokasyonu Düzenle'} onClose={() => setSingleModal(null)}>
+          <LocationForm
+            mode={singleModal.mode}
+            warehouseId={whId}
+            parentId={singleModal.parentId}
+            location={singleModal.location}
+            allLocations={locs}
+            onSaved={(id) => {
+              setSingleModal(null)
+              setHighlightId(id)
+              load()
+            }}
+          />
+        </Modal>
+      )}
+
+      {bulkModalOpen && whId !== '' && (
+        <Modal title="Toplu Lokasyon Sihirbazı" onClose={() => setBulkModalOpen(false)} wide>
+          <BulkWizardForm
+            warehouseId={whId}
+            onDone={() => {
+              setBulkModalOpen(false)
+              load()
+            }}
+            onCancel={() => setBulkModalOpen(false)}
+          />
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function LocationTreeRow({
+  location,
+  depth,
+  childrenByParent,
+  expanded,
+  onToggle,
+  onAddChild,
+  onEdit,
+  onDelete,
+  highlightId,
+}: {
+  location: WarehouseLocation
+  depth: number
+  childrenByParent: Map<number | 'root', WarehouseLocation[]>
+  expanded: Set<number>
+  onToggle: (id: number) => void
+  onAddChild: (parentId: number) => void
+  onEdit: (location: WarehouseLocation) => void
+  onDelete: (location: WarehouseLocation) => void
+  highlightId: number | null
+}) {
+  const id = location.id!
+  const children = childrenByParent.get(id) ?? []
+  const hasChildren = children.length > 0
+  const isOpen = expanded.has(id)
+
+  return (
+    <div>
+      <div
+        className="category-tree-row"
+        style={{
+          paddingLeft: `${depth * 24 + 8}px`,
+          cursor: 'default',
+          background: highlightId === id ? 'var(--color-primary-bg-soft)' : undefined,
+          transition: 'background 0.4s',
+        }}
+      >
+        <button type="button" className="category-tree-toggle" onClick={() => onToggle(id)} disabled={!hasChildren} aria-label={isOpen ? 'Daralt' : 'Genislet'}>
+          {hasChildren && <ChevronRight size={14} className={isOpen ? 'category-tree-chevron-open' : ''} />}
+        </button>
+        <span className="category-tree-name">{location.code}</span>
+        <span className="status-badge status-default">{TYPE_LABEL[location.locationType] ?? location.locationType}</span>
+        <span className={`status-badge ${location.isPickable === false ? 'status-default' : 'status-approved'}`}>
+          {location.isPickable === false ? 'Toplanamaz' : 'Toplanabilir'}
+        </span>
+        <span className="category-tree-actions">
+          <button type="button" className="btn btn-secondary btn-sm" title="Alt Lokasyon Ekle" onClick={() => onAddChild(id)}>
+            + Alt Ekle
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" title="Düzenle" onClick={() => onEdit(location)}>
+            Düzenle
+          </button>
+          <button type="button" className="btn btn-danger btn-sm" title="Sil" onClick={() => onDelete(location)}>
+            Sil
+          </button>
+        </span>
+      </div>
+      {isOpen &&
+        children.map((child) => (
+          <LocationTreeRow
+            key={child.id}
+            location={child}
+            depth={depth + 1}
+            childrenByParent={childrenByParent}
+            expanded={expanded}
+            onToggle={onToggle}
+            onAddChild={onAddChild}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            highlightId={highlightId}
+          />
+        ))}
+    </div>
+  )
+}
+
+function LocationForm({
+  mode,
+  warehouseId,
+  parentId,
+  location,
+  allLocations,
+  onSaved,
+}: {
+  mode: 'create' | 'edit'
+  warehouseId: number
+  parentId: number | null
+  location?: WarehouseLocation
+  allLocations: WarehouseLocation[]
+  onSaved: (id: number) => void
+}) {
+  const { showNotification } = useNotification()
+  const [selectedParentId, setSelectedParentId] = useState<string>(
+    (location?.parentId ?? parentId) != null ? String(location?.parentId ?? parentId) : '',
+  )
+  const [code, setCode] = useState(location?.code ?? '')
+  const [locationType, setLocationType] = useState(location?.locationType ?? 'BIN')
+  const [isPickable, setIsPickable] = useState(location?.isPickable ?? true)
+  const [saving, setSaving] = useState(false)
+
+  const parentOptions = allLocations.filter((l) => l.id !== location?.id)
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!code.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Lokasyon Kodu zorunludur' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        id: mode === 'edit' ? location?.id : undefined,
+        warehouseId,
+        parentId: selectedParentId ? Number(selectedParentId) : undefined,
+        code: code.trim(),
+        locationType,
+        isPickable,
+      }
+      const res = await apiClient.post<WarehouseLocation>('/api/inventory/warehouse-locations', payload)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: `${code.trim()} lokasyonu kaydedildi.` })
+      onSaved(res.data.id!)
+    } catch (err) {
+      const e2 = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e2.response?.data?.message ?? 'Lokasyon kaydedilemedi' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Üst Lokasyon (Parent)
+          <select value={selectedParentId} onChange={(e) => setSelectedParentId(e.target.value)}>
+            <option value="">— (kök)</option>
+            {parentOptions.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Lokasyon Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="A-01-03-2" required autoFocus />
+        </label>
+        <label>
+          Tip
+          <select value={locationType} onChange={(e) => setLocationType(e.target.value)}>
+            {LOCATION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-checkbox form-col-span-2">
+          <input type="checkbox" checked={isPickable} onChange={(e) => setIsPickable(e.target.checked)} />
+          Toplanabilir (Pickable)
+        </label>
+      </div>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          Kaydet
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function BulkWizardForm({ warehouseId, onDone, onCancel }: { warehouseId: number; onDone: () => void; onCancel: () => void }) {
+  const { showNotification } = useNotification()
   const [wizard, setWizard] = useState({
     zones: 'A,B',
     aisleFrom: '1',
@@ -45,47 +365,7 @@ export function WarehouseLocationsPage() {
     locationType: 'BIN',
     isPickable: true,
   })
-
-  useEffect(() => {
-    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => {
-      setWarehouses(r.data)
-      if (whId === '' && r.data[0]?.id) setWhId(r.data[0].id)
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const loadLocs = () => {
-    if (!whId) {
-      setLocs([])
-      return
-    }
-    apiClient.get<WarehouseLocation[]>('/api/inventory/warehouse-locations', { params: { warehouseId: whId } }).then((r) => setLocs(r.data))
-  }
-  useEffect(loadLocs, [whId])
-
-  const codeByLoc = useMemo(() => new Map(locs.map((l) => [l.id, l.code])), [locs])
-
-  const addSingle = async () => {
-    if (!whId || !single.code.trim()) {
-      showNotification({ type: 'error', title: 'Eksik', message: 'Depo ve Lokasyon Kodu zorunludur.' })
-      return
-    }
-    try {
-      await apiClient.post('/api/inventory/warehouse-locations', {
-        warehouseId: whId,
-        parentId: single.parentId || undefined,
-        code: single.code.trim(),
-        locationType: single.locationType,
-        isPickable: single.isPickable,
-      })
-      showNotification({ type: 'success', title: 'Eklendi', message: `${single.code.trim()} lokasyonu tanımlandı.` })
-      setSingle({ parentId: '', code: '', locationType: 'BIN', isPickable: true })
-      loadLocs()
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'Lokasyon eklenemedi' })
-    }
-  }
+  const [saving, setSaving] = useState(false)
 
   const zoneList = wizard.zones.split(',').map((z) => z.trim()).filter(Boolean)
   const rng = (a: string, b: string) => {
@@ -95,14 +375,15 @@ export function WarehouseLocationsPage() {
   }
   const previewCount = zoneList.length * rng(wizard.aisleFrom, wizard.aisleTo) * rng(wizard.rackFrom, wizard.rackTo) * rng(wizard.binFrom, wizard.binTo)
 
-  const runWizard = async () => {
-    if (!whId || zoneList.length === 0) {
-      showNotification({ type: 'error', title: 'Eksik', message: 'Depo ve en az bir bölge zorunludur.' })
+  const run = async () => {
+    if (zoneList.length === 0) {
+      showNotification({ type: 'error', title: 'Eksik', message: 'En az bir bölge zorunludur.' })
       return
     }
+    setSaving(true)
     try {
       const res = await apiClient.post<{ created: number; skipped: number }>('/api/inventory/warehouse-locations/bulk', {
-        warehouseId: whId,
+        warehouseId,
         zones: zoneList,
         aisleFrom: Number(wizard.aisleFrom),
         aisleTo: Number(wizard.aisleTo),
@@ -120,177 +401,80 @@ export function WarehouseLocationsPage() {
         title: 'Toplu Üretim Tamamlandı',
         message: `${res.data.created} lokasyon eklendi, ${res.data.skipped} mevcut olduğu için atlandı.`,
       })
-      loadLocs()
+      onDone()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
       showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'Toplu üretim başarısız' })
+    } finally {
+      setSaving(false)
     }
   }
-
-  const onDelete = async (l: WarehouseLocation) => {
-    if (!window.confirm(`${l.code} lokasyonu silinsin mi?`)) return
-    try {
-      await apiClient.delete(`/api/inventory/warehouse-locations/${l.id}`)
-      showNotification({ type: 'success', title: 'Silindi', message: `${l.code} lokasyonu silindi.` })
-      loadLocs()
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Silinemedi', message: e.response?.data?.message ?? 'Lokasyon silinemedi' })
-    }
-  }
-
-  const columns: ColumnDef<WarehouseLocation>[] = [
-    { key: 'code', header: 'Kod', accessor: (l) => l.code, filterType: 'text' },
-    {
-      key: 'locationType',
-      header: 'Tip',
-      accessor: (l) => TYPE_LABEL[l.locationType] ?? l.locationType,
-      filterType: 'enum',
-      enumOptions: LOCATION_TYPES.map((t) => TYPE_LABEL[t]),
-      width: '160px',
-    },
-    { key: 'parent', header: 'Üst Lokasyon', accessor: (l) => (l.parentId ? codeByLoc.get(l.parentId) ?? `#${l.parentId}` : '—'), width: '150px' },
-    { key: 'isPickable', header: 'Toplanabilir', accessor: (l) => (l.isPickable ? 'Evet' : 'Hayır'), width: '120px' },
-    { key: 'isActive', header: 'Aktif', accessor: (l) => (l.isActive === false ? 'Hayır' : 'Evet'), width: '90px' },
-  ]
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Tanımlamalar', 'Depo Lokasyon Listesi']}
-        title="Depo Lokasyon Listesi"
-        subtitle="Adresli depo hiyerarşisi: Bölge → Koridor → Raf → Dolap → Çekmece → Göz"
-      />
-
-      <div className="form-page-body">
-        <FormSectionCard title="Depo Seçimi">
-          <label style={{ maxWidth: '24rem' }}>
-            Depo
-            <select value={whId} onChange={(e) => setWhId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Seçiniz...</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.warehouseName}
-                  {w.warehouseCode ? ` (${w.warehouseCode})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        </FormSectionCard>
-
-        <FormSectionCard title="Tekil Lokasyon Tanımlama">
-          <div className="form-grid-3">
-            <label>
-              Üst Lokasyon (Parent)
-              <select value={single.parentId} onChange={(e) => setSingle({ ...single, parentId: e.target.value ? Number(e.target.value) : '' })}>
-                <option value="">— (kök)</option>
-                {locs.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.code}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Lokasyon Kodu
-              <input value={single.code} onChange={(e) => setSingle({ ...single, code: e.target.value })} placeholder="A-01-03-2" />
-            </label>
-            <label>
-              Tip
-              <select value={single.locationType} onChange={(e) => setSingle({ ...single, locationType: e.target.value })}>
-                {LOCATION_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-checkbox">
-              <input type="checkbox" checked={single.isPickable} onChange={(e) => setSingle({ ...single, isPickable: e.target.checked })} />
-              Toplanabilir (Pickable)
-            </label>
+      <p className="form-hint">
+        Bölge listesi ve koridor / raf / göz aralıklarından tüm kombinasyonlar{' '}
+        <code>{`{bölge}${wizard.separator}{koridor}${wizard.separator}{raf}${wizard.separator}{göz}`}</code> formatında üretilir. Mevcut kodlar atlanır.
+      </p>
+      <div className="form-grid-4">
+        <label>
+          Bölge Listesi (virgülle)
+          <input value={wizard.zones} onChange={(e) => setWizard({ ...wizard, zones: e.target.value })} placeholder="A,B,C" />
+        </label>
+        <label>
+          Koridor No (min–max)
+          <div style={{ display: 'flex', gap: '0.35rem' }}>
+            <input type="number" value={wizard.aisleFrom} onChange={(e) => setWizard({ ...wizard, aisleFrom: e.target.value })} />
+            <input type="number" value={wizard.aisleTo} onChange={(e) => setWizard({ ...wizard, aisleTo: e.target.value })} />
           </div>
-          <div className="card-actions">
-            <button type="button" className="btn btn-primary" onClick={addSingle} disabled={!whId}>
-              Lokasyon Ekle
-            </button>
+        </label>
+        <label>
+          Raf No (min–max)
+          <div style={{ display: 'flex', gap: '0.35rem' }}>
+            <input type="number" value={wizard.rackFrom} onChange={(e) => setWizard({ ...wizard, rackFrom: e.target.value })} />
+            <input type="number" value={wizard.rackTo} onChange={(e) => setWizard({ ...wizard, rackTo: e.target.value })} />
           </div>
-        </FormSectionCard>
-
-        <FormSectionCard title="Toplu Lokasyon Sihirbazı">
-          <p className="form-hint">
-            Bölge listesi ve koridor / raf / göz aralıklarından tüm kombinasyonlar{' '}
-            <code>{`{bölge}${wizard.separator}{koridor}${wizard.separator}{raf}${wizard.separator}{göz}`}</code> formatında üretilir. Mevcut kodlar atlanır.
-          </p>
-          <div className="form-grid-4">
-            <label>
-              Bölge Listesi (virgülle)
-              <input value={wizard.zones} onChange={(e) => setWizard({ ...wizard, zones: e.target.value })} placeholder="A,B,C" />
-            </label>
-            <label>
-              Koridor No (min–max)
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <input type="number" value={wizard.aisleFrom} onChange={(e) => setWizard({ ...wizard, aisleFrom: e.target.value })} />
-                <input type="number" value={wizard.aisleTo} onChange={(e) => setWizard({ ...wizard, aisleTo: e.target.value })} />
-              </div>
-            </label>
-            <label>
-              Raf No (min–max)
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <input type="number" value={wizard.rackFrom} onChange={(e) => setWizard({ ...wizard, rackFrom: e.target.value })} />
-                <input type="number" value={wizard.rackTo} onChange={(e) => setWizard({ ...wizard, rackTo: e.target.value })} />
-              </div>
-            </label>
-            <label>
-              Göz No (min–max)
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <input type="number" value={wizard.binFrom} onChange={(e) => setWizard({ ...wizard, binFrom: e.target.value })} />
-                <input type="number" value={wizard.binTo} onChange={(e) => setWizard({ ...wizard, binTo: e.target.value })} />
-              </div>
-            </label>
-            <label>
-              Ayraç
-              <input value={wizard.separator} onChange={(e) => setWizard({ ...wizard, separator: e.target.value })} maxLength={2} style={{ width: '4rem' }} />
-            </label>
-            <label>
-              Sıfır Doldurma
-              <input type="number" min="1" max="4" value={wizard.pad} onChange={(e) => setWizard({ ...wizard, pad: e.target.value })} style={{ width: '5rem' }} />
-            </label>
-            <label>
-              Tip
-              <select value={wizard.locationType} onChange={(e) => setWizard({ ...wizard, locationType: e.target.value })}>
-                {LOCATION_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-checkbox">
-              <input type="checkbox" checked={wizard.isPickable} onChange={(e) => setWizard({ ...wizard, isPickable: e.target.checked })} />
-              Toplanabilir
-            </label>
+        </label>
+        <label>
+          Göz No (min–max)
+          <div style={{ display: 'flex', gap: '0.35rem' }}>
+            <input type="number" value={wizard.binFrom} onChange={(e) => setWizard({ ...wizard, binFrom: e.target.value })} />
+            <input type="number" value={wizard.binTo} onChange={(e) => setWizard({ ...wizard, binTo: e.target.value })} />
           </div>
-          <div className="card-actions" style={{ alignItems: 'center', gap: '0.75rem' }}>
-            <span className="form-hint">≈ {previewCount} lokasyon üretilecek</span>
-            <button type="button" className="btn btn-primary" onClick={runWizard} disabled={!whId || previewCount === 0}>
-              Toplu Üret
-            </button>
-          </div>
-        </FormSectionCard>
-
-        <FormSectionCard title={`Tanımlı Lokasyonlar (${locs.length})`}>
-          <DataTable
-            rows={locs}
-            columns={columns}
-            getRowId={(l) => l.id!}
-            onDelete={onDelete}
-            deletePermission="INVENTORY.PRODUCTS.DELETE"
-            searchPlaceholder="Lokasyon ara..."
-            storageKey="table_warehouse_locations_v1"
-            emptyMessage={whId ? 'Bu depoda tanımlı lokasyon yok.' : 'Önce bir depo seçin.'}
-          />
-        </FormSectionCard>
+        </label>
+        <label>
+          Ayraç
+          <input value={wizard.separator} onChange={(e) => setWizard({ ...wizard, separator: e.target.value })} maxLength={2} style={{ width: '4rem' }} />
+        </label>
+        <label>
+          Sıfır Doldurma
+          <input type="number" min="1" max="4" value={wizard.pad} onChange={(e) => setWizard({ ...wizard, pad: e.target.value })} style={{ width: '5rem' }} />
+        </label>
+        <label>
+          Tip
+          <select value={wizard.locationType} onChange={(e) => setWizard({ ...wizard, locationType: e.target.value })}>
+            {LOCATION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-checkbox">
+          <input type="checkbox" checked={wizard.isPickable} onChange={(e) => setWizard({ ...wizard, isPickable: e.target.checked })} />
+          Toplanabilir
+        </label>
+      </div>
+      <div className="card-actions" style={{ justifyContent: 'space-between' }}>
+        <span className="form-hint">≈ {previewCount} lokasyon üretilecek</span>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>
+            İptal
+          </button>
+          <button type="button" className="btn btn-primary" onClick={run} disabled={saving || previewCount === 0}>
+            {saving ? 'Üretiliyor...' : 'Toplu Üret'}
+          </button>
+        </div>
       </div>
     </div>
   )

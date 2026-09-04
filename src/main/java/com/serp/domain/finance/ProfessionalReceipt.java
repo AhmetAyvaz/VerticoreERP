@@ -79,8 +79,10 @@ public class ProfessionalReceipt {
     @Column(name = "reversal_entry_id")
     private Long reversalEntryId;
 
+    /** bkz. PROGRESS madde 140 - TASLAK→ONAY yaşam döngüsü: DRAFT (muhasebe/kasa-banka bakiye
+     * etkisi YOK) → POSTED (onayda parametrik yevmiye postalanır) → CANCELLED (ters kayıt). */
     @Column(nullable = false, length = 15)
-    private String status = "POSTED";
+    private String status = "DRAFT";
 
     @Column(length = 100)
     private String ettn;

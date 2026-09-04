@@ -16,6 +16,7 @@ import { NoteRediscountPage } from './pages/accounting/NoteRediscountPage'
 import { SubLedgerReconciliationPage } from './pages/accounting/SubLedgerReconciliationPage'
 import { TaxDeclarationsPage } from './pages/accounting/TaxDeclarationsPage'
 import { ProfessionalReceiptsPage } from './pages/accounting/ProfessionalReceiptsPage'
+import { ProfessionalReceiptFormPage } from './pages/accounting/ProfessionalReceiptFormPage'
 import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
@@ -282,6 +283,9 @@ function App() {
           <Route path="accounting/reports/sub-ledger-reconciliation" element={<SubLedgerReconciliationPage />} />
           <Route path="accounting/reports/tax-declarations" element={<TaxDeclarationsPage />} />
           <Route path="accounting/operations/professional-receipts" element={<ProfessionalReceiptsPage />} />
+          {/* bkz. PROGRESS madde 140 - makbuz girişi tam sayfa (Yevmiye Fişi standardı). */}
+          <Route path="accounting/operations/professional-receipts/new" element={<ProfessionalReceiptFormPage />} />
+          <Route path="accounting/operations/professional-receipts/edit/:id" element={<ProfessionalReceiptFormPage />} />
           <Route path="settings/payment-terms" element={<PaymentTermsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />

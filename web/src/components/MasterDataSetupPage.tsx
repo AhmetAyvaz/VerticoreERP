@@ -1,7 +1,7 @@
 import { type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ExcelDataOperationsDropdown } from './ExcelDataOperationsDropdown'
-import { MasterDataSection } from './MasterDataSection'
+import { MasterDataSection, type MasterDataSectionHandle } from './MasterDataSection'
 import { PageHeader } from './PageHeader'
 
 /**
@@ -14,6 +14,11 @@ import { PageHeader } from './PageHeader'
  * Aktif/Pasif - fiziksel silme YOK) zaten var olan {@link MasterDataSection}'da tek yerde durur,
  * bu bileşen yalnızca standart `PageHeader` (breadcrumb/başlık/rozet) ekler - 6 ayrı sayfa
  * dosyası bu bileşenin ince birer çağrısıdır (bkz. `pages/accounting/setup/*.tsx`).
+ *
+ * bkz. PROGRESS madde 140 - "+ Yeni ... Ekle" butonu artık tablonun üstünde ayrı bir satırda
+ * DEĞİL, üst sağ aksiyon alanında "İşlemler ▾" (Excel) dropdown'ının SAĞINDA (İK Kurulum
+ * sayfaları standardizasyonu - bu bileşeni paylaşan Muhasebe Kurulum sayfalarına da otomatik
+ * yayılır). `MasterDataSection`'a `ref` ile bağlanıp `openNew()`'i tetikler.
  */
 export function MasterDataSetupPage({
   category,
@@ -46,6 +51,7 @@ export function MasterDataSetupPage({
 }) {
   // bkz. PROGRESS madde 120 - Excel import sonrası MasterDataSection'ı remount ederek yeniler.
   const [reloadKey, setReloadKey] = useState(0)
+  const sectionRef = useRef<MasterDataSectionHandle>(null)
   return (
     <div>
       <PageHeader
@@ -53,18 +59,24 @@ export function MasterDataSetupPage({
         title={title}
         badge={{ icon: Icon, text: 'Kurulum' }}
         actions={
-          excelEntityKey ? (
-            <ExcelDataOperationsDropdown
-              entityKey={excelEntityKey}
-              entityLabel={itemLabel}
-              onImported={() => setReloadKey((k) => k + 1)}
-            />
-          ) : undefined
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            {excelEntityKey && (
+              <ExcelDataOperationsDropdown
+                entityKey={excelEntityKey}
+                entityLabel={itemLabel}
+                onImported={() => setReloadKey((k) => k + 1)}
+              />
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => sectionRef.current?.openNew()}>
+              + Yeni {itemLabel} Ekle
+            </button>
+          </div>
         }
       />
       <div className="card">
         <MasterDataSection
           key={reloadKey}
+          ref={sectionRef}
           category={category}
           itemLabel={itemLabel}
           showCode={showCode}

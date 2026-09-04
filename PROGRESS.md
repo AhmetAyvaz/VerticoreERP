@@ -1714,6 +1714,57 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - Full suite **332/332** (yeni test yok — saf konsolidasyon/UI, davranış değişikliği mevcut test
     kapsamınca doğrulandı); canlı smoke: menüde audit-trail/4 operasyon kaydı yok, Mali Yıl+dropdown
     rotaları çalışıyor, `stock-movements` yanıtında `runningBalance` dolu.
+  - **Ek düzeltme (aynı oturum, kullanıcı geri bildirimiyle):** Stok Fişi formu (`StockVoucherFormPage.tsx`)
+    Yevmiye Fişi ile TAM AYNI tasarıma taşındı — 3 ayrı kutulu `FormSectionCard` bölümü kaldırıldı,
+    tek düz `.card` + `.card-field-grid` + alt `.card-actions`; sağ üst aksiyon barı kaldırıldı,
+    Taslak/Onayla butonları kartın altında. Maliyet-etkili türlerde "Toplam Tutar" rozeti eklendi.
+
+- [x] 140. refactor, feat: **DEPO LOKASYON AĞACI + e-SMM/e-MÜSTAHSİL PARAMETRİK MOTORU + YEVMİYE
+  OTOMASYONU 500 HATASI + İK KURULUM SAYFALARI STANDARDİZASYONU.** Migration **V127**
+  (`madde140_esmm_emustahsil_posting_rules`). Full suite **338/338** yeşil; `npm run build` temiz.
+  - **Yevmiye Otomasyonu 500 hatası — kök neden bulundu ve düzeltildi:** `/accounting/posting-rules`
+    canlıda GERÇEKTEN 500 veriyordu. `V111__madde134_donem_sonu_kapatma.sql` migration'ı
+    `posting_rules.event_type='PERIOD_END_REFLECTION_POSTED'` satırı seed'lemiş ama bu değer
+    `PostingEventType` enum'ında hiç tanımlı değildi; `PostingRule.eventType`
+    (`@Enumerated(STRING)`) bu satırı hydrate ederken `IllegalArgumentException` fırlatıp TÜM
+    `findByCompanyId` sorgusunu (dolayısıyla sayfadaki bütün kuralları) çökertiyordu. Enum'a
+    `PERIOD_END_REFLECTION_POSTED` eklendi — tek satırlık kök-neden düzeltmesi. `PostingRulesPage.tsx`
+    `load()`'a `.catch()` eklendi (gelecekte benzer bir hata sessiz boş liste yerine görünür olur).
+  - **e-SMM / e-Müstahsil Makbuzu → DRAFT→ONAY + parametrik motor:** `ProfessionalReceiptService.java`
+    baştan yazıldı — 4 hardcoded hesap sabiti (`360.09`/`153.01`/`770.30`/`191.20`) **kaldırıldı**;
+    `create()` artık yalnızca hesaplar, `status=DRAFT`, muhasebe/kasa-banka etkisi YOK; yeni
+    `approve()` `PostingContext.ofProfessionalReceipt(...)` (bordronun `ofPayroll` deseniyle AYNI —
+    `netTotal`=brüt, `vatTotal`=KDV, `costTotal`=stopaj, `grandTotal`=net ödenen, kasa/banka hesabı
+    `{SELECTED_CASH_ACCOUNT}` token'ıyla işleme özgü çözülür) ile `JournalPostingService.post()`
+    (parametrik motor) çağırır. Yeni `PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_*`/`_SMM_*`
+    (eski `PROFESSIONAL_RECEIPT_POSTED/_CANCELLED` `@Deprecated`, enum'dan SİLİNMEDİ — geriye dönük
+    hydrate güvenliği). V127 4 posting_rule (Onay+İptal × Müstahsil+SMM) seed'ler; gerekli hesaplar
+    zaten V117'de mevcut, yeni chart_of_accounts satırı yok. `update`/`delete` (yalnız DRAFT) eklendi.
+    Frontend: `ProfessionalReceiptsPage.tsx` inline form kaldırıldı → liste + durum aksiyonları;
+    yeni `ProfessionalReceiptFormPage.tsx` (Stok Fişi/Yevmiye Fişi ile AYNI tam-sayfa mimari,
+    `/accounting/operations/professional-receipts/new` + `/edit/:id`).
+  - **Depo Lokasyon Listesi → ağaç + modal mimarisi:** `WarehouseLocationsPage.tsx` tam yeniden
+    yazıldı — dev dikey form blokları kaldırıldı; Kategori İlişki Listesi'ndeki (`CategoryTreePage.tsx`)
+    KANITLANMIŞ desen (`childrenByParent` Map + `expanded: Set` + recursive satır bileşeni,
+    `.category-tree-*` CSS sınıfları yeniden kullanıldı) ile katlanabilir ağaç. Header: Depo Seçimi +
+    `[+ Yeni Lokasyon Ekle]` (Modal) + `[⚡ Toplu Lokasyon Sihirbazı]` (Modal wide). Yeni kayıt 1.5sn
+    arka plan flaşıyla vurgulanır. Backend uçları DEĞİŞMEDİ (madde 138).
+  - **İK Kurulum sayfaları standardizasyonu:** `MasterDataSection.tsx` `forwardRef` oldu
+    (`openNew()` handle), tablonun üstündeki ayrı "+ Yeni ... Ekle" + kayıt sayacı satırı kaldırıldı;
+    `MasterDataSetupPage.tsx` butonu üst sağ aksiyon alanına, "İşlemler ▾" (Excel) dropdown'ının
+    sağına taşıdı. Bu 2 dosya **paylaşıldığından** hem 4 İK sayfasını (Departman/Ünvan/Çalışma
+    Türü/İzin Türü) hem de 6 Muhasebe Kurulum sayfasını (Vergi Daireleri/Para Birimleri/KDV
+    Oranları/Fatura Senaryoları/Fatura Tipleri/Ödeme Tipleri) aynı anda düzeltti (bilinçli, düşük
+    riskli genişleme).
+  - Testler: `Madde140ProfessionalReceiptTest` (6) — TASLAK etkisizliği, Müstahsil/SMM onay dengeli
+    yevmiye + kasa bakiyesi düşüşü, iptal ters kayıt, yalnız-DRAFT guard'ı, posting_rules regresyon
+    (PERIOD_END_REFLECTION_POSTED dahil tüm kurallar sorunsuz yüklenir). `Madde135ProfessionalReceiptTest`
+    yeni yaşam döngüsüne uyarlandı (create→approve). Full suite **338/338**. Canlı doğrulama: DB'de
+    gerçekten var olan bozuk `numerators.current_counter` skewi (bu oturumun erken canlı smoke
+    testlerinden kalma) düzeltildi; `/accounting/posting-rules` artık 200 + 40 kural; makbuz
+    create→approve→cancel API üzerinden uçtan uca test edildi; Depo Lokasyon Listesi ağacı +
+    tekil/toplu modal + silme Chrome'da doğrulandı; İK/Muhasebe Kurulum sayfalarında buton konumu
+    doğrulandı.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

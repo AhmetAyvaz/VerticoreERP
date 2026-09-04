@@ -15,7 +15,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-/** bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu + GVK 94 stopajı. */
+/**
+ * bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu + GVK 94 stopajı.
+ * bkz. PROGRESS madde 140 - {@code create()} artık DRAFT bırakır (yevmiye YOK); bu testler
+ * TASLAK→ONAY akışına uyarlandı ({@code service.approve(...)} eklendi). Ek TASLAK/parametrik
+ * motor senaryoları için bkz. {@link Madde140ProfessionalReceiptTest}.
+ */
 @SpringBootTest
 @Transactional
 class Madde135ProfessionalReceiptTest {
@@ -40,11 +45,13 @@ class Madde135ProfessionalReceiptTest {
         r.setGrossAmount(new BigDecimal("1000.00"));   // %20 stopaj = 200, %20 KDV = 200
         r.setCashBankAccountId(bankId());
 
-        ProfessionalReceipt saved = service.create(COMPANY, r, 1L);
-        assertThat(saved.getWithholdingAmount()).isEqualByComparingTo("200.00");
-        assertThat(saved.getVatAmount()).isEqualByComparingTo("200.00");
-        assertThat(saved.getNetPayable()).isEqualByComparingTo("1000.00"); // 1000 + 200 - 200
+        ProfessionalReceipt draft = service.create(COMPANY, r, 1L);
+        assertThat(draft.getStatus()).isEqualTo("DRAFT");
+        assertThat(draft.getWithholdingAmount()).isEqualByComparingTo("200.00");
+        assertThat(draft.getVatAmount()).isEqualByComparingTo("200.00");
+        assertThat(draft.getNetPayable()).isEqualByComparingTo("1000.00"); // 1000 + 200 - 200
 
+        ProfessionalReceipt saved = service.approve(COMPANY, draft.getId(), 1L);
         JournalEntry e = journalEntryRepository.findById(saved.getJournalEntryId()).orElseThrow();
         List<JournalEntryLine> lines = e.getLines();
         BigDecimal debit = lines.stream().map(JournalEntryLine::getDebit).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -63,11 +70,13 @@ class Madde135ProfessionalReceiptTest {
         r.setGrossAmount(new BigDecimal("5000.00"));   // %2 stopaj = 100
         r.setCashBankAccountId(bankId());
 
-        ProfessionalReceipt saved = service.create(COMPANY, r, 1L);
-        assertThat(saved.getWithholdingAmount()).isEqualByComparingTo("100.00");
-        assertThat(saved.getVatAmount()).isEqualByComparingTo("0.00");
-        assertThat(saved.getNetPayable()).isEqualByComparingTo("4900.00");
+        ProfessionalReceipt draft = service.create(COMPANY, r, 1L);
+        assertThat(draft.getStatus()).isEqualTo("DRAFT");
+        assertThat(draft.getWithholdingAmount()).isEqualByComparingTo("100.00");
+        assertThat(draft.getVatAmount()).isEqualByComparingTo("0.00");
+        assertThat(draft.getNetPayable()).isEqualByComparingTo("4900.00");
 
+        ProfessionalReceipt saved = service.approve(COMPANY, draft.getId(), 1L);
         JournalEntry e = journalEntryRepository.findById(saved.getJournalEntryId()).orElseThrow();
         BigDecimal debit = e.getLines().stream().map(JournalEntryLine::getDebit).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal credit = e.getLines().stream().map(JournalEntryLine::getCredit).reduce(BigDecimal.ZERO, BigDecimal::add);
