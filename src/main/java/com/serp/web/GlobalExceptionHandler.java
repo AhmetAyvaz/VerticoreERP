@@ -197,6 +197,31 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, msg);
     }
 
+    /**
+     * bkz. test.md KAT-MUHASEBE-06 - zorunlu bir {@code @RequestParam} olmadan çağrılan uç
+     * (ör. {@code /api/accounting/reports/ledger} accountCode'suz) ya da param tip uyuşmazlığı
+     * (ör. sayı beklenen yere metin), handler yokluğunda genel {@code Exception} yakalayıcısına
+     * düşüp 500 + ERROR log üretiyordu. İstemci hatası → 400.
+     */
+    @ExceptionHandler({
+        org.springframework.web.bind.MissingServletRequestParameterException.class,
+        org.springframework.web.bind.MissingRequestHeaderException.class,
+        org.springframework.web.bind.ServletRequestBindingException.class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+        org.springframework.web.bind.MissingPathVariableException.class
+    })
+    public ResponseEntity<Object> handleBadRequestParam(Exception ex) {
+        String msg;
+        if (ex instanceof org.springframework.web.bind.MissingServletRequestParameterException m) {
+            msg = "Zorunlu istek parametresi eksik: '" + m.getParameterName() + "'.";
+        } else if (ex instanceof org.springframework.web.method.annotation.MethodArgumentTypeMismatchException m) {
+            msg = "İstek parametresi '" + m.getName() + "' beklenen tipe dönüştürülemedi.";
+        } else {
+            msg = "İstek parametreleri geçersiz veya eksik.";
+        }
+        return body(HttpStatus.BAD_REQUEST, msg);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpected(Exception ex) {
         log.error("Beklenmeyen hata", ex);

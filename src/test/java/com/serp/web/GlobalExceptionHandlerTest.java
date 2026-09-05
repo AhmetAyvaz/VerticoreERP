@@ -1,5 +1,6 @@
 package com.serp.web;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -51,6 +52,22 @@ class GlobalExceptionHandlerTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json")
                         .content("{\"warehouseName\":\"Test\",\"warehouseType\":\"GECERSIZ\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** bkz. test.md KAT-MUHASEBE-06 - zorunlu bir {@code @RequestParam} olmadan çağrılan uç
+     * (ör. Muavin Defter accountCode'suz) 500 yerine 400 dönmeli. */
+    @Test
+    void missingRequiredRequestParamIsBadRequestNotServerError() throws Exception {
+        User user = new User();
+        user.setCompanyId(1L);
+        user.setUsername("missing.param.user");
+        user.setFullName("Missing Param");
+        user.setRole(UserRole.ADMIN);
+        String token = jwtService.generateToken(userRepository.save(user), null);
+
+        mockMvc.perform(get("/api/accounting/reports/ledger")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
     }
 }
