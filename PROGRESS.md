@@ -1842,6 +1842,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `StockVoucherService` testlerinin (madde 118/130/137/138 dahil) hâlâ yeşil olduğunu doğrular —
     hiçbir regresyon YOK.
 
+- [x] 142. refactor: **STOK/WMS MENÜ SADELEŞTİRMESİ + MAL KABUL/SEVKİYAT MANUEL EKLEMENİN
+  KALDIRILMASI + MODÜL İSİM GÜNCELLEMELERİ.** Yalnızca `MenuService.java` + frontend (backend
+  API/servis mantığı DEĞİŞMEDİ); `npm run build` + backend derleme temiz.
+  - **STOK menü temizliği:** madde 141'den beri STOK modülünde (module="INVENTORY") hem STOK'un
+    KENDİ hem de yeni WMS akordiyonunun (module="WMS") AYNI rotaya (`/inventory/warehouses`,
+    `/inventory/warehouse-locations`, `/inventory/drivers`, `/inventory/counting/list`) işaret
+    eden İKİŞER menü kaydı vardı; STOK tarafındaki 4 ESKİ kayıt (Depo Listesi, Şoför Listesi,
+    Depo Lokasyon Listesi, Stok Sayım) KALDIRILDI — rotalar/sayfalar/backend DEĞİŞMEDİ, artık
+    yalnızca WMS akordiyonunda TEK kısayol olarak kalıyorlar.
+  - **Yeniden adlandırma:** STOK > İŞLEMLER'deki "Stok Fişleri" → **"Stok Fiş Listesi"**
+    (`/inventory/vouchers`, rota/backend DEĞİŞMEDİ, yalnızca menü etiketi).
+  - **Mal Kabul/Sevkiyat manuel ekleme kaldırıldı:** `WmsInboundListPage.tsx`/
+    `WmsOutboundListPage.tsx`'teki "+ Yeni Mal Kabul Ekle"/"+ Yeni Sevkiyat Ekle" butonu VE
+    arkasındaki oluşturma `Modal`'ı tamamen kaldırıldı — bu kayıtlar artık YALNIZCA Sipariş/
+    İrsaliye üzerinden otomatik oluşur (bkz. madde 141 FAZ 4, `WmsAutoDraftListener`). Backend
+    `POST /api/wms/inbound`/`/api/wms/outbound` uçları KALDIRILMADI (destek/otomasyon için
+    geçerliliğini korur - `Madde141WmsInboundTest`/`WmsOutboundTest` zaten `service.create()`'i
+    doğrudan çağırıyor). Sevkiyat Listesi'ndeki "Sevk Et" (dispatch) modalı KORUNDU.
+  - **"İşlemler ▾" dropdown'ı eklendi:** her iki listenin sağ üst aksiyon alanına
+    `ReorderAlertsPage.tsx`'teki (madde 125) KANITLANMIŞ, kütüphanesiz desen (`PortalMenu` +
+    `exportRowsAsCsv` CSV indirmesi "Excel Export" + `window.print()` "PDF Çıktısı Al") ile 2
+    seçenekli dropdown eklendi - yeni bir xlsx/pdf bağımlılığı EKLENMEDİ (bkz. `reportExport.ts`
+    sınıf yorumundaki bilinçli kapsam kararı).
+  - **Ana modül isim güncellemeleri:** `AppLayout.tsx` `MODULE_LABELS` - "Depo ve Lojistik
+    Yönetimi" → **"Depo Lojistik"** (WMS), "Fiyat ve Anlaşma Yönetimi" → **"Fiyat ve İndirimler"**
+    (PRICING). Tutarlılık için ilgili sayfaların `PageHeader breadcrumb`'larındaki (6 WMS sayfası
+    + 3 Fiyat/Anlaşma sayfası) aynı eski isimler de güncellendi.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

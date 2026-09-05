@@ -46,7 +46,7 @@ export function PricingHistoryPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Fiyat ve Anlaşma Yönetimi', 'Fiyat Override Geçmişi']}
+        breadcrumb={['Fiyat ve İndirimler', 'Fiyat Override Geçmişi']}
         title="Fiyat Override Geçmişi"
         badge={{ icon: History, text: `Toplam: ${rows.length}` }}
       />

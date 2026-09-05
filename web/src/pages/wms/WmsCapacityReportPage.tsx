@@ -43,7 +43,7 @@ export function WmsCapacityReportPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Depo ve Lojistik Yönetimi', 'Raporlar', 'Depo Doluluk Raporu']} title="Depo Doluluk Raporu" />
+      <PageHeader breadcrumb={['Depo Lojistik', 'Raporlar', 'Depo Doluluk Raporu']} title="Depo Doluluk Raporu" />
       <DataTable
         rows={rows}
         columns={columns}

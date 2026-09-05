@@ -68,7 +68,7 @@ export function WmsPutawayPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Lokasyon Yerleştirme']} title="Lokasyon Yerleştirme" />
+      <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Lokasyon Yerleştirme']} title="Lokasyon Yerleştirme" />
       <DataTable
         rows={items}
         columns={columns}

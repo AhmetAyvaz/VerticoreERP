@@ -55,7 +55,7 @@ export function WmsLocationInventoryReportPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Depo ve Lojistik Yönetimi', 'Raporlar', 'Lokasyon Stok Raporu']}
+        breadcrumb={['Depo Lojistik', 'Raporlar', 'Lokasyon Stok Raporu']}
         title="Lokasyon Stok Raporu"
         actions={
           <SearchableSelect

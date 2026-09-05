@@ -86,8 +86,8 @@ const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satis',
   PURCHASE: 'Satin Alma',
   INVENTORY: 'Stok',
-  // bkz. PROGRESS madde 126.
-  PRICING: 'Fiyat ve Anlaşma Yönetimi',
+  // bkz. PROGRESS madde 126. Madde 142 - "Fiyat ve Anlaşma Yönetimi" → "Fiyat ve İndirimler".
+  PRICING: 'Fiyat ve İndirimler',
   FINANCE: 'Finans',
   ACCOUNTING: 'Muhasebe',
   // bkz. PROGRESS madde 128 - eski, bağımsız "e-Dönüşüm Yönetimi" (EDEFTER) ana modülü
@@ -100,7 +100,8 @@ const MODULE_LABELS: Record<string, string> = {
   // olarak SİSTEM'e taşınmıştı, bu talimatla GERİ ayrıştırıldı).
   USERS: 'Kullanıcı Yönetimi',
   // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi), STOK'a KARDEŞ yeni ana modül.
-  WMS: 'Depo ve Lojistik Yönetimi',
+  // Madde 142 - "Depo ve Lojistik Yönetimi" → "Depo Lojistik".
+  WMS: 'Depo Lojistik',
   SYSTEM: 'Sistem',
   // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
   // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi

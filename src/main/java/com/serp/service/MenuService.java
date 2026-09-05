@@ -125,31 +125,15 @@ public class MenuService {
             // KALDIRILDI; ekleme yalnizca Stok/Urun Listesi'ndeki "+ Yeni Ekle"
             // uzerinden yapilir (Musteri/Tedarikci listesindeki desenle ayni).
             MenuEntryDefinition.always("/inventory/products", "Stok/Urun Listesi", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "INVENTORY"),
-            // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver
-            // Management Architecture" master prompt bölüm 6.A - GÖREV metni rotayı
-            // `/stock/operations/drivers` olarak adlandırdı, ancak bu projede STOK modülünün
-            // TÜM rotaları kesintisiz olarak `/inventory/...` önekini kullanır (`/stock/...`
-            // hiç yok) - route, kodun geri kalanıyla tutarlı kalması için `/inventory/drivers`
-            // olarak uyarlandı (bilinçli kapsam kararı, önceki oturumlardaki AYNI ilke).
-            // `categorize()` bu rotayı otomatik olarak "İşlemler" alt kategorisine yerleştirir
-            // (route "/reports"/"/settings" içermediğinden - GÖREV'in istediği "Stok > İşlemler"
-            // konumu).
-            MenuEntryDefinition.always("/inventory/drivers", "Şoför Listesi", "INVENTORY"),
+            // bkz. PROGRESS madde 142 - "Depo Listesi"/"Şoför Listesi"/"Stok Sayım" STOK
+            // modülünden KALDIRILDI (bu 3 kayıt madde 141'den beri WMS modülünde de AYNI rotaya
+            // İKİNCİ bir kısayol olarak vardı - artık TEK kısayol, aşağıdaki "DEPO & LOJİSTİK
+            // YÖNETİMİ" (module="WMS") bloğunda kalır; route'lar/backend/sayfalar DEĞİŞMEDİ).
             MenuEntryDefinition.always("/inventory/reports/movements", "Stok Hareketleri", "INVENTORY"),
-            // bkz. "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master prompt bölüm "Sidebar" -
-            // madde 87'de eklenen ayrı "Barkodlu Stok Sayim"/"Sayim Fark ve Onay" menü kayıtları
-            // KALDIRILDI; GÖREV'in AÇIKÇA istediği gibi sidebar'a SADECE liste ekranı eklenir -
-            // Sayfa 2 (scanner/:id) ve Sayfa 3 (diff-analysis/:id) artık id ALAN rotalardır,
-            // yalnızca listedeki durum-bazlı aksiyon butonlarından açılır (bkz.
-            // StockCountingListPage.tsx). Rota öneki AYNI "/inventory/..." gerekçesiyle
-            // (madde 73/87) GÖREV'in "/stock/counting/..." önerisinden uyarlanmaya devam eder.
-            // bkz. PROGRESS madde 137 - "Stok Sayim Fisleri" → "Stok Sayım" (sayım operasyonu,
-            // sonuçlarını Merkezi Stok Fişleri Konsoluna aktarır).
-            MenuEntryDefinition.always("/inventory/counting/list", "Stok Sayım", "INVENTORY"),
             // bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine): dağınık
             // Fire/Zayi + Konsinye + Depo Transfer + Sayım Farkı + Açılış/Manuel Düzeltme buraya birleşti.
-            MenuEntryDefinition.always("/inventory/vouchers", "Stok Fişleri", "INVENTORY"),
+            // bkz. PROGRESS madde 142 - "Stok Fişleri" → "Stok Fiş Listesi" olarak yeniden adlandırıldı.
+            MenuEntryDefinition.always("/inventory/vouchers", "Stok Fiş Listesi", "INVENTORY"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok
@@ -171,20 +155,16 @@ public class MenuService {
             // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (dinamik ürün tipi tanımı).
             // Route "/settings/" içerdiğinden categorize() otomatik "Tanımlamalar" alt kategorisine koyar.
             MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
-            // bkz. PROGRESS madde 138 - "Adresli Depo (Lokasyon)" → "Depo Lokasyon Listesi", STOK >
-            // TANIMLAMALAR altına taşındı (rota "/settings" içermediğinden AppLayout.tsx categorize()
-            // içinde açık özel-durumla SETUP'a yönlendirilir). Tekil tanım + toplu sihirbaz + ağaç.
-            MenuEntryDefinition.always("/inventory/warehouse-locations", "Depo Lokasyon Listesi", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
+            // bkz. PROGRESS madde 142 - eski "Depo Lokasyon Listesi" (madde 138) kaydı STOK >
+            // TANIMLAMALAR'dan KALDIRILDI (aşağıdaki WMS bloğundaki AYNI rotaya TEK kısayol kaldı).
 
             // DEPO & LOJİSTİK YÖNETİMİ (WMS, bkz. PROGRESS madde 141) - STOK'a KARDEŞ yeni ana
-            // modül. KRİTİK: "Depo Listesi"/"Depo Lokasyon Listesi"/"Şoför ve Araç Listesi"/
-            // "Stok Sayım" AYNI rotalara (STOK modülündeki İLE BİREBİR) işaret eder - kullanıcıyla
-            // netleştirildi (AskUserQuestion), yeni bir sayfa/backend YAZILMADI, yalnızca WMS
-            // akordiyonundan da erişilebilen İKİNCİ bir menü kısayoludur (module="WMS" farklı
-            // olduğundan AppLayout.tsx'teki `grouped` map'inde ayrı bir grupta, kendi
-            // TANIMLAMALAR/İŞLEMLER alt kategorisiyle render edilir - bkz. o dosyadaki
-            // categorize(route, module) genişlemesi).
+            // modül. "Depo Listesi"/"Depo Lokasyon Listesi"/"Şoför ve Araç Listesi"/"Stok Sayım"
+            // mevcut STOK sayfalarının AYNI rotalarına işaret eder - yeni bir sayfa/backend
+            // YAZILMADI. bkz. PROGRESS madde 142 - bu 4 kaydın STOK modülündeki eski (module=
+            // "INVENTORY") kopyaları KALDIRILDI, artık yalnızca burada (module="WMS") tek
+            // kısayol olarak var.
             MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "WMS"),
             MenuEntryDefinition.always("/inventory/warehouse-locations", "Depo Lokasyon Listesi", "WMS"),
             MenuEntryDefinition.always("/inventory/drivers", "Şoför ve Araç Listesi", "WMS"),

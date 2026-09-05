@@ -104,7 +104,7 @@ export function WmsInboundProcessPage() {
   if (header.status !== 'PENDING') {
     return (
       <div>
-        <PageHeader breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Mal Kabul']} title={`Mal Kabul (${header.inboundNo})`} />
+        <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Mal Kabul']} title={`Mal Kabul (${header.inboundNo})`} />
         <div className="card">
           <p className="form-hint">Bu fiş artık işlenemez (durum: {header.status}).</p>
           <button type="button" className="btn btn-secondary" onClick={() => navigate('/wms/inbound')}>
@@ -120,7 +120,7 @@ export function WmsInboundProcessPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Mal Kabul Listesi', header.inboundNo ?? '']}
+        breadcrumb={['Depo Lojistik', 'İşlemler', 'Mal Kabul Listesi', header.inboundNo ?? '']}
         title={`Mal Kabul Yap (${header.inboundNo})`}
         badge={{ icon: isBarcode ? ScanLine : CheckCircle2, text: isBarcode ? 'BARKOD MODU' : 'MANUEL MOD' }}
       />

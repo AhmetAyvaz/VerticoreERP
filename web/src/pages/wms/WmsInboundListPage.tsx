@@ -1,14 +1,13 @@
-import { Eye, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ChevronDown, Eye, FileSpreadsheet, Printer, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product, Supplier, Warehouse, WmsInboundHeader } from '../../api/types'
+import type { Warehouse, WmsInboundHeader } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { PortalMenu } from '../../components/PortalMenu'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
-import { SearchableSelect } from '../../components/SearchableSelect'
-import { useNotification } from '../../layout/NotificationContext'
+import { exportRowsAsCsv } from '../../utils/reportExport'
 
 const STATUS_LABEL: Record<string, string> = { PENDING: 'BEKLEMEDE', PARTIAL: 'KISMİ TAMAMLANDI', COMPLETED: 'TAMAMLANDI', CANCELLED: 'İPTAL' }
 const STATUS_BADGE: Record<string, string> = {
@@ -18,74 +17,33 @@ const STATUS_BADGE: Record<string, string> = {
   CANCELLED: 'status-badge-gray',
 }
 
-type DraftLine = { productId: number | ''; expectedQty: string }
-
 /**
  * bkz. PROGRESS madde 141 FAZ 2 - Mal Kabul Listesi (`/wms/inbound`). Kolonlar: WMS Kabul No,
  * Tedarikçi Cari, Hedef Depo, İçerik Özet (hover), Bağlı Belgeler (madde 118'deki AYNI
  * `RelatedDocsCell`/`RelatedDocumentsDrawer` bileşenleri, `type="WMS_INBOUND"`), Durum, İşlemler
  * (`[Mal Kabul Yap]` → AYRI TAM SAYFA `/wms/inbound/process/:id`, drawer/modal DEĞİL).
+ *
+ * <p>bkz. PROGRESS madde 142 - manuel "+ Yeni Mal Kabul Ekle" KALDIRILDI: Mal Kabul kayıtları
+ * ARTIK YALNIZCA Sipariş/İrsaliye üzerinden otomatik oluşur (bkz. madde 141 FAZ 4,
+ * `WmsAutoDraftListener`) - backend `POST /api/wms/inbound` ucu KALDIRILMADI (destek/otomasyon
+ * için geçerliliğini korur), yalnızca bu sayfadaki manuel oluşturma UI'ı kaldırıldı. Sağ üst
+ * aksiyon alanına, `ReorderAlertsPage.tsx`'teki (madde 125) KANITLANMIŞ "İşlemler ▾" deseniyle
+ * (kütüphanesiz Excel/PDF: CSV indirme + `window.print()`) bir dropdown eklendi.
  */
 export function WmsInboundListPage() {
   const navigate = useNavigate()
-  const { showNotification } = useNotification()
   const [rows, setRows] = useState<WmsInboundHeader[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [products, setProducts] = useState<Product[]>([])
   const [chainDrawer, setChainDrawer] = useState<{ id: number } | null>(null)
-  const [showNew, setShowNew] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
-
-  const [warehouseId, setWarehouseId] = useState<number | ''>('')
-  const [supplierId, setSupplierId] = useState<number | ''>('')
-  const [lines, setLines] = useState<DraftLine[]>([{ productId: '', expectedQty: '' }])
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsRef = useRef<HTMLButtonElement>(null)
 
   const load = () => apiClient.get<WmsInboundHeader[]>('/api/wms/inbound').then((r) => setRows(r.data))
   useEffect(() => {
     load()
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => setWarehouses(r.data))
-    apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data)).catch(() => {})
-    apiClient.get<Product[]>('/api/inventory/products').then((r) => setProducts(r.data))
   }, [])
-
-  const resetForm = () => {
-    setWarehouseId('')
-    setSupplierId('')
-    setLines([{ productId: '', expectedQty: '' }])
-  }
-
-  const createHeader = async () => {
-    if (!warehouseId) {
-      showNotification({ type: 'error', title: 'Doğrulama', message: 'Hedef Depo seçilmelidir.' })
-      return
-    }
-    const items = lines.filter((l) => l.productId !== '' && Number(l.expectedQty) > 0)
-      .map((l) => ({ productId: l.productId, expectedQty: Number(l.expectedQty) }))
-    if (items.length === 0) {
-      showNotification({ type: 'error', title: 'Doğrulama', message: 'En az bir kalem (ürün + beklenen miktar) girilmelidir.' })
-      return
-    }
-    setSaving(true)
-    try {
-      const res = await apiClient.post<WmsInboundHeader>('/api/wms/inbound', {
-        warehouseId,
-        partyType: supplierId ? 'SUPPLIER' : undefined,
-        partyId: supplierId || undefined,
-        items,
-      })
-      showNotification({ type: 'success', title: 'Mal Kabul Fişi Oluşturuldu', message: `${res.data.inboundNo} beklemede.` })
-      setShowNew(false)
-      resetForm()
-      load()
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'Fiş oluşturulamadı' })
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const deleteHeader = async (h: WmsInboundHeader) => {
     if (!h.id || !window.confirm(`${h.inboundNo} silinsin mi?`)) return
@@ -95,7 +53,7 @@ export function WmsInboundListPage() {
       load()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'Silinemedi' })
+      window.alert(e.response?.data?.message ?? 'Silinemedi')
     } finally {
       setBusyId(null)
     }
@@ -104,6 +62,19 @@ export function WmsInboundListPage() {
   const warehouseName = (id?: number) => warehouses.find((w) => w.id === id)?.warehouseName ?? (id ? `#${id}` : '-')
   const contentSummary = (h: WmsInboundHeader) =>
     h.items.map((it) => `${it.productName ?? '#' + it.productId}: ${it.acceptedQty ?? 0}/${it.expectedQty}`).join(', ')
+
+  const exportCsv = () =>
+    exportRowsAsCsv(
+      `mal_kabul_listesi_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['WMS Kabul No', 'Tedarikçi Cari', 'Hedef Depo', 'İçerik Özet', 'Durum'],
+      rows.map((h) => [
+        h.inboundNo ?? '',
+        h.partyName ?? '',
+        h.warehouseName ?? warehouseName(h.warehouseId),
+        contentSummary(h),
+        STATUS_LABEL[h.status ?? 'PENDING'],
+      ]),
+    )
 
   const columns: ColumnDef<WmsInboundHeader>[] = [
     { key: 'inboundNo', header: 'WMS Kabul No', accessor: (h) => h.inboundNo ?? '', filterType: 'text', width: '170px' },
@@ -141,13 +112,23 @@ export function WmsInboundListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Mal Kabul Listesi']}
+        breadcrumb={['Depo Lojistik', 'İşlemler', 'Mal Kabul Listesi']}
         title="Mal Kabul Listesi"
         subtitle={`${rows.filter((r) => r.status === 'PENDING').length} beklemede`}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setShowNew(true)}>
-            <Plus size={16} /> Yeni Mal Kabul Ekle
-          </button>
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem' }}>
+            <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
+              İşlemler <ChevronDown size={14} />
+            </button>
+            <PortalMenu open={actionsOpen} anchorRef={actionsRef} onClose={() => setActionsOpen(false)} align="right" minWidth={200}>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); exportCsv() }}>
+                <FileSpreadsheet size={14} /> Excel Export
+              </button>
+              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
+                <Printer size={14} /> PDF Çıktısı Al
+              </button>
+            </PortalMenu>
+          </div>
         }
       />
 
@@ -157,7 +138,7 @@ export function WmsInboundListPage() {
         getRowId={(h) => h.id!}
         searchPlaceholder="Mal Kabul fişi ara..."
         storageKey="table_wms_inbound_v1"
-        emptyMessage="Henüz Mal Kabul fişi yok."
+        emptyMessage="Henüz Mal Kabul fişi yok. Kayıtlar Sipariş/İrsaliye üzerinden otomatik oluşur."
         renderRowActions={(h) => (
           <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
             {h.status === 'PENDING' && (
@@ -187,93 +168,6 @@ export function WmsInboundListPage() {
         )}
         actionsWidth="220px"
       />
-
-      {showNew && (
-        <Modal title="Yeni Mal Kabul Fişi" onClose={() => setShowNew(false)} wide>
-          <div className="form-grid-2">
-            <label>
-              Hedef Depo <span style={{ color: 'var(--color-danger)' }}>*</span>
-              <SearchableSelect
-                options={warehouses}
-                getId={(w) => w.id!}
-                getLabel={(w) => w.warehouseName}
-                value={warehouseId}
-                onChange={setWarehouseId}
-                placeholder="Depo seçin..."
-              />
-            </label>
-            <label>
-              Tedarikçi Cari
-              <SearchableSelect
-                options={suppliers}
-                getId={(s) => s.id!}
-                getLabel={(s) => s.companyName}
-                value={supplierId}
-                onChange={setSupplierId}
-                placeholder="Tedarikçi seçin (opsiyonel)..."
-              />
-            </label>
-          </div>
-
-          <h4 style={{ marginTop: 'var(--space-4)' }}>Kalemler</h4>
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Ürün</th>
-                <th style={{ width: '140px' }}>Beklenen Miktar</th>
-                <th style={{ width: '60px' }} />
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line, idx) => (
-                <tr key={idx}>
-                  <td>
-                    <SearchableSelect
-                      options={products}
-                      getId={(p) => p.id!}
-                      getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
-                      value={line.productId}
-                      onChange={(id) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, productId: id } : l)))}
-                      placeholder="Ürün seçin..."
-                      tableCell
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="number"
-                      min={0}
-                      value={line.expectedQty}
-                      onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, expectedQty: e.target.value } : l)))}
-                    />
-                  </td>
-                  <td>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}>
-                      <Trash2 size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            style={{ marginTop: 'var(--space-2)' }}
-            onClick={() => setLines((prev) => [...prev, { productId: '', expectedQty: '' }])}
-          >
-            <Plus size={13} /> Kalem Ekle
-          </button>
-
-          <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setShowNew(false)}>
-              Vazgeç
-            </button>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={createHeader}>
-              Oluştur
-            </button>
-          </div>
-        </Modal>
-      )}
 
       {chainDrawer && <RelatedDocumentsDrawer type="WMS_INBOUND" id={chainDrawer.id} onClose={() => setChainDrawer(null)} />}
     </div>
