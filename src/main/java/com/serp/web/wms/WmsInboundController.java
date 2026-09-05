@@ -1,0 +1,187 @@
+package com.serp.web.wms;
+
+import com.serp.domain.common.PartyType;
+import com.serp.domain.inventory.WarehouseLocation;
+import com.serp.domain.wms.WmsInboundHeader;
+import com.serp.domain.wms.WmsInboundItem;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.SupplierRepository;
+import com.serp.repository.WarehouseLocationRepository;
+import com.serp.repository.WarehouseRepository;
+import com.serp.security.CurrentUser;
+import com.serp.service.DocumentChainService;
+import com.serp.service.wms.WmsInboundService;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/** bkz. PROGRESS madde 141 FAZ 2 - Mal Kabul Listesi (`/wms/inbound`) ve İşleme Sayfası
+ * (`/wms/inbound/process/:id`) veri kaynağı. */
+@RestController
+@RequestMapping("/api/wms/inbound")
+public class WmsInboundController {
+
+    private final WmsInboundService service;
+    private final WarehouseRepository warehouseRepository;
+    private final WarehouseLocationRepository warehouseLocationRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
+    private final ProductRepository productRepository;
+    private final DocumentChainService documentChainService;
+
+    public WmsInboundController(
+            WmsInboundService service,
+            WarehouseRepository warehouseRepository,
+            WarehouseLocationRepository warehouseLocationRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository,
+            ProductRepository productRepository,
+            DocumentChainService documentChainService) {
+        this.service = service;
+        this.warehouseRepository = warehouseRepository;
+        this.warehouseLocationRepository = warehouseLocationRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
+        this.productRepository = productRepository;
+        this.documentChainService = documentChainService;
+    }
+
+    @GetMapping
+    public List<WmsInboundHeaderDto> list() {
+        Long companyId = CurrentUser.get().companyId();
+        return service.list(companyId).stream().map(this::toDto).toList();
+    }
+
+    @GetMapping("/{id}")
+    public WmsInboundHeaderDto get(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return toDto(service.get(companyId, id));
+    }
+
+    @PostMapping
+    public WmsInboundHeaderDto create(@RequestBody WmsInboundHeaderDto request) {
+        var principal = CurrentUser.get();
+        WmsInboundHeader draft = new WmsInboundHeader();
+        draft.setWarehouseId(request.getWarehouseId());
+        draft.setPartyType(request.getPartyType() == null || request.getPartyType().isBlank()
+                ? null : PartyType.valueOf(request.getPartyType()));
+        draft.setPartyId(request.getPartyId());
+        draft.setNotes(request.getNotes());
+        List<WmsInboundItem> items = request.getItems() == null ? List.of() : request.getItems().stream().map(i -> {
+            WmsInboundItem it = new WmsInboundItem();
+            it.setProductId(i.getProductId());
+            it.setExpectedQty(i.getExpectedQty());
+            it.setUnit(i.getUnit());
+            return it;
+        }).toList();
+        WmsInboundHeader saved = service.create(principal.companyId(), principal.userId(), draft, items,
+                request.getRelatedDocumentType(), request.getRelatedDocumentId());
+        return toDto(saved);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.delete(CurrentUser.get().companyId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/items/{itemId}")
+    public WmsInboundHeaderDto setAcceptedQuantity(@PathVariable Long id, @PathVariable Long itemId, @RequestBody Map<String, BigDecimal> body) {
+        Long companyId = CurrentUser.get().companyId();
+        return toDto(service.setAcceptedQuantity(companyId, id, itemId, body.get("acceptedQty")));
+    }
+
+    @PostMapping("/{id}/scan")
+    public WmsInboundHeaderDto scan(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        Long companyId = CurrentUser.get().companyId();
+        return toDto(service.scanBarcode(companyId, id, body.get("barcode")));
+    }
+
+    @PostMapping("/{id}/complete")
+    public WmsInboundHeaderDto complete(@PathVariable Long id) {
+        return toDto(service.complete(CurrentUser.get().companyId(), id));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public WmsInboundHeaderDto cancel(@PathVariable Long id) {
+        return toDto(service.cancel(CurrentUser.get().companyId(), id));
+    }
+
+    @PostMapping("/putaway")
+    public ResponseEntity<Void> putaway(@RequestBody Map<String, Long> body) {
+        service.putaway(CurrentUser.get().companyId(), body.get("itemId"), body.get("targetLocationId"));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/putaway/pending")
+    public List<WmsInboundItemDto> pendingPutaway() {
+        Long companyId = CurrentUser.get().companyId();
+        return service.pendingPutaway(companyId).stream().map(it -> {
+            WmsInboundItemDto dto = toItemDto(it);
+            Long warehouseId = it.getHeader().getWarehouseId();
+            dto.setWarehouseId(warehouseId);
+            warehouseRepository.findById(warehouseId).ifPresent(w -> dto.setWarehouseName(w.getWarehouseName()));
+            return dto;
+        }).toList();
+    }
+
+    // ─────────────────────────────── mapping ───────────────────────────────
+
+    private WmsInboundHeaderDto toDto(WmsInboundHeader h) {
+        WmsInboundHeaderDto dto = new WmsInboundHeaderDto();
+        dto.setId(h.getId());
+        dto.setInboundNo(h.getInboundNo());
+        dto.setWarehouseId(h.getWarehouseId());
+        warehouseRepository.findById(h.getWarehouseId()).ifPresent(w -> dto.setWarehouseName(w.getWarehouseName()));
+        dto.setPartyType(h.getPartyType() == null ? null : h.getPartyType().name());
+        dto.setPartyId(h.getPartyId());
+        dto.setPartyName(partyName(h.getPartyType(), h.getPartyId(), h.getCompanyId()));
+        dto.setStatus(h.getStatus().name());
+        dto.setEntryType(h.getEntryType().name());
+        dto.setNotes(h.getNotes());
+        dto.setCreatedAt(h.getCreatedAt());
+        dto.setCompletedAt(h.getCompletedAt());
+        dto.setItems(h.getItems().stream().map(this::toItemDto).toList());
+        try {
+            dto.setRelatedDocuments(documentChainService.relatedSummary(h.getCompanyId(), "WMS_INBOUND", h.getId()));
+        } catch (RuntimeException ignored) {
+        }
+        return dto;
+    }
+
+    private WmsInboundItemDto toItemDto(WmsInboundItem it) {
+        WmsInboundItemDto dto = new WmsInboundItemDto();
+        dto.setId(it.getId());
+        dto.setProductId(it.getProductId());
+        productRepository.findById(it.getProductId()).ifPresent(p -> {
+            dto.setProductName(p.getProductName());
+            if (it.getUnit() == null) {
+                dto.setUnit(p.getUnit());
+            }
+        });
+        dto.setUnit(it.getUnit() != null ? it.getUnit() : dto.getUnit());
+        dto.setExpectedQty(it.getExpectedQty());
+        dto.setAcceptedQty(it.getAcceptedQty());
+        dto.setTargetLocationId(it.getTargetLocationId());
+        if (it.getTargetLocationId() != null) {
+            warehouseLocationRepository.findById(it.getTargetLocationId())
+                    .map(WarehouseLocation::getCode).ifPresent(dto::setTargetLocationCode);
+        }
+        return dto;
+    }
+
+    private String partyName(PartyType type, Long id, Long companyId) {
+        if (type == null || id == null) {
+            return null;
+        }
+        if (type == PartyType.CUSTOMER) {
+            return customerRepository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                    .map(c -> c.getCompanyName()).orElse(null);
+        }
+        return supplierRepository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .map(s -> s.getCompanyName()).orElse(null);
+    }
+}

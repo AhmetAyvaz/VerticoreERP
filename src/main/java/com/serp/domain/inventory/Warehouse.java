@@ -1,5 +1,7 @@
 package com.serp.domain.inventory;
 
+import com.serp.domain.wms.WmsEntryType;
+import com.serp.domain.wms.WmsTriggerType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -54,4 +56,31 @@ public class Warehouse {
 
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
+
+    // ─────────────────────────── WMS Operasyon Kuralları (bkz. PROGRESS madde 141) ───────────────────────────
+    // KRİTİK: bu 6 alan tamamen EKtir (NOT NULL + DEFAULT'lu ALTER TABLE, bkz. V128) - mevcut
+    // hiçbir alan/davranış DEĞİŞMEDİ. Yalnızca WMS modülünün Mal Kabul/Sevkiyat akışlarının bu
+    // depoda nasıl çalışacağını (lokasyon takibi zorunlu mu, staging var mı, tetikleyici/giriş
+    // türü ne) parametrize eder; hiçbiri set edilmezse depo eskisi gibi (WMS'siz) davranır.
+
+    @Column(name = "is_location_required", nullable = false)
+    private Boolean isLocationRequired = false;
+
+    @Column(name = "has_inbound_staging", nullable = false)
+    private Boolean hasInboundStaging = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "inbound_trigger_type", nullable = false, length = 10)
+    private WmsTriggerType inboundTriggerType = WmsTriggerType.INVOICE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "inbound_entry_type", nullable = false, length = 10)
+    private WmsEntryType inboundEntryType = WmsEntryType.MANUAL;
+
+    @Column(name = "has_outbound_staging", nullable = false)
+    private Boolean hasOutboundStaging = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outbound_trigger_type", nullable = false, length = 10)
+    private WmsTriggerType outboundTriggerType = WmsTriggerType.INVOICE;
 }

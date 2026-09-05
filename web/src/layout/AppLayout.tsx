@@ -22,6 +22,7 @@ import {
   FileSignature,
   FileText,
   Files,
+  Forklift,
   FolderCog,
   Gauge,
   Gavel,
@@ -36,10 +37,12 @@ import {
   ListOrdered,
   ListTree,
   Mail,
+  MapPinned,
   MessageSquare,
   NotebookPen,
   CalendarCheck,
   Package,
+  PackageCheck,
   PackageSearch,
   Palmtree,
   Percent,
@@ -54,6 +57,7 @@ import {
   CheckCheck,
   Settings,
   ShieldCheck,
+  Send,
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
@@ -95,6 +99,8 @@ const MODULE_LABELS: Record<string, string> = {
   // MenuService.java'daki module="USERS" bloğu ve o dosyanın yorumu - önceki turda GEÇİCİ
   // olarak SİSTEM'e taşınmıştı, bu talimatla GERİ ayrıştırıldı).
   USERS: 'Kullanıcı Yönetimi',
+  // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi), STOK'a KARDEŞ yeni ana modül.
+  WMS: 'Depo ve Lojistik Yönetimi',
   SYSTEM: 'Sistem',
   // bkz. kullanicinin E-Donusum master promptu bolum 1 - eski, bagimsiz "E-Dönüşüm" modulu
   // (E-Fatura Yönetimi/e-İrsaliye - Gelen/Giden 4 sayfa) TAMAMEN KALDIRILDI; tum GİB akisi
@@ -231,6 +237,14 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE ANALYSIS)" master
   // prompt bölüm 1.
   '/purchases/reports/supplier-purchase-analysis': BarChart3,
+  // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi). Depo Listesi/Depo Lokasyon
+  // Listesi/Şoför ve Araç Listesi/Stok Sayım zaten yukarıda (STOK modülüyle PAYLAŞILAN) ikonlara
+  // sahip - burada TEKRAR TANIMLANMAZ.
+  '/wms/inbound': PackageCheck,
+  '/wms/outbound': Send,
+  '/wms/putaway': MapPinned,
+  '/wms/reports/capacity': Gauge,
+  '/wms/reports/location-inventory': ListTree,
 }
 
 const MODULE_ICONS: Record<string, LucideIcon> = {
@@ -243,6 +257,8 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   ACCOUNTING: Calculator,
   HR: Briefcase,
   USERS: UserCog,
+  // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
+  WMS: Forklift,
   SYSTEM: Settings,
 }
 
@@ -390,6 +406,12 @@ const IMPLEMENTED_ROUTES = new Set([
   '/audit-logs',
   '/system/email-settings',
   '/system/sms-settings',
+  // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2/3/5'te eklenen sayfalar.
+  '/wms/inbound',
+  '/wms/outbound',
+  '/wms/putaway',
+  '/wms/reports/capacity',
+  '/wms/reports/location-inventory',
 ])
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
@@ -432,9 +454,22 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS', 'KUR
 // oldugundan bolme yapay bir bosluk yaratir, duz listelenir (bkz. "MUHASEBE
 // KURULUM SEKMELERİ REFACTORING..." master prompt - eski MASTER_DATA modulu
 // TAMAMEN kaldirildi, artik burada anilmasina gerek yok).
-const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR', 'USERS'])
+// bkz. PROGRESS madde 141 - WMS (TANIMLAMALAR: Depo Listesi/Depo Lokasyon Listesi/Şoför ve Araç
+// Listesi; İŞLEMLER: Mal Kabul/Sevkiyat/Lokasyon Yerleştirme/Stok Sayım; RAPORLAR: Depo Doluluk/
+// Lokasyon Stok) diğer işlemsel modüllerle AYNI 3 alt-kategoriye bölünür.
+const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR', 'USERS', 'WMS'])
 
-function categorize(route: string): SubCategory {
+// bkz. PROGRESS madde 141 - `module` parametresi EKLENDİ (varsayılan undefined, TÜM mevcut çağrı
+// davranışını AYNEN korur). Yalnızca WMS modülü için, STOK modülünde zaten OPERATIONS'a düşen
+// PAYLAŞILAN rotaları (`/inventory/warehouses`, `/inventory/drivers`) WMS'in kendi akordiyonunda
+// TANIMLAMALAR'a yerleştirmek için kullanılır - STOK modülündeki mevcut gruplamayı DEĞİŞTİRMEZ
+// (bu satırlar yalnızca module==='WMS' iken devreye girer).
+function categorize(route: string, module?: string): SubCategory {
+  if (module === 'WMS') {
+    if (route === '/inventory/warehouses' || route === '/inventory/warehouse-locations' || route === '/inventory/drivers') {
+      return 'SETUP'
+    }
+  }
   // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm
   // 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" (posting-rules) artık MUHASEBE ->
   // TANIMLAMALAR (SETUP) DEĞİL, YENİ, ayrı MUHASEBE -> KURULUM akordiyonuna gider - bu kontrol
@@ -622,7 +657,7 @@ export function AppLayout() {
                   {useSubcategories
                     ? (() => {
                         const bySub: Record<SubCategory, MenuItem[]> = { OPERATIONS: [], REPORTS: [], SETUP: [], KURULUM: [] }
-                        for (const item of items) bySub[categorize(item.route)].push(item)
+                        for (const item of items) bySub[categorize(item.route, module)].push(item)
                         return SUBCATEGORY_ORDER.filter((sub) => bySub[sub].length > 0).map((sub) => {
                           const groupKey = `${module}::${sub}`
                           const hasActiveRoute = bySub[sub].some(

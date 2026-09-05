@@ -17,5 +17,9 @@ public enum ErpModule {
     // bkz. PROGRESS madde 127 - e-Defter Management Engine. /api/v1/edefter/** bu modüle map edilir;
     // GET -> VIEW, yazma -> EDIT, /sign|/submit|/lock-and-number -> APPROVE (RbacGuardInterceptor).
     EDEFTER,
+    // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi). Mevcut INVENTORY modülüne KARDEŞ
+    // olarak eklendi (INVENTORY'e dahil EDİLMEDİ - kullanıcının açık isteği); /api/wms/** bu
+    // modüle map edilir (RbacGuardInterceptor).
+    WMS,
     SYSTEM
 }

@@ -87,6 +87,13 @@ public class WarehouseController {
         dto.setIsDefault(warehouse.getIsDefault());
         dto.setAllowNegativeStock(warehouse.getAllowNegativeStock());
         dto.setIsActive(warehouse.getIsActive());
+        // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları.
+        dto.setIsLocationRequired(warehouse.getIsLocationRequired());
+        dto.setHasInboundStaging(warehouse.getHasInboundStaging());
+        dto.setInboundTriggerType(warehouse.getInboundTriggerType() == null ? null : warehouse.getInboundTriggerType().name());
+        dto.setInboundEntryType(warehouse.getInboundEntryType() == null ? null : warehouse.getInboundEntryType().name());
+        dto.setHasOutboundStaging(warehouse.getHasOutboundStaging());
+        dto.setOutboundTriggerType(warehouse.getOutboundTriggerType() == null ? null : warehouse.getOutboundTriggerType().name());
         return dto;
     }
 }

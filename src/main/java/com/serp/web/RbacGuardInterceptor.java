@@ -118,6 +118,10 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/api/inventory/")) {
             return ErpModule.INVENTORY;
         }
+        // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi), INVENTORY'ye KARDEŞ modül.
+        if (uri.startsWith("/api/wms/")) {
+            return ErpModule.WMS;
+        }
         if (uri.startsWith("/api/finance/")) {
             return ErpModule.FINANCE;
         }

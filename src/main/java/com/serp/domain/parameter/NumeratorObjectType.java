@@ -45,5 +45,10 @@ public enum NumeratorObjectType {
     /** bkz. PROGRESS madde 138 - Merkezi Stok Fişi (Voucher Engine). Numaratör tanımlı değilse
      * {@link com.serp.service.DocumentNumberGenerator} tür bazlı önek fallback'ine düşer
      * (FIRE-/KNS-/DAT-/DIT-/SAF-/SYF-{YYYY}-{000000}, tür başına atomik sequence). */
-    STOCK_VOUCHER
+    STOCK_VOUCHER,
+    /** bkz. PROGRESS madde 141 - WMS Mal Kabul/Sevkiyat fişleri. Numaratör tanımlı değilse
+     * {@link com.serp.service.DocumentNumberGenerator} tür bazlı önek fallback'ine düşer
+     * (MKB-/SVK-{YYYY}-{000000}, tür başına atomik sequence - STOCK_VOUCHER ile AYNI ilke). */
+    WMS_INBOUND,
+    WMS_OUTBOUND
 }

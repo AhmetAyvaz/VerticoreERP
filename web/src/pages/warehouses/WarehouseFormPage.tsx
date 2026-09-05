@@ -1,4 +1,4 @@
-import { Grid3x3, Info, Warehouse as WarehouseIcon } from 'lucide-react'
+import { Grid3x3, Info, Settings, Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -45,6 +45,14 @@ export function WarehouseFormPage() {
   const [responsibleEmail, setResponsibleEmail] = useState('')
   const [isDefault, setIsDefault] = useState(false)
   const [isActive, setIsActive] = useState(true)
+  // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları (bkz. Warehouse.java yorumu - tamamen ek,
+  // varsayılanları depo eskisi gibi WMS'siz davranır).
+  const [isLocationRequired, setIsLocationRequired] = useState(false)
+  const [hasInboundStaging, setHasInboundStaging] = useState(false)
+  const [inboundTriggerType, setInboundTriggerType] = useState<'ORDER' | 'INVOICE'>('INVOICE')
+  const [inboundEntryType, setInboundEntryType] = useState<'MANUAL' | 'BARCODE'>('MANUAL')
+  const [hasOutboundStaging, setHasOutboundStaging] = useState(false)
+  const [outboundTriggerType, setOutboundTriggerType] = useState<'ORDER' | 'INVOICE'>('INVOICE')
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
@@ -70,6 +78,12 @@ export function WarehouseFormPage() {
         setResponsibleEmail(w.responsibleEmail ?? '')
         setIsDefault(w.isDefault ?? false)
         setIsActive(w.isActive ?? true)
+        setIsLocationRequired(w.isLocationRequired ?? false)
+        setHasInboundStaging(w.hasInboundStaging ?? false)
+        setInboundTriggerType(w.inboundTriggerType ?? 'INVOICE')
+        setInboundEntryType(w.inboundEntryType ?? 'MANUAL')
+        setHasOutboundStaging(w.hasOutboundStaging ?? false)
+        setOutboundTriggerType(w.outboundTriggerType ?? 'INVOICE')
         setLoaded(true)
       })
       apiClient
@@ -105,6 +119,12 @@ export function WarehouseFormPage() {
       responsibleEmail: responsibleEmail.trim() || undefined,
       isDefault,
       isActive,
+      isLocationRequired,
+      hasInboundStaging,
+      inboundTriggerType,
+      inboundEntryType,
+      hasOutboundStaging,
+      outboundTriggerType,
     }
     setSaving(true)
     try {
@@ -198,6 +218,53 @@ export function WarehouseFormPage() {
                 Sorumlu E-posta
                 <input type="email" value={responsibleEmail} onChange={(e) => setResponsibleEmail(e.target.value)} />
               </label>
+            </div>
+          </FormSectionCard>
+
+          {/* bkz. PROGRESS madde 141 - WMS Operasyon Kuralları: bu depoda Mal Kabul/Sevkiyat
+           * akışının lokasyon takibi/staging/tetikleme/giriş yöntemi davranışını belirler.
+           * Hiçbiri işaretlenmezse depo eskisi gibi (WMS'siz) davranmaya devam eder. */}
+          <FormSectionCard icon={Settings} title="⚙️ Operasyon Kuralları">
+            <div className="form-grid-2">
+              <label className="field-checkbox form-col-span-2">
+                <input type="checkbox" checked={isLocationRequired} onChange={(e) => setIsLocationRequired(e.target.checked)} />
+                Lokasyon Takibi Gerekli mi? (adresli depo lokasyonu zorunlu olsun)
+              </label>
+              <label className="field-checkbox">
+                <input type="checkbox" checked={hasInboundStaging} onChange={(e) => setHasInboundStaging(e.target.checked)} />
+                Girişte Mal Kabul Zemini Var mı?
+              </label>
+              {hasInboundStaging && (
+                <>
+                  <label>
+                    Tetikleme Türü (Giriş)
+                    <select value={inboundTriggerType} onChange={(e) => setInboundTriggerType(e.target.value as 'ORDER' | 'INVOICE')}>
+                      <option value="INVOICE">İrsaliye Kesildiğinde</option>
+                      <option value="ORDER">Sipariş Onaylandığında</option>
+                    </select>
+                  </label>
+                  <label>
+                    Giriş Kayıt Türü
+                    <select value={inboundEntryType} onChange={(e) => setInboundEntryType(e.target.value as 'MANUAL' | 'BARCODE')}>
+                      <option value="MANUAL">Manuel Adet Girişi</option>
+                      <option value="BARCODE">Barkod Okutarak</option>
+                    </select>
+                  </label>
+                </>
+              )}
+              <label className="field-checkbox">
+                <input type="checkbox" checked={hasOutboundStaging} onChange={(e) => setHasOutboundStaging(e.target.checked)} />
+                Çıkışta Sevkiyat Zemini Var mı?
+              </label>
+              {hasOutboundStaging && (
+                <label>
+                  Tetikleme Türü (Çıkış)
+                  <select value={outboundTriggerType} onChange={(e) => setOutboundTriggerType(e.target.value as 'ORDER' | 'INVOICE')}>
+                    <option value="INVOICE">İrsaliye Kesildiğinde</option>
+                    <option value="ORDER">Sipariş Onaylandığında</option>
+                  </select>
+                </label>
+              )}
             </div>
           </FormSectionCard>
 

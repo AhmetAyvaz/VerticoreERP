@@ -455,6 +455,16 @@ export interface Warehouse {
   responsibleEmail?: string
   isDefault?: boolean
   isActive?: boolean
+  // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları (bkz. Warehouse.java yorumu - tamamen ek).
+  isLocationRequired?: boolean
+  hasInboundStaging?: boolean
+  /** ORDER | INVOICE */
+  inboundTriggerType?: 'ORDER' | 'INVOICE'
+  /** MANUAL | BARCODE */
+  inboundEntryType?: 'MANUAL' | 'BARCODE'
+  hasOutboundStaging?: boolean
+  /** ORDER | INVOICE */
+  outboundTriggerType?: 'ORDER' | 'INVOICE'
 }
 
 // bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master promptu.
@@ -2380,4 +2390,68 @@ export interface PricingLineInput {
   isFreeOfCharge?: boolean
   manualUnitPrice?: number
   overrideReason?: string
+}
+
+// ── PROGRESS madde 141 (WMS - Depo & Lojistik Yönetimi) ─────────────────────
+export interface WmsInboundItem {
+  id?: number
+  productId: number
+  productName?: string
+  unit?: string
+  expectedQty: number
+  acceptedQty?: number
+  targetLocationId?: number
+  targetLocationCode?: string
+  /** Yalnızca `/api/wms/inbound/putaway/pending` ucunda doldurulur. */
+  warehouseId?: number
+  warehouseName?: string
+}
+
+export interface WmsInboundHeader {
+  id?: number
+  inboundNo?: string
+  warehouseId: number
+  warehouseName?: string
+  partyType?: 'CUSTOMER' | 'SUPPLIER'
+  partyId?: number
+  partyName?: string
+  status?: 'PENDING' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED'
+  entryType?: 'MANUAL' | 'BARCODE'
+  notes?: string
+  createdAt?: string
+  completedAt?: string
+  items: WmsInboundItem[]
+  relatedDocuments?: RelatedDocument[]
+  relatedDocumentType?: string
+  relatedDocumentId?: number
+}
+
+export interface WmsOutboundItem {
+  id?: number
+  productId: number
+  productName?: string
+  unit?: string
+  expectedQty: number
+  shippedQty?: number
+}
+
+export interface WmsOutboundHeader {
+  id?: number
+  outboundNo?: string
+  warehouseId: number
+  warehouseName?: string
+  partyType?: 'CUSTOMER' | 'SUPPLIER'
+  partyId?: number
+  partyName?: string
+  driverId?: number
+  driverName?: string
+  vehiclePlate?: string
+  status?: 'PENDING' | 'STAGED' | 'DISPATCHED' | 'CANCELLED'
+  notes?: string
+  createdAt?: string
+  dispatchedAt?: string
+  items: WmsOutboundItem[]
+  relatedDocuments?: RelatedDocument[]
+  relatedDocumentType?: string
+  relatedDocumentId?: number
 }

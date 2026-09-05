@@ -2,6 +2,8 @@ package com.serp.service;
 
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseType;
+import com.serp.domain.wms.WmsEntryType;
+import com.serp.domain.wms.WmsTriggerType;
 import com.serp.repository.StockMovementRepository;
 import com.serp.repository.WarehouseRepository;
 import com.serp.web.dto.WarehouseDto;
@@ -152,5 +154,26 @@ public class WarehouseService {
         warehouse.setResponsibleEmail(request.getResponsibleEmail());
         warehouse.setAllowNegativeStock(request.getAllowNegativeStock() == null || request.getAllowNegativeStock().isBlank()
                 ? null : request.getAllowNegativeStock().trim());
+        // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları (bkz. Warehouse.java yorumu). Alan
+        // gönderilmezse (null) mevcut/varsayılan değer korunur - eski istemciler (bu alanları
+        // hiç bilmeyen) depoyu kaydettiğinde WMS ayarları SIFIRLANMAZ.
+        if (request.getIsLocationRequired() != null) {
+            warehouse.setIsLocationRequired(request.getIsLocationRequired());
+        }
+        if (request.getHasInboundStaging() != null) {
+            warehouse.setHasInboundStaging(request.getHasInboundStaging());
+        }
+        if (request.getInboundTriggerType() != null && !request.getInboundTriggerType().isBlank()) {
+            warehouse.setInboundTriggerType(WmsTriggerType.valueOf(request.getInboundTriggerType()));
+        }
+        if (request.getInboundEntryType() != null && !request.getInboundEntryType().isBlank()) {
+            warehouse.setInboundEntryType(WmsEntryType.valueOf(request.getInboundEntryType()));
+        }
+        if (request.getHasOutboundStaging() != null) {
+            warehouse.setHasOutboundStaging(request.getHasOutboundStaging());
+        }
+        if (request.getOutboundTriggerType() != null && !request.getOutboundTriggerType().isBlank()) {
+            warehouse.setOutboundTriggerType(WmsTriggerType.valueOf(request.getOutboundTriggerType()));
+        }
     }
 }

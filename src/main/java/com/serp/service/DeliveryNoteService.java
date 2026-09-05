@@ -12,6 +12,9 @@ import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.purchase.Supplier;
 import com.serp.domain.sales.Customer;
+import com.serp.events.DomainEvent;
+import com.serp.events.DomainEventDispatcher;
+import com.serp.events.DomainEventType;
 import com.serp.repository.CompanyRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
@@ -59,6 +62,8 @@ public class DeliveryNoteService {
      * bağlıysa {@code dispatched/received_quantity} + rezervasyon/{@code qty_on_way} etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
     private final StockLotService stockLotService;
+    // bkz. PROGRESS madde 141 - WMS otomatik taslak tetikleme (bkz. DomainEventType.DELIVERY_NOTE_CREATED).
+    private final DomainEventDispatcher domainEventDispatcher;
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -73,8 +78,10 @@ public class DeliveryNoteService {
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
             OrderFulfillmentService orderFulfillmentService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            DomainEventDispatcher domainEventDispatcher) {
         this.stockLotService = stockLotService;
+        this.domainEventDispatcher = domainEventDispatcher;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.stockMovementService = stockMovementService;
         this.salesRuleValidationService = salesRuleValidationService;
@@ -105,7 +112,10 @@ public class DeliveryNoteService {
         // bkz. master prompt bölüm 4.5 - resmi GİB e-İrsaliye şablonunun ETTN'i, kayıt anında
         // üretilip hiç değişmez (invoices.efatura_uuid ile AYNI ilke).
         deliveryNote.setEttn(java.util.UUID.randomUUID().toString());
-        return deliveryNoteRepository.save(deliveryNote);
+        DeliveryNote saved = deliveryNoteRepository.save(deliveryNote);
+        domainEventDispatcher.publish(DomainEvent.of(DomainEventType.DELIVERY_NOTE_CREATED, saved.getCompanyId(),
+                Map.of("deliveryNoteId", saved.getId())));
+        return saved;
     }
 
     /**

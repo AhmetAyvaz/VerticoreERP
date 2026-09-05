@@ -1766,6 +1766,82 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     tekil/toplu modal + silme Chrome'da doğrulandı; İK/Muhasebe Kurulum sayfalarında buton konumu
     doğrulandı.
 
+- [x] 141. feat: **WMS (DEPO & LOJİSTİK YÖNETİMİ) MODÜLÜ — STOK'A KARDEŞ YENİ ANA MODÜL (5 FAZ).**
+  Migration **V128** (`madde141_wms_schema`). Full suite **354/354** yeşil (16 yeni test);
+  `npm run build` temiz. **KRİTİK KISIT (kullanıcının açık talimatı):** mevcut Stok/Muhasebe/Satın
+  Alma/Satış modülleri hiçbir şekilde bozulmadı/silinmedi/override edilmedi — WMS tamamen EK
+  (additive) tablolar/enum değerleri/menü grubu olarak, mevcut tablolara yalnızca FK ile bağlanarak
+  eklendi. Kapsam, üç noktada kullanıcıyla netleştirilip (`AskUserQuestion`) daraltıldı: "Şoför ve
+  Araç Listesi" (mevcut `Driver`/`/inventory/drivers`), "Depo Lokasyon Listesi" (mevcut
+  `/inventory/warehouse-locations`, madde 138) ve "Stok Sayım" (mevcut `/inventory/counting/list`)
+  için YENİ hiçbir ekran/backend YAZILMADI — WMS menüsünden bu 3 mevcut sayfaya kısayol verildi.
+  - **FAZ 1 — Şema/Parametreler/Menü:** `warehouses`'a 6 yeni NULLABLE/DEFAULT'lu kolon
+    (`is_location_required`, `has_inbound_staging`, `inbound_trigger_type` ORDER/INVOICE,
+    `inbound_entry_type` MANUAL/BARCODE, `has_outbound_staging`, `outbound_trigger_type`) + 5 yeni
+    tablo (`wms_inbound_headers/items`, `wms_outbound_headers/items`, `wms_document_relations`).
+    Yeni `com.serp.domain.wms` paketi (5 entity + 4 enum). `ErpModule.WMS` (additive) +
+    `RbacGuardInterceptor`'da `/api/wms/` → WMS modülü eşlemesi (mevcut eşlemeler DEĞİŞMEDİ).
+    `NumeratorObjectType.WMS_INBOUND/WMS_OUTBOUND` (additive, `DocumentNumberGenerator` fallback
+    yoluyla `MKB-`/`SVK-{YYYY}-{000000}` — madde 138'deki AYNI desen). `WarehouseFormPage.tsx`'e
+    yeni "⚙️ Operasyon Kuralları" `FormSectionCard`'ı (6 alan). `MenuService.java`'da yeni "DEPO &
+    LOJİSTİK YÖNETİMİ" (`module="WMS"`) grubu — Depo Listesi/Depo Lokasyon Listesi/Şoför ve Araç
+    Listesi/Mal Kabul/Sevkiyat/Lokasyon Yerleştirme/Stok Sayım/2 Rapor. `AppLayout.tsx`:
+    `MODULE_LABELS`/`MODULE_ICONS.WMS`, `MODULES_WITH_SUBCATEGORIES`'e `WMS` eklendi, `categorize()`
+    `module` parametresi aldı (yalnızca `module==='WMS'` iken devreye giren, STOK modülündeki
+    PAYLAŞILAN rotaların mevcut gruplamasını ETKİLEMEYEN özel-durumla Depo/Lokasyon/Şoför
+    TANIMLAMALAR'a yerleşir).
+  - **FAZ 2 — Mal Kabul (Inbound):** `WmsInboundService`/`Controller` (`/api/wms/inbound`) — DRAFT
+    yaşam döngüsü kod tabanının her yerindeki (StockVoucherService/ProfessionalReceiptService)
+    KANITLANMIŞ TASLAK→ONAY→İPTAL desenine BİLİNÇLİ uyarlandı: `PENDING` (stok etkisi yok, miktar
+    serbestçe düzenlenir) → `complete()` (TEK seferde stok + gerekirse `STAGING-IN` lokasyon
+    bakiyesi işlenir) → `COMPLETED`/`PARTIAL` (ikisi de "tamamlandı", fark yalnızca
+    beklenen=kabul eşleşip eşleşmediği) → `cancel()` ters kayıt. MANUEL modda miktar kutusu açık;
+    BARKOD modda (`ProductBarcodeRepository` ile çözümleme) her okutma +1, miktar kutusu
+    `disabled`. `WmsInboundListPage.tsx` (`/wms/inbound`, kolonlar: WMS Kabul No/Tedarikçi
+    Cari/Hedef Depo/İçerik Özet/Bağlı Belgeler/Durum/İşlemler) + `WmsInboundProcessPage.tsx`
+    (`/wms/inbound/process/:id`, AYRI TAM SAYFA — Drawer/Modal DEĞİL, `StockCountingScannerPage.tsx`
+    madde 87'deki AYNI barkod-dinleyici deseni). **Lokasyon Yerleştirme** (`/wms/putaway`,
+    `WmsPutawayPage.tsx`) staging'den gerçek rafa mevcut `WarehouseLocationService.adjustBalance`
+    (madde 138) ile taşır — yeni bir bakiye mekanizması İCAT EDİLMEDİ.
+  - **FAZ 3 — Sevkiyat (Outbound):** `WmsOutboundService`/`Controller` (`/api/wms/outbound`) AYNI
+    basitleştirilmiş desen: `PENDING` → `dispatch()` (Şoför/Plaka + TEK seferde stok düşüşü) →
+    `DISPATCHED` → `cancel()`. Şoför/Araç için AYRI bir tablo/ekran İCAT EDİLMEDİ — mevcut
+    `Driver`/`drivers` FK ile kullanıldı (plaka boşsa şoförün `defaultPlate`'i). `WmsOutboundListPage.tsx`
+    (`/wms/outbound`, kolonlar: WMS Sevk No/Müşteri Cari/Çıkış Deposu/Lojistik & Taşıyıcı/Bağlı
+    Belgeler/Durum/İşlemler → `[Sevk Et]` Modal'da Şoför/Plaka seçimi).
+  - **FAZ 4 — Bağlı Belgeler + Otomatik Taslak Tetikleme:** `DocumentChainService.java`'ya
+    (madde 118) `WMS_INBOUND`/`WMS_OUTBOUND` iki yeni sabit + `neighbors()`/`stage()`(=İrsaliye ile
+    AYNI kova)/`typeLabel()`/`listRoute()`/`summaryOf()`/`nodeOf()`/`VALID_TYPES`'a additive case'ler
+    (mevcut hiçbir case DEĞİŞTİRİLMEDİ, yalnızca `DELIVERY_NOTE`/`SALES_ORDER`/`PURCHASE_ORDER`/
+    `SALES_INVOICE`/`PURCHASE_INVOICE` case'lerine `wms_document_relations` üzerinden GERİYE kenar
+    EKLENDİ). Frontend `RelatedDocumentsDrawer.tsx`/`RelatedDocsCell`'e HİÇ dokunulmadı (zaten
+    jenerik `{type,id}` mimarisi - madde 118). Yeni `DomainEventType.DELIVERY_NOTE_CREATED`
+    (additive enum) + İKİ tek-satırlık `domainEventDispatcher.publish(...)` eklemesi
+    (`DeliveryNoteService.create()` ve `StockVoucherService.createConsignmentDeliveryNote()` —
+    ikinci nokta madde 137'nin `DeliveryNoteService.create()`'i BYPASS ettiği bulunduğundan
+    gerekliydi). Yeni `WmsAutoDraftListener implements DomainEventPublisher`
+    (`com.serp.service.wms`) — mevcut `DomainEventDispatcher`'a (webhook/RabbitMQ fan-out, madde
+    91/131) HİÇ dokunulmadan, Spring'in zaten var olan `List<DomainEventPublisher>` otomatik
+    toplamasıyla devreye girdi (`@Lazy` ile `WmsInboundService`/`WmsOutboundService` enjekte edilerek
+    `StockMovementService`→`DomainEventDispatcher` dairesel bağımlılığı kırıldı). İrsaliye
+    (PURCHASE=Mal Kabul, SALES=Sevkiyat yönü) oluştuğunda, deposunun ilgili staging bayrağı VE
+    tetikleme türü `INVOICE` ise arka planda TASLAK (`PENDING`) WMS fişi + İrsaliye'ye
+    `wms_document_relations` kaydı doğar — best-effort/after-commit, HERHANGİ bir hata
+    İrsaliye/muhasebe akışını ASLA etkilemez (dispatcher'ın kendi per-publisher try/catch'i).
+  - **FAZ 5 — Raporlar:** Depo Doluluk Raporu (`/wms/reports/capacity`) ve Lokasyon Stok Raporu
+    (`/wms/reports/location-inventory`, depo filtresi) — salt-okunur, mevcut
+    `StockByLocationRepository`/`WarehouseLocationRepository`'i (madde 138) okur, yeni bir sorgu
+    motoru İCAT EDİLMEDİ (`StockByLocationRepository`'e yalnızca `findByCompanyId` eklendi).
+  - Testler (16 yeni, hepsi yeşil): `Madde141WarehouseWmsParamsTest` (3, yeni alanların varsayılan/
+    kalıcılık/kısmi-güncelleme davranışı), `Madde141WmsInboundTest` (7, TASLAK etkisizliği/MANUEL
+    ve BARKOD giriş/kısmi kabul+staging/complete-guard/cancel ters kayıt/putaway),
+    `Madde141WmsOutboundTest` (3, TASLAK etkisizliği/dispatch+plaka varsayımı/cancel ters kayıt),
+    `Madde141WmsChainAndTriggerTest` (3, PURCHASE/SALES İrsaliye'de otomatik taslak doğuşu +
+    zincirin İKİ yönde de WMS↔İrsaliye'yi bağlaması + **regresyon**: staging kapalı depoda hiçbir
+    WMS fişi doğmuyor). Tam suite ayrıca mevcut `DocumentChainService`/`DeliveryNoteService`/
+    `StockVoucherService` testlerinin (madde 118/130/137/138 dahil) hâlâ yeşil olduğunu doğrular —
+    hiçbir regresyon YOK.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

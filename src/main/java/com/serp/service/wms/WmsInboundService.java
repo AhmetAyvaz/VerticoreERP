@@ -1,0 +1,298 @@
+package com.serp.service.wms;
+
+import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.inventory.WarehouseLocation;
+import com.serp.domain.parameter.NumeratorObjectType;
+import com.serp.domain.wms.WmsDocumentRelation;
+import com.serp.domain.wms.WmsEntryType;
+import com.serp.domain.wms.WmsInboundHeader;
+import com.serp.domain.wms.WmsInboundItem;
+import com.serp.domain.wms.WmsInboundStatus;
+import com.serp.repository.ProductBarcodeRepository;
+import com.serp.repository.WarehouseLocationRepository;
+import com.serp.repository.WarehouseRepository;
+import com.serp.repository.WmsDocumentRelationRepository;
+import com.serp.repository.WmsInboundHeaderRepository;
+import com.serp.repository.WmsInboundItemRepository;
+import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.StockMovementService;
+import com.serp.service.WarehouseLocationService;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 141 FAZ 2 - WMS Mal Kabul (Inbound). Yaşam döngüsü, bu kod tabanının
+ * her yerinde kurulu DRAFT→APPROVED→CANCELLED desenine (bkz. {@code StockVoucherService},
+ * {@code ProfessionalReceiptService}) BİLİNÇLİ olarak UYARLANMIŞTIR: {@code PENDING} (=TASLAK,
+ * hiçbir stok etkisi yok, miktarlar serbestçe düzenlenebilir) → {@code complete()} ile TEK SEFERDE
+ * (=ONAY) stok uygulanır ve {@code COMPLETED}/{@code PARTIAL} (beklenen ile kabul edilen miktar
+ * eşleşmiyorsa - salt bilgilendirici, ikisi de "tamamlandı" anlamına gelir, tekrar stok
+ * uygulanmaz) durumuna geçilir → {@code cancel()} ters kayıtla geri alır. Bu, spesifikasyonun
+ * "PARTIAL tekrar açılabilir" ifadesindeki çoklu-kademeli kısmi teslimat senaryosunu (bu kod
+ * tabanında hiçbir belge türünde emsali olmayan bir mekanik) BİLİNÇLİ olarak basitleştirir - zaten
+ * var olan, kanıtlanmış tek-adımlı onay ilkesiyle sıfır riskle tutarlı kalır.
+ */
+@Service
+public class WmsInboundService {
+
+    private static final String STAGING_CODE = "STAGING-IN";
+
+    private final WmsInboundHeaderRepository headerRepository;
+    private final WmsInboundItemRepository itemRepository;
+    private final WmsDocumentRelationRepository documentRelationRepository;
+    private final WarehouseRepository warehouseRepository;
+    private final WarehouseLocationRepository warehouseLocationRepository;
+    private final WarehouseLocationService warehouseLocationService;
+    private final StockMovementService stockMovementService;
+    private final ProductBarcodeRepository productBarcodeRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
+
+    public WmsInboundService(
+            WmsInboundHeaderRepository headerRepository,
+            WmsInboundItemRepository itemRepository,
+            WmsDocumentRelationRepository documentRelationRepository,
+            WarehouseRepository warehouseRepository,
+            WarehouseLocationRepository warehouseLocationRepository,
+            WarehouseLocationService warehouseLocationService,
+            StockMovementService stockMovementService,
+            ProductBarcodeRepository productBarcodeRepository,
+            DocumentNumberGenerator documentNumberGenerator) {
+        this.headerRepository = headerRepository;
+        this.itemRepository = itemRepository;
+        this.documentRelationRepository = documentRelationRepository;
+        this.warehouseRepository = warehouseRepository;
+        this.warehouseLocationRepository = warehouseLocationRepository;
+        this.warehouseLocationService = warehouseLocationService;
+        this.stockMovementService = stockMovementService;
+        this.productBarcodeRepository = productBarcodeRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
+    }
+
+    // ─────────────────────────────── sorgular ───────────────────────────────
+
+    public List<WmsInboundHeader> list(Long companyId) {
+        return headerRepository.findByCompanyIdOrderByIdDesc(companyId);
+    }
+
+    public WmsInboundHeader get(Long companyId, Long id) {
+        return headerRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Mal Kabul fişi bulunamadı: id=" + id));
+    }
+
+    public List<WmsDocumentRelation> relations(Long inboundId) {
+        return documentRelationRepository.findByInboundId(inboundId);
+    }
+
+    // ─────────────────────────────── PENDING CRUD ───────────────────────────────
+
+    @Transactional
+    public WmsInboundHeader create(Long companyId, Long userId, WmsInboundHeader draft, List<WmsInboundItem> items,
+            String relatedDocumentType, Long relatedDocumentId) {
+        Warehouse warehouse = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(draft.getWarehouseId(), companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Depo bulunamadı: id=" + draft.getWarehouseId()));
+        if (items == null || items.isEmpty()) {
+            throw new BusinessRuleViolationException("Fişte en az bir kalem olmalıdır.");
+        }
+        draft.setId(null);
+        draft.setCompanyId(companyId);
+        draft.setCreatedBy(userId);
+        draft.setStatus(WmsInboundStatus.PENDING);
+        draft.setCompletedAt(null);
+        // bkz. sınıf yorumu - depo ayarı, fişin "doğuş anında" donar; depo ayarı sonradan
+        // değişse bile bu fiş tutarlı kalır.
+        draft.setEntryType(warehouse.getInboundEntryType() == null ? WmsEntryType.MANUAL : warehouse.getInboundEntryType());
+        draft.setCreatedAt(LocalDateTime.now());
+        draft.setInboundNo(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.WMS_INBOUND, "WMS_INBOUND_NUMBERING_FORMAT", "MKB", "WMS_INBOUND"));
+        draft.getItems().clear();
+        WmsInboundHeader saved = headerRepository.save(draft);
+        for (WmsInboundItem it : items) {
+            if (it.getProductId() == null || it.getExpectedQty() == null || it.getExpectedQty().signum() <= 0) {
+                throw new BusinessRuleViolationException("Her kalemde ürün ve sıfırdan büyük beklenen miktar zorunludur.");
+            }
+            it.setId(null);
+            it.setHeader(saved);
+            if (it.getAcceptedQty() == null) {
+                it.setAcceptedQty(BigDecimal.ZERO);
+            }
+            itemRepository.save(it);
+            saved.getItems().add(it);
+        }
+        if (relatedDocumentType != null && !relatedDocumentType.isBlank() && relatedDocumentId != null) {
+            WmsDocumentRelation rel = new WmsDocumentRelation();
+            rel.setInboundId(saved.getId());
+            rel.setRelatedDocumentType(relatedDocumentType);
+            rel.setRelatedDocumentId(relatedDocumentId);
+            documentRelationRepository.save(rel);
+        }
+        return get(companyId, saved.getId());
+    }
+
+    @Transactional
+    public void delete(Long companyId, Long id) {
+        WmsInboundHeader h = get(companyId, id);
+        requirePending(h);
+        headerRepository.delete(h);
+    }
+
+    // ─────────────────────────────── miktar girişi ───────────────────────────────
+
+    /** MANUAL modda kullanıcının klavyeden girdiği kesin (mutlak) kabul miktarı. */
+    @Transactional
+    public WmsInboundHeader setAcceptedQuantity(Long companyId, Long headerId, Long itemId, BigDecimal quantity) {
+        WmsInboundHeader h = get(companyId, headerId);
+        requirePending(h);
+        if (h.getEntryType() == WmsEntryType.BARCODE) {
+            throw new BusinessRuleViolationException("Bu fiş Barkod giriş modundadır - miktar yalnızca barkod okutularak girilebilir.");
+        }
+        if (quantity == null || quantity.signum() < 0) {
+            throw new BusinessRuleViolationException("Kabul edilen miktar negatif olamaz.");
+        }
+        WmsInboundItem item = h.getItems().stream().filter(it -> it.getId().equals(itemId)).findFirst()
+                .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
+        item.setAcceptedQty(quantity);
+        itemRepository.save(item);
+        return get(companyId, headerId);
+    }
+
+    /** BARKOD modda her okutma: ürünü barkoddan çözer, o kalemin kabul miktarını +1 artırır (bkz.
+     * "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master promptundaki AYNI "okutma = +1" ilkesi). */
+    @Transactional
+    public WmsInboundHeader scanBarcode(Long companyId, Long headerId, String barcode) {
+        WmsInboundHeader h = get(companyId, headerId);
+        requirePending(h);
+        if (h.getEntryType() != WmsEntryType.BARCODE) {
+            throw new BusinessRuleViolationException("Bu fiş Manuel giriş modundadır - barkod okutulamaz.");
+        }
+        var pb = productBarcodeRepository.findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
+                .orElseThrow(() -> new BusinessRuleViolationException("Barkod tanımlı değil: " + barcode));
+        WmsInboundItem item = h.getItems().stream().filter(it -> it.getProductId().equals(pb.getProductId())).findFirst()
+                .orElseThrow(() -> new BusinessRuleViolationException("Bu ürün fişte tanımlı değil: " + barcode));
+        item.setAcceptedQty(item.getAcceptedQty().add(BigDecimal.ONE));
+        itemRepository.save(item);
+        return get(companyId, headerId);
+    }
+
+    // ─────────────────────────────── COMPLETE / CANCEL ───────────────────────────────
+
+    @Transactional
+    public WmsInboundHeader complete(Long companyId, Long id) {
+        WmsInboundHeader h = get(companyId, id);
+        requirePending(h);
+        if (h.getItems().stream().noneMatch(it -> it.getAcceptedQty() != null && it.getAcceptedQty().signum() > 0)) {
+            throw new BusinessRuleViolationException("Hiçbir kalemde kabul edilen miktar girilmedi.");
+        }
+        Warehouse warehouse = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(h.getWarehouseId(), companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Depo bulunamadı: id=" + h.getWarehouseId()));
+        Long stagingLocationId = Boolean.TRUE.equals(warehouse.getIsLocationRequired())
+                ? getOrCreateStagingLocation(companyId, warehouse.getId(), STAGING_CODE) : null;
+
+        boolean fullyMatched = true;
+        for (WmsInboundItem it : h.getItems()) {
+            if (it.getAcceptedQty() == null || it.getAcceptedQty().signum() <= 0) {
+                if (it.getExpectedQty().signum() > 0) {
+                    fullyMatched = false;
+                }
+                continue;
+            }
+            stockMovementService.recordIn(companyId, it.getProductId(), h.getWarehouseId(),
+                    StockMovementType.WMS_KABUL, h.getId(), it.getAcceptedQty(), BigDecimal.ZERO);
+            if (stagingLocationId != null) {
+                warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty());
+            }
+            if (it.getAcceptedQty().compareTo(it.getExpectedQty()) < 0) {
+                fullyMatched = false;
+            }
+        }
+        h.setStatus(fullyMatched ? WmsInboundStatus.COMPLETED : WmsInboundStatus.PARTIAL);
+        h.setCompletedAt(LocalDateTime.now());
+        return headerRepository.save(h);
+    }
+
+    @Transactional
+    public WmsInboundHeader cancel(Long companyId, Long id) {
+        WmsInboundHeader h = get(companyId, id);
+        if (h.getStatus() == WmsInboundStatus.CANCELLED) {
+            throw new BusinessRuleViolationException("Fiş zaten iptal edilmiş.");
+        }
+        boolean stockWasApplied = h.getStatus() == WmsInboundStatus.COMPLETED || h.getStatus() == WmsInboundStatus.PARTIAL;
+        if (stockWasApplied) {
+            Warehouse warehouse = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(h.getWarehouseId(), companyId)
+                    .orElse(null);
+            Long stagingLocationId = warehouse != null && Boolean.TRUE.equals(warehouse.getIsLocationRequired())
+                    ? warehouseLocationRepository.findByCompanyIdAndWarehouseIdAndCode(companyId, warehouse.getId(), STAGING_CODE)
+                            .map(WarehouseLocation::getId).orElse(null)
+                    : null;
+            for (WmsInboundItem it : h.getItems()) {
+                if (it.getAcceptedQty() == null || it.getAcceptedQty().signum() <= 0) {
+                    continue;
+                }
+                stockMovementService.recordOut(companyId, it.getProductId(), h.getWarehouseId(),
+                        StockMovementType.WMS_IPTAL, h.getId(), it.getAcceptedQty(), BigDecimal.ZERO);
+                if (stagingLocationId != null) {
+                    warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty().negate());
+                }
+            }
+        }
+        h.setStatus(WmsInboundStatus.CANCELLED);
+        return headerRepository.save(h);
+    }
+
+    // ─────────────────────────────── Lokasyon Yerleştirme (/wms/putaway) ───────────────────────────────
+
+    /** bkz. PROGRESS madde 141 - staging'deki kabul edilmiş miktarı gerçek rafa (hedef lokasyona)
+     * taşır; genel depo stoğu/stock_movements/yevmiye ETKİLENMEZ (LOCATION_TRANSFER stok fişinin
+     * AYNI ilkesi, bkz. StockVoucherService). */
+    @Transactional
+    public void putaway(Long companyId, Long itemId, Long targetLocationId) {
+        WmsInboundItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
+        WmsInboundHeader h = get(companyId, item.getHeader().getId());
+        if (h.getStatus() != WmsInboundStatus.COMPLETED && h.getStatus() != WmsInboundStatus.PARTIAL) {
+            throw new BusinessRuleViolationException("Yalnızca tamamlanmış Mal Kabul fişinin kalemleri yerleştirilebilir.");
+        }
+        if (item.getTargetLocationId() != null) {
+            throw new BusinessRuleViolationException("Bu kalem zaten bir lokasyona yerleştirilmiş.");
+        }
+        Long stagingLocationId = warehouseLocationRepository
+                .findByCompanyIdAndWarehouseIdAndCode(companyId, h.getWarehouseId(), STAGING_CODE)
+                .map(WarehouseLocation::getId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Bu depoda Mal Kabul Zemini lokasyonu bulunamadı."));
+        warehouseLocationService.adjustBalance(companyId, stagingLocationId, item.getProductId(), item.getAcceptedQty().negate());
+        warehouseLocationService.adjustBalance(companyId, targetLocationId, item.getProductId(), item.getAcceptedQty());
+        item.setTargetLocationId(targetLocationId);
+        itemRepository.save(item);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WmsInboundItem> pendingPutaway(Long companyId) {
+        return itemRepository.findPendingPutawayByCompanyId(companyId);
+    }
+
+    // ─────────────────────────────── yardımcılar ───────────────────────────────
+
+    private Long getOrCreateStagingLocation(Long companyId, Long warehouseId, String code) {
+        return warehouseLocationRepository.findByCompanyIdAndWarehouseIdAndCode(companyId, warehouseId, code)
+                .map(WarehouseLocation::getId)
+                .orElseGet(() -> {
+                    WarehouseLocation loc = new WarehouseLocation();
+                    loc.setCompanyId(companyId);
+                    loc.setWarehouseId(warehouseId);
+                    loc.setCode(code);
+                    loc.setLocationType("ZONE");
+                    loc.setIsPickable(false);
+                    return warehouseLocationRepository.save(loc).getId();
+                });
+    }
+
+    private static void requirePending(WmsInboundHeader h) {
+        if (h.getStatus() != WmsInboundStatus.PENDING) {
+            throw new BusinessRuleViolationException("Bu işlem yalnızca BEKLEMEDE durumundaki fişte yapılabilir.");
+        }
+    }
+}

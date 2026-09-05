@@ -16,6 +16,11 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
+import com.serp.domain.wms.WmsDocumentRelation;
+import com.serp.domain.wms.WmsInboundHeader;
+import com.serp.domain.wms.WmsInboundItem;
+import com.serp.domain.wms.WmsOutboundHeader;
+import com.serp.domain.wms.WmsOutboundItem;
 import com.serp.repository.*;
 import com.serp.web.dto.DocumentChainDto;
 import com.serp.web.dto.RelatedDocumentDto;
@@ -56,6 +61,10 @@ public class DocumentChainService {
     public static final String SALES_INVOICE = "SALES_INVOICE";
     public static final String PURCHASE_INVOICE = "PURCHASE_INVOICE";
     public static final String JOURNAL_ENTRY = "JOURNAL_ENTRY";
+    /** bkz. PROGRESS madde 141 - WMS Mal Kabul/Sevkiyat fişleri (additive - mevcut 8 türe KARDEŞ
+     * olarak eklendi, hiçbiri değiştirilmedi). */
+    public static final String WMS_INBOUND = "WMS_INBOUND";
+    public static final String WMS_OUTBOUND = "WMS_OUTBOUND";
 
     private final SalesOfferRepository salesOfferRepository;
     private final SalesOrderRepository salesOrderRepository;
@@ -78,6 +87,11 @@ public class DocumentChainService {
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
 
+    // bkz. PROGRESS madde 141 - WMS Mal Kabul/Sevkiyat düğümleri + Bağlı Belgeler kenarları.
+    private final WmsInboundHeaderRepository wmsInboundHeaderRepository;
+    private final WmsOutboundHeaderRepository wmsOutboundHeaderRepository;
+    private final WmsDocumentRelationRepository wmsDocumentRelationRepository;
+
     public DocumentChainService(
             SalesOfferRepository salesOfferRepository,
             SalesOrderRepository salesOrderRepository,
@@ -97,7 +111,10 @@ public class DocumentChainService {
             PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
-            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository) {
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            WmsInboundHeaderRepository wmsInboundHeaderRepository,
+            WmsOutboundHeaderRepository wmsOutboundHeaderRepository,
+            WmsDocumentRelationRepository wmsDocumentRelationRepository) {
         this.salesOfferRepository = salesOfferRepository;
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOfferRepository = purchaseOfferRepository;
@@ -117,6 +134,9 @@ public class DocumentChainService {
         this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.wmsInboundHeaderRepository = wmsInboundHeaderRepository;
+        this.wmsOutboundHeaderRepository = wmsOutboundHeaderRepository;
+        this.wmsDocumentRelationRepository = wmsDocumentRelationRepository;
     }
 
     private record Key(String type, Long id) {}
@@ -180,6 +200,7 @@ public class DocumentChainService {
                         .forEach(l -> out.add(new Key(DELIVERY_NOTE, l.getId().getDeliveryNoteId())));
                 salesOrderInvoiceRepository.findByIdOrderId(k.id())
                         .forEach(l -> out.add(new Key(SALES_INVOICE, l.getId().getInvoiceId())));
+                addWmsReverseEdges(out, SALES_ORDER, k.id());
             }
             case PURCHASE_ORDER -> {
                 purchaseOfferOrderRepository.findByIdOrderId(k.id())
@@ -188,6 +209,7 @@ public class DocumentChainService {
                         .forEach(l -> out.add(new Key(DELIVERY_NOTE, l.getId().getDeliveryNoteId())));
                 purchaseOrderInvoiceRepository.findByIdOrderId(k.id())
                         .forEach(l -> out.add(new Key(PURCHASE_INVOICE, l.getId().getPurchaseInvoiceId())));
+                addWmsReverseEdges(out, PURCHASE_ORDER, k.id());
             }
             case DELIVERY_NOTE -> {
                 salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(k.id())
@@ -198,6 +220,9 @@ public class DocumentChainService {
                         .forEach(l -> out.add(new Key(SALES_INVOICE, l.getId().getInvoiceId())));
                 purchaseInvoiceDeliveryNoteRepository.findByIdDeliveryNoteId(k.id())
                         .forEach(l -> out.add(new Key(PURCHASE_INVOICE, l.getId().getPurchaseInvoiceId())));
+                // bkz. PROGRESS madde 141 - İrsaliye kesildiğinde staging açık depoda otomatik
+                // doğan TASLAK WMS fişine (varsa) giden kenar.
+                addWmsReverseEdges(out, DELIVERY_NOTE, k.id());
             }
             case SALES_INVOICE -> {
                 salesOrderInvoiceRepository.findByIdInvoiceId(k.id())
@@ -208,6 +233,7 @@ public class DocumentChainService {
                         .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
                                 companyId, PostingEventType.SALES_INVOICE_APPROVED, k.id())
                         .ifPresent(je -> out.add(new Key(JOURNAL_ENTRY, je.getId())));
+                addWmsReverseEdges(out, SALES_INVOICE, k.id());
             }
             case PURCHASE_INVOICE -> {
                 purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(k.id())
@@ -218,7 +244,12 @@ public class DocumentChainService {
                         .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
                                 companyId, PostingEventType.PURCHASE_INVOICE_APPROVED, k.id())
                         .ifPresent(je -> out.add(new Key(JOURNAL_ENTRY, je.getId())));
+                addWmsReverseEdges(out, PURCHASE_INVOICE, k.id());
             }
+            case WMS_INBOUND -> wmsDocumentRelationRepository.findByInboundId(k.id())
+                    .forEach(rel -> out.add(new Key(rel.getRelatedDocumentType(), rel.getRelatedDocumentId())));
+            case WMS_OUTBOUND -> wmsDocumentRelationRepository.findByOutboundId(k.id())
+                    .forEach(rel -> out.add(new Key(rel.getRelatedDocumentType(), rel.getRelatedDocumentId())));
             case JOURNAL_ENTRY -> {
                 // bkz. PROGRESS madde 122 bölüm 4 - Yevmiye Fişi'nden GERİYE doğru kaynak faturaya
                 // (oradan da BFS ile Sipariş → Teklif'e) kenar. Eskiden hiç kenarı yoktu; bu yüzden
@@ -238,13 +269,28 @@ public class DocumentChainService {
         return out;
     }
 
+    /** bkz. PROGRESS madde 141 - bir Sipariş/İrsaliye/Fatura'dan GERİYE, ona
+     * {@code wms_document_relations} ile bağlı WMS Kabul/Sevkiyat fişine (varsa) giden kenar. */
+    private void addWmsReverseEdges(List<Key> out, String relatedType, Long relatedId) {
+        for (WmsDocumentRelation rel : wmsDocumentRelationRepository.findByRelatedDocumentTypeAndRelatedDocumentId(relatedType, relatedId)) {
+            if (rel.getInboundId() != null) {
+                out.add(new Key(WMS_INBOUND, rel.getInboundId()));
+            }
+            if (rel.getOutboundId() != null) {
+                out.add(new Key(WMS_OUTBOUND, rel.getOutboundId()));
+            }
+        }
+    }
+
     // ============================================================ materialize
 
     private static int stage(String type) {
         return switch (type) {
             case SALES_OFFER, PURCHASE_OFFER -> 0;
             case SALES_ORDER, PURCHASE_ORDER -> 1;
-            case DELIVERY_NOTE -> 2;
+            // bkz. PROGRESS madde 141 - WMS düğümleri İrsaliye ile AYNI kova'da (fiziki hareket
+            // kavramsal olarak eşdeğer).
+            case DELIVERY_NOTE, WMS_INBOUND, WMS_OUTBOUND -> 2;
             case SALES_INVOICE, PURCHASE_INVOICE -> 3;
             case JOURNAL_ENTRY -> 4;
             default -> 9;
@@ -258,6 +304,8 @@ public class DocumentChainService {
             case DELIVERY_NOTE -> "İrsaliye";
             case SALES_INVOICE, PURCHASE_INVOICE -> "Fatura";
             case JOURNAL_ENTRY -> "Yevmiye Fişi";
+            case WMS_INBOUND -> "Mal Kabul Fişi";
+            case WMS_OUTBOUND -> "Sevkiyat Fişi";
             default -> type;
         };
     }
@@ -272,6 +320,8 @@ public class DocumentChainService {
             case SALES_INVOICE -> "/sales/invoices";
             case PURCHASE_INVOICE -> "/purchases/invoices";
             case JOURNAL_ENTRY -> "/accounting/journal-entries";
+            case WMS_INBOUND -> "/wms/inbound";
+            case WMS_OUTBOUND -> "/wms/outbound";
             default -> "";
         };
     }
@@ -314,6 +364,14 @@ public class DocumentChainService {
             }, () -> d.setId(null));
             case JOURNAL_ENTRY -> journalEntryRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).ifPresentOrElse(je -> {
                 d.setNumber(je.getEntryNumber()); d.setDate(str(je.getEntryDate())); d.setListRoute("/accounting/journal-entries");
+            }, () -> d.setId(null));
+            case WMS_INBOUND -> wmsInboundHeaderRepository.findByIdAndCompanyId(k.id(), companyId).ifPresentOrElse(h -> {
+                d.setNumber(h.getInboundNo()); d.setDate(str(h.getCreatedAt() == null ? null : h.getCreatedAt().toLocalDate()));
+                d.setStatusLabel(h.getStatus().name()); d.setListRoute("/wms/inbound");
+            }, () -> d.setId(null));
+            case WMS_OUTBOUND -> wmsOutboundHeaderRepository.findByIdAndCompanyId(k.id(), companyId).ifPresentOrElse(h -> {
+                d.setNumber(h.getOutboundNo()); d.setDate(str(h.getCreatedAt() == null ? null : h.getCreatedAt().toLocalDate()));
+                d.setStatusLabel(h.getStatus().name()); d.setListRoute("/wms/outbound");
             }, () -> d.setId(null));
             default -> d.setId(null);
         }
@@ -464,6 +522,32 @@ public class DocumentChainService {
                 n.setItemCount(je.getLines().size());
                 n.setListRoute("/accounting/journal-entries");
             }
+            case WMS_INBOUND -> {
+                WmsInboundHeader h = wmsInboundHeaderRepository.findByIdAndCompanyId(k.id(), companyId).orElse(null);
+                if (h == null) return Optional.empty();
+                n.setNumber(h.getInboundNo());
+                n.setPartyName(h.getPartyType() == PartyType.SUPPLIER ? supplierName(h.getPartyId()) : customerName(h.getPartyId()));
+                n.setDate(str(h.getCreatedAt() == null ? null : h.getCreatedAt().toLocalDate()));
+                n.setStatusLabel(h.getStatus().name());
+                n.setItemCount(h.getItems().size());
+                Map<Long, Product> pm = products(h.getItems().stream().map(WmsInboundItem::getProductId).toList());
+                h.getItems().forEach(it -> n.getItems().add(item(pm.get(it.getProductId()), it.getUnit(),
+                        it.getAcceptedQty(), null, null, null)));
+                n.setListRoute("/wms/inbound");
+            }
+            case WMS_OUTBOUND -> {
+                WmsOutboundHeader h = wmsOutboundHeaderRepository.findByIdAndCompanyId(k.id(), companyId).orElse(null);
+                if (h == null) return Optional.empty();
+                n.setNumber(h.getOutboundNo());
+                n.setPartyName(h.getPartyType() == PartyType.SUPPLIER ? supplierName(h.getPartyId()) : customerName(h.getPartyId()));
+                n.setDate(str(h.getCreatedAt() == null ? null : h.getCreatedAt().toLocalDate()));
+                n.setStatusLabel(h.getStatus().name());
+                n.setItemCount(h.getItems().size());
+                Map<Long, Product> pm = products(h.getItems().stream().map(WmsOutboundItem::getProductId).toList());
+                h.getItems().forEach(it -> n.getItems().add(item(pm.get(it.getProductId()), it.getUnit(),
+                        it.getShippedQty(), null, null, null)));
+                n.setListRoute("/wms/outbound");
+            }
             default -> {
                 return Optional.empty();
             }
@@ -508,5 +592,5 @@ public class DocumentChainService {
     /** İzin verilen kök belge türleri (controller doğrulaması için). */
     public static final Set<String> VALID_TYPES = new HashSet<>(List.of(
             SALES_OFFER, PURCHASE_OFFER, SALES_ORDER, PURCHASE_ORDER, DELIVERY_NOTE,
-            SALES_INVOICE, PURCHASE_INVOICE, JOURNAL_ENTRY));
+            SALES_INVOICE, PURCHASE_INVOICE, JOURNAL_ENTRY, WMS_INBOUND, WMS_OUTBOUND));
 }

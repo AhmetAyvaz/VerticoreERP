@@ -177,6 +177,24 @@ public class MenuService {
             MenuEntryDefinition.always("/inventory/warehouse-locations", "Depo Lokasyon Listesi", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
 
+            // DEPO & LOJİSTİK YÖNETİMİ (WMS, bkz. PROGRESS madde 141) - STOK'a KARDEŞ yeni ana
+            // modül. KRİTİK: "Depo Listesi"/"Depo Lokasyon Listesi"/"Şoför ve Araç Listesi"/
+            // "Stok Sayım" AYNI rotalara (STOK modülündeki İLE BİREBİR) işaret eder - kullanıcıyla
+            // netleştirildi (AskUserQuestion), yeni bir sayfa/backend YAZILMADI, yalnızca WMS
+            // akordiyonundan da erişilebilen İKİNCİ bir menü kısayoludur (module="WMS" farklı
+            // olduğundan AppLayout.tsx'teki `grouped` map'inde ayrı bir grupta, kendi
+            // TANIMLAMALAR/İŞLEMLER alt kategorisiyle render edilir - bkz. o dosyadaki
+            // categorize(route, module) genişlemesi).
+            MenuEntryDefinition.always("/inventory/warehouses", "Depo Listesi", "WMS"),
+            MenuEntryDefinition.always("/inventory/warehouse-locations", "Depo Lokasyon Listesi", "WMS"),
+            MenuEntryDefinition.always("/inventory/drivers", "Şoför ve Araç Listesi", "WMS"),
+            MenuEntryDefinition.always("/wms/inbound", "Mal Kabul Listesi", "WMS"),
+            MenuEntryDefinition.always("/wms/outbound", "Sevkiyat Listesi", "WMS"),
+            MenuEntryDefinition.always("/wms/putaway", "Lokasyon Yerleştirme", "WMS"),
+            MenuEntryDefinition.always("/inventory/counting/list", "Stok Sayım", "WMS"),
+            MenuEntryDefinition.always("/wms/reports/capacity", "Depo Doluluk Raporu", "WMS"),
+            MenuEntryDefinition.always("/wms/reports/location-inventory", "Lokasyon Stok Raporu", "WMS"),
+
             // FİYAT VE ANLAŞMA YÖNETİMİ (bkz. PROGRESS madde 126 - Pricing & Contract Engine).
             // Rota "/settings"/"/reports" içermediğinden AppLayout.tsx categorize() düz listeler.
             MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),

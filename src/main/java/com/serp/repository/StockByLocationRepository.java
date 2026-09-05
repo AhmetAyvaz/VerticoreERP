@@ -9,4 +9,6 @@ public interface StockByLocationRepository extends JpaRepository<StockByLocation
     List<StockByLocation> findByCompanyIdAndLocationId(Long companyId, Long locationId);
     List<StockByLocation> findByCompanyIdAndProductId(Long companyId, Long productId);
     Optional<StockByLocation> findByCompanyIdAndLocationIdAndProductId(Long companyId, Long locationId, Long productId);
+    /** bkz. PROGRESS madde 141 FAZ 5 - Depo Doluluk / Lokasyon Stok Raporları. */
+    List<StockByLocation> findByCompanyId(Long companyId);
 }

@@ -50,5 +50,11 @@ public enum StockMovementType {
      * Yön (giriş/çıkış) quantity_in/quantity_out ile ifade edilir; iptalde VOUCHER_IPTAL. */
     VOUCHER_IN,
     VOUCHER_OUT,
-    VOUCHER_IPTAL
+    VOUCHER_IPTAL,
+    /** bkz. PROGRESS madde 141 - WMS Mal Kabul fişi tamamlandığında genel depo stoğu girişi. */
+    WMS_KABUL,
+    /** bkz. PROGRESS madde 141 - WMS Sevkiyat fişi sevk edildiğinde genel depo stoğu çıkışı. */
+    WMS_SEVKIYAT,
+    /** bkz. PROGRESS madde 141 - WMS Kabul/Sevkiyat fişi iptalinde ters kayıt. */
+    WMS_IPTAL
 }

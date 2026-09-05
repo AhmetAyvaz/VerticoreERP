@@ -1,0 +1,211 @@
+import { CheckCircle2, ScanLine } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { WmsInboundHeader } from '../../api/types'
+import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
+
+/** bkz. StockCountingScannerPage.tsx (madde 87) - AYNI Web Audio API bip senteziyle. */
+function playTone(frequency: number, durationSeconds: number) {
+  try {
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    const ctx = new AudioContextClass()
+    const oscillator = ctx.createOscillator()
+    const gain = ctx.createGain()
+    oscillator.connect(gain)
+    gain.connect(ctx.destination)
+    oscillator.type = 'sine'
+    oscillator.frequency.value = frequency
+    gain.gain.setValueAtTime(0.25, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationSeconds)
+    oscillator.start()
+    oscillator.stop(ctx.currentTime + durationSeconds)
+    oscillator.onended = () => ctx.close()
+  } catch {
+    // Web Audio API desteklenmiyor/engellenmiş - sessizce devam edilir.
+  }
+}
+
+/**
+ * bkz. PROGRESS madde 141 FAZ 2 - Mal Kabul İşleme Sayfası (`/wms/inbound/process/:id`, Liste'deki
+ * "[Mal Kabul Yap]" ile açılan AYRI TAM SAYFA - Drawer/Modal DEĞİL). Depo'nun (bu fişe "doğuş
+ * anında" donmuş) `entryType`'ına göre iki mod:
+ *  - MANUAL: her kalemde miktar kutusu AÇIK, klavyeden kesin (mutlak) değer girilir.
+ *  - BARCODE: miktar kutuları `disabled`, aktif bir barkod-dinleyici input her okutmada +1 uygular
+ *    (StockCountingScannerPage.tsx'teki AYNI odaklanmış-input + Enter deseni).
+ */
+export function WmsInboundProcessPage() {
+  const { id: idParam } = useParams()
+  const id = Number(idParam)
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+  const [header, setHeader] = useState<WmsInboundHeader | null>(null)
+  const [barcodeInput, setBarcodeInput] = useState('')
+  const [showCompleteModal, setShowCompleteModal] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const load = () => apiClient.get<WmsInboundHeader>(`/api/wms/inbound/${id}`).then((res) => setHeader(res.data))
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  useEffect(() => {
+    if (header?.entryType === 'BARCODE' && header.status === 'PENDING') inputRef.current?.focus()
+  }, [header?.entryType, header?.status])
+
+  const onScan = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!barcodeInput.trim()) return
+    const barcode = barcodeInput.trim()
+    setBarcodeInput('')
+    try {
+      const res = await apiClient.post<WmsInboundHeader>(`/api/wms/inbound/${id}/scan`, { barcode })
+      setHeader(res.data)
+      playTone(880, 0.12)
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      showNotification({ type: 'error', title: 'Barkod Okutulamadı', message: message ?? 'Barkod okutulamadı' })
+      playTone(220, 0.35)
+    } finally {
+      inputRef.current?.focus()
+    }
+  }
+
+  const setAcceptedQty = async (itemId: number, value: string) => {
+    const qty = value === '' ? 0 : Number(value)
+    if (Number.isNaN(qty) || qty < 0) return
+    const res = await apiClient.put<WmsInboundHeader>(`/api/wms/inbound/${id}/items/${itemId}`, { acceptedQty: qty })
+    setHeader(res.data)
+  }
+
+  const complete = async () => {
+    setSaving(true)
+    try {
+      await apiClient.post(`/api/wms/inbound/${id}/complete`)
+      showNotification({ type: 'success', title: 'Mal Kabul Tamamlandı', message: 'Depo stoğu güncellendi.' })
+      navigate('/wms/inbound')
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+      showNotification({ type: 'error', title: 'Tamamlanamadı', message: message ?? 'Fiş tamamlanamadı' })
+      setShowCompleteModal(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!header) {
+    return <p className="form-hint">Yükleniyor...</p>
+  }
+
+  if (header.status !== 'PENDING') {
+    return (
+      <div>
+        <PageHeader breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Mal Kabul']} title={`Mal Kabul (${header.inboundNo})`} />
+        <div className="card">
+          <p className="form-hint">Bu fiş artık işlenemez (durum: {header.status}).</p>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/wms/inbound')}>
+            Listeye Dön
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const isBarcode = header.entryType === 'BARCODE'
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Depo ve Lojistik Yönetimi', 'İşlemler', 'Mal Kabul Listesi', header.inboundNo ?? '']}
+        title={`Mal Kabul Yap (${header.inboundNo})`}
+        badge={{ icon: isBarcode ? ScanLine : CheckCircle2, text: isBarcode ? 'BARKOD MODU' : 'MANUEL MOD' }}
+      />
+
+      <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
+        <p style={{ margin: 0 }}>
+          <strong>Depo:</strong> {header.warehouseName} &nbsp; | &nbsp; <strong>Tedarikçi:</strong> {header.partyName ?? '-'}
+        </p>
+      </div>
+
+      {isBarcode && (
+        <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
+          <h3 style={{ marginTop: 0 }}>🔍 Barkod Okutun</h3>
+          <form onSubmit={onScan}>
+            <input
+              ref={inputRef}
+              type="text"
+              value={barcodeInput}
+              onChange={(e) => setBarcodeInput(e.target.value)}
+              onBlur={() => setTimeout(() => inputRef.current?.focus(), 50)}
+              autoFocus
+              placeholder="Barkod okutun veya yazıp Enter'a basın..."
+              style={{ fontSize: '1.1rem', padding: '0.75rem' }}
+            />
+          </form>
+        </div>
+      )}
+
+      <div className="report-table-scroll">
+        <table className="items-table">
+          <thead>
+            <tr>
+              <th>Ürün</th>
+              <th style={{ textAlign: 'center' }}>Birim</th>
+              <th style={{ textAlign: 'center' }}>Beklenen Miktar</th>
+              <th style={{ textAlign: 'center' }}>Kabul Edilen Miktar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {header.items.map((it) => (
+              <tr key={it.id}>
+                <td>{it.productName ?? `#${it.productId}`}</td>
+                <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
+                <td style={{ textAlign: 'center' }}>{it.expectedQty}</td>
+                <td style={{ textAlign: 'center' }}>
+                  <input
+                    type="number"
+                    min={0}
+                    disabled={isBarcode}
+                    value={it.acceptedQty ?? 0}
+                    onChange={(e) => setAcceptedQty(it.id!, e.target.value)}
+                    style={{ width: '6rem', textAlign: 'center' }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate('/wms/inbound')}>
+          Vazgeç
+        </button>
+        <button type="button" className="btn btn-primary" onClick={() => setShowCompleteModal(true)}>
+          Mal Kabulü Tamamla
+        </button>
+      </div>
+
+      {showCompleteModal && (
+        <Modal title="Mal Kabulü Tamamla" onClose={() => setShowCompleteModal(false)}>
+          <p>
+            Kabul edilen miktarlar depo stoğuna işlenecek{header.warehouseName ? ` (${header.warehouseName})` : ''}. Bu işlemden sonra fiş
+            üzerinde miktar değişikliği yapılamaz. Onaylıyor musunuz?
+          </p>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setShowCompleteModal(false)}>
+              Vazgeç
+            </button>
+            <button type="button" className="btn btn-primary" disabled={saving} onClick={complete}>
+              Evet, Tamamla
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

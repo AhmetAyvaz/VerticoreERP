@@ -21,4 +21,15 @@ public class WarehouseDto {
     private Boolean isActive;
     /** bkz. PROGRESS madde 135 ([TC-DEPO-004]) - NULL/ALLOW/WARN_AND_ALLOW/BLOCK. */
     private String allowNegativeStock;
+
+    // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları (bkz. Warehouse.java yorumu - tamamen ek).
+    private Boolean isLocationRequired;
+    private Boolean hasInboundStaging;
+    /** ORDER | INVOICE */
+    private String inboundTriggerType;
+    /** MANUAL | BARCODE */
+    private String inboundEntryType;
+    private Boolean hasOutboundStaging;
+    /** ORDER | INVOICE */
+    private String outboundTriggerType;
 }

@@ -24,6 +24,13 @@ import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
 import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
 import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
+// bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
+import { WmsInboundListPage } from './pages/wms/WmsInboundListPage'
+import { WmsInboundProcessPage } from './pages/wms/WmsInboundProcessPage'
+import { WmsOutboundListPage } from './pages/wms/WmsOutboundListPage'
+import { WmsPutawayPage } from './pages/wms/WmsPutawayPage'
+import { WmsCapacityReportPage } from './pages/wms/WmsCapacityReportPage'
+import { WmsLocationInventoryReportPage } from './pages/wms/WmsLocationInventoryReportPage'
 import { StockVoucherFormPage } from './pages/inventory/StockVoucherFormPage'
 import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
@@ -301,6 +308,15 @@ function App() {
           <Route path="inventory/consignment" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/scrap" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
+          {/* bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2 - Mal Kabul. */}
+          <Route path="wms/inbound" element={<WmsInboundListPage />} />
+          <Route path="wms/inbound/process/:id" element={<WmsInboundProcessPage />} />
+          {/* bkz. PROGRESS madde 141 - WMS FAZ 3 - Sevkiyat. */}
+          <Route path="wms/outbound" element={<WmsOutboundListPage />} />
+          <Route path="wms/putaway" element={<WmsPutawayPage />} />
+          {/* bkz. PROGRESS madde 141 - WMS FAZ 5 - Raporlar. */}
+          <Route path="wms/reports/capacity" element={<WmsCapacityReportPage />} />
+          <Route path="wms/reports/location-inventory" element={<WmsLocationInventoryReportPage />} />
           {/* bkz. PROGRESS madde 136 MODÜL 1 - POS Operasyon & Kasa Yönetimi Konsolu (3 sekme). */}
           <Route path="sales/pos-operations" element={<PosOperationsConsolePage />} />
           <Route path="pos/shifts" element={<Navigate to="/sales/pos-operations" replace />} />

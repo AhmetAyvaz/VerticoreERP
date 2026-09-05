@@ -15,6 +15,9 @@ import com.serp.domain.inventory.StockVoucherStatus;
 import com.serp.domain.inventory.StockVoucherType;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.engine.PostingContext;
+import com.serp.events.DomainEvent;
+import com.serp.events.DomainEventDispatcher;
+import com.serp.events.DomainEventType;
 import com.serp.repository.ConsignmentBalanceRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.ProductRepository;
@@ -58,12 +61,15 @@ public class StockVoucherService {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final WarehouseLocationRepository warehouseLocationRepository;
     private final WarehouseLocationService warehouseLocationService;
+    // bkz. PROGRESS madde 141 - WMS otomatik taslak tetikleme (bkz. DomainEventType.DELIVERY_NOTE_CREATED).
+    private final DomainEventDispatcher domainEventDispatcher;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
             ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
-            WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService) {
+            WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
+            DomainEventDispatcher domainEventDispatcher) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -74,6 +80,7 @@ public class StockVoucherService {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.warehouseLocationRepository = warehouseLocationRepository;
         this.warehouseLocationService = warehouseLocationService;
+        this.domainEventDispatcher = domainEventDispatcher;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -480,7 +487,12 @@ public class StockVoucherService {
             dni.setUnitPrice(it.getUnitCost());
             dn.getItems().add(dni);
         }
-        return deliveryNoteRepository.save(dn);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        // bkz. sınıf yorumu üstteki alan - StockVoucherService.createConsignmentDeliveryNote()
+        // DeliveryNoteService.create()'i ÇAĞIRMAZ (bypass), bu yüzden aynı olay burada AYRICA yayınlanır.
+        domainEventDispatcher.publish(DomainEvent.of(DomainEventType.DELIVERY_NOTE_CREATED, saved.getCompanyId(),
+                java.util.Map.of("deliveryNoteId", saved.getId())));
+        return saved;
     }
 
     private void validateHeader(StockVoucher v) {
