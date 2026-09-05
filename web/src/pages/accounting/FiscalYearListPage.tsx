@@ -6,6 +6,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { DateField } from '../../components/DateField'
 
 const STATUS_LABELS: Record<string, string> = { OPEN: 'Açık', CLOSED: 'Kapalı', LOCKED: 'Kilitli' }
 const STATUS_BADGE_CLASS: Record<string, string> = { OPEN: 'status-approved', CLOSED: 'status-draft', LOCKED: 'status-cancelled' }
@@ -144,11 +145,11 @@ export function FiscalYearListPage() {
             <div className="card-field-grid">
               <label>
                 Başlangıç Tarihi
-                <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+                <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
               </label>
               <label>
                 Bitiş Tarihi
-                <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+                <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
               </label>
             </div>
             <div className="card-actions">

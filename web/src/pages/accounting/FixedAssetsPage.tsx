@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface FixedAsset {
   id?: number
@@ -150,7 +151,7 @@ export function FixedAssetsPage() {
           <label>Demirbaş Kodu<input value={form.assetCode} onChange={(e) => setForm({ ...form, assetCode: e.target.value })} /></label>
           <label>Ad<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>Kategori<input value={form.category ?? ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
-          <label>Aktife Giriş Tarihi<input type="date" value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} /></label>
+          <label>Aktife Giriş Tarihi<DateField value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} /></label>
           <label>Maliyet Bedeli<input type="number" step="0.01" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: Number(e.target.value) })} /></label>
           <label>Hurda Değeri<input type="number" step="0.01" value={form.salvageValue} onChange={(e) => setForm({ ...form, salvageValue: Number(e.target.value) })} /></label>
           <label>Faydalı Ömür (yıl)<input type="number" min={1} value={form.usefulLifeYears} onChange={(e) => setForm({ ...form, usefulLifeYears: Number(e.target.value) })} /></label>

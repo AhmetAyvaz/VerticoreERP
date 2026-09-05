@@ -5,6 +5,7 @@ import type { IncomeStatementResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 /**
  * Raporların Ayrı Sayfalara Bölünmesi (kullanıcı talebi, bkz. AGENT_PROGRESS.md) - önceden
@@ -61,11 +62,11 @@ export function IncomeStatementPage() {
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
           <label>
             Başlangıç Tarihi
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </label>
           <label>
             Bitiş Tarihi
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
           <label className="field-checkbox">
             <input type="checkbox" checked={hideZero} onChange={(e) => setHideZero(e.target.checked)} />

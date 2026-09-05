@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 import { formatMoney } from '../../utils/reportExport'
 import { masterDataValue, useMasterData } from '../../hooks/useMasterData'
+import { DateField } from '../../components/DateField'
 
 /** bkz. "İNSAN KAYNAKLARI KURULUM MODÜLÜ VE DİNAMİK PARAMETRE ENTEGRASYONU" master prompt
  * bölüm 3.A - Departman/Ünvan/Çalışma Türü artık HR_DEPARTMENT/HR_JOB_TITLE/
@@ -188,7 +189,7 @@ export function PersonnelListPage() {
           <div className="form-grid-2">
             <label>
               Isten Cikis Tarihi
-              <input type="date" value={terminationDate} onChange={(e) => setTerminationDate(e.target.value)} />
+              <DateField value={terminationDate} onChange={(e) => setTerminationDate(e.target.value)} />
             </label>
             <label className="form-col-span-2">
               Neden

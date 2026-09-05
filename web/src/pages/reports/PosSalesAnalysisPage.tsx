@@ -13,6 +13,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 type ViewTab = 'A' | 'B' | 'C'
 const PAYMENT_TYPE_LABELS: Record<string, string> = {
@@ -124,7 +125,7 @@ export function PosSalesAnalysisPage() {
         <div className="report-toolbar">
           <label>
             Tarih
-            <input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <DateField value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </label>
           <label>
             Başlangıç Saati

@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface RediscountLine {
   checkNoteId: number
@@ -104,7 +105,7 @@ export function NoteRediscountPage() {
         <div className="report-toolbar">
           <label>
             Değerleme Tarihi
-            <input type="date" value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
+            <DateField value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
           </label>
           <label>
             Yıllık Faiz Oranı (%)

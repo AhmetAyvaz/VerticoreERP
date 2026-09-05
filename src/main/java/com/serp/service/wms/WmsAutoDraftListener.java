@@ -61,6 +61,8 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
     }
 
     @Override
+    // bkz. test.md WARNING-10 - commit-sonrası dağıtımda taze işlem DomainEventDispatcher
+    // tarafından sağlanır (dispatchInFreshTransaction); burada REQUIRED yeterli.
     @Transactional
     public void publish(DomainEvent event) {
         if (event.type() != DomainEventType.DELIVERY_NOTE_CREATED) {

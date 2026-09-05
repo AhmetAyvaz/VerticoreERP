@@ -5,6 +5,7 @@ import type { TrialBalanceResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 const LEVEL_LABELS: Record<string, string> = { GRUP: 'Grup', SINIF: 'Sınıf', ANA_HESAP: 'Ana Hesap', ALT_HESAP: 'Alt Hesap' }
 
@@ -131,11 +132,11 @@ export function TrialBalancePage() {
           </label>
           <label>
             Başlangıç Tarihi
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </label>
           <label>
             Bitiş Tarihi
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
           <label>
             Hesap Seviyesi

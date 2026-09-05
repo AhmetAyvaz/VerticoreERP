@@ -12,6 +12,7 @@ import { todayLocalDate } from '../../utils/date'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
+import { DateField } from '../../components/DateField'
 
 const SCREEN_KEY = 'sales.invoices.form'
 
@@ -787,21 +788,18 @@ export function SalesInvoiceFormPage() {
             )}
             <label>
               Fatura Tarihi
-              <input
-                type="date"
-                value={invoiceDate}
+              <DateField value={invoiceDate}
                 min={minInvoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
                 readOnly={!!sourceDeliveryNoteIds?.length}
-                required
-              />
+                required />
               {!!sourceDeliveryNoteIds?.length && (
                 <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
               )}
             </label>
             <label>
               Vade Tarihi
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <DateField value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </label>
             {invoiceProfileActive && (
               <label>
@@ -896,7 +894,7 @@ export function SalesInvoiceFormPage() {
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye Tarihi
-                <input type="date" value={waybillDate} readOnly />
+                <DateField value={waybillDate} readOnly />
                 {!!sourceDeliveryNoteIds?.length && (
                   <span className="form-hint">
                     İrsaliye bağlantısını kaldırmak için{' '}
@@ -1277,7 +1275,7 @@ export function SalesInvoiceFormPage() {
                   <input value={earsiv.paymentAgent} onChange={(e) => setEarsiv({ ...earsiv, paymentAgent: e.target.value })} disabled={isReadOnly} />
                 </label>
                 <label>Ödeme Tarihi
-                  <input type="date" value={earsiv.paymentDate} onChange={(e) => setEarsiv({ ...earsiv, paymentDate: e.target.value })} disabled={isReadOnly} />
+                  <DateField value={earsiv.paymentDate} onChange={(e) => setEarsiv({ ...earsiv, paymentDate: e.target.value })} disabled={isReadOnly} />
                 </label>
                 <label>Kargo Firma Ünvanı
                   <input value={earsiv.carrierName} onChange={(e) => setEarsiv({ ...earsiv, carrierName: e.target.value })} disabled={isReadOnly} />
@@ -1286,7 +1284,7 @@ export function SalesInvoiceFormPage() {
                   <input value={earsiv.carrierVkn} onChange={(e) => setEarsiv({ ...earsiv, carrierVkn: e.target.value })} disabled={isReadOnly} maxLength={11} />
                 </label>
                 <label>Gönderi Tarihi
-                  <input type="date" value={earsiv.shipmentDate} onChange={(e) => setEarsiv({ ...earsiv, shipmentDate: e.target.value })} disabled={isReadOnly} />
+                  <DateField value={earsiv.shipmentDate} onChange={(e) => setEarsiv({ ...earsiv, shipmentDate: e.target.value })} disabled={isReadOnly} />
                 </label>
               </div>
             </details>

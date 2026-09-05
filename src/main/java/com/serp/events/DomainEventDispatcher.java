@@ -3,9 +3,13 @@ package com.serp.events;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Is kodunun cagirdigi tek giris noktasi: kayitli tum {@link
@@ -28,9 +32,12 @@ public class DomainEventDispatcher {
             Boolean.parseBoolean(System.getProperty("serp.events.afterCommit", "true"));
 
     private final List<DomainEventPublisher> publishers;
+    private final ObjectProvider<PlatformTransactionManager> txManagerProvider;
 
-    public DomainEventDispatcher(List<DomainEventPublisher> publishers) {
+    public DomainEventDispatcher(List<DomainEventPublisher> publishers,
+            ObjectProvider<PlatformTransactionManager> txManagerProvider) {
         this.publishers = publishers;
+        this.txManagerProvider = txManagerProvider;
     }
 
     public void publish(DomainEvent event) {
@@ -38,12 +45,31 @@ public class DomainEventDispatcher {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    dispatch(event);
+                    dispatchInFreshTransaction(event);
                 }
             });
         } else {
             dispatch(event);
         }
+    }
+
+    /**
+     * bkz. test.md WARNING-10 - {@code afterCommit()} fazında ilk işlem zaten COMMIT edilmiştir;
+     * bu noktada {@code @Transactional(REQUIRED)} bir publisher yazımların flush EDİLMEDİĞİ
+     * yarı-kapalı bağlama katılır (JPA {@code save()} sonrası {@code id=null} → alt servis
+     * "kayıt bulunamadı: id=null" fırlatır ve WMS otomatik-taslak sessizce oluşmaz). Bu yüzden
+     * commit-sonrası dağıtımı GERÇEKTEN taze bir işlemde çalıştırıyoruz. Senkron (test) yolu
+     * {@code AFTER_COMMIT=false} ile buraya HİÇ girmez - davranışı değişmez.
+     */
+    private void dispatchInFreshTransaction(DomainEvent event) {
+        PlatformTransactionManager txManager = txManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            dispatch(event);
+            return;
+        }
+        TransactionTemplate tpl = new TransactionTemplate(txManager);
+        tpl.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tpl.executeWithoutResult(status -> dispatch(event));
     }
 
     private void dispatch(DomainEvent event) {

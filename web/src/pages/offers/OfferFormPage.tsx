@@ -9,6 +9,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '../orders/orderShared'
+import { DateField } from '../../components/DateField'
 
 interface Line {
   id?: number
@@ -217,11 +218,11 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
               </label>
               <label>
                 Teklif Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
-                <input type="date" value={offerDate} onChange={(e) => setOfferDate(e.target.value)} disabled={readOnly} required />
+                <DateField value={offerDate} onChange={(e) => setOfferDate(e.target.value)} disabled={readOnly} required />
               </label>
               <label>
                 Son Geçerlilik Tarihi
-                <input type="date" value={validUntilDate} onChange={(e) => setValidUntilDate(e.target.value)} disabled={readOnly} />
+                <DateField value={validUntilDate} onChange={(e) => setValidUntilDate(e.target.value)} disabled={readOnly} />
               </label>
               <label>
                 Revizyon No

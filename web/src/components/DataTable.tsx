@@ -3,6 +3,7 @@ import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePermissions } from '../hooks/usePermissions'
 import { PortalMenu } from './PortalMenu'
+import { DateField } from './DateField'
 
 export type FilterType = 'text' | 'numberRange' | 'enum' | 'dateRange'
 
@@ -649,11 +650,11 @@ export function DataTable<T>({
                   <div className="data-table-date-filter-popover">
                     <label>
                       Başlangıç
-                      <input type="date" value={range.from ?? ''} onChange={(e) => updateFilter(col.key, { ...range, from: e.target.value || undefined })} />
+                      <DateField value={range.from ?? ''} onChange={(e) => updateFilter(col.key, { ...range, from: e.target.value || undefined })} />
                     </label>
                     <label>
                       Bitiş
-                      <input type="date" value={range.to ?? ''} onChange={(e) => updateFilter(col.key, { ...range, to: e.target.value || undefined })} />
+                      <DateField value={range.to ?? ''} onChange={(e) => updateFilter(col.key, { ...range, to: e.target.value || undefined })} />
                     </label>
                     {active && (
                       <button type="button" className="data-table-filter-clear" onClick={() => updateFilter(col.key, undefined)}>
@@ -835,28 +836,22 @@ export function DataTable<T>({
                 )}
                 {col.filterType === 'dateRange' && (
                   <div style={{ display: 'flex', gap: 4 }}>
-                    <input
-                      type="date"
-                      style={{ width: '7.5rem' }}
+                    <DateField style={{ width: '7.5rem' }}
                       value={(filters[col.key] as DateRangeFilter)?.from ?? ''}
                       onChange={(e) =>
                         updateFilter(col.key, {
                           ...(filters[col.key] as DateRangeFilter),
                           from: e.target.value === '' ? undefined : e.target.value,
                         })
-                      }
-                    />
-                    <input
-                      type="date"
-                      style={{ width: '7.5rem' }}
+                      } />
+                    <DateField style={{ width: '7.5rem' }}
                       value={(filters[col.key] as DateRangeFilter)?.to ?? ''}
                       onChange={(e) =>
                         updateFilter(col.key, {
                           ...(filters[col.key] as DateRangeFilter),
                           to: e.target.value === '' ? undefined : e.target.value,
                         })
-                      }
-                    />
+                      } />
                   </div>
                 )}
                 {col.filterType === 'enum' && (

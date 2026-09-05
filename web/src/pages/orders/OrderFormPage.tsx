@@ -9,6 +9,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
+import { DateField } from '../../components/DateField'
 
 interface Line {
   id?: number
@@ -267,11 +268,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               </label>
               <label>
                 Sipariş Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
-                <input type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} disabled={readOnly} required />
+                <DateField value={orderDate} onChange={(e) => setOrderDate(e.target.value)} disabled={readOnly} required />
               </label>
               <label>
                 {kind === 'SALES' ? 'Vaat Edilen Teslim Tarihi' : 'Beklenen Teslim Tarihi'}
-                <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} disabled={readOnly} />
+                <DateField value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} disabled={readOnly} />
               </label>
               <label>
                 {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}

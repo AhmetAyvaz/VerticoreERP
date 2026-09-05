@@ -5,6 +5,7 @@ import type { CashBankAccount } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface Provider {
   id: number
@@ -245,11 +246,11 @@ export function MealTicketReconciliationPage() {
           </label>
           <label>
             Başlangıç
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateField value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label>
             Bitiş
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <DateField value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
           <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy || !providerId}>
             {busy ? 'Hesaplanıyor…' : 'Tahsilatları Getir'}

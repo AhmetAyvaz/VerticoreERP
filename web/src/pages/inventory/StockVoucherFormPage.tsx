@@ -14,6 +14,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 /**
  * bkz. PROGRESS madde 138/139 - Merkezi Stok Fişi girişi MODAL DEĞİL, Yevmiye Fişi ekranıyla
@@ -327,7 +328,7 @@ export function StockVoucherFormPage() {
             </label>
             <label>
               Fiş Tarihi
-              <input type="date" value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
+              <DateField value={voucherDate} onChange={(e) => setVoucherDate(e.target.value)} />
             </label>
 
             {voucherType === 'CONSIGNMENT' && (

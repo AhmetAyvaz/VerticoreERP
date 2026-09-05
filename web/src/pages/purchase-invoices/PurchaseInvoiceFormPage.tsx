@@ -8,6 +8,7 @@ import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/
 import { todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
+import { DateField } from '../../components/DateField'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -296,20 +297,17 @@ export function PurchaseInvoiceFormPage() {
             )}
             <label>
               Fatura Tarihi
-              <input
-                type="date"
-                value={invoiceDate}
+              <DateField value={invoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
                 readOnly={!!sourceDeliveryNoteIds?.length}
-                required
-              />
+                required />
               {!!sourceDeliveryNoteIds?.length && (
                 <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
               )}
             </label>
             <label>
               Vade Tarihi
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <DateField value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </label>
             {invoiceProfileActive && (
               <label>
@@ -397,7 +395,7 @@ export function PurchaseInvoiceFormPage() {
             {waybillActive && showWaybillInfo && (
               <label>
                 İrsaliye Tarihi
-                <input type="date" value={waybillDate} readOnly />
+                <DateField value={waybillDate} readOnly />
                 {!!sourceDeliveryNoteIds?.length && (
                   <span className="form-hint">
                     İrsaliye bağlantısını kaldırmak için{' '}
@@ -530,12 +528,9 @@ export function PurchaseInvoiceFormPage() {
                             />
                           )}
                           {product.trackingType === 'LOT_EXPIRY' && (
-                            <input
-                              type="date"
-                              title="Son Kullanma Tarihi"
+                            <DateField title="Son Kullanma Tarihi"
                               value={item.expiryDate ?? ''}
-                              onChange={(e) => updateItem(index, { expiryDate: e.target.value })}
-                            />
+                              onChange={(e) => updateItem(index, { expiryDate: e.target.value })} />
                           )}
                         </div>
                       ) : !product?.isCatchWeight ? (

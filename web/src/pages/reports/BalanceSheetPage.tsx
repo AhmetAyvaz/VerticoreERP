@@ -5,6 +5,7 @@ import type { BalanceSheetResponse, BalanceSheetRow } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 type DetailLevel = 'TUMU' | 'OZET' | 'ANA_HESAP' | 'ALT_HESAP'
 
@@ -126,7 +127,7 @@ export function BalanceSheetPage() {
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
           <label>
             Tarih İtibarıyla
-            <input type="date" value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} />
+            <DateField value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} />
           </label>
           <label>
             Görünüm

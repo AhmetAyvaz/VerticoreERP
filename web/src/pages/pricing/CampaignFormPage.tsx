@@ -6,6 +6,7 @@ import type { Campaign, CampaignCondition, CampaignReward, Category, Customer, P
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 type ConditionRow = CampaignCondition & { key: number }
 type RewardRow = CampaignReward & { key: number }
@@ -199,11 +200,11 @@ export function CampaignFormPage() {
                 </label>
                 <label>
                   Başlangıç Tarihi <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+                  <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
                 </label>
                 <label>
                   Bitiş Tarihi <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
+                  <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} required />
                 </label>
                 <label>
                   Kullanım Limiti <span className="form-hint">(boş = sınırsız)</span>

@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 /** bkz. PROGRESS madde 126 FAZ 4 - Fiyat Listesi başlık + kademeli satır editörü + toplu güncelleme. */
 type Row = PriceListItem & { key: number }
@@ -143,11 +144,11 @@ export function PriceListDetailPage() {
             </label>
             <label>
               Geçerlilik Başlangıç
-              <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+              <DateField value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
             </label>
             <label>
               Geçerlilik Bitiş
-              <input type="date" value={validTo} onChange={(e) => setValidTo(e.target.value)} />
+              <DateField value={validTo} onChange={(e) => setValidTo(e.target.value)} />
             </label>
             <label className="field-checkbox form-col-span-2">
               <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />

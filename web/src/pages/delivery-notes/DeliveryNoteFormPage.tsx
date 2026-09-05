@@ -8,6 +8,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 import { todayLocalDate } from '../../utils/date'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { DateField } from '../../components/DateField'
 
 interface Line {
   productId: string
@@ -401,13 +402,10 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {deliveryDateActive && (
               <label>
                 Duzenleme Tarihi{deliveryDateRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <input
-                  type="date"
-                  value={deliveryDate}
+                <DateField value={deliveryDate}
                   onChange={(e) => setDeliveryDate(e.target.value)}
                   required={deliveryDateRequired}
-                  disabled={isReadOnly}
-                />
+                  disabled={isReadOnly} />
               </label>
             )}
             {actualShipDateActive && (
@@ -573,13 +571,10 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                           />
                         )}
                         {lineProduct.trackingType === 'LOT_EXPIRY' && direction !== 'SALES' && (
-                          <input
-                            type="date"
-                            title="Son Kullanma Tarihi"
+                          <DateField title="Son Kullanma Tarihi"
                             value={line.expiryDate ?? ''}
                             onChange={(e) => updateLine(index, { expiryDate: e.target.value })}
-                            disabled={isReadOnly}
-                          />
+                            disabled={isReadOnly} />
                         )}
                       </div>
                     ) : !lineProduct?.isCatchWeight ? (

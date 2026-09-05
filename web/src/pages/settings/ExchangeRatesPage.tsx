@@ -3,6 +3,7 @@ import { Coins, Plus } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { DateField } from '../../components/DateField'
 
 interface Rate {
   id?: number
@@ -51,7 +52,7 @@ export function ExchangeRatesPage() {
         <div className="card">
           <div className="form-grid-3">
             <label>Para Birimi<input value={form.currencyCode} maxLength={3} onChange={(e) => setForm({ ...form, currencyCode: e.target.value.toUpperCase() })} /></label>
-            <label>Tarih<input type="date" value={form.rateDate} onChange={(e) => setForm({ ...form, rateDate: e.target.value })} /></label>
+            <label>Tarih<DateField value={form.rateDate} onChange={(e) => setForm({ ...form, rateDate: e.target.value })} /></label>
             <label>Döviz Satış *<input type="number" step="0.0001" value={form.sellingRate} onChange={(e) => setForm({ ...form, sellingRate: Number(e.target.value) })} /></label>
             <label>Döviz Alış<input type="number" step="0.0001" value={form.buyingRate ?? ''} onChange={(e) => setForm({ ...form, buyingRate: e.target.value ? Number(e.target.value) : undefined })} /></label>
             <label>Efektif Alış<input type="number" step="0.0001" value={form.effectiveBuying ?? ''} onChange={(e) => setForm({ ...form, effectiveBuying: e.target.value ? Number(e.target.value) : undefined })} /></label>

@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface FxLine {
   scope: string
@@ -112,7 +113,7 @@ export function FxRevaluationPage() {
         <div className="report-toolbar">
           <label>
             Degerleme Tarihi
-            <input type="date" value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
+            <DateField value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
           </label>
           <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy}>
             {busy ? 'Hesaplaniyor…' : 'Acik Dovizli Bakiyeleri Getir'}

@@ -9,6 +9,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { sanitizeIban } from '../../utils/iban'
+import { DateField } from '../../components/DateField'
 
 const DOC_TYPE_LABELS: Record<string, string> = {
   EHLIYET: 'Ehliyet',
@@ -228,7 +229,7 @@ export function EmployeeFormPage() {
               </label>
               <label>
                 Ise Giris Tarihi *
-                <input ref={hireDateRef} type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} />
+                <DateField ref={hireDateRef} value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} />
               </label>
               <label>
                 Net Maas (net-sozlesme)
@@ -315,7 +316,7 @@ export function EmployeeFormPage() {
               </label>
               <label>
                 Dogum Tarihi
-                <input type="date" value={form.birthDate ?? ''} onChange={(e) => setForm({ ...form, birthDate: e.target.value || undefined })} />
+                <DateField value={form.birthDate ?? ''} onChange={(e) => setForm({ ...form, birthDate: e.target.value || undefined })} />
               </label>
               <label>
                 SGK Sicil No

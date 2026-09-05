@@ -5,6 +5,7 @@ import { BarChart3, ChevronDown, ChevronRight, DollarSign, FileSpreadsheet, Prin
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 type Preset = 'THIS_MONTH' | 'THIS_QUARTER' | 'THIS_YEAR' | 'CUSTOM'
 type ComparisonMode = 'NONE' | 'PREVIOUS_YEAR' | 'PREVIOUS_PERIOD'
@@ -150,25 +151,19 @@ export function ProfitLossStatementPage() {
           </label>
           <label>
             Başlangıç
-            <input
-              type="date"
-              value={from}
+            <DateField value={from}
               onChange={(e) => {
                 setFrom(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           <label>
             Bitiş
-            <input
-              type="date"
-              value={to}
+            <DateField value={to}
               onChange={(e) => {
                 setTo(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           <label>
             Karşılaştırma Dönemi

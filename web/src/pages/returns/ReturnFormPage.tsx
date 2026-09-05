@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { ReturnPrefill } from '../../api/types'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 interface Line {
   productId: number
@@ -224,7 +225,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
         <div className="card-field-grid">
           <label>
             İade Tarihi
-            <input type="date" value={creditNoteDate} onChange={(e) => setCreditNoteDate(e.target.value)} required disabled={!!success} />
+            <DateField value={creditNoteDate} onChange={(e) => setCreditNoteDate(e.target.value)} required disabled={!!success} />
           </label>
           <label>
             Neden

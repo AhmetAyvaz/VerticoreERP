@@ -3,6 +3,7 @@ import { Scale } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface Row {
   ledger: string
@@ -47,7 +48,7 @@ export function SubLedgerReconciliationPage() {
         <div className="report-toolbar">
           <label>
             Tarih İtibarıyla
-            <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+            <DateField value={asOf} onChange={(e) => setAsOf(e.target.value)} />
           </label>
           <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
             {loading ? 'Kontrol ediliyor…' : 'Mutabakatı Çalıştır'}

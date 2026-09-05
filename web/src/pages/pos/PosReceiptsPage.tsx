@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
 import { PosReceiptPrintModal } from './PosTerminalPage'
+import { DateField } from '../../components/DateField'
 
 const money = (n?: number) => `${formatMoney(n ?? 0)} TRY`
 
@@ -428,7 +429,7 @@ function ZReportModal({
       <div className="card-field-grid">
         <label>
           Tarih
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label>
           Depo (opsiyonel — boş: tüm depolar)

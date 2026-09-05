@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { Drawer } from '../../components/Drawer'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface NoteRef { id: number; number: string; estimatedTotal: number }
 interface GroupPreview {
@@ -89,9 +90,9 @@ export function PeriodEndBulkInvoiceDrawer({ onClose, onDone }: { onClose: () =>
       }
     >
       <div className="report-toolbar">
-        <label>Başlangıç<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label>Bitiş<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <label>Fatura Tarihi<input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></label>
+        <label>Başlangıç<DateField value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>Bitiş<DateField value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label>Fatura Tarihi<DateField value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></label>
         <button className="btn btn-secondary" onClick={doPreview} disabled={busy}><RefreshCw size={14} /> Ön İzlemeyi Yenile</button>
         <button className="btn btn-primary" onClick={doRun} disabled={busy || !preview || selectedGroups.length === 0}><Play size={14} /> Faturaları Üret</button>
       </div>

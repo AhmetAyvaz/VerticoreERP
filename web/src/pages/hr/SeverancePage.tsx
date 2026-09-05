@@ -5,6 +5,7 @@ import type { Employee, SeveranceCalc } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 /**
  * bkz. PROGRESS madde 132 FAZ A ([TC-BORDRO-017]) - Kıdem & İhbar Tazminatı hesaplama ekranı.
@@ -106,7 +107,7 @@ export function SeverancePage() {
           </label>
           <label>
             Cikis Tarihi *
-            <input type="date" value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
+            <DateField value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
           </label>
           <label>
             Cikis Nedeni

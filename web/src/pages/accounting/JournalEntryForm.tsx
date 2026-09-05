@@ -4,6 +4,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { ChartOfAccount, Customer, JournalEntry, JournalEntryLine, Supplier } from '../../api/types'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 const ENTRY_TYPE_LABELS: Record<string, string> = {
   ACILIS: 'Açılış Fişi',
@@ -194,7 +195,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
         </label>
         <label>
           Tarih <span style={{ color: 'var(--color-danger)' }}>*</span>
-          <input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
+          <DateField value={entryDate} onChange={(e) => setEntryDate(e.target.value)} required />
         </label>
         <label style={{ flex: '1 1 260px' }}>
           Fiş Açıklaması
@@ -268,12 +269,9 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                     {/* bkz. sınıf yorumu - "Belge Tarihi & No" küçük yazı tipi/sıkıştırılmış
                         input'larla (Fatura'daki İskonto hücresiyle AYNI kompaktlık ilkesi). */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                      <input
-                        type="date"
-                        value={line.documentDate ?? ''}
+                      <DateField value={line.documentDate ?? ''}
                         onChange={(e) => updateLine(line._key, { documentDate: e.target.value || undefined })}
-                        style={{ padding: '0.2rem 0.3rem', fontSize: '0.75rem' }}
-                      />
+                        style={{ padding: '0.2rem 0.3rem', fontSize: '0.75rem' }} />
                       <input
                         value={line.documentNumber ?? ''}
                         onChange={(e) => updateLine(line._key, { documentNumber: e.target.value || undefined })}

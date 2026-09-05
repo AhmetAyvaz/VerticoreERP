@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal'
 import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 interface BulkActionResult {
   succeeded: number[]
@@ -160,7 +161,7 @@ export function BulkInvoiceActionsBar({
             </label>
             <label>
               Tahsilat Tarihi
-              <input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
+              <DateField value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
             </label>
             <label>
               Ödeme Yöntemi

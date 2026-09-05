@@ -6,6 +6,7 @@ import type { AgreementRule, CommercialAgreement, Customer, PriceList, Supplier 
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
+import { DateField } from '../../components/DateField'
 
 /** bkz. PROGRESS madde 126 FAZ 4 - Cari Anlaşma başlık + İskonto/Fiyat Matrisi editörü. */
 type Row = AgreementRule & { key: number }
@@ -200,11 +201,11 @@ export function AgreementDetailPage() {
             <label />
             <label>
               Geçerlilik Başlangıç
-              <input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} disabled={readOnly} />
+              <DateField value={validFrom} onChange={(e) => setValidFrom(e.target.value)} disabled={readOnly} />
             </label>
             <label>
               Geçerlilik Bitiş
-              <input type="date" value={validTo} onChange={(e) => setValidTo(e.target.value)} disabled={readOnly} />
+              <DateField value={validTo} onChange={(e) => setValidTo(e.target.value)} disabled={readOnly} />
             </label>
             <label className="form-col-span-2">
               Notlar

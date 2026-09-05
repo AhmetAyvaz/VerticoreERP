@@ -7,6 +7,7 @@ import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 type Preset = 'THIS_MONTH' | 'LAST_3_MONTHS' | 'THIS_YEAR' | 'CUSTOM'
 
@@ -138,25 +139,19 @@ export function SupplierPurchaseAnalysisPage() {
           </label>
           <label>
             Başlangıç
-            <input
-              type="date"
-              value={from}
+            <DateField value={from}
               onChange={(e) => {
                 setFrom(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           <label>
             Bitiş
-            <input
-              type="date"
-              value={to}
+            <DateField value={to}
               onChange={(e) => {
                 setTo(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           {!groupsForbidden && (
             <label>

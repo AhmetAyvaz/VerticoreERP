@@ -8,6 +8,7 @@ import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinition
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
+import { DateField } from '../../components/DateField'
 
 const SCREEN_KEY = 'finance.transactions.form'
 const BACK_ROUTE = '/finance/transactions'
@@ -341,7 +342,7 @@ export function PaymentFormPage() {
             {paymentDateActive && (
               <label>
                 Tarih{paymentDateRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required={paymentDateRequired} />
+                <DateField value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required={paymentDateRequired} />
               </label>
             )}
           </div>
@@ -399,7 +400,7 @@ export function PaymentFormPage() {
               </label>
               <label>
                 Tarih
-                <input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required />
+                <DateField value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required />
               </label>
               <label className="form-col-span-2">
                 Açıklama
@@ -527,7 +528,7 @@ export function PaymentFormPage() {
               </label>
               <label>
                 Vade Tarihi{checkDueDate === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <input type="date" value={checkDueDate} onChange={(e) => setCheckDueDate(e.target.value)} required />
+                <DateField value={checkDueDate} onChange={(e) => setCheckDueDate(e.target.value)} required />
               </label>
               <label>
                 Tutar

@@ -4,6 +4,7 @@ import com.serp.domain.pos.PosShift;
 import com.serp.repository.PosShiftRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.SystemParameterService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -24,10 +25,13 @@ public class PosShiftController {
 
     private final PosShiftRepository repository;
     private final EntityManager em;
+    private final SystemParameterService systemParameterService;
 
-    public PosShiftController(PosShiftRepository repository, EntityManager em) {
+    public PosShiftController(PosShiftRepository repository, EntityManager em,
+            SystemParameterService systemParameterService) {
         this.repository = repository;
         this.em = em;
+        this.systemParameterService = systemParameterService;
     }
 
     @GetMapping
@@ -52,6 +56,12 @@ public class PosShiftController {
     public PosShift open(@RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
         Long userId = CurrentUser.get().userId();
+        // bkz. test.md KAT-POS-06 - POS modülü kapalıyken sıcak-satış fişi PosReceiptService'te
+        // zaten reddediliyordu ama vardiya AÇILABİLİYORDU (toggle tutarsızlığı). Vardiya da aynı
+        // POS_ENABLED parametresine tabi olmalı - kapalı modülde açık vardiya bırakmanın anlamı yok.
+        if (!systemParameterService.getBoolean(companyId, "POS_ENABLED", true)) {
+            throw new BusinessRuleViolationException("POS Terminali modülü bu şirket için kapalı.");
+        }
         Long registerId = body.get("registerId") == null ? null : Long.valueOf(String.valueOf(body.get("registerId")));
         // bkz. PROGRESS madde 136 - kasa bazında tek açık vardiya kuralı (çoklu kasa mimarisi).
         if (registerId != null

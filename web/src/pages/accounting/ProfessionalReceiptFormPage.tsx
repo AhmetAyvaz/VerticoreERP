@@ -5,6 +5,7 @@ import type { CashBankAccount, ProfessionalReceipt } from '../../api/types'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 /**
  * bkz. PROGRESS madde 140 - e-SMM / e-Müstahsil Makbuzu girişi artık MODAL/INLINE FORM DEĞİL,
@@ -158,7 +159,7 @@ export function ProfessionalReceiptFormPage() {
             </label>
             <label>
               Tarih
-              <input type="date" value={receiptDate} onChange={(e) => setReceiptDate(e.target.value)} />
+              <DateField value={receiptDate} onChange={(e) => setReceiptDate(e.target.value)} />
             </label>
             <label style={{ minWidth: '14rem' }}>
               Taraf (Ad Soyad / Ünvan)

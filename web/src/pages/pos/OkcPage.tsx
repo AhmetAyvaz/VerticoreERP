@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 interface Device { id: number; deviceSerial: string; deviceLabel?: string; isActive: boolean }
 interface ZReport {
@@ -74,7 +75,7 @@ export function OkcPage({ embedded = false }: { embedded?: boolean }) {
         {mode === 'A' ? (
           <div>
             <div className="report-toolbar">
-              <label>Mutabakat Tarihi<input type="date" value={reconDate} onChange={(e) => setReconDate(e.target.value)} /></label>
+              <label>Mutabakat Tarihi<DateField value={reconDate} onChange={(e) => setReconDate(e.target.value)} /></label>
               <button className="btn btn-primary" onClick={runRecon}><RefreshCw size={14} /> Z-Raporu ile Kıyasla</button>
             </div>
             {recon && (
@@ -105,7 +106,7 @@ export function OkcPage({ embedded = false }: { embedded?: boolean }) {
             <div className="form-grid-4">
               <label>Cihaz<select value={z.deviceSerial} onChange={(e) => setZ({ ...z, deviceSerial: e.target.value })}><option value="">Seç…</option>{devices.map((d) => <option key={d.id} value={d.deviceSerial}>{d.deviceSerial}</option>)}</select></label>
               <label>Z No<input type="number" value={z.reportNo} onChange={(e) => setZ({ ...z, reportNo: e.target.value })} /></label>
-              <label>Tarih<input type="date" value={z.reportDate} onChange={(e) => setZ({ ...z, reportDate: e.target.value })} /></label>
+              <label>Tarih<DateField value={z.reportDate} onChange={(e) => setZ({ ...z, reportDate: e.target.value })} /></label>
               <label>Brüt Satış<input type="number" value={z.grossSales} onChange={(e) => setZ({ ...z, grossSales: e.target.value })} /></label>
               <label>KDV<input type="number" value={z.vatTotal} onChange={(e) => setZ({ ...z, vatTotal: e.target.value })} /></label>
               <label>Nakit<input type="number" value={z.cashTotal} onChange={(e) => setZ({ ...z, cashTotal: e.target.value })} /></label>

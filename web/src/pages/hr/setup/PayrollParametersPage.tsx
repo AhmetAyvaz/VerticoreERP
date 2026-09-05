@@ -3,6 +3,7 @@ import { SlidersHorizontal, Plus, Trash2 } from 'lucide-react'
 import { apiClient } from '../../../api/client'
 import { PageHeader } from '../../../components/PageHeader'
 import { useNotification } from '../../../layout/NotificationContext'
+import { DateField } from '../../../components/DateField'
 
 interface ParamVersion {
   id?: number
@@ -74,7 +75,7 @@ export function PayrollParametersPage() {
               <datalist id="hr-param-keys">{KNOWN_KEYS.map((k) => <option key={k} value={k} />)}</datalist>
             </label>
             <label>Geçerlilik Başlangıcı *
-              <input type="date" value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
+              <DateField value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
             </label>
             <label>Değer *
               <input value={form.paramValue} onChange={(e) => setForm({ ...form, paramValue: e.target.value })}

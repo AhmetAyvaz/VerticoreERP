@@ -8,6 +8,7 @@ import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 const CHART_COLORS = ['#4f46e5', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#9333ea']
 const safePct = (n: unknown) => (Number.isFinite(Number(n)) ? Number(n) : 0)
@@ -172,25 +173,19 @@ export function B2bSalesAnalysisPage() {
           </label>
           <label>
             Başlangıç
-            <input
-              type="date"
-              value={from}
+            <DateField value={from}
               onChange={(e) => {
                 setFrom(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           <label>
             Bitiş
-            <input
-              type="date"
-              value={to}
+            <DateField value={to}
               onChange={(e) => {
                 setTo(e.target.value)
                 setPreset('CUSTOM')
-              }}
-            />
+              }} />
           </label>
           {!groupsForbidden && (
             <label>

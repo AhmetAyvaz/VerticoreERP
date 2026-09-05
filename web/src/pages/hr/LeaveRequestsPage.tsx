@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
+import { DateField } from '../../components/DateField'
 
 const STATUS_LABELS: Record<string, string> = { BEKLIYOR: 'Bekliyor', ONAYLANDI: 'Onaylandı', REDDEDILDI: 'Reddedildi' }
 const STATUS_BADGE: Record<string, string> = { BEKLIYOR: 'status-pending', ONAYLANDI: 'status-approved', REDDEDILDI: 'status-cancelled' }
@@ -180,11 +181,11 @@ export function LeaveRequestsPage() {
             </label>
             <label>
               Baslangic Tarihi *
-              <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+              <DateField value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
             </label>
             <label>
               Bitis Tarihi *
-              <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+              <DateField value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
             </label>
             <label className="form-col-span-2">
               Aciklama

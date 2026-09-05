@@ -8,6 +8,7 @@ import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { DateField } from '../../components/DateField'
 
 const BUCKET_LABELS: Record<string, string> = {
   NOT_DUE: 'Vadesi Gelmemiş',
@@ -120,7 +121,7 @@ export function SupplierAgingAnalysisPage() {
         <div className="report-toolbar">
           <label>
             Baz Tarihi
-            <input type="date" value={baseDate} onChange={(e) => setBaseDate(e.target.value)} />
+            <DateField value={baseDate} onChange={(e) => setBaseDate(e.target.value)} />
           </label>
           {!groupsForbidden && (
             <label>
