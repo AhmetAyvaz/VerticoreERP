@@ -29,6 +29,11 @@ public class ProductDto {
     private BigDecimal qtyReserved;
     /** bkz. PROGRESS madde 116 bölüm 6/33 - salt-okunur; onaylı satın alma siparişlerince beklenen tedarik. */
     private BigDecimal qtyOnWay;
+    /** bkz. test.md MINOR (KAT-STOK-02/13) - hesaplanmış, salt-okunur alanlar: kullanılabilir stok
+     * ({@code currentStock - qtyReserved}) ve güncel hareketli ortalama maliyet - ürün kartında
+     * gösterilebilsin diye DTO'ya eklendi. */
+    private BigDecimal availableStock;
+    private BigDecimal movingAvgCost;
     private String shelfLocationCode;
     private Boolean isActive;
     /** bkz. GÖREV bölüm 2-3 (madde 45) - eski tekil `barcode` yerine Sistem+Harici barkodların dinamik dizisi. */

@@ -484,6 +484,11 @@ public class ProductController {
         // currentStock - qtyReserved; "Beklenen Tedarik" = qtyOnWay (frontend türetir/gösterir).
         dto.setQtyReserved(product.getQtyReserved());
         dto.setQtyOnWay(product.getQtyOnWay());
+        // bkz. test.md MINOR (KAT-STOK-02/13) - hesaplanmış alanları DTO'da hazır sun.
+        java.math.BigDecimal cs = product.getCurrentStock() == null ? java.math.BigDecimal.ZERO : product.getCurrentStock();
+        java.math.BigDecimal qr = product.getQtyReserved() == null ? java.math.BigDecimal.ZERO : product.getQtyReserved();
+        dto.setAvailableStock(cs.subtract(qr));
+        dto.setMovingAvgCost(product.getMovingAvgCost());
         dto.setShelfLocationCode(product.getShelfLocationCode());
         dto.setIsActive(product.getIsActive());
         dto.setCategoryId(product.getCategoryId());
