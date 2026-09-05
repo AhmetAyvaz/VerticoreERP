@@ -64,6 +64,42 @@ class SalesOrderServiceIntegrationTest {
     @Autowired EntityManager entityManager;
 
     @MockBean EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    @Autowired com.serp.service.pricing.CampaignService campaignService;
+
+    /** bkz. test.md WARNING-2 - siparişten dönüşen faturaya SEPET (BASKET) kampanyası uygulanır. */
+    @Test
+    void basketCampaign_appliedOnOrderToInvoiceConversion() {
+        Customer c = customer("MUS-KMP-B");
+        Product p = product("URN-KMP-B");
+        Warehouse w = warehouse();
+
+        var dto = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignDto();
+        dto.setCode("OTI-BASKET-" + System.nanoTime());
+        dto.setName("Sepet %10 / 5000");
+        dto.setCampaignType("BASKET");
+        dto.setStartDate(java.time.LocalDateTime.now().minusDays(1));
+        dto.setEndDate(java.time.LocalDateTime.now().plusDays(1));
+        dto.setPriority(1);
+        var cond = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignConditionDto();
+        cond.setMinAmount(new BigDecimal("5000"));
+        dto.setConditions(java.util.List.of(cond));
+        var rw = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignRewardDto();
+        rw.setDiscountRate(new BigDecimal("10"));
+        dto.setRewards(java.util.List.of(rw));
+        campaignService.create(COMPANY, dto);
+
+        // 100 adet × 100 TL = 10.000 net (eşik 5.000 aşılır) → %10 sepet indirimi = 1.000
+        SalesOrder order = salesOrderService.create(COMPANY, 1L, order(c, w, p, "100", "100"));
+        salesOrderService.submitForApproval(COMPANY, order.getId());
+        salesOrderService.approve(COMPANY, order.getId());
+        boundary();
+
+        Invoice inv = salesOrderToInvoiceService.convert(COMPANY, 1L, order.getId(), null);
+        assertThat(inv.getBasketCampaignDiscountAmount()).isEqualByComparingTo("1000.00");
+        assertThat(inv.getBasketCampaignId()).isNotNull();
+        assertThat(inv.getNetTotal()).isEqualByComparingTo("9000.00");   // 10.000 - 1.000
+        assertThat(inv.getVatTotal()).isEqualByComparingTo("1800.00");   // 2.000 × 0.9
+    }
 
     private void boundary() {
         entityManager.flush();

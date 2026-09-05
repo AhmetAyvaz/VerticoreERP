@@ -348,6 +348,18 @@ public class DeliveryNoteController {
      * SİMETRİK). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<DeliveryNoteDto> approve(@PathVariable Long id) {
+        // bkz. test.md WARNING-9 - "Fiili Sevk Tarihi/Saati" onaya basıldığında hâlâ boşsa, fiili
+        // sevkin ONAY ANI olduğu varsayımıyla "şimdi" ile doldurulur (kullanıcıyı forma geri
+        // göndermek yerine); kullanıcı önceden girmişse dokunulmaz. Sipariş→irsaliye otomatik
+        // dönüşümünde bu alan boş geldiğinden zincir onayı da böylece kırılmaz.
+        Long companyId = CurrentUser.get().companyId();
+        deliveryNoteRepository.findById(id)
+                .filter(dn -> companyId.equals(dn.getCompanyId()))
+                .filter(dn -> dn.getStatus() == DeliveryNoteStatus.OPEN && dn.getActualShipDate() == null)
+                .ifPresent(dn -> {
+                    dn.setActualShipDate(java.time.LocalDateTime.now());
+                    deliveryNoteRepository.save(dn);
+                });
         validateHeaderForApproval(id);
         DeliveryNote dn = deliveryNoteService.approve(id);
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));

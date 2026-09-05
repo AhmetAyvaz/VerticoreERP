@@ -119,6 +119,11 @@ public class CampaignEngine {
 
             List<Campaign> matching = candidates.stream()
                     .filter(c -> matches(c, conditionsByCampaign.getOrDefault(c.getId(), List.of()), product, customer, qty))
+                    // bkz. test.md CRITICAL-1 - etkin bir ödülü OLMAYAN (negatif/sıfır oran, negatif
+                    // tutar, ya da hiç ödülü olmayan - eski bozuk veri) kampanya aday listesinden
+                    // ÇIKARILIR; aksi halde non-stackable seçimde "kazanıp" hiçbir indirim üretmez
+                    // ve aynı kapsamdaki geçerli kampanyaları gölgeler.
+                    .filter(c -> hasEffectiveReward(rewardsByCampaign.getOrDefault(c.getId(), List.of())))
                     .toList();
             if (matching.isEmpty()) {
                 continue;
@@ -274,6 +279,8 @@ public class CampaignEngine {
 
         List<Campaign> matching = basket.stream()
                 .filter(c -> basketMatches(condsByCampaign.getOrDefault(c.getId(), List.of()), docNet, customer))
+                // bkz. test.md CRITICAL-1 - etkin ödülü olmayan sepet kampanyası da gölgeleme yapmasın.
+                .filter(c -> hasEffectiveReward(rewardsByCampaign.getOrDefault(c.getId(), List.of())))
                 .toList();
         if (matching.isEmpty()) {
             return Optional.empty();
@@ -353,6 +360,25 @@ public class CampaignEngine {
             }
         }
         return !hasThreshold || thresholdMet;
+    }
+
+    /** bkz. test.md CRITICAL-1 - kampanyanın satır fiyatına gerçekten bir etki üreten en az bir
+     * ödülü var mı: pozitif (&le;100) indirim oranı, pozitif indirim tutarı veya hediye ürün. */
+    private boolean hasEffectiveReward(List<CampaignReward> rewards) {
+        BigDecimal hundred = new BigDecimal("100");
+        for (CampaignReward r : rewards) {
+            if (r.getDiscountRate() != null && r.getDiscountRate().signum() > 0
+                    && r.getDiscountRate().compareTo(hundred) <= 0) {
+                return true;
+            }
+            if (r.getDiscountAmount() != null && r.getDiscountAmount().signum() > 0) {
+                return true;
+            }
+            if (r.getGiftProductId() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean matches(Campaign c, List<CampaignCondition> conditions, Product product, Customer customer, BigDecimal qty) {

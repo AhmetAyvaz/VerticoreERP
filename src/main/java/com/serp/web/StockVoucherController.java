@@ -36,6 +36,7 @@ public class StockVoucherController {
     @PostMapping
     @Transactional
     public StockVoucher create(@RequestBody VoucherRequest body) {
+        requireHeader(body);
         return service.create(CurrentUser.get().companyId(), CurrentUser.get().userId(),
                 body.header(), body.items() == null ? List.of() : body.items());
     }
@@ -43,8 +44,17 @@ public class StockVoucherController {
     @PutMapping("/{id}")
     @Transactional
     public StockVoucher update(@PathVariable Long id, @RequestBody VoucherRequest body) {
+        requireHeader(body);
         return service.update(CurrentUser.get().companyId(), id,
                 body.header(), body.items() == null ? List.of() : body.items());
+    }
+
+    /** bkz. test.md WARNING-7 - eksik/hatalı gövde (header yok) 500 yerine 400 döndürsün. */
+    private static void requireHeader(VoucherRequest body) {
+        if (body == null || body.header() == null) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Stok fişi gövdesi geçersiz: 'header' (fiş başlığı) zorunludur. Beklenen şema: {header:{voucherType,warehouseId,voucherDate,direction,...}, items:[...]}.");
+        }
     }
 
     @DeleteMapping("/{id}")

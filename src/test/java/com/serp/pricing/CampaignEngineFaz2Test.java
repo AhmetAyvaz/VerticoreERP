@@ -47,6 +47,7 @@ class CampaignEngineFaz2Test {
     @Autowired CategoryRepository categoryRepository;
     @Autowired CustomerRepository customerRepository;
     @Autowired CommercialAgreementRepository agreementRepository;
+    @Autowired com.serp.repository.CampaignRepository campaignRepository;
 
     private long seq = System.nanoTime() % 100000;
 
@@ -190,6 +191,44 @@ class CampaignEngineFaz2Test {
         LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null));
         assertThat(r.getNetUnitPrice()).isEqualByComparingTo("70.00"); // yalnızca %30 (b) uygulandı
         assertThat(r.getAppliedCampaignId()).isEqualTo(createdB.getId());
+    }
+
+    /** bkz. test.md CRITICAL-1 - etkin ödülü olmayan (eski bozuk veri: negatif oran) non-stackable
+     * kampanya, aynı kapsamdaki GEÇERLİ kampanyayı GÖLGELEMEZ. */
+    @Test
+    void noOpCampaign_doesNotShadowValidCampaign() {
+        Product p = product("1000.00", null);
+        // Geçerli %15 kampanya (ürün koşullu, priority 5)
+        CampaignDto valid = campaign("PERCENTAGE", 5, false);
+        CampaignConditionDto cond = new CampaignConditionDto();
+        cond.setTargetProductId(p.getId());
+        valid.setConditions(List.of(cond));
+        CampaignRewardDto vr = new CampaignRewardDto();
+        vr.setDiscountRate(new BigDecimal("15"));
+        valid.setRewards(List.of(vr));
+        CampaignDto createdValid = campaignService.create(COMPANY, valid);
+
+        // Bozuk kampanyayı doğrudan repo'ya yaz (CampaignService artık reddediyor - bkz. WARNING-1):
+        // koşulsuz (tüm ürün), priority 1 (daha öncelikli), reward discountRate = -9999.
+        com.serp.domain.pricing.Campaign broken = new com.serp.domain.pricing.Campaign();
+        broken.setCompanyId(COMPANY);
+        broken.setCode("M143E-BROKEN-" + (seq++));
+        broken.setName("Bozuk");
+        broken.setCampaignType(com.serp.domain.pricing.PricingEnums.CampaignType.PERCENTAGE);
+        broken.setStartDate(java.time.LocalDateTime.now().minusDays(1));
+        broken.setEndDate(java.time.LocalDateTime.now().plusDays(1));
+        broken.setPriority(1);
+        broken.setIsStackable(false);
+        broken.setIsActive(true);
+        com.serp.domain.pricing.CampaignReward br = new com.serp.domain.pricing.CampaignReward();
+        br.setDiscountRate(new BigDecimal("-9999"));
+        broken.addReward(br);
+        campaignRepository.save(broken);
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null));
+        // Bozuk kampanya elenir; geçerli %15 uygulanır → 850.
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("850.00");
+        assertThat(r.getAppliedCampaignId()).isEqualTo(createdValid.getId());
     }
 
     @Test

@@ -110,6 +110,23 @@ class CampaignCrudFaz1IntegrationTest {
         assertThatThrownBy(() -> campaignService.create(COMPANY, dto)).isInstanceOf(BusinessRuleViolationException.class);
     }
 
+    /** bkz. test.md WARNING-1 - negatif / sıfır / %100 üstü indirim oranı yazma anında reddedilir. */
+    @Test
+    void invalidRewardRate_rejected() {
+        for (String bad : new String[] {"-9999", "0", "150"}) {
+            CampaignDto dto = baseDto("PERCENTAGE");
+            dto.setRewards(List.of(rewardWithRate(bad)));
+            assertThatThrownBy(() -> campaignService.create(COMPANY, dto))
+                    .as("oran=%s reddedilmeli", bad)
+                    .isInstanceOf(BusinessRuleViolationException.class);
+        }
+        CampaignDto neg = baseDto("AMOUNT");
+        CampaignRewardDto r = new CampaignRewardDto();
+        r.setDiscountAmount(new java.math.BigDecimal("-50"));
+        neg.setRewards(List.of(r));
+        assertThatThrownBy(() -> campaignService.create(COMPANY, neg)).isInstanceOf(BusinessRuleViolationException.class);
+    }
+
     @Test
     void update_setActive_delete_lifecycle() {
         Product p = product();

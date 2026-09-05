@@ -41,6 +41,8 @@ public class SalesOrderToInvoiceService {
     private final SalesRuleValidationService salesRuleValidationService;
     private final SystemParameterService systemParameterService;
     private final OrderReferenceValidator orderReferenceValidator;
+    /** bkz. test.md WARNING-2 - siparişten dönüşen faturaya SEPET (BASKET) kampanyasını uygula. */
+    private final com.serp.service.pricing.CampaignEngine campaignEngine;
 
     public SalesOrderToInvoiceService(
             SalesOrderService salesOrderService,
@@ -50,7 +52,8 @@ public class SalesOrderToInvoiceService {
             SalesOrderInvoiceRepository orderInvoiceRepository,
             SalesRuleValidationService salesRuleValidationService,
             SystemParameterService systemParameterService,
-            OrderReferenceValidator orderReferenceValidator) {
+            OrderReferenceValidator orderReferenceValidator,
+            com.serp.service.pricing.CampaignEngine campaignEngine) {
         this.salesOrderService = salesOrderService;
         this.invoiceRepository = invoiceRepository;
         this.productRepository = productRepository;
@@ -59,6 +62,43 @@ public class SalesOrderToInvoiceService {
         this.salesRuleValidationService = salesRuleValidationService;
         this.systemParameterService = systemParameterService;
         this.orderReferenceValidator = orderReferenceValidator;
+        this.campaignEngine = campaignEngine;
+    }
+
+    /** bkz. test.md WARNING-2 - siparişten/çoklu-siparişten dönüşen faturada, belge-geneli net
+     * matrahı eşiği geçen aktif SEPET kampanyası KDV gruplarına orantılı uygulanır ve fatura
+     * başlığına yazılır ("Sepet Kampanya İndirimi" satırı). Satır-bazlı (ürün/kategori) kampanyalar
+     * bu dönüşüm yolunda BİLİNÇLİ olarak uygulanmaz - sipariş satır fiyatları pazarlıkla
+     * dondurulmuştur; kullanıcı taslak faturada "Fiyatlandır"a basarak satır kampanyalarını da
+     * çözebilir (madde 143 "önce Fatura" kapsam kararı). */
+    private BigDecimal[] applyBasketCampaign(Long companyId, Invoice invoice,
+            java.util.LinkedHashMap<BigDecimal, BigDecimal> netByVatRate,
+            java.util.LinkedHashMap<BigDecimal, BigDecimal> vatByVatRate, BigDecimal net, BigDecimal vat) {
+        invoice.setBasketCampaignId(null);
+        invoice.setBasketCampaignDiscountAmount(BigDecimal.ZERO);
+        var opt = campaignEngine.resolveBasketCampaign(companyId, invoice.getCustomerId(), netByVatRate);
+        if (opt.isEmpty()) {
+            return new BigDecimal[]{net, vat};
+        }
+        var basket = opt.get();
+        BigDecimal totalDisc = BigDecimal.ZERO;
+        for (var e : basket.discountByVatRate().entrySet()) {
+            BigDecimal bNet = netByVatRate.getOrDefault(e.getKey(), BigDecimal.ZERO);
+            BigDecimal bVat = vatByVatRate.getOrDefault(e.getKey(), BigDecimal.ZERO);
+            BigDecimal share = e.getValue();
+            if (share == null || share.signum() <= 0 || bNet.signum() <= 0) {
+                continue;
+            }
+            BigDecimal vatShare = bVat.multiply(share).divide(bNet, 2, java.math.RoundingMode.HALF_UP);
+            net = net.subtract(share);
+            vat = vat.subtract(vatShare);
+            totalDisc = totalDisc.add(share);
+        }
+        if (totalDisc.signum() > 0) {
+            invoice.setBasketCampaignId(basket.campaignId());
+            invoice.setBasketCampaignDiscountAmount(totalDisc);
+        }
+        return new BigDecimal[]{net, vat};
     }
 
     /**
@@ -110,6 +150,8 @@ public class SalesOrderToInvoiceService {
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> netByVatRate = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> vatByVatRate = new java.util.LinkedHashMap<>();
         boolean anyLine = false;
         for (SalesOrderItem oi : order.getItems()) {
             BigDecimal remaining = directInvoiceRemaining(oi);
@@ -145,11 +187,17 @@ public class SalesOrderToInvoiceService {
             invoice.getItems().add(line);
             net = net.add(t.net());
             vat = vat.add(t.vat());
+            BigDecimal vr = oi.getVatRate() == null ? BigDecimal.ZERO : oi.getVatRate();
+            netByVatRate.merge(vr, t.net(), BigDecimal::add);
+            vatByVatRate.merge(vr, t.vat(), BigDecimal::add);
             anyLine = true;
         }
         if (!anyLine) {
             throw new BusinessRuleViolationException("Faturalanacak kalan kalem yok.");
         }
+        BigDecimal[] adj = applyBasketCampaign(companyId, invoice, netByVatRate, vatByVatRate, net, vat);
+        net = adj[0];
+        vat = adj[1];
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
@@ -212,6 +260,8 @@ public class SalesOrderToInvoiceService {
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> netByVatRate = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> vatByVatRate = new java.util.LinkedHashMap<>();
         boolean anyLine = false;
         for (SalesOrder order : orders) {
             for (SalesOrderItem oi : order.getItems()) {
@@ -239,12 +289,18 @@ public class SalesOrderToInvoiceService {
                 invoice.getItems().add(line);
                 net = net.add(t.net());
                 vat = vat.add(t.vat());
+                BigDecimal vr = oi.getVatRate() == null ? BigDecimal.ZERO : oi.getVatRate();
+                netByVatRate.merge(vr, t.net(), BigDecimal::add);
+                vatByVatRate.merge(vr, t.vat(), BigDecimal::add);
                 anyLine = true;
             }
         }
         if (!anyLine) {
             throw new BusinessRuleViolationException("Faturalanacak kalan kalem yok (siparişler tamamen faturalanmış).");
         }
+        BigDecimal[] adj = applyBasketCampaign(companyId, invoice, netByVatRate, vatByVatRate, net, vat);
+        net = adj[0];
+        vat = adj[1];
         invoice.setNetTotal(net);
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));

@@ -150,6 +150,7 @@ public class CustomerController {
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.CUSTOMER_CODE, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", "CUSTOMER_CODE");
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
+        validateCustomerPayload(request);
 
         Customer customer = new Customer();
         customer.setCompanyId(companyId);
@@ -197,6 +198,18 @@ public class CustomerController {
         return toDto(saved, null, null, groupNameMap(companyId));
     }
 
+    /** bkz. test.md WARNING-3 / WARNING-6 - negatif risk limiti ve unvanda HTML reddedilir
+     * (field_definitions doğrulamasına EK savunma katmanı; API doğrudan çağrılabilir). */
+    private void validateCustomerPayload(CustomerDto request) {
+        if (request.getRiskLimit() != null && request.getRiskLimit().signum() < 0) {
+            throw new com.serp.service.BusinessRuleViolationException("Risk limiti negatif olamaz.");
+        }
+        if (request.getCompanyName() != null
+                && (request.getCompanyName().contains("<") || request.getCompanyName().contains(">"))) {
+            throw new com.serp.service.BusinessRuleViolationException("Unvan '<' veya '>' karakteri içeremez.");
+        }
+    }
+
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<CustomerDto> update(@PathVariable Long id, @RequestBody CustomerDto request) {
@@ -207,6 +220,7 @@ public class CustomerController {
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, customer.getCustomerCode()));
                     partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), id);
+                    validateCustomerPayload(request);
                     customer.setCompanyName(request.getCompanyName());
                     customer.setTaxNumber(request.getTaxNumber());
                     customer.setTaxOffice(request.getTaxOffice());

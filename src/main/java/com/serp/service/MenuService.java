@@ -17,12 +17,12 @@ public class MenuService {
 
     private static final List<MenuEntryDefinition> ENTRIES = List.of(
             // SATIS (SS5)
-            // bkz. PROGRESS.md madde 39 - "Musteri Tanimlama"/"Satis Faturasi"/"Irsaliye Olusturma"
+            // bkz. PROGRESS.md madde 39 - "Müşteri Tanımlama"/"Satış Faturası"/"İrsaliye Oluşturma"
             // gibi dogrudan form acan menu kalemleri KALDIRILDI; tum ekleme/olusturma islemleri
             // ilgili Liste ekraninin (Musteri Listesi'ndeki "+ Ekle", Fatura Listesi'ndeki
-            // "+ Fatura Olustur", Irsaliye Listesi'ndeki "+ Irsaliye Olustur") butonlari uzerinden
+            // "+ Fatura Olustur", Irsaliye Listesi'ndeki "+ İrsaliye Oluştur") butonlari uzerinden
             // yapilir - route'lar (App.tsx) DEGISMEDI, yalnizca sidebar'dan kaldirildi.
-            MenuEntryDefinition.always("/sales/customers", "Musteri Listesi", "SALES"),
+            MenuEntryDefinition.always("/sales/customers", "Müşteri Listesi", "SALES"),
             // bkz. PROGRESS madde 117 - Plasiyer / Satış Temsilcisi master-data (SATIŞ >
             // TANIMLAMALAR). AppLayout.tsx categorize() "/sales/representatives" rotasını açık
             // özel-durumla SETUP (Tanımlamalar) akordiyonuna yerleştirir.
@@ -31,10 +31,10 @@ public class MenuService {
             // Rota "/reports"/"/settings" içermediğinden AppLayout.tsx categorize() otomatik
             // olarak "İşlemler" alt kategorisine yerleştirir.
             MenuEntryDefinition.always("/sales/offers", "Teklif Listesi", "SALES"),
-            MenuEntryDefinition.always("/sales/orders", "Siparis Listesi", "SALES"),
+            MenuEntryDefinition.always("/sales/orders", "Sipariş Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
             // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
-            // prompt bölüm 1 - eski tekil "Hizli Satis (POS)" (/sales/pos) kaydı bu iki kayıtla
+            // prompt bölüm 1 - eski tekil "Hızlı Satış (POS)" (/sales/pos) kaydı bu iki kayıtla
             // DEĞİŞTİRİLDİ. bkz. "POS MENÜ ELEMANLARININ SIDEBAR'DA GÖRÜNMESİ VE FEATURE TOGGLE
             // KALDIRILMASI" bugfix master promptu - ilk sürümde madde 42'nin Sektörel Profil
             // Sihirbazı toggle'ıyla (POS_ENABLED) korunan gate BİLİNÇLİ olarak TAMAMEN
@@ -51,16 +51,16 @@ public class MenuService {
             // rota "/reports/movements" öneki aldığı için AppLayout.tsx'in categorize() otomatik
             // yerleştirmesiyle RAPORLAR altına düşer (menü sırası/gruplaması BURADA değil, orada
             // rota önekinden türetilir).
-            MenuEntryDefinition.always("/sales/reports/movements", "Satis Hareketleri", "SALES"),
+            MenuEntryDefinition.always("/sales/reports/movements", "Satış Hareketleri", "SALES"),
             // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
             // EKRANININ EKLENMESİ" (madde 69) - eski "/sales/reports" (Satis Raporlari, tek
             // sayfa, in-memory findAll() bazli) TAMAMEN kaldirildi; yerine asagidaki bagimsiz
             // "REPORTS" modulu geldi.
             MenuEntryDefinition.booleanGated(
-                    "/sales/delivery-notes", "Irsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
+                    "/sales/delivery-notes", "İrsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
             // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY
             // VE İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 (madde 77) - madde 76'da eklenen
-            // bağımsız "Iadeler" LİSTESİ menü kalemi TEKRAR kaldırıldı: iadeler artık ayrı bir
+            // bağımsız "İadeler" LİSTESİ menü kalemi TEKRAR kaldırıldı: iadeler artık ayrı bir
             // ekranda değil, doğrudan Fatura Listesi içinde "Fatura Tipi = İade" filtresiyle
             // görünür (bkz. InvoiceListPage.tsx/PurchaseInvoiceListPage.tsx creditNoteToInvoiceRow
             // adaptörü). CreditNote motoru VE oluşturma formu (ReturnFormPage.tsx, route'ları
@@ -69,17 +69,17 @@ public class MenuService {
             // bkz. PROGRESS.md madde 41 - Arac/Rota Tanimlama, Arac Stok Yukleme, Gun Sonu Arac
             // Mutabakati VE Sicak/Hizli Satis (POS) menu kalemleri + route'lari + sayfalari
             // TAMAMEN kaldirildi (kullaniciyla teyit edildi - route'lar da silindiginden bu 4'u
-            // birbirine bagimliydi, biri kalinca digerleri anlamsizlasirdi). "Iade Olusturma"
+            // birbirine bagimliydi, biri kalinca digerleri anlamsizlasirdi). "İade Oluşturma"
             // menu kalemi de kaldirildi (route'lar App.tsx'te KALDI - Fatura Listesi'ndeki
-            // Akilli Islemler menusundeki "Iade Et" hala bu route'lara yonlendirir).
+            // Akilli Islemler menusundeki "İade Et" hala bu route'lara yonlendirir).
             // bkz. GÖREV bölüm 2.A - Musteri/Tedarikci Grup Yonetimi (SATIS/SATIN ALMA > Kurulum).
             // Rota adi "settings/" iceriyor -> AppLayout.tsx'teki categorize() otomatik olarak
             // "Kurulum" alt kategorisine yerlestirir. adminManagerOnly=true -> menude yalnizca
             // ADMIN/MANAGER rolune GORUNUR (gercek yetkilendirme sunucuda PermissionService.
             // requireAdminOrManager ile ZATEN zorunlu kilinir - bu yalnizca UX: baska bir role
             // hemen 403 verecek bir linkin sidebar'da gorunmesini onler).
-            MenuEntryDefinition.adminManagerOnly("/sales/settings/customer-groups", "Musteri Grup Listesi", "SALES"),
-            // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - "Satis Kurulumu" menü
+            MenuEntryDefinition.adminManagerOnly("/sales/settings/customer-groups", "Müşteri Grup Listesi", "SALES"),
+            // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - "Satış Kurulumu" menü
             // kaydı KALDIRILDI (sayfa /system/control-panel'e tasindi, bkz. asagidaki YENİ
             // "Kontrol Paneli" kaydı SISTEM modulunde) - route hala /sales/settings'e
             // yonlendirme olarak App.tsx'te YASIYOR, sadece SIDEBAR kaydi kaldirildi.
@@ -96,12 +96,12 @@ public class MenuService {
             MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "SALES"),
 
             // SATIN ALMA (SS6)
-            MenuEntryDefinition.always("/purchases/suppliers", "Tedarikci Listesi", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/suppliers", "Tedarikçi Listesi", "PURCHASE"),
             // bkz. PROGRESS madde 116 - SATIN ALMA > İŞLEMLER.
-            MenuEntryDefinition.always("/purchases/offers", "Satin Alma Teklifleri", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/orders", "Satin Alma Siparisleri", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/offers", "Satın Alma Teklifleri", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/orders", "Satın Alma Siparişleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/reports/movements", "Satin Alma Hareketleri", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/reports/movements", "Satın Alma Hareketleri", "PURCHASE"),
             // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
             // master prompt bölüm 2 - eski, bağımsız "Satın Alma Raporları" (/purchases/
             // reports, PurchaseReportsPage.tsx) menü kaydı VE route'u TAMAMEN kaldırıldı;
@@ -114,17 +114,17 @@ public class MenuService {
             MenuEntryDefinition.always(
                     "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
-                    "/purchases/delivery-notes", "Irsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
-            // bkz. madde 77 - Satış tarafındaki "Iadeler" liste kaldırmasıyla SİMETRİK (yukarıdaki
+                    "/purchases/delivery-notes", "İrsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
+            // bkz. madde 77 - Satış tarafındaki "İadeler" liste kaldırmasıyla SİMETRİK (yukarıdaki
             // açıklamaya bakınız).
-            MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikci Grup Listesi", "PURCHASE"),
-            // bkz. SATIS'taki AYNI yorum - "Satin Alma Kurulumu" menü kaydı KALDIRILDI.
+            MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikçi Grup Listesi", "PURCHASE"),
+            // bkz. SATIS'taki AYNI yorum - "Satın Alma Kurulumu" menü kaydı KALDIRILDI.
 
             // STOK (SS7)
-            // bkz. PROGRESS.md madde 40 - "Urun Karti Tanimlama" menu kaleminden
+            // bkz. PROGRESS.md madde 40 - "Ürün Kartı Tanımlama" menu kaleminden
             // KALDIRILDI; ekleme yalnizca Stok/Urun Listesi'ndeki "+ Yeni Ekle"
             // uzerinden yapilir (Musteri/Tedarikci listesindeki desenle ayni).
-            MenuEntryDefinition.always("/inventory/products", "Stok/Urun Listesi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/products", "Stok/Ürün Listesi", "INVENTORY"),
             // bkz. PROGRESS madde 142 - "Depo Listesi"/"Şoför Listesi"/"Stok Sayım" STOK
             // modülünden KALDIRILDI (bu 3 kayıt madde 141'den beri WMS modülünde de AYNI rotaya
             // İKİNCİ bir kısayol olarak vardı - artık TEK kısayol, aşağıdaki "DEPO & LOJİSTİK
@@ -190,7 +190,7 @@ public class MenuService {
             // butonuyla erişilir, Stok Ekleme mimarisiyle AYNI ilke - bkz. IMPLEMENTED_ROUTES
             // içindeki "form" rotalarının menüde görünmediği önceki madde 60/61 kararları).
             MenuEntryDefinition.always("/finance/accounts", "Kasa/Banka Listesi", "FINANCE"),
-            MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Odeme Giris Listesi", "FINANCE"),
+            MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Ödeme Giriş Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/reports", "Finans Raporlari", "FINANCE"),
             // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3 - 4 yeni
             // kurumsal rapor ekranı. İlk ikisi (Müşteri/Tedarikçi Yaşlandırma) Satış/Satın Alma
@@ -290,10 +290,10 @@ public class MenuService {
             // (MasterDataController, category bazlı) DEĞİŞMEDİ, yalnızca menü konumu/rota.
             MenuEntryDefinition.always("/accounting/setup/tax-offices", "Vergi Daireleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/currencies", "Para Birimleri", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/setup/vat-rates", "KDV Oranlari", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/vat-rates", "KDV Oranları", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryolari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/setup/payment-types", "Odeme Tipleri", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/payment-types", "Ödeme Tipleri", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:
@@ -350,7 +350,7 @@ public class MenuService {
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
-            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numarator Yonetimi", "SYSTEM"),
+            MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numaratör Yönetimi", "SYSTEM"),
             // bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3
             // - SMTP/SMS parametrik ayar ekranları AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda
             // gömülmeden eklendi (bkz. EmailSmsSettingsController/V68 migration -

@@ -111,9 +111,9 @@ export function CampaignsPage() {
         getRowId={(c) => c.id!}
         searchPlaceholder="Kampanya ara..."
         storageKey="table_campaigns_v1"
-        actionsWidth="220px"
+        actionsWidth="280px"
         renderRowActions={(c) => (
-          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap', alignItems: 'center' }}>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
               Düzenle
             </button>

@@ -293,6 +293,21 @@ public class CampaignService {
             if (d.getDiscountRate() == null && d.getDiscountAmount() == null && d.getGiftProductId() == null) {
                 throw new BusinessRuleViolationException("Her ödülde en az bir alan (oran/tutar/hediye ürün) dolu olmalıdır.");
             }
+            // bkz. test.md WARNING-1 / CRITICAL-1 - no-op / negatif ödül yazma anında reddedilir:
+            // negatif ya da %100'ü aşan oran, negatif tutar KABUL EDİLMEZ (aksi halde motorda
+            // hiçbir indirim üretmeyen bir kampanya, aynı kapsamdaki geçerli kampanyaları gölgeler).
+            if (d.getDiscountRate() != null
+                    && (d.getDiscountRate().signum() <= 0 || d.getDiscountRate().compareTo(new java.math.BigDecimal("100")) > 0)) {
+                throw new BusinessRuleViolationException(
+                        "İndirim oranı 0'dan büyük ve 100'den küçük/eşit olmalıdır (girilen: " + d.getDiscountRate() + ").");
+            }
+            if (d.getDiscountAmount() != null && d.getDiscountAmount().signum() <= 0) {
+                throw new BusinessRuleViolationException(
+                        "İndirim tutarı 0'dan büyük olmalıdır (girilen: " + d.getDiscountAmount() + ").");
+            }
+            if (d.getGiftProductId() != null && d.getGiftQuantity() != null && d.getGiftQuantity().signum() <= 0) {
+                throw new BusinessRuleViolationException("Hediye miktarı 0'dan büyük olmalıdır.");
+            }
             CampaignReward r = new CampaignReward();
             r.setDiscountRate(d.getDiscountRate());
             r.setDiscountAmount(d.getDiscountAmount());

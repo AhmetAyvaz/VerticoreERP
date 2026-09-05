@@ -333,6 +333,19 @@ public class ProductController {
 
     /** Olustur/Guncelle arasinda ORTAK alan atamalari (bkz. GÖREV bölüm 3.A - 4 sekmeli form). */
     private void applyFields(Long companyId, Product product, ProductDto request) {
+        // bkz. test.md WARNING-3 / WARNING-6 - negatif fiyat/marj ve ürün adında HTML reddedilir.
+        for (java.math.BigDecimal v : java.util.Arrays.asList(
+                request.getPurchasePrice(), request.getSalesPrice(), request.getMinimumSalePrice(),
+                request.getMinimumPurchasePrice(), request.getMinimumMarginPercent(),
+                request.getDefaultDiscountRate())) {
+            if (v != null && v.signum() < 0) {
+                throw new BusinessRuleViolationException("Fiyat / marj / iskonto alanları negatif olamaz.");
+            }
+        }
+        if (request.getProductName() != null
+                && (request.getProductName().contains("<") || request.getProductName().contains(">"))) {
+            throw new BusinessRuleViolationException("Ürün adı '<' veya '>' karakteri içeremez.");
+        }
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());
         product.setUnit(request.getUnit());
