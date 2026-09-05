@@ -442,7 +442,7 @@ export function SalesTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satis Yonetimi', 'Raporlar', 'Satis Hareketleri']}
+        breadcrumb={['Satış Yönetimi', 'Raporlar', 'Satis Hareketleri']}
         title="Satis Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
       />

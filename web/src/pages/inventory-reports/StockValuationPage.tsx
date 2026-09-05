@@ -53,7 +53,7 @@ export function StockValuationPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Raporlar', 'Stok Degerleme Raporu']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Degerleme Raporu']}
         title="Stok Degerleme Raporu"
         badge={{ icon: Layers, text: METHOD_LABEL[method] ?? method ?? '—' }}
       />

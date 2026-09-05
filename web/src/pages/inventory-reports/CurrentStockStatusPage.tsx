@@ -94,7 +94,7 @@ export function CurrentStockStatusPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Raporlar', 'Anlik Stok Durumu']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Anlik Stok Durumu']}
         title="Anlik Stok Durumu Raporu"
         badge={{ icon: Package, text: 'Rapor' }}
       />

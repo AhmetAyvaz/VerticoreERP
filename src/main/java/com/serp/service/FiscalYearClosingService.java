@@ -57,18 +57,21 @@ public class FiscalYearClosingService {
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final ResilientJournalNumberService resilientJournalNumberService;
 
     public FiscalYearClosingService(
             FiscalYearService fiscalYearService,
             ProfitLossCalculationService profitLossCalculationService,
             ChartOfAccountRepository chartOfAccountRepository,
             JournalEntryRepository journalEntryRepository,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            ResilientJournalNumberService resilientJournalNumberService) {
         this.fiscalYearService = fiscalYearService;
         this.profitLossCalculationService = profitLossCalculationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.resilientJournalNumberService = resilientJournalNumberService;
     }
 
     /** Sonuç: kapanış sonrası {@link FiscalYear} + üretilen KAPANIŞ fişi (P&L hareketi
@@ -190,9 +193,7 @@ public class FiscalYearClosingService {
      * AYNI diziden numara alır, GÖREV'in "her fiş benzersiz numaralandırılmalı" kuralıyla
      * TUTARLI). */
     private String nextEntryNumber(Long companyId) {
-        return documentNumberGenerator.generate(
-                companyId, com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
-                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL");
+        return resilientJournalNumberService.next(companyId); // bkz. test.md KAT-MUHASEBE-16
     }
 
     /** @param closingEntry null ise (a) zaten kapatılmıştı (idempotency) ya da (b) net sonuç

@@ -146,7 +146,7 @@ export function StockCountingScannerPage() {
   if (counting.status !== 'SAYIMDA') {
     return (
       <div>
-        <PageHeader breadcrumb={['Stok Yonetimi', 'Islemler', 'Barkodlu Stok Sayim']} title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`} badge={{ icon: ScanLine, text: counting.status }} />
+        <PageHeader breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayim']} title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`} badge={{ icon: ScanLine, text: counting.status }} />
         <div className="card">
           <p className="form-hint">Bu sayim su anda okutmaya kapali (durum: {counting.status}). Sayim Fisleri listesine donun.</p>
           <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/counting/list')}>
@@ -163,7 +163,7 @@ export function StockCountingScannerPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Barkodlu Stok Sayim']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayim']}
         title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`}
         badge={{ icon: counting.isBlindCounting ? EyeOff : Eye, text: counting.isBlindCounting ? 'Kor Sayim' : 'Acik Sayim' }}
         actions={

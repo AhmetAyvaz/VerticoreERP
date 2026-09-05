@@ -413,7 +413,7 @@ export function PurchaseTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satin Alma Yonetimi', 'Raporlar', 'Satin Alma Hareketleri']}
+        breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Satin Alma Hareketleri']}
         title="Satin Alma Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
       />

@@ -13,7 +13,7 @@ export function DepartmentsPage() {
       icon={Building2}
       showCode
       codeLabel="Departman Kodu"
-      breadcrumbModule="Insan Kaynaklari"
+      breadcrumbModule="İnsan Kaynakları"
     />
   )
 }

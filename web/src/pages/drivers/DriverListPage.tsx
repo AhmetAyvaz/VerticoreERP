@@ -88,7 +88,7 @@ export function DriverListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Şoför Listesi']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Şoför Listesi']}
         title="Şoför Listesi"
         badge={{ icon: Truck, text: `Toplam: ${drivers.length} Şoför` }}
         actions={

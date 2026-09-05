@@ -35,6 +35,7 @@ public class JournalPostingService {
     private final ExchangeRateService exchangeRateService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
     private final SystemParameterService systemParameterService;
+    private final ResilientJournalNumberService resilientJournalNumberService;
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
@@ -43,7 +44,8 @@ public class JournalPostingService {
             AccountingPeriodLockService accountingPeriodLockService,
             ExchangeRateService exchangeRateService,
             JournalVoucherTypeResolver journalVoucherTypeResolver,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            ResilientJournalNumberService resilientJournalNumberService) {
         this.systemParameterService = systemParameterService;
         this.postingRuleEngine = postingRuleEngine;
         this.journalEntryRepository = journalEntryRepository;
@@ -51,6 +53,7 @@ public class JournalPostingService {
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.exchangeRateService = exchangeRateService;
         this.journalVoucherTypeResolver = journalVoucherTypeResolver;
+        this.resilientJournalNumberService = resilientJournalNumberService;
     }
 
     /** bkz. sınıf yorumu - eşleşen aktif kural yoksa {@link IllegalStateException}. */
@@ -164,12 +167,10 @@ public class JournalPostingService {
                 .toList();
     }
 
-    /** bkz. PHASE 3 (Muhasebe Altyapısı) - atomik sayaç. */
+    /** bkz. PHASE 3 (Muhasebe Altyapısı) - atomik sayaç.
+     * bkz. test.md KAT-MUHASEBE-16 - {@link ResilientJournalNumberService} numara üretmeden önce
+     * sayaç tabanını gerçek maksimuma çeker (drift onarımı). */
     private String nextEntryNumber(PostingContext context) {
-        // bkz. PROGRESS madde 115 - Numaratör Yönetimi (JOURNAL_ENTRY) tek kaynak; tanımlı
-        // değilse eski ACCT_JOURNAL_NUMBERING_FORMAT + ACCT_JOURNAL atomik sequence fallback.
-        return documentNumberGenerator.generate(
-                context.getCompanyId(), com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
-                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL");
+        return resilientJournalNumberService.next(context.getCompanyId());
     }
 }

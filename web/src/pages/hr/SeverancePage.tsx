@@ -86,7 +86,7 @@ export function SeverancePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Kidem & Ihbar Tazminati Hesaplama']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Kıdem & İhbar Tazminatı Hesaplama']}
         title="Kidem & Ihbar Tazminati Hesaplama"
         badge={{ icon: Landmark, text: 'Tazminat' }}
       />

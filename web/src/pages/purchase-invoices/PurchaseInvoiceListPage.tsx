@@ -393,7 +393,7 @@ export function PurchaseInvoiceListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satin Alma Yonetimi', 'Islemler', 'Fatura Listesi']}
+        breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Fatura Listesi']}
         title="Fatura Listesi (Satin Alma)"
         badge={{
           icon: FileText,

@@ -72,7 +72,7 @@ export function GarnishmentsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'İcra / Nafaka Dosyalari']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'İcra / Nafaka Dosyaları']}
         title="İcra / Nafaka Dosyalari"
         badge={{ icon: Gavel, text: 'İİK 83' }}
       />

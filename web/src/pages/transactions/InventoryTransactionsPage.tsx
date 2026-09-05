@@ -238,7 +238,7 @@ export function InventoryTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Raporlar', 'Stok Hareketleri']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Hareketleri']}
         title="Stok Hareketleri"
         badge={{ icon: RefreshCw, text: `Toplam: ${movements.length} Hareket` }}
       />

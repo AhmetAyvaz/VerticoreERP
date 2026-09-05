@@ -139,8 +139,8 @@ export function SupplierListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satin Alma Yonetimi', 'Islemler', 'Tedarikci Listesi']}
-        title="Tedarikciler"
+        breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Tedarikçi Listesi']}
+        title="Tedarikçiler"
         badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayit` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>

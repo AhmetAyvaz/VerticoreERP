@@ -143,8 +143,8 @@ export function CustomerListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satis Yonetimi', 'Islemler', 'Musteri Listesi']}
-        title="Musteriler"
+        breadcrumb={['Satış Yönetimi', 'İşlemler', 'Müşteri Listesi']}
+        title="Müşteriler"
         badge={{ icon: Users, text: `Toplam: ${customers.length} Kayit` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>

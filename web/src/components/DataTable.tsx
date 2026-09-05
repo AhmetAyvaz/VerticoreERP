@@ -137,7 +137,7 @@ function measureTextWidth(text: string, font: string): number {
  * kolon ayracindan surukleyerek boyutlandirma + cift-tikla auto-fit
  * (canvas text measurement ile performansli), surukle-birak kolon
  * sirasi (localStorage kalici) eklendi. Islemler kolonuna gorunur
- * "Islemler" metni + compact genislik verildi (bkz. madde 42).
+ * "İşlemler" metni + compact genislik verildi (bkz. madde 42).
  *
  * bkz. PROGRESS.md madde 40 - Dinamik Kolon Sabitleme (Pinning) + Carh
  * (Gear) ikonuyla Kolon Gorunurlugu buraya (TEK, paylasilan bilesen) eklendi

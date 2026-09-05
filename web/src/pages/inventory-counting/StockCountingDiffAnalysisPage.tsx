@@ -108,7 +108,7 @@ export function StockCountingDiffAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Sayim Fark ve Onay']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Sayim Fark ve Onay']}
         title={`Sayim Fark ve Onay Ekrani (${counting.countingNumber})`}
         badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status}` }}
       />

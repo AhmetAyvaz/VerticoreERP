@@ -45,6 +45,7 @@ public class PeriodEndClosingService {
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final SystemParameterService systemParameterService;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final ResilientJournalNumberService resilientJournalNumberService;
 
     public PeriodEndClosingService(
             PeriodEndClosingRepository closingRepository,
@@ -53,7 +54,8 @@ public class PeriodEndClosingService {
             JournalEntryLineRepository journalEntryLineRepository,
             AccountingPeriodLockService accountingPeriodLockService,
             SystemParameterService systemParameterService,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            ResilientJournalNumberService resilientJournalNumberService) {
         this.closingRepository = closingRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.journalEntryRepository = journalEntryRepository;
@@ -61,6 +63,7 @@ public class PeriodEndClosingService {
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.systemParameterService = systemParameterService;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.resilientJournalNumberService = resilientJournalNumberService;
     }
 
     public List<PeriodEndClosing> list(Long companyId) {
@@ -211,9 +214,7 @@ public class PeriodEndClosingService {
     private JournalEntry buildEntry(Long companyId, LocalDate date, Long userId, String description, List<JournalEntryLine> lines) {
         JournalEntry entry = new JournalEntry();
         entry.setCompanyId(companyId);
-        entry.setEntryNumber(documentNumberGenerator.generate(
-                companyId, com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
-                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
+        entry.setEntryNumber(resilientJournalNumberService.next(companyId)); // bkz. test.md KAT-MUHASEBE-16
         entry.setEntryDate(date);
         entry.setEntryType(JournalEntryType.MAHSUP);
         entry.setVoucherType(com.serp.domain.accounting.JournalVoucherType.MAHSUP);

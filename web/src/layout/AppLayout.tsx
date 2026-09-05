@@ -84,8 +84,8 @@ import { TopBar } from './TopBar'
 import { ToastContainer } from '../components/ToastContainer'
 
 const MODULE_LABELS: Record<string, string> = {
-  SALES: 'Satis',
-  PURCHASE: 'Satin Alma',
+  SALES: 'Satış',
+  PURCHASE: 'Satın Alma',
   INVENTORY: 'Stok',
   // bkz. PROGRESS madde 126. Madde 142 - "Fiyat ve Anlaşma Yönetimi" → "Fiyat ve İndirimler".
   PRICING: 'Fiyat ve İndirimler',
@@ -94,7 +94,7 @@ const MODULE_LABELS: Record<string, string> = {
   // bkz. PROGRESS madde 128 - eski, bağımsız "e-Dönüşüm Yönetimi" (EDEFTER) ana modülü
   // KALDIRILDI; "e-Defter Listesi" artık Muhasebe > İşlemler altında (bkz. MenuService.java).
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
-  HR: 'Insan Kaynaklari',
+  HR: 'İnsan Kaynakları',
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - "İK
   // modülünün hemen altında, SİSTEM modülünün hemen üstünde" AYRI bir ana modül (bkz.
   // MenuService.java'daki module="USERS" bloğu ve o dosyanın yorumu - önceki turda GEÇİCİ
@@ -436,9 +436,9 @@ type SubCategory = 'OPERATIONS' | 'REPORTS' | 'SETUP' | 'KURULUM'
 // "KURULUM" alt kategorisi bu eski isimlendirmeyle KARIŞMASIN diye BİLİNÇLİ olarak farklı bir
 // anahtar (`KURULUM`, `SETUP` DEĞİL) kullanır.
 const SUBCATEGORY_LABELS: Record<SubCategory, string> = {
-  OPERATIONS: 'Islemler',
+  OPERATIONS: 'İşlemler',
   REPORTS: 'Raporlar',
-  SETUP: 'Tanimlamalar',
+  SETUP: 'Tanımlamalar',
   KURULUM: 'Kurulum',
 }
 const SUBCATEGORY_ICONS: Record<SubCategory, LucideIcon> = {

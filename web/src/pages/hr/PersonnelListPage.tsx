@@ -96,7 +96,7 @@ export function PersonnelListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Personel Listesi']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Personel Listesi']}
         title="Personel Listesi"
         badge={{ icon: Users, text: 'Ozluk Yonetimi' }}
         actions={

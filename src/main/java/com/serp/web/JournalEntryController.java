@@ -61,6 +61,7 @@ public class JournalEntryController {
     private final CariMovementService cariMovementService;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final CashBankAccountRepository cashBankAccountRepository;
+    private final com.serp.service.ResilientJournalNumberService resilientJournalNumberService;
 
     public JournalEntryController(
             JournalEntryRepository journalEntryRepository,
@@ -73,7 +74,9 @@ public class JournalEntryController {
             DocumentNumberGenerator documentNumberGenerator,
             CariMovementService cariMovementService,
             AccountingPeriodLockService accountingPeriodLockService,
-            CashBankAccountRepository cashBankAccountRepository) {
+            CashBankAccountRepository cashBankAccountRepository,
+            com.serp.service.ResilientJournalNumberService resilientJournalNumberService) {
+        this.resilientJournalNumberService = resilientJournalNumberService;
         this.journalEntryRepository = journalEntryRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
@@ -137,8 +140,8 @@ public class JournalEntryController {
                 request.getEntryNumber() != null && !request.getEntryNumber().isBlank()
                         ? request.getEntryNumber()
                         // bkz. PROGRESS madde 115 - Numaratör Yönetimi (JOURNAL_ENTRY) tek kaynak.
-                        : documentNumberGenerator.generate(
-                                companyId, NumeratorObjectType.JOURNAL_ENTRY, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
+                        // bkz. test.md KAT-MUHASEBE-16 - sayaç drifti self-heal.
+                        : resilientJournalNumberService.next(companyId));
         entry.setEntryDate(request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
         entry.setEntryType(entryType);
         // bkz. PROGRESS madde 114 bölüm 5 - manuel fişte VUK Fiş Tipi = seçilen entryType.
@@ -419,8 +422,7 @@ public class JournalEntryController {
         JournalEntry reversal = new JournalEntry();
         reversal.setCompanyId(companyId);
         reversal.setStatus(JournalStatus.POSTED);
-        reversal.setEntryNumber(documentNumberGenerator.generate(
-                companyId, NumeratorObjectType.JOURNAL_ENTRY, "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
+        reversal.setEntryNumber(resilientJournalNumberService.next(companyId)); // bkz. test.md KAT-MUHASEBE-16
         reversal.setEntryDate(java.time.LocalDate.now());
         reversal.setEntryType(original.getEntryType());
         // bkz. PROGRESS madde 114 bölüm 5 - storno satırları Borç/Alacak yer değiştirdiğinden

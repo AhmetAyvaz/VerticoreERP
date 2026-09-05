@@ -88,7 +88,7 @@ export function LeaveRequestsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Izin Talepleri Listesi']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'İzin Talepleri Listesi']}
         title="Izin Talepleri Listesi"
         badge={{ icon: Palmtree, text: 'Izin Yonetimi' }}
         actions={

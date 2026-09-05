@@ -5,6 +5,7 @@ import com.serp.domain.parameter.NumeratorObjectType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -39,4 +40,15 @@ public interface NumeratorRepository extends JpaRepository<Numerator, Long> {
                     """,
             nativeQuery = true)
     Long incrementAndGet(@Param("id") Long id, @Param("year") int year);
+
+    /** bkz. test.md KAT-MUHASEBE-16 - numaratör sayacını EN AZ {@code floor} değerine çeker
+     * (yalnızca gerisindeyse). Sayaç bir rollback/yarış sonucu ilgili belge tablosunun gerçek
+     * maksimumunun altına düşerse çakışma üretiyordu; bu self-heal onu tek atomik ifadeyle
+     * onarır. {@code yearly_reset} numaratörlere DOKUNULMAZ (onlar bilinçli olarak 1'e döner). */
+    @Modifying
+    @Query(value =
+            "UPDATE numerators SET current_counter = GREATEST(current_counter, :floor), updated_at = now() "
+                    + "WHERE id = :id AND yearly_reset = false AND current_counter < :floor",
+            nativeQuery = true)
+    int bumpCounterFloor(@Param("id") Long id, @Param("floor") long floor);
 }

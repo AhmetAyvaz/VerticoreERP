@@ -6,8 +6,8 @@ export function CustomerGroupListPage() {
   return (
     <PartyGroupListPage
       apiBase="/api/customer-groups"
-      breadcrumbModule="Satis Yonetimi"
-      title="Musteri Grup Listesi"
+      breadcrumbModule="Satış Yönetimi"
+      title="Müşteri Grup Listesi"
       itemLabel="Musteri Grubu"
       icon={Users}
       excelEntityKey="CUSTOMER_GROUPS"

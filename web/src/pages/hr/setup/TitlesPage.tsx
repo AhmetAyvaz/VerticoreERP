@@ -13,7 +13,7 @@ export function TitlesPage() {
       showCode
       codeLabel="Unvan Kodu"
       extraLabel="Yabanci Dil Karsiligi"
-      breadcrumbModule="Insan Kaynaklari"
+      breadcrumbModule="İnsan Kaynakları"
     />
   )
 }

@@ -32,18 +32,21 @@ public class DepreciationService {
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountingPeriodLockService accountingPeriodLockService;
+    private final ResilientJournalNumberService resilientJournalNumberService;
 
     public DepreciationService(FixedAssetRepository assetRepository, DepreciationScheduleRepository scheduleRepository,
             JournalPostingService journalPostingService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
-            AccountingPeriodLockService accountingPeriodLockService) {
+            AccountingPeriodLockService accountingPeriodLockService,
+            ResilientJournalNumberService resilientJournalNumberService) {
         this.assetRepository = assetRepository;
         this.scheduleRepository = scheduleRepository;
         this.journalPostingService = journalPostingService;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.resilientJournalNumberService = resilientJournalNumberService;
     }
 
     public List<FixedAsset> list(Long companyId) {
@@ -269,9 +272,7 @@ public class DepreciationService {
             java.util.List<JournalEntryLine> lines, PostingEventType event, Long sourceDocId) {
         JournalEntry entry = new JournalEntry();
         entry.setCompanyId(companyId);
-        entry.setEntryNumber(documentNumberGenerator.generate(
-                companyId, com.serp.domain.parameter.NumeratorObjectType.JOURNAL_ENTRY,
-                "ACCT_JOURNAL_NUMBERING_FORMAT", "YEV", "ACCT_JOURNAL"));
+        entry.setEntryNumber(resilientJournalNumberService.next(companyId)); // bkz. test.md KAT-MUHASEBE-16
         entry.setEntryDate(date);
         entry.setEntryType(com.serp.domain.accounting.JournalEntryType.MAHSUP);
         entry.setVoucherType(com.serp.domain.accounting.JournalVoucherType.MAHSUP);

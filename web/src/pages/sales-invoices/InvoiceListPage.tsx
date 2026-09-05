@@ -490,7 +490,7 @@ export function InvoiceListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satis Yonetimi', 'Islemler', 'Fatura Listesi']}
+        breadcrumb={['Satış Yönetimi', 'İşlemler', 'Fatura Listesi']}
         title="Fatura Listesi"
         subtitle="Tüm faturalarınızı görüntüleyin, yönetin ve takip edin."
         badge={{

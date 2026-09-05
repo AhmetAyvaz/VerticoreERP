@@ -114,7 +114,7 @@ export function ReorderAlertsPage() {
       {/* bkz. PROGRESS madde 125 bölüm 2 - Fatura Listesi header deseni: sol başlık, sağ üstte
           "İşlemler" dropdown + primary "Özeti Göster/Gizle" butonu. */}
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Raporlar', 'Kritik Stok Alarmi']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Kritik Stok Alarmi']}
         title="Kritik Stok Alarmi Raporu"
         badge={{ icon: AlertOctagon, text: 'Rapor' }}
         actions={

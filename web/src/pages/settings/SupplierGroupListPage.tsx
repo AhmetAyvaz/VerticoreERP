@@ -6,8 +6,8 @@ export function SupplierGroupListPage() {
   return (
     <PartyGroupListPage
       apiBase="/api/supplier-groups"
-      breadcrumbModule="Satin Alma Yonetimi"
-      title="Tedarikci Grup Listesi"
+      breadcrumbModule="Satın Alma Yönetimi"
+      title="Tedarikçi Grup Listesi"
       itemLabel="Tedarikci Grubu"
       icon={Building2}
       excelEntityKey="SUPPLIER_GROUPS"

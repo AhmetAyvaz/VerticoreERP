@@ -42,6 +42,17 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
      * çift-storno'yu engellemek için. */
     boolean existsByCompanyIdAndReversalOfEntryId(Long companyId, Long reversalOfEntryId);
 
+    /** bkz. test.md KAT-MUHASEBE-16 - {@code entry_number} sonundaki sayısal ekin (müteselsil
+     * sayaç) o şirketteki en büyük değeri. Numaratör sayacı bir rollback/yarış sonucu bu değerin
+     * GERİSİNE düşerse her yeni fiş {@code ux_journal_entries_number} ihlaline düşer; bu değer
+     * {@link com.serp.service.ResilientJournalNumberService} tarafından sayaç tabanını (floor)
+     * onarmak için kullanılır. Prefix'ten bağımsızdır (regex son rakam grubunu alır). */
+    @org.springframework.data.jpa.repository.Query(value =
+            "select coalesce(max(cast((regexp_match(entry_number, '([0-9]+)$'))[1] as integer)), 0) "
+                    + "from journal_entries where company_id = :companyId and entry_number ~ '[0-9]+$'",
+            nativeQuery = true)
+    long maxEntryNumberNumericSuffix(@org.springframework.data.repository.query.Param("companyId") Long companyId);
+
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
      * prompt bölüm 8/9 - BU fişi storno eden fişin (varsa) KENDİSİNİ bulur (UI'da numarasını
      * göstermek için, yukarı bkz. JournalEntryDto#reversalEntryNumber). */

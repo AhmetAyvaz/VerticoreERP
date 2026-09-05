@@ -159,7 +159,7 @@ export function CampaignFormPage() {
         <h2 style={{ margin: 0 }}>{id ? `Kampanya: ${code}` : 'Yeni Kampanya'}</h2>
       </div>
 
-      <form onSubmit={onSubmit}>
+      <form id="campaign-form" onSubmit={onSubmit}>
           <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--color-border)', paddingBottom: '0.5rem' }}>
               <button type="button" className={`btn btn-sm ${tab === 'basic' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('basic')}>
@@ -382,17 +382,11 @@ export function CampaignFormPage() {
             )}
           </div>
 
-          <div className="card-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => navigate('/pricing/campaigns')}>
-              Vazgeç
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Save size={14} /> {saving ? 'Kaydediliyor…' : 'Kaydet'}
-            </button>
-          </div>
       </form>
 
-      {/* bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör Panel: kaydetmeden test et. */}
+      {/* bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör Panel: kaydetmeden test et.
+          bkz. test.md MINOR-06 - Kaydet düğmesi simülatörün ÜSTÜNDE kalmasın; simülatör form ile
+          kaydet aksiyonu arasına girmesin diye aksiyonlar en alta alındı (button form="campaign-form"). */}
       <div className="card" style={{ marginTop: 'var(--space-4)' }}>
         <h3 style={{ marginTop: 0 }}>🧪 Canlı Simülatör</h3>
         <p className="form-hint">Bu kampanya taslağını kaydetmeden bir Cari + Ürün üzerinde test edin.</p>
@@ -457,6 +451,15 @@ export function CampaignFormPage() {
             )}
           </div>
         )}
+      </div>
+
+      <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
+        <button type="button" className="btn btn-secondary" onClick={() => navigate('/pricing/campaigns')}>
+          Vazgeç
+        </button>
+        <button type="submit" form="campaign-form" className="btn btn-primary" disabled={saving}>
+          <Save size={14} /> {saving ? 'Kaydediliyor…' : 'Kaydet'}
+        </button>
       </div>
     </div>
   )

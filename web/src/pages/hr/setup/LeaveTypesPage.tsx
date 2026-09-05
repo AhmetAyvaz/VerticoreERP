@@ -19,7 +19,7 @@ export function LeaveTypesPage() {
       codeLabel="Izin Turu Kodu"
       extraLabel="Ucret Durumu"
       extraOptions={['Ucretli', 'Ucretsiz']}
-      breadcrumbModule="Insan Kaynaklari"
+      breadcrumbModule="İnsan Kaynakları"
     />
   )
 }

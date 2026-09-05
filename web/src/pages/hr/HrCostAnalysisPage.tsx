@@ -111,7 +111,7 @@ export function HrCostAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Raporlar', 'Personel Maliyet & Departman Analizi']}
+        breadcrumb={['İnsan Kaynakları', 'Raporlar', 'Personel Maliyet & Departman Analizi']}
         title="Personel Maliyet & Departman Analizi"
         badge={{ icon: PieChartIcon, text: 'Rapor' }}
       />

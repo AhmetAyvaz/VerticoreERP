@@ -131,7 +131,7 @@ export function ProductListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok/Urun Listesi']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok/Ürün Listesi']}
         title="Urunler"
         badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
         actions={

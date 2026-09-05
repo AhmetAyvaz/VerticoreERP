@@ -122,7 +122,7 @@ export function CategoryTreePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Kurulum', 'Kategori Iliski Listesi']}
+        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Kategori Iliski Listesi']}
         title="Kategori Iliski Listesi"
         badge={{ icon: ListTree, text: `Toplam: ${categories.length} Kategori` }}
         actions={

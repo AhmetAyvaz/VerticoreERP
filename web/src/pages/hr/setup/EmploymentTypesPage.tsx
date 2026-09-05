@@ -15,7 +15,7 @@ export function EmploymentTypesPage() {
       icon={Clock}
       showCode
       codeLabel="Calisma Turu Kodu"
-      breadcrumbModule="Insan Kaynaklari"
+      breadcrumbModule="İnsan Kaynakları"
     />
   )
 }

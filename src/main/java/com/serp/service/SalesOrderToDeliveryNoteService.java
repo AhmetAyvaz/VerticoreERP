@@ -70,6 +70,26 @@ public class SalesOrderToDeliveryNoteService {
         dn.setCreatedBy(userId);
         dn.setDeliveryNoteNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.SALES_DELIVERY_NOTE, null, "IRS", "SALES_DELIVERY_NOTE"));
+        // bkz. test.md WARNING-9 - şirket ayarı e-İrsaliye alanlarını (plaka/taşıyıcı VKN/fiili
+        // sevk) zorunlu kılıyorsa dönüşüm isteğiyle taşınır; aksi halde onayda 400. DN formundan
+        // sonradan da düzenlenebilir.
+        if (request != null) {
+            if (blank(request.getVehiclePlate()) != null) {
+                dn.setVehiclePlate(request.getVehiclePlate().trim());
+            }
+            if (blank(request.getCarrierTaxNumber()) != null) {
+                dn.setCarrierTaxNumber(request.getCarrierTaxNumber().trim());
+            }
+            if (blank(request.getCarrierTitle()) != null) {
+                dn.setCarrierTitle(request.getCarrierTitle().trim());
+            }
+            if (blank(request.getDriverName()) != null) {
+                dn.setDriverName(request.getDriverName().trim());
+            }
+            if (request.getActualShipDate() != null) {
+                dn.setActualShipDate(request.getActualShipDate());
+            }
+        }
 
         boolean anyLine = false;
         for (SalesOrderItem oi : order.getItems()) {
@@ -189,6 +209,10 @@ public class SalesOrderToDeliveryNoteService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     private static String strip(BigDecimal v) {

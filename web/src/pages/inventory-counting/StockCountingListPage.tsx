@@ -90,7 +90,7 @@ export function StockCountingListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Stok Sayim Fisleri']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok Sayim Fisleri']}
         title="Stok Sayim Fisleri"
         badge={{ icon: ListOrdered, text: `${countings.length} Fis` }}
         actions={

@@ -102,7 +102,7 @@ export function PayrollAttendancePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Aylik Puantaj (Devam Cetveli)']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Aylik Puantaj (Devam Cetveli)']}
         title="Aylik Puantaj (Devam Cetveli)"
         badge={{ icon: CalendarClock, text: 'Puantaj' }}
       />

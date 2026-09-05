@@ -64,7 +64,7 @@ export function ExpiringLotsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Raporlar', 'SKT Yaklasan / Gecen Stok']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'SKT Yaklasan / Gecen Stok']}
         title="SKT Yaklasan / Gecen Stok"
         badge={{ icon: CalendarX2, text: 'FEFO / Geri Cagirma' }}
       />

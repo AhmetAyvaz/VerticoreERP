@@ -188,6 +188,8 @@ function App() {
           {/* bkz. PROGRESS madde 137 - Stok Açılış artık Merkezi Stok Fişleri Konsolunda (OPENING türü). */}
           <Route path="inventory/stock-opening" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="sales/invoices/form" element={<SalesInvoiceFormPage />} />
+          {/* bkz. test.md MINOR-07 - "yeni kayıt" route eki tutarlılığı (orders/campaigns `/new`). */}
+          <Route path="sales/invoices/new" element={<Navigate to="/sales/invoices/form" replace />} />
           <Route path="sales/invoices" element={<InvoiceListPage />} />
           {/* bkz. PROGRESS madde 136 MODÜL 1 - Dönem Sonu Toplu Faturalama artık İrsaliye Listesi
               > İşlemler dropdown'ından açılan bir Drawer (bağımsız rota kaldırıldı). */}
@@ -197,6 +199,7 @@ function App() {
           <Route path="purchases/suppliers/:id/edit" element={<SupplierFormPage />} />
           <Route path="purchases/suppliers/form" element={<Navigate to="/purchases/suppliers/new" replace />} />
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
+          <Route path="purchases/invoices/new" element={<Navigate to="/purchases/invoices/form" replace />} />
           <Route path="purchases/invoices" element={<PurchaseInvoiceListPage />} />
           <Route path="finance/accounts" element={<CashBankAccountListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
@@ -346,6 +349,7 @@ function App() {
           <Route path="purchases/orders/:id" element={<OrderFormPage kind="PURCHASE" />} />
           <Route path="purchases/orders/:id/edit" element={<OrderFormPage kind="PURCHASE" />} />
           <Route path="sales/delivery-notes/form" element={<DeliveryNoteFormPage direction="SALES" />} />
+          <Route path="sales/delivery-notes/new" element={<Navigate to="/sales/delivery-notes/form" replace />} />
           <Route path="sales/delivery-notes" element={<DeliveryNoteListPage direction="SALES" />} />
           <Route path="purchases/delivery-notes/form" element={<DeliveryNoteFormPage direction="PURCHASE" />} />
           <Route path="purchases/delivery-notes" element={<DeliveryNoteListPage direction="PURCHASE" />} />

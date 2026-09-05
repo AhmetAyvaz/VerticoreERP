@@ -21,6 +21,16 @@ public class OrderConversionRequest {
     private LocalDate documentDate;
     private List<Line> lines = new ArrayList<>();
 
+    /** bkz. test.md WARNING-9 - şirket ayarı (field_definitions) e-İrsaliye için "Araç Plakası",
+     * "Taşıyıcı VKN", "Fiili Sevk Tarihi/Saati" alanlarını zorunlu kılıyorsa, sipariş→irsaliye
+     * dönüşümünde bu alanlar bu istekle taşınabilir (frontend dönüşüm modalında sorar) - aksi
+     * halde onayda 400 alınır. Opsiyoneldir; verilmeyenler DN formundan doldurulur. */
+    private String vehiclePlate;
+    private String carrierTaxNumber;
+    private String carrierTitle;
+    private String driverName;
+    private java.time.LocalDateTime actualShipDate;
+
     @Getter
     @Setter
     @NoArgsConstructor

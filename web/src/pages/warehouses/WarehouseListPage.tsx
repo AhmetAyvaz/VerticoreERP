@@ -85,7 +85,7 @@ export function WarehouseListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yonetimi', 'Islemler', 'Depo Listesi']}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Depo Listesi']}
         title="Depo Listesi"
         badge={{ icon: WarehouseIcon, text: `Toplam: ${warehouses.length} Depo` }}
         actions={

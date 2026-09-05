@@ -138,7 +138,7 @@ export function PayrollPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Insan Kaynaklari', 'Islemler', 'Aylik Bordro & Maas Tahakkuk Listesi']}
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Aylik Bordro & Maas Tahakkuk Listesi']}
         title="Aylik Bordro & Maas Tahakkuk Listesi"
         badge={{ icon: Wallet, text: 'Bordro Yonetimi' }}
       />
