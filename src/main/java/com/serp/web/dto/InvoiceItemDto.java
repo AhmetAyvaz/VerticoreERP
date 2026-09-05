@@ -80,4 +80,7 @@ public class InvoiceItemDto {
     private Long overrideUserId;
     /** Ham JSON snapshot (frontend calculate sonucundan aktarır). */
     private String pricingSnapshot;
+    // bkz. PROGRESS madde 143 - Kampanya alanları (additive).
+    private Long appliedCampaignId;
+    private Boolean isPromotionalGift;
 }

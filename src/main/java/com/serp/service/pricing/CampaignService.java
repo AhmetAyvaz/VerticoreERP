@@ -1,0 +1,376 @@
+package com.serp.service.pricing;
+
+import com.serp.domain.common.PartyGroup;
+import com.serp.domain.inventory.Category;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.pricing.Campaign;
+import com.serp.domain.pricing.CampaignCondition;
+import com.serp.domain.pricing.CampaignReward;
+import com.serp.domain.pricing.PricingEnums.CampaignType;
+import com.serp.repository.CampaignRepository;
+import com.serp.repository.CategoryRepository;
+import com.serp.repository.PartyGroupRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.service.BusinessRuleViolationException;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignConditionDto;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignDto;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignRewardDto;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 143 - Kampanya CRUD. Mevcut {@code CommercialAgreementService}'in (madde
+ * 126 FAZ 4) aksine sözleşme değil - kod-tabanlı, cari-özel OLMAYAN, kullanım limitli bir
+ * promosyon kavramı olduğundan versiyonlama/durum-makinesi/çakışma-denetimi YOKTUR (birden fazla
+ * kampanyanın aynı ürün/kategoriye eşzamanlı uygulanması {@code priority}/{@code isStackable} ile
+ * {@code CampaignEngine}'de - bkz. FAZ 2 - çözülür, burada REDDEDİLMEZ - bu KASITLIDIR).
+ */
+@Service
+public class CampaignService {
+
+    private final CampaignRepository campaignRepository;
+    private final ProductRepository productRepository;
+    private final CategoryRepository categoryRepository;
+    private final PartyGroupRepository partyGroupRepository;
+    private final com.serp.repository.CustomerRepository customerRepository;
+
+    public CampaignService(
+            CampaignRepository campaignRepository,
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            PartyGroupRepository partyGroupRepository,
+            com.serp.repository.CustomerRepository customerRepository) {
+        this.campaignRepository = campaignRepository;
+        this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
+        this.partyGroupRepository = partyGroupRepository;
+        this.customerRepository = customerRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampaignDto> list(Long companyId) {
+        return campaignRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
+                .map(c -> toDto(c, false))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CampaignDto get(Long companyId, Long id) {
+        return toDto(load(companyId, id), true);
+    }
+
+    @Transactional
+    public CampaignDto create(Long companyId, CampaignDto dto) {
+        Campaign c = new Campaign();
+        c.setCompanyId(companyId);
+        applyHeader(c, dto, companyId);
+        if (campaignRepository.existsByCompanyIdAndCodeAndIsDeletedFalse(companyId, c.getCode())) {
+            throw new BusinessRuleViolationException("Bu kampanya kodu zaten mevcut: " + c.getCode());
+        }
+        replaceConditions(c, dto.getConditions());
+        replaceRewards(c, dto.getRewards());
+        c.setCreatedAt(LocalDateTime.now());
+        c.setUpdatedAt(LocalDateTime.now());
+        return toDto(campaignRepository.save(c), true);
+    }
+
+    @Transactional
+    public CampaignDto update(Long companyId, Long id, CampaignDto dto) {
+        Campaign c = load(companyId, id);
+        String newCode = requireCode(dto);
+        if (!newCode.equals(c.getCode())
+                && campaignRepository.existsByCompanyIdAndCodeAndIsDeletedFalse(companyId, newCode)) {
+            throw new BusinessRuleViolationException("Bu kampanya kodu zaten mevcut: " + newCode);
+        }
+        applyHeader(c, dto, companyId);
+        if (dto.getConditions() != null) {
+            replaceConditions(c, dto.getConditions());
+        }
+        if (dto.getRewards() != null) {
+            replaceRewards(c, dto.getRewards());
+        }
+        c.setUpdatedAt(LocalDateTime.now());
+        return toDto(campaignRepository.save(c), true);
+    }
+
+    /** Aktif/Pasif geçişi - kampanya kod-tabanlı basit bir açık/kapalı anahtarı, agreement'taki
+     * gibi bir onay/durum makinesi yok (bkz. sınıf yorumu). */
+    @Transactional
+    public CampaignDto setActive(Long companyId, Long id, boolean active) {
+        Campaign c = load(companyId, id);
+        c.setIsActive(active);
+        c.setUpdatedAt(LocalDateTime.now());
+        return toDto(campaignRepository.save(c), true);
+    }
+
+    @Transactional
+    public void delete(Long companyId, Long id) {
+        Campaign c = load(companyId, id);
+        if (c.getCurrentUsageCount() != null && c.getCurrentUsageCount() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Kullanılmış (currentUsageCount>0) kampanya silinemez - bunun yerine Pasif yapın.");
+        }
+        c.setIsDeleted(true);
+        c.setUpdatedAt(LocalDateTime.now());
+        campaignRepository.save(c);
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 3 - "Canlı Simülatör": bir kampanya TASLAĞINI (kaydedilmemiş)
+     * belirli bir Cari + Ürün + miktar + birim fiyata karşı test eder. Hiçbir şey KALICI DEĞİL. */
+    @Transactional(readOnly = true)
+    public com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult simulate(
+            Long companyId, com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationRequest req) {
+        var result = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult();
+        CampaignDto dto = req.getCampaign();
+        if (dto == null || dto.getCampaignType() == null) {
+            throw new BusinessRuleViolationException("Simülasyon için kampanya taslağı zorunludur.");
+        }
+        Product product = req.getProductId() == null ? null
+                : productRepository.findById(req.getProductId()).filter(p -> companyId.equals(p.getCompanyId())).orElse(null);
+        java.math.BigDecimal base = req.getUnitPrice() != null ? req.getUnitPrice()
+                : (product != null && product.getSalesPrice() != null ? product.getSalesPrice() : java.math.BigDecimal.ZERO);
+        java.math.BigDecimal qty = req.getQuantity() != null && req.getQuantity().signum() > 0
+                ? req.getQuantity() : java.math.BigDecimal.ONE;
+        result.setBasePrice(base);
+        result.setFinalPrice(base);
+        result.setUnitDiscount(java.math.BigDecimal.ZERO);
+        result.setLineDiscount(java.math.BigDecimal.ZERO);
+        if (base.signum() <= 0) {
+            result.getMessages().add("Birim fiyat 0 - indirim hesaplanamadı.");
+            return result;
+        }
+
+        CampaignType type = CampaignType.valueOf(dto.getCampaignType().toUpperCase());
+        Long customerGroupId = req.getCustomerId() == null ? null
+                : customerRepository.findById(req.getCustomerId())
+                        .filter(cu -> companyId.equals(cu.getCompanyId()))
+                        .map(com.serp.domain.sales.Customer::getCustomerGroupId)
+                        .orElse(null);
+
+        boolean scopeMatched = simulateScopeMatch(dto.getConditions(), type, product, customerGroupId,
+                qty, base.multiply(qty), result);
+        result.setMatched(scopeMatched);
+        if (!scopeMatched) {
+            result.getMessages().add("Kampanya koşulları bu ürün/miktar/tutar için sağlanmıyor.");
+            return result;
+        }
+
+        java.math.BigDecimal unitPrice = base;
+        for (CampaignRewardDto rw : dto.getRewards() == null ? List.<CampaignRewardDto>of() : dto.getRewards()) {
+            if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
+                java.math.BigDecimal d = unitPrice.multiply(rw.getDiscountRate())
+                        .divide(new java.math.BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
+                unitPrice = unitPrice.subtract(d);
+                result.getMessages().add("%" + rw.getDiscountRate().stripTrailingZeros().toPlainString() + " indirim uygulandı.");
+            } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
+                java.math.BigDecimal d = unitPrice.min(rw.getDiscountAmount());
+                unitPrice = unitPrice.subtract(d);
+                result.getMessages().add(rw.getDiscountAmount().stripTrailingZeros().toPlainString() + " TL indirim uygulandı.");
+            }
+            if (rw.getGiftProductId() != null) {
+                productRepository.findById(rw.getGiftProductId())
+                        .ifPresent(gp -> result.setGiftProductName(gp.getProductName()));
+                result.setGiftQuantity(rw.getGiftQuantity());
+                result.getMessages().add("Hediye ürün: " + result.getGiftProductName()
+                        + (rw.getGiftQuantity() != null ? " x " + rw.getGiftQuantity().stripTrailingZeros().toPlainString() : ""));
+            }
+        }
+        if (unitPrice.signum() < 0) {
+            unitPrice = java.math.BigDecimal.ZERO;
+        }
+        result.setFinalPrice(unitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+        result.setUnitDiscount(base.subtract(unitPrice).setScale(2, java.math.RoundingMode.HALF_UP));
+        result.setLineDiscount(base.subtract(unitPrice).multiply(qty).setScale(2, java.math.RoundingMode.HALF_UP));
+        return result;
+    }
+
+    private boolean simulateScopeMatch(List<CampaignConditionDto> conditions, CampaignType type,
+            Product product, Long customerGroupId, java.math.BigDecimal qty, java.math.BigDecimal lineTotal,
+            com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult result) {
+        if (conditions == null || conditions.isEmpty()) {
+            return true;
+        }
+        for (CampaignConditionDto cond : conditions) {
+            if (cond.getMinAmount() != null) {
+                if (lineTotal.compareTo(cond.getMinAmount()) < 0) {
+                    result.getMessages().add("Sepet tutarı (" + lineTotal.toPlainString()
+                            + ") eşiğin (" + cond.getMinAmount().toPlainString() + ") altında.");
+                    return false;
+                }
+                return true; // eşik sağlandı
+            }
+            boolean scopeOk = (cond.getTargetProductId() == null && cond.getTargetCategoryId() == null
+                    && cond.getTargetCustomerGroupId() == null)
+                    || (product != null && cond.getTargetProductId() != null && cond.getTargetProductId().equals(product.getId()))
+                    || (product != null && cond.getTargetCategoryId() != null
+                            && simulateProductInCategory(product, cond.getTargetCategoryId()))
+                    || (cond.getTargetCustomerGroupId() != null && cond.getTargetCustomerGroupId().equals(customerGroupId));
+            if (!scopeOk) {
+                continue;
+            }
+            if (cond.getMinQuantity() != null && qty.compareTo(cond.getMinQuantity()) < 0) {
+                result.getMessages().add("Miktar (" + qty.toPlainString() + ") kademe eşiğinin ("
+                        + cond.getMinQuantity().toPlainString() + ") altında.");
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean simulateProductInCategory(Product product, Long targetCategoryId) {
+        if (product.getCategoryId() == null) {
+            return false;
+        }
+        if (targetCategoryId.equals(product.getCategoryId())) {
+            return true;
+        }
+        Category target = categoryRepository.findById(targetCategoryId).orElse(null);
+        Category own = categoryRepository.findById(product.getCategoryId()).orElse(null);
+        return target != null && own != null && target.getPath() != null && own.getPath() != null
+                && own.getPath().startsWith(target.getPath());
+    }
+
+    // ── internal ────────────────────────────────────────────────────────────
+
+    private Campaign load(Long companyId, Long id) {
+        return campaignRepository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .orElseThrow(() -> new IllegalArgumentException("Kampanya bulunamadı: id=" + id));
+    }
+
+    private void applyHeader(Campaign c, CampaignDto dto, Long companyId) {
+        c.setCode(requireCode(dto));
+        c.setName(req(dto.getName(), "name"));
+        c.setCampaignType(CampaignType.valueOf(req(dto.getCampaignType(), "campaignType").toUpperCase()));
+        c.setStartDate(dto.getStartDate() != null ? dto.getStartDate() : LocalDateTime.now());
+        c.setEndDate(dto.getEndDate() != null ? dto.getEndDate() : LocalDateTime.now().plusMonths(1));
+        if (c.getEndDate().isBefore(c.getStartDate())) {
+            throw new BusinessRuleViolationException("Bitiş tarihi başlangıçtan önce olamaz.");
+        }
+        if (dto.getPriority() != null) {
+            c.setPriority(dto.getPriority());
+        }
+        c.setIsStackable(dto.getIsStackable() != null && dto.getIsStackable());
+        if (dto.getIsActive() != null) {
+            c.setIsActive(dto.getIsActive());
+        }
+        c.setMaxUsageLimit(dto.getMaxUsageLimit());
+        if (c.getCampaignType() == CampaignType.BASKET
+                && (dto.getConditions() == null || dto.getConditions().stream().noneMatch(cd -> cd.getMinAmount() != null))) {
+            throw new BusinessRuleViolationException("BASKET türü kampanya için en az bir koşulda Min. Sepet Tutarı zorunludur.");
+        }
+        if (c.getCampaignType() == CampaignType.PROMOTION
+                && (dto.getRewards() == null || dto.getRewards().stream().noneMatch(r -> r.getGiftProductId() != null))) {
+            throw new BusinessRuleViolationException("PROMOTION türü kampanya için en az bir ödülde Hediye Ürün zorunludur.");
+        }
+    }
+
+    private void replaceConditions(Campaign c, List<CampaignConditionDto> conditions) {
+        c.getConditions().clear();
+        if (conditions == null) {
+            return;
+        }
+        for (CampaignConditionDto d : conditions) {
+            CampaignCondition cond = new CampaignCondition();
+            cond.setMinAmount(d.getMinAmount());
+            cond.setMinQuantity(d.getMinQuantity());
+            cond.setTargetCustomerGroupId(d.getTargetCustomerGroupId());
+            cond.setTargetCategoryId(d.getTargetCategoryId());
+            cond.setTargetProductId(d.getTargetProductId());
+            c.addCondition(cond);
+        }
+    }
+
+    private void replaceRewards(Campaign c, List<CampaignRewardDto> rewards) {
+        c.getRewards().clear();
+        if (rewards == null) {
+            return;
+        }
+        for (CampaignRewardDto d : rewards) {
+            if (d.getDiscountRate() == null && d.getDiscountAmount() == null && d.getGiftProductId() == null) {
+                throw new BusinessRuleViolationException("Her ödülde en az bir alan (oran/tutar/hediye ürün) dolu olmalıdır.");
+            }
+            CampaignReward r = new CampaignReward();
+            r.setDiscountRate(d.getDiscountRate());
+            r.setDiscountAmount(d.getDiscountAmount());
+            r.setGiftProductId(d.getGiftProductId());
+            r.setGiftQuantity(d.getGiftQuantity());
+            c.addReward(r);
+        }
+    }
+
+    private CampaignDto toDto(Campaign c, boolean withDetails) {
+        CampaignDto d = new CampaignDto();
+        d.setId(c.getId());
+        d.setCode(c.getCode());
+        d.setName(c.getName());
+        d.setCampaignType(c.getCampaignType().name());
+        d.setStartDate(c.getStartDate());
+        d.setEndDate(c.getEndDate());
+        d.setPriority(c.getPriority());
+        d.setIsStackable(c.getIsStackable());
+        d.setIsActive(c.getIsActive());
+        d.setMaxUsageLimit(c.getMaxUsageLimit());
+        d.setCurrentUsageCount(c.getCurrentUsageCount());
+        if (withDetails) {
+            List<CampaignConditionDto> conds = new ArrayList<>();
+            for (CampaignCondition cond : c.getConditions()) {
+                CampaignConditionDto cd = new CampaignConditionDto();
+                cd.setId(cond.getId());
+                cd.setMinAmount(cond.getMinAmount());
+                cd.setMinQuantity(cond.getMinQuantity());
+                cd.setTargetCustomerGroupId(cond.getTargetCustomerGroupId());
+                if (cond.getTargetCustomerGroupId() != null) {
+                    partyGroupRepository.findById(cond.getTargetCustomerGroupId())
+                            .map(PartyGroup::getName).ifPresent(cd::setTargetCustomerGroupName);
+                }
+                cd.setTargetCategoryId(cond.getTargetCategoryId());
+                if (cond.getTargetCategoryId() != null) {
+                    categoryRepository.findById(cond.getTargetCategoryId())
+                            .map(Category::getName).ifPresent(cd::setTargetCategoryName);
+                }
+                cd.setTargetProductId(cond.getTargetProductId());
+                if (cond.getTargetProductId() != null) {
+                    productRepository.findById(cond.getTargetProductId())
+                            .map(Product::getProductName).ifPresent(cd::setTargetProductName);
+                }
+                conds.add(cd);
+            }
+            d.setConditions(conds);
+
+            List<CampaignRewardDto> rews = new ArrayList<>();
+            for (CampaignReward r : c.getRewards()) {
+                CampaignRewardDto rd = new CampaignRewardDto();
+                rd.setId(r.getId());
+                rd.setDiscountRate(r.getDiscountRate());
+                rd.setDiscountAmount(r.getDiscountAmount());
+                rd.setGiftProductId(r.getGiftProductId());
+                if (r.getGiftProductId() != null) {
+                    productRepository.findById(r.getGiftProductId())
+                            .map(Product::getProductName).ifPresent(rd::setGiftProductName);
+                }
+                rd.setGiftQuantity(r.getGiftQuantity());
+                rews.add(rd);
+            }
+            d.setRewards(rews);
+        }
+        return d;
+    }
+
+    private static String requireCode(CampaignDto dto) {
+        if (dto.getCode() == null || dto.getCode().isBlank()) {
+            throw new BusinessRuleViolationException("Kampanya kodu zorunludur.");
+        }
+        return dto.getCode().trim().toUpperCase();
+    }
+
+    private static String req(String v, String field) {
+        if (v == null || v.isBlank()) {
+            throw new BusinessRuleViolationException(field + " zorunludur.");
+        }
+        return v.trim();
+    }
+}

@@ -59,6 +59,7 @@ import {
   ShieldCheck,
   Send,
   ShoppingBag,
+  Tag,
   ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
@@ -156,6 +157,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/pricing/agreements': FileSignature,
   '/pricing/rules': SlidersHorizontal,
   '/pricing/history': History,
+  // bkz. PROGRESS madde 143 - Kampanya (additive katman).
+  '/pricing/campaigns': Tag,
   '/finance/accounts': Landmark,
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
@@ -372,6 +375,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/pricing/price-lists',
   '/pricing/agreements',
   '/pricing/history',
+  '/pricing/campaigns',
   // bkz. PROGRESS madde 128 - e-Defter Listesi (Muhasebe > İşlemler).
   '/accounting/operations/e-defter',
   '/accounting/operations/fx-revaluation',

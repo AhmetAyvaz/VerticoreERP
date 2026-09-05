@@ -116,6 +116,81 @@ public final class PricingAdminDtos {
     }
 
     /** bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override iz kaydı (salt-okunur). */
+    // ── Kampanya (bkz. PROGRESS madde 143) ─────────────────────────────────
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignDto {
+        private Long id;
+        private String code;
+        private String name;
+        private String campaignType; // PERCENTAGE | AMOUNT | TIERED | PROMOTION | BASKET
+        private LocalDateTime startDate;
+        private LocalDateTime endDate;
+        private Integer priority;
+        private Boolean isStackable;
+        private Boolean isActive;
+        private Integer maxUsageLimit;
+        private Integer currentUsageCount; // salt-okunur
+        private List<CampaignConditionDto> conditions = new ArrayList<>();
+        private List<CampaignRewardDto> rewards = new ArrayList<>();
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignConditionDto {
+        private Long id;
+        private BigDecimal minAmount;
+        private BigDecimal minQuantity;
+        private Long targetCustomerGroupId;
+        private String targetCustomerGroupName; // salt-okunur
+        private Long targetCategoryId;
+        private String targetCategoryName; // salt-okunur
+        private Long targetProductId;
+        private String targetProductName; // salt-okunur
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignRewardDto {
+        private Long id;
+        private BigDecimal discountRate;
+        private BigDecimal discountAmount;
+        private Long giftProductId;
+        private String giftProductName; // salt-okunur
+        private BigDecimal giftQuantity;
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 3 - "Canlı Simülatör Panel": kaydetmeden bir kampanya taslağını
+     * belirli bir Cari + Ürün + miktar + birim fiyata karşı test eder. */
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignSimulationRequest {
+        private CampaignDto campaign;
+        private Long customerId;
+        private Long productId;
+        private BigDecimal quantity;
+        private BigDecimal unitPrice; // boşsa ürün satış fiyatı
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignSimulationResult {
+        private boolean matched;
+        private BigDecimal basePrice;
+        private BigDecimal finalPrice;
+        private BigDecimal unitDiscount;
+        private BigDecimal lineDiscount;
+        private String giftProductName;
+        private BigDecimal giftQuantity;
+        private List<String> messages = new ArrayList<>();
+    }
+
     @Getter
     @Setter
     @NoArgsConstructor

@@ -354,6 +354,9 @@ export interface InvoiceItem {
   overrideUserId?: number
   /** Ham JSON snapshot. */
   pricingSnapshot?: string
+  // bkz. PROGRESS madde 143 - Kampanya alanları (additive).
+  appliedCampaignId?: number
+  isPromotionalGift?: boolean
 }
 
 /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 2/3 (V55 migration) - `displayTitle`/
@@ -1035,6 +1038,9 @@ export interface Invoice {
   taxExemptionReason?: string
   exchangeRate?: number
   headerDiscountAmount?: number
+  /** bkz. PROGRESS madde 143 FAZ 3 - eşiği geçince otomatik uygulanan sepet kampanyası (salt-okunur, sunucu). */
+  basketCampaignId?: number
+  basketCampaignDiscountAmount?: number
   /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (salt-okunur) + konaklama vergisi. */
   specialTaxTotal?: number
   applyAccommodationTax?: boolean
@@ -2340,6 +2346,44 @@ export interface CommercialAgreement {
   rules?: AgreementRule[]
 }
 
+// ── PROGRESS madde 143 (Kampanya - "Fiyat ve İndirimler" ek katmanı) ────────
+export interface CampaignCondition {
+  id?: number
+  minAmount?: number | null
+  minQuantity?: number | null
+  targetCustomerGroupId?: number | null
+  targetCustomerGroupName?: string
+  targetCategoryId?: number | null
+  targetCategoryName?: string
+  targetProductId?: number | null
+  targetProductName?: string
+}
+
+export interface CampaignReward {
+  id?: number
+  discountRate?: number | null
+  discountAmount?: number | null
+  giftProductId?: number | null
+  giftProductName?: string
+  giftQuantity?: number | null
+}
+
+export interface Campaign {
+  id?: number
+  code: string
+  name: string
+  campaignType: 'PERCENTAGE' | 'AMOUNT' | 'TIERED' | 'PROMOTION' | 'BASKET'
+  startDate?: string
+  endDate?: string
+  priority?: number
+  isStackable?: boolean
+  isActive?: boolean
+  maxUsageLimit?: number | null
+  currentUsageCount?: number
+  conditions?: CampaignCondition[]
+  rewards?: CampaignReward[]
+}
+
 export interface PricingLineResult {
   lineRef?: string
   productId?: number
@@ -2360,6 +2404,12 @@ export interface PricingLineResult {
   validationAction?: 'ALLOWED' | 'WARNING' | 'BLOCKED'
   validationMessages?: string[]
   badges?: { text: string; color: string; tooltip: string }[]
+  /** bkz. PROGRESS madde 143 - CampaignEngine bu satıra bir kampanya uyguladıysa. */
+  appliedCampaignId?: number
+  /** bkz. PROGRESS madde 143 FAZ 4 - sentetik hediye (bedelsiz) satır. */
+  isPromotionalGift?: boolean
+  giftSourceLineRef?: string
+  giftStockShort?: boolean
 }
 
 /** bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override iz kaydı. */

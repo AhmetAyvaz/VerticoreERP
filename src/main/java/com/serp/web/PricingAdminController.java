@@ -1,11 +1,15 @@
 package com.serp.web;
 
 import com.serp.security.CurrentUser;
+import com.serp.service.pricing.CampaignService;
 import com.serp.service.pricing.CommercialAgreementService;
 import com.serp.service.pricing.PriceListService;
 import com.serp.web.dto.pricing.PricingAdminDtos.AgreementDto;
 import com.serp.web.dto.pricing.PricingAdminDtos.BatchUpdateRequest;
 import com.serp.web.dto.pricing.PricingAdminDtos.BatchUpdateResult;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignDto;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationRequest;
+import com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult;
 import com.serp.web.dto.pricing.PricingAdminDtos.PriceListDto;
 import com.serp.web.dto.pricing.PricingAdminDtos.PricingAuditLogDto;
 import java.util.List;
@@ -25,16 +29,19 @@ public class PricingAdminController {
 
     private final PriceListService priceListService;
     private final CommercialAgreementService agreementService;
+    private final CampaignService campaignService;
     private final com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository;
     private final com.serp.repository.UserRepository userRepository;
 
     public PricingAdminController(
             PriceListService priceListService,
             CommercialAgreementService agreementService,
+            CampaignService campaignService,
             com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository,
             com.serp.repository.UserRepository userRepository) {
         this.priceListService = priceListService;
         this.agreementService = agreementService;
+        this.campaignService = campaignService;
         this.pricingAuditLogRepository = pricingAuditLogRepository;
         this.userRepository = userRepository;
     }
@@ -149,5 +156,44 @@ public class PricingAdminController {
     public ResponseEntity<Void> deleteAgreement(@PathVariable Long id) {
         agreementService.delete(CurrentUser.get().companyId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ── Kampanyalar (bkz. PROGRESS madde 143) ───────────────────────────────
+
+    @GetMapping("/campaigns")
+    public List<CampaignDto> campaigns() {
+        return campaignService.list(CurrentUser.get().companyId());
+    }
+
+    @GetMapping("/campaigns/{id}")
+    public CampaignDto campaign(@PathVariable Long id) {
+        return campaignService.get(CurrentUser.get().companyId(), id);
+    }
+
+    @PostMapping("/campaigns")
+    public ResponseEntity<CampaignDto> createCampaign(@RequestBody CampaignDto dto) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(campaignService.create(CurrentUser.get().companyId(), dto));
+    }
+
+    @PutMapping("/campaigns/{id}")
+    public CampaignDto updateCampaign(@PathVariable Long id, @RequestBody CampaignDto dto) {
+        return campaignService.update(CurrentUser.get().companyId(), id, dto);
+    }
+
+    @PostMapping("/campaigns/{id}/status")
+    public CampaignDto setCampaignStatus(@PathVariable Long id, @RequestBody Map<String, Boolean> body) {
+        return campaignService.setActive(CurrentUser.get().companyId(), id, Boolean.TRUE.equals(body.get("isActive")));
+    }
+
+    @DeleteMapping("/campaigns/{id}")
+    public ResponseEntity<Void> deleteCampaign(@PathVariable Long id) {
+        campaignService.delete(CurrentUser.get().companyId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 3 - "Canlı Simülatör Panel": kaydetmeden kampanya taslağını test eder. */
+    @PostMapping("/campaigns/simulate")
+    public CampaignSimulationResult simulateCampaign(@RequestBody CampaignSimulationRequest request) {
+        return campaignService.simulate(CurrentUser.get().companyId(), request);
     }
 }

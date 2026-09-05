@@ -180,6 +180,9 @@ public class MenuService {
             MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),
             MenuEntryDefinition.always("/pricing/agreements", "Cari Anlaşmalar", "PRICING"),
             MenuEntryDefinition.always("/pricing/history", "Fiyat Override Geçmişi", "PRICING"),
+            // bkz. PROGRESS madde 143 - Kampanya (kod-tabanlı/sepet-eşikli/hediye-ürünlü promosyon)
+            // katmanı, mevcut Cari Anlaşma/Fiyat Listesi motoruna additive olarak eklendi.
+            MenuEntryDefinition.always("/pricing/campaigns", "Kampanyalar", "PRICING"),
 
             // FINANS (SS8)
             // bkz. GÖREV bölüm 2/3/4 (madde 63) - Liste/Form ayrımı: "/form" uç noktaları

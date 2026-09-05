@@ -81,6 +81,18 @@ public final class PricingDtos {
         private String validationAction;
         private List<String> validationMessages = new ArrayList<>();
         private List<Badge> badges = new ArrayList<>();
+        /** bkz. PROGRESS madde 143 - CampaignEngine (additive post-processing) bu satıra bir
+         * kampanya uyguladıysa doldurulur; kayıt anında InvoiceItem.appliedCampaignId'ye yazılır. */
+        private Long appliedCampaignId;
+        /** bkz. PROGRESS madde 143 FAZ 4 - bu, bir hediye ürün kampanyasının ürettiği SENTETİK
+         * bedelsiz satırdır (net 0). Frontend bunu yeşil arka planlı, fiyatı kilitli yeni bir
+         * kalem olarak ekler; kayıt anında InvoiceItem.isPromotionalGift=true yazılır. */
+        private Boolean isPromotionalGift;
+        /** Hediye satırını tetikleyen kaynak satırın {@code lineRef}'i (izlenebilirlik). */
+        private String giftSourceLineRef;
+        /** Hediye ürünün stoğu istenen hediye miktarından AZ ise true - frontend 3 seçenekli
+         * modalı ({Muadil / Ekstra % İndirim / Rezerve}) bu bayrağa göre açar. */
+        private Boolean giftStockShort;
     }
 
     /** spec §5 pricing_snapshot.adjustments[] */

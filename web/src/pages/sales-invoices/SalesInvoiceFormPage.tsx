@@ -24,6 +24,9 @@ interface FormItem extends InvoiceItem {
   /** bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" sonucu (rozet/tooltip/detay modalı + kayıt
    * anında payload'a taşınan snapshot alanları). `pricing` alanının kendisi payload'a gitmez. */
   pricing?: PricingLineResult
+  /** bkz. PROGRESS madde 143 FAZ 4 - "Sonra Gönderilmek Üzere Rezerve Et" seçilen hediye satırı
+   * (yalnızca UI göstergesi; kayıt payload'ına gitmez). */
+  pendingFulfillment?: boolean
 }
 
 const emptyItem: FormItem = {
@@ -162,10 +165,15 @@ export function SalesInvoiceFormPage() {
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
+  // bkz. PROGRESS madde 143 FAZ 4 - hediye ürün stoğu yetersizse açılan 3 seçenekli modal.
+  const [giftShortageModal, setGiftShortageModal] = useState<PricingLineResult[] | null>(null)
   // bkz. PROGRESS madde 132 FAZ A - KDV tevkifatı / istisna / dip iskonto / e-Arşiv internet satış
   const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
   const [exemptionReasons, setExemptionReasons] = useState<ExemptionReason[]>([])
   const [headerDiscountAmount, setHeaderDiscountAmount] = useState(0)
+  // bkz. PROGRESS madde 143 FAZ 3 - eşiği geçince otomatik uygulanan sepet kampanyası indirimi
+  // (sunucu hesaplar; kayıt sonrası okunur, salt-okunur özet satırı).
+  const [basketCampaignDiscount, setBasketCampaignDiscount] = useState(0)
   // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi (%2).
   const [applyAccommodationTax, setApplyAccommodationTax] = useState(false)
   const accommodationRate = 2
@@ -292,6 +300,7 @@ export function SalesInvoiceFormPage() {
       setInvoiceNumber(inv.invoiceNumber ?? '')
       // bkz. PROGRESS madde 132 FAZ A
       setHeaderDiscountAmount(inv.headerDiscountAmount ?? 0)
+      setBasketCampaignDiscount(inv.basketCampaignDiscountAmount ?? 0)
       setApplyAccommodationTax((inv.accommodationTaxRate ?? 0) > 0)
       setTaxExemptionReasonCode(inv.taxExemptionReasonCode ?? '')
       setDeliveryTerms(inv.deliveryTerms ?? '')
@@ -502,7 +511,9 @@ export function SalesInvoiceFormPage() {
           }
         }),
       )
-      const byRef = new Map(results.map((r) => [r.lineRef, r]))
+      // bkz. PROGRESS madde 143 FAZ 4 - sentetik hediye satırları (lineRef "GIFT-...") ayrıştırılır.
+      const giftResults = results.filter((r) => r.isPromotionalGift)
+      const byRef = new Map(results.filter((r) => !r.isPromotionalGift).map((r) => [r.lineRef, r]))
       setItems((prev) =>
         prev.map((it, index) => {
           const r = byRef.get(String(index))
@@ -510,6 +521,10 @@ export function SalesInvoiceFormPage() {
           return { ...it, unitPrice: r.netUnitPrice ?? it.unitPrice, discount1: 0, discount2: 0, discountAmount: 0, discountMode: 'percent', pricing: r }
         }),
       )
+      const giftsInStock = giftResults.filter((g) => !g.giftStockShort)
+      const giftsShort = giftResults.filter((g) => g.giftStockShort)
+      if (giftsInStock.length > 0) addGiftRows(giftsInStock)
+      if (giftsShort.length > 0) setGiftShortageModal(giftsShort)
       const blocked = results.filter((r) => r.validationAction === 'BLOCKED')
       const warned = results.filter((r) => r.validationAction === 'WARNING')
       if (blocked.length > 0) {
@@ -524,6 +539,64 @@ export function SalesInvoiceFormPage() {
     } finally {
       setPricingBusy(false)
     }
+  }
+
+  // bkz. PROGRESS madde 143 FAZ 4 - hediye ürün satırı: yeni 0 TL kalem, arka plan yeşil, fiyat kilitli.
+  const addGiftRows = (gifts: PricingLineResult[], opts?: { pendingFulfillment?: boolean; clearProduct?: boolean }) => {
+    setItems((prev) => {
+      const existing = new Set(prev.filter((it) => it.isPromotionalGift).map((it) => it.productId))
+      const rows: FormItem[] = gifts
+        .filter((g) => opts?.clearProduct || !existing.has(g.productId ?? 0))
+        .map((g) => {
+          const prod = products.find((p) => p.id === g.productId)
+          return {
+            ...emptyItem,
+            productId: opts?.clearProduct ? 0 : g.productId ?? 0,
+            quantity: 1,
+            unitPrice: 0,
+            vatRate: prod?.salesVatRate ?? 20,
+            isPromotionalGift: true,
+            appliedCampaignId: g.appliedCampaignId,
+            pendingFulfillment: opts?.pendingFulfillment,
+            pricing: g,
+          }
+        })
+      return rows.length ? [...prev, ...rows] : prev
+    })
+  }
+
+  // 3 seçenekli modal aksiyonları (bkz. ADIM 3.5)
+  const giftModalPickEquivalent = () => {
+    if (giftShortageModal) addGiftRows(giftShortageModal, { clearProduct: true })
+    setGiftShortageModal(null)
+    showNotification({ type: 'info', title: 'Muadil Ürün', message: 'Hediye satırı eklendi - lütfen muadil ürünü seçin (fiyat 0 TL kilitli).' })
+  }
+  const giftModalConvertToDiscount = () => {
+    if (giftShortageModal) {
+      setItems((prev) => {
+        const next = [...prev]
+        for (const g of giftShortageModal) {
+          const prod = products.find((p) => p.id === g.productId)
+          const giftValue = Math.round((prod?.salesPrice ?? 0) * 100) / 100
+          const srcIdx = g.giftSourceLineRef != null ? Number(g.giftSourceLineRef) : NaN
+          if (!Number.isNaN(srcIdx) && next[srcIdx] && giftValue > 0) {
+            next[srcIdx] = {
+              ...next[srcIdx],
+              discountMode: 'amount',
+              discountAmount: (next[srcIdx].discountAmount ?? 0) + giftValue,
+            }
+          }
+        }
+        return next
+      })
+    }
+    setGiftShortageModal(null)
+    showNotification({ type: 'info', title: 'Ekstra İndirime Çevrildi', message: 'Hediye ürün bedeli, kaynak satıra ek indirim (TL) olarak yansıtıldı.' })
+  }
+  const giftModalReserve = () => {
+    if (giftShortageModal) addGiftRows(giftShortageModal, { pendingFulfillment: true })
+    setGiftShortageModal(null)
+    showNotification({ type: 'info', title: 'Rezerve Edildi', message: 'Hediye satırı "sonra gönderilmek üzere" işaretiyle eklendi (stok kontrolünü bloklamaz).' })
   }
 
   const minInvoiceDate = daysAgoIso(7)
@@ -546,6 +619,13 @@ export function SalesInvoiceFormPage() {
       const ratio = Math.max(0, (net - headerDiscountAmount) / net)
       vat = Math.round(vat * ratio * 100) / 100
       net = Math.round((net - headerDiscountAmount) * 100) / 100
+    }
+    // bkz. PROGRESS madde 143 FAZ 3 - sepet kampanyası indirimi (sunucu değeri); matrahı ve KDV'yi
+    // orantılı azaltır (backend KDV gruplarına orantılı dağıtır, burada özet için blended oran).
+    if (basketCampaignDiscount > 0 && net > 0) {
+      const ratio = Math.max(0, (net - basketCampaignDiscount) / net)
+      vat = Math.round(vat * ratio * 100) / 100
+      net = Math.round((net - basketCampaignDiscount) * 100) / 100
     }
     // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi %2 (KDV matrahına dahil değil).
     const accBase = net - rawTotals.specialTax
@@ -624,7 +704,7 @@ export function SalesInvoiceFormPage() {
         sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
         items: items
           .filter((it) => it.productId)
-          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pricing, ...rest }) => ({
+          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pendingFulfillment: _pendingFulfillment, pricing, ...rest }) => ({
             ...rest,
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5, RULE-001) - "Fiyatlandır" çalıştırıldıysa
             // Pricing Engine snapshot alanları payload'a eklenir; backend bunları DRAFT
@@ -887,7 +967,8 @@ export function SalesInvoiceFormPage() {
                 const product = products.find((p) => p.id === item.productId)
                 const lineTotals = computeLineTotals(item, whCodes, product)
                 return (
-                  <tr key={index}>
+                  <tr key={index} style={item.isPromotionalGift ? { background: 'var(--color-success-bg, #ecfdf5)' } : undefined}
+                      title={item.isPromotionalGift ? (item.pendingFulfillment ? 'Kampanya hediyesi - sonra gönderilmek üzere rezerve' : 'Kampanya hediyesi (bedelsiz)') : undefined}>
                     {productIdActive && (
                       <td>
                         <SearchableSelect
@@ -948,7 +1029,9 @@ export function SalesInvoiceFormPage() {
                           type="number"
                           step="0.01"
                           required={unitPriceRequired}
-                          value={item.unitPrice}
+                          value={item.isPromotionalGift ? 0 : item.unitPrice}
+                          disabled={item.isPromotionalGift}
+                          title={item.isPromotionalGift ? 'Kampanya hediyesi - fiyat 0,00 TL (kilitli)' : undefined}
                           onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
                         />
                       </td>
@@ -1107,6 +1190,12 @@ export function SalesInvoiceFormPage() {
                   onChange={(e) => setHeaderDiscountAmount(Math.max(0, Number(e.target.value)))}
                   disabled={isReadOnly} style={{ width: '110px', textAlign: 'right' }} />
               </label>
+              {basketCampaignDiscount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-primary, #7c3aed)' }}>
+                  <span>🎁 Sepet Kampanya İndirimi (−)</span>
+                  <span>{money(basketCampaignDiscount)}</span>
+                </div>
+              )}
               {totals.specialTax > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span>ÖTV (matraha dahil)</span>
@@ -1240,6 +1329,28 @@ export function SalesInvoiceFormPage() {
           productName={products.find((p) => p.id === items[pricingModalIndex]!.productId)?.productName}
           onClose={() => setPricingModalIndex(null)}
         />
+      )}
+
+      {/* bkz. PROGRESS madde 143 FAZ 4 (ADIM 3.5) - hediye ürün stoğu yetersiz: 3 seçenekli modal. */}
+      {giftShortageModal && (
+        <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div className="card" style={{ maxWidth: '520px', width: '90%' }}>
+            <h3 style={{ marginTop: 0 }}>🎁 Hediye Ürün Stoğu Yetersiz</h3>
+            <ul style={{ fontSize: '0.9rem', paddingLeft: '1.1rem' }}>
+              {giftShortageModal.map((g, i) => {
+                const prod = products.find((p) => p.id === g.productId)
+                return <li key={i}>{prod?.productName ?? `Ürün #${g.productId}`} — {(g.validationMessages ?? []).join(' ')}</li>
+              })}
+            </ul>
+            <p className="form-hint">Nasıl devam edilsin?</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={giftModalPickEquivalent}>Muadil Ürün Seç</button>
+              <button type="button" className="btn btn-secondary" onClick={giftModalConvertToDiscount}>Ekstra % İndirime Çevir</button>
+              <button type="button" className="btn btn-secondary" onClick={giftModalReserve}>Sonra Gönderilmek Üzere Rezerve Et</button>
+              <button type="button" className="btn btn-link" onClick={() => setGiftShortageModal(null)}>Vazgeç (hediye ekleme)</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

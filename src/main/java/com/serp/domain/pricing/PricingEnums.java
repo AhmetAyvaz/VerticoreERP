@@ -116,4 +116,15 @@ public final class PricingEnums {
         WARNING,
         BLOCKED
     }
+
+    /** bkz. PROGRESS madde 143 - Kampanya türü. PERCENTAGE/AMOUNT/TIERED ürün/kategori bazlı,
+     * satır düzeyinde uygulanır (bkz. {@code CampaignEngine}); PROMOTION hediye-ürün ödülü
+     * taşıyan kampanya; BASKET sepet toplam tutarı eşikli, belge düzeyinde uygulanır. */
+    public enum CampaignType {
+        PERCENTAGE,
+        AMOUNT,
+        TIERED,
+        PROMOTION,
+        BASKET
+    }
 }

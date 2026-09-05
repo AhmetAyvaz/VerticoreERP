@@ -91,6 +91,8 @@ public class SalesInvoiceService {
     private final NumeratorService numeratorService;
     private final SalesRuleValidationService salesRuleValidationService;
     private final StockLotService stockLotService;
+    /** bkz. PROGRESS madde 143 FAZ 3 - kampanya kullanım sayacı onayda +1, iptalde -1. */
+    private final com.serp.repository.CampaignRepository campaignRepository;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -116,7 +118,9 @@ public class SalesInvoiceService {
             com.serp.service.pricing.PricingAccountingBridge pricingAccountingBridge,
             NumeratorService numeratorService,
             SalesRuleValidationService salesRuleValidationService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            com.serp.repository.CampaignRepository campaignRepository) {
+        this.campaignRepository = campaignRepository;
         this.stockLotService = stockLotService;
         this.salesRuleValidationService = salesRuleValidationService;
         this.numeratorService = numeratorService;
@@ -262,6 +266,9 @@ public class SalesInvoiceService {
         // GİB'e Gönder butonuna basılana kadar SÜRER - bkz. {@link #sendToGib}. Yevmiye Fişi
         // hâlâ yalnızca GİB "Onaylandı" simülasyonunda (bkz. confirmEfatura) kesilir.
         invoiceRepository.save(invoice);
+        // bkz. PROGRESS madde 143 FAZ 3 - kampanya kullanım sayacı: onayda +1 (iptalde -1, bkz.
+        // cancelApproved). Belgede kullanılan her AYRI kampanya (satır + sepet) için bir kez.
+        adjustCampaignUsage(invoice, +1);
 
         // bkz. PROGRESS.md madde 39 - musteri cari bakiyesi (Customer.balance) daha once HICBIR
         // yerde guncellenmiyordu (denetimde bulundu - her zaman 0 kaliyordu); fatura iptalinde
@@ -518,6 +525,7 @@ public class SalesInvoiceService {
                                     + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
                 });
         postCogs(invoice, userId);
+        postPromotionalGiftCogs(invoice, userId);
         postSpecialTax(invoice, userId, false);
     }
 
@@ -553,7 +561,10 @@ public class SalesInvoiceService {
      * borç / 153.01 alacak); maliyet satır snapshot'larından (StockCostService motoru) toplanır.
      * Kural yoksa/sıfırsa sessizce atlanır (defter kirlenmez). */
     private void postCogs(Invoice invoice, Long userId) {
+        // bkz. PROGRESS madde 143 FAZ 4 - bedelsiz (hediye) kalemler bu fişten HARİÇ; maliyetleri
+        // ayrı bir fişle 631'e (pazarlama gideri) atılır (bkz. postPromotionalGiftCogs).
         BigDecimal costTotal = invoice.getItems().stream()
+                .filter(it -> !Boolean.TRUE.equals(it.getIsPromotionalGift()))
                 .filter(it -> it.getUnitCost() != null && it.getUnitCost().signum() > 0)
                 .map(it -> baseUnitQuantity(it).multiply(it.getUnitCost()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -571,6 +582,31 @@ public class SalesInvoiceService {
                 .description("Satılan Malın Maliyeti - Fatura " + invoice.getInvoiceNumber())
                 .build();
         journalPostingService.postOrWarn(cogs);
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 4 (ADIM 4) - kampanya bedelsiz (hediye) ürünlerinin maliyeti:
+     * 631.01 PAZARLAMA SATIŞ DAĞITIM GİDERLERİ (Borç) / 153.01 TİCARİ MALLAR (Alacak); tutar
+     * hediye kalemlerinin {@code unitCost} snapshot'ı × miktar. Kural yoksa/sıfırsa sessizce atlanır. */
+    private void postPromotionalGiftCogs(Invoice invoice, Long userId) {
+        BigDecimal giftCost = invoice.getItems().stream()
+                .filter(it -> Boolean.TRUE.equals(it.getIsPromotionalGift()))
+                .filter(it -> it.getUnitCost() != null && it.getUnitCost().signum() > 0)
+                .map(it -> baseUnitQuantity(it).multiply(it.getUnitCost()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        if (giftCost.signum() <= 0) {
+            return;
+        }
+        PostingContext ctx = PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(PostingEventType.PROMO_GIFT_COGS_POSTED)
+                .sourceDocumentId(invoice.getId())
+                .costTotal(giftCost)
+                .entryDate(invoice.getInvoiceDate())
+                .createdBy(userId)
+                .description("Kampanya Hediye Ürün Maliyeti - Fatura " + invoice.getInvoiceNumber())
+                .build();
+        journalPostingService.postOrWarn(ctx);
     }
 
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": Yevmiye Fişi
@@ -720,6 +756,8 @@ public class SalesInvoiceService {
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         invoiceRepository.save(invoice);
+        // bkz. PROGRESS madde 143 FAZ 3 - onayda artırılan kampanya kullanım sayacı iptalde geri alınır.
+        adjustCampaignUsage(invoice, -1);
 
         Map<String, Object> extraFields = new HashMap<>();
         if (invoice.getPaymentType() != null) {
@@ -870,6 +908,26 @@ public class SalesInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 3 - belgede kullanılan her AYRI kampanyanın (satır kalemlerinin
+     * {@code appliedCampaignId}'leri + başlıktaki {@code basketCampaignId}) kullanım sayacını
+     * {@code delta} kadar (+1 onay / -1 iptal) atomik günceller. Sayaç 0'ın altına düşmez. */
+    private void adjustCampaignUsage(Invoice invoice, int delta) {
+        java.util.Set<Long> campaignIds = new java.util.HashSet<>();
+        if (invoice.getBasketCampaignId() != null) {
+            campaignIds.add(invoice.getBasketCampaignId());
+        }
+        if (invoice.getItems() != null) {
+            for (InvoiceItem it : invoice.getItems()) {
+                if (it.getAppliedCampaignId() != null) {
+                    campaignIds.add(it.getAppliedCampaignId());
+                }
+            }
+        }
+        for (Long id : campaignIds) {
+            campaignRepository.adjustUsageCount(id, delta);
+        }
     }
 
     /** bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - faturanın kalemlerini KDV oranına göre

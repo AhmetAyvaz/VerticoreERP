@@ -63,6 +63,7 @@ public class SalesInvoiceController {
     private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
     private final com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository;
     private final com.serp.service.ExchangeRateService exchangeRateService;
+    private final com.serp.service.pricing.CampaignEngine campaignEngine;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -87,7 +88,9 @@ public class SalesInvoiceController {
             com.serp.service.IdempotencyService idempotencyService,
             com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
             com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository,
-            com.serp.service.ExchangeRateService exchangeRateService) {
+            com.serp.service.ExchangeRateService exchangeRateService,
+            com.serp.service.pricing.CampaignEngine campaignEngine) {
+        this.campaignEngine = campaignEngine;
         this.taxExemptionReasonRepository = taxExemptionReasonRepository;
         this.exchangeRateService = exchangeRateService;
         this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
@@ -473,6 +476,10 @@ public class SalesInvoiceController {
         BigDecimal vat = BigDecimal.ZERO;
         BigDecimal withholdingTotal = BigDecimal.ZERO;
         BigDecimal specialTaxTotal = BigDecimal.ZERO;   // bkz. madde 135 ([TC-VERGI-050]) - ÖTV (net'e katlanır)
+        // bkz. PROGRESS madde 143 FAZ 3 - sepet kampanyasının ORANTILI KDV dağıtımı için satır
+        // net matrahları ve KDV'leri KDV oranına göre gruplanır (ADIM 3.2).
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> netByVatRate = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<BigDecimal, BigDecimal> vatByVatRate = new java.util.LinkedHashMap<>();
         for (InvoiceItemDto itemDto : request.getItems()) {
             fieldDefinitionValidationService.validateLineItemCreate(
                     companyId,
@@ -629,12 +636,20 @@ public class SalesInvoiceController {
                     ? CurrentUser.get().userId()
                     : itemDto.getOverrideUserId());
             item.setPricingSnapshot(serverPriced && lp.pricingSnapshot != null ? lp.pricingSnapshot : itemDto.getPricingSnapshot());
+            // bkz. PROGRESS madde 143 - Kampanya (additive - "Fiyat ve İndirimler" ek katmanı).
+            item.setAppliedCampaignId(serverPriced ? lp.appliedCampaignId : itemDto.getAppliedCampaignId());
+            item.setIsPromotionalGift(Boolean.TRUE.equals(itemDto.getIsPromotionalGift()));
             item.setInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);
             vat = vat.add(effVat);
             specialTaxTotal = specialTaxTotal.add(lineSpecialTax);
             withholdingTotal = withholdingTotal.add(withheldVat);
+            if (!Boolean.TRUE.equals(item.getIsPromotionalGift())) {
+                BigDecimal vr = itemDto.getVatRate() == null ? BigDecimal.ZERO : itemDto.getVatRate();
+                netByVatRate.merge(vr, totals.net(), BigDecimal::add);
+                vatByVatRate.merge(vr, effVat, BigDecimal::add);
+            }
         }
         // bkz. PROGRESS madde 132 FAZ A ([TC-FIYAT-002]) - belge (dip) iskontosu: matrahı ve
         // KDV'yi orantılı azaltır (KDV Genel Uygulama Tebliği: belge düzeyi AllowanceCharge).
@@ -647,7 +662,38 @@ public class SalesInvoiceController {
             BigDecimal ratio = net.subtract(headerDisc).divide(net, 8, java.math.RoundingMode.HALF_UP);
             vat = vat.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP);
             net = net.subtract(headerDisc);
+            netByVatRate.replaceAll((k, v) -> v.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP));
+            vatByVatRate.replaceAll((k, v) -> v.multiply(ratio).setScale(2, java.math.RoundingMode.HALF_UP));
         }
+
+        // bkz. PROGRESS madde 143 FAZ 3 - sepet (BASKET) kampanyası: dip iskonto SONRASI belge net
+        // matrahı eşiği geçen aktif BASKET kampanyası çözülür; indirim KDV gruplarına ORANTILI
+        // dağıtılır (ADIM 3.2) ve fatura başlığına yazılır ("Sepet Kampanya İndirimi" satırı).
+        BigDecimal basketCampaignDiscount = BigDecimal.ZERO;
+        invoice.setBasketCampaignId(null);
+        invoice.setBasketCampaignDiscountAmount(BigDecimal.ZERO);
+        var basketOpt = campaignEngine.resolveBasketCampaign(companyId, customerId, netByVatRate);
+        if (basketOpt.isPresent()) {
+            var basket = basketOpt.get();
+            for (Map.Entry<BigDecimal, BigDecimal> e : basket.discountByVatRate().entrySet()) {
+                BigDecimal bucketNet = netByVatRate.getOrDefault(e.getKey(), BigDecimal.ZERO);
+                BigDecimal bucketVat = vatByVatRate.getOrDefault(e.getKey(), BigDecimal.ZERO);
+                BigDecimal share = e.getValue();
+                if (share == null || share.signum() <= 0 || bucketNet.signum() <= 0) {
+                    continue;
+                }
+                BigDecimal vatShare = bucketVat.multiply(share)
+                        .divide(bucketNet, 2, java.math.RoundingMode.HALF_UP);
+                net = net.subtract(share);
+                vat = vat.subtract(vatShare);
+                basketCampaignDiscount = basketCampaignDiscount.add(share);
+            }
+            if (basketCampaignDiscount.signum() > 0) {
+                invoice.setBasketCampaignId(basket.campaignId());
+                invoice.setBasketCampaignDiscountAmount(basketCampaignDiscount);
+            }
+        }
+
         // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi (%2): konaklama hizmet bedeli
         // (KDV hariç, ÖTV hariç) üzerinden; KDV matrahına DAHİL DEĞİL, net toplama eklenir.
         BigDecimal accRate = invoice.getAccommodationTaxRate() != null && invoice.getAccommodationTaxRate().signum() > 0

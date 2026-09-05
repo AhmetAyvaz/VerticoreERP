@@ -73,6 +73,9 @@ public class PricingEngine {
     private final PricingValidationService validationService;
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.CustomerRepository customerRepository;
+    // bkz. PROGRESS madde 143 - Kampanya katmanı, calculateBatch() sonunda additive olarak
+    // çağrılır (bkz. CampaignEngine sınıf yorumu - bu sınıfın iç zincirine HİÇ dokunmaz).
+    private final CampaignEngine campaignEngine;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper()
             .findAndRegisterModules()
             // bkz. PROGRESS madde 131 (test.md BUG-08) - snapshot JSON'unda BigDecimal düz ondalık.
@@ -89,8 +92,10 @@ public class PricingEngine {
             PricingCurrencyService currencyService,
             PricingValidationService validationService,
             SystemParameterService systemParameterService,
-            com.serp.repository.CustomerRepository customerRepository) {
+            com.serp.repository.CustomerRepository customerRepository,
+            CampaignEngine campaignEngine) {
         this.customerRepository = customerRepository;
+        this.campaignEngine = campaignEngine;
         this.agreementRepository = agreementRepository;
         this.ruleRepository = ruleRepository;
         this.priceListRepository = priceListRepository;
@@ -123,6 +128,10 @@ public class PricingEngine {
         for (LineInput line : request.getLines()) {
             resp.getLines().add(calculateLine(companyId, line, docBaseQtyByProduct));
         }
+        // bkz. PROGRESS madde 143 - Kampanya (additive katman); yalnızca calculateBatch()'te
+        // çağrılır (BASKET/tekil kampanyalar belge bağlamı gerektirir - tekil calculate() bunu
+        // desteklemez, DOCUMENT_LEVEL kademe hesabındaki AYNI asimetri).
+        campaignEngine.applyCampaigns(companyId, request.getLines(), resp.getLines());
         return resp;
     }
 
@@ -135,7 +144,19 @@ public class PricingEngine {
                 single.put(line.getProductId(), unitConversion.toBaseQuantity(p, line.getQuantity(), line.getUnit()));
             }
         }
-        return calculateLine(companyId, line, single);
+        LineResult result = calculateLine(companyId, line, single);
+        // bkz. PROGRESS madde 143 - PricingOverrideService.reconcileLine() (belge KAYIT anındaki
+        // gerçek fiyat otoritesi) bu TEKİL yolu kullanır - Kampanya'nın yalnızca calculateBatch()'e
+        // (önizleme) bağlanması SAVE'de kampanyasız fiyata dönmesine yol açardı. BASKET (sepet
+        // eşiği, belge-geneli bağlam gerektirir) bu tekil çağrıda doğal olarak atlanır (bkz.
+        // CampaignEngine - DOCUMENT_LEVEL kademe hesabındaki AYNI, bu kod tabanında zaten kabul
+        // edilmiş asimetri) - yalnızca FAZ 2 kapsamı (ürün/kategori bazlı) burada da uygulanır.
+        // NOT: mutable liste - CampaignEngine hediye ürün kampanyasında (FAZ 4) listeye sentetik
+        // satır EKLEYEBİLİR; tekil calculate() yolunda bu ek satırlar yok sayılır (yalnızca
+        // result[0] döner), hediye satırları calculateBatch() (önizleme) yolunda oluşur.
+        java.util.List<LineResult> single1 = new java.util.ArrayList<>(java.util.List.of(result));
+        campaignEngine.applyCampaigns(companyId, new java.util.ArrayList<>(java.util.List.of(line)), single1);
+        return result;
     }
 
     // ─────────────────────────────────────────────────────────────────────────

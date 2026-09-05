@@ -58,6 +58,10 @@ public class ReturnService {
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
+    // bkz. PROGRESS madde 143 FAZ 5 - kısmi iade sonrası sepet kampanyası eşik-altı tespiti.
+    private final com.serp.repository.CampaignRepository campaignRepository;
+    private final com.serp.repository.CampaignConditionRepository campaignConditionRepository;
+    private final com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
@@ -67,7 +71,10 @@ public class ReturnService {
             InvoiceRepository invoiceRepository,
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            com.serp.repository.CampaignRepository campaignRepository,
+            com.serp.repository.CampaignConditionRepository campaignConditionRepository,
+            com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository) {
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
@@ -76,6 +83,9 @@ public class ReturnService {
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
+        this.campaignRepository = campaignRepository;
+        this.campaignConditionRepository = campaignConditionRepository;
+        this.pricingAuditLogRepository = pricingAuditLogRepository;
     }
 
     @Transactional
@@ -132,6 +142,12 @@ public class ReturnService {
         // fatura/iade akışları HER ZAMAN carinin `balance` alanını DOĞRUDAN günceller).
         applyCariBalanceDelta(creditNote);
 
+        // bkz. PROGRESS madde 143 FAZ 5 - kısmi iade, orijinal faturaya uygulanmış bir SEPET
+        // kampanyasının eşiğinin altına düşürüyorsa: TESPİT + iz kaydı (PricingAuditLog). Otomatik
+        // cari borçlandırma YAPILMAZ (gerçek para etkisi olan otomasyon, iş akışı netleşmeden
+        // tetiklenmez - bkz. onaylı plan risk kararı #7).
+        detectBasketCampaignThresholdBreach(creditNote, approvedByUserId);
+
         PostingEventType eventType = creditNote.getDirection() == Direction.SALES
                 ? PostingEventType.SALES_RETURN_APPROVED
                 : PostingEventType.PURCHASE_RETURN_APPROVED;
@@ -168,6 +184,64 @@ public class ReturnService {
                         "grandTotal", creditNote.getGrandTotal())));
 
         return creditNote;
+    }
+
+    /** bkz. PROGRESS madde 143 FAZ 5 - bir satış iadesi, orijinal faturaya uygulanmış bir SEPET
+     * (BASKET) kampanyasının {@code minAmount} eşiğinin altına düşürüyorsa: yalnızca TESPİT eder,
+     * {@link com.serp.domain.pricing.PricingAuditLog}'a bir kayıt düşer (Fiyat İz Kayıtları
+     * ekranında görünür). Otomatik cari borçlandırma YAPILMAZ. Best-effort - hata yutulur. */
+    private void detectBasketCampaignThresholdBreach(CreditNote creditNote, Long userId) {
+        try {
+            if (creditNote.getDirection() != Direction.SALES || creditNote.getOriginalInvoiceId() == null) {
+                return;
+            }
+            var orig = invoiceRepository.findById(creditNote.getOriginalInvoiceId()).orElse(null);
+            if (orig == null || orig.getBasketCampaignId() == null) {
+                return;
+            }
+            var campaign = campaignRepository.findById(orig.getBasketCampaignId()).orElse(null);
+            if (campaign == null) {
+                return;
+            }
+            BigDecimal threshold = campaignConditionRepository.findByCampaignIdIn(java.util.List.of(campaign.getId()))
+                    .stream()
+                    .map(com.serp.domain.pricing.CampaignCondition::getMinAmount)
+                    .filter(java.util.Objects::nonNull)
+                    .min(java.util.Comparator.naturalOrder())
+                    .orElse(null);
+            if (threshold == null) {
+                return;
+            }
+            // orijinal faturanın toplam iade edilmiş net'i (bu iade dahil - approve'da APPROVED'a çekilip kaydedildi).
+            BigDecimal returnedNet = creditNoteRepository
+                    .findByCompanyIdAndOriginalInvoiceIdAndIsDeletedFalse(creditNote.getCompanyId(), orig.getId())
+                    .stream()
+                    .filter(cn -> cn.getStatus() == DocumentStatus.APPROVED)
+                    .map(cn -> cn.getNetTotal() == null ? BigDecimal.ZERO : cn.getNetTotal())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal origNet = orig.getNetTotal() == null ? BigDecimal.ZERO : orig.getNetTotal();
+            BigDecimal remaining = origNet.subtract(returnedNet);
+            if (remaining.compareTo(threshold) >= 0) {
+                return;
+            }
+            var log = new com.serp.domain.pricing.PricingAuditLog();
+            log.setCompanyId(creditNote.getCompanyId());
+            log.setDocumentType("CREDIT_NOTE");
+            log.setDocumentId(creditNote.getId());
+            log.setUserId(userId);
+            log.setOriginalPrice(origNet);
+            log.setOverriddenPrice(remaining);
+            log.setReason("Kısmi iade (" + creditNote.getCreditNoteNumber() + "), "
+                    + orig.getInvoiceNumber() + " faturasına uygulanmış '" + campaign.getCode()
+                    + "' sepet kampanyasının " + threshold.toPlainString() + " TL eşiğinin altına düşürüyor"
+                    + " (kalan net matrah: " + remaining.toPlainString() + " TL). Kampanya indirimi ("
+                    + orig.getBasketCampaignDiscountAmount() + " TL) gözden geçirilmeli - fark cariye"
+                    + " borç yazılması gerekebilir (otomatik yapılmadı).");
+            log.setCreatedAt(java.time.LocalDateTime.now());
+            pricingAuditLogRepository.save(log);
+        } catch (RuntimeException e) {
+            // best-effort - iade akışını bloklamaz.
+        }
     }
 
     /** bkz. GÖREV bölüm 2 - `source_invoice_id` varsa orijinal satış faturasındaki maliyet

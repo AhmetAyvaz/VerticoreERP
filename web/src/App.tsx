@@ -107,6 +107,8 @@ import { PriceListsPage } from './pages/pricing/PriceListsPage'
 import { PriceListDetailPage } from './pages/pricing/PriceListDetailPage'
 import { AgreementsPage } from './pages/pricing/AgreementsPage'
 import { AgreementDetailPage } from './pages/pricing/AgreementDetailPage'
+import { CampaignsPage } from './pages/pricing/CampaignsPage'
+import { CampaignFormPage } from './pages/pricing/CampaignFormPage'
 import { PricingHistoryPage } from './pages/pricing/PricingHistoryPage'
 import { CustomerGroupListPage } from './pages/settings/CustomerGroupListPage'
 import { TaxOfficesPage } from './pages/accounting/setup/TaxOfficesPage'
@@ -364,6 +366,10 @@ function App() {
           <Route path="pricing/agreements" element={<AgreementsPage />} />
           <Route path="pricing/agreements/new" element={<AgreementDetailPage />} />
           <Route path="pricing/agreements/:id" element={<AgreementDetailPage />} />
+          {/* bkz. PROGRESS madde 143 - Kampanya (additive "Fiyat ve İndirimler" katmanı). */}
+          <Route path="pricing/campaigns" element={<CampaignsPage />} />
+          <Route path="pricing/campaigns/new" element={<CampaignFormPage />} />
+          <Route path="pricing/campaigns/:id" element={<CampaignFormPage />} />
           <Route path="pricing/history" element={<PricingHistoryPage />} />
           {/* bkz. "SİSTEM KONTROL PANELİ" VE MERKEZİ İŞ KURALLARI MİMARİSİ (PHASE 2)" master
               promptu bölüm 1 - eski `SettingsPage.tsx`nin (system_parameters "Genel Ayarlar" +

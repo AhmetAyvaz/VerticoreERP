@@ -30,5 +30,7 @@ export function pricingSnapshotFields(r: PricingLineResult) {
     agreementId: r.agreementId,
     agreementVersion: r.agreementVersion,
     pricingSnapshot: r.pricingSnapshot,
+    // bkz. PROGRESS madde 143 - Kampanya (additive).
+    appliedCampaignId: r.appliedCampaignId,
   }
 }

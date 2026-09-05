@@ -88,6 +88,14 @@ public class Invoice {
     @Column(name = "header_discount_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal headerDiscountAmount = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 143 FAZ 3 - eşiği geçince otomatik uygulanan sepet (BASKET) kampanyası
+     * ve onun belge-geneli indirim tutarı (KDV-oranı gruplarına orantılı dağıtılmış). Özet kartında
+     * "Sepet Kampanya İndirimi" satırı bu alanı gösterir. */
+    @Column(name = "basket_campaign_id")
+    private Long basketCampaignId;
+    @Column(name = "basket_campaign_discount_amount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal basketCampaignDiscountAmount = BigDecimal.ZERO;
+
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (KDV matrahına dahil,
      * yevmiyede 600 → 360.05 reklasifiye edilir) + konaklama vergisi (%2, KDV matrahına dahil DEĞİL). */
     @Column(name = "special_tax_total", precision = 18, scale = 2, nullable = false)

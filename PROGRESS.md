@@ -1870,6 +1870,66 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (PRICING). Tutarlılık için ilgili sayfaların `PageHeader breadcrumb`'larındaki (6 WMS sayfası
     + 3 Fiyat/Anlaşma sayfası) aynı eski isimler de güncellendi.
 
+- [x] 143. feat: **KAMPANYA KATMANI — "Fiyat ve İndirimler" (madde 126) MOTORUNA ADDITIVE 5 FAZ.**
+  Migration **V129/V130/V131**. Django-idiyomlu talimat metni (bu projeye özgü değil) bu Spring
+  Boot/JPA/React kod tabanına, mevcut olgun 8-fazlı Pricing & Contract Engine'i (madde 126)
+  KIRMADAN, tamamen EK bir katman olarak uyarlandı (kullanıcı `AskUserQuestion` onaylarıyla:
+  "mevcut motora ek katman" + "önce Fatura" + "farklı ürün + otomatik 0 TL yeni satır"). Tüm
+  suite yeşil, `npm run build` temiz.
+  - **Mimari:** `CampaignEngine`, `PricingEngine.calculateLine()`'ın `CommercialAgreementRule`'a
+    sıkı bağlı iç `CandidateRule`/indirim-zinciri mekanizmasına HİÇ dokunmaz - motor satırın
+    fiyatını çözdükten SONRA çalışan additive bir post-processing adımıdır. "Önce Kampanya sonra
+    Cari" formülü (`Net = Matrah*(1-K)*(1-C)`) çarpmanın değişmesi sayesinde korunur - iskonto
+    oranları asla TOPLANMAZ, sıralı bileşik uygulanır (`campaignAndCommercialAgreement_compound…`
+    regresyon testi 1000×0.9×0.9=810 ≠ 800).
+  - **FAZ 1 (şema + CRUD):** `campaigns`/`campaign_conditions`/`campaign_rewards` + `invoice_items`e
+    `applied_campaign_id`/`is_promotional_gift`; `Campaign`/`CampaignCondition`/`CampaignReward`
+    entity; `CampaignService` (versiyon/durum-makinesi YOK - kod-tabanlı, çakışma priority/
+    stackable ile çözülür); `PricingAdminController` `/campaigns` uçları; `CampaignsPage.tsx` +
+    `CampaignFormPage.tsx` (3 sekme); `MenuService` "Kampanyalar" (PRICING). `manual_discount_
+    applied` YAZILMAZ - mevcut `is_price_overridden` (madde 126 FAZ 6) aynen kullanılır.
+  - **FAZ 2 (ürün/kategori/müşteri-grubu çözümlemesi):** PERCENTAGE/AMOUNT/TIERED/PROMOTION;
+    aktiflik (tarih + `isActive`), non-stackable→en yüksek öncelik kazanır, stackable→sıralı
+    bileşik; mor `🎁 KOD` rozeti (`PricingBadges.tsx` zaten jenerik - SIFIR frontend değişikliği).
+    Hem `calculateBatch()` (önizleme) hem `calculate()` (tekil - `PricingOverrideService.
+    reconcileLine()` üzerinden gerçek KAYIT anı otoritesi) yollarına bağlandı. `appliedCampaignId`
+    `LineResult`→`LinePricing`→`SalesInvoiceController`→`InvoiceItem` boyunca taşınır.
+  - **FAZ 3 (sepet/BASKET + kullanım limiti + simülatör):** `CampaignEngine.resolveBasketCampaign`
+    belge-geneli net matrahı `minAmount` eşiğini geçen BASKET kampanyasını çözer; indirim satır
+    KDV-oranı gruplarına ORANTILI dağıtılır (ADIM 3.2 - matrah yanlış KDV grubundan düşmez, kuruş
+    artığı son gruba). `Invoice.basketCampaignId`/`basketCampaignDiscountAmount` (V130).
+    `SalesInvoiceController` totals döngüsünde `netByVatRate`/`vatByVatRate` gruplanır. Onayda
+    `Campaign.currentUsageCount` atomik +1 (`@Modifying` `adjustUsageCount`), iptalde -1
+    (`adjustCampaignUsage`, approve/cancel simetrisi); `maxUsageLimit` dolan kampanya sessizce
+    atlanır. `SalesInvoiceFormPage` özet kartına "🎁 Sepet Kampanya İndirimi" satırı.
+    `CampaignFormPage`'e Canlı Simülatör Panel (`POST /campaigns/simulate` - kaydetmeden test).
+  - **FAZ 4 (hediye ürün + 631/153 muhasebe + stok yetersizliği modalı):** `CampaignEngine`
+    hediye ödülü için sentetik 0 TL `LineResult` (`isPromotionalGift`, `giftStockShort`) üretip
+    `results`e ekler; `SalesInvoiceFormPage` bunu yeşil arka planlı, Birim Fiyat 0,00 `disabled`
+    yeni bir kalem satırı yapar. Stok yetersizse 3 seçenekli modal ([Muadil Ürün Seç] / [Ekstra
+    % İndirime Çevir] / [Sonra Gönderilmek Üzere Rezerve Et]). `PostingEventType.
+    PROMO_GIFT_COGS_POSTED` + V131 (`631`/`631.01` PAZARLAMA SATIŞ DAĞITIM GİDERLERİ hesapları +
+    `631.01` Borç / `153.01` Alacak kuralı, COST_TOTAL). `postCogs` hediye kalemlerini HARİÇ
+    tutar; `postPromotionalGiftCogs` hediye maliyetini 631'e atar - gelir (600) hiç görmez.
+  - **FAZ 5 (kısmi iade eşik-altı - best-effort tespit):** `ReturnService.approve` bir satış
+    iadesi orijinal faturaya uygulanmış BASKET kampanyasının eşiğinin altına düşürüyorsa
+    `PricingAuditLog`'a (documentType=`CREDIT_NOTE`) iz kaydı düşer + net bir açıklama.
+    **Otomatik cari borçlandırma YAPILMAZ** (gerçek para etkisi olan otomasyon, iş akışı
+    netleşmeden tetiklenmez - onaylı plan risk kararı #7). Best-effort (hata yutulur, iade
+    akışını bloklamaz).
+  - **Testler (yeni, hepsi yeşil):** `CampaignCrudFaz1IntegrationTest` (5), `CampaignEngineFaz2Test`
+    (7 - tekil %/tutar, kademe, süre-dışı, öncelik çakışması, stackable bileşik, Cari+Kampanya
+    bileşik regresyonu), `CampaignEngineFaz3Test` (6 - eşik altı/üstü, çoklu-KDV orantılı dağıtım,
+    kullanım limiti, öncelik, onay/iptal sayaç simetrisi), `CampaignGiftLineFaz4Test` (3 - sentetik
+    hediye satırı, stok-yetersiz bayrağı, 631/153 kaydı 621'e karışmaz), `CampaignReturnThreshold
+    Faz5Test` (2 - eşik-altı iz kaydı + otomatik borçlandırma YOK, eşik-üstü iz kaydı yok).
+  - **Regresyon:** mevcut ~152 pricing testi + `SalesInvoiceApprovalIntegrationTest` +
+    `Madde13x*` DEĞİŞMEDEN yeşil (CampaignEngine mevcut `calculateLine()`/`CandidateRule`/
+    `PricingAccountingBridge`/agreement-audit akışlarının hiçbirini değiştirmez).
+  - **Kapsam dışı (ayrı madde önerildi):** Sipariş (`SalesOrderItem`)/İrsaliye (`DeliveryNoteItem`)
+    satırlarına fiyat snapshot kolonları + rozet UI paritesi (bugün yalnızca Fatura'da); FAZ 5'in
+    OTOMATİK cari borçlandırma kısmı.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

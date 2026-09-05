@@ -38,6 +38,10 @@ public class InvoiceDto {
     private String taxExemptionReason;
     private BigDecimal exchangeRate;
     private BigDecimal headerDiscountAmount;
+    /** bkz. PROGRESS madde 143 FAZ 3 - eşiği geçince otomatik uygulanan sepet kampanyası (salt-okunur,
+     * sunucu hesaplar); özet kartında "Sepet Kampanya İndirimi" satırı. */
+    private Long basketCampaignId;
+    private BigDecimal basketCampaignDiscountAmount;
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV toplamı (salt-okunur, sunucu) +
      * konaklama vergisi (oran girdi; tutar salt-okunur). */
     private BigDecimal specialTaxTotal;

@@ -185,4 +185,12 @@ public class InvoiceItem {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "pricing_snapshot")
     private String pricingSnapshot;
+
+    // ── bkz. PROGRESS madde 143 - Kampanya alanları (additive - "manual_discount_applied" YAZILMAZ,
+    // yukarıdaki isPriceOverridden AYNEN kullanılır) ──
+    @Column(name = "applied_campaign_id")
+    private Long appliedCampaignId;
+
+    @Column(name = "is_promotional_gift", nullable = false)
+    private Boolean isPromotionalGift = false;
 }

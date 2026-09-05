@@ -225,11 +225,13 @@ public class PricingOverrideService {
         public final boolean overridden;
         /** Motor bir referans fiyat çözebildi mi (false = passthrough, snapshot yok). */
         public final boolean resolved;
+        /** bkz. PROGRESS madde 143 - CampaignEngine bu satıra bir kampanya uyguladıysa. */
+        public final Long appliedCampaignId;
 
         private LinePricing(BigDecimal finalUnitPrice, BigDecimal baseUnitPrice, String priceSourceType,
                 Long agreementId, Integer agreementVersion, Long priceRuleId, Long priceSourceId,
                 String pricingCurrency, BigDecimal exchangeRate, String pricingSnapshot,
-                boolean overridden, boolean resolved) {
+                boolean overridden, boolean resolved, Long appliedCampaignId) {
             this.finalUnitPrice = finalUnitPrice;
             this.baseUnitPrice = baseUnitPrice;
             this.priceSourceType = priceSourceType;
@@ -242,22 +244,23 @@ public class PricingOverrideService {
             this.pricingSnapshot = pricingSnapshot;
             this.overridden = overridden;
             this.resolved = resolved;
+            this.appliedCampaignId = appliedCampaignId;
         }
 
         static LinePricing passthrough(BigDecimal clientPrice) {
-            return new LinePricing(clientPrice, null, null, null, null, null, null, null, null, null, false, false);
+            return new LinePricing(clientPrice, null, null, null, null, null, null, null, null, null, false, false, null);
         }
 
         static LinePricing fromEngine(LineResult r, BigDecimal net, boolean overridden) {
             return new LinePricing(net, r.getBaseUnitPrice(), r.getPriceSourceType(),
                     r.getAgreementId(), r.getAgreementVersion(), r.getPriceRuleId(), r.getPriceSourceId(),
-                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), overridden, true);
+                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), overridden, true, r.getAppliedCampaignId());
         }
 
         static LinePricing overridden(LineResult r, BigDecimal entered) {
             return new LinePricing(entered, r.getBaseUnitPrice(), "MANUAL_OVERRIDE",
                     r.getAgreementId(), r.getAgreementVersion(), r.getPriceRuleId(), r.getPriceSourceId(),
-                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), true, true);
+                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), true, true, r.getAppliedCampaignId());
         }
     }
 

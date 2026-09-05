@@ -41,6 +41,8 @@ public class InvoiceMapper {
         dto.setTaxExemptionReason(invoice.getTaxExemptionReason());
         dto.setExchangeRate(invoice.getExchangeRate());
         dto.setHeaderDiscountAmount(invoice.getHeaderDiscountAmount());
+        dto.setBasketCampaignId(invoice.getBasketCampaignId());
+        dto.setBasketCampaignDiscountAmount(invoice.getBasketCampaignDiscountAmount());
         dto.setSpecialTaxTotal(invoice.getSpecialTaxTotal());
         dto.setAccommodationTaxRate(invoice.getAccommodationTaxRate());
         dto.setAccommodationTaxAmount(invoice.getAccommodationTaxAmount());

@@ -1,0 +1,133 @@
+import { Tag } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { Campaign } from '../../api/types'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { PageHeader } from '../../components/PageHeader'
+import { PermissionGuard } from '../../components/PermissionGuard'
+import { useNotification } from '../../layout/NotificationContext'
+
+const TYPE_LABEL: Record<string, string> = {
+  PERCENTAGE: 'Yüzde İndirim',
+  AMOUNT: 'Tutar İndirim',
+  TIERED: 'Kademeli',
+  PROMOTION: 'Hediye Ürün',
+  BASKET: 'Sepet Kampanyası',
+}
+
+/** bkz. PROGRESS madde 143 - Kampanyalar (`/pricing/campaigns`). Mevcut "Fiyat ve İndirimler"
+ * (madde 126 - Cari Anlaşmalar/Fiyat Listeleri) motoruna additive katman: kod-tabanlı, cari-özel
+ * OLMAYAN, kullanım limitli promosyonlar. */
+export function CampaignsPage() {
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+  const [rows, setRows] = useState<Campaign[]>([])
+
+  const load = useCallback(() => {
+    apiClient.get<Campaign[]>('/api/v1/pricing/campaigns').then((res) => setRows(res.data))
+  }, [])
+  useEffect(load, [load])
+
+  const toggleActive = async (c: Campaign) => {
+    try {
+      await apiClient.post(`/api/v1/pricing/campaigns/${c.id}/status`, { isActive: !c.isActive })
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: err.response?.data?.message ?? 'İşlem yapılamadı.' })
+    }
+  }
+
+  const onDelete = async (c: Campaign) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/v1/pricing/campaigns/${c.id}`))
+    if (ok) load()
+  }
+
+  const columns: ColumnDef<Campaign>[] = [
+    {
+      key: 'code',
+      header: 'Kod',
+      accessor: (c) => c.code,
+      filterType: 'text',
+      width: '140px',
+      render: (c) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
+          {c.code}
+        </button>
+      ),
+    },
+    { key: 'name', header: 'Kampanya Adı', accessor: (c) => c.name, filterType: 'text' },
+    {
+      key: 'campaignType',
+      header: 'Tür',
+      accessor: (c) => TYPE_LABEL[c.campaignType] ?? c.campaignType,
+      filterType: 'enum',
+      enumOptions: Object.values(TYPE_LABEL),
+      width: '150px',
+    },
+    { key: 'priority', header: 'Öncelik', accessor: (c) => c.priority ?? 1, filterType: 'numberRange', width: '90px' },
+    {
+      key: 'isStackable',
+      header: 'Birleşir mi?',
+      accessor: (c) => (c.isStackable ? 'Evet' : 'Hayır'),
+      width: '100px',
+    },
+    { key: 'startDate', header: 'Başlangıç', accessor: (c) => (c.startDate ?? '').slice(0, 10), width: '110px' },
+    { key: 'endDate', header: 'Bitiş', accessor: (c) => (c.endDate ?? '').slice(0, 10), width: '110px' },
+    {
+      key: 'usage',
+      header: 'Kullanım',
+      accessor: (c) => `${c.currentUsageCount ?? 0}${c.maxUsageLimit ? '/' + c.maxUsageLimit : ''}`,
+      width: '100px',
+    },
+    {
+      key: 'isActive',
+      header: 'Durum',
+      accessor: (c) => (c.isActive ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      width: '100px',
+      render: (c) => <span className={`status-badge ${c.isActive ? 'status-badge-green' : 'status-badge-gray'}`}>{c.isActive ? 'Aktif' : 'Pasif'}</span>,
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Fiyat ve İndirimler', 'Kampanyalar']}
+        title="Kampanyalar"
+        badge={{ icon: Tag, text: `Toplam: ${rows.length}` }}
+        actions={
+          <PermissionGuard permission="PRICING">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/pricing/campaigns/new')}>
+              + Yeni Kampanya
+            </button>
+          </PermissionGuard>
+        }
+      />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(c) => c.id!}
+        searchPlaceholder="Kampanya ara..."
+        storageKey="table_campaigns_v1"
+        actionsWidth="220px"
+        renderRowActions={(c) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
+              Düzenle
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleActive(c)}>
+              {c.isActive ? 'Pasif Yap' : 'Aktif Yap'}
+            </button>
+            {(c.currentUsageCount ?? 0) === 0 && (
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(c)}>
+                Sil
+              </button>
+            )}
+          </div>
+        )}
+      />
+    </div>
+  )
+}

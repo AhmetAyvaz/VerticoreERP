@@ -70,6 +70,12 @@ public enum PostingEventType {
      * {@code sourceDocumentId} ilgili faturanın id'sidir. */
     COGS_POSTED,
 
+    /** bkz. PROGRESS madde 143 FAZ 4 - Kampanya bedelsiz (hediye) ürün maliyeti: satış onayında
+     * COGS_POSTED'dan AYRI bir fiş - 631.01 PAZARLAMA SATIŞ DAĞITIM GİDERLERİ BORÇ / 153.01 TİCARİ
+     * MALLAR ALACAK (COST_TOTAL). Hediye kalemi 600'e (gelir) YAZILMAZ; maliyeti pazarlama gideri
+     * olarak tanınır. {@code sourceDocumentId} = fatura id. */
+    PROMO_GIFT_COGS_POSTED,
+
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - Özel Vergiler Reklasifikasyonu:
      * satış onayında ana gelir fişinden AYRI, 600.01 BORÇ / 360.05 (ÖTV) + 360.06 (Konaklama)
      * ALACAK. ÖTV/konaklama vergisi fatura tutarına (net'e) katlandığından 600 fazla görünür;
