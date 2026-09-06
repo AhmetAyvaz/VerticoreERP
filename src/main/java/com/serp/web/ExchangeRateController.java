@@ -77,9 +77,17 @@ public class ExchangeRateController {
     public List<Map<String, Object>> currencies() {
         Long companyId = CurrentUser.get().companyId();
         LocalDate today = LocalDate.now();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         return masterDataItemRepository
                 .findByCompanyIdAndCategoryOrderByDisplayOrderAscNameAsc(companyId, "CURRENCY")
                 .stream()
+                // tarihsel mükerrer CURRENCY kayıtları (seed/import tekrarları) tek satıra indirilir;
+                // aktif olan öncelikli tutulur (displayOrder sırasında aktifler zaten önce gelmez,
+                // bu yüzden ilk görüleni al ama aktif bir kopya varsa onu tercih et)
+                .filter(m -> m.getCode() != null)
+                .sorted(java.util.Comparator.comparing((MasterDataItem m) -> Boolean.TRUE.equals(m.getIsActive()) ? 0 : 1)
+                        .thenComparing(m -> m.getDisplayOrder() == null ? 0 : m.getDisplayOrder()))
+                .filter(m -> seen.add(m.getCode().trim().toUpperCase()))
                 .map(m -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     boolean isTry = "TRY".equalsIgnoreCase(m.getCode());
