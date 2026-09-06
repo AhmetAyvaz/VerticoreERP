@@ -82,10 +82,10 @@ public class FiscalYearClosingService {
     public FiscalYearClosingResult closeWithEntry(Long fiscalYearId, Long companyId, Long actingUserId) {
         FiscalYear fiscalYear = fiscalYearService.close(fiscalYearId, companyId);
 
-        boolean alreadyClosed = journalEntryRepository.findAll().stream()
-                .anyMatch(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted())
-                        && e.getSourceEvent() == PostingEventType.FISCAL_YEAR_CLOSED
-                        && fiscalYearId.equals(e.getSourceDocumentId()));
+        // bkz. test.md 2. tur PERF-R2-001 - eskiden findAll().stream().anyMatch(...) tüm fişleri tarıyordu.
+        boolean alreadyClosed = journalEntryRepository
+                .existsByCompanyIdAndSourceEventAndSourceDocumentIdAndIsDeletedFalse(
+                        companyId, PostingEventType.FISCAL_YEAR_CLOSED, fiscalYearId);
         if (alreadyClosed) {
             // bkz. sınıf yorumu "İdempotency" - normalde close() zaten yalnızca OPEN'dan
             // çağrılabildiğinden bu dala teorik olarak GİRİLMEMELİ (bir Mali Yıl kapatılıp

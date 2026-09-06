@@ -320,10 +320,10 @@ public class AccountingReportController {
             }
         });
 
-        List<JournalEntry> companyEntries = journalEntryRepository.findAll().stream()
-                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted())
-                        && e.getStatus() == JournalStatus.POSTED)
-                .toList();
+        // bkz. test.md 2. tur PERF-R2-001 - tek şirket + POSTED, DB'de süzülür (eskiden tüm
+        // şirketlerin tüm fişleri belleğe çekiliyordu).
+        List<JournalEntry> companyEntries =
+                journalEntryRepository.findByCompanyIdAndStatusAndIsDeletedFalse(companyId, JournalStatus.POSTED);
 
         // bkz. GÖREV §34 - Bilanço, seçilen tarihe kadarki (dahil) TÜM POSTED hareketlerin
         // kümülatif bakiyesidir (Mizan'ın açılış/dönem ayrımının aksine tek bir kümülatif
@@ -691,9 +691,9 @@ public class AccountingReportController {
         Map<String, ChartOfAccount> accountsByCode = chartOfAccountRepository.findByCompanyId(companyId).stream()
                 .collect(java.util.stream.Collectors.toMap(ChartOfAccount::getAccountCode, a -> a, (a, b) -> a));
 
-        List<JournalEntry> entries = journalEntryRepository.findAll().stream()
-                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
-                .filter(e -> e.getStatus() == JournalStatus.POSTED)
+        // bkz. test.md 2. tur PERF-R2-001 - tek şirket + POSTED DB'de süzülür; tarih/sıra Java'da.
+        List<JournalEntry> entries =
+                journalEntryRepository.findByCompanyIdAndStatusAndIsDeletedFalse(companyId, JournalStatus.POSTED).stream()
                 .filter(e -> !e.getEntryDate().isBefore(effectiveStart) && !e.getEntryDate().isAfter(effectiveEnd))
                 // bkz. PROGRESS madde 115 - format-bağımsız ikincil sıra: monoton id.
                 .sorted(Comparator.comparing(JournalEntry::getEntryDate).thenComparing(JournalEntry::getId))
@@ -755,11 +755,10 @@ public class AccountingReportController {
         ChartOfAccount account = accountsByCode.get(accountCode);
 
         record MatchedLine(JournalEntry entry, JournalEntryLine line) {}
-        List<MatchedLine> matched = journalEntryRepository.findAll().stream()
-                .filter(e -> companyId.equals(e.getCompanyId()) && !Boolean.TRUE.equals(e.getIsDeleted()))
-                // bkz. PHASE 1 (Muhasebe Altyapısı) - GÖREV §9: raporlar YALNIZCA POSTED
-                // fişleri içerir; DRAFT/CANCELLED hariç tutulur.
-                .filter(e -> e.getStatus() == JournalStatus.POSTED)
+        // bkz. test.md 2. tur PERF-R2-001 - tek şirket + POSTED DB'de süzülür.
+        // bkz. PHASE 1 (Muhasebe Altyapısı) - GÖREV §9: raporlar YALNIZCA POSTED fişleri içerir.
+        List<MatchedLine> matched =
+                journalEntryRepository.findByCompanyIdAndStatusAndIsDeletedFalse(companyId, JournalStatus.POSTED).stream()
                 .flatMap(e -> e.getLines().stream()
                         .filter(l -> accountCode.equals(l.getAccountCode()))
                         .filter(l -> partyId == null || partyId.equals(l.getPartyId()))

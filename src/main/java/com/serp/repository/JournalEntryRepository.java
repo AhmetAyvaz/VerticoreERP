@@ -19,6 +19,19 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
 
     boolean existsByCompanyIdAndEntryNumber(Long companyId, String entryNumber);
 
+    /** bkz. test.md 2. tur PERF-R2-001 - Bilanço / Muavin Defter / mutabakat raporları eskiden
+     * {@code findAll().stream().filter(companyId && POSTED && !isDeleted)} ile TÜM şirketlerin
+     * TÜM fişlerini belleğe çekiyordu. Bu sorgu tek şirketin POSTED fişlerini satırlarıyla
+     * birlikte (N+1 → 1) getirir. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "lines")
+    List<JournalEntry> findByCompanyIdAndStatusAndIsDeletedFalse(
+            Long companyId, com.serp.domain.accounting.JournalStatus status);
+
+    /** bkz. test.md 2. tur PERF-R2-001 - {@link FiscalYearClosingService} idempotency kontrolü
+     * eskiden findAll().stream().anyMatch(...) ile tüm fişleri tarıyordu. */
+    boolean existsByCompanyIdAndSourceEventAndSourceDocumentIdAndIsDeletedFalse(
+            Long companyId, com.serp.domain.accounting.PostingEventType sourceEvent, Long sourceDocumentId);
+
     /** bkz. PROGRESS madde 127 FAZ 3 - bir e-Defter döneminin (ay) fişleri; e-Defter kapsamı
      * ({@code status = POSTED}, silinmemiş) servis katmanında ayrıca süzülür. */
     List<JournalEntry> findByCompanyIdAndEntryDateBetweenOrderByEntryDateAscIdAsc(

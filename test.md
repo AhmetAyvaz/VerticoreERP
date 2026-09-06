@@ -281,3 +281,54 @@ kod incelemesi + WMS test su'i (Madde141).
 - `TOPTANCI_DISTRIBUTOR` geri uygulandı → aynı çağrı modül-kontrolünü geçip alan validasyonuna düşüyor (400) → sektör davranışı GERÇEKTEN değişiyor.
 - 5 toggle'ın tamamı gerçek enforcement noktalarına bağlı: `POS_ENABLED` (`PosReceiptService`/`PosShiftController`), `SALES_VAN_SALES_ENABLED` (`VanSalesService`), `*_OPEN_DELIVERY_NOTE_ENABLED` (`DeliveryNoteController`), `FIN_CHECK_NOTE_TRACKING_ENABLED` (`CheckNoteController`) — hiçbiri "sadece menü görünürlüğü" değil (AUDIT v5 bulgu 2.1 düzeltmesi kalıcı).
 
+### Alan 7 — Eş Zamanlılık (Çift Submit · Numaratör Yarışı · Çoklu Sekme)  ✅ (kod değişikliği yok — pozitif doğrulama)
+
+**Yöntem:** kod incelemesi (`DocumentNumberGenerator`, `@Version` alanları, `findByIdForUpdate`,
+idempotency indeksleri) + **canlı yük testi** (6 paralel `/approve`).
+
+| Kod | Sev | Bulgu |
+| :-- | :-- | :-- |
+| OBS-R2-K | LOW | Tam eş-zamanlı (DB yazma penceresi içinde, <10 ms) aynı `Idempotency-Key`'li 2. istek `uq_payments_company_idempotency_key` / `ux_idempotency_keys_scope` 23505'e düşüp **400 "Veri bütünlüğü ihlali"** alıyor (mevcut kaydı zarifçe döndürmek yerine). Sıralı retry (timeout sonrası) senaryosu ZATEN `lookup` ile zarif. İstemci hatalı isteği yeniden denerse mevcut kaydı alır — bozulma yok, yalnızca çirkin hata. |
+
+**Pozitif doğrulanan:**
+- **Canlı: DRAFT faturaya 6 PARALEL `/approve`** → tam olarak **1 × HTTP 200, 5 × HTTP 409**; final: 1 `SALES_INVOICE_APPROVED` + 1 `COGS_POSTED` yevmiye, 1 `FATURA_CIKIS` stok hareketi (qty 2). Çift stok/çift GL YOK. `Invoice.version` 1→2.
+- Numaratör: `DocumentNumberGenerator` → `NumeratorService.incrementAndGet` (atomik) VEYA `DocumentSequenceService` (atomik) fallback; `isDefined()` ön-kontrolü ile tanımsız numaratör çevreleyen tx'i "rollback-only" yapmıyor (bkz. numerator-rollback-only-trap). `repository.count()+1` deseni madde 115'te tamamen kaldırılmış.
+- Optimistic locking: `Invoice`/`PurchaseInvoice`/`SalesOrder`/`PurchaseOrder`/`CashBankAccount`/`CheckNote` `@Version Long` (null-default — bkz. version-field-merge-trap); eş zamanlı 2. UPDATE → `ObjectOptimisticLockingFailureException` → 409.
+- Ürün stoğu `findByIdForUpdate` (pessimistic write); kasa/banka bakiyesi atomik koşullu UPDATE (`applyBalanceDelta` / yetersiz-bakiye guard'ı yarış penceresiz).
+- Idempotency: `payments` + `checks_notes` partial unique index; `SalesInvoiceController.create` `idempotency_keys` tablosu + `@Transactional` sınırı (23505 → invoice rollback, orphan yok).
+
+### Alan 8 — Yüksek Hacim Performans + Geniş UI/UX Taraması  ✅ (commit'lendi)
+
+**Yöntem:** `findAll().stream()` deseni taraması + canlı rapor testleri + 9 sayfalık Chrome
+konsol taraması.
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **PERF-R2-001** | MEDIUM | **Muhasebe raporları TÜM şirketlerin TÜM yevmiye fişlerini belleğe çekiyordu.** `AccountingReportController` Bilanço / Mizan / Muavin (`journal-book`) + `FiscalYearClosingService` idempotency: `journalEntryRepository.findAll().stream().filter(companyId && POSTED && !isDeleted)`. Çok şirketli / yüksek hacimli (100k+ fiş) bir kurulumda ciddi bellek + gecikme. | **DÜZELTİLDİ** — yeni `findByCompanyIdAndStatusAndIsDeletedFalse` (`@EntityGraph(lines)` — N+1→1) + `existsByCompanyIdAndSourceEventAndSourceDocumentIdAndIsDeletedFalse`. 4 çağrı noktası. Canlı: mizan 155 satır 220 ms, bilanço 100 ms, ledger 50 ms, journal-book 41 ms — hepsi 200, veri doğru. |
+| OBS-R2-L | LOW | Frontend tek `index.js` bundle'ı 1,89 MB (gzip 512 KB) — route-bazlı code-splitting yok → ilk yükleme yavaş. Vite `chunkSizeWarningLimit` uyarısı 1. turdan beri açık. Kapsamlı frontend refactor gerektirir. |
+| OBS-R2-M | LOW | Diğer `findAll().stream()` noktaları: `FinanceReportController` (`paymentRepository.findAll` ×2), `StockMovementController:143` (`warehouseStockRepository`), `graphql` uçları (`customer/product/invoiceRepository.findAll`). Etki daha düşük (finans hareketleri ve GraphQL daha az hot); bu turda dokunulmadı. |
+
+**Pozitif doğrulanan:**
+- **9 sayfa Chrome konsol taraması** (balance-sheet, trial-balance, checks, wms/inbound, wms/outbound, hr/payroll, period-end-close, tax-declarations, preset-wizard) → **SIFIR konsol hatası**; yalnızca React Router v7 future-flag uyarıları (zararsız, 1. turdan beri).
+- Perf fix sonrası 4 rapor ucu regresyon-suz (aynı satır sayısı/tutarlar, ms seviyesinde).
+- `npm run build` temiz (`tsc -b && vite build`, 3179 modül).
+
+---
+
+## Genel Sonuç — 2. Tur
+
+| Alan | Bulgu | Migration | Test |
+| :-- | :-- | :-- | :-- |
+| 1 · Dönem Sonu | BUG-R2-001 (M), BUG-R2-002 (M) | V134 | `Madde134PeriodEndTest` +1 |
+| 2 · Beyanname | BUG-R2-003 (H), 004 (M), 005 (M) | — | `TaxDeclarationServiceR2Test` |
+| 3 · Bordro | BUG-R2-006 (H), OBS-R2-G | V135 | `PayrollMissingDayR2Test` |
+| 4 · Çek/Senet | BUG-R2-007 (H) | — | `CheckNoteStateMachineR2Test` |
+| 5 · WMS | BUG-R2-008 (M) | — | `WmsAutoDraftIdempotencyR2Test` |
+| 6 · Sektör | — (pozitif) | — | canlı E2E |
+| 7 · Eş zamanlılık | OBS-R2-K (L) | — | canlı 6× paralel approve |
+| 8 · Perf/UI | PERF-R2-001 (M) | — | canlı rapor + 9 sayfa konsol |
+
+**8 bug düzeltildi (2 HIGH-eşi + …): 2×HIGH, 5×MEDIUM, 1×HIGH(bordro)** → toplam **4 HIGH + 4 MEDIUM**
++ 2 migration (V134, V135) + 5 yeni test sınıfı. Her alan ayrı commit; her commit'te tam suite yeşil.
+Kalan maddeler SIMP (belgelenmiş kapsam sınırı) veya LOW OBS.
+
