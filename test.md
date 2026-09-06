@@ -170,7 +170,13 @@ enforcement **doğrulandı ve sağlam**.
 - `YEV-2026-000140/141/142` (2025/3000/2030 — BUG-0003 kanıtı; **düzeltme sonrası bu tarihler reddedilir**)
 - `TEST_QA_SALESONLY` (id 2918 — BUG-0004; artık RBAC rol 4 + INVENTORY.PRODUCTS izni ile çalışır)
 - Depo 285-298 soft-delete, 385 düz lokasyon silindi (BUG-0005).
-- `id 2686` (DRAFT satış faturası — OBS-B canlı doğrulama kanıtı; müşteri 315, Rulman Tip 004 ×2).
+- `FAT-2026-000081` (id 2686 — OBS-B kanıtı; 2. turda Alan 7 "6× paralel approve" testinde **APPROVED**'a geçti, tek fiş/tek stok).
+
+**2. tur test verisi:**
+- `YEV-2026-000156..159` (çek/senet 86 — BUG-R2-007 kanıtı: Kabul + Tahsilat + 2 storno, `KARSILIKSIZ` sonrası `IADE_EDILDI` 409 ile reddedildi).
+- `YEV-2026-000154` (id 9499 — DRAFT, `TEST_QA_LOCK July`, 2026-07-15; BUG-0003/kilit testi — POST'ta 409).
+- Dönem-sonu koşu id 42/47 REVERSED (BUG-R2-001/002 testi; `transferResult` → `690→590/591` fişi + reverse).
+- `ACCT_LOCK_DATE` test sırasında `2026-07-31` yapıldı, sonra **boşa geri alındı**.
 
 ---
 

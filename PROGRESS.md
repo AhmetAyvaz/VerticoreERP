@@ -2003,6 +2003,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Doğrulama:** `mvn clean test` **388/388 BUILD SUCCESS**, `npm run build` temiz. BUG-0001/
     0002/0003/0004 + OBS-A/B/D/G canlı doğrulandı. Test verisi korundu (`test.md` §8).
 
+- [x] 146. fix, perf: **OBS-C + 2. tur adversarial QA — "Kapsanmayan 8 alan" (`test.md` §8).**
+  Migration **V134** (`period_end_closing_reverse_fix`) + **V135** (`hr_sgk_employee_rate_seed_fix`).
+  Kullanıcı talebiyle `test.md` §5'teki 8 kapsanmamış alan tek tek adversarial tarandı; her alan
+  ayrı commit, her commit'te tam suite yeşil. **4 HIGH + 4 MEDIUM bug** + 2 migration + 5 yeni test
+  sınıfı. Kalanlar SIMP (belgelenmiş kapsam sınırı) / LOW OBS.
+  - **OBS-C:** tedarikçi cari bakiyesi (`Supplier.balance`) artışı `PurchaseInvoiceService.approve()`'dan
+    `confirmEfatura()`'ya taşındı → 320 GL + stok girişiyle AYNI anda. İptal simetrisi:
+    `rejectEfatura`/`cancelBeforeGibSend` artık bakiyeye dokunmaz.
+  - **Alan 1 — Dönem Sonu:** BUG-R2-001 (M) `transferResult` sonucu 690.01'de orphan kalıyordu →
+    fişin içinde 690 → 590/591 devri (MAHSUP kalır, çift sayım yok). BUG-R2-002 (M) V134 —
+    `period_end_closings` UNIQUE geçiş yerine YALNIZCA `status='POSTED'` partial unique index
+    (reverse→re-run→reverse döngüsü artık kırılmıyor).
+  - **Alan 2 — Beyanname:** BUG-R2-003 (H) Ba/Bs DRAFT+PENDING faturaları sayıyordu → `status='APPROVED'`.
+    BUG-R2-004 (M) para birimi karışıktı → satır-satır `ExchangeRateService` + VKN bazında birleştirme.
+    BUG-R2-005 (M) KDV1 `oncekiDevir` DRAFT fişleri de sayıyordu → `netBalanceAsOfPosted`.
+  - **Alan 3 — Bordro:** BUG-R2-006 (H) GROSS maaşlıda eksik gün kesintisi HEP 0 (`baseNetSalary`
+    türetiliyordu) → `grossSalary` fallback. OBS-R2-G V135 — `HR_SGK_EMPLOYEE_RATE` seed '15'→'14'.
+  - **Alan 4 — Çek/Senet:** BUG-R2-007 (H) `CheckNoteController.updateStatus` geçiş doğrulaması yoktu
+    → `TAHSIL_EDILDI` tekrarı çift banka/fiş, `KARSILIKSIZ→IADE` cari 2× şişme. `ALLOWED_TRANSITIONS`
+    haritası eklendi (aynı-duruma/geçersiz/terminal → 409).
+  - **Alan 5 — WMS:** BUG-R2-008 (M) `WmsAutoDraftListener` idempotent değildi (`DELIVERY_NOTE_CREATED`
+    tekrarı → 2. WMS taslağı → çift stok) → `wms_document_relations` kontrolü.
+  - **Alan 6 — Sektör E2E:** kod değişikliği yok. Canlı: BAKKAL preset → SALES irsaliye 409;
+    TOPTANCI → geçiyor. 5 toggle gerçek enforcement'a bağlı. İmalatçı Faz 3, hizmet preset'i yok.
+  - **Alan 7 — Eş zamanlılık:** kod değişikliği yok. Canlı: 6 paralel `/approve` → 1×200 5×409,
+    tek fiş/tek stok. `@Version` + status guard + atomik numaratör + `findByIdForUpdate` doğrulandı.
+  - **Alan 8 — Perf/UI:** PERF-R2-001 (M) muhasebe raporları `findAll().stream()` ile tüm şirketlerin
+    tüm fişlerini çekiyordu → `findByCompanyIdAndStatusAndIsDeletedFalse` (@EntityGraph). 9 sayfa
+    Chrome konsol taraması → sıfır hata.
+  - **Doğrulama:** her alan sonunda tam suite yeşil (388 → 394); son durum **`mvn -o test` 394/394**,
+    `npm run build` temiz. Canlı API + Chrome doğrulamaları `test.md` §8'de.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)
