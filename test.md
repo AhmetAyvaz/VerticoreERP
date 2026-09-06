@@ -181,9 +181,19 @@ enforcement **doğrulandı ve sağlam**.
 > **BUG** (yanlış davranış) / **SIMP** (belgelenmiş bilinçli basitleştirme — spec kapsamı, düzeltme
 > = kapsam genişletme, yapılmadı) / **OBS** (küçük tutarsızlık).
 
-### Alan 1 — Dönem Sonu Kapatma
+### Alan 1 — Dönem Sonu Kapatma  ✅ (commit'lendi, Migration V134)
 
-| Kod | Sev | Bulgu |
-| :-- | :-- | :-- |
-| _(çalışılıyor)_ | | |
+**Yöntem:** kod incelemesi (`PeriodEndClosingService`, `FiscalYearClosingService`,
+`ProfitLossCalculationService`) + canlı API (`/api/accounting/period-end/*`) + DB (journal_entry_lines).
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **BUG-R2-001** | MEDIUM | **`transferResult` sonucu 690.01'de "orphan" kalıyordu.** Aylık Dönem Sonu Sonuç Aktarımı tüm P&L'i `690.01`'e kapatıyor ama 690'ı özkaynağa taşıyan HİÇBİR motor yok (`FiscalYearClosingService` 690'ı hiç görmeden P&L'i doğrudan 590/591'e kapatıyor). İki motor birlikte kullanılınca özkaynak yanlış; yalnız aylık akış kullanılınca 690 sonsuza dek bilançoda asılı kalıyordu. | **DÜZELTİLDİ** — `transferResult` artık fişin İÇİNDE `690 → 590.01/591.01` devrini yapıyor (690 net sıfır, sonuç 590/591'de birikir; `FiscalYearClosingService` ile AYNI hedef). Fiş tipi MAHSUP kalır → yıl sonu kapanış devredilen ayları "net sıfır" görür, çift sayım olmaz. 691/692 ara hesapları bilinçli atlanır (PROGRESS madde 54/56 — SIMP). Test: `Madde134PeriodEndTest.resultTransfer_closes690IntoEquity_andBalances`. |
+| **BUG-R2-002** | MEDIUM | **reverse → re-run → reverse döngüsü kırık.** `period_end_closings` UNIQUE `(company_id, year, month, kind, status)` bir dönem için İKİNCİ bir `REVERSED` satırına izin vermiyor → transfer→iptal→transfer→iptal ikinci iptalde `23505` + opak `HTTP 400 "Veri bütünlüğü ihlali"`. | **DÜZELTİLDİ** — **V134**: tam kısıt düşürüldü, yerine YALNIZCA `status='POSTED'` için partial unique index (`ux_period_end_closings_active`). Aktif kapanış hâlâ tekil, REVERSED geçmişi sınırsız. |
+| SIMP-R2-A | — | 691 (vergi karşılığı) / 692 (Dönem Net Kârı) ara hesapları hiç modellenmemiş; kapanış P&L → 690 → 590/591 (692 atlanır). `ACCT_CORPORATE_TAX_RATE=25` parametresi TANIMLI ama HİÇBİR YERDE kullanılmıyor (ölü parametre). Belgelenmiş bilinçli kapsam sınırı (PROGRESS madde 54/56/134). Aksiyon: yok (kapsam kararı). |
+
+**Pozitif doğrulanan:**
+- Kapalı-dönem reddi: `ACCT_LOCK_DATE` set edildiğinde manuel Yevmiye POST (409), `period-end/transfer-result` (409), `period-end/reflect` (409 — veri varsa) hepsi reddediyor.
+- `reflect()` 7/A → 632 yansıtma dengeli; idempotency (aynı dönem 2. kez POSTED → "zaten var").
+- `transferResult` fişi her zaman dengeli (borç=alacak); P&L hesapları gerçekten sıfırlanıyor.
 

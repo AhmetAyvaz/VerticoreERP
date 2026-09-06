@@ -46,6 +46,7 @@ public class PeriodEndClosingService {
     private final SystemParameterService systemParameterService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ResilientJournalNumberService resilientJournalNumberService;
+    private final FiscalYearClosingService fiscalYearClosingService;
 
     public PeriodEndClosingService(
             PeriodEndClosingRepository closingRepository,
@@ -55,7 +56,8 @@ public class PeriodEndClosingService {
             AccountingPeriodLockService accountingPeriodLockService,
             SystemParameterService systemParameterService,
             DocumentNumberGenerator documentNumberGenerator,
-            ResilientJournalNumberService resilientJournalNumberService) {
+            ResilientJournalNumberService resilientJournalNumberService,
+            FiscalYearClosingService fiscalYearClosingService) {
         this.closingRepository = closingRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.journalEntryRepository = journalEntryRepository;
@@ -64,6 +66,7 @@ public class PeriodEndClosingService {
         this.systemParameterService = systemParameterService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.resilientJournalNumberService = resilientJournalNumberService;
+        this.fiscalYearClosingService = fiscalYearClosingService;
     }
 
     public List<PeriodEndClosing> list(Long companyId) {
@@ -149,15 +152,30 @@ public class PeriodEndClosingService {
                 resultBeforeTax = resultBeforeTax.add(bal.negate());
             }
         }
-        // 690 dengeleme
+        // bkz. test.md 2. tur BUG-R2-001 - eskiden sonuç YALNIZCA 690.01'e yazılıyor, 690 hiçbir
+        // motor tarafından özkaynağa kapatılmadığından bilançoda "orphan" bir 690 bakiyesi
+        // kalıyordu (ve FiscalYearClosingService 690'ı hiç görmeden P&L'i doğrudan 590/591'e
+        // kapattığından iki motor tutarsızdı). Artık 690 bu fişin İÇİNDE 590.01/591.01'e
+        // (Dönem Net Kârı/Zararı - Özkaynak) devredilir: 690 turnover TDHP görünürlüğü için
+        // korunur ama net bakiyesi SIFIRA iner; sonuç 590/591'de birikir (FiscalYearClosingService
+        // ile AYNI hedef). 691/692 ara hesapları bilinçli olarak atlanır (bkz. PROGRESS madde 54/56).
+        // Fiş tipi MAHSUP kalır (KAPANIS DEĞİL): ProfitLossCalculationService MAHSUP'u görür,
+        // böylece yıl sonu FiscalYearClosingService bu ayları "net sıfır" görür ve YALNIZCA
+        // devredilmemiş ayları 590/591'e kapatır - çift sayım OLMAZ. (Sonuç Aktarımı yapılmış bir
+        // ayın Gelir Tablosu o ay için sıfır görünür - dönem kapandığı için beklenen davranış.)
+        fiscalYearClosingService.ensureProfitLossEquityAccounts(companyId);
         if (resultBeforeTax.signum() >= 0) {
-            lines.add(line("690.01", resultBeforeTax, false, "Dönem Kârı"));
+            lines.add(line("690.01", resultBeforeTax, false, "Dönem Kârı - sonuç hesabı"));
+            lines.add(line("690.01", resultBeforeTax, true, "690 → 590 devir"));
+            lines.add(line("590.01", resultBeforeTax, false, "Dönem Net Kârı (Özkaynak)"));
         } else {
-            lines.add(line("690.01", resultBeforeTax.negate(), true, "Dönem Zararı"));
+            lines.add(line("690.01", resultBeforeTax.negate(), true, "Dönem Zararı - sonuç hesabı"));
+            lines.add(line("690.01", resultBeforeTax.negate(), false, "690 → 591 devir"));
+            lines.add(line("591.01", resultBeforeTax.negate(), true, "Dönem Net Zararı (Özkaynak)"));
         }
 
         JournalEntry entry = buildEntry(companyId, entryDate, userId,
-                "Dönem Sonu Sonuç Aktarımı (" + year + "/" + String.format("%02d", month) + ") - 690'a kapama", lines);
+                "Dönem Sonu Sonuç Aktarımı (" + year + "/" + String.format("%02d", month) + ") - 690 → 590/591", lines);
         JournalEntry saved = journalEntryRepository.save(entry);
         return recordClosing(companyId, year, month, "RESULT_TRANSFER", saved.getId(), resultBeforeTax.abs(), userId);
     }

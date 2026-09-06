@@ -75,6 +75,60 @@ class Madde134PeriodEndTest {
         assertThat(reversed.getStatus()).isEqualTo("REVERSED");
     }
 
+    /** bkz. test.md 2. tur BUG-R2-001 - Sonuç Aktarımı P&L'i 690'a kapatıp bırakıyordu; 690
+     * hiçbir motor tarafından özkaynağa taşınmadığından bilançoda orphan bakiye kalıyordu.
+     * Artık fişin İÇİNDE 690 → 590/591 devri yapılır: 690 net SIFIR, sonuç 590/591'de. */
+    @Test
+    void resultTransfer_closes690IntoEquity_andBalances() {
+        int y = 2032;
+        int m = 7;
+        // gelir 10.000 (600.01 alacak), gider 6.000 (770.01 borç) → net kâr 4.000
+        JournalEntry rev = new JournalEntry();
+        rev.setCompanyId(COMPANY);
+        rev.setEntryNumber("T-" + (seq++));
+        rev.setEntryDate(LocalDate.of(y, m, 8));
+        rev.setEntryType(com.serp.domain.accounting.JournalEntryType.MAHSUP);
+        rev.setStatus(JournalStatus.POSTED);
+        rev.setCreatedAt(LocalDateTime.now());
+        JournalEntryLine rd = new JournalEntryLine();
+        rd.setAccountCode("100.01");
+        rd.setDebit(new BigDecimal("10000.00"));
+        rev.addLine(rd);
+        JournalEntryLine rc = new JournalEntryLine();
+        rc.setAccountCode("600.01");
+        rc.setCredit(new BigDecimal("10000.00"));
+        rev.addLine(rc);
+        journalEntryRepository.save(rev);
+        expense("770.01", "6000.00", LocalDate.of(y, m, 12));
+
+        PeriodEndClosing run = periodEndClosingService.transferResult(COMPANY, y, m, 1L);
+        JournalEntry e = journalEntryRepository.findById(run.getJournalEntryId()).orElseThrow();
+
+        BigDecimal debit = e.getLines().stream().map(JournalEntryLine::getDebit).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal credit = e.getLines().stream().map(JournalEntryLine::getCredit).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(debit).isEqualByComparingTo(credit);
+
+        // 690.01 fiş İÇİNDE net sıfır (hem borç hem alacak var)
+        BigDecimal net690 = e.getLines().stream()
+                .filter(l -> l.getAccountCode().equals("690.01"))
+                .map(l -> nzt(l.getDebit()).subtract(nzt(l.getCredit())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(net690).isEqualByComparingTo("0.00");
+
+        // net kâr 4.000 → 590.01 alacak
+        assertThat(e.getLines()).anyMatch(l -> l.getAccountCode().equals("590.01")
+                && l.getCredit() != null && l.getCredit().compareTo(new BigDecimal("4000.00")) == 0);
+        // P&L hesapları kapandı
+        assertThat(e.getLines()).anyMatch(l -> l.getAccountCode().equals("600.01") && nzt(l.getDebit()).signum() > 0);
+        assertThat(e.getLines()).anyMatch(l -> l.getAccountCode().equals("770.01") && nzt(l.getCredit()).signum() > 0);
+
+        periodEndClosingService.reverse(COMPANY, run.getId(), 1L);
+    }
+
+    private static BigDecimal nzt(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     @Test
     void assetDisposal_booksGain_679_andBalances() {
         FixedAsset a = new FixedAsset();

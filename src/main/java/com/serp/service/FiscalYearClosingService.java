@@ -157,8 +157,10 @@ public class FiscalYearClosingService {
     }
 
     /** bkz. sınıf yorumu "590/591 Hesap Hiyerarşisi Otomatik Kurulumu". İdempotent - her
-     * seviye yalnızca YOKSA oluşturulur. */
-    private void ensureProfitLossEquityAccounts(Long companyId) {
+     * seviye yalnızca YOKSA oluşturulur. bkz. test.md 2. tur BUG-R2-001 - {@link
+     * PeriodEndClosingService#transferResult} da AYNI 590/591 zincirini kullandığından
+     * package-private yapıldı. */
+    void ensureProfitLossEquityAccounts(Long companyId) {
         ensureAccount(companyId, "5", "OZKAYNAKLAR", null, AccountLevel.GRUP);
         ensureAccount(companyId, "59", "Donem Net Kari (Zarari)", "5", AccountLevel.SINIF);
         ensureAccount(companyId, "590", "Donem Net Kari", "59", AccountLevel.ANA_HESAP);
