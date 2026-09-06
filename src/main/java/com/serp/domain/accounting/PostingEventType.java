@@ -70,11 +70,20 @@ public enum PostingEventType {
      * {@code sourceDocumentId} ilgili faturanın id'sidir. */
     COGS_POSTED,
 
+    /** bkz. test.md BUG-0001 - satış faturası iptalinde (hem cancelApproved hem
+     * cancelBeforeGibSend) COGS_POSTED fişinin BİREBİR tersi: {VAT_SUBACCOUNT_153} BORÇ /
+     * 621.01 ALACAK (COST_TOTAL). Fiziksel stok zaten FATURA_IPTAL hareketiyle geri döndüğünden
+     * 153 GL'si de geri gelmeli, 621 gider iptal edilmeli. {@code sourceDocumentId} = fatura id. */
+    COGS_CANCELLED,
+
     /** bkz. PROGRESS madde 143 FAZ 4 - Kampanya bedelsiz (hediye) ürün maliyeti: satış onayında
      * COGS_POSTED'dan AYRI bir fiş - 631.01 PAZARLAMA SATIŞ DAĞITIM GİDERLERİ BORÇ / 153.01 TİCARİ
      * MALLAR ALACAK (COST_TOTAL). Hediye kalemi 600'e (gelir) YAZILMAZ; maliyeti pazarlama gideri
      * olarak tanınır. {@code sourceDocumentId} = fatura id. */
     PROMO_GIFT_COGS_POSTED,
+    /** bkz. test.md BUG-0001 - hediye ürün maliyeti fişinin iptalde ters kaydı
+     * ({VAT_SUBACCOUNT_153} BORÇ / 631.01 ALACAK, COST_TOTAL). */
+    PROMO_GIFT_COGS_CANCELLED,
 
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - Özel Vergiler Reklasifikasyonu:
      * satış onayında ana gelir fişinden AYRI, 600.01 BORÇ / 360.05 (ÖTV) + 360.06 (Konaklama)

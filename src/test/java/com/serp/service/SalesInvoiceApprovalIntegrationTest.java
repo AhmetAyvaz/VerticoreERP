@@ -179,8 +179,12 @@ class SalesInvoiceApprovalIntegrationTest {
         salesInvoiceService.approve(invoiceId, userId);
         salesInvoiceService.sendToGib(invoiceId, userId);
         salesInvoiceService.confirmEfatura(invoiceId, userId);
+        // bkz. test.md BUG-0002 - artık faturaya bağlı BİRDEN FAZLA fiş var (SALES_INVOICE_APPROVED
+        // + COGS_POSTED, ikincisi KDV oranına göre 153.xx'e bölünmüş); `findFirst` DB sırasına
+        // bağlı kalmasın diye açıkça ANA GELİR fişi (SALES_INVOICE_APPROVED) seçilir.
         return journalEntryRepository.findAll().stream()
-                .filter(e -> invoiceId.equals(e.getSourceDocumentId()))
+                .filter(e -> invoiceId.equals(e.getSourceDocumentId())
+                        && e.getSourceEvent() == com.serp.domain.accounting.PostingEventType.SALES_INVOICE_APPROVED)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi (source=" + invoiceId + ")"));
     }

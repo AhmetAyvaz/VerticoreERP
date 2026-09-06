@@ -39,7 +39,18 @@ public class MasterDataController {
     @GetMapping
     public List<MasterDataItemDto> list(@RequestParam String category) {
         Long companyId = CurrentUser.get().companyId();
+        // bkz. test.md OBS-A - tarihsel mükerrer kayıtlara karşı savunma: aynı (büyük harf) kod
+        // birden fazla kez varsa listede TEK kez görünür (aktif kopya, yoksa ilk). V133 verinin
+        // kendisini de temizler ama bu, ileride oluşabilecek çift-import'lara karşı da korur.
+        java.util.Set<String> seenCodes = new java.util.HashSet<>();
         return repository.findByCompanyIdAndCategoryOrderByDisplayOrderAscNameAsc(companyId, category).stream()
+                .sorted(java.util.Comparator.comparing(
+                        (com.serp.domain.parameter.MasterDataItem m) -> Boolean.TRUE.equals(m.getIsActive()) ? 0 : 1))
+                .filter(m -> m.getCode() == null || m.getCode().isBlank()
+                        || seenCodes.add(m.getCode().trim().toUpperCase()))
+                .sorted(java.util.Comparator
+                        .comparing((com.serp.domain.parameter.MasterDataItem m) -> m.getDisplayOrder() == null ? 0 : m.getDisplayOrder())
+                        .thenComparing(com.serp.domain.parameter.MasterDataItem::getName))
                 .map(MasterDataItemMapper::toDto)
                 .toList();
     }

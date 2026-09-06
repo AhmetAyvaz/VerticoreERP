@@ -247,17 +247,19 @@ export function PurchaseInvoiceFormPage() {
         navigate('/purchases/invoices')
         return
       }
-      await apiClient.post('/api/purchases/invoices', payload)
-      showNotification({ type: 'success', title: 'Fatura Oluşturuldu', message: 'Satın alma faturası başarıyla oluşturuldu.' })
-      setItems([{ ...emptyItem }])
-      setWaybillNumber('')
-      setWaybillDate('')
-      setOrderNumber('')
-      setContractNumber('')
-      setNotes('')
-      // bkz. SalesInvoiceFormPage.tsx ile AYNI (bulunan gerçek hata, bkz. GÖREV bölüm 3, madde 48).
-      setShowWaybillInfo(false)
-      setSourceDeliveryNoteIds(undefined)
+      // bkz. test.md OBS-B - oluşan faturaya yönlendir + numarasını göster (form sessizce sıfırlanmasın).
+      const created = await apiClient.post<{ id?: number; invoiceNumber?: string }>('/api/purchases/invoices', payload)
+      showNotification({
+        type: 'success',
+        title: 'Fatura Oluşturuldu',
+        message: `${created.data?.invoiceNumber ?? 'Satın alma faturası'} başarıyla oluşturuldu.`,
+      })
+      if (created.data?.id) {
+        navigate(`/purchases/invoices/form?editId=${created.data.id}`, { replace: true })
+      } else {
+        navigate('/purchases/invoices')
+      }
+      return
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
     }

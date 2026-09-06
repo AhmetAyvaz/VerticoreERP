@@ -10,6 +10,10 @@ public interface FiscalYearRepository extends JpaRepository<FiscalYear, Long> {
 
     List<FiscalYear> findByCompanyIdOrderByStartDateDesc(Long companyId);
 
+    /** bkz. test.md BUG-0003 - şirkette EN AZ BİR mali yıl tanımlıysa, tanımlı yılların dışına
+     * düşen bir fiş tarihi reddedilir (sıfır-mali-yıl senaryosu geriye dönük uyumlu kalır). */
+    boolean existsByCompanyId(Long companyId);
+
     /** bkz. GÖREV bölüm 7 - bir tarihin hangi Mali Yıla ait olduğunu bulur (kapsam/kilit
      * kontrolleri için). Şirkette o tarihi kapsayan bir Mali Yıl TANIMLI DEĞİLSE (henüz
      * kurulmamışsa) boş döner - bkz. JournalEntryController, bu durumda kısıtlama UYGULANMAZ

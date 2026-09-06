@@ -133,6 +133,9 @@ public class JournalEntryController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'OTOMATIK' fiş türü yalnızca sistem tarafından üretilir, manuel oluşturulamaz.");
         }
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
+        // bkz. test.md BUG-0003 - fiş tarihi tanımlı bir Mali Yıla düşmeli (DRAFT dahil).
+        accountingPeriodLockService.assertDateWithinDefinedFiscalYear(
+                companyId, request.getEntryDate() == null ? java.time.LocalDate.now() : request.getEntryDate());
 
         JournalEntry entry = new JournalEntry();
         entry.setCompanyId(companyId);
@@ -185,6 +188,8 @@ public class JournalEntryController {
                 || (totalDebit.signum() <= 0 && totalCredit.signum() <= 0)) {
             throw new BusinessRuleViolationException("Fiş dengesiz veya toplam sıfır - postalanamaz: id=" + id);
         }
+        // bkz. test.md BUG-0003 - manuel fiş tarihi tanımlı bir Mali Yıla düşmeli.
+        accountingPeriodLockService.assertDateWithinDefinedFiscalYear(companyId, entry.getEntryDate());
         assertNotLocked(companyId, entry.getEntryDate());
         entry.setStatus(JournalStatus.POSTED);
         JournalEntry posted = journalEntryRepository.save(entry);
@@ -225,6 +230,8 @@ public class JournalEntryController {
         assertEditableOrDeletable(entry);
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
         entry.setEntryDate(request.getEntryDate() == null ? entry.getEntryDate() : request.getEntryDate());
+        // bkz. test.md BUG-0003 - güncellenen tarih de tanımlı bir Mali Yıla düşmeli.
+        accountingPeriodLockService.assertDateWithinDefinedFiscalYear(companyId, entry.getEntryDate());
         entry.setEntryType(request.getEntryType() == null ? entry.getEntryType() : JournalEntryType.valueOf(request.getEntryType()));
         entry.setVoucherType(toVoucherType(entry.getEntryType()));
         assertKasaSufficientForTediye(companyId, entry.getVoucherType(), validLines);

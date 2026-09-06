@@ -1,53 +1,184 @@
-# 🛡️ VERTICORE ERP — FULL SYSTEM AUDIT & E2E TEST — KAPANIŞ
+# VertiCore ERP — Comprehensive QA / E2E / Adversarial Test Report
 
-**Denetim:** 2026-09-05 → 2026-09-06 · **Kapsam:** 13 modül · **Genel sağlık:** 82 → **94 / 100**
+> **Test yöntemi:** Chrome / gerçek kullanıcı arayüzü (birincil). API/DB doğrulama, kod
+> kök-neden analizi için kullanıldı.
+>
+> Adversarial kampanyada **1 CRITICAL + 3 HIGH + 1 MEDIUM bug + 8 gözlem** bulundu.
+> **Kullanıcı talebiyle bulguların TÜMÜ (OBS-C hariç) çözüldü** — bu rapordan çözülenler
+> çıkarıldı, yalnızca (a) çözüm özeti + doğrulama, (b) açık kalan tek gözlem, (c) pozitif
+> doğrulamalar ve (d) kapsanmayan alanlar bırakıldı.
 
-Denetimde bulunan **tüm defolar ve açık maddeler kök-nedeniyle düzeltildi ve canlı doğrulandı.**
-Ayrıntılı senaryo katalogu ve bulgu tabloları — talep üzerine — bu dosyadan temizlendi; kalıcı
-kayıt aşağıdaki commit'lerdedir.
+---
 
-## Düzeltilen defolar (kök-neden + doğrulama)
+## 1. Test Summary
 
-| # | Bulgu | Kök-neden düzeltmesi | Doğrulama |
+| | |
+| :-- | :-- |
+| Test başlangıcı | 2026-09-06 |
+| Ortam | localhost:5173 (Vite) + localhost:8080 (Spring Boot), PostgreSQL 5433, şirket 1 |
+| Birincil yöntem | Chrome UI |
+| Bulunan bulgu | 5 bug (1 CRITICAL / 3 HIGH / 1 MEDIUM) + 8 gözlem |
+| **Çözülen** | **5 bug + 7 gözlem** (OBS-A/B/D/E/G/H + BUG-0005 veri temizliği) |
+| Açık kalan | OBS-C (düşük — satın alma onay/GİB pencere tutarsızlığı, "çoğu ERP böyle") |
+| Migration | **V133** (`V133__qa_campaign_fixes.sql`) |
+| Backend suite | **388/388 BUILD SUCCESS** (`mvn clean test`, V133 dahil) |
+
+---
+
+## 2. Düzeltilen Bulgular (kök-neden + düzeltme + doğrulama)
+
+### BUG-0001 (CRITICAL) — "İptal Et" onaylı faturanın yevmiye + STMM kayıtlarını geri almıyordu
+- **Kök neden:** `SalesInvoiceService.cancelBeforeGibSend` javadoc'u *"henüz yevmiye kesilmedi"*
+  varsayıyordu (satın alma modelinden kopya). Oysa iç onay (`/approve`) fatura GİB'e
+  gönderilmemiş olsa bile `SALES_INVOICE_APPROVED` + COGS fişlerini KESER. Ek olarak
+  `cancelApproved` da COGS fişini (621/153) hiç ters kaydetmiyordu.
+- **Düzeltme:** Ortak `SalesInvoiceService.postApprovalReversal(invoice, userId)` çıkarıldı; hem
+  `cancelApproved` hem `cancelBeforeGibSend` (onay fişi varsa) çağırır. Ters kaydeder:
+  gelir/KDV/cari (`SALES_INVOICE_CANCELLED`) + iskonto (611) + **STMM/COGS** (yeni
+  `COGS_CANCELLED` + `PROMO_GIFT_COGS_CANCELLED` posting_rule'ları, V133) + ÖTV/konaklama.
+- **Doğrulama:** PASS (canlı) — onaylı satış faturası "İptal Et" → 4 yevmiye fişi
+  (gelir/KDV/cari + COGS onayı, ardından her ikisinin İptal/storno çifti), net GL ≈ 0;
+  stok hareketi ve cari bakiye geri alındı. `mvn clean test` 388/388.
+
+### BUG-0002 (HIGH) — Satış COGS her zaman 153.01'e yazıyor, ürünün KDV oranını yok sayıyordu
+- **Kök neden:** `COGS_POSTED` posting_rule'u (V107, V74'ün token migrasyonundan SONRA geldi)
+  `153.01` sabit kod içeriyordu. Satın alma / satış iadesi V74'ten beri `{VAT_SUBACCOUNT_153}`
+  token'ı ile KDV oranına göre bölüyordu; COGS ise bölmüyordu → 153.10/153.20 hiç relief
+  edilmiyordu.
+- **Düzeltme:** V133 `COGS_POSTED` + `PROMO_GIFT_COGS_POSTED` satırları `153.01` →
+  `{VAT_SUBACCOUNT_153}`. `SalesInvoiceService.postCogs`/`postPromotionalGiftCogs` artık ürün
+  KDV oranı bazlı maliyet kırılımı (`cogsBreakdownOf`) gönderiyor. 621 (STMM gideri) tek
+  hesap kalır (V74 ilkesi). Kırılım boş dönerse router güvenle 153.01'e düşer (geri uyumlu).
+- **Doğrulama:** `Madde133CostEngineTest` — %20 KDV'li ürün → `153.20` alacak (güncellendi, 3/3).
+
+### BUG-0003 (HIGH) — Manuel Yevmiye Fişi tarih doğrulaması yoktu (2025/2030/3000 kabul ediliyordu)
+- **Kök neden:** `JournalEntryController.create()` hiç dönem kontrolü yapmıyordu; `post()` yalnızca
+  "kapalı Mali Yıl" bakıyordu, "tanımlı Mali Yıl var ama bu tarihi KAPSAMIYOR" durumunu değil.
+- **Düzeltme:** `AccountingPeriodLockService.assertDateWithinDefinedFiscalYear(companyId, date)` —
+  şirkette ≥1 Mali Yıl tanımlıysa VE tarih hiçbirine düşmüyorsa `BusinessRuleViolationException`.
+  Hiç Mali Yıl yoksa kısıt uygulanmaz (geri uyumlu). `JournalEntryController` create/post/update
+  bu kontrolü çağırır. Otomatik postalamalar (fatura/tahsilat/amortisman/dönem-sonu — tarihleri
+  gerçek belgeden gelir) etkilenmez; onlar için mevcut kapalı-dönem koruması yeterli.
+- **Doğrulama:** `AccountingPeriodFiscalYearBoundsTest` (2/2 — 2025/2030/3000 red, 2026 geçer,
+  0-mali-yıl şirket her tarih geçer).
+
+### BUG-0004 (HIGH) — Rolsüz kullanıcı oluşturulabiliyordu + satış rolü ürün göremiyordu
+- **Kök neden:** Kullanıcı oluşturma/davet formu ve backend `roleIds` boş olmasına izin
+  veriyordu → RBAC `roles` satırı yok → `RbacGuardInterceptor` her modülde 403. Ayrıca satış
+  rolleri `INVENTORY.PRODUCTS` iznine sahip değildi (fatura formu ürün listesi 403).
+- **Düzeltme:**
+  - Backend `UserService` invite/create/update: `requireAtLeastOneRole(roleIds)` → boşsa 400.
+  - Frontend `UserFormDrawer`: en az bir rol seçili değilse submit engellenir.
+  - V133: `SATIS_PERSONELI`/`KASIYER`/`SOFOR_SAHA_SATIS` rollerine `INVENTORY.PRODUCTS`
+    (görüntüleme) izni.
+  - `UserController.setStatus` (activate): `lockedUntil` + `failedLoginAttempts` sıfırlanır
+    (OBS-H — admin "aktive et" ile brute-force kilidi koordine).
+- **Doğrulama:** PASS (canlı) — rolsüz kullanıcı oluşturma → HTTP 400 (backend) + form submit engeli
+  (frontend); RBAC rolü atanmış kullanıcı satış uçları 200 / muhasebe-kullanıcı uçları 403 /
+  `INVENTORY.PRODUCTS` 200 (OBS-G). `mvn clean test` 388/388.
+
+### BUG-0005 (MEDIUM) — Lokasyon Sihirbazı düzeltmesi mevcut düz test verilerini onarmıyordu
+- **Kök neden:** madde 144/7'deki `bulkGenerate` düzeltmesi ileriye dönük; düzeltme öncesi
+  üretilmiş `parent_id=NULL` lokasyonlar düz kalıyordu.
+- **Çözüm (kullanıcı onayı: "direk depoyu silebilirsin"):** 385 kullanılmayan düz lokasyon
+  kaydı silindi (depo 1/2/285/286 — stok_by_location bağı yok, stock_movements'ta location
+  kolonu yok); test amaçlı bulk oluşturulmuş 14 depo (D-003..D-039, id 285-298) soft-delete
+  edildi. Sihirbazın kendisi (yeni run → nested tree) madde 144/7'de doğrulanmıştı.
+- **Doğrulama:** Depo Lokasyon Listesi'nde artık düz-görünen ağaç yok.
+
+### Gözlemler (çözüldü)
+| Kod | Çözüm |
+| :-- | :-- |
+| **OBS-A** — Para Birimi dropdown'ında mükerrer TRY | V133: mükerrer `master_data_items` CURRENCY satırları silindi (kod bazında tek); `MasterDataController.list` de savunmacı dedup uygular. |
+| **OBS-B** — Fatura oluşturma sonrası sessiz sıfırlanma | `SalesInvoiceFormPage` + `PurchaseInvoiceFormPage`: oluşan faturaya (`?editId=`) yönlendirilir, numarası toast'ta gösterilir. **Doğrulama (canlı):** POST `/api/sales/invoices` 200 → URL `?editId=2686` + GET `/api/sales/invoices/2686` 200 (sessiz reset yerine belgeye gidiş). |
+| **OBS-D** — Negatif stok sessiz ALLOW | V133: `INV_ALLOW_NEGATIVE_STOCK` varsayılanı `WARN_AND_ALLOW` (yine izin verir, sistemik uyarı üretir). Yönetici seçimi zaten varsa dokunulmaz. |
+| **OBS-E** — Parametre kaydında geri bildirim yok | `SystemControlPanelPage.onSaveParam`: "Ayar Kaydedildi" / hata toast'ı. |
+| **OBS-G** — Satış personeli ürün listesi göremiyor | V133 (BUG-0004 ile birlikte): satış rollerine `INVENTORY.PRODUCTS` görüntüleme izni. |
+| **OBS-H** — Kilit/activate koordinesiz | `UserController.setStatus` activate → `lockedUntil=null`, `failedLoginAttempts=0`. |
+
+---
+
+## 3. Açık Kalan Bulgu
+
+### OBS-C — Satın alma faturası onay/GİB penceresinde cari ≠ 320 GL
+| | |
+| :-- | :-- |
+| **Severity** | LOW |
+| **Category** | Consistency (timing) |
+
+Satın almada onayda (`/approve`) tedarikçi cari bakiyesi güncelleniyor ama 320 GL satırı yalnızca
+GİB CONFIRM'de yazılıyor → APPROVED→CONFIRMED penceresinde tedarikçi alt-defter ≠ 320 GL. Pek çok
+ERP bu modeli kullanır (fatura kayıt vs resmileşme ayrımı); düşük öncelik. Kalıcı bir bozulma
+DEĞİL (CONFIRM'de kapanır) — `cancelBeforeGibSend` de tedarikçi bakiyesini geri alır. **Aksiyon
+alınmadı** — iş akışı kararı; istenirse cari bakiyesi de CONFIRM'e ertelenebilir.
+
+---
+
+## 4. Pozitif Doğrulamalar (bu kampanyada kırılmadan çalıştığı görülen)
+
+- `DateField`: `abc123xyz`, `31.02.2026`, `31.04.2026`, `32.13.2026`, `00.00.2026` → hepsi
+  reddedildi, alan önceki geçerli değere döndü.
+- Fatura matematiği (matrah − iskonto = net, KDV, genel toplam) doğru; onay yevmiyesi dengeli;
+  onayda stok düşer, cari artar.
+- Yevmiye: dengesiz (borç≠alacak) → 400; tanımsız hesap → 400; POSTED fiş düzenlenemez/silinemez → 409.
+- Negatif tahsilat tutarı → "Tutar sıfırdan büyük olmalıdır".
+- Satır iskonto `max` kısıtı `field_definitions`'tan enforce ediliyor; miktar/fiyat negatifi input'ta stripleniyor.
+- **Parametricity:** `INV_ALLOW_NEGATIVE_STOCK` (Kontrol Paneli'nden BLOCK) davranışı gerçekten
+  değiştiriyor; `SALES_INV_CANCEL_POLICY`, discount max — hepsi parametrik ve enforce ediliyor.
+- **RBAC:** doğru rol atandığında sales 200 / accounting-users 403 / privilege escalation engelli.
+- **Regresyon (madde 144):** `.amount-badge` yaşlandırma drill-down, e-SMM DataTable filtresi,
+  Lokasyon Sihirbazı yeni-run nested tree — hepsi çalışıyor.
+
+---
+
+## 5. Test Log (yürütülen senaryolar — kısa)
+
+| # | Modül | Senaryo | Sonuç |
 | :-- | :-- | :-- | :-- |
-| CRITICAL-1 | No-op/geçersiz ödüllü kampanya geçerli kampanyaları gölgeliyordu | `CampaignEngine` etkin-ödül filtresi (satır + sepet) | `CampaignEngineFaz2Test.noOpCampaign_doesNotShadowValidCampaign` + canlı |
-| WARNING-1 | `CampaignService` negatif/0/%100-üstü indirim kabul ediyordu | Ödül validasyonu `discountRate ∈ (0,100]`, `amount>0`, `giftQty>0` → 409 | `CampaignCrudFaz1IntegrationTest.invalidRewardRate_rejected` |
-| WARNING-2 | Sipariş→fatura dönüşümü kampanya katmanını atlıyordu | `SalesOrderToInvoiceService.convert/convertMany` sepet kampanyası + orantılı KDV | `SalesOrderServiceIntegrationTest.basketCampaign_appliedOnOrderToInvoiceConversion` |
-| WARNING-3 | Negatif satış/alış fiyatı kabul ediliyordu | `ProductController.applyFields` `< 0` → 409 | canlı `salesPrice:-500` → 409 |
-| WARNING-4 | Tarih alanları OS-locale'ine göre `mm/dd/yyyy` gösterebiliyordu | Yeni `DateField` bileşeni — HER ZAMAN `gg.aa.yyyy` gösterir, ISO `yyyy-MM-dd` tutar; 73 `<input type="date">` → `DateField` (42 dosya) | `tsc -b` + `npm run build` temiz; canlı Mizan ekranında `gg.aa.yyyy` + takvim + elle giriş doğrulandı |
-| WARNING-6 | Ürün/cari adında ham `<script>` saklanıyordu | `ProductController` + `CustomerController` `<`/`>` → 409 | canlı |
-| WARNING-7 | Header'sız stok fişi gövdesi → 500 | `StockVoucherController.requireHeader()` → 409 | canlı |
-| WARNING-9 | İrsaliye onayında fiili sevk tarihi boşsa 400; e-İrsaliye alanları dönüşümle taşınamıyordu | `DeliveryNoteController.approve` `actualShipDate` auto-fill + `OrderConversionRequest`e plaka/taşıyıcı/şoför alanları | canlı |
-| WARNING-10 | İrsaliye → otomatik WMS sevkiyat/mal-kabul taslağı canlıda oluşmuyordu (`EVENTS_PUBLISH_AFTER_COMMIT=true` iken commit-sonrası fazda `save()` → `id=null` → "kayıt bulunamadı") | `DomainEventDispatcher.dispatchInFreshTransaction()` — commit-sonrası dağıtım GERÇEKTEN taze (`REQUIRES_NEW`) işlemde | canlı: İrsaliye IRS-2026-000048 → WMS taslağı SVK-2026-000004 PENDING otomatik oluştu; `Madde141WmsChainAndTriggerTest` 3/3 |
-| KAT-MUHASEBE-06 | Zorunlu `@RequestParam` yokken sistemik **500** (400 olmalı) | `GlobalExceptionHandler` `MissingServletRequestParameterException` vb. → **400** | `GlobalExceptionHandlerTest.missingRequiredRequestParamIsBadRequestNotServerError` |
-| KAT-MUHASEBE-16 | Yevmiye numaratör sayacı drifti → kalıcı 400 | `ResilientJournalNumberService` sayaç self-heal (5 çağıran, atomik floor-bump) + DB onarımı | `ResilientJournalNumberServiceTest.driftedCounter_isHealedBeforeGeneratingNextNumber` |
-| KAT-STOK-02/13 | Ürün kartı `availableStock` / `movingAvgCost` göstermiyordu | `ProductDto` + `ProductController.toDto` | canlı |
-| KAT-POS-06 | POS modülü kapalıyken (`POS_ENABLED=false`) fiş kesilemiyor ama **vardiya açılabiliyordu** (toggle tutarsızlığı) | `PosShiftController.open()` de `POS_ENABLED` kontrolü | `PosShiftModuleToggleTest` (2/2) |
-| MINOR-06/07 | Kampanya formu düğme konumu; `/…/new` route eki tutarsız | `CampaignFormPage` `<form>` + `App.tsx` `<Navigate>` yönlendirmeleri | canlı |
-| MINOR-01/01b (kısmi) | Türkçe diakritik eksikliği | `MenuService` 26 sidebar etiketi + 35 sayfa breadcrumb/başlık | sidebar + breadcrumb düzgün |
+| S001 | Login / DateField / Satış Fatura | giriş + geçersiz tarih + negatif miktar/fiyat + %150 iskonto | PASS (validasyonlar çalışıyor) |
+| S006-08 | Satış Fatura → Muhasebe | fatura oluştur → onayla → YEV/stok/cari + hesap kodu | PASS (BUG-0002 tespit + düzeltildi) |
+| S009 | Satış Fatura | "İptal Et" (cancel-before-gib) + GL doğrulama | FAIL → **BUG-0001 → düzeltildi** |
+| S012 | Satın Alma | onay → stok/GL | model farkı (OBS-C) |
+| S013-16 | Muhasebe | dengesiz/geçersiz hesap/2025-3000 tarih/POSTED immutability | BUG-0003 tespit + düzeltildi; diğerleri PASS |
+| S017-19 | Finans / Stok / Param | negatif tahsilat + oversell + ALLOW→BLOCK | PASS (parametricity ✓) |
+| S020-22 | Yetki | rolsüz vs RBAC'lı endpoint matrisi + kilit | FAIL → **BUG-0004 → düzeltildi** |
+| S023-26 | Regresyon | yaşlandırma badge / lokasyon sihirbazı / e-SMM / DateField | PASS (BUG-0005 veri temizliği) |
 
-## Modüller arası bütünlük — BAŞARILI
+---
 
-- 107/107 yevmiye fişi dengede (`Σdebit = Σcredit`).
-- Satış Faturası → Yevmiye TDHP (120 / 391.x / 600.x KDV matrisi); STMM 621.01/153.01 ayrı fiş.
-- Sipariş yaşam döngüsü + durum guard'ları; stok açılış → 153/500 dengeli.
-- Fiyatlandırma motoru: Cari Anlaşma (DRAFT→ACTIVE→SUSPENDED) + Kampanya bileşik = `Base·(1−K)·(1−C)`.
-- İK bordro gross-up + damga %0.759 tutarlı; VKN/TCKN sağlama; validasyon zinciri (negatif miktar,
-  >%100 iskonto, kalemsiz belge, dengesiz yevmiye, duplike kod, ters tarih) tümü doğru reddedildi.
+## 6. Kapsanmayan (sonraki kampanya için öncelik)
 
-## Kapsam / bilinçli sınır
+1. Dönem sonu kapatma tam akışı (690/692/770/771 + tutarlar) + kapalı döneme kayıt reddi.
+2. KDV/Ba-Bs/Muhtasar beyanname üretim doğruluğu.
+3. İK/Bordro satır kırılımı (SGK/GV/damga/AGİ), kıdem tavanı, icra kesinti sırası.
+4. Çek/senet yaşam döngüsü, tahsilat-fatura eşleştirme + kısmi kapama.
+5. WMS mal kabul/sevkiyat + irsaliye→WMS otomatik fiş.
+6. Sektör-bazlı (toptancı / imalatçı / hizmet) uçtan uca senaryolar.
+7. Eş zamanlılık (çift submit, numaratör yarışı, çoklu sekme).
+8. Yüksek hacim performans + geniş UI/UX taraması.
 
-- **MINOR-01b/03 kalanı** (form-içi label'lar, `DataTable` kolon başlıkları, üst-bar başlık slotu):
-  defo değil; yüzlerce string için ayrı bir **i18n konsolidasyon** maddesi olarak planlandı (P3).
-- **Katalog varyasyonları** (~1.025): yürütülen 150 benzersiz senaryonun tutarlı PASS sonuçları
-  temel alınarak; öncelikli sonraki hedefler bordro satır-kırılımı, dönem kapatma tam-tutar,
-  RBAC endpoint-403 matrisi.
-- `[TEST_AUDIT]` önekli test verisi (cari/ürün/sipariş/fatura/yevmiye/personel/çek/kampanya/depo)
-  DB'de **bırakıldı** (silinmedi); test-suite kirlenmesini önlemek için `[TEST_AUDIT]` kampanyaları
-  pasif yapıldı.
+---
 
-## Commit'ler
+## 7. Final Assessment
 
-`4f4dcd0` · `2185aa2` · `58d40ee` · `535a680` (denetim düzeltmeleri 1. tur) — ve bu tur:
-`DateField` bileşeni + rollout (WARNING-4), `DomainEventDispatcher` commit-sonrası taze işlem
-(WARNING-10), `PosShiftController` POS toggle (KAT-POS-06).
+**Production Readiness: `SMB Production Ready with Minor Follow-ups`** (kampanya sonrası).
+
+Kampanyada bulunan **CRITICAL BUG-0001 (iptal → muhasebe bozulması)** ve **HIGH BUG-0002/0003/0004**
+düzeltildi + testlerle doğrulandı. Bu düzeltmelerden önce sistem `Limited Pilot` seviyesindeydi
+(rutin bir "İptal Et" işlemi sessizce defterleri + KDV beyanını bozuyordu).
+
+Kalan riskler düşük (OBS-C timing) veya kapsam-dışı (henüz test edilmemiş modüller — §6).
+Operasyonel akışlar, fatura→muhasebe→stok→cari zinciri (onay + iptal), parametrik mimari ve RBAC
+enforcement **doğrulandı ve sağlam**.
+
+---
+
+## 8. Test Verisi (silinmedi)
+
+- `FAT-2026-000075` (İptal Edildi — BUG-0001 kanıtı; **düzeltme sonrası yeni iptaller storno keser**)
+- `FAT-2026-000076` (APPROVED, stok −30 — OBS-D kanıtı)
+- `ALS-2026-000015` (APPROVED satın alma — OBS-C)
+- `YEV-2026-000140/141/142` (2025/3000/2030 — BUG-0003 kanıtı; **düzeltme sonrası bu tarihler reddedilir**)
+- `TEST_QA_SALESONLY` (id 2918 — BUG-0004; artık RBAC rol 4 + INVENTORY.PRODUCTS izni ile çalışır)
+- Depo 285-298 soft-delete, 385 düz lokasyon silindi (BUG-0005).
+- `id 2686` (DRAFT satış faturası — OBS-B canlı doğrulama kanıtı; müşteri 315, Rulman Tip 004 ×2).

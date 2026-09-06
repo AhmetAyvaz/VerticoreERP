@@ -719,20 +719,21 @@ export function SalesInvoiceFormPage() {
         navigate('/sales/invoices')
         return
       }
-      await apiClient.post('/api/sales/invoices', payload)
-      showNotification({ type: 'success', title: 'Fatura Oluşturuldu', message: 'Satış faturası başarıyla oluşturuldu.' })
-      setItems([{ ...emptyItem }])
-      setWaybillNumber('')
-      setWaybillDate('')
-      setOrderNumber('')
-      setNotes('')
-      // bkz. GÖREV bölüm 3 (madde 48) - bulunan gerçek hata (canlı Chrome testinde): bu iki state
-      // resetlenmezse, "Faturalaştır" akışından gelinip başarıyla kaydedildikten SONRA formda
-      // KALINIP ikinci bir fatura daha oluşturulursa, `sourceDeliveryNoteIds` sessizce TAŞINIR ve
-      // backend zaten INVOICED olan AYNI İrsaliye'yi tekrar bağlamaya çalışır (409/410 hatası verir
-      // ya da - daha kötüsü - yanlış bir İrsaliye'ye referans kalırsa sessizce yanlış davranır).
-      setShowWaybillInfo(false)
-      setSourceDeliveryNoteIds(undefined)
+      const created = await apiClient.post<{ id?: number; invoiceNumber?: string }>('/api/sales/invoices', payload)
+      // bkz. test.md OBS-B - eskiden form sessizce sıfırlanıp form sayfasında KALIYORDU;
+      // kullanıcı hangi faturayı oluşturduğunu göremiyor + mükerrer "Oluştur" riski. Artık
+      // oluşan faturaya (düzenleme) yönlendirilir, numarası toast'ta gösterilir.
+      showNotification({
+        type: 'success',
+        title: 'Fatura Oluşturuldu',
+        message: `${created.data?.invoiceNumber ?? 'Satış faturası'} başarıyla oluşturuldu.`,
+      })
+      if (created.data?.id) {
+        navigate(`/sales/invoices/form?editId=${created.data.id}`, { replace: true })
+      } else {
+        navigate('/sales/invoices')
+      }
+      return
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
     }

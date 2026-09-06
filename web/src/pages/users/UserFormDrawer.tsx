@@ -92,6 +92,11 @@ export function UserFormDrawer({
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kurumsal E-posta / Kullanıcı Adı zorunludur' })
       return
     }
+    // bkz. test.md BUG-0004 - rolsüz kullanıcı hiçbir modüle erişemez (RbacGuardInterceptor 403).
+    if (roleIds.size === 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kullanıcıya en az bir rol atanmalıdır (rolsüz kullanıcı hiçbir ekrana erişemez).' })
+      return
+    }
     setSaving(true)
     try {
       if (isEdit) {

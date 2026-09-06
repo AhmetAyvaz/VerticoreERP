@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import type { FieldDefinition } from '../../api/types'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
+import { useNotification } from '../../layout/NotificationContext'
 import { ParameterCard } from './ParameterCard'
 import { ParameterCreateForm } from './ParameterCreateForm'
 import { FieldDefinitionForm } from './FieldDefinitionForm'
@@ -41,6 +42,7 @@ const TABS: { key: string; icon: string; label: string }[] = [
 
 export function SystemControlPanelPage() {
   const { parameters, loading, refresh } = useSystemSettings()
+  const { showNotification } = useNotification()
   const [activeTab, setActiveTab] = useState(TABS[0].key)
   const [createModalOpen, setCreateModalOpen] = useState(false)
 
@@ -49,8 +51,16 @@ export function SystemControlPanelPage() {
     .sort((a, b) => (a.displayTitle || a.paramKey).localeCompare(b.displayTitle || b.paramKey, 'tr'))
 
   const onSaveParam = async (paramKey: string, value: string) => {
-    await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
-    await refresh()
+    // bkz. test.md OBS-E - parametre değişiminde kullanıcıya "kaydedildi" geri bildirimi.
+    try {
+      await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
+      await refresh()
+      showNotification({ type: 'success', title: 'Ayar Kaydedildi', message: `${paramKey} güncellendi.` })
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e.response?.data?.message ?? 'Ayar kaydedilemedi.' })
+      await refresh()
+    }
   }
 
   // --- Alan Ayarları (field_definitions), sekme bazlı ---

@@ -74,6 +74,7 @@ public class UserService {
      * çevrilip admin'e gösterilir. */
     @Transactional
     public UserDto invite(Long companyId, UserDto req) {
+        requireAtLeastOneRole(req.getRoleIds());
         User user = new User();
         user.setCompanyId(companyId);
         applyProfileFields(user, req);
@@ -120,6 +121,7 @@ public class UserService {
     /** GÖREV bölüm 9.A "2. Manuel Şifre Tanımla". */
     @Transactional
     public UserDto createWithTempPassword(Long companyId, UserDto req) {
+        requireAtLeastOneRole(req.getRoleIds());
         List<String> violations = passwordPolicyService.validate(companyId, req.getPassword());
         if (!violations.isEmpty()) {
             throw new IllegalArgumentException(String.join(" ", violations));
@@ -147,7 +149,8 @@ public class UserService {
                 .orElseThrow(() -> new IllegalArgumentException("Kullanıcı bulunamadı"));
         applyProfileFields(user, req);
         if (req.getRoleIds() != null) {
-            user.setRole(req.getRoleIds().isEmpty() ? user.getRole() : primaryLegacyRole(req.getRoleIds()));
+            requireAtLeastOneRole(req.getRoleIds());
+            user.setRole(primaryLegacyRole(req.getRoleIds()));
             assignRoles(id, req.getRoleIds());
         }
         if (req.getPermissionOverrides() != null) {
@@ -172,6 +175,17 @@ public class UserService {
         if (req.getTitle() != null) user.setTitle(req.getTitle());
         if (req.getDepartment() != null) user.setDepartment(req.getDepartment());
         if (req.getAvatarDataUrl() != null) user.setAvatarDataUrl(req.getAvatarDataUrl());
+    }
+
+    /** bkz. test.md BUG-0004 - rolsüz kullanıcı, giriş yapabilse de `RbacGuardInterceptor`
+     * tüm çekirdek modüllerde 403 döner (eski `role_module_permissions` enum-rol yolu bu
+     * modüller için boş; tek çalışan yol atanmış bir RBAC `roles` satırı). Bu yüzden en az bir
+     * rol ZORUNLU (oluşturma/davet + rol listesi verilen güncelleme). */
+    static void requireAtLeastOneRole(List<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Kullanıcıya en az bir rol atanmalıdır (rolsüz kullanıcı hiçbir modüle erişemez).");
+        }
     }
 
     private void assignRoles(Long userId, List<Long> roleIds) {

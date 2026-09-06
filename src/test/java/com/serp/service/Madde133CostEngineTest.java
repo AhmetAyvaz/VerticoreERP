@@ -176,6 +176,8 @@ class Madde133CostEngineTest {
         // 10 adet × 40 TL maliyet = 400
         assertThat(debit).isEqualByComparingTo("400.00");
         assertThat(lines).anyMatch(l -> l.getAccountCode().equals("621.01") && l.getDebit().signum() > 0);
-        assertThat(lines).anyMatch(l -> l.getAccountCode().equals("153.01") && l.getCredit().signum() > 0);
+        // bkz. test.md BUG-0002 - stok relief'i ürünün KDV oranına göre 153.xx alt hesabına
+        // bölünür ({VAT_SUBACCOUNT_153}); %20 KDV'li ürün → 153.20.
+        assertThat(lines).anyMatch(l -> l.getAccountCode().equals("153.20") && l.getCredit().signum() > 0);
     }
 }

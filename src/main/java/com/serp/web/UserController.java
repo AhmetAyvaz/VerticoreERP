@@ -123,6 +123,11 @@ public class UserController {
         user.setIsActive(active);
         if (!active) {
             sessionService.revokeAllExcept(user.getId(), -1L);
+        } else {
+            // bkz. test.md OBS-H - admin hesabı yeniden aktive edince brute-force kilidi de
+            // (lockedUntil + sayaç) temizlenmeli; aksi halde "aktif" ama 15 dk giriş yapamaz.
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
         }
         return ResponseEntity.ok(userService.toDto(userRepository.save(user)));
     }

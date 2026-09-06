@@ -59,4 +59,26 @@ public class AccountingPeriodLockService {
         // bkz. PROGRESS madde 127 FAZ 5 - e-Defter kilidi (muhasebe kapanışından AYRI, spec §6/§8).
         edefterJournalLockService.assertNotEdefterLocked(companyId, entryDate);
     }
+
+    /**
+     * bkz. test.md BUG-0003 - MANUEL Yevmiye Fişi tarihi (JournalEntryController create/post/
+     * update), tanımlı hiçbir Mali Yıla düşmüyorsa (ör. yalnızca 2026 tanımlıyken 2025/2030/3000
+     * tarihli fiş) REDDEDİLİR. Şirkette HİÇ Mali Yıl tanımlı değilse kısıt UYGULANMAZ (geriye
+     * dönük uyumluluk). Otomatik postalamalar (fatura/tahsilat/amortisman/dönem-sonu) tarihlerini
+     * gerçek belge/olaylardan aldığından bu ek kontrol ONLARA uygulanmaz - onlar için mevcut
+     * {@link #assertNotLocked} (kapalı dönem) koruması yeterlidir.
+     */
+    public void assertDateWithinDefinedFiscalYear(Long companyId, LocalDate entryDate) {
+        if (!fiscalYearRepository.existsByCompanyId(companyId)) {
+            return;
+        }
+        boolean covered = fiscalYearRepository
+                .findByCompanyIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(companyId, entryDate, entryDate)
+                .isPresent();
+        if (!covered) {
+            throw new BusinessRuleViolationException(
+                    "İşlem tarihi (" + entryDate + ") tanımlı hiçbir Mali Yıla düşmüyor. Önce ilgili Mali Yılı "
+                            + "tanımlayın (Muhasebe → Mali Yıllar) ya da tarihi düzeltin.");
+        }
+    }
 }

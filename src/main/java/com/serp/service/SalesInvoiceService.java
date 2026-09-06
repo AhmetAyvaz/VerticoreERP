@@ -577,11 +577,65 @@ public class SalesInvoiceService {
                 .eventType(PostingEventType.COGS_POSTED)
                 .sourceDocumentId(invoice.getId())
                 .costTotal(costTotal)
+                // bkz. test.md BUG-0002 - 153.xx KDV oranı bazlı alt hesap kırılımı.
+                .vatBreakdown(cogsBreakdownOf(invoice, false))
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(userId)
                 .description("Satılan Malın Maliyeti - Fatura " + invoice.getInvoiceNumber())
                 .build();
         journalPostingService.postOrWarn(cogs);
+    }
+
+    /** bkz. test.md BUG-0001 - fatura iptalinde COGS fişinin BİREBİR tersi (COGS_CANCELLED:
+     * {VAT_SUBACCOUNT_153} BORÇ / 621.01 ALACAK). Onay COGS'u hiç kesilmediyse (cost 0)
+     * sessizce atlanır. */
+    private void postCogsReversal(Invoice invoice, Long userId) {
+        BigDecimal costTotal = invoice.getItems().stream()
+                .filter(it -> !Boolean.TRUE.equals(it.getIsPromotionalGift()))
+                .filter(it -> it.getUnitCost() != null && it.getUnitCost().signum() > 0)
+                .map(it -> baseUnitQuantity(it).multiply(it.getUnitCost()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        if (costTotal.signum() <= 0) {
+            return;
+        }
+        journalPostingService.postOrWarn(PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(PostingEventType.COGS_CANCELLED)
+                .sourceDocumentId(invoice.getId())
+                .costTotal(costTotal)
+                .vatBreakdown(cogsBreakdownOf(invoice, false))
+                .entryDate(java.time.LocalDate.now())
+                .fxRateDate(invoice.getInvoiceDate())
+                .currency(invoice.getCurrency())
+                .createdBy(userId)
+                .description("İptal - Satılan Malın Maliyeti - Fatura " + invoice.getInvoiceNumber())
+                .build());
+    }
+
+    /** bkz. test.md BUG-0001 - hediye ürün maliyeti fişinin iptalde ters kaydı. */
+    private void postPromotionalGiftCogsReversal(Invoice invoice, Long userId) {
+        BigDecimal giftCost = invoice.getItems().stream()
+                .filter(it -> Boolean.TRUE.equals(it.getIsPromotionalGift()))
+                .filter(it -> it.getUnitCost() != null && it.getUnitCost().signum() > 0)
+                .map(it -> baseUnitQuantity(it).multiply(it.getUnitCost()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        if (giftCost.signum() <= 0) {
+            return;
+        }
+        journalPostingService.postOrWarn(PostingContext.builder()
+                .companyId(invoice.getCompanyId())
+                .eventType(PostingEventType.PROMO_GIFT_COGS_CANCELLED)
+                .sourceDocumentId(invoice.getId())
+                .costTotal(giftCost)
+                .vatBreakdown(cogsBreakdownOf(invoice, true))
+                .entryDate(java.time.LocalDate.now())
+                .fxRateDate(invoice.getInvoiceDate())
+                .currency(invoice.getCurrency())
+                .createdBy(userId)
+                .description("İptal - Kampanya Hediye Ürün Maliyeti - Fatura " + invoice.getInvoiceNumber())
+                .build());
     }
 
     /** bkz. PROGRESS madde 143 FAZ 4 (ADIM 4) - kampanya bedelsiz (hediye) ürünlerinin maliyeti:
@@ -602,6 +656,8 @@ public class SalesInvoiceService {
                 .eventType(PostingEventType.PROMO_GIFT_COGS_POSTED)
                 .sourceDocumentId(invoice.getId())
                 .costTotal(giftCost)
+                // bkz. test.md BUG-0002 - 153.xx KDV oranı bazlı alt hesap kırılımı.
+                .vatBreakdown(cogsBreakdownOf(invoice, true))
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(userId)
                 .description("Kampanya Hediye Ürün Maliyeti - Fatura " + invoice.getInvoiceNumber())
@@ -699,10 +755,27 @@ public class SalesInvoiceService {
             throw new IllegalStateException(
                     "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + invoiceId);
         }
+        // bkz. test.md BUG-0001 - iç onay (/approve) fatura GİB'e gönderilmemiş olsa bile GL'ye
+        // YAZAR (SALES_INVOICE_APPROVED + COGS). Eskiden bu javadoc "henüz yevmiye kesilmedi"
+        // varsayıyordu (satın alma modelinden kopya) ve storno HİÇ kesmiyordu → mizan/KDV/cari
+        // kalıcı bozuluyordu. Artık bir onay fişi varsa cancelApproved ile AYNI storno kesilir.
+        boolean hasApprovalEntry = journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                        invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
+                .isPresent();
+
         reverseBusinessEffects(invoice);
+        // bkz. PROGRESS madde 116 - bağlı Satış Siparişi karşılanma sayaçları geri alınır.
+        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         Invoice saved = invoiceRepository.save(invoice);
+        // bkz. PROGRESS madde 143 FAZ 3 - onayda artırılan kampanya kullanım sayacı iptalde geri alınır.
+        adjustCampaignUsage(invoice, -1);
+        if (hasApprovalEntry) {
+            postApprovalReversal(invoice, cancelledByUserId);
+        }
         // bkz. izole ortamda bulunup düzeltilen gerçek hata - cancelApproved()'ın AKSİNE bu
         // metod items'i initialize ETMİYORDU, controller'ın (transaction dışındaki) toDto()
         // çağrısı LazyInitializationException ile patlıyordu.
@@ -759,6 +832,24 @@ public class SalesInvoiceService {
         // bkz. PROGRESS madde 143 FAZ 3 - onayda artırılan kampanya kullanım sayacı iptalde geri alınır.
         adjustCampaignUsage(invoice, -1);
 
+        postApprovalReversal(invoice, cancelledByUserId);
+
+        Hibernate.initialize(invoice.getItems());
+        return invoice;
+    }
+
+    /**
+     * bkz. test.md BUG-0001 - onaylı bir satış faturasının iptalinde GL'nin TAM tersi. Hem
+     * {@link #cancelApproved} (GİB-onaylı) hem {@link #cancelBeforeGibSend} (GİB'e gönderilmemiş
+     * ama iç onayda GL'ye YAZMIŞ) bunu çağırır. Ters kaydeder:
+     * <ul>
+     *   <li>Gelir/KDV/Cari: {@code SALES_INVOICE_CANCELLED} posting_rule (600/391/120)</li>
+     *   <li>İskonto: {@code reclassifySalesDiscountsOnCancellation} (611)</li>
+     *   <li><b>STMM/COGS: {@code COGS_CANCELLED} / {@code PROMO_GIFT_COGS_CANCELLED} (621/631 ↔ 153.xx)</b></li>
+     *   <li>ÖTV/Konaklama: {@code postSpecialTax(..., true)} (360.05/360.06)</li>
+     * </ul>
+     */
+    private void postApprovalReversal(Invoice invoice, Long cancelledByUserId) {
         Map<String, Object> extraFields = new HashMap<>();
         if (invoice.getPaymentType() != null) {
             extraFields.put("payment_type", invoice.getPaymentType().name());
@@ -807,10 +898,7 @@ public class SalesInvoiceService {
         }
 
         // bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..."
-        // master prompt bölüm 8/9 - Storno fişini ORİJİNAL onay fişine bağlar (reversalOfEntryId)
-        // ki Yevmiye Fişi Detay ekranındaki "Storno Oluştur" (bkz. JournalEntryDetailPage.tsx)
-        // hem "zaten storno edildi mi" (tekrar-storno guard'ı, mevcut isReversed mekanizması,
-        // BİREBİR aynı) hem de "storno fişi hangisi" bilgisini gösterebilsin.
+        // master prompt bölüm 8/9 - Storno fişini ORİJİNAL onay fişine bağlar (reversalOfEntryId).
         if (reversalEntry != null) {
             journalEntryRepository
                     .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
@@ -821,11 +909,12 @@ public class SalesInvoiceService {
                     });
         }
 
+        // bkz. test.md BUG-0001 - STMM/COGS fişinin de tersi (621/631 ↔ 153.xx).
+        postCogsReversal(invoice, cancelledByUserId);
+        postPromotionalGiftCogsReversal(invoice, cancelledByUserId);
+
         // bkz. PROGRESS madde 135 - ÖTV/konaklama reklasifikasyonunun ters kaydı.
         postSpecialTax(invoice, cancelledByUserId, true);
-
-        Hibernate.initialize(invoice.getItems());
-        return invoice;
     }
 
     /** bkz. GÖREV bölüm 7 (madde 46) - {@link #rejectEfatura} ve {@link #cancelApproved}'in
@@ -965,6 +1054,25 @@ public class SalesInvoiceService {
                     it.getDiscountAmount(), it.getVatRate(),
                     it.getUnitMultiplier() == null ? BigDecimal.ONE : it.getUnitMultiplier());
             lines.add(new VatBreakdownFactory.Line(it.getVatRate(), t.net(), t.vat(), BigDecimal.ZERO));
+        }
+        return VatBreakdownFactory.from(lines);
+    }
+
+    /** bkz. test.md BUG-0002 - COGS/STMM stok relief'ini ürünün KDV oranına göre 153.xx alt
+     * hesabına bölmek için ({@code {VAT_SUBACCOUNT_153}} + COST_TOTAL). {@code giftLines=true}
+     * hediye kalemleri, {@code false} normal kalemler. Kırılım boş dönerse router güvenle
+     * 153.01'e düşer (eski davranış). */
+    private java.util.List<com.serp.engine.VatBreakdownLine> cogsBreakdownOf(Invoice invoice, boolean giftLines) {
+        java.util.List<VatBreakdownFactory.Line> lines = new java.util.ArrayList<>();
+        for (InvoiceItem it : invoice.getItems()) {
+            if (Boolean.TRUE.equals(it.getIsPromotionalGift()) != giftLines) {
+                continue;
+            }
+            if (it.getUnitCost() == null || it.getUnitCost().signum() <= 0) {
+                continue;
+            }
+            BigDecimal lineCost = baseUnitQuantity(it).multiply(it.getUnitCost());
+            lines.add(new VatBreakdownFactory.Line(it.getVatRate(), BigDecimal.ZERO, BigDecimal.ZERO, lineCost));
         }
         return VatBreakdownFactory.from(lines);
     }
