@@ -1,3 +1,4 @@
+import { Ban, CheckCircle2, Eye, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -145,7 +146,6 @@ export function StockVouchersPage() {
     },
   ]
 
-  const linkBtn = { background: 'none', border: 'none', color: 'var(--color-primary, #7C3AED)', cursor: 'pointer', padding: '0 0.35rem', fontSize: '0.82rem' } as const
 
   return (
     <div>
@@ -170,33 +170,34 @@ export function StockVouchersPage() {
         storageKey="table_stock_vouchers_v1"
         emptyMessage="Henüz stok fişi yok."
         renderRowActions={(v) => (
-          <div style={{ display: 'flex', gap: '0.15rem', flexWrap: 'wrap' }}>
-            <button type="button" style={linkBtn} onClick={() => openDetail(v)}>
-              Detay
+          /* bkz. PROGRESS madde 144/6 - metin butonları ikon aksiyonlara dönüştürüldü. */
+          <div style={{ display: 'flex', gap: '0.15rem', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <button type="button" className="icon-btn" title="Detay" onClick={() => openDetail(v)}>
+              <Eye size={15} />
             </button>
             {v.status === 'DRAFT' && (
               <>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                  <button type="button" style={linkBtn} onClick={() => navigate(`/inventory/vouchers/edit/${v.id}`)}>
-                    Düzenle
+                  <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/inventory/vouchers/edit/${v.id}`)}>
+                    <Pencil size={15} />
                   </button>
                 </PermissionGuard>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                  <button type="button" style={linkBtn} disabled={busyId === v.id} onClick={() => act(v, 'approve')}>
-                    Onayla
+                  <button type="button" className="icon-btn icon-btn-success" title="Onayla" disabled={busyId === v.id} onClick={() => act(v, 'approve')}>
+                    <CheckCircle2 size={15} />
                   </button>
                 </PermissionGuard>
                 <PermissionGuard permission="INVENTORY.PRODUCTS.DELETE">
-                  <button type="button" style={{ ...linkBtn, color: 'var(--color-danger)' }} disabled={busyId === v.id} onClick={() => act(v, 'delete')}>
-                    Sil
+                  <button type="button" className="icon-btn icon-btn-danger" title="Sil" disabled={busyId === v.id} onClick={() => act(v, 'delete')}>
+                    <Trash2 size={15} />
                   </button>
                 </PermissionGuard>
               </>
             )}
             {v.status === 'APPROVED' && (
               <PermissionGuard permission="INVENTORY.PRODUCTS.UPDATE">
-                <button type="button" style={{ ...linkBtn, color: 'var(--color-danger)' }} disabled={busyId === v.id} onClick={() => act(v, 'cancel')}>
-                  İptal
+                <button type="button" className="icon-btn icon-btn-danger" title="İptal" disabled={busyId === v.id} onClick={() => act(v, 'cancel')}>
+                  <Ban size={15} />
                 </button>
               </PermissionGuard>
             )}

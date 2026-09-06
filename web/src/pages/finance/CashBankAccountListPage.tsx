@@ -1,4 +1,4 @@
-import { Plus, Wallet } from 'lucide-react'
+import { Pencil, Plus, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -82,9 +82,10 @@ export function CashBankAccountListPage() {
         searchPlaceholder="Kart ara..."
         actionsWidth="90px"
         renderRowActions={(a) => (
+          /* bkz. PROGRESS madde 144/10 - metin butonu ikon aksiyona dönüştürüldü. */
           <PermissionGuard permission="FINANCE.ACCOUNTS.UPDATE">
-            <button className="icon-btn" title="Düzenle" onClick={() => navigate(`/finance/accounts/form?id=${a.id}`)}>
-              Düzenle
+            <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/finance/accounts/form?id=${a.id}`)}>
+              <Pencil size={15} />
             </button>
           </PermissionGuard>
         )}

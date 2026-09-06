@@ -57,7 +57,17 @@ export function WmsLocationInventoryReportPage() {
       <PageHeader
         breadcrumb={['Depo Lojistik', 'Raporlar', 'Lokasyon Stok Raporu']}
         title="Lokasyon Stok Raporu"
-        actions={
+      />
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => `${r.locationId}-${r.productId}`}
+        searchPlaceholder="Lokasyon/ürün ara..."
+        storageKey="table_wms_location_inventory_v1"
+        emptyMessage="Bakiyeli lokasyon bulunamadı."
+        /* bkz. PROGRESS madde 144/8 - depo seçici sağ üst aksiyon alanından tablo filtre
+         * çubuğuna (arama + Diğer Filtreler yanına) taşındı. */
+        toolbarLeading={
           <SearchableSelect
             options={warehouses}
             getId={(w) => w.id!}
@@ -67,14 +77,6 @@ export function WmsLocationInventoryReportPage() {
             placeholder="Tüm depolar"
           />
         }
-      />
-      <DataTable
-        rows={rows}
-        columns={columns}
-        getRowId={(r) => `${r.locationId}-${r.productId}`}
-        searchPlaceholder="Lokasyon/ürün ara..."
-        storageKey="table_wms_location_inventory_v1"
-        emptyMessage="Bakiyeli lokasyon bulunamadı."
       />
     </div>
   )

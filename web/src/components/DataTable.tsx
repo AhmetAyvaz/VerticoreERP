@@ -87,6 +87,10 @@ interface DataTableProps<T> {
   actionsWidth?: string
   pageSize?: number
   searchPlaceholder?: string
+  /** bkz. PROGRESS madde 144/8 - arama kutusu ile enum/tarih filtreleri ARASINA, filtre
+   * çubuğunun başına render edilen ekrana özel kontrol (örn. Lokasyon Stok Raporu'nun depo
+   * seçici). Verilmezse hiçbir şey render edilmez (geriye uyumlu). */
+  toolbarLeading?: ReactNode
   /** bkz. PROGRESS.md madde 40 - verilirse kolon gorunurlugu/sabitleme durumu
    * localStorage'da bu anahtar altinda kalici tutulur (kolon kumesi degisirse
    * otomatik varsayilana doner - bkz. AdvancedDataGrid'deki ayni self-healing
@@ -164,6 +168,7 @@ export function DataTable<T>({
   actionsWidth,
   pageSize: initialPageSize = 50,
   searchPlaceholder,
+  toolbarLeading,
   storageKey,
   defaultHiddenKeys,
   selectable,
@@ -608,6 +613,7 @@ export function DataTable<T>({
           />
         </div>
         <div className="data-table-filter-bar">
+          {toolbarLeading}
           {toolbarFilterColumns.map((col) => {
             if (col.filterType === 'enum') {
               const active = isFilterActive(filters[col.key])

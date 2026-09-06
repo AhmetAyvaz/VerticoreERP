@@ -217,23 +217,35 @@ export function AgingAnalysisPage() {
                   </td>
                   <td>{row.customerName}</td>
                   <td className={row.riskLimitExceeded ? 'cell-danger' : undefined}>{formatMoney(row.riskLimit)}</td>
-                  <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'ALL')}>
-                    <strong>{formatMoney(row.totalBalance)}</strong>
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'ALL')}>
+                      {formatMoney(row.totalBalance)}
+                    </button>
                   </td>
-                  <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'NOT_DUE')}>
-                    {formatMoney(row.notYetDue)}
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'NOT_DUE')}>
+                      {formatMoney(row.notYetDue)}
+                    </button>
                   </td>
-                  <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'D1_30')}>
-                    {formatMoney(row.bucket1_30)}
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'D1_30')}>
+                      {formatMoney(row.bucket1_30)}
+                    </button>
                   </td>
-                  <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'D31_60')}>
-                    {formatMoney(row.bucket31_60)}
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'D31_60')}>
+                      {formatMoney(row.bucket31_60)}
+                    </button>
                   </td>
-                  <td style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'D61_90')}>
-                    {formatMoney(row.bucket61_90)}
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'D61_90')}>
+                      {formatMoney(row.bucket61_90)}
+                    </button>
                   </td>
-                  <td className="cell-danger" style={{ cursor: 'pointer' }} onClick={() => openDrilldown(row, 'D90_PLUS')}>
-                    {formatMoney(row.bucket90Plus)}
+                  <td style={{ textAlign: 'right' }}>
+                    <button type="button" className="amount-badge amount-badge-danger" title="Detayları görüntüle" onClick={() => openDrilldown(row, 'D90_PLUS')}>
+                      {formatMoney(row.bucket90Plus)}
+                    </button>
                   </td>
                   <td>{row.avgOverdueDays}</td>
                   <td className="no-print" style={{ whiteSpace: 'nowrap' }}>

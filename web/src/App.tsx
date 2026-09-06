@@ -64,7 +64,6 @@ import { ProductFormPage } from './pages/products/ProductFormPage'
 import { ProductListPage } from './pages/products/ProductListPage'
 import { PurchaseInvoiceFormPage } from './pages/purchase-invoices/PurchaseInvoiceFormPage'
 import { BalanceSheetPage } from './pages/reports/BalanceSheetPage'
-import { FinanceReportsPage } from './pages/reports/FinanceReportsPage'
 import { GeneralLedgerPage } from './pages/reports/GeneralLedgerPage'
 import { IncomeStatementPage } from './pages/reports/IncomeStatementPage'
 import { CurrentStockStatusPage } from './pages/inventory-reports/CurrentStockStatusPage'
@@ -244,7 +243,9 @@ function App() {
           <Route path="inventory/reports/expiring-lots" element={<ExpiringLotsPage />} />
           <Route path="inventory/reports/stock-valuation" element={<StockValuationPage />} />
           <Route path="inventory/reports/traceability" element={<TraceabilityMatrixPage />} />
-          <Route path="finance/reports" element={<FinanceReportsPage />} />
+          {/* bkz. PROGRESS madde 144/11 - toplu "Finans Raporlari" giriş sayfası kaldırıldı;
+           * eski deep-link'ler Kasa & Banka Bakiye raporuna yönlendirilir. */}
+          <Route path="finance/reports" element={<Navigate to="/finance/reports/cash-bank-balances" replace />} />
           {/* bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - Müşteri/
            * Tedarikçi Yaşlandırma raporları buraya (Finans modülü) taşındı; sayfa bileşenlerinin
            * KENDİSİ (AgingAnalysisPage.tsx/SupplierAgingAnalysisPage.tsx) DEĞİŞMEDİ, yalnızca

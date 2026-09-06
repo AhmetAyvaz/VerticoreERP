@@ -683,6 +683,49 @@ select:disabled {
   color: #1e40af;
 }
 
+/* bkz. PROGRESS madde 144/1 - Yaşlandırma raporlarındaki tıklanabilir tutar/bakiye hücreleri.
+ * Kullanıcı bunların tıklanınca detay modalı açtığını göremiyordu; Yevmiye Fiş No badge'iyle
+ * (`.doc-number-badge`) aynı açık-mavi/mor rounded-badge dilini kullanır ama sayısal hücre için
+ * sağ hizalıdır. `.amount-badge-danger` 90+ gün / yüksek risk grubu için. */
+.amount-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 4.5rem;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid #ddd6fe;
+  border-radius: 999px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
+}
+.amount-badge:hover {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+  color: #4c1d95;
+  box-shadow: 0 1px 3px rgba(91, 33, 182, 0.18);
+}
+.amount-badge:disabled {
+  cursor: default;
+  opacity: 0.55;
+  box-shadow: none;
+}
+.amount-badge-danger {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.amount-badge-danger:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+  box-shadow: 0 1px 3px rgba(185, 28, 28, 0.18);
+}
+
 /* bkz. "PERSONEL FORMU VE FATURA YÖNETİMİ HATA DÜZELTME & REFACTORING" master prompt bölüm
  * 3.A (V48, Fatura Ödeme Statüsü) - Fatura'nın evrak durumu (Taslak/Kesinleşti, yukarıdaki
  * `.status-draft`/`.status-approved` vb.) ile KARIŞTIRILMASIN diye BİLİNÇLİ olarak AYRI,

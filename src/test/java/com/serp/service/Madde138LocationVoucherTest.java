@@ -172,7 +172,7 @@ class Madde138LocationVoucherTest {
     @Test
     void bulkLocations_generatesMatrix_skipsDuplicates() {
         Warehouse w = warehouse();
-        // 2 bölge × 2 koridor × 2 raf × 2 göz = 16
+        // 2 bölge × 2 koridor × 2 raf × 2 göz = 16 yaprak (göz)
         WarehouseLocationService.BulkResult r1 = locationService.bulkGenerate(
                 COMPANY, w.getId(), List.of("A", "B"), 1, 2, 1, 2, 1, 2, "-", 2, "BIN", true);
         assertThat(r1.created()).isEqualTo(16);
@@ -183,8 +183,28 @@ class Madde138LocationVoucherTest {
         assertThat(r2.created()).isZero();
         assertThat(r2.skipped()).isEqualTo(16);
 
-        assertThat(warehouseLocationRepository.findByCompanyIdAndWarehouseIdOrderByCodeAsc(COMPANY, w.getId()))
+        // bkz. PROGRESS madde 144/7 - sihirbaz artık Bölge→Koridor→Raf→Göz ara düğümlerini de
+        // parent_id zinciriyle üretir: 2 bölge + 4 koridor + 8 raf + 16 göz = 30 kayıt.
+        var all = warehouseLocationRepository.findByCompanyIdAndWarehouseIdOrderByCodeAsc(COMPANY, w.getId());
+        assertThat(all).hasSize(30);
+        assertThat(all).filteredOn(l -> "BIN".equals(l.getLocationType()))
                 .hasSize(16)
-                .allSatisfy(l -> assertThat(l.getCode()).matches("[AB]-0[12]-0[12]-0[12]"));
+                .allSatisfy(l -> {
+                    assertThat(l.getCode()).matches("[AB]-0[12]-0[12]-0[12]");
+                    assertThat(l.getParentId()).isNotNull();
+                });
+        // her göz'ün parent'ı bir RAF, onun parent'ı KORİDOR, onun parent'ı BÖLGE (kök)
+        var byId = all.stream().collect(java.util.stream.Collectors.toMap(l -> l.getId(), l -> l));
+        var leaf = all.stream().filter(l -> "A-01-01-01".equals(l.getCode())).findFirst().orElseThrow();
+        var rack = byId.get(leaf.getParentId());
+        assertThat(rack.getLocationType()).isEqualTo("RACK");
+        assertThat(rack.getCode()).isEqualTo("A-01-01");
+        var aisle = byId.get(rack.getParentId());
+        assertThat(aisle.getLocationType()).isEqualTo("AISLE");
+        assertThat(aisle.getCode()).isEqualTo("A-01");
+        var zone = byId.get(aisle.getParentId());
+        assertThat(zone.getLocationType()).isEqualTo("ZONE");
+        assertThat(zone.getCode()).isEqualTo("A");
+        assertThat(zone.getParentId()).isNull();
     }
 }

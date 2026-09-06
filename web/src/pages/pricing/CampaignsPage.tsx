@@ -1,4 +1,4 @@
-import { Tag } from 'lucide-react'
+import { Pencil, Power, Tag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -111,18 +111,19 @@ export function CampaignsPage() {
         getRowId={(c) => c.id!}
         searchPlaceholder="Kampanya ara..."
         storageKey="table_campaigns_v1"
-        actionsWidth="280px"
+        actionsWidth="120px"
         renderRowActions={(c) => (
-          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap', alignItems: 'center' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
-              Düzenle
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+            {/* bkz. PROGRESS madde 144/9 - metin butonları ikon aksiyonlara dönüştürüldü. */}
+            <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
+              <Pencil size={15} />
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleActive(c)}>
-              {c.isActive ? 'Pasif Yap' : 'Aktif Yap'}
+            <button type="button" className={`icon-btn ${c.isActive ? '' : 'icon-btn-success'}`} title={c.isActive ? 'Pasif Yap' : 'Aktif Yap'} onClick={() => toggleActive(c)}>
+              <Power size={15} />
             </button>
             {(c.currentUsageCount ?? 0) === 0 && (
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(c)}>
-                Sil
+              <button type="button" className="icon-btn icon-btn-danger" title="Sil" onClick={() => onDelete(c)}>
+                <Trash2 size={15} />
               </button>
             )}
           </div>

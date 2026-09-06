@@ -97,8 +97,9 @@ public class MenuService {
 
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikçi Listesi", "PURCHASE"),
-            // bkz. PROGRESS madde 116 - SATIN ALMA > İŞLEMLER.
-            MenuEntryDefinition.always("/purchases/offers", "Satın Alma Teklifleri", "PURCHASE"),
+            // bkz. PROGRESS madde 144/5 - bağımsız "Satın Alma Teklifleri" menü kaydı kaldırıldı;
+            // teklif akışı artık yalnızca "Satın Alma Talep & Teklif Yönetimi" konsolundan
+            // yönetilir (route "/purchases/offers" deep-link/form erişimi için korunur).
             MenuEntryDefinition.always("/purchases/orders", "Satın Alma Siparişleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports/movements", "Satın Alma Hareketleri", "PURCHASE"),
@@ -191,7 +192,8 @@ public class MenuService {
             // içindeki "form" rotalarının menüde görünmediği önceki madde 60/61 kararları).
             MenuEntryDefinition.always("/finance/accounts", "Kasa/Banka Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Ödeme Giriş Listesi", "FINANCE"),
-            MenuEntryDefinition.always("/finance/reports", "Finans Raporlari", "FINANCE"),
+            // bkz. PROGRESS madde 144/11 - toplu "Finans Raporlari" giriş sayfası kaldırıldı;
+            // finans raporlarına aşağıdaki bağımsız kayıtlardan erişilir.
             // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3 - 4 yeni
             // kurumsal rapor ekranı. İlk ikisi (Müşteri/Tedarikçi Yaşlandırma) Satış/Satın Alma
             // modüllerinden BURAYA taşındı (kod/hesaplama motoru DEĞİŞMEDİ, yalnızca menü

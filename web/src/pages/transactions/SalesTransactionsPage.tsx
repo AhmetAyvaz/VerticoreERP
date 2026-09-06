@@ -6,7 +6,6 @@ import type { CreditNote, Customer, DeliveryNote, Invoice, JournalEntry } from '
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
-import { useNotification } from '../../layout/NotificationContext'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
 
 type RowType = 'Fatura' | 'Irsaliye' | 'Iade'
@@ -244,7 +243,6 @@ export function SalesTransactionsPage() {
   const [creditNotes, setCreditNotes] = useState<CreditNote[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([])
-  const { showNotification } = useNotification()
   const [traceRow, setTraceRow] = useState<Row | null>(null)
 
   const load = () => {
@@ -332,17 +330,6 @@ export function SalesTransactionsPage() {
     const cancelledCount = rows.filter((r) => r.status === 'CANCELLED').length
     return { totalVolume, openCount, completedAmount, cancelledCount }
   }, [rows])
-
-  const onApprove = async (id?: number) => {
-    if (!id) return
-    try {
-      await apiClient.post(`/api/sales/invoices/${id}/approve`)
-      showNotification({ type: 'success', title: 'Fatura Onaylandı', message: 'Fatura başarıyla onaylandı.' })
-      load()
-    } catch (err: any) {
-      showNotification({ type: 'error', title: 'Fatura Onaylanamadı', message: err.response?.data?.message ?? 'Fatura onaylanamadi' })
-    }
-  }
 
   const columns: ColumnDef<Row>[] = [
     {
@@ -493,11 +480,9 @@ export function SalesTransactionsPage() {
         searchPlaceholder="Evrak No, Urun Adi veya Cari Unvani ile ara..."
         renderRowActions={(r) => (
           <>
-            {r.type === 'Fatura' && r.status === 'DRAFT' && r.id != null && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => onApprove(r.id)}>
-                Onayla
-              </button>
-            )}
+            {/* bkz. PROGRESS madde 144/4 - Satış Hareketleri salt-okunur bir gözlem raporudur;
+             * gömülü "Onayla" aksiyonu (ve onApprove dinamiği) kaldırıldı. Onaylama ilgili
+             * belge ekranından yapılır. */}
             <button type="button" className="icon-btn" title="Bagli Evraklar" onClick={() => setTraceRow(r)}>
               <Link2 size={15} />
             </button>

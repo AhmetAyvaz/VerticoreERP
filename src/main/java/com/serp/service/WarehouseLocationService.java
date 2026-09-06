@@ -71,7 +71,12 @@ public class WarehouseLocationService {
     /**
      * Bölge listesi + koridor/raf/göz aralıklarından tüm kombinasyonları
      * {@code {zone}{sep}{aisle}{sep}{rack}{sep}{bin}} formatında üretir (aralık uçları dahil, pad'li).
-     * {@code UNIQUE(company_id, warehouse_id, code)} çakışanlar atlanır.
+     *
+     * <p>bkz. PROGRESS madde 144/7 - eskiden yalnızca DÜZ yaprak (BIN) kayıtları
+     * {@code parent_id = NULL} ile üretiliyordu, bu yüzden liste ekranının ağacında (parent_id
+     * bazlı) iç içe GÖRÜNMÜYORLARDI. Artık her kombinasyon için ara düğümler
+     * (Bölge → Koridor → Raf → Göz) manuel oluşturma mimarisiyle AYNI parent-child zinciriyle
+     * upsert edilir (kod bazında tekilleştirilir - mevcut/manuel düğümler yeniden kullanılır).
      */
     @Transactional
     public BulkResult bulkGenerate(Long companyId, Long warehouseId, List<String> zones,
@@ -95,9 +100,16 @@ public class WarehouseLocationService {
                     "Tek seferde en fazla " + BULK_MAX + " lokasyon üretilebilir (istenen: " + combos + ").");
         }
 
-        String type = (locationType == null || locationType.isBlank()) ? "BIN" : locationType.trim().toUpperCase();
-        int created = 0, skipped = 0;
-        List<String> codes = new ArrayList<>();
+        String leafType = (locationType == null || locationType.isBlank()) ? "BIN" : locationType.trim().toUpperCase();
+        // kod → düğüm önbelleği (mevcutlar dahil) - tekrarlı DB sorgusunu ve mükerrer INSERT'i önler.
+        java.util.Map<String, WarehouseLocation> byCode = new java.util.HashMap<>();
+        for (WarehouseLocation existing : locationRepository.findByCompanyIdAndWarehouseIdOrderByCodeAsc(companyId, warehouseId)) {
+            byCode.put(existing.getCode(), existing);
+        }
+        int[] createdCount = {0};
+        int createdLeaves = 0, skippedLeaves = 0;
+        List<String> leafCodes = new ArrayList<>();
+
         for (String zoneRaw : zones) {
             String zone = zoneRaw.trim();
             if (zone.isEmpty()) {
@@ -106,25 +118,56 @@ public class WarehouseLocationService {
             for (int a = aFrom; a <= aTo; a++) {
                 for (int r = rFrom; r <= rTo; r++) {
                     for (int b = bFrom; b <= bTo; b++) {
-                        String code = zone + sep + pad(a, width) + sep + pad(r, width) + sep + pad(b, width);
-                        if (locationRepository.findByCompanyIdAndWarehouseIdAndCode(companyId, warehouseId, code).isPresent()) {
-                            skipped++;
-                            continue;
+                        WarehouseLocation zoneNode = upsertNode(byCode, createdCount, companyId, warehouseId,
+                                zone, "ZONE", null, false);
+                        WarehouseLocation aisleNode = upsertNode(byCode, createdCount, companyId, warehouseId,
+                                zone + sep + pad(a, width), "AISLE", zoneNode.getId(), false);
+                        WarehouseLocation rackNode = upsertNode(byCode, createdCount, companyId, warehouseId,
+                                zone + sep + pad(a, width) + sep + pad(r, width), "RACK", aisleNode.getId(), false);
+                        String leafCode = zone + sep + pad(a, width) + sep + pad(r, width) + sep + pad(b, width);
+                        int before = createdCount[0];
+                        upsertNode(byCode, createdCount, companyId, warehouseId,
+                                leafCode, leafType, rackNode.getId(), isPickable);
+                        if (createdCount[0] > before) {
+                            createdLeaves++;
+                            leafCodes.add(leafCode);
+                        } else {
+                            skippedLeaves++;
                         }
-                        WarehouseLocation loc = new WarehouseLocation();
-                        loc.setCompanyId(companyId);
-                        loc.setWarehouseId(warehouseId);
-                        loc.setCode(code);
-                        loc.setLocationType(type);
-                        loc.setIsPickable(isPickable);
-                        locationRepository.save(loc);
-                        created++;
-                        codes.add(code);
                     }
                 }
             }
         }
-        return new BulkResult(created, skipped, codes);
+        // "created" = yeni yaprak (göz) sayısı; ara düğüm sayısını ayrı raporlamak yerine
+        // kullanıcıya anlamlı olan yaprak sayısını döndürüyoruz (mesaj deseni değişmez).
+        return new BulkResult(createdLeaves, skippedLeaves, leafCodes);
+    }
+
+    /** Kod bazında get-or-create; yeni oluşturulan her düğümde {@code createdCount[0]++}. Mevcut
+     * bir düğümün {@code parent_id}'si NULL ve beklenen bir parent varsa (eski düz sihirbaz
+     * kalıntısı / manuel giriş), zincire bağlanır. */
+    private WarehouseLocation upsertNode(java.util.Map<String, WarehouseLocation> byCode, int[] createdCount,
+            Long companyId, Long warehouseId, String code, String type, Long parentId, boolean isPickable) {
+        WarehouseLocation node = byCode.get(code);
+        if (node != null) {
+            if (parentId != null && node.getParentId() == null) {
+                node.setParentId(parentId);
+                node = locationRepository.save(node);
+                byCode.put(code, node);
+            }
+            return node;
+        }
+        node = new WarehouseLocation();
+        node.setCompanyId(companyId);
+        node.setWarehouseId(warehouseId);
+        node.setCode(code);
+        node.setLocationType(type);
+        node.setParentId(parentId);
+        node.setIsPickable(isPickable);
+        node = locationRepository.save(node);
+        byCode.put(code, node);
+        createdCount[0]++;
+        return node;
     }
 
     private static String pad(int n, int width) {
