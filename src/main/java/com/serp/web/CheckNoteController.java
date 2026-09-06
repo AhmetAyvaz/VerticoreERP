@@ -205,6 +205,24 @@ public class CheckNoteController {
      * (çekin HANGİ ÜÇÜNCÜ TARAFA ciro edildiğinin seçilmesini gerektirir) bu ekranda henüz
      * modellenmemiş yeni bir girdi alanı ister - kapsam dışı bırakıldı, bilinçli bir eksik
      * olarak kaydedildi (bkz. PROGRESS.md). */
+    /**
+     * bkz. test.md 2. tur BUG-R2-007 - eskiden {@code updateStatus} HİÇBİR geçiş doğrulaması
+     * yapmıyordu: {@code TAHSIL_EDILDI → TAHSIL_EDILDI} tekrar çağrılınca {@link #postCollection}
+     * bir kez daha çalışıp ÇİFT banka bakiyesi + ÇİFT Yevmiye Fişi üretiyordu; {@code KARSILIKSIZ}
+     * sonrası {@code IADE_EDILDI} çağrısı {@link #reverseAndReinstate}'i İKİNCİ kez çalıştırıp cari
+     * bakiyeyi 2× şişiriyordu. İzin verilen geçişler açıkça tanımlandı.
+     */
+    private static final java.util.Map<CheckStatus, java.util.Set<CheckStatus>> ALLOWED_TRANSITIONS = java.util.Map.of(
+            CheckStatus.PORTFOYDE, java.util.Set.of(CheckStatus.TAHSILDE, CheckStatus.TEMINATA_VERILDI,
+                    CheckStatus.CIRO_EDILDI, CheckStatus.TAHSIL_EDILDI, CheckStatus.KARSILIKSIZ, CheckStatus.IADE_EDILDI),
+            CheckStatus.TAHSILDE, java.util.Set.of(CheckStatus.PORTFOYDE, CheckStatus.TAHSIL_EDILDI, CheckStatus.KARSILIKSIZ),
+            CheckStatus.TEMINATA_VERILDI, java.util.Set.of(CheckStatus.PORTFOYDE),
+            CheckStatus.TAHSIL_EDILDI, java.util.Set.of(CheckStatus.KARSILIKSIZ, CheckStatus.IADE_EDILDI),
+            // terminal durumlar - hiçbir geçiş yok
+            CheckStatus.CIRO_EDILDI, java.util.Set.of(),
+            CheckStatus.KARSILIKSIZ, java.util.Set.of(),
+            CheckStatus.IADE_EDILDI, java.util.Set.of());
+
     @PatchMapping("/{id}/status")
     @Transactional
     public ResponseEntity<CheckNoteDto> updateStatus(
@@ -216,6 +234,15 @@ public class CheckNoteController {
                 .map(checkNote -> {
                     CheckStatus oldStatus = checkNote.getStatus();
                     CheckStatus newStatus = CheckStatus.valueOf(status);
+
+                    if (newStatus == oldStatus) {
+                        throw new BusinessRuleViolationException(
+                                "Çek/senet zaten '" + oldStatus + "' durumunda - aynı duruma geçiş yapılamaz.");
+                    }
+                    if (!ALLOWED_TRANSITIONS.getOrDefault(oldStatus, java.util.Set.of()).contains(newStatus)) {
+                        throw new BusinessRuleViolationException(
+                                "Geçersiz çek/senet durum geçişi: '" + oldStatus + "' → '" + newStatus + "'.");
+                    }
 
                     if (newStatus == CheckStatus.TAHSIL_EDILDI) {
                         postCollection(checkNote, collectionCashBankAccountId);

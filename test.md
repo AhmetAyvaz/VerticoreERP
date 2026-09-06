@@ -233,3 +233,19 @@ DB (payroll_lines dönem 1 & 11, employee_garnishments, HR parametreleri).
 - İcra (İİK 83): NAFAKA sınırsız + öncelikli, DİĞER dosyalar toplam net/4 ile sınırlı; `postToFinance`'te NAFAKA-önce sırayla dosya bakiyelerine uygulanıyor, biten dosya CLOSED. Sıralama `priorityAsc, idAsc`.
 - Kıdem tavanı: `HR_SEVERANCE_CEILING` (V103: 2024/H2 41.828,42 · 2025/H1 46.655,43) `effectiveValue` ile uygulanıyor; kıdem yalnız damga vergisine tabi (GVK m.25).
 
+### Alan 4 — Çek/Senet Yaşam Döngüsü + Tahsilat-Fatura Eşleştirme + Kısmi Kapama  ✅ (commit'lendi)
+
+**Yöntem:** `CheckNoteController` + `InvoicePaymentStatusService` + `PaymentController` kod
+incelemesi + canlı API (`/api/finance/checks/{id}/status`) + DB (journal_entries).
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **BUG-R2-007** | HIGH | **Çek/senet durum makinesinde HİÇBİR geçiş doğrulaması yok.** `updateStatus` gelen statüyü doğrudan uyguluyordu → `TAHSIL_EDILDI → TAHSIL_EDILDI` tekrarı `postCollection`'ı bir kez daha çalıştırıp **ÇİFT banka bakiyesi + ÇİFT Yevmiye Fişi**; `KARSILIKSIZ → IADE_EDILDI` `reverseAndReinstate`'i İKİNCİ kez çalıştırıp **cari bakiyeyi 2× şişiriyordu**. | **DÜZELTİLDİ** — açık `ALLOWED_TRANSITIONS` haritası; aynı-duruma ve geçersiz/terminal geçişler 409. Canlı: tekrar TAHSIL 409, KARSILIKSIZ→IADE 409, cari bakiye tam 1× geri yükleniyor. Test: `CheckNoteStateMachineR2Test`. |
+| OBS-R2-H | LOW | `Payment.create` `matchedInvoiceId`'nin ödemenin cari'sine (`partyId`) ait olduğunu doğrulamıyor → çapraz-taraf eşleştirmede ödeme sessizce HİÇBİR faturaya uygulanmıyor (bozulma değil, sessiz no-op). |
+| SIMP-R2-F | — | Bir `Payment` yalnızca TEK faturaya (`matchedInvoiceId`) eşlenebilir; tek ödemeyle çok fatura kapama "Bakiyeden Öde (Mahsup)" (`BalanceOffsetController`) üzerinden dolaylı. `CIRO_EDILDI` mali etki modellenmemiş (bilinçli, sınıf yorumu). |
+
+**Pozitif doğrulanan:**
+- Çek/senet 3 aşama (Kabul/Tahsilat/Ters) HER İKİ yön (ALINAN/VERILEN) için dengeli fiş üretiyor; iptalde `reversalOfEntryId` ile orijinaline bağlı BİREBİR storno; dönem/e-Defter kilidi kontrolü var.
+- Kısmi kapama: 1000'lik faturaya 500 eşlenmiş ödeme → `remainingBalance=500`, `paymentStatus=ACIK`; tamamı ödenince KAPALI (`applyFifo` iki adımlı: eşlenmiş → serbest havuz).
+- Madde 114: onaylı fatura cariyi OTOMATİK kapatmaz, yalnızca doğrudan eşlenmiş ödeme/mahsup kapatır (serbest avans havuzu faturaya kendiliğinden yapışmaz).
+
