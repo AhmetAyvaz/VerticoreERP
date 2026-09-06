@@ -249,3 +249,35 @@ incelemesi + canlı API (`/api/finance/checks/{id}/status`) + DB (journal_entrie
 - Kısmi kapama: 1000'lik faturaya 500 eşlenmiş ödeme → `remainingBalance=500`, `paymentStatus=ACIK`; tamamı ödenince KAPALI (`applyFifo` iki adımlı: eşlenmiş → serbest havuz).
 - Madde 114: onaylı fatura cariyi OTOMATİK kapatmaz, yalnızca doğrudan eşlenmiş ödeme/mahsup kapatır (serbest avans havuzu faturaya kendiliğinden yapışmaz).
 
+### Alan 5 — WMS Mal Kabul / Sevkiyat + İrsaliye → WMS Otomatik Fiş  ✅ (commit'lendi)
+
+**Yöntem:** `WmsAutoDraftListener` / `WmsInboundService` / `WmsOutboundService` / `StockCostService`
+kod incelemesi + WMS test su'i (Madde141).
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **BUG-R2-008** | MEDIUM | **`WmsAutoDraftListener` idempotent değil.** `DELIVERY_NOTE_CREATED` aynı irsaliye için birden çok kez yayılırsa (retry / yeniden dispatch) İKİNCİ bir WMS Mal Kabul/Sevkiyat taslağı doğuyordu → operatör her ikisini tamamlarsa **çift stok girişi/çıkışı**. | **DÜZELTİLDİ** — `publish` artık `wms_document_relations`'ta bu irsaliyeye bağlı bir ilişki varsa hiçbir şey yapmıyor. Test: `WmsAutoDraftIdempotencyR2Test`. |
+| SIMP-R2-G | — | WMS Sevkiyat `dispatch()` her kalemi `shippedQty = expectedQty` ile gönderiyor — kısmi sevk (pick eksiği) girişi yok. Mal Kabul'de kısmi (`PARTIAL`) var, Sevkiyat'ta yok. Belgelenmiş "basitleştirilmiş yaşam döngüsü" (sınıf yorumu). |
+| OBS-R2-I | LOW | `WmsTriggerType.INVOICE` aslında "irsaliye oluşturulunca" anlamına geliyor (enum adı yanıltıcı; javadoc'ta açık). `ORDER` değeri hiç kullanılmıyor (gelecek). |
+
+**Pozitif doğrulanan:**
+- WMS Mal Kabul `complete()` `WMS_KABUL` stok hareketini `unitCost=0` ile atıyor ama `StockCostService.recordInbound` sıfır maliyette ürünün MEVCUT hareketli ortalamasını kullanıyor → ortalama maliyet BOZULMUYOR (bkz. satır 68).
+- İrsaliyeden gelen satın alma faturası (`fromDeliveryNote`) `confirmEfatura`'da stoğu ATLIYOR → WMS + fatura çift stok girişi YOK.
+- WMS `dispatch`/`complete` → `StockMovementService.recordOut/recordIn` → `adjustProductStock` `INV_ALLOW_NEGATIVE_STOCK` (şirket + depo-bazlı ezme) kontrolünü uyguluyor; transit/hurda deposundan eksiye düşüş bloklu.
+- Kabul/Sevkiyat `cancel()` `WMS_IPTAL` ters kayıt + staging lokasyon bakiyesi geri alımı.
+
+### Alan 6 — Sektör-Bazlı (Toptancı / İmalatçı / Hizmet) Uçtan Uca  ✅ (kod değişikliği yok — pozitif doğrulama)
+
+**Yöntem:** `PresetWizardService` kod incelemesi + canlı API (`/api/settings/preset-wizard` +
+`/api/delivery-notes`).
+
+| Kod | Sev | Bulgu |
+| :-- | :-- | :-- |
+| SIMP-R2-H | — | 3 preset var: `BAKKAL_MARKET` · `KAFE_RESTORAN` · `TOPTANCI_DISTRIBUTOR`. **İmalatçı** ("Küçük Fabrika" / BOM) açıkça Faz 3 kapsamı (`SectorPreset` javadoc + PROGRESS). **Hizmet** sektörü preset'i YOK (spec boşluğu, bug değil). |
+| OBS-R2-J | LOW | `applyPreset` additive — preset'te YER ALMAYAN parametreleri sıfırlamıyor. Toptancı→Bakkal geçişinde `PURCH_OPEN_DELIVERY_NOTE_ENABLED` (Bakkal preset'inde yok) `true` kalıyor. Bilinçli olabilir (kullanıcı özelleştirmesini ezme). |
+
+**Pozitif doğrulanan (canlı E2E):**
+- `BAKKAL_MARKET` uygulandı → `SALES_OPEN_DELIVERY_NOTE_ENABLED=false` → `POST /api/delivery-notes` (SALES) **409 "İrsaliye modülü bu şirket için kapalı"**.
+- `TOPTANCI_DISTRIBUTOR` geri uygulandı → aynı çağrı modül-kontrolünü geçip alan validasyonuna düşüyor (400) → sektör davranışı GERÇEKTEN değişiyor.
+- 5 toggle'ın tamamı gerçek enforcement noktalarına bağlı: `POS_ENABLED` (`PosReceiptService`/`PosShiftController`), `SALES_VAN_SALES_ENABLED` (`VanSalesService`), `*_OPEN_DELIVERY_NOTE_ENABLED` (`DeliveryNoteController`), `FIN_CHECK_NOTE_TRACKING_ENABLED` (`CheckNoteController`) — hiçbiri "sadece menü görünürlüğü" değil (AUDIT v5 bulgu 2.1 düzeltmesi kalıcı).
+

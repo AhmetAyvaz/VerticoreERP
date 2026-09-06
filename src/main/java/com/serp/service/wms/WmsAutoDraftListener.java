@@ -13,6 +13,8 @@ import com.serp.events.DomainEventPublisher;
 import com.serp.events.DomainEventType;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.WarehouseRepository;
+import com.serp.repository.WmsDocumentRelationRepository;
+import com.serp.service.DocumentChainService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.hibernate.Hibernate;
@@ -42,12 +44,14 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
 
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final WarehouseRepository warehouseRepository;
+    private final WmsDocumentRelationRepository documentRelationRepository;
     private final WmsInboundService wmsInboundService;
     private final WmsOutboundService wmsOutboundService;
 
     public WmsAutoDraftListener(
             DeliveryNoteRepository deliveryNoteRepository,
             WarehouseRepository warehouseRepository,
+            WmsDocumentRelationRepository documentRelationRepository,
             // bkz. sınıf yorumu - WmsInboundService → StockMovementService → DomainEventDispatcher
             // → List<DomainEventPublisher> (bu sınıfı da içerir) zinciri DAİRESEL bağımlılık
             // yaratır; @Lazy proxy ile ilk gerçek kullanıma ertelenir (bootstrap SIRASI sorunu
@@ -56,6 +60,7 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
             @Lazy WmsOutboundService wmsOutboundService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.warehouseRepository = warehouseRepository;
+        this.documentRelationRepository = documentRelationRepository;
         this.wmsInboundService = wmsInboundService;
         this.wmsOutboundService = wmsOutboundService;
     }
@@ -75,6 +80,15 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         Long deliveryNoteId = Long.valueOf(rawId.toString());
         DeliveryNote dn = deliveryNoteRepository.findById(deliveryNoteId).orElse(null);
         if (dn == null || dn.getWarehouseId() == null) {
+            return;
+        }
+        // bkz. test.md 2. tur BUG-R2-008 - DELIVERY_NOTE_CREATED aynı irsaliye için birden çok kez
+        // yayılırsa (retry / yeniden dispatch) İKİNCİ bir WMS taslağı doğuyordu → operatör her
+        // ikisini de tamamlarsa ÇİFT stok girişi/çıkışı. Bu irsaliyeye bağlı bir WMS ilişkisi
+        // zaten varsa hiçbir şey yapma (idempotent).
+        if (!documentRelationRepository
+                .findByRelatedDocumentTypeAndRelatedDocumentId(DocumentChainService.DELIVERY_NOTE, deliveryNoteId)
+                .isEmpty()) {
             return;
         }
         Warehouse warehouse = warehouseRepository
