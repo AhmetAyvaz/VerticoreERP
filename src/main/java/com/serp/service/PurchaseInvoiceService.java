@@ -179,17 +179,11 @@ public class PurchaseInvoiceService {
         // SalesInvoiceService#approve AYNI yorum) - efaturaStatus burada ARTIK DEĞİŞTİRİLMEZ.
         purchaseInvoiceRepository.save(invoice);
 
-        // bkz. PROGRESS.md madde 39 - Supplier.balance daha once hicbir yerde guncellenmiyordu
-        // (SalesInvoiceService.approve() ile ayni denetimde bulundu); onayda ARTIRILMASI, iptalde
-        // "cari borc dusmeli" gereksiniminin dogru calismasi icin gereklidir.
-        if (invoice.getSupplierId() != null) {
-            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-            if (supplier != null) {
-                // bkz. AUDIT_REPORT.md bulgu 1.1 - TL karşılığı kullanılır (bkz. tlEquivalent).
-                supplier.setBalance(nz(supplier.getBalance()).add(tlEquivalent(invoice)));
-                supplierRepository.save(supplier);
-            }
-        }
+        // bkz. test.md OBS-C - tedarikçi cari bakiyesi (Supplier.balance alt-defteri) ARTIK
+        // burada DEĞİL, {@link #confirmEfatura}'da (320 GL yevmiyesiyle AYNI anda) işlenir.
+        // Eskiden onayda artırılıyordu ama 320 GL yalnızca CONFIRM'de yazıldığından
+        // APPROVED→CONFIRMED penceresinde cari alt-defter ≠ 320 GL tutarsızlığı oluşuyordu.
+        // Stok artışı da (bkz. sınıf yorumu) zaten confirmEfatura'da → üçü de tek noktada.
 
         // bkz. GÖREV bölüm 3.B (V48) - bkz. SalesInvoiceService#approve AYNI yorum. Alış
         // faturalarında CASH kısayolu yok (PurchaseInvoice'ta paymentType hiç yok) - TÜM alış
@@ -405,6 +399,21 @@ public class PurchaseInvoiceService {
                             + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
         }
 
+        // bkz. test.md OBS-C - tedarikçi cari bakiyesi (Supplier.balance alt-defteri) burada,
+        // 320 GL yevmiyesi ve stok artışıyla AYNI anda işlenir (eskiden #approve'da artıyordu →
+        // APPROVED→CONFIRMED penceresinde alt-defter ≠ 320 GL). İptal simetrisi: yalnızca
+        // {@link #cancelApproved} (CONFIRMED fatura) bakiyeyi geri düşer; #rejectEfatura /
+        // #cancelBeforeGibSend artık düşmez (CONFIRM'e ulaşmadan bakiye hiç eklenmemiştir).
+        if (invoice.getSupplierId() != null) {
+            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+            if (supplier != null) {
+                // bkz. AUDIT_REPORT.md bulgu 1.1 - TL karşılığı kullanılır (bkz. tlEquivalent).
+                supplier.setBalance(nz(supplier.getBalance()).add(tlEquivalent(invoice)));
+                supplierRepository.save(supplier);
+            }
+        }
+        invoicePaymentStatusService.recomputeForSupplier(invoice.getCompanyId(), invoice.getSupplierId());
+
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         purchaseInvoiceRepository.save(invoice);
         Hibernate.initialize(invoice.getItems());
@@ -412,8 +421,9 @@ public class PurchaseInvoiceService {
     }
 
     /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": stok/Yevmiye hiç
-     * işlenmemişti (bkz. sınıf yorumu), yalnızca tedarikçi cari bakiyesi ters kayıtla geri
-     * alınır; fatura DRAFT'a (Taslak) döner. */
+     * işlenmemişti (bkz. sınıf yorumu); fatura REJECTED (terminal) olur.
+     * bkz. test.md OBS-C - tedarikçi cari bakiyesi CONFIRM'e ertelendiğinden PENDING bir faturada
+     * bakiye hiç eklenmemiştir; burada geri düşme YAPILMAZ. */
     @Transactional
     public PurchaseInvoice rejectEfatura(Long purchaseInvoiceId, Long rejectedByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
@@ -424,13 +434,6 @@ public class PurchaseInvoiceService {
                     "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + purchaseInvoiceId);
         }
 
-        if (invoice.getSupplierId() != null) {
-            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-            if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(invoice)));
-                supplierRepository.save(supplier);
-            }
-        }
         reactivateLinkedDeliveryNotes(purchaseInvoiceId);
 
         // bkz. SalesInvoiceService#rejectEfatura ile AYNI (E-Dönüşüm master promptu bölüm 3) -
@@ -443,7 +446,7 @@ public class PurchaseInvoiceService {
 
     /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" (APPROVED + efaturaStatus
      * NONE) durumundaki bir satın alma faturasının "İptal Et" aksiyonu - {@link #rejectEfatura}
-     * ile AYNI (stok/Yevmiye henüz hiç işlenmemiş, yalnızca tedarikçi cari bakiyesi geri alınır),
+     * ile AYNI (stok/Yevmiye/cari bakiye henüz hiç işlenmemiş - bkz. test.md OBS-C),
      * yalnızca hedef statü DRAFT değil CANCELLED'dır. */
     @Transactional
     public PurchaseInvoice cancelBeforeGibSend(Long purchaseInvoiceId, Long cancelledByUserId) {
@@ -454,13 +457,8 @@ public class PurchaseInvoiceService {
             throw new IllegalStateException(
                     "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + purchaseInvoiceId);
         }
-        if (invoice.getSupplierId() != null) {
-            Supplier supplier = supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-            if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(invoice)));
-                supplierRepository.save(supplier);
-            }
-        }
+        // bkz. test.md OBS-C - cari bakiye CONFIRM'e ertelendi; APPROVED+NONE faturada bakiye
+        // hiç eklenmemiştir, burada geri düşme YAPILMAZ.
         reactivateLinkedDeliveryNotes(purchaseInvoiceId);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);

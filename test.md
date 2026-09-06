@@ -4,9 +4,12 @@
 > kök-neden analizi için kullanıldı.
 >
 > Adversarial kampanyada **1 CRITICAL + 3 HIGH + 1 MEDIUM bug + 8 gözlem** bulundu.
-> **Kullanıcı talebiyle bulguların TÜMÜ (OBS-C hariç) çözüldü** — bu rapordan çözülenler
-> çıkarıldı, yalnızca (a) çözüm özeti + doğrulama, (b) açık kalan tek gözlem, (c) pozitif
-> doğrulamalar ve (d) kapsanmayan alanlar bırakıldı.
+> **Kullanıcı talebiyle bulguların TÜMÜ çözüldü** (OBS-C dahil) — bu rapordan çözülenler
+> çıkarıldı, yalnızca (a) çözüm özeti + doğrulama, (b) pozitif doğrulamalar ve
+> (c) kapsanmayan alanlar bırakıldı.
+>
+> **2. tur (Kapsanmayan alanlar §6):** dönem-sonu / beyanname / bordro / çek-senet / WMS /
+> sektör / eş-zamanlılık alanlarının adversarial taraması — bkz. §9.
 
 ---
 
@@ -18,8 +21,8 @@
 | Ortam | localhost:5173 (Vite) + localhost:8080 (Spring Boot), PostgreSQL 5433, şirket 1 |
 | Birincil yöntem | Chrome UI |
 | Bulunan bulgu | 5 bug (1 CRITICAL / 3 HIGH / 1 MEDIUM) + 8 gözlem |
-| **Çözülen** | **5 bug + 7 gözlem** (OBS-A/B/D/E/G/H + BUG-0005 veri temizliği) |
-| Açık kalan | OBS-C (düşük — satın alma onay/GİB pencere tutarsızlığı, "çoğu ERP böyle") |
+| **Çözülen** | **5 bug + 8 gözlem** (OBS-A..H hepsi + BUG-0005 veri temizliği) |
+| Açık kalan | — (1. tur bulgularının tamamı çözüldü) |
 | Migration | **V133** (`V133__qa_campaign_fixes.sql`) |
 | Backend suite | **388/388 BUILD SUCCESS** (`mvn clean test`, V133 dahil) |
 
@@ -95,26 +98,12 @@
 | **OBS-E** — Parametre kaydında geri bildirim yok | `SystemControlPanelPage.onSaveParam`: "Ayar Kaydedildi" / hata toast'ı. |
 | **OBS-G** — Satış personeli ürün listesi göremiyor | V133 (BUG-0004 ile birlikte): satış rollerine `INVENTORY.PRODUCTS` görüntüleme izni. |
 | **OBS-H** — Kilit/activate koordinesiz | `UserController.setStatus` activate → `lockedUntil=null`, `failedLoginAttempts=0`. |
+| **OBS-C** — Satın alma onay/GİB penceresinde tedarikçi cari ≠ 320 GL | **DÜZELTİLDİ (kullanıcı talebi).** `PurchaseInvoiceService`: tedarikçi cari bakiyesi (`Supplier.balance`) artışı `approve()`'dan `confirmEfatura()`'ya taşındı — artık 320 GL yevmiyesi + stok artışıyla AYNI anda işlenir. İptal simetrisi: `rejectEfatura`/`cancelBeforeGibSend` artık bakiyeye dokunmaz (CONFIRM'e ulaşmadan hiç eklenmemiştir), yalnızca `cancelApproved` (CONFIRMED fatura) geri düşer. `mvn -o test` 388/388. |
 
 ---
 
-## 3. Açık Kalan Bulgu
 
-### OBS-C — Satın alma faturası onay/GİB penceresinde cari ≠ 320 GL
-| | |
-| :-- | :-- |
-| **Severity** | LOW |
-| **Category** | Consistency (timing) |
-
-Satın almada onayda (`/approve`) tedarikçi cari bakiyesi güncelleniyor ama 320 GL satırı yalnızca
-GİB CONFIRM'de yazılıyor → APPROVED→CONFIRMED penceresinde tedarikçi alt-defter ≠ 320 GL. Pek çok
-ERP bu modeli kullanır (fatura kayıt vs resmileşme ayrımı); düşük öncelik. Kalıcı bir bozulma
-DEĞİL (CONFIRM'de kapanır) — `cancelBeforeGibSend` de tedarikçi bakiyesini geri alır. **Aksiyon
-alınmadı** — iş akışı kararı; istenirse cari bakiyesi de CONFIRM'e ertelenebilir.
-
----
-
-## 4. Pozitif Doğrulamalar (bu kampanyada kırılmadan çalıştığı görülen)
+## 3. Pozitif Doğrulamalar (bu kampanyada kırılmadan çalıştığı görülen)
 
 - `DateField`: `abc123xyz`, `31.02.2026`, `31.04.2026`, `32.13.2026`, `00.00.2026` → hepsi
   reddedildi, alan önceki geçerli değere döndü.
@@ -131,7 +120,7 @@ alınmadı** — iş akışı kararı; istenirse cari bakiyesi de CONFIRM'e erte
 
 ---
 
-## 5. Test Log (yürütülen senaryolar — kısa)
+## 4. Test Log (yürütülen senaryolar — kısa)
 
 | # | Modül | Senaryo | Sonuç |
 | :-- | :-- | :-- | :-- |
@@ -146,7 +135,7 @@ alınmadı** — iş akışı kararı; istenirse cari bakiyesi de CONFIRM'e erte
 
 ---
 
-## 6. Kapsanmayan (sonraki kampanya için öncelik)
+## 5. Kapsanmayan — 1. tur (2. turda ele alındı, bkz. §8)
 
 1. Dönem sonu kapatma tam akışı (690/692/770/771 + tutarlar) + kapalı döneme kayıt reddi.
 2. KDV/Ba-Bs/Muhtasar beyanname üretim doğruluğu.
@@ -159,7 +148,7 @@ alınmadı** — iş akışı kararı; istenirse cari bakiyesi de CONFIRM'e erte
 
 ---
 
-## 7. Final Assessment
+## 6. Final Assessment
 
 **Production Readiness: `SMB Production Ready with Minor Follow-ups`** (kampanya sonrası).
 
@@ -173,7 +162,7 @@ enforcement **doğrulandı ve sağlam**.
 
 ---
 
-## 8. Test Verisi (silinmedi)
+## 7. Test Verisi (silinmedi)
 
 - `FAT-2026-000075` (İptal Edildi — BUG-0001 kanıtı; **düzeltme sonrası yeni iptaller storno keser**)
 - `FAT-2026-000076` (APPROVED, stok −30 — OBS-D kanıtı)
@@ -182,3 +171,19 @@ enforcement **doğrulandı ve sağlam**.
 - `TEST_QA_SALESONLY` (id 2918 — BUG-0004; artık RBAC rol 4 + INVENTORY.PRODUCTS izni ile çalışır)
 - Depo 285-298 soft-delete, 385 düz lokasyon silindi (BUG-0005).
 - `id 2686` (DRAFT satış faturası — OBS-B canlı doğrulama kanıtı; müşteri 315, Rulman Tip 004 ×2).
+
+---
+
+## 8. 2. Tur — "Kapsanmayan" Alanların Adversarial Taraması
+
+> Kullanıcı talebi: §5'teki 8 alanı tek tek adversarial tara, bulgu → bu bölüme yaz, gerçek
+> bug'ları düzelt, alan-alan commit. Yöntem: kod kök-neden + API/DB + hedefli UI. Ayrım:
+> **BUG** (yanlış davranış) / **SIMP** (belgelenmiş bilinçli basitleştirme — spec kapsamı, düzeltme
+> = kapsam genişletme, yapılmadı) / **OBS** (küçük tutarsızlık).
+
+### Alan 1 — Dönem Sonu Kapatma
+
+| Kod | Sev | Bulgu |
+| :-- | :-- | :-- |
+| _(çalışılıyor)_ | | |
+
