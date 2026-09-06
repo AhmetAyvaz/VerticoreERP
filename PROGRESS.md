@@ -1968,6 +1968,41 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     taşındı (`DataTable`a `toolbarLeading` prop'u eklendi).
   - **Doğrulama:** tam backend suite yeşil, `npm run build` + `tsc` temiz.
 
+- [x] 145. fix: **Adversarial QA kampanyası bulgularının (`test.md`) toplu kök-neden düzeltmesi.**
+  Migration **V133** (`qa_campaign_fixes`). 5 bug (1 CRITICAL / 3 HIGH / 1 MEDIUM) + 7 gözlem.
+  - **BUG-0001 (CRITICAL):** onaylı satış faturası "İptal Et" yevmiye + STMM/COGS kayıtlarını geri
+    almıyordu (`cancelBeforeGibSend` javadoc'u satın alma modelinden kopya, "henüz yevmiye yok"
+    varsayıyordu; `cancelApproved` da COGS 621/153'ü ters kaydetmiyordu). Ortak
+    `SalesInvoiceService.postApprovalReversal()` çıkarıldı — her iki iptal yolu gelir/KDV/cari
+    (`SALES_INVOICE_CANCELLED`) + iskonto (611) + **COGS** (yeni `COGS_CANCELLED` /
+    `PROMO_GIFT_COGS_CANCELLED` posting_rule) + ÖTV/konaklama storno keser. Canlı: iptal sonrası
+    net GL ≈ 0, stok + cari geri geldi.
+  - **BUG-0002 (HIGH):** satış COGS her zaman `153.01`'e yazıyordu (ürün KDV oranını yok
+    sayıyordu — V107, V74 token migrasyonundan SONRA sabit kod getirmişti). V133
+    `COGS_POSTED`/`PROMO_GIFT_COGS_POSTED` satırları `{VAT_SUBACCOUNT_153}`;
+    `postCogs`/`postPromotionalGiftCogs` KDV-oranı bazlı maliyet kırılımı (`cogsBreakdownOf`)
+    gönderiyor. 621 (STMM) dokunulmadı. `Madde133CostEngineTest` %20 → `153.20` (3/3).
+  - **BUG-0003 (HIGH):** manuel Yevmiye Fişi tarih doğrulaması yoktu (2025/2030/3000 kabul).
+    `AccountingPeriodLockService.assertDateWithinDefinedFiscalYear` — şirkette ≥1 Mali Yıl
+    tanımlıysa VE tarih hiçbirine düşmüyorsa 409; `JournalEntryController` create/post/update
+    çağırır. Otomatik postalamalar (fatura/tahsilat/amortisman/dönem-sonu) etkilenmez.
+    `AccountingPeriodFiscalYearBoundsTest` (2/2).
+  - **BUG-0004 (HIGH):** rolsüz kullanıcı oluşturulabiliyordu (RBAC `roles` satırı yok →
+    `RbacGuardInterceptor` her modülde 403) + satış rolü ürün göremiyordu.
+    `UserService.requireAtLeastOneRole` (invite/create/update → 400), `UserFormDrawer` submit
+    engeli, V133 `SATIS_PERSONELI`/`KASIYER`/`SOFOR_SAHA_SATIS` → `INVENTORY.PRODUCTS`,
+    `UserController.setStatus` activate → `lockedUntil`/`failedLoginAttempts` sıfır (OBS-H).
+  - **BUG-0005 (MEDIUM):** lokasyon sihirbazı düzeltmesi (madde 144/7) ileriye dönük — mevcut düz
+    test verisi düz kaldı. Kullanıcı onayıyla doğrudan SQL temizliği (385 kullanılmayan düz
+    lokasyon silindi, 14 test deposu soft-delete).
+  - **Gözlemler:** OBS-A (mükerrer CURRENCY `master_data_items` — V133 + `MasterDataController`
+    dedup), OBS-B (fatura oluşturma sonrası `?editId=` yönlendirme + toast, canlı doğrulandı),
+    OBS-D (`INV_ALLOW_NEGATIVE_STOCK` varsayılan `WARN_AND_ALLOW`), OBS-E
+    (`SystemControlPanelPage` parametre kaydı toast'ı). Açık kalan: OBS-C (LOW — satın alma
+    onay/GİB penceresinde cari ≠ 320 GL timing, iş akışı kararı).
+  - **Doğrulama:** `mvn clean test` **388/388 BUILD SUCCESS**, `npm run build` temiz. BUG-0001/
+    0002/0003/0004 + OBS-A/B/D/G canlı doğrulandı. Test verisi korundu (`test.md` §8).
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)
