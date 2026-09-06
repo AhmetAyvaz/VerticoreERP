@@ -14,6 +14,7 @@ public final class MasterDataItemMapper {
         dto.setName(m.getName());
         dto.setExtraText(m.getExtraText());
         dto.setIsActive(m.getIsActive());
+        dto.setIsSystemCurrency(m.getIsSystemCurrency());
         dto.setDisplayOrder(m.getDisplayOrder());
         return dto;
     }

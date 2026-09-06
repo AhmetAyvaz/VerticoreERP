@@ -1930,6 +1930,44 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     satırlarına fiyat snapshot kolonları + rozet UI paritesi (bugün yalnızca Fatura'da); FAZ 5'in
     OTOMATİK cari borçlandırma kısmı.
 
+- [x] 144. feat, refactor: **MASTER PROMPT — 11 maddelik UI/UX + döviz otomasyonu + bug fix paketi.**
+  Migration **V132**. Kullanıcı `AskUserQuestion` onaylarıyla: 11 maddenin tamamı tek madde,
+  para birimi verisi `master_data_items` (CURRENCY) genişletilerek (ayrı `currencies` tablosu
+  YOK). İki commit: (1) UI/UX 1,3-11; (2) döviz otomasyonu (2).
+  - **1. Yaşlandırma raporları** (Müşteri/Tedarikçi): tıklanabilir tutar/bakiye hücreleri Yevmiye
+    Fiş No badge'iyle aynı dilde `.amount-badge` rounded-badge (hover + `cursor:pointer`); 90+ gün
+    grubu `.amount-badge-danger`.
+  - **2. Dinamik Döviz Kur Yönetimi & TCMB Otomasyonu:** manuel kur girişi KALDIRILDI
+    (`POST /api/exchange-rates` upsert silindi). `TcmbExchangeRateService` — `today.xml` /
+    tarihli bülteni çeker, `Unit` başına böler, YALNIZCA aktif (is_active) CURRENCY kayıtlarını
+    `exchange_rates`e upsert eder. `ExchangeRateSyncScheduledJob` — cron 15:30 + 00:01 (+ açılışta
+    bir kez). Fallback ZATEN vardı (`ExchangeRateService.findLatestOnOrBefore` - o günün kuru yoksa
+    en son geçerli kur, işlem kilitlenmez). Yeni uçlar: `GET /currencies` (+ güncel kur seti),
+    `POST /currencies/{code}/track` (aktifleştir + hemen çek), `.../untrack` (soft-delete,
+    TRY/`is_system_currency` korunur), `POST /sync`. `master_data_items`e `is_system_currency`
+    kolonu + 14 ek TCMB para birimi (pasif başlar). Frontend `ExchangeRatesPage` yeniden yazıldı:
+    manuel form YOK, "+ Takip Edilecek Para Birimi Ekle" modalı + "🔄 Kurları Şimdi Senkronize Et"
+    + satır başına "Pasife Al". Test: `TcmbExchangeRateServiceTest` (2 - Unit/100 bölme,
+    takip-dışı atlanır, idempotent).
+  - **3. e-SMM / e-Müstahsil listesi:** ham `<table>` → `DataTable` (Yevmiye Fiş Listesi standardı):
+    arama + Makbuz Türü + Durum + "Diğer Filtreler" çubuğu, "İşlemler ▾" (Excel/PDF), Belge No en
+    başta tıklanabilir rounded-badge, Makbuz Türü renkli tip-rozeti, ikon aksiyon grupları.
+  - **4/5. Satış & Satın Alma Hareketleri:** gömülü "Onayla" butonu + `onApprove` dinamiği
+    kaldırıldı (salt-okunur gözlem raporu).
+  - **5/11. Sidebar:** "Satın Alma Teklifleri" (Talep & Teklif Yönetimi konsolu var) + "Finans
+    Raporlari" (+ `/finance/reports` sayfası, `FinanceReportsPage.tsx` silindi) menü kayıtları
+    kaldırıldı; `/finance/reports` deep-link Kasa & Banka Bakiye raporuna yönlendirilir.
+  - **6/9/10. İkon dönüşümü:** Stok Fiş Listesi, Kampanyalar, Kasa/Banka Listesi `İŞLEMLER`
+    sütununda metin butonları → `icon-btn` ikonları (Eye/Pencil/CheckCircle2/Power/Trash2/Ban).
+  - **7. Depo Lokasyon Sihirbazı hiyerarşi bug fix:** `WarehouseLocationService.bulkGenerate`
+    artık Bölge→Koridor→Raf→Göz ara düğümlerini de `parent_id` zinciriyle upsert ediyor (manuel
+    oluşturma mimarisiyle aynı). Eskiden düz `parent_id=NULL` yaprak kayıtları liste ağacında iç
+    içe görünmüyordu. Mevcut/manuel düğümler kod bazında yeniden kullanılır. `Madde138LocationVoucherTest`
+    hiyerarşi assertion'larıyla güncellendi (6/6).
+  - **8. Lokasyon Stok Raporu:** "Tüm depolar" seçici sağ üst aksiyondan tablo filtre çubuğuna
+    taşındı (`DataTable`a `toolbarLeading` prop'u eklendi).
+  - **Doğrulama:** tam backend suite yeşil, `npm run build` + `tsc` temiz.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

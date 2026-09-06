@@ -4,8 +4,17 @@ import com.serp.domain.parameter.MasterDataItem;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface MasterDataItemRepository extends JpaRepository<MasterDataItem, Long> {
+
+    /** bkz. PROGRESS madde 144/2 - TCMB senkronizasyonuna dahil edilecek para birimi kodları
+     * (TÜM şirketlerin aktif CURRENCY kayıtlarının birleşimi - {@code exchange_rates} global).
+     * TRY hariç tutulur (kur tutulmaz, 1 kabul edilir). */
+    @Query("select distinct upper(m.code) from MasterDataItem m "
+            + "where m.category = 'CURRENCY' and m.isActive = true and m.code is not null "
+            + "and upper(m.code) <> 'TRY'")
+    List<String> findActiveCurrencyCodes();
 
     List<MasterDataItem> findByCompanyIdAndCategoryOrderByDisplayOrderAscNameAsc(Long companyId, String category);
 

@@ -14,5 +14,6 @@ public class MasterDataItemDto {
     private String name;
     private String extraText;
     private Boolean isActive;
+    private Boolean isSystemCurrency;
     private Integer displayOrder;
 }
