@@ -215,3 +215,21 @@ enforcement **doğrulandı ve sağlam**.
 - Muhtasar 360.01 (gelir+damga stopajı) + 360.03 (sorumlu KDV) + 361 (SGK) ayrı ayrı; SGK işveren payı stopaja dahil edilmiyor (doğru).
 - `baBs` tarih aralığı yarı-açık (`>= from AND < to`) → ay sınırı doğru; `kdv1/muhtasar` `BETWEEN from AND ayın-son-günü` → son gün dahil (doğru).
 
+### Alan 3 — İK / Bordro (SGK · GV · Damga · AGİ · Kıdem tavanı · İcra sırası)  ✅ (commit'lendi, V135)
+
+**Yöntem:** `LegalPayrollEngine` / `PayrollService` / `SeveranceService` kod incelemesi + canlı
+DB (payroll_lines dönem 1 & 11, employee_garnishments, HR parametreleri).
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **BUG-R2-006** | HIGH | **GROSS maaşlı personelde eksik gün (ücretsiz izin/rapor) kesintisi HER ZAMAN 0.** `missingDayDeduction()` günlük ücreti YALNIZCA `baseNetSalary`'den türetiyor; GROSS personelde bu 0 → izinli günler tam ücretli ödeniyor. Puantajdan türetilen yolda da (satır 130) aynı hata. | **DÜZELTİLDİ** — günlük ücret `baseNetSalary > 0 ? baseNetSalary : grossSalary` üzerinden. Test: `PayrollMissingDayR2Test`. |
+| **OBS-R2-G** | MEDIUM | `system_parameters.HR_SGK_EMPLOYEE_RATE` V100'de `'15'` seed'lenmiş (SGK+işsizlik birleşik sanılmış); motor bunu SADECE SGK işçi payı sayıp işsizliği ayrı ekliyor → V103 sonrası oluşturulan bir şirkette %15+%1=%16 kesinti (yasal %15). V103'ün `payroll_parameter_versions` (`14`) değeri normalde öncelikli. | **DÜZELTİLDİ** — **V135**: `system_parameters` `'15'` → `'14'`. |
+| SIMP-R2-D | — | `SeveranceService` ihbar tazminatı + kullanılmayan izin **gelir vergisi = düz %15** (`NOTICE_INCOME_TAX_RATE`), kümülatif artan-oranlı değil → 1. dilim üstündeki personelde eksik kesinti. `LegalPayrollEngine`'in progresif motoruyla entegre edilmeli — Faz 1 sadeleştirmesi, spec kararı gerektirir; düzeltilmedi. |
+| SIMP-R2-E | — | Eksik gün brüt/SGK matrahı/GV matrahını **oranlamıyor** — yalnızca net'ten düz kesinti. `LegalPayrollEngine.Params.workedDayRatio` alanı VAR ama motor hiç kullanmıyor (ölü). SGK gün bildirimi hep 30. Faz 1 sadeleştirme; SGK uyum için ileride oranlama gerekir. |
+| OBS-R2-F | LOW | 2026 `payroll_parameter_versions` satırları yok → `effectiveValue` 2025 (asgari ücret/SGK tavanı) veya 2024 (GV dilimleri) değerlerine düşüyor. Mekanizma doğru, girdi eskimiş — yıllık veri bakımı konusu. |
+
+**Pozitif doğrulanan:**
+- `LegalPayrollEngine`: SGK %14 + işsizlik %1, kümülatif artan-oranlı GV, damga %0,759, asgari ücret GV/DV istisnası, engellilik indirimi, BES %3, `999999999:40` üst-dilim → hepsi doğru (dönem 11 canlı: brüt 56.484,99 → net 44.999,99).
+- İcra (İİK 83): NAFAKA sınırsız + öncelikli, DİĞER dosyalar toplam net/4 ile sınırlı; `postToFinance`'te NAFAKA-önce sırayla dosya bakiyelerine uygulanıyor, biten dosya CLOSED. Sıralama `priorityAsc, idAsc`.
+- Kıdem tavanı: `HR_SEVERANCE_CEILING` (V103: 2024/H2 41.828,42 · 2025/H1 46.655,43) `effectiveValue` ile uygulanıyor; kıdem yalnız damga vergisine tabi (GVK m.25).
+

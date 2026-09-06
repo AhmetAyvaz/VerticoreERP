@@ -127,7 +127,11 @@ public class PayrollService {
                 line.setMissingDayReasonCode(att.missingReasonCode());
                 line.setOvertime50Hours(att.ot50Hours());
                 line.setOvertime100Hours(att.ot100Hours());
-                BigDecimal daily = nz(employee.getBaseNetSalary()).divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
+                // bkz. test.md 2. tur BUG-R2-006 - GROSS maaşlı personelde baseNetSalary=0
+                // olduğundan eksik gün kesintisi SIFIR çıkıyordu (izinli günler tam ücretli).
+                BigDecimal monthlyRef = nz(employee.getBaseNetSalary()).signum() > 0
+                        ? nz(employee.getBaseNetSalary()) : nz(employee.getGrossSalary());
+                BigDecimal daily = monthlyRef.divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
                 line.setMissingDayDeduction(daily.multiply(att.missingDays()).setScale(2, RoundingMode.HALF_UP));
             } else {
                 line.setMissingDayDeduction(missingDayDeduction(employee, periodStart, periodEnd));
@@ -389,10 +393,14 @@ public class PayrollService {
                 .filter(lr -> lr.getLeaveType() != null && unpaidTypes.contains(lr.getLeaveType()))
                 .map(lr -> clampToPeriod(lr, periodStart, periodEnd))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (missingDays.signum() == 0 || employee.getBaseNetSalary().signum() == 0) {
+        // bkz. test.md 2. tur BUG-R2-006 - eskiden yalnızca baseNetSalary bakılıyordu; GROSS
+        // maaşlı personelde (baseNetSalary=0) ücretsiz izin/rapor günleri hiç kesilmiyordu.
+        BigDecimal monthlyRef = nz(employee.getBaseNetSalary()).signum() > 0
+                ? nz(employee.getBaseNetSalary()) : nz(employee.getGrossSalary());
+        if (missingDays.signum() == 0 || monthlyRef.signum() == 0) {
             return BigDecimal.ZERO;
         }
-        BigDecimal dailyRate = employee.getBaseNetSalary().divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
+        BigDecimal dailyRate = monthlyRef.divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
         return dailyRate.multiply(missingDays).setScale(2, RoundingMode.HALF_UP);
     }
 
