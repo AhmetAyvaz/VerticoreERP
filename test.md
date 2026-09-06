@@ -197,3 +197,21 @@ enforcement **doğrulandı ve sağlam**.
 - `reflect()` 7/A → 632 yansıtma dengeli; idempotency (aynı dönem 2. kez POSTED → "zaten var").
 - `transferResult` fişi her zaman dengeli (borç=alacak); P&L hesapları gerçekten sıfırlanıyor.
 
+### Alan 2 — Beyanname (Ba/Bs · KDV1 · Muhtasar)  ✅ (commit'lendi)
+
+**Yöntem:** `TaxDeclarationService` kod incelemesi + canlı API (`/api/accounting/tax-declarations/*`)
++ DB (invoices/purchase_invoices statü & currency dağılımı).
+
+| Kod | Sev | Bulgu | Durum |
+| :-- | :-- | :-- | :-- |
+| **BUG-R2-003** | HIGH | **Ba/Bs özeti DRAFT + PENDING_APPROVAL faturaları sayıyordu** (WHERE `status <> 'CANCELLED'`). Test DB'de 12 DRAFT sat. faturası (4.6M) onaylılardan (3.4M) BÜYÜK → bu özetten hazırlanan beyanname satışları büyük oranda şişiriyordu. | **DÜZELTİLDİ** — `status = 'APPROVED'` (hem satış hem alış). Canlı: bsTotal 4.6M taslak dahilken → yalnız APPROVED. Test: `TaxDeclarationServiceR2Test`. |
+| **BUG-R2-004** | MEDIUM | **Ba/Bs `net_total`'ı para birimini yok sayarak topluyordu** (USD/EUR faturalar TL'lerle karışık). `purchase_invoices`'ta `exchange_rate` kolonu bile yok. | **DÜZELTİLDİ** — `partyRows` artık satır satır çekip her faturayı `ExchangeRateService.sellingRateInTry(currency, invoiceDate)` ile TL'ye çeviriyor; sonra **VKN bazında** birleştiriyor (GİB'in yaptığı gibi — mükerrer cari kayıtları tek Ba/Bs satırında toplanır). |
+| **BUG-R2-005** | MEDIUM | **KDV1 `oncekiDevir` (190.01 devreden KDV) `netBalanceAsOf` ile okunuyordu — bu metod POSTED/KAPANIS filtresi YAPMIYOR** → DRAFT/iptal yevmiye fişleri devreden KDV rakamını kirletiyordu. | **DÜZELTİLDİ** — yeni `netBalanceAsOfPosted` (POSTED + KAPANIS-değil). `FxRevaluationService`'i etkilememek için ayrı metod. |
+| SIMP-R2-B | — | KDV1/Muhtasar birer "hazırlık özeti"; tam GİB beyannamesi değil (tecil, ihraç kayıtlı, iade, matrah artırımı yok). GİB XML/BEDS/Mali Mühür Faz 2. Belgelenmiş kapsam sınırı. |
+| OBS-R2-C | LOW | Ba/Bs iade faturalarını (`credit_notes`) hiç dikkate almıyor — bir dönemde iade varsa Bs olduğundan yüksek çıkar. TR'de iade ayrı belge + karşı yönde raporlama gerektirdiğinden "hazırlık özeti" için sınırda; not düşüldü. |
+
+**Pozitif doğrulanan:**
+- KDV1 `hesaplanan`/`indirilecek` `periodTotalsByPrefix` üzerinden → zaten POSTED-only + KAPANIS hariç; 391/191 alt-hesapları (391.01/391.10/391.20) doğru toplanıyor.
+- Muhtasar 360.01 (gelir+damga stopajı) + 360.03 (sorumlu KDV) + 361 (SGK) ayrı ayrı; SGK işveren payı stopaja dahil edilmiyor (doğru).
+- `baBs` tarih aralığı yarı-açık (`>= from AND < to`) → ay sınırı doğru; `kdv1/muhtasar` `BETWEEN from AND ayın-son-günü` → son gün dahil (doğru).
+

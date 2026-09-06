@@ -23,6 +23,16 @@ public interface JournalEntryLineRepository extends JpaRepository<JournalEntryLi
     java.math.BigDecimal netBalanceAsOf(@Param("companyId") Long companyId,
             @Param("accountCode") String accountCode, @Param("date") java.time.LocalDate date);
 
+    /** bkz. test.md 2. tur BUG-R2-005 - {@link #netBalanceAsOf} DRAFT/iptal fişleri de sayıyordu;
+     * beyanname (KDV devreden) hesabı YALNIZCA POSTED ve KAPANIS-olmayan fişleri saymalı. */
+    @Query("select coalesce(sum(l.debit), 0) - coalesce(sum(l.credit), 0) from JournalEntryLine l "
+            + "where l.accountCode = :accountCode and l.journalEntry.companyId = :companyId "
+            + "and l.journalEntry.isDeleted = false and l.journalEntry.entryDate <= :date "
+            + "and l.journalEntry.status = com.serp.domain.accounting.JournalStatus.POSTED "
+            + "and l.journalEntry.entryType <> com.serp.domain.accounting.JournalEntryType.KAPANIS")
+    java.math.BigDecimal netBalanceAsOfPosted(@Param("companyId") Long companyId,
+            @Param("accountCode") String accountCode, @Param("date") java.time.LocalDate date);
+
     /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - dönem sonu kapatma: bir tarih
      * aralığında, kodu {@code prefix} ile başlayan her hesabın (borç, alacak) toplamı.
      * KAPANIS tipi fişler hariç. Dizi: [accountCode, sumDebit, sumCredit]. */

@@ -21,12 +21,14 @@ public class TaxDeclarationService {
     private final EntityManager em;
     private final JournalEntryLineRepository jelRepository;
     private final SystemParameterService systemParameterService;
+    private final ExchangeRateService exchangeRateService;
 
     public TaxDeclarationService(EntityManager em, JournalEntryLineRepository jelRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService, ExchangeRateService exchangeRateService) {
         this.em = em;
         this.jelRepository = jelRepository;
         this.systemParameterService = systemParameterService;
+        this.exchangeRateService = exchangeRateService;
     }
 
     // ═══════════════════════ Ba / Bs ═══════════════════════
@@ -36,22 +38,25 @@ public class TaxDeclarationService {
         LocalDate to = from.plusMonths(1);
         BigDecimal threshold = systemParameterService.getBigDecimal(companyId, "TAX_BABS_THRESHOLD", new BigDecimal("5000"));
 
+        // bkz. test.md 2. tur BUG-R2-003 - eskiden yalnızca CANCELLED hariç tutuluyordu → DRAFT +
+        // PENDING_APPROVAL (onaylanmamış) faturalar da Ba/Bs özetine giriyordu (gerçek dışı, çoğu
+        // zaman onaylılardan büyük bir tutar). Yalnızca APPROVED sayılır.
+        // bkz. BUG-R2-004 - net_total belge para biriminde; Ba/Bs TL cinsinden olmalı → para birimi
+        // + tarih bazında satış kuruyla TL'ye çevrilir (partyRows içinde).
         List<BaBsRow> bs = partyRows(
                 "SELECT COALESCE(c.company_name, CONCAT('#', i.customer_id)), c.tax_number, "
-                        + "SUM(COALESCE(i.net_total,0)), COUNT(*) "
+                        + "COALESCE(i.net_total,0), i.currency, i.invoice_date "
                         + "FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id "
-                        + "WHERE i.company_id = :cid AND i.is_deleted = false AND i.status <> 'CANCELLED' "
-                        + "AND i.invoice_date >= :from AND i.invoice_date < :to "
-                        + "GROUP BY c.company_name, c.tax_number, i.customer_id",
+                        + "WHERE i.company_id = :cid AND i.is_deleted = false AND i.status = 'APPROVED' "
+                        + "AND i.invoice_date >= :from AND i.invoice_date < :to",
                 companyId, from, to, threshold);
 
         List<BaBsRow> ba = partyRows(
                 "SELECT COALESCE(s.company_name, CONCAT('#', pi.supplier_id)), s.tax_number, "
-                        + "SUM(COALESCE(pi.net_total,0)), COUNT(*) "
+                        + "COALESCE(pi.net_total,0), pi.currency, pi.invoice_date "
                         + "FROM purchase_invoices pi LEFT JOIN suppliers s ON s.id = pi.supplier_id "
-                        + "WHERE pi.company_id = :cid AND pi.is_deleted = false AND pi.status <> 'CANCELLED' "
-                        + "AND pi.invoice_date >= :from AND pi.invoice_date < :to "
-                        + "GROUP BY s.company_name, s.tax_number, pi.supplier_id",
+                        + "WHERE pi.company_id = :cid AND pi.is_deleted = false AND pi.status = 'APPROVED' "
+                        + "AND pi.invoice_date >= :from AND pi.invoice_date < :to",
                 companyId, from, to, threshold);
 
         return new BaBsResult(year, month, threshold,
@@ -62,18 +67,39 @@ public class TaxDeclarationService {
 
     @SuppressWarnings("unchecked")
     private List<BaBsRow> partyRows(String sql, Long companyId, LocalDate from, LocalDate to, BigDecimal threshold) {
+        // bkz. BUG-R2-004 - satır satır fatura döndürülür; her biri belge para birimi/tarihiyle
+        // TL'ye çevrilir, sonra taraf (VKN varsa VKN, yoksa ad) bazında toplanır. Bu, aynı VKN'li
+        // mükerrer cari kayıtlarının da GİB'in yaptığı gibi TEK satırda birleşmesini sağlar.
         List<Object[]> rows = em.createNativeQuery(sql)
                 .setParameter("cid", companyId)
                 .setParameter("from", from)
                 .setParameter("to", to)
                 .getResultList();
-        List<BaBsRow> out = new ArrayList<>();
+        Map<String, BaBsRow> byParty = new java.util.LinkedHashMap<>();
         for (Object[] r : rows) {
-            BigDecimal amount = toBig(r[2]);
-            if (amount.compareTo(threshold) < 0) {
-                continue;
+            String name = (String) r[0];
+            String taxNumber = (String) r[1];
+            BigDecimal net = toBig(r[2]);
+            String currency = r[3] == null ? "TRY" : r[3].toString();
+            LocalDate docDate = r[4] == null ? from : ((java.sql.Date) r[4]).toLocalDate();
+            BigDecimal tryAmount = "TRY".equalsIgnoreCase(currency)
+                    ? net
+                    : net.multiply(exchangeRateService.sellingRateInTry(currency, docDate))
+                            .setScale(2, java.math.RoundingMode.HALF_UP);
+            String key = (taxNumber != null && !taxNumber.isBlank()) ? "V:" + taxNumber.trim() : "N:" + name;
+            BaBsRow cur = byParty.get(key);
+            if (cur == null) {
+                byParty.put(key, new BaBsRow(name, taxNumber, tryAmount, 1));
+            } else {
+                byParty.put(key, new BaBsRow(cur.partyName(), cur.taxNumber(),
+                        cur.amount().add(tryAmount), cur.documentCount() + 1));
             }
-            out.add(new BaBsRow((String) r[0], (String) r[1], amount, ((Number) r[3]).intValue()));
+        }
+        List<BaBsRow> out = new ArrayList<>();
+        for (BaBsRow row : byParty.values()) {
+            if (row.amount().compareTo(threshold) >= 0) {
+                out.add(row);
+            }
         }
         out.sort((a, b) -> b.amount().compareTo(a.amount()));
         return out;
@@ -94,7 +120,8 @@ public class TaxDeclarationService {
 
         BigDecimal hesaplananTotal = hesaplanan.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal indirilecekTotal = indirilecek.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal oncekiDevir = nz(jelRepository.netBalanceAsOf(companyId, "190.01", from.minusDays(1)));
+        // bkz. test.md 2. tur BUG-R2-005 - eskiden netBalanceAsOf DRAFT/iptal fişleri de sayıyordu.
+        BigDecimal oncekiDevir = nz(jelRepository.netBalanceAsOfPosted(companyId, "190.01", from.minusDays(1)));
 
         BigDecimal fark = hesaplananTotal.subtract(indirilecekTotal).subtract(oncekiDevir);
         BigDecimal odenecek = fark.signum() > 0 ? fark : BigDecimal.ZERO;
