@@ -16,20 +16,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. kullanicinin "GİB'e Gönder... UBL-TR XML... POST... HTTP 200/Success yanıtına göre...
- * güncellensin" (V65) ve devamındaki "E-DÖNÜŞÜM MİMARİSİ" + "Integration Hub" talimatları.
- * Taban adres / API anahtarı / zaman aşımı / test modu artık {@code integration_configs}
- * (category=E_TRANSFORMATION, aktif) satırından okunur ({@code IntegrationConfigService};
- * V146 ile E_INTEGRATION_* parametreleri buraya taşındı). JDK'nin kendi {@link HttpClient}'i
- * kullanılır (yeni kütüphane bağımlılığı YOK).
- * RabbitMqEventPublisher ile AYNI "best-effort, hatayı yut/logla, iş işlemini asla ACID-kirici
- * şekilde bozma" ilkesi burada da geçerli - fark şu ki burada sonuç (başarılı/başarısız)
- * ÇAĞIRANA dönük bir şekilde raporlanır, çünkü faturanın/irsaliyenin durumu bu sonuca göre
- * güncellenir.
- *
- * <p>{@code E_INTEGRATION_BASE_URL} boş ise (varsayılan, gerçek bir entegratör aboneliği
- * girilmediyse) hiçbir ağa çıkılmaz - doğrudan "yapılandırılmadı" başarısızlığı döner. Bu,
- * sessiz simülasyona (her zaman başarılı varsayma) BİLİNÇLİ olarak DÖNÜLMEDİĞİ anlamına gelir.
+ * bkz. "Integration Hub" + "Tüm e-Dönüşüm Modülleri" talimatları. e-Fatura / e-Arşiv / e-İrsaliye /
+ * e-SMM / e-Müstahsil için tek giriş noktası. Yapılandırma {@code integration_configs}
+ * (category=E_TRANSFORMATION, aktif) satırından okunur; provider'a göre GENERIC (ham HTTP POST) ya
+ * da UYUMSOFT (SOAP + belge-tipi bazlı endpoint) yoluna gidilir. JDK {@link HttpClient} (yeni
+ * bağımlılık YOK). Sonuç ÇAĞIRANA raporlanır (belge durumu buna göre güncellenir).
  */
 @Component
 public class EInvoiceIntegratorClient {
@@ -39,7 +30,9 @@ public class EInvoiceIntegratorClient {
     public enum DocumentKind {
         SALES_INVOICE("/invoices"),
         PURCHASE_INVOICE("/invoices"),
-        DESPATCH_ADVICE("/despatch-advices");
+        DESPATCH_ADVICE("/despatch-advices"),
+        E_SMM("/smm"),
+        E_MUSTAHSIL("/mustahsil");
 
         final String pathSuffix;
 
@@ -50,22 +43,37 @@ public class EInvoiceIntegratorClient {
 
     private static final String NOT_CONFIGURED_MSG =
             "e-Dönüşüm entegratörü yapılandırılmadı - Sistem > Entegrasyonlar ekranından aktif bir "
-                    + "e-Dönüşüm entegratörü (adres + gerekiyorsa API anahtarı) tanımlanmadan işlem yapılamaz.";
+                    + "e-Dönüşüm entegratörü (adres + gerekiyorsa API anahtarı / kullanıcı-şifre) tanımlanmadan işlem yapılamaz.";
 
-    public record IntegratorSendResult(boolean success, Integer httpStatus, String responseBody, String errorMessage) {
+    /** Gönderim sonucu + (varsa) GİB zarf bilgisi. */
+    public record IntegratorSendResult(boolean success, Integer httpStatus, String responseBody, String errorMessage,
+            String ettn, String envelopeId, String gibDocumentNumber, Integer gibStatusCode) {
+        public IntegratorSendResult(boolean success, Integer httpStatus, String responseBody, String errorMessage) {
+            this(success, httpStatus, responseBody, errorMessage, null, null, null, null);
+        }
         public static IntegratorSendResult notConfigured() {
             return new IntegratorSendResult(false, null, null, NOT_CONFIGURED_MSG);
         }
     }
 
-    /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 4 - "[Sorgula]: Entegratörden belgenin
-     * son UUID durumunu çeker". {@code status}: {@code ACCEPTED}/{@code REJECTED}/{@code
-     * PARTIAL}/{@code PENDING} (entegratörün ham JSON yanıtındaki {@code status} alanı) -
-     * çağıran (bkz. DeliveryNoteService#sorgula, SalesInvoiceService#sorgula) bunu kendi iş
-     * durumuna çevirir. */
-    public record IntegratorQueryResult(boolean success, String status, String errorMessage) {
+    /**
+     * Sorgu sonucu. {@code status}: {@code ACCEPTED} / {@code REJECTED} / {@code PENDING} - çağıran
+     * bunu kendi iş durumuna çevirir. {@code gibStatusCode} ham GİB kodu (1300/1200/1163...).
+     */
+    public record IntegratorQueryResult(boolean success, String status, String errorMessage,
+            Integer gibStatusCode, String envelopeId, String gibDocumentNumber, String rawMessage) {
+        public IntegratorQueryResult(boolean success, String status, String errorMessage) {
+            this(success, status, errorMessage, null, null, null, null);
+        }
         public static IntegratorQueryResult notConfigured() {
             return new IntegratorQueryResult(false, null, NOT_CONFIGURED_MSG);
+        }
+    }
+
+    /** Uyumsoft/GİB'in resmi çıktısı: imzalı UBL + XSLT ile üretilmiş HTML. */
+    public record OfficialOutput(boolean success, String signedUblXml, String officialHtml, String errorMessage) {
+        public static OfficialOutput unavailable(String msg) {
+            return new OfficialOutput(false, null, null, msg);
         }
     }
 
@@ -86,11 +94,11 @@ public class EInvoiceIntegratorClient {
         return integrationConfigService.resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION).orElse(null);
     }
 
-    /**
-     * bkz. "Integration Hub" talimatı - yapılandırma {@code integration_configs}
-     * (category=E_TRANSFORMATION, aktif) satırından okunur; provider'a göre GENERIC (ham HTTP POST)
-     * ya da UYUMSOFT (SOAP) yoluna gidilir. Sırlar at-rest AES-GCM şifreli.
-     */
+    public String activeProviderCode(Long companyId) {
+        IntegrationContext ctx = activeContext(companyId);
+        return ctx == null ? null : ctx.providerCode();
+    }
+
     private Config readConfig(IntegrationContext ctx) {
         if (ctx == null) {
             return new Config("", "", 15000, true);
@@ -99,13 +107,22 @@ public class EInvoiceIntegratorClient {
                 ctx.getInt("timeoutMs", 15000), ctx.testMode());
     }
 
+    // ── geriye-uyumlu imza (profil bilinmiyor) ──
     public IntegratorSendResult send(Long companyId, DocumentKind kind, String xmlBody) {
+        return send(companyId, kind, null, xmlBody);
+    }
+
+    /**
+     * bkz. "Tüm e-Dönüşüm Modülleri" 3 - belge tipi + {@code profileType} (EARSIV/TEMELFATURA...)
+     * ile Uyumsoft tarafında dinamik endpoint + operasyon seçilir.
+     */
+    public IntegratorSendResult send(Long companyId, DocumentKind kind, String profileType, String xmlBody) {
         IntegrationContext ctx = activeContext(companyId);
         if (ctx == null) {
             return IntegratorSendResult.notConfigured();
         }
         if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
-            return uyumsoftClient.send(ctx, kind, xmlBody);
+            return uyumsoftClient.send(ctx, kind, profileType, xmlBody);
         }
         Config config = readConfig(ctx);
         if (config.baseUrl() == null || config.baseUrl().isBlank()) {
@@ -125,38 +142,37 @@ public class EInvoiceIntegratorClient {
             HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
             boolean success = response.statusCode() >= 200 && response.statusCode() < 300;
             if (!success) {
-                log.warn("e-Fatura/e-İrsaliye entegratörü basarisiz yanit döndü: url={} status={}", url, response.statusCode());
+                log.warn("e-Dönüşüm entegratörü basarisiz yanit döndü: url={} status={}", url, response.statusCode());
             }
             return new IntegratorSendResult(
-                    success,
-                    response.statusCode(),
-                    response.body(),
+                    success, response.statusCode(), response.body(),
                     success ? null : "Entegrator HTTP " + response.statusCode() + " döndü: " + trim(response.body()));
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.warn("e-Fatura/e-İrsaliye entegratörüne erişilemedi: url={} hata={}", url, e.toString());
+            log.warn("e-Dönüşüm entegratörüne erişilemedi: url={} hata={}", url, e.toString());
             return new IntegratorSendResult(false, null, null, "Entegratöre erişilemedi: " + detail(e));
         }
     }
 
-    /** bkz. sınıf yorumu - GET {@code {baseUrl}{kind}/{uuid}/status}, JSON yanıtındaki {@code
-     * status} alanını okur (jenerik entegratör sözleşmesi - belirli bir gerçek satıcının API'si
-     * DEĞİL, {@link UblXmlBuilder}/{@link #send} ile AYNI "genel amaçlı adaptör" ilkesi). */
-    public IntegratorQueryResult query(Long companyId, DocumentKind kind, String uuid) {
+    /**
+     * bkz. "Tüm e-Dönüşüm Modülleri" 2.B "Durum Sorgula" KRİTİK DÜZELTME - GİB koduna göre
+     * ACCEPTED/REJECTED/PENDING döner ({@link GibStatusMapper}); {@code identifier} = ETTN.
+     */
+    public IntegratorQueryResult query(Long companyId, DocumentKind kind, String identifier) {
         IntegrationContext ctx = activeContext(companyId);
         if (ctx == null) {
             return IntegratorQueryResult.notConfigured();
         }
         if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
-            return uyumsoftClient.query(ctx, uuid);
+            return uyumsoftClient.query(ctx, kind, identifier);
         }
         Config config = readConfig(ctx);
         if (config.baseUrl() == null || config.baseUrl().isBlank()) {
             return IntegratorQueryResult.notConfigured();
         }
-        String url = joinUrl(config.baseUrl(), kind.pathSuffix) + "/" + uuid + "/status";
+        String url = joinUrl(config.baseUrl(), kind.pathSuffix) + "/" + identifier + "/status";
 
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(config.timeoutMs())).build();
         HttpRequest.Builder requestBuilder =
@@ -166,23 +182,45 @@ public class EInvoiceIntegratorClient {
         try {
             HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("e-Fatura/e-İrsaliye Sorgula başarısız yanıt döndü: url={} status={}", url, response.statusCode());
                 return new IntegratorQueryResult(
                         false, null, "Entegratör HTTP " + response.statusCode() + " döndü: " + trim(response.body()));
             }
             JsonNode node = objectMapper.readTree(response.body());
-            String status = node.hasNonNull("status") ? node.get("status").asText() : null;
-            if (status == null || status.isBlank()) {
-                return new IntegratorQueryResult(false, null, "Entegratör yanıtında 'status' alanı yok: " + trim(response.body()));
+            Integer gibCode = node.hasNonNull("gibStatusCode") ? node.get("gibStatusCode").asInt()
+                    : (node.hasNonNull("code") ? node.get("code").asInt() : null);
+            String statusText = node.hasNonNull("status") ? node.get("status").asText() : null;
+            String envelopeId = node.hasNonNull("envelopeId") ? node.get("envelopeId").asText() : null;
+            String gibNo = node.hasNonNull("gibDocumentNumber") ? node.get("gibDocumentNumber").asText()
+                    : (node.hasNonNull("documentNumber") ? node.get("documentNumber").asText() : null);
+            if (gibCode == null && (statusText == null || statusText.isBlank())) {
+                return new IntegratorQueryResult(false, null,
+                        "Entegratör yanıtında durum alanı yok: " + trim(response.body()));
             }
-            return new IntegratorQueryResult(true, status.toUpperCase(java.util.Locale.ROOT), null);
+            String mapped = GibStatusMapper.combined(gibCode, statusText);
+            return new IntegratorQueryResult(true, mapped, null, gibCode, envelopeId, gibNo, statusText);
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.warn("e-Fatura/e-İrsaliye Sorgula sırasında entegratöre erişilemedi: url={} hata={}", url, e.toString());
+            log.warn("e-Dönüşüm Sorgula sırasında entegratöre erişilemedi: url={} hata={}", url, e.toString());
             return new IntegratorQueryResult(false, null, "Entegratöre erişilemedi: " + detail(e));
         }
+    }
+
+    /**
+     * bkz. "Tüm e-Dönüşüm Modülleri" 2.B "e-Belge Gör" / "XML İndir" - GİB onayından sonra
+     * entegratörden imzalı UBL + resmi XSLT HTML çeker. GENERIC provider veya operasyon
+     * yapılandırılmamışsa {@link OfficialOutput#unavailable} döner (çağıran yerel şablona düşer).
+     */
+    public OfficialOutput fetchOfficialOutput(Long companyId, DocumentKind kind, String ettn) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return OfficialOutput.unavailable(NOT_CONFIGURED_MSG);
+        }
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return uyumsoftClient.fetchOfficialOutput(ctx, kind, ettn);
+        }
+        return OfficialOutput.unavailable("Bu sağlayıcı (GENERIC) resmi XSLT çıktısı sağlamaz - yerel şablon kullanılır.");
     }
 
     private static void authorize(HttpRequest.Builder requestBuilder, Config config) {

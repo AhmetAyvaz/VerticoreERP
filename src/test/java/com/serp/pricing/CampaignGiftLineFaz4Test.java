@@ -139,7 +139,7 @@ class CampaignGiftLineFaz4Test {
 
     @Test
     void promotionalGift_postsCostTo631_notMixedIntoCogs() {
-        when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
 
         User approver = new User();

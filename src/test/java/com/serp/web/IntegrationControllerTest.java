@@ -53,16 +53,16 @@ class IntegrationControllerTest {
         assertThat(uyumsoft.category()).isEqualTo("E_TRANSFORMATION");
         assertThat(uyumsoft.wired()).isTrue();
         assertThat(uyumsoft.fields()).extracting(IntegrationController.ProviderFieldDto::key)
-                .contains("serviceUrl", "username", "password");
+                .contains("baseUrl", "username", "password", "basicIntegrationPath", "eArchivePath");
         assertThat(uyumsoft.fields().stream().filter(f -> f.key().equals("password")).findFirst().orElseThrow().secret())
                 .isTrue();
     }
 
     @Test
-    void v147_migratedEDonusumConfig_exists() {
-        // V147 şirket 1 için bir E_TRANSFORMATION/GENERIC satırı yaratmış olmalı
-        var configs = repo.findByCompanyIdAndCategory(COMPANY, IntegrationCategory.E_TRANSFORMATION);
-        assertThat(configs).anyMatch(c -> c.getProviderCode().equals("GENERIC"));
+    void eDonusumCategory_hasAtLeastOneConfig() {
+        // V147 şirket 1 için bir E_TRANSFORMATION satırı yarattı (kullanıcı GENERIC'i Uyumsoft ile
+        // değiştirmiş olabilir - kategori bazında en az bir yapılandırma yeterli).
+        assertThat(repo.findByCompanyIdAndCategory(COMPANY, IntegrationCategory.E_TRANSFORMATION)).isNotEmpty();
     }
 
     @Test

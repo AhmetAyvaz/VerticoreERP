@@ -2325,6 +2325,58 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Sonraki fazlar (kapsam dışı — ayrı talimat)**: gerçek Iyzico/PayTR/açık bankacılık/Trendyol
     handler'ları; Logo/Sovos e-Fatura handler'ları.
 
+- [x] 153. feat: **Tüm e-Dönüşüm Modülleri** — ortak e-belge detay tablosu, çoklu-endpoint routing,
+  ZIP paketleme, "Durum Sorgula" düzeltmesi, "e-Belge Gör"/"XML İndir", e-SMM/e-Müstahsil 7-statü
+  yaşam döngüsü, log drawer XML viewer. Kullanıcı talimatı (4 bölüm) + AskUserQuestion kararları:
+  additive tablo (statü kaynağı entity'de kalır); e-SMM lifecycle + yerel UBL şimdi, Uyumsoft e-SMM
+  SOAP adaptörü sonra; resmi çıktı operasyonu config alanı; hepsi tek blok.
+  - **Veri modeli** (`V148`): `e_document_integration_details` (polimorfik: company_id, `document_type`
+    [SALES_INVOICE|PURCHASE_INVOICE|DESPATCH_ADVICE|E_SMM|E_MUSTAHSIL], document_id, `ettn`,
+    `gib_document_number`, `envelope_id`, `gib_status_code`, `gib_status_message`, `profile_type`,
+    `provider_code`, `outgoing_ubl_xml`, `signed_ubl_xml`, `official_xslt_html`, unique(company,type,doc)
+    + unique(company,ettn)). `professional_receipts` += `edocument_status` (NONE|PENDING|CONFIRMED|
+    REJECTED|CANCELLED) / `edocument_sent_at` / `edocument_error` / `profile_type` — **ADDITIVE**,
+    `status` kolonu iş/muhasebe döngüsünü (DRAFT/POSTED/CANCELLED) DEĞİŞMEDEN sürdürür. `V149` (Java) —
+    mevcut Uyumsoft yapılandırmalarının `serviceUrl`'ünü `baseUrl` (host) + path alanlarına böler.
+  - **Çoklu-endpoint routing** (`UyumsoftEInvoiceClient` yeniden yazıldı): belge tipi + `profileType`
+    (`<cbc:ProfileID>` XML'den sniff) → dinamik URL + operasyon: e-Fatura `baseUrl+basicIntegrationPath`
+    ·`SendInvoice`; e-Arşiv `baseUrl+eArchivePath`·`SaveEArchiveInvoice` (`IEArchiveIntegration`);
+    e-İrsaliye `basicIntegrationPath`·`SendDespatchAdvice`; e-SMM/e-Müstahsil `eSmmPath`·`eSmmOperation`
+    (boşsa `SendInvoice` fallback). **ZIP (PKZip `ZipOutputStream`) + Base64** — GZIP DEĞİL. Handler
+    formu: baseUrl/username/password/timeoutMs/basicIntegrationPath/eArchivePath/eSmmPath/eSmmOperation/
+    queryOperation/officialOutputOperation.
+  - **"Durum Sorgula" KRİTİK DÜZELTME**: `GibStatusMapper` — GİB zarf kodu (**1300**→ACCEPTED, 1200/1210
+    vb.→PENDING, **1160-1199** [1163 dahil]→REJECTED) + alıcı uygulama-yanıtı metni (KABUL/RED/KISMEN)
+    birleşik eşleme (fatura durumu önceliklidir). `IntegratorSendResult`/`QueryResult` records'a
+    `gibStatusCode`/`envelopeId`/`gibDocumentNumber` eklendi (geriye-uyumlu ctor). `SalesInvoice`/
+    `PurchaseInvoice`/`DeliveryNote` `sorgula`/`sendToGib` → `EDocumentDetailService.recordSend/recordQuery`
+    çağırıyor; ACCEPTED'ta `fetchOfficialOutput` (imzalı XML + XSLT HTML) çekilip saklanıyor.
+  - **`EDocumentController`** (`/api/e-documents/{type}/{id}` detay, `/xml` [imzalı yoksa giden UBL,
+    indirilebilir], `/official-html` [yoksa 404 → FE yerel şablona düşer]). FE: `EDocumentViewerModal`
+    (Önizleme sekmesi: resmi XSLT HTML iframe veya yerel şablon fallback + UBL XML sekmesi: `XmlView`
+    syntax-highlight + İndir) — `InvoiceListPage` / `DeliveryNoteListPage` / `ProfessionalReceiptsPage`
+    "e-Belge Gör" bu modal'ı açıyor. Bağımlılık yok — `XmlView` regex-tabanlı hafif highlighter.
+  - **e-SMM / e-Müstahsil** (`ProfessionalReceiptService` + Controller): `sendToGib` (ONAYLANDI →
+    ETTN üret + `UblXmlBuilder.buildProfessionalReceiptXml` [Invoice-şablonlu UBL-TR, GVK 94 tevkifat
+    kodları 0011/0012] + entegratöre yolla → PENDING), `sorgula` (GİB kodu → CONFIRMED/REJECTED +
+    resmi çıktı çek), `cancel` e-belge statüsünü de CANCELLED yapar. FE `ProfessionalReceiptsPage` —
+    7-statü türetilmiş rozet (KAYDEDİLDİ/ONAYLANDI/CEVAP BEKLENİYOR/KESİNLEŞTİ/REDDEDİLDİ/İPTAL) +
+    GİB'e Gönder / Durum Sorgula / e-Belge Gör butonları.
+  - **Log drawer XML viewer** (`IntegrationsSettingsPage`): `PayloadBlock` XML tespit edip `XmlView`
+    ile syntax-highlight gösteriyor ("ham metin ↔ UBL XML" toggle).
+  - **e-Defter kontrolü**: mevcut altyapı zaten tam — `GET /periods/{id}/submission-status` (GİB durum
+    sorgu job'u), `GET /periods/{id}/artifacts` + `GET /artifacts/{id}/download` (Berat XML dahil, SHA256
+    header). Değişiklik gerekmedi.
+  - **Test**: `UyumsoftEInvoiceClientTest` (yeniden — WS-Security zarf, **ZIP≠GZIP** PKZip imzası,
+    profil sniff, `GibStatusMapper` kod eşleme), `ProfessionalReceiptEDocumentTest` (2 — sendToGib
+    ONAYLANDI şartı + ETTN/detay yazımı, cancel → edocument CANCELLED), `IntegrationControllerTest`
+    (Uyumsoft çoklu-endpoint şema). Mevcut 11 `@MockBean EInvoiceIntegratorClient` stub'u 4-arg imzaya
+    güncellendi. `mvn -o test` **473+**, `npm run build` temiz.
+  - **Not**: e-SMM/e-Müstahsil UBL "Invoice şablonlu"dur; GİB SelfEmployedInvoice/ProducerReceipt
+    XSD/Şematron tam uyumu + Uyumsoft e-SMM SOAP operasyon adları sonraki faz (config alanları hazır).
+    Uyumsoft `SendInvoice`/`GetInvoiceStatus`/`GetOutputDocument` response alan adları WSDL'e göre
+    ayarlanabilir (auth/ZIP/routing mekaniği doğru).
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

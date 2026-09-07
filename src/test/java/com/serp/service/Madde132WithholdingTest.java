@@ -160,7 +160,7 @@ class Madde132WithholdingTest {
     }
 
     private void mockOk() {
-        when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
     }
 

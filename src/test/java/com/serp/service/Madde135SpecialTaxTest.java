@@ -69,7 +69,7 @@ class Madde135SpecialTaxTest {
 
     @Test
     void approval_posts_special_tax_reclassification_journal() {
-        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
 
         Product p = new Product();

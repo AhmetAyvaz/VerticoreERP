@@ -73,6 +73,7 @@ public class PurchaseInvoiceService {
     private final PartyAddressRepository partyAddressRepository;
     private final UblXmlBuilder ublXmlBuilder;
     private final EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
     /** bkz. PROGRESS madde 116 - alış faturası onayı/iptali bir Satın Alma Siparişine bağlıysa
      * received/invoiced_quantity (+ doğrudan fatura ise qty_on_way) etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
@@ -95,7 +96,9 @@ public class PurchaseInvoiceService {
             UblXmlBuilder ublXmlBuilder,
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
             OrderFulfillmentService orderFulfillmentService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+        this.eDocumentDetailService = eDocumentDetailService;
         this.stockLotService = stockLotService;
         this.orderFulfillmentService = orderFulfillmentService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -264,18 +267,23 @@ public class PurchaseInvoiceService {
                 supplierParty, customerParty, lines,
                 invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal());
 
-        EInvoiceIntegratorClient.IntegratorSendResult result =
-                eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE, xml);
+        EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
+                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE,
+                invoice.getInvoiceProfile(), xml);
 
         invoice.setEfaturaUuid(uuid);
         invoice.setEfaturaSentAt(LocalDateTime.now());
         if (result.success()) {
             invoice.setEfaturaStatus(EfaturaStatus.PENDING);
             invoice.setEfaturaSendError(null);
-            invoice.setEfaturaProvider("EINV_INTEGRATOR_HTTP");
+            invoice.setEfaturaProvider(eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()));
         } else {
             invoice.setEfaturaSendError(result.errorMessage());
         }
+        eDocumentDetailService.recordSend(invoice.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.PURCHASE_INVOICE, invoice.getId(),
+                invoice.getInvoiceProfile(), eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()),
+                uuid, xml, result);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         Hibernate.initialize(saved.getItems());
         return saved;
@@ -305,6 +313,8 @@ public class PurchaseInvoiceService {
         if (!result.success()) {
             throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
         }
+        eDocumentDetailService.recordQuery(invoice.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.PURCHASE_INVOICE, purchaseInvoiceId, result);
         return switch (result.status()) {
             case "ACCEPTED" -> confirmEfatura(purchaseInvoiceId, userId, null);
             case "REJECTED" -> rejectEfatura(purchaseInvoiceId, userId);

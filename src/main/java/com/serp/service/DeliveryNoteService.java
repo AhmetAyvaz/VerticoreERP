@@ -64,6 +64,7 @@ public class DeliveryNoteService {
     // bkz. PROGRESS madde 141 - WMS otomatik taslak tetikleme (bkz. DomainEventType.DELIVERY_NOTE_CREATED).
     private final DomainEventDispatcher domainEventDispatcher;
     private final WorkflowEngine workflowEngine;
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -82,7 +83,9 @@ public class DeliveryNoteService {
             OrderFulfillmentService orderFulfillmentService,
             StockLotService stockLotService,
             DomainEventDispatcher domainEventDispatcher,
-            WorkflowEngine workflowEngine) {
+            WorkflowEngine workflowEngine,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+        this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
         this.domainEventDispatcher = domainEventDispatcher;
@@ -354,8 +357,8 @@ public class DeliveryNoteService {
                 weAreSender ? counterpartyParty : companyParty,
                 lines);
 
-        EInvoiceIntegratorClient.IntegratorSendResult result =
-                eInvoiceIntegratorClient.send(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, xml);
+        EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
+                dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, "TEMELIRSALIYE", xml);
 
         dn.setEttn(uuid);
         dn.setIntegratorSentAt(LocalDateTime.now());
@@ -366,6 +369,9 @@ public class DeliveryNoteService {
             dn.setState(DeliveryNoteState.HATA_ALINDI);
             dn.setGibErrorMessage(result.errorMessage());
         }
+        eDocumentDetailService.recordSend(dn.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE, dn.getId(), "TEMELIRSALIYE",
+                eInvoiceIntegratorClient.activeProviderCode(dn.getCompanyId()), uuid, xml, result);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         Hibernate.initialize(saved.getItems());
         return saved;
@@ -415,6 +421,14 @@ public class DeliveryNoteService {
                 eInvoiceIntegratorClient.query(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, dn.getEttn());
         if (!result.success()) {
             throw new BusinessRuleViolationException("İrsaliye sorgulanamadı: " + result.errorMessage());
+        }
+        eDocumentDetailService.recordQuery(dn.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE, id, result);
+        if ("ACCEPTED".equals(result.status())) {
+            eDocumentDetailService.attachOfficialOutput(dn.getCompanyId(),
+                    com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE, id,
+                    eInvoiceIntegratorClient.fetchOfficialOutput(dn.getCompanyId(),
+                            EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, dn.getEttn()));
         }
         DeliveryNote saved = applyRemoteStatus(dn, result.status());
         Hibernate.initialize(saved.getItems());

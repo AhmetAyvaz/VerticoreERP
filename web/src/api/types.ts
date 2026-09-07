@@ -923,6 +923,31 @@ export interface ProfessionalReceipt {
   journalEntryId?: number
   reversalEntryId?: number
   status?: 'DRAFT' | 'POSTED' | 'CANCELLED'
+  /** bkz. "Tüm e-Dönüşüm Modülleri" - e-belge yaşam döngüsü (status'tan ortogonal). */
+  ettn?: string | null
+  edocumentStatus?: 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
+  edocumentSentAt?: string | null
+  edocumentError?: string | null
+  profileType?: string | null
+}
+
+/** bkz. "Tüm e-Dönüşüm Modülleri" 1 - GET /api/e-documents/{type}/{id}. */
+export interface EDocumentDetail {
+  id: number
+  documentType: string
+  documentId: number
+  ettn?: string | null
+  gibDocumentNumber?: string | null
+  envelopeId?: string | null
+  gibStatusCode?: number | null
+  gibStatusMessage?: string | null
+  profileType?: string | null
+  providerCode?: string | null
+  hasOutgoingXml: boolean
+  hasSignedXml: boolean
+  hasOfficialHtml: boolean
+  lastSentAt?: string | null
+  lastQueryAt?: string | null
 }
 
 export interface CashBankAccount {

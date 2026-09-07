@@ -143,7 +143,7 @@ class CampaignEngineFaz3Test {
 
     @Test
     void usageCount_incrementsOnApproval_decrementsOnCancellation() {
-        when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
         var created = campaignService.create(COMPANY, basketCampaign("10", null, "100", 1));
 

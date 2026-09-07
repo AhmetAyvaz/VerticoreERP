@@ -40,17 +40,29 @@ public class ProfessionalReceiptService {
     private final JournalPostingService journalPostingService;
     private final SystemParameterService systemParameterService;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final com.serp.repository.CompanyRepository companyRepository;
+    private final com.serp.service.einvoice.UblXmlBuilder ublXmlBuilder;
+    private final com.serp.service.einvoice.EInvoiceIntegratorClient eInvoiceIntegratorClient;
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
     public ProfessionalReceiptService(ProfessionalReceiptRepository repository,
             CashBankAccountRepository cashBankAccountRepository,
             JournalPostingService journalPostingService,
             SystemParameterService systemParameterService,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            com.serp.repository.CompanyRepository companyRepository,
+            com.serp.service.einvoice.UblXmlBuilder ublXmlBuilder,
+            com.serp.service.einvoice.EInvoiceIntegratorClient eInvoiceIntegratorClient,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
         this.repository = repository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.journalPostingService = journalPostingService;
         this.systemParameterService = systemParameterService;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.companyRepository = companyRepository;
+        this.ublXmlBuilder = ublXmlBuilder;
+        this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
+        this.eDocumentDetailService = eDocumentDetailService;
     }
 
     public java.util.List<ProfessionalReceipt> list(Long companyId) {
@@ -139,7 +151,97 @@ public class ProfessionalReceiptService {
 
         r.setReversalEntryId(rev.getId());
         r.setStatus("CANCELLED");
+        if (!"NONE".equals(r.getEdocumentStatus())) {
+            r.setEdocumentStatus("CANCELLED");
+        }
         cashBankAccountRepository.applyBalanceDelta(bank.getId(), r.getNetPayable());
+        return repository.save(r);
+    }
+
+    // ─────────────────────────── e-BELGE (GİB) YAŞAM DÖNGÜSÜ ───────────────────────────
+
+    private static final com.serp.domain.edocument.EDocumentType SMM_TYPE = com.serp.domain.edocument.EDocumentType.E_SMM;
+    private static final com.serp.domain.edocument.EDocumentType MSM_TYPE = com.serp.domain.edocument.EDocumentType.E_MUSTAHSIL;
+
+    private static com.serp.domain.edocument.EDocumentType edocType(ProfessionalReceipt r) {
+        return "SMM".equals(r.getReceiptType()) ? SMM_TYPE : MSM_TYPE;
+    }
+
+    /** bkz. "Tüm e-Dönüşüm Modülleri" 2.B - "GİB'e Gönder": ONAYLANDI (status POSTED, edocument NONE)
+     * → ETTN üretilir, UBL-TR üretilip Uyumsoft/entegratöre gönderilir → CEVAP BEKLENIYOR (PENDING). */
+    @Transactional
+    public ProfessionalReceipt sendToGib(Long companyId, Long id, Long userId) {
+        ProfessionalReceipt r = get(companyId, id);
+        if (!"POSTED".equals(r.getStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca ONAYLANDI durumundaki makbuz GİB'e gönderilebilir.");
+        }
+        if (!"NONE".equals(r.getEdocumentStatus()) && !"REJECTED".equals(r.getEdocumentStatus())) {
+            throw new BusinessRuleViolationException(
+                    "Bu makbuz zaten GİB sürecinde (" + r.getEdocumentStatus() + ").");
+        }
+        boolean smm = "SMM".equals(r.getReceiptType());
+        String ettn = r.getEttn() != null && !r.getEttn().isBlank()
+                ? r.getEttn() : com.serp.service.einvoice.UblXmlBuilder.newUuid();
+
+        com.serp.domain.company.Company company = companyRepository.findById(companyId).orElse(null);
+        var seller = new com.serp.service.einvoice.UblXmlBuilder.Party(
+                company == null ? null : company.getTaxNumber(),
+                company == null ? null : company.getName(),
+                company == null ? null : company.getTaxOffice(), null);
+        var party = new com.serp.service.einvoice.UblXmlBuilder.Party(
+                r.getPartyTckn(), r.getPartyName(), null, null);
+
+        String xml = ublXmlBuilder.buildProfessionalReceiptXml(r.getReceiptNumber(), ettn, r.getReceiptDate(), smm,
+                seller, party, r.getDescription(),
+                r.getGrossAmount(), r.getVatRate(), r.getVatAmount(), r.getWithholdingAmount(), r.getNetPayable());
+
+        String profile = smm ? "SERBESTMESLEKMAKBUZU" : "MUSTAHSILMAKBUZU";
+        var kind = smm ? com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_SMM
+                : com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_MUSTAHSIL;
+        var result = eInvoiceIntegratorClient.send(companyId, kind, profile, xml);
+
+        r.setEttn(ettn);
+        r.setProfileType(profile);
+        r.setEdocumentSentAt(java.time.LocalDateTime.now());
+        if (result.success()) {
+            r.setEdocumentStatus("PENDING");
+            r.setEdocumentError(null);
+        } else {
+            r.setEdocumentError(result.errorMessage());
+        }
+        eDocumentDetailService.recordSend(companyId, edocType(r), r.getId(), profile,
+                eInvoiceIntegratorClient.activeProviderCode(companyId), ettn, xml, result);
+        return repository.save(r);
+    }
+
+    /** bkz. "Tüm e-Dönüşüm Modülleri" 2.B - "Durum Sorgula": GİB kodu → KESİNLEŞTİ / REDDEDİLDİ. */
+    @Transactional
+    public ProfessionalReceipt sorgula(Long companyId, Long id) {
+        ProfessionalReceipt r = get(companyId, id);
+        if (!"PENDING".equals(r.getEdocumentStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca CEVAP BEKLENIYOR durumundaki makbuz sorgulanabilir.");
+        }
+        var kind = "SMM".equals(r.getReceiptType())
+                ? com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_SMM
+                : com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_MUSTAHSIL;
+        var result = eInvoiceIntegratorClient.query(companyId, kind, r.getEttn());
+        if (!result.success()) {
+            throw new BusinessRuleViolationException("Makbuz sorgulanamadı: " + result.errorMessage());
+        }
+        eDocumentDetailService.recordQuery(companyId, edocType(r), id, result);
+        switch (result.status()) {
+            case "ACCEPTED" -> {
+                r.setEdocumentStatus("CONFIRMED");
+                r.setEdocumentError(null);
+                eDocumentDetailService.attachOfficialOutput(companyId, edocType(r), id,
+                        eInvoiceIntegratorClient.fetchOfficialOutput(companyId, kind, r.getEttn()));
+            }
+            case "REJECTED" -> {
+                r.setEdocumentStatus("REJECTED");
+                r.setEdocumentError(result.rawMessage() != null ? result.rawMessage() : "GİB reddetti.");
+            }
+            default -> { /* PENDING - değişiklik yok */ }
+        }
         return repository.save(r);
     }
 

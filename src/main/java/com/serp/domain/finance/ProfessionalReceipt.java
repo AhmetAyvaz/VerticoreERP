@@ -87,6 +87,20 @@ public class ProfessionalReceipt {
     @Column(length = 100)
     private String ettn;
 
+    /** bkz. "Tüm e-Dönüşüm Modülleri" 2.A - e-belge yaşam döngüsü (status'tan ORTOGONAL, ADDITIVE):
+     * NONE → PENDING (GİB'e gönderildi/cevap bekleniyor) → CONFIRMED (kesinleşti) | REJECTED | CANCELLED. */
+    @Column(name = "edocument_status", nullable = false, length = 15)
+    private String edocumentStatus = "NONE";
+
+    @Column(name = "edocument_sent_at")
+    private LocalDateTime edocumentSentAt;
+
+    @Column(name = "edocument_error", columnDefinition = "text")
+    private String edocumentError;
+
+    @Column(name = "profile_type", length = 30)
+    private String profileType;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

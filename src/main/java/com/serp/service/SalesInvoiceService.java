@@ -93,6 +93,8 @@ public class SalesInvoiceService {
     private final StockLotService stockLotService;
     /** bkz. PROGRESS madde 143 FAZ 3 - kampanya kullanım sayacı onayda +1, iptalde -1. */
     private final com.serp.repository.CampaignRepository campaignRepository;
+    /** bkz. "Tüm e-Dönüşüm Modülleri" - e_document_integration_details (ETTN/zarf/GİB kodu/imzalı XML/HTML). */
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -119,7 +121,9 @@ public class SalesInvoiceService {
             NumeratorService numeratorService,
             SalesRuleValidationService salesRuleValidationService,
             StockLotService stockLotService,
-            com.serp.repository.CampaignRepository campaignRepository) {
+            com.serp.repository.CampaignRepository campaignRepository,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+        this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
         this.stockLotService = stockLotService;
         this.salesRuleValidationService = salesRuleValidationService;
@@ -410,18 +414,25 @@ public class SalesInvoiceService {
                 invoice.getNotes(),
                 invoice.getSpecialTaxTotal(), invoice.getAccommodationTaxAmount()));
 
-        EInvoiceIntegratorClient.IntegratorSendResult result =
-                eInvoiceIntegratorClient.send(invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, xml);
+        EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
+                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE,
+                invoice.getInvoiceProfile(), xml);
 
         invoice.setEfaturaUuid(uuid);
         invoice.setEfaturaSentAt(LocalDateTime.now());
         if (result.success()) {
             invoice.setEfaturaStatus(EfaturaStatus.PENDING);
             invoice.setEfaturaSendError(null);
-            invoice.setEfaturaProvider("EINV_INTEGRATOR_HTTP");
+            invoice.setEfaturaProvider(
+                    eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()));
         } else {
             invoice.setEfaturaSendError(result.errorMessage());
         }
+        // bkz. "Tüm e-Dönüşüm Modülleri" 1 - zengin entegrasyon detayı (ADDITIVE, statü yine efaturaStatus'ta)
+        eDocumentDetailService.recordSend(invoice.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoice.getId(),
+                invoice.getInvoiceProfile(), eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()),
+                uuid, xml, result);
         Invoice saved = invoiceRepository.save(invoice);
         Hibernate.initialize(saved.getItems());
         return saved;
@@ -444,6 +455,16 @@ public class SalesInvoiceService {
                 invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, invoice.getEfaturaUuid());
         if (!result.success()) {
             throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
+        }
+        // bkz. "Tüm e-Dönüşüm Modülleri" 2.B - GİB kodu + zarf bilgisi kaydedilir; sonuç ACCEPTED
+        // ise resmi çıktı (imzalı XML + XSLT HTML) çekilip saklanır.
+        eDocumentDetailService.recordQuery(invoice.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoiceId, result);
+        if ("ACCEPTED".equals(result.status())) {
+            eDocumentDetailService.attachOfficialOutput(invoice.getCompanyId(),
+                    com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoiceId,
+                    eInvoiceIntegratorClient.fetchOfficialOutput(invoice.getCompanyId(),
+                            EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, invoice.getEfaturaUuid()));
         }
         return switch (result.status()) {
             case "ACCEPTED" -> confirmEfatura(invoiceId, userId);

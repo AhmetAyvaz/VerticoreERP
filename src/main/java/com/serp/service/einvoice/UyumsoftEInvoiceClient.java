@@ -3,6 +3,7 @@ package com.serp.service.einvoice;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.IntegratorQueryResult;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.IntegratorSendResult;
+import com.serp.service.einvoice.EInvoiceIntegratorClient.OfficialOutput;
 import com.serp.service.integration.IntegrationContext;
 import com.serp.service.integration.IntegrationResult;
 import java.io.ByteArrayOutputStream;
@@ -15,90 +16,113 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. "Integration Hub" - Uyumsoft e-Fatura/e-İrsaliye <b>BasicIntegration</b> SOAP entegratörü.
- * Generic ham-XML-POST'un aksine Uyumsoft SOAP 1.1 + WS-Security {@code UsernameToken} kullanır;
- * UBL-TR belge GZIP + Base64 ile {@code AttachmentTypeInfo}'ya sarılır. JDK {@link HttpClient}
- * kullanılır (yeni bağımlılık YOK).
+ * bkz. "Integration Hub" + "Tüm e-Dönüşüm Modülleri" talimatları - Uyumsoft e-Fatura / e-Arşiv /
+ * e-İrsaliye / e-SMM / e-Müstahsil SOAP entegratörü. SOAP 1.1 + WS-Security {@code UsernameToken};
+ * UBL-TR belge <b>ZIP (PKZip)</b> + Base64 ile sarılır (GZIP DEĞİL); JDK {@link HttpClient} (yeni
+ * bağımlılık YOK).
  *
- * <p>Uç noktalar (yapılandırılabilir - {@code serviceUrl}):
+ * <p><b>Belge tipine göre dinamik endpoint + operasyon (talimat 3):</b>
  * <ul>
- *   <li>Test: {@code https://efaturatest.uyumsoft.com.tr/Services/BasicIntegration}</li>
- *   <li>Canlı: {@code https://efatura.uyumsoft.com.tr/Services/BasicIntegration}</li>
+ *   <li>e-Fatura → {@code baseUrl + basicIntegrationPath} · {@code SendInvoice}</li>
+ *   <li>e-Arşiv (profil EARSIV) → {@code baseUrl + eArchivePath} · {@code SaveEArchiveInvoice}</li>
+ *   <li>e-İrsaliye → {@code baseUrl + basicIntegrationPath} · {@code SendDespatchAdvice}</li>
+ *   <li>e-SMM / e-Müstahsil → {@code baseUrl + eSmmPath} · {@code eSmmOperation} (boşsa BasicIntegration/SendInvoice fallback)</li>
  * </ul>
- * Operasyon adları/alanları Uyumsoft BasicIntegration arayüzüne göredir ({@code http://tempuri.org/});
- * kurulum dokümanınızdaki WSDL ile küçük farklar olursa yalnızca zarf metni güncellenir - kimlik
- * doğrulama, GZIP+Base64 ve fault ayrıştırma mekaniği aynıdır.
+ *
+ * <p>Operasyon payload alan adları Uyumsoft BasicIntegration/EArchive arayüzüne göredir; kurulum
+ * dokümanınızdaki WSDL ile küçük farklar olursa yalnız SOAP gövde metni güncellenir.
  */
 @Component
 public class UyumsoftEInvoiceClient {
 
     public static final String PROVIDER_CODE = "UYUMSOFT";
-    public static final String DEFAULT_TEST_URL = "https://efaturatest.uyumsoft.com.tr/Services/BasicIntegration";
+    public static final String DEFAULT_BASE_URL = "https://efaturatest.uyumsoft.com.tr";
+    public static final String DEFAULT_BASIC_PATH = "/Services/BasicIntegrationServer.svc";
+    public static final String DEFAULT_EARCHIVE_PATH = "/Services/EArchiveServer.svc";
 
     private static final Logger log = LoggerFactory.getLogger(UyumsoftEInvoiceClient.class);
     private static final String NS = "http://tempuri.org/";
-    private static final Pattern FAULT = Pattern.compile("(?s)<(?:\\w+:)?Fault>.*?<(?:\\w+:)?(?:faultstring|Text|Reason)[^>]*>(.*?)</");
-    private static final Pattern SEND_RESULT = Pattern.compile("(?s)<(?:\\w+:)?(?:IsSucceded|IsSuccess|Succeeded)>\\s*(true|false)\\s*</");
-    private static final Pattern STATUS_VALUE = Pattern.compile("(?s)<(?:\\w+:)?(?:State|Status|InvoiceStatus)>\\s*([A-Za-z_]+)\\s*</");
-    private static final Pattern MESSAGE = Pattern.compile("(?s)<(?:\\w+:)?(?:Message|Description|ExplanationText)>(.*?)</");
+    private static final Pattern FAULT = Pattern.compile(
+            "(?s)<(?:\\w+:)?Fault>.*?<(?:\\w+:)?(?:faultstring|Text|Reason)[^>]*>(.*?)</");
+    private static final Pattern SEND_OK = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:IsSucceded|IsSuccess|Succeeded|IsSuccessful)>\\s*(true|false)\\s*</");
+    private static final Pattern ENVELOPE_ID = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:EnvelopeUUID|EnvelopeId|EnvelopeUuid|ZarfUUID)>\\s*([0-9a-fA-F-]{8,})\\s*</");
+    private static final Pattern GIB_DOC_NO = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:InvoiceNumber|DocumentNumber|GibDocumentNumber|Id)>\\s*([A-Z]{2,4}\\d{10,})\\s*</");
+    private static final Pattern GIB_CODE = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:StatusCode|GibStatusCode|Code|EnvelopeStatusCode)>\\s*(\\d{3,4})\\s*</");
+    private static final Pattern STATE_TEXT = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:State|Status|InvoiceStatus|EnvelopeStatus|StatusDescription)>\\s*([^<]+?)\\s*</");
+    private static final Pattern MESSAGE = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:Message|Description|ExplanationText|StatusDescription)>(.*?)</");
+    private static final Pattern SIGNED_XML = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:SignedXml|DocumentXml|UblXml|Content|Data)>(.*?)</");
+    private static final Pattern HTML_OUT = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:Html|HtmlContent|PrintHtml|DocumentHtml)>(.*?)</");
 
     // ── EInvoiceIntegratorClient'ın çağırdığı yüzey ──
 
-    public IntegratorSendResult send(IntegrationContext ctx, DocumentKind kind, String ublXml) {
-        String url = ctx.get("serviceUrl", DEFAULT_TEST_URL);
+    public IntegratorSendResult send(IntegrationContext ctx, DocumentKind kind, String profileType, String ublXml) {
+        String profile = (profileType == null || profileType.isBlank()) ? profileFromUbl(ublXml) : profileType;
+        Route route = routeFor(ctx, kind, profile);
         String localId = extractLocalId(ublXml, kind);
-        String gzB64;
+        String zipB64;
         try {
-            gzB64 = gzipBase64(ublXml);
+            zipB64 = zipBase64(localId + ".xml", ublXml);
         } catch (Exception e) {
-            return new IntegratorSendResult(false, null, null, "Belge sıkıştırılamadı: " + e.getMessage());
+            return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
         }
         String body = """
-                <tem:SendInvoice>
-                  <tem:invoiceData>
+                <tem:%s>
+                  <tem:documentData>
                     <tem:FileName>%s.xml</tem:FileName>
                     <tem:BinaryData>%s</tem:BinaryData>
                     <tem:DataFormat>UBL_TR</tem:DataFormat>
-                    <tem:IsCompressed>true</tem:IsCompressed>
-                  </tem:invoiceData>
+                    <tem:CompressionType>ZIP</tem:CompressionType>
+                  </tem:documentData>
                   <tem:localReferenceId>%s</tem:localReferenceId>
-                </tem:SendInvoice>
-                """.formatted(xmlEscape(localId), gzB64, xmlEscape(localId));
+                </tem:%s>
+                """.formatted(route.operation, xmlEscape(localId), zipB64, xmlEscape(localId), route.operation);
 
-        HttpResponse<String> resp = call(ctx, url, "SendInvoice", body);
+        HttpResponse<String> resp = call(ctx, route, body);
         if (resp == null) {
-            return new IntegratorSendResult(false, null, null, "Uyumsoft servisine erişilemedi.");
+            return new IntegratorSendResult(false, null, null, "Uyumsoft servisine erişilemedi (" + route.url + ").");
         }
         String fault = faultOf(resp.body());
         if (fault != null || resp.statusCode() >= 400) {
-            return new IntegratorSendResult(false, resp.statusCode(), trim(resp.body()),
+            return new IntegratorSendResult(false, resp.statusCode(), clip(resp.body()),
                     "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
         }
-        Matcher m = SEND_RESULT.matcher(resp.body());
-        boolean ok = !m.find() || "true".equalsIgnoreCase(m.group(1));
+        Matcher ok = SEND_OK.matcher(resp.body());
+        boolean success = !ok.find() || "true".equalsIgnoreCase(ok.group(1));
         String msg = firstGroup(MESSAGE, resp.body());
-        return new IntegratorSendResult(ok, resp.statusCode(), trim(resp.body()),
-                ok ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"));
+        return new IntegratorSendResult(success, resp.statusCode(), clip(resp.body()),
+                success ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"),
+                localId, firstGroup(ENVELOPE_ID, resp.body()), firstGroup(GIB_DOC_NO, resp.body()),
+                parseInt(firstGroup(GIB_CODE, resp.body())));
     }
 
-    public IntegratorQueryResult query(IntegrationContext ctx, String uuidOrLocalId) {
-        String url = ctx.get("serviceUrl", DEFAULT_TEST_URL);
+    public IntegratorQueryResult query(IntegrationContext ctx, DocumentKind kind, String ettn) {
+        Route route = routeFor(ctx, kind, null);
+        String op = ctx.get("queryOperation", "GetInvoiceStatus");
         String body = """
-                <tem:GetInvoiceStatus>
+                <tem:%s>
                   <tem:parameters>
                     <tem:LocalReferenceId>%s</tem:LocalReferenceId>
                     <tem:Uuid>%s</tem:Uuid>
                   </tem:parameters>
-                </tem:GetInvoiceStatus>
-                """.formatted(xmlEscape(uuidOrLocalId), xmlEscape(uuidOrLocalId));
+                </tem:%s>
+                """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
 
-        HttpResponse<String> resp = call(ctx, url, "GetInvoiceStatus", body);
+        HttpResponse<String> resp = call(ctx, route.withOperation(op), body);
         if (resp == null) {
             return new IntegratorQueryResult(false, null, "Uyumsoft servisine erişilemedi.");
         }
@@ -107,20 +131,59 @@ public class UyumsoftEInvoiceClient {
             return new IntegratorQueryResult(false, null,
                     "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
         }
-        String raw = firstGroup(STATUS_VALUE, resp.body());
-        if (raw == null) {
-            return new IntegratorQueryResult(false, null, "Uyumsoft yanıtında durum alanı bulunamadı.");
+        Integer gibCode = parseInt(firstGroup(GIB_CODE, resp.body()));
+        String stateText = firstGroup(STATE_TEXT, resp.body());
+        if (gibCode == null && (stateText == null || stateText.isBlank())) {
+            return new IntegratorQueryResult(false, null, "Uyumsoft yanıtında durum alanı bulunamadı: " + clip(resp.body()));
         }
-        return new IntegratorQueryResult(true, mapStatus(raw), null);
+        String mapped = GibStatusMapper.combined(gibCode, stateText);
+        return new IntegratorQueryResult(true, mapped, null, gibCode,
+                firstGroup(ENVELOPE_ID, resp.body()), firstGroup(GIB_DOC_NO, resp.body()),
+                firstGroup(MESSAGE, resp.body()) != null ? firstGroup(MESSAGE, resp.body()) : stateText);
     }
 
-    /** bkz. IntegrationProviderHandler.healthCheck - hafif bir okuma çağrısıyla kimlik + erişim testi. */
+    /** bkz. talimat 2.B - GİB onaylı belgenin imzalı UBL + resmi XSLT HTML çıktısı. */
+    public OfficialOutput fetchOfficialOutput(IntegrationContext ctx, DocumentKind kind, String ettn) {
+        String op = ctx.get("officialOutputOperation", "");
+        if (op.isBlank()) {
+            return OfficialOutput.unavailable(
+                    "Resmi çıktı operasyonu yapılandırılmadı (Sistem > Entegrasyonlar → Uyumsoft → 'Resmi Çıktı Operasyonu'). "
+                            + "Yerel şablon kullanılır.");
+        }
+        Route route = routeFor(ctx, kind, null).withOperation(op);
+        String body = """
+                <tem:%s>
+                  <tem:parameters>
+                    <tem:LocalReferenceId>%s</tem:LocalReferenceId>
+                    <tem:Uuid>%s</tem:Uuid>
+                    <tem:IncludeHtml>true</tem:IncludeHtml>
+                    <tem:IncludeSignedXml>true</tem:IncludeSignedXml>
+                  </tem:parameters>
+                </tem:%s>
+                """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
+
+        HttpResponse<String> resp = call(ctx, route, body);
+        if (resp == null) {
+            return OfficialOutput.unavailable("Uyumsoft servisine erişilemedi.");
+        }
+        String fault = faultOf(resp.body());
+        if (fault != null || resp.statusCode() >= 400) {
+            return OfficialOutput.unavailable("Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
+        }
+        String signed = decodeMaybeBase64(firstGroup(SIGNED_XML, resp.body()));
+        String html = decodeMaybeBase64(firstGroup(HTML_OUT, resp.body()));
+        if (signed == null && html == null) {
+            return OfficialOutput.unavailable("Uyumsoft yanıtında imzalı XML / HTML bulunamadı.");
+        }
+        return new OfficialOutput(true, signed, html, null);
+    }
+
+    /** bkz. IntegrationProviderHandler.healthCheck. */
     public IntegrationResult healthCheck(IntegrationContext ctx) {
-        String url = ctx.get("serviceUrl", DEFAULT_TEST_URL);
         if (ctx.get("username", "").isBlank() || ctx.get("password", "").isBlank()) {
             return IntegrationResult.notConfigured("Uyumsoft kullanıcı adı / şifre girilmedi.");
         }
-        // GetInboxInvoiceList - bugünden bugüne: boş liste döner ama kimlik + bağlantı doğrulanır.
+        Route route = routeFor(ctx, DocumentKind.SALES_INVOICE, null).withOperation("GetInboxInvoiceList");
         String today = java.time.LocalDate.now().toString();
         String body = """
                 <tem:GetInboxInvoiceList>
@@ -131,51 +194,81 @@ public class UyumsoftEInvoiceClient {
                 </tem:GetInboxInvoiceList>
                 """.formatted(today, today);
 
-        HttpResponse<String> resp = call(ctx, url, "GetInboxInvoiceList", body);
+        HttpResponse<String> resp = call(ctx, route, body);
         if (resp == null) {
-            return IntegrationResult.unreachable("Uyumsoft servisine (" + url + ") erişilemedi.");
+            return IntegrationResult.unreachable("Uyumsoft servisine (" + route.url + ") erişilemedi.");
         }
         String fault = faultOf(resp.body());
-        if (resp.statusCode() == 401 || resp.statusCode() == 403
-                || (fault != null && fault.toLowerCase(java.util.Locale.ROOT).matches(".*(yetki|auth|credential|kullan|şifre|password).*"))) {
-            return new IntegrationResult("AUTH_ERROR", resp.statusCode(), trim(resp.body()),
+        boolean authLike = fault != null
+                && fault.toLowerCase(java.util.Locale.ROOT).matches(".*(yetki|auth|credential|kullan|şifre|password|login).*");
+        if (resp.statusCode() == 401 || resp.statusCode() == 403 || authLike) {
+            return new IntegrationResult("AUTH_ERROR", resp.statusCode(), clip(resp.body()),
                     "Uyumsoft kimlik doğrulaması reddedildi: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
         }
         if (fault != null) {
-            // servis yanıt verdi ama operasyon şeması farklı olabilir - bağlantı+TLS sağlıklı sayılır
             log.info("Uyumsoft health-check SOAP fault (bağlantı sağlıklı): {}", fault);
-            return new IntegrationResult("HEALTHY", resp.statusCode(), trim(resp.body()),
+            return new IntegrationResult("HEALTHY", resp.statusCode(), clip(resp.body()),
                     "Servise erişildi; operasyon yanıtı: " + fault);
         }
         if (resp.statusCode() < 500) {
-            return new IntegrationResult("HEALTHY", resp.statusCode(), trim(resp.body()), null);
+            return new IntegrationResult("HEALTHY", resp.statusCode(), clip(resp.body()), null);
         }
-        return new IntegrationResult("UNREACHABLE", resp.statusCode(), trim(resp.body()),
+        return new IntegrationResult("UNREACHABLE", resp.statusCode(), clip(resp.body()),
                 "Uyumsoft HTTP " + resp.statusCode() + " döndü.");
+    }
+
+    // ── endpoint yönlendirme ──
+
+    private record Route(String url, String interfaceName, String operation) {
+        Route withOperation(String op) {
+            return new Route(url, interfaceName, op);
+        }
+    }
+
+    private Route routeFor(IntegrationContext ctx, DocumentKind kind, String profileType) {
+        String base = trimSlash(ctx.get("baseUrl", DEFAULT_BASE_URL));
+        String basicPath = ctx.get("basicIntegrationPath", DEFAULT_BASIC_PATH);
+        String archivePath = ctx.get("eArchivePath", DEFAULT_EARCHIVE_PATH);
+        boolean isEArchive = profileType != null && profileType.toUpperCase(java.util.Locale.ROOT).contains("ARSIV");
+
+        if (isEArchive) {
+            return new Route(base + archivePath, "IEArchiveIntegration", "SaveEArchiveInvoice");
+        }
+        return switch (kind) {
+            case DESPATCH_ADVICE -> new Route(base + basicPath, "IBasicIntegration", "SendDespatchAdvice");
+            case E_SMM, E_MUSTAHSIL -> {
+                String smmPath = ctx.get("eSmmPath", "");
+                String smmOp = ctx.get("eSmmOperation", "");
+                if (!smmPath.isBlank() && !smmOp.isBlank()) {
+                    yield new Route(base + smmPath, "ISmmIntegration", smmOp);
+                }
+                yield new Route(base + basicPath, "IBasicIntegration", "SendInvoice"); // fallback
+            }
+            default -> new Route(base + basicPath, "IBasicIntegration", "SendInvoice");
+        };
     }
 
     // ── SOAP çekirdeği ──
 
-    private HttpResponse<String> call(IntegrationContext ctx, String url, String operation, String bodyXml) {
+    private HttpResponse<String> call(IntegrationContext ctx, Route route, String bodyXml) {
         int timeoutMs = ctx.getInt("timeoutMs", 30000);
         String envelope = envelope(ctx.get("username", ""), ctx.get("password", ""), bodyXml);
         try {
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build();
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
+                    .uri(URI.create(route.url))
                     .timeout(Duration.ofMillis(timeoutMs))
                     .header("Content-Type", "text/xml; charset=UTF-8")
-                    .header("SOAPAction", "\"" + NS + "IBasicIntegration/" + operation + "\"")
+                    .header("SOAPAction", "\"" + NS + route.interfaceName + "/" + route.operation + "\"")
                     .POST(HttpRequest.BodyPublishers.ofString(envelope, StandardCharsets.UTF_8))
                     .build();
             return client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            log.warn("Uyumsoft SOAP çağrısı başarısız ({} {}): {}", operation, url, e.toString());
+            log.warn("Uyumsoft SOAP çağrısı başarısız ({} {}): {}", route.operation, route.url, e.toString());
             return null;
         }
     }
 
-    /** SOAP 1.1 + WS-Security UsernameToken (PasswordText). */
     static String envelope(String username, String password, String bodyXml) {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -196,23 +289,40 @@ public class UyumsoftEInvoiceClient {
                 """.formatted(xmlEscape(username), xmlEscape(password), bodyXml);
     }
 
-    static String gzipBase64(String xml) throws Exception {
+    /** bkz. talimat 3 - GZIP DEĞİL, standart ZipOutputStream (PKZip): tek {@code name} girdili zip → Base64. */
+    static String zipBase64(String entryName, String xml) throws Exception {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        try (GZIPOutputStream gz = new GZIPOutputStream(bos)) {
-            gz.write(xml.getBytes(StandardCharsets.UTF_8));
+        try (ZipOutputStream zip = new ZipOutputStream(bos)) {
+            zip.putNextEntry(new ZipEntry(entryName));
+            zip.write(xml.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
         }
         return Base64.getEncoder().encodeToString(bos.toByteArray());
     }
 
-    /** GİB durum sözlüğü → SERP'in beklediği ACCEPTED/REJECTED/PARTIAL/PENDING. */
-    static String mapStatus(String raw) {
-        String s = raw.trim().toUpperCase(java.util.Locale.ROOT);
-        return switch (s) {
-            case "ACCEPTED", "APPROVED", "KABUL", "SUCCESS", "SENT", "COMPLETED" -> "ACCEPTED";
-            case "REJECTED", "RED", "REDDEDILDI", "FAILED", "ERROR" -> "REJECTED";
-            case "PARTIAL", "KISMEN", "PARTIALLYACCEPTED" -> "PARTIAL";
-            default -> "PENDING";
-        };
+    private static String decodeMaybeBase64(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        String t = xmlUnescape(s.trim());
+        if (t.startsWith("<")) {
+            return t; // zaten XML/HTML
+        }
+        try {
+            byte[] dec = Base64.getMimeDecoder().decode(t.replaceAll("\\s", ""));
+            return new String(dec, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return t;
+        }
+    }
+
+    /** UBL-TR belgesindeki {@code <cbc:ProfileID>} (EARSIVFATURA / TEMELFATURA / TICARIFATURA / TEMELIRSALIYE). */
+    static String profileFromUbl(String ublXml) {
+        if (ublXml == null) {
+            return null;
+        }
+        Matcher m = Pattern.compile("<cbc:ProfileID>\\s*([^<]+?)\\s*</cbc:ProfileID>").matcher(ublXml);
+        return m.find() ? m.group(1).trim() : null;
     }
 
     private static String extractLocalId(String ublXml, DocumentKind kind) {
@@ -220,7 +330,13 @@ public class UyumsoftEInvoiceClient {
         if (m.find()) {
             return m.group(1);
         }
-        return (kind == DocumentKind.DESPATCH_ADVICE ? "DA-" : "INV-") + System.currentTimeMillis();
+        String pre = switch (kind) {
+            case DESPATCH_ADVICE -> "IRS";
+            case E_SMM -> "SMM";
+            case E_MUSTAHSIL -> "MSM";
+            default -> "FAT";
+        };
+        return pre + "-" + System.currentTimeMillis();
     }
 
     private static String faultOf(String body) {
@@ -235,6 +351,22 @@ public class UyumsoftEInvoiceClient {
         return m.find() ? m.group(1).trim() : null;
     }
 
+    private static Integer parseInt(String s) {
+        if (s == null) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String trimSlash(String s) {
+        String v = s == null || s.isBlank() ? DEFAULT_BASE_URL : s.trim();
+        return v.endsWith("/") ? v.substring(0, v.length() - 1) : v;
+    }
+
     private static String xmlEscape(String s) {
         if (s == null) {
             return "";
@@ -243,10 +375,15 @@ public class UyumsoftEInvoiceClient {
                 .replace("\"", "&quot;").replace("'", "&apos;");
     }
 
-    private static String trim(String s) {
+    private static String xmlUnescape(String s) {
+        return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&apos;", "'").replace("&amp;", "&");
+    }
+
+    private static String clip(String s) {
         if (s == null) {
             return "";
         }
-        return s.length() > 2000 ? s.substring(0, 2000) + "…" : s;
+        return s.length() > 3000 ? s.substring(0, 3000) + "…" : s;
     }
 }

@@ -1,16 +1,28 @@
-import { Ban, ChevronDown, CheckCircle2, FileSpreadsheet, Pencil, Printer, ReceiptText } from 'lucide-react'
+import { Ban, ChevronDown, CheckCircle2, FileScan, FileSpreadsheet, Pencil, Printer, ReceiptText, Search, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ProfessionalReceipt } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 
-const STATUS_LABEL: Record<string, string> = { DRAFT: 'TASLAK', POSTED: 'ONAYLANDI', CANCELLED: 'İPTAL' }
-const STATUS_BADGE: Record<string, string> = { DRAFT: 'status-badge-amber', POSTED: 'status-approved', CANCELLED: 'status-badge-gray' }
+const STATUS_LABEL: Record<string, string> = { DRAFT: 'KAYDEDİLDİ', POSTED: 'ONAYLANDI', CANCELLED: 'İPTAL EDİLDİ' }
+
+/** bkz. "Tüm e-Dönüşüm Modülleri" 2.A - status (iş/muhasebe) + edocumentStatus (e-belge) → 7 statü. */
+function lifecycle(r: ProfessionalReceipt): { label: string; cls: string } {
+  const st = r.status ?? 'DRAFT'
+  const ed = r.edocumentStatus ?? 'NONE'
+  if (st === 'CANCELLED' || ed === 'CANCELLED') return { label: 'İPTAL EDİLDİ', cls: 'status-badge-gray' }
+  if (ed === 'REJECTED') return { label: 'REDDEDİLDİ / HATA', cls: 'status-rejected' }
+  if (ed === 'CONFIRMED') return { label: 'KESİNLEŞTİ', cls: 'status-approved' }
+  if (ed === 'PENDING') return { label: 'CEVAP BEKLENİYOR', cls: 'status-badge-blue' }
+  if (st === 'POSTED') return { label: 'ONAYLANDI', cls: 'status-approved' }
+  return { label: 'KAYDEDİLDİ', cls: 'status-badge-amber' }
+}
 
 const TYPE_LABEL: Record<string, string> = { SMM: 'e-SMM', MUSTAHSIL: 'e-Müstahsil' }
 // bkz. PROGRESS madde 144/3 - Yevmiye Fiş Listesi'ndeki FİŞ TİPİ kolonu gibi renkli oval etiket.
@@ -29,6 +41,7 @@ export function ProfessionalReceiptsPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ProfessionalReceipt[]>([])
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [eBelge, setEBelge] = useState<ProfessionalReceipt | null>(null)
   const [actionsOpen, setActionsOpen] = useState(false)
   const actionsRef = useRef<HTMLButtonElement>(null)
 
@@ -46,6 +59,20 @@ export function ProfessionalReceiptsPage() {
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
       showNotification({ type: 'error', title: 'Onaylanamadı', message: e.response?.data?.message ?? 'Makbuz onaylanamadı' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const gibAction = async (id: number, action: 'send-to-gib' | 'sorgula', okMsg: string) => {
+    setBusyId(id)
+    try {
+      await apiClient.post(`/api/accounting/professional-receipts/${id}/${action}`)
+      showNotification({ type: 'success', title: 'Tamam', message: okMsg })
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: e.response?.data?.message ?? 'Hata' })
     } finally {
       setBusyId(null)
     }
@@ -126,11 +153,14 @@ export function ProfessionalReceiptsPage() {
     {
       key: 'status',
       header: 'Durum',
-      accessor: (r) => STATUS_LABEL[r.status ?? 'DRAFT'],
+      accessor: (r) => lifecycle(r).label,
       filterType: 'enum',
-      enumOptions: Object.values(STATUS_LABEL),
-      width: '120px',
-      render: (r) => <span className={`status-badge ${STATUS_BADGE[r.status ?? 'DRAFT']}`}>{STATUS_LABEL[r.status ?? 'DRAFT']}</span>,
+      enumOptions: ['KAYDEDİLDİ', 'ONAYLANDI', 'CEVAP BEKLENİYOR', 'KESİNLEŞTİ', 'REDDEDİLDİ / HATA', 'İPTAL EDİLDİ'],
+      width: '150px',
+      render: (r) => {
+        const lc = lifecycle(r)
+        return <span className={`status-badge ${lc.cls}`}>{lc.label}</span>
+      },
     },
   ]
 
@@ -168,26 +198,60 @@ export function ProfessionalReceiptsPage() {
         storageKey="table_professional_receipts_v1"
         emptyMessage="Henüz makbuz yok."
         actionsWidth="120px"
-        renderRowActions={(r) => (
-          <div style={{ display: 'flex', gap: '0.15rem', alignItems: 'center', justifyContent: 'flex-end' }}>
-            {r.status === 'DRAFT' && (
-              <>
-                <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/accounting/operations/professional-receipts/edit/${r.id}`)}>
-                  <Pencil size={15} />
+        renderRowActions={(r) => {
+          const ed = r.edocumentStatus ?? 'NONE'
+          return (
+            <div style={{ display: 'flex', gap: '0.15rem', alignItems: 'center', justifyContent: 'flex-end' }}>
+              {r.status === 'DRAFT' && (
+                <>
+                  <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/accounting/operations/professional-receipts/edit/${r.id}`)}>
+                    <Pencil size={15} />
+                  </button>
+                  <button type="button" className="icon-btn icon-btn-success" title="Onayla" disabled={busyId === r.id} onClick={() => approve(r.id!)}>
+                    <CheckCircle2 size={15} />
+                  </button>
+                </>
+              )}
+              {r.status === 'POSTED' && (ed === 'NONE' || ed === 'REJECTED') && (
+                <button type="button" className="icon-btn" title={ed === 'REJECTED' ? "Tekrar GİB'e Gönder" : "GİB'e Gönder"} disabled={busyId === r.id}
+                  onClick={() => gibAction(r.id!, 'send-to-gib', "Makbuz GİB'e gönderildi, yanıt bekleniyor.")}>
+                  <Send size={15} />
                 </button>
-                <button type="button" className="icon-btn icon-btn-success" title="Onayla" disabled={busyId === r.id} onClick={() => approve(r.id!)}>
-                  <CheckCircle2 size={15} />
+              )}
+              {ed === 'PENDING' && (
+                <button type="button" className="icon-btn" title="Durum Sorgula" disabled={busyId === r.id}
+                  onClick={() => gibAction(r.id!, 'sorgula', 'Makbuz durumu güncellendi.')}>
+                  <Search size={15} />
                 </button>
-              </>
-            )}
-            {r.status === 'POSTED' && (
-              <button type="button" className="icon-btn icon-btn-danger" title="İptal" disabled={busyId === r.id} onClick={() => cancel(r.id!)}>
-                <Ban size={15} />
-              </button>
-            )}
-          </div>
-        )}
+              )}
+              {ed === 'CONFIRMED' && (
+                <button type="button" className="icon-btn" title="e-Belge Gör" onClick={() => setEBelge(r)}>
+                  <FileScan size={15} />
+                </button>
+              )}
+              {r.status === 'POSTED' && (
+                <button type="button" className="icon-btn icon-btn-danger" title="İptal" disabled={busyId === r.id} onClick={() => cancel(r.id!)}>
+                  <Ban size={15} />
+                </button>
+              )}
+            </div>
+          )
+        }}
       />
+
+      {eBelge && eBelge.id != null && (
+        <EDocumentViewerModal
+          documentType={eBelge.receiptType === 'SMM' ? 'E_SMM' : 'E_MUSTAHSIL'}
+          documentId={eBelge.id}
+          title={`${TYPE_LABEL[eBelge.receiptType] ?? eBelge.receiptType} ${eBelge.receiptNumber}`}
+          onClose={() => setEBelge(null)}
+          fallback={
+            <div style={{ padding: 'var(--space-4)', color: 'var(--color-text-muted)' }}>
+              Bu makbuz için entegratörden resmi çıktı henüz alınmadı. "UBL XML" sekmesinden giden belgeyi görebilirsiniz.
+            </div>
+          }
+        />
+      )}
     </div>
   )
 }

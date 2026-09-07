@@ -22,14 +22,27 @@ public class UyumsoftIntegrationHandler implements IntegrationProviderHandler {
 
     private static final IntegrationProviderDefinition DEF = new IntegrationProviderDefinition(
             UyumsoftEInvoiceClient.PROVIDER_CODE, IntegrationCategory.E_TRANSFORMATION, "Uyumsoft",
-            "Uyumsoft e-Fatura/e-İrsaliye - BasicIntegration SOAP servisi. UBL-TR belge GZIP+Base64 ile "
-                    + "gönderilir; kimlik doğrulama WS-Security UsernameToken (kullanıcı adı / şifre).",
+            "Uyumsoft e-Fatura / e-Arşiv / e-İrsaliye - SOAP. Belge tipine göre dinamik endpoint: "
+                    + "e-Fatura & e-İrsaliye → BasicIntegrationServer.svc, e-Arşiv → EArchiveServer.svc. "
+                    + "UBL-TR belge ZIP+Base64; kimlik doğrulama WS-Security UsernameToken (kullanıcı adı / şifre).",
             List.of(
-                    IntegrationFormField.url("serviceUrl", "Servis Adresi",
-                            true, UyumsoftEInvoiceClient.DEFAULT_TEST_URL),
+                    IntegrationFormField.url("baseUrl", "Taban Adres",
+                            true, UyumsoftEInvoiceClient.DEFAULT_BASE_URL),
                     IntegrationFormField.text("username", "Kullanıcı Adı", true),
                     IntegrationFormField.secret("password", "Şifre", true),
-                    IntegrationFormField.number("timeoutMs", "Zaman Aşımı (ms)", "30000")),
+                    IntegrationFormField.number("timeoutMs", "Zaman Aşımı (ms)", "30000"),
+                    new IntegrationFormField("basicIntegrationPath", "e-Fatura/e-İrsaliye Servis Yolu",
+                            "text", false, false, UyumsoftEInvoiceClient.DEFAULT_BASIC_PATH, null),
+                    new IntegrationFormField("eArchivePath", "e-Arşiv Servis Yolu",
+                            "text", false, false, UyumsoftEInvoiceClient.DEFAULT_EARCHIVE_PATH, null),
+                    new IntegrationFormField("eSmmPath", "e-SMM/e-Müstahsil Servis Yolu (opsiyonel)",
+                            "text", false, false, "", "/Services/ESmmIntegration.svc"),
+                    new IntegrationFormField("eSmmOperation", "e-SMM/e-Müstahsil Operasyonu (opsiyonel)",
+                            "text", false, false, "", "SendSmm"),
+                    new IntegrationFormField("queryOperation", "Durum Sorgu Operasyonu",
+                            "text", false, false, "GetInvoiceStatus", null),
+                    new IntegrationFormField("officialOutputOperation", "Resmi Çıktı (imzalı XML/HTML) Operasyonu (opsiyonel)",
+                            "text", false, false, "", "GetOutputDocument")),
             true,   // supportsHealthCheck
             true);  // wired
 

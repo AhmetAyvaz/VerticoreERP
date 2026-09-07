@@ -62,6 +62,20 @@ public class ProfessionalReceiptController {
         return view(service.cancel(CurrentUser.get().companyId(), id, CurrentUser.get().userId()));
     }
 
+    /** bkz. "Tüm e-Dönüşüm Modülleri" 2.B - ONAYLANDI makbuzu GİB'e gönder (ETTN üretir, UBL yollar). */
+    @PostMapping("/{id}/send-to-gib")
+    @Transactional
+    public Map<String, Object> sendToGib(@PathVariable Long id) {
+        return view(service.sendToGib(CurrentUser.get().companyId(), id, CurrentUser.get().userId()));
+    }
+
+    /** bkz. "Tüm e-Dönüşüm Modülleri" 2.B - CEVAP BEKLENIYOR makbuzun GİB durumunu sorgular. */
+    @PostMapping("/{id}/sorgula")
+    @Transactional
+    public Map<String, Object> sorgula(@PathVariable Long id) {
+        return view(service.sorgula(CurrentUser.get().companyId(), id));
+    }
+
     private static Map<String, Object> view(ProfessionalReceipt r) {
         Map<String, Object> m = new java.util.HashMap<>();
         m.put("id", r.getId());
@@ -81,6 +95,11 @@ public class ProfessionalReceiptController {
         m.put("journalEntryId", r.getJournalEntryId());
         m.put("reversalEntryId", r.getReversalEntryId());
         m.put("status", r.getStatus());
+        m.put("ettn", r.getEttn());
+        m.put("edocumentStatus", r.getEdocumentStatus());
+        m.put("edocumentSentAt", r.getEdocumentSentAt());
+        m.put("edocumentError", r.getEdocumentError());
+        m.put("profileType", r.getProfileType());
         return m;
     }
 }

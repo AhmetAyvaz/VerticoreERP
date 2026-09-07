@@ -107,7 +107,7 @@ class SalesOrderServiceIntegrationTest {
     }
 
     private void mockIntegrator() {
-        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
     }
 

@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { BulkInvoiceActionsBar } from './BulkInvoiceActionsBar'
 import { EInvoiceOfficialTemplate } from './EInvoiceOfficialTemplate'
+import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { useMasterData } from '../../hooks/useMasterData'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
@@ -813,15 +814,21 @@ export function InvoiceListPage() {
           </div>
         </Modal>
       )}
-      {eBelgeInvoice && (
-        <Modal title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`} onClose={() => setEBelgeInvoice(null)} wide>
-          <EInvoiceOfficialTemplate
-            invoice={eBelgeInvoice}
-            direction="SALES"
-            company={companyProfile}
-            party={customers.find((c) => c.id === eBelgeInvoice.customerId)}
-          />
-        </Modal>
+      {eBelgeInvoice && eBelgeInvoice.id != null && (
+        <EDocumentViewerModal
+          documentType="SALES_INVOICE"
+          documentId={eBelgeInvoice.id}
+          title={`E-Fatura ${eBelgeInvoice.invoiceNumber}`}
+          onClose={() => setEBelgeInvoice(null)}
+          fallback={
+            <EInvoiceOfficialTemplate
+              invoice={eBelgeInvoice}
+              direction="SALES"
+              company={companyProfile}
+              party={customers.find((c) => c.id === eBelgeInvoice.customerId)}
+            />
+          }
+        />
       )}
       {offsetInvoice && offsetInvoice.customerId != null && (
         <BalanceOffsetModal

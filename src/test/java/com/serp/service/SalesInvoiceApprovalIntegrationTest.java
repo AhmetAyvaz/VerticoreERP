@@ -190,7 +190,7 @@ class SalesInvoiceApprovalIntegrationTest {
     }
 
     private void mockIntegratorSuccess() {
-        when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
     }
 

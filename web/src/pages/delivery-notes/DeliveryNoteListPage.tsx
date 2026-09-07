@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, CalendarRange, CheckCircle2, ChevronDown, FileText, FileOutput, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarRange, CheckCircle2, ChevronDown, FileText, FileOutput, FileScan, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
@@ -13,6 +13,7 @@ import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/Relate
 import { todayLocalDate } from '../../utils/date'
 import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
 import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
+import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { PeriodEndBulkInvoiceDrawer } from '../sales/PeriodEndBulkInvoiceDrawer'
 
 /**
@@ -120,6 +121,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [opsMenuOpen, setOpsMenuOpen] = useState(false)
   const [bulkInvoiceDrawerOpen, setBulkInvoiceDrawerOpen] = useState(false)
   const [detail, setDetail] = useState<DeliveryNote | null>(null)
+  const [eBelgeNote, setEBelgeNote] = useState<DeliveryNote | null>(null)
   const [printMode, setPrintMode] = useState(false)
   // bkz. sınıf yorumu - "Sorgula UX Kuralı": tıklanan satırın id'si burada tutulur, buton
   // ANINDA (senkron) disabled+spinner olur - double-click/mükerrer istek KESİN engellenir.
@@ -585,9 +587,14 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               )}
               {/* GIB_ONAYLANDI (Tam Kabul): Faturalaştır + E-Belge Gör. */}
               {state === 'GIB_ONAYLANDI' && (
-                <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
-                  <FileOutput size={16} />
-                </button>
+                <>
+                  <button type="button" title="Faturalaştır" onClick={() => onFaturalastir(n)}>
+                    <FileOutput size={16} />
+                  </button>
+                  <button type="button" title="e-Belge Gör" onClick={() => setEBelgeNote(n)}>
+                    <FileScan size={16} />
+                  </button>
+                </>
               )}
               {/* KISMI_ONAYLANDI: Kabul Edileni Faturalaştır (aynı /convert-to-*-invoice akışı -
                * bkz. DeliveryNoteToInvoiceService#effectiveQuantity, yalnızca acceptedQuantity
@@ -686,6 +693,24 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
             />
           </div>
         </Modal>
+      )}
+
+      {eBelgeNote && eBelgeNote.id != null && (
+        <EDocumentViewerModal
+          documentType="DESPATCH_ADVICE"
+          documentId={eBelgeNote.id}
+          title={`e-İrsaliye ${eBelgeNote.deliveryNoteNumber}`}
+          onClose={() => setEBelgeNote(null)}
+          fallback={
+            <EDespatchOfficialTemplate
+              note={eBelgeNote}
+              direction={direction}
+              company={companyProfile}
+              party={parties.find((p) => p.id === eBelgeNote.partyId)}
+              products={products}
+            />
+          }
+        />
       )}
 
       {/* bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT & MODULE REFACTORING" master prompt bölüm

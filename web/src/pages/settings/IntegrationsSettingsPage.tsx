@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { Modal } from '../../components/Modal'
 import { Drawer } from '../../components/Drawer'
+import { XmlView } from '../../components/XmlView'
 import { useNotification } from '../../layout/NotificationContext'
 import type {
   IntegrationConfig,
@@ -420,22 +421,26 @@ function Kpi({ label, value }: { label: string; value: string }) {
 }
 
 function PayloadBlock({ title, body }: { title: string; body?: string | null }) {
+  const [raw, setRaw] = useState(false)
   if (!body) return null
+  const looksXml = /^\s*<[?a-zA-Z]/.test(body)
   return (
     <div style={{ marginTop: 6 }}>
-      <div style={{ fontSize: '.75rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>{title}</div>
-      <pre
-        style={{
-          margin: 0,
-          fontSize: '.75rem',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-all',
-          maxHeight: 200,
-          overflow: 'auto',
-        }}
-      >
-        {body}
-      </pre>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span style={{ fontSize: '.75rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>{title}</span>
+        {looksXml && (
+          <button type="button" className="btn btn-link" style={{ padding: 0, fontSize: '.7rem' }} onClick={() => setRaw((v) => !v)}>
+            {raw ? 'UBL XML görünümü' : 'ham metin'}
+          </button>
+        )}
+      </div>
+      {looksXml && !raw ? (
+        <XmlView xml={body} maxHeight={260} />
+      ) : (
+        <pre style={{ margin: 0, fontSize: '.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 220, overflow: 'auto' }}>
+          {body}
+        </pre>
+      )}
     </div>
   )
 }

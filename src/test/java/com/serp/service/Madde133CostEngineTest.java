@@ -113,7 +113,7 @@ class Madde133CostEngineTest {
     @Test
     void salesInvoice_postsBalancedCogsJournal() {
         setMethod("WEIGHTED_AVERAGE");
-        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
 
         Product p = product();

@@ -431,6 +431,36 @@ public class UblXmlBuilder {
                 .replace("'", "&apos;");
     }
 
+    /**
+     * bkz. "Tüm e-Dönüşüm Modülleri" 2 - e-SMM / e-Müstahsil Makbuzu için UBL-TR belge. GİB'in
+     * SelfEmployedInvoice / ProducerReceipt kabusuna tam uyum (XSD/Şematron) sonraki fazdadır;
+     * bu, Invoice şablonu üzerinden yapılandırılmış, well-formed, GVK 94 stopajlı bir belgedir.
+     *
+     * @param smm  {@code true} = e-SMM (KDV var), {@code false} = e-Müstahsil (KDV yok)
+     * @param sellerIsCompany  belgeyi düzenleyen firma (SMM'de hizmeti ALAN, makbuzu düzenleyen)
+     * @param party  serbest meslek erbabı / çiftçi (TCKN)
+     */
+    public String buildProfessionalReceiptXml(String documentId, String uuid, LocalDate issueDate, boolean smm,
+            Party sellerIsCompany, Party party, String description,
+            BigDecimal gross, BigDecimal vatRate, BigDecimal vatAmount,
+            BigDecimal withholdingAmount, BigDecimal netPayable) {
+        String typeCode = smm ? "SERBESTMESLEKMAKBUZU" : "MUSTAHSILMAKBUZU";
+        Line line = new Line(
+                smm ? "SMM" : "MSM", blankToDash(description == null ? (smm ? "Serbest meslek hizmeti" : "Zirai ürün alımı") : description),
+                "C62", BigDecimal.ONE, gross, gross,
+                smm ? nz(vatRate) : BigDecimal.ZERO, smm ? nz(vatAmount) : BigDecimal.ZERO,
+                null,
+                smm ? "0011" : "0012",   // GVK 94 - serbest meslek / zirai kazanç tevkifat kodları
+                null, null, null, null, null, null, null);
+        InvoiceUbl d = new InvoiceUbl(documentId, uuid, issueDate, typeCode, "TEMELFATURA", "TRY",
+                null, sellerIsCompany, party, List.of(line),
+                gross, smm ? nz(vatAmount) : BigDecimal.ZERO, netPayable,
+                nz(withholdingAmount), BigDecimal.ZERO,
+                null, null, null, null, null, null, null, null, null,
+                description);
+        return buildInvoiceXml(d);
+    }
+
     public static String newUuid() {
         return java.util.UUID.randomUUID().toString();
     }

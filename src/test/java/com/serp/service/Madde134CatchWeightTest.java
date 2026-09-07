@@ -90,7 +90,7 @@ class Madde134CatchWeightTest {
     @Test
     void catchWeightLine_decrementsStockByActualWeight() {
         setParam("INV_VALUATION_METHOD", "WEIGHTED_AVERAGE");
-        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any()))
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
                 .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
 
         Product p = product(true);
