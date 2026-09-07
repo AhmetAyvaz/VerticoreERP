@@ -219,13 +219,13 @@ public class UyumsoftEInvoiceClient {
 
     // ── endpoint yönlendirme ──
 
-    private record Route(String url, String interfaceName, String operation) {
+    record Route(String url, String interfaceName, String operation) {
         Route withOperation(String op) {
             return new Route(url, interfaceName, op);
         }
     }
 
-    private Route routeFor(IntegrationContext ctx, DocumentKind kind, String profileType) {
+    Route routeFor(IntegrationContext ctx, DocumentKind kind, String profileType) {
         String base = trimSlash(ctx.get("baseUrl", DEFAULT_BASE_URL));
         String basicPath = ctx.get("basicIntegrationPath", DEFAULT_BASIC_PATH);
         String archivePath = ctx.get("eArchivePath", DEFAULT_EARCHIVE_PATH);

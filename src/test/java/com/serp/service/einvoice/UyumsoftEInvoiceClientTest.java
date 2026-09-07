@@ -2,9 +2,13 @@ package com.serp.service.einvoice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.serp.domain.integration.IntegrationCategory;
+import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
+import com.serp.service.integration.IntegrationContext;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +45,39 @@ class UyumsoftEInvoiceClientTest {
         assertThat(UyumsoftEInvoiceClient.profileFromUbl(
                 "<Invoice><cbc:ProfileID>EARSIVFATURA</cbc:ProfileID></Invoice>")).isEqualTo("EARSIVFATURA");
         assertThat(UyumsoftEInvoiceClient.profileFromUbl("<Invoice/>")).isNull();
+    }
+
+    private static IntegrationContext ctx(Map<String, String> values) {
+        return new IntegrationContext(1L, 9L, IntegrationCategory.E_TRANSFORMATION, "UYUMSOFT", true, values);
+    }
+
+    @Test
+    void routeFor_selectsEndpointAndOperationByDocumentTypeAndProfile() {
+        var c = new UyumsoftEInvoiceClient();
+        var base = Map.of("baseUrl", "https://ef.uyumsoft.com.tr");
+
+        var eFatura = c.routeFor(ctx(base), DocumentKind.SALES_INVOICE, "TEMELFATURA");
+        assertThat(eFatura.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/BasicIntegrationServer.svc");
+        assertThat(eFatura.operation()).isEqualTo("SendInvoice");
+
+        var eArsiv = c.routeFor(ctx(base), DocumentKind.SALES_INVOICE, "EARSIVFATURA");
+        assertThat(eArsiv.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/EArchiveServer.svc");
+        assertThat(eArsiv.operation()).isEqualTo("SaveEArchiveInvoice");
+
+        var eIrsaliye = c.routeFor(ctx(base), DocumentKind.DESPATCH_ADVICE, "TEMELIRSALIYE");
+        assertThat(eIrsaliye.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/BasicIntegrationServer.svc");
+        assertThat(eIrsaliye.operation()).isEqualTo("SendDespatchAdvice");
+
+        // e-SMM: config yoksa BasicIntegration/SendInvoice fallback
+        var smmFallback = c.routeFor(ctx(base), DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
+        assertThat(smmFallback.operation()).isEqualTo("SendInvoice");
+
+        // e-SMM: config varsa özel endpoint
+        var smmConfigured = c.routeFor(
+                ctx(Map.of("baseUrl", "https://ef.uyumsoft.com.tr", "eSmmPath", "/Services/ESmm.svc", "eSmmOperation", "SendSmm")),
+                DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
+        assertThat(smmConfigured.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/ESmm.svc");
+        assertThat(smmConfigured.operation()).isEqualTo("SendSmm");
     }
 
     @Test

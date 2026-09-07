@@ -6,6 +6,17 @@ import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
+import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
+
+/** bkz. "Tüm e-Dönüşüm Modülleri" 2.A - status (iş/muhasebe) + edocumentStatus (e-belge) → 7 statü. */
+function lifecycleLabel(status: string, ed: string): { label: string; cls: string } {
+  if (status === 'CANCELLED' || ed === 'CANCELLED') return { label: 'İPTAL EDİLDİ', cls: 'status-badge-gray' }
+  if (ed === 'REJECTED') return { label: 'REDDEDİLDİ / HATA', cls: 'status-rejected' }
+  if (ed === 'CONFIRMED') return { label: 'KESİNLEŞTİ', cls: 'status-approved' }
+  if (ed === 'PENDING') return { label: 'CEVAP BEKLENİYOR', cls: 'status-badge-blue' }
+  if (status === 'POSTED') return { label: 'ONAYLANDI', cls: 'status-approved' }
+  return { label: 'KAYDEDİLDİ', cls: 'status-badge-amber' }
+}
 
 /**
  * bkz. PROGRESS madde 140 - e-SMM / e-Müstahsil Makbuzu girişi artık MODAL/INLINE FORM DEĞİL,
@@ -25,8 +36,12 @@ export function ProfessionalReceiptFormPage() {
 
   const [loaded, setLoaded] = useState(!id)
   const [status, setStatus] = useState('DRAFT')
+  const [edocumentStatus, setEdocumentStatus] = useState('NONE')
+  const [edocumentError, setEdocumentError] = useState<string | null>(null)
+  const [ettn, setEttn] = useState<string | null>(null)
   const [receiptNumber, setReceiptNumber] = useState<string | undefined>()
-  const [saving, setSaving] = useState<'' | 'draft' | 'approve'>('')
+  const [saving, setSaving] = useState<'' | 'draft' | 'approve' | 'gib'>('')
+  const [eBelgeOpen, setEBelgeOpen] = useState(false)
 
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
 
@@ -52,6 +67,9 @@ export function ProfessionalReceiptFormPage() {
     apiClient.get<ProfessionalReceipt>(`/api/accounting/professional-receipts/${id}`).then((r) => {
       const v = r.data
       setStatus(v.status ?? 'DRAFT')
+      setEdocumentStatus(v.edocumentStatus ?? 'NONE')
+      setEdocumentError(v.edocumentError ?? null)
+      setEttn(v.ettn ?? null)
       setReceiptNumber(v.receiptNumber)
       setReceiptType(v.receiptType)
       setReceiptDate(v.receiptDate)
@@ -129,6 +147,31 @@ export function ProfessionalReceiptFormPage() {
         message: e.response?.data?.message ?? 'Makbuz kaydedildi ancak onay başarısız oldu. Listeden düzeltip tekrar deneyin.',
       })
       navigate('/accounting/operations/professional-receipts')
+    } finally {
+      setSaving('')
+    }
+  }
+
+  const reloadReceipt = () => {
+    if (!id) return
+    apiClient.get<ProfessionalReceipt>(`/api/accounting/professional-receipts/${id}`).then((r) => {
+      setStatus(r.data.status ?? 'DRAFT')
+      setEdocumentStatus(r.data.edocumentStatus ?? 'NONE')
+      setEdocumentError(r.data.edocumentError ?? null)
+      setEttn(r.data.ettn ?? null)
+    })
+  }
+
+  const gibAction = async (action: 'send-to-gib' | 'sorgula', okMsg: string) => {
+    if (!id) return
+    setSaving('gib')
+    try {
+      await apiClient.post(`/api/accounting/professional-receipts/${id}/${action}`)
+      showNotification({ type: 'success', title: 'Tamam', message: okMsg })
+      reloadReceipt()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: e.response?.data?.message ?? 'Hata' })
     } finally {
       setSaving('')
     }
@@ -212,25 +255,62 @@ export function ProfessionalReceiptFormPage() {
             <span className="status-badge status-default">Net Ödenecek: {formatMoney(netPreview)}</span>
           </div>
 
-          <div className="card-actions">
-            {readOnly ? (
-              <span className="form-hint">
-                Bu makbuz {status === 'POSTED' ? 'ONAYLANDI' : 'İPTAL'} durumundadır; salt-okunur görüntüleniyor.
-              </span>
-            ) : (
-              <>
-                <button type="button" className="btn btn-secondary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
-                  {saving === 'draft' ? 'Kaydediliyor...' : 'Taslak Olarak Kaydet'}
-                </button>
-                <button type="button" className="btn btn-primary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
-                  {saving === 'approve' ? 'İşleniyor...' : 'Onayla ve Muhasebeleştir'}
-                </button>
-                {!canSave && <span className="form-hint">Taraf, brüt tutar ve ödeme hesabı zorunludur.</span>}
-              </>
+          {!readOnly && (
+            <div className="card-actions">
+              <button type="button" className="btn btn-secondary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
+                {saving === 'draft' ? 'Kaydediliyor...' : 'Taslak Olarak Kaydet'}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
+                {saving === 'approve' ? 'İşleniyor...' : 'Onayla ve Muhasebeleştir'}
+              </button>
+              {!canSave && <span className="form-hint">Taraf, brüt tutar ve ödeme hesabı zorunludur.</span>}
+            </div>
+          )}
+        </fieldset>
+
+        {/* bkz. "Tüm e-Dönüşüm Modülleri" - e-belge aksiyonları fieldset DIŞINDA (readOnly disable etmesin). */}
+        {readOnly && (
+          <div className="card-actions" style={{ flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            {(() => {
+              const lc = lifecycleLabel(status, edocumentStatus)
+              return <span className={`status-badge ${lc.cls}`}>{lc.label}</span>
+            })()}
+            {ettn && <span className="form-hint" style={{ fontFamily: 'monospace' }}>ETTN: {ettn}</span>}
+            {edocumentError && <span className="form-error" style={{ width: '100%' }}>{edocumentError}</span>}
+            {status === 'POSTED' && (edocumentStatus === 'NONE' || edocumentStatus === 'REJECTED') && (
+              <button type="button" className="btn btn-primary" disabled={saving !== ''}
+                onClick={() => gibAction('send-to-gib', "Makbuz GİB'e gönderildi, yanıt bekleniyor.")}>
+                {saving === 'gib' ? 'Gönderiliyor...' : edocumentStatus === 'REJECTED' ? "Tekrar GİB'e Gönder" : "GİB'e Gönder"}
+              </button>
+            )}
+            {edocumentStatus === 'PENDING' && (
+              <button type="button" className="btn btn-secondary" disabled={saving !== ''}
+                onClick={() => gibAction('sorgula', 'Makbuz durumu güncellendi.')}>
+                {saving === 'gib' ? 'Sorgulanıyor...' : 'Durum Sorgula'}
+              </button>
+            )}
+            {(edocumentStatus === 'CONFIRMED' || edocumentStatus === 'REJECTED') && (
+              <button type="button" className="btn btn-secondary" onClick={() => setEBelgeOpen(true)}>
+                e-Belge Gör
+              </button>
             )}
           </div>
-        </fieldset>
+        )}
       </div>
+
+      {eBelgeOpen && id != null && (
+        <EDocumentViewerModal
+          documentType={receiptType === 'SMM' ? 'E_SMM' : 'E_MUSTAHSIL'}
+          documentId={id}
+          title={`${receiptType === 'SMM' ? 'e-SMM' : 'e-Müstahsil'} ${receiptNumber ?? ''}`}
+          onClose={() => setEBelgeOpen(false)}
+          fallback={
+            <div style={{ padding: 'var(--space-4)', color: 'var(--color-text-muted)' }}>
+              Entegratörden resmi çıktı henüz alınmadı. "UBL XML" sekmesinden giden belgeyi görebilirsiniz.
+            </div>
+          }
+        />
+      )}
     </div>
   )
 }

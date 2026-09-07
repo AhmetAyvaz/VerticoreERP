@@ -2251,7 +2251,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `WorkflowSettingsPage`'e `side_effects` alanı (declaratif metadata; yan-etki orkestrasyonu ilgili
     serviste kalır — bilinçli karar). `mvn -o test` **463/463**.
 
-- [ ] 151. chore: **test.md denetim bulgularının kapatılması + kalıntı temizlik** (test.md §0).
+- [x] 151. chore: **test.md denetim bulgularının kapatılması + kalıntı temizlik** (test.md §0).
   - **SEC-01-R** (sır at-rest şifreleme): `SecretCrypto` (AES-256-GCM, `SERP_SECRET_KEY` / dev-key
     fallback — `EdefterSecretService` şeması) + `SecretCodec` @Component. Saklama `gcm:v1:iv:ct`.
     `SystemParameterService.getString` şeffaf decrypt (prefix kontrolü); `SystemParameterController`
@@ -2364,6 +2364,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     GİB'e Gönder / Durum Sorgula / e-Belge Gör butonları.
   - **Log drawer XML viewer** (`IntegrationsSettingsPage`): `PayloadBlock` XML tespit edip `XmlView`
     ile syntax-highlight gösteriyor ("ham metin ↔ UBL XML" toggle).
+  - **`ProfessionalReceiptFormPage`** (aynı iş, devam): salt-okunur (ONAYLANDI+) makbuz formunda da
+    7-statü rozeti + ETTN + GİB'e Gönder / Durum Sorgula / e-Belge Gör butonları (liste ile tutarlı).
+  - **Ek test**: `UyumsoftEInvoiceClientTest.routeFor_...` (e-Fatura↔BasicIntegrationServer.svc·SendInvoice,
+    e-Arşiv↔EArchiveServer.svc·SaveEArchiveInvoice, e-İrsaliye↔SendDespatchAdvice, e-SMM config/fallback),
+    `EDocumentControllerTest` (3 — detay+XML+Content-Disposition, official-html 404, bilinmeyen belge 404).
   - **e-Defter kontrolü**: mevcut altyapı zaten tam — `GET /periods/{id}/submission-status` (GİB durum
     sorgu job'u), `GET /periods/{id}/artifacts` + `GET /artifacts/{id}/download` (Berat XML dahil, SHA256
     header). Değişiklik gerekmedi.
