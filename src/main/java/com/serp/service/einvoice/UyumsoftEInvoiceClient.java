@@ -92,19 +92,20 @@ public class UyumsoftEInvoiceClient {
                 </tem:%s>
                 """.formatted(route.operation, xmlEscape(localId), zipB64, xmlEscape(localId), route.operation);
 
-        HttpResponse<String> resp = call(ctx, route, body);
-        if (resp == null) {
-            return new IntegratorSendResult(false, null, null, "Uyumsoft servisine erişilemedi (" + route.url + ").");
+        HttpCall resp = call(ctx, route, body);
+        if (resp.status() == null) {
+            return new IntegratorSendResult(false, null, null,
+                    "Uyumsoft servisine (" + route.url + ") erişilemedi: " + resp.error());
         }
         String fault = faultOf(resp.body());
-        if (fault != null || resp.statusCode() >= 400) {
-            return new IntegratorSendResult(false, resp.statusCode(), clip(resp.body()),
-                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
+        if (fault != null || resp.status() >= 400) {
+            return new IntegratorSendResult(false, resp.status(), clip(resp.body()),
+                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
         }
-        Matcher ok = SEND_OK.matcher(resp.body());
+        Matcher ok = SEND_OK.matcher(resp.body() == null ? "" : resp.body());
         boolean success = !ok.find() || "true".equalsIgnoreCase(ok.group(1));
         String msg = firstGroup(MESSAGE, resp.body());
-        return new IntegratorSendResult(success, resp.statusCode(), clip(resp.body()),
+        return new IntegratorSendResult(success, resp.status(), clip(resp.body()),
                 success ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"),
                 localId, firstGroup(ENVELOPE_ID, resp.body()), firstGroup(GIB_DOC_NO, resp.body()),
                 parseInt(firstGroup(GIB_CODE, resp.body())));
@@ -122,14 +123,14 @@ public class UyumsoftEInvoiceClient {
                 </tem:%s>
                 """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
 
-        HttpResponse<String> resp = call(ctx, route.withOperation(op), body);
-        if (resp == null) {
-            return new IntegratorQueryResult(false, null, "Uyumsoft servisine erişilemedi.");
+        HttpCall resp = call(ctx, route.withOperation(op), body);
+        if (resp.status() == null) {
+            return new IntegratorQueryResult(false, null, "Uyumsoft servisine erişilemedi: " + resp.error());
         }
         String fault = faultOf(resp.body());
-        if (fault != null || resp.statusCode() >= 400) {
+        if (fault != null || resp.status() >= 400) {
             return new IntegratorQueryResult(false, null,
-                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
+                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
         }
         Integer gibCode = parseInt(firstGroup(GIB_CODE, resp.body()));
         String stateText = firstGroup(STATE_TEXT, resp.body());
@@ -162,13 +163,13 @@ public class UyumsoftEInvoiceClient {
                 </tem:%s>
                 """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
 
-        HttpResponse<String> resp = call(ctx, route, body);
-        if (resp == null) {
-            return OfficialOutput.unavailable("Uyumsoft servisine erişilemedi.");
+        HttpCall resp = call(ctx, route, body);
+        if (resp.status() == null) {
+            return OfficialOutput.unavailable("Uyumsoft servisine erişilemedi: " + resp.error());
         }
         String fault = faultOf(resp.body());
-        if (fault != null || resp.statusCode() >= 400) {
-            return OfficialOutput.unavailable("Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
+        if (fault != null || resp.status() >= 400) {
+            return OfficialOutput.unavailable("Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
         }
         String signed = decodeMaybeBase64(firstGroup(SIGNED_XML, resp.body()));
         String html = decodeMaybeBase64(firstGroup(HTML_OUT, resp.body()));
@@ -178,14 +179,31 @@ public class UyumsoftEInvoiceClient {
         return new OfficialOutput(true, signed, html, null);
     }
 
-    /** bkz. IntegrationProviderHandler.healthCheck. */
+    /**
+     * bkz. "Uyumsoft Health Check & Connection Fix" - WCF {@code .svc} servisleri ham HTTP GET/ping'e
+     * yanıt vermez (UNREACHABLE'a yol açar). Sıra: (1) {@code {url}?wsdl} GET → HTTP 200 = ERİŞİLEBİLİR;
+     * (2) WSDL çekilemezse minimal kimlik-doğrulamalı SOAP POST ({@code GetInboxInvoiceList}) - hem
+     * erişim hem kullanıcı adı/şifre doğrular; (3) ikisi de başarısızsa GERÇEK hata (SSL/DNS/404/timeout)
+     * mesaja yansıtılır. TLS 1.2/1.3 + HTTP/1.1 zorunlu ({@link #httpClient}).
+     */
     public IntegrationResult healthCheck(IntegrationContext ctx) {
         if (ctx.get("username", "").isBlank() || ctx.get("password", "").isBlank()) {
             return IntegrationResult.notConfigured("Uyumsoft kullanıcı adı / şifre girilmedi.");
         }
-        Route route = routeFor(ctx, DocumentKind.SALES_INVOICE, null).withOperation("GetInboxInvoiceList");
+        Route route = routeFor(ctx, DocumentKind.SALES_INVOICE, null);
+        int timeoutMs = ctx.getInt("timeoutMs", 30000);
+
+        // (1) WSDL GET — .svc servisinin ayakta olduğunu en güvenilir kanıtlayan yöntem.
+        String wsdlUrl = route.url + (route.url.contains("?") ? "&wsdl" : "?wsdl");
+        HttpCall wsdl = httpGet(wsdlUrl, timeoutMs);
+        boolean wsdlOk = wsdl.status() != null && wsdl.status() == 200
+                && wsdl.body() != null
+                && (wsdl.body().contains("wsdl:definitions") || wsdl.body().contains("<definitions")
+                        || wsdl.body().contains("WSDL"));
+
+        // (2) Kimlik doğrulamalı minimal SOAP POST.
         String today = java.time.LocalDate.now().toString();
-        String body = """
+        String soapBody = """
                 <tem:GetInboxInvoiceList>
                   <tem:parameters>
                     <tem:StartDate>%sT00:00:00</tem:StartDate>
@@ -193,28 +211,31 @@ public class UyumsoftEInvoiceClient {
                   </tem:parameters>
                 </tem:GetInboxInvoiceList>
                 """.formatted(today, today);
+        HttpCall soap = call(ctx, route.withOperation("GetInboxInvoiceList"), soapBody);
 
-        HttpResponse<String> resp = call(ctx, route, body);
-        if (resp == null) {
-            return IntegrationResult.unreachable("Uyumsoft servisine (" + route.url + ") erişilemedi.");
-        }
-        String fault = faultOf(resp.body());
+        String fault = soap.body() == null ? null : firstGroup(FAULT, soap.body());
         boolean authLike = fault != null
-                && fault.toLowerCase(java.util.Locale.ROOT).matches(".*(yetki|auth|credential|kullan|şifre|password|login).*");
-        if (resp.statusCode() == 401 || resp.statusCode() == 403 || authLike) {
-            return new IntegrationResult("AUTH_ERROR", resp.statusCode(), clip(resp.body()),
-                    "Uyumsoft kimlik doğrulaması reddedildi: " + (fault != null ? fault : "HTTP " + resp.statusCode()));
+                && fault.toLowerCase(java.util.Locale.ROOT).matches(".*(yetki|auth|credential|kullan|şifre|password|login|unauthorized).*");
+        if ((soap.status() != null && (soap.status() == 401 || soap.status() == 403)) || authLike) {
+            return new IntegrationResult("AUTH_ERROR", soap.status(), clip(soap.body()),
+                    "Uyumsoft servisine erişildi ancak kimlik doğrulama reddedildi: "
+                            + (fault != null ? fault : "HTTP " + soap.status()));
         }
-        if (fault != null) {
-            log.info("Uyumsoft health-check SOAP fault (bağlantı sağlıklı): {}", fault);
-            return new IntegrationResult("HEALTHY", resp.statusCode(), clip(resp.body()),
-                    "Servise erişildi; operasyon yanıtı: " + fault);
+        // SOAP yanıt verdi (fault dahil) veya WSDL 200 → servis ayakta, bağlantı sağlıklı.
+        if (soap.status() != null && soap.status() < 500) {
+            return new IntegrationResult("HEALTHY", soap.status(), clip(soap.body()),
+                    fault != null ? "Servise erişildi (operasyon yanıtı: " + fault + ")" : "Servise erişildi.");
         }
-        if (resp.statusCode() < 500) {
-            return new IntegrationResult("HEALTHY", resp.statusCode(), clip(resp.body()), null);
+        if (wsdlOk) {
+            return new IntegrationResult("HEALTHY", 200, null, "WSDL erişilebilir (" + wsdlUrl + ").");
         }
-        return new IntegrationResult("UNREACHABLE", resp.statusCode(), clip(resp.body()),
-                "Uyumsoft HTTP " + resp.statusCode() + " döndü.");
+        // Her iki yol da başarısız - gerçek nedeni göster.
+        String why = soap.error() != null ? soap.error()
+                : (wsdl.error() != null ? wsdl.error()
+                        : "HTTP " + (soap.status() != null ? soap.status() : wsdl.status()));
+        return new IntegrationResult("UNREACHABLE", soap.status() != null ? soap.status() : wsdl.status(),
+                clip(soap.body() != null ? soap.body() : wsdl.body()),
+                "Uyumsoft servisine (" + route.url + ") erişilemedi: " + why);
     }
 
     // ── endpoint yönlendirme ──
@@ -248,13 +269,46 @@ public class UyumsoftEInvoiceClient {
         };
     }
 
-    // ── SOAP çekirdeği ──
+    // ── HTTP / SOAP çekirdeği ──
 
-    private HttpResponse<String> call(IntegrationContext ctx, Route route, String bodyXml) {
+    /** HTTP yanıtı + (varsa) taşıma hatası. {@code status == null} → istek hiç tamamlanmadı ({@code error} dolu). */
+    record HttpCall(Integer status, String body, String error) {}
+
+    /**
+     * bkz. "Uyumsoft Health Check & Connection Fix" 3 - TLS 1.2/1.3 zorunlu + HTTP/1.1 (WCF {@code .svc}
+     * servisleri HTTP/2 ile sorun çıkarabilir).
+     */
+    private static HttpClient httpClient(int timeoutMs) {
+        javax.net.ssl.SSLParameters sp = new javax.net.ssl.SSLParameters();
+        sp.setProtocols(new String[] {"TLSv1.3", "TLSv1.2"});
+        return HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofMillis(timeoutMs))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .sslParameters(sp)
+                .build();
+    }
+
+    private HttpCall httpGet(String url, int timeoutMs) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofMillis(timeoutMs))
+                    .header("Accept", "text/xml, application/xml, */*")
+                    .GET()
+                    .build();
+            HttpResponse<String> r = httpClient(timeoutMs).send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return new HttpCall(r.statusCode(), r.body(), null);
+        } catch (Exception e) {
+            log.warn("Uyumsoft GET başarısız ({}): {}", url, e.toString());
+            return new HttpCall(null, null, describe(e));
+        }
+    }
+
+    private HttpCall call(IntegrationContext ctx, Route route, String bodyXml) {
         int timeoutMs = ctx.getInt("timeoutMs", 30000);
         String envelope = envelope(ctx.get("username", ""), ctx.get("password", ""), bodyXml);
         try {
-            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build();
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(route.url))
                     .timeout(Duration.ofMillis(timeoutMs))
@@ -262,11 +316,28 @@ public class UyumsoftEInvoiceClient {
                     .header("SOAPAction", "\"" + NS + route.interfaceName + "/" + route.operation + "\"")
                     .POST(HttpRequest.BodyPublishers.ofString(envelope, StandardCharsets.UTF_8))
                     .build();
-            return client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> r = httpClient(timeoutMs).send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return new HttpCall(r.statusCode(), r.body(), null);
         } catch (Exception e) {
             log.warn("Uyumsoft SOAP çağrısı başarısız ({} {}): {}", route.operation, route.url, e.toString());
-            return null;
+            return new HttpCall(null, null, describe(e));
         }
+    }
+
+    private static String describe(Exception e) {
+        if (e instanceof javax.net.ssl.SSLException) {
+            return "TLS/SSL el sıkışma hatası: " + e.getMessage();
+        }
+        if (e instanceof java.net.UnknownHostException) {
+            return "Sunucu adı çözülemedi (DNS): " + e.getMessage();
+        }
+        if (e instanceof java.net.ConnectException) {
+            return "Bağlantı reddedildi: " + e.getMessage();
+        }
+        if (e instanceof java.net.http.HttpTimeoutException || e instanceof java.net.SocketTimeoutException) {
+            return "Zaman aşımı.";
+        }
+        return e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
     }
 
     static String envelope(String username, String password, String bodyXml) {

@@ -2381,6 +2381,18 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     XSD/Şematron tam uyumu + Uyumsoft e-SMM SOAP operasyon adları sonraki faz (config alanları hazır).
     Uyumsoft `SendInvoice`/`GetInvoiceStatus`/`GetOutputDocument` response alan adları WSDL'e göre
     ayarlanabilir (auth/ZIP/routing mekaniği doğru).
+  - **Health Check & Bağlantı Düzeltmesi** ✅ (aynı oturum, kullanıcı: "Uyumsoft Health Check &
+    Connection Fix" — bağlantı testi "UNREACHABLE" dönüyordu). Kök neden: WCF `.svc` servisleri ham
+    HTTP GET/ping'e yanıt vermiyor + eski `call()` istisnayı yutup `null` döndürüyordu (gerçek neden
+    kayboluyordu). `UyumsoftEInvoiceClient` düzeltmeleri: (1) `healthCheck()` önce `{url}?wsdl` GET
+    dener (HTTP 200 + WSDL gövdesi → ERİŞİLEBİLİR), sonra kimlik doğrulamalı minimal `GetInboxInvoiceList`
+    SOAP POST (401/403 veya auth-fault → `AUTH_ERROR`; status < 500 → `HEALTHY`), ikisi de olmazsa
+    GERÇEK hatayı (`UNREACHABLE` + SSL/DNS/404/timeout mesajı) yüzeye çıkarır. (2) `call()` artık
+    `HttpResponse<String>` yerine `record HttpCall(Integer status, String body, String error)` döndürür;
+    `status == null` = istek hiç tamamlanmadı. (3) `httpClient(timeoutMs)` fabrikası: `HttpClient.Version.HTTP_1_1`
+    + `SSLParameters.setProtocols({"TLSv1.3","TLSv1.2"})` + `followRedirects(NORMAL)`. (4) `describe(Exception)`
+    — SSLException/UnknownHostException/ConnectException/timeout → Türkçe tanı mesajları. `send()`/`query()`/
+    `fetchOfficialOutput()` `HttpCall`'a uyarlandı. `mvn -o test` **480/480**, `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
