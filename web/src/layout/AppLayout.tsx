@@ -201,6 +201,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/operations/period-end-close': CalendarRange,
   '/accounting/operations/note-rediscount': Percent,
   '/finance/meal-tickets': CreditCard,
+  '/finance/meal-tickets/reconciliation': CreditCard,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
@@ -390,6 +391,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/warehouse-locations',
   '/settings/document-templates',
   '/finance/meal-tickets',
+  '/finance/meal-tickets/reconciliation',
   '/inventory/reports/traceability',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',

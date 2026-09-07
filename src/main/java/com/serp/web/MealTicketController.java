@@ -30,6 +30,22 @@ public class MealTicketController {
         return providerView(service.saveProvider(CurrentUser.get().companyId(), body));
     }
 
+    // bkz. "UI/UX Standardizasyonu" yönergesi madde F - Firma Listesi + tam sayfa form.
+    @GetMapping("/providers/{id}")
+    public Map<String, Object> provider(@PathVariable Long id) {
+        return providerView(service.getProvider(CurrentUser.get().companyId(), id));
+    }
+
+    @PutMapping("/providers/{id}")
+    public Map<String, Object> updateProvider(@PathVariable Long id, @RequestBody MealTicketProvider body) {
+        return providerView(service.updateProvider(CurrentUser.get().companyId(), id, body));
+    }
+
+    @PatchMapping("/providers/{id}/status")
+    public Map<String, Object> setProviderStatus(@PathVariable Long id, @RequestParam boolean active) {
+        return providerView(service.setProviderActive(CurrentUser.get().companyId(), id, active));
+    }
+
     @GetMapping("/settlements")
     public List<Map<String, Object>> settlements() {
         return service.settlements(CurrentUser.get().companyId()).stream().map(MealTicketController::settlementView).toList();

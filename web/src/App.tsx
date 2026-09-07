@@ -32,6 +32,8 @@ import { WmsCapacityReportPage } from './pages/wms/WmsCapacityReportPage'
 import { WmsLocationInventoryReportPage } from './pages/wms/WmsLocationInventoryReportPage'
 import { StockVoucherFormPage } from './pages/inventory/StockVoucherFormPage'
 import { WarehouseLocationsPage } from './pages/inventory/WarehouseLocationsPage'
+import { MealTicketProviderFormPage } from './pages/finance/MealTicketProviderFormPage'
+import { MealTicketProvidersPage } from './pages/finance/MealTicketProvidersPage'
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
@@ -215,7 +217,11 @@ function App() {
           <Route path="purchases/reports/movements" element={<PurchaseTransactionsPage />} />
           <Route path="inventory/reports/movements" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
-          <Route path="finance/meal-tickets" element={<MealTicketReconciliationPage />} />
+          {/* bkz. "UI/UX Standardizasyonu" yönergesi madde F - Yemek Çeki 2 sayfaya bölündü. */}
+          <Route path="finance/meal-tickets" element={<MealTicketProvidersPage />} />
+          <Route path="finance/meal-tickets/providers/new" element={<MealTicketProviderFormPage />} />
+          <Route path="finance/meal-tickets/providers/:id/edit" element={<MealTicketProviderFormPage />} />
+          <Route path="finance/meal-tickets/reconciliation" element={<MealTicketReconciliationPage />} />
           <Route path="accounting/reports/transactions" element={<AccountingTransactionsPage />} />
           {/* bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR
            * EKRANININ EKLENMESİ" (madde 69) - eski, tekil "Satış Raporu" (/sales/reports,

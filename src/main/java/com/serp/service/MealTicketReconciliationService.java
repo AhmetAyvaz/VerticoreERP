@@ -71,6 +71,33 @@ public class MealTicketReconciliationService {
         return providerRepository.save(p);
     }
 
+    /** bkz. "UI/UX Standardizasyonu" yönergesi madde F - Firma Listesi + tam sayfa form için. */
+    public MealTicketProvider getProvider(Long companyId, Long id) {
+        return loadProvider(companyId, id);
+    }
+
+    @Transactional
+    public MealTicketProvider updateProvider(Long companyId, Long id, MealTicketProvider patch) {
+        MealTicketProvider p = loadProvider(companyId, id);
+        p.setName(patch.getName());
+        p.setCode(patch.getCode());
+        p.setCommissionRate(nz(patch.getCommissionRate()));
+        p.setCommissionVatRate(nz(patch.getCommissionVatRate()));
+        p.setReceivableAccount(
+                patch.getReceivableAccount() == null || patch.getReceivableAccount().isBlank()
+                        ? "108.02" : patch.getReceivableAccount());
+        p.setSettlementBankAccountId(patch.getSettlementBankAccountId());
+        p.setSettlementDay(patch.getSettlementDay());
+        return providerRepository.save(p);
+    }
+
+    @Transactional
+    public MealTicketProvider setProviderActive(Long companyId, Long id, boolean active) {
+        MealTicketProvider p = loadProvider(companyId, id);
+        p.setIsActive(active);
+        return providerRepository.save(p);
+    }
+
     /** Önizleme: verilen dönemde firmadan tahsil edilmiş, henüz mutabakata girmemiş toplam +
      * komisyon + KDV + net hakediş. Fiş ÜRETMEZ. */
     public Preview preview(Long companyId, Long providerId, LocalDate from, LocalDate to) {

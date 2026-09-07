@@ -231,7 +231,9 @@ public class MenuService {
             // (bkz. JournalEntryListPage.tsx) - rotalar/backend DEĞİŞMEDİ, yalnızca sidebar
             // girişleri kaldırıldı.
             // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008] / [TC-POS-004]) - yemek çeki firması mutabakat.
-            MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Mutabakat", "FINANCE"),
+            // bkz. "UI/UX Standardizasyonu" yönergesi madde F - Yemek Çeki modülü 2 sayfaya bölündü.
+            MenuEntryDefinition.always("/finance/meal-tickets", "Yemek Çeki Firma Listesi", "FINANCE"),
+            MenuEntryDefinition.always("/finance/meal-tickets/reconciliation", "Yemek Çeki Dönem Mutabakatı", "FINANCE"),
             // bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-009]) - alt defter ↔ mizan mutabakatı.
             MenuEntryDefinition.always("/accounting/reports/sub-ledger-reconciliation", "Alt Defter / Mizan Mutabakatı", "ACCOUNTING"),
             // bkz. PROGRESS madde 135 ([TC-VERGI-142/143]) - Ba/Bs + KDV1 + Muhtasar beyanname hazırlık.
