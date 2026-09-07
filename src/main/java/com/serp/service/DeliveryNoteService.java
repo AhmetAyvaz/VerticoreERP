@@ -6,7 +6,6 @@ import com.serp.domain.company.Company;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteState;
-import com.serp.domain.deliverynote.DeliveryNoteStateMachine;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
@@ -64,6 +63,9 @@ public class DeliveryNoteService {
     private final StockLotService stockLotService;
     // bkz. PROGRESS madde 141 - WMS otomatik taslak tetikleme (bkz. DomainEventType.DELIVERY_NOTE_CREATED).
     private final DomainEventDispatcher domainEventDispatcher;
+    private final WorkflowEngine workflowEngine;
+
+    private static final String DOC_TYPE = "DELIVERY_NOTE";
 
     public DeliveryNoteService(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -79,7 +81,9 @@ public class DeliveryNoteService {
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
             OrderFulfillmentService orderFulfillmentService,
             StockLotService stockLotService,
-            DomainEventDispatcher domainEventDispatcher) {
+            DomainEventDispatcher domainEventDispatcher,
+            WorkflowEngine workflowEngine) {
+        this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
         this.domainEventDispatcher = domainEventDispatcher;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -284,7 +288,7 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
-        DeliveryNoteStateMachine.assertTransition(dn.getState(), DeliveryNoteState.TASLAK);
+        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name());
         boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI;
         if (stockWasApplied) {
             reverseStock(dn);
@@ -447,7 +451,7 @@ public class DeliveryNoteService {
 
     private DeliveryNote transitionTo(Long id, DeliveryNoteState target) {
         DeliveryNote dn = get(id);
-        DeliveryNoteStateMachine.assertTransition(dn.getState(), target);
+        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), target.name());
         dn.setState(target);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         Hibernate.initialize(saved.getItems());

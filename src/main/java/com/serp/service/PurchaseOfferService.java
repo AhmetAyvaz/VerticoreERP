@@ -1,6 +1,5 @@
 package com.serp.service;
 
-import com.serp.domain.order.OfferStateMachine;
 import com.serp.domain.order.OfferStatus;
 import com.serp.domain.order.PurchaseOffer;
 import com.serp.domain.order.PurchaseOfferItem;
@@ -29,18 +28,21 @@ public class PurchaseOfferService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final com.serp.repository.PurchaseRequisitionRepository requisitionRepository;
     private final com.serp.repository.PurchaseRequisitionItemRepository requisitionItemRepository;
+    private final WorkflowEngine workflowEngine;
 
     public PurchaseOfferService(
             PurchaseOfferRepository offerRepository,
             PurchaseOfferOrderRepository offerOrderRepository,
             DocumentNumberGenerator documentNumberGenerator,
             com.serp.repository.PurchaseRequisitionRepository requisitionRepository,
-            com.serp.repository.PurchaseRequisitionItemRepository requisitionItemRepository) {
+            com.serp.repository.PurchaseRequisitionItemRepository requisitionItemRepository,
+            WorkflowEngine workflowEngine) {
         this.offerRepository = offerRepository;
         this.offerOrderRepository = offerOrderRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.requisitionRepository = requisitionRepository;
         this.requisitionItemRepository = requisitionItemRepository;
+        this.workflowEngine = workflowEngine;
     }
 
     public List<PurchaseOffer> list(Long companyId) {
@@ -155,7 +157,7 @@ public class PurchaseOfferService {
     @Transactional
     public PurchaseOffer transition(Long companyId, Long id, OfferStatus target) {
         PurchaseOffer offer = get(companyId, id);
-        OfferStateMachine.assertTransition(offer.getStatus(), target);
+        workflowEngine.assertTransition("OFFER", offer.getStatus().name(), target.name());
         offer.setStatus(target);
         offer.setUpdatedAt(LocalDateTime.now());
         return offerRepository.save(offer);

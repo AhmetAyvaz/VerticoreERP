@@ -36,7 +36,7 @@ public class BulkDeliveryNoteActionsService {
     /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - "Toplu İrsaliye
      * Onaylama" artık TASLAK->GONDERIME_HAZIR'ı TEK adımda yapan {@link
      * DeliveryNoteService#submitForApproval}i çağırır (eski ayrı "Onaya Gönder"+"Onayla" iki
-     * adımı BİRLEŞTİRİLDİ) - state machine guard'ı (bkz. DeliveryNoteStateMachine) zaten uygun
+     * adımı BİRLEŞTİRİLDİ) - state machine guard'ı (bkz. WorkflowEngine, DELIVERY_NOTE) zaten uygun
      * olmayan kayıtları kendiliğinden 400 ile reddeder, burada AYRICA tekrarlanmaz. */
     public BulkActionResultDto bulkApprove(List<Long> ids) {
         return runPerId(ids, deliveryNoteService::submitForApproval);

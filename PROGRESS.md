@@ -2214,6 +2214,28 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Kalan (opsiyonel, düşük öncelik)**: legacy kolon drop (`warehouses.allow_negative_stock`,
     `is_active_logic`), `CreateSystemParameterRequest` deprecated alanları — şema temizliği, davranış etkisi yok.
 
+- [ ] 150. feat: **Workflow Engine** (test.md §15 / RC-4) — FAZ 1 ✅ · FAZ 2/3 açık.
+  Kullanıcı yönergesi: "FP-01 bitince sormadan Workflow Engine'e başla."
+  - **FAZ 1** ✅ (aynı oturum): **`V143`** — `workflow_definition` + `workflow_transition` tabloları.
+    5 statik belge state machine'i (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`,
+    `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`)
+    grafiği **bire bir** taşındı (23 transition satırı, `SATIŞ/ALIŞ teklifi` tek `OFFER` tipini paylaşır).
+    Generic **`WorkflowEngine`** (`com.serp.service`): `canTransition(docType, from, to)` /
+    `assertTransition` → 400 `ResponseStatusException` (sipariş/teklif/irsaliye) / `assertTransitionConflict`
+    → 409 `BusinessRuleViolationException` (çek/senet); `from == to` → false; bellek-önbellek +
+    `reload()`. 4 statik sınıf **silindi**; `SalesOrderService` (4) / `PurchaseOrderService` (4) /
+    `SalesOfferService` (1) / `PurchaseOfferService` (1) / `DeliveryNoteService` (2) / `CheckNoteController` (1)
+    motoru enjekte ediyor — **hata mesajları + HTTP kodları birebir korundu**. `WorkflowController`
+    (`GET /api/settings/workflows`, `/{type}`, `/{type}/graph`, `POST /reload`) salt-okunur.
+    `EdefterStateTransitionService` + `edefter_state_transitions` kendi veri-izli altyapısında kaldı
+    (kapsam dışı). Test: `WorkflowEngineConsistencyTest` (4 — seed grafiği silinen state machine'lerin
+    dondurulmuş referans haritasıyla birebir eşit; `assertTransition` mesaj/kod kontrolü); mevcut
+    `CheckNoteStateMachineR2Test` değişmeden geçti. `mvn -o test` **458/458**.
+  - **FAZ 2 (sırada)**: `guard_expression` (SpEL — `#doc.total <= 50000`) + `WorkflowEngine.transition(doc,
+    target, user)` context'li API; geçiş düzenleme UI (+ otomatik `reload()`); durum diyagramı görselleştirme.
+  - **FAZ 3**: `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/SEND_EINVOICE) + `approval_rule_id` wiring;
+    e-Defter'i motora taşımayı değerlendir.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

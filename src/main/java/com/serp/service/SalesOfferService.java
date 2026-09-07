@@ -1,6 +1,5 @@
 package com.serp.service;
 
-import com.serp.domain.order.OfferStateMachine;
 import com.serp.domain.order.OfferStatus;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOfferItem;
@@ -36,13 +35,16 @@ public class SalesOfferService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final DocumentPricingService documentPricingService;
     private final ProductRepository productRepository;
+    private final WorkflowEngine workflowEngine;
 
     public SalesOfferService(
             SalesOfferRepository offerRepository,
             SalesOfferOrderRepository offerOrderRepository,
             DocumentNumberGenerator documentNumberGenerator,
             DocumentPricingService documentPricingService,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            WorkflowEngine workflowEngine) {
+        this.workflowEngine = workflowEngine;
         this.offerRepository = offerRepository;
         this.offerOrderRepository = offerOrderRepository;
         this.documentNumberGenerator = documentNumberGenerator;
@@ -139,7 +141,7 @@ public class SalesOfferService {
     @Transactional
     public SalesOffer transition(Long companyId, Long id, OfferStatus target) {
         SalesOffer offer = get(companyId, id);
-        OfferStateMachine.assertTransition(offer.getStatus(), target);
+        workflowEngine.assertTransition("OFFER", offer.getStatus().name(), target.name());
         offer.setStatus(target);
         offer.setUpdatedAt(LocalDateTime.now());
         return offerRepository.save(offer);

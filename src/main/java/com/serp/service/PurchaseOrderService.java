@@ -3,7 +3,6 @@ package com.serp.service;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.PurchaseOrderItem;
-import com.serp.domain.order.PurchaseOrderStateMachine;
 import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.ProductRepository;
@@ -29,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * bkz. PROGRESS madde 116 bölüm 17/19 - Satın Alma Siparişi. {@link SalesOrderService} ile
  * simetrik; rezervasyon yerine {@code qty_on_way} (beklenen tedarik). APPROVED tekrar
- * uygulanamaz ({@link PurchaseOrderStateMachine} {@code from == to} reddeder) → çift artış YOK.
+ * uygulanamaz ({@link WorkflowEngine} {@code from == to} reddeder) → çift artış YOK.
  */
 @Service
 public class PurchaseOrderService {
@@ -46,6 +45,9 @@ public class PurchaseOrderService {
     private final OrderReferenceValidator orderReferenceValidator;
     private final SystemParameterService systemParameterService;
     private final DocumentPricingService documentPricingService;
+    private final WorkflowEngine workflowEngine;
+
+    private static final String DOC_TYPE = "PURCHASE_ORDER";
 
     /** bkz. PROGRESS madde 131 - Pricing Engine + KDV oranı ürün kartından (alış). */
     private void applyEnginePricing(Long companyId, Long userId, PurchaseOrder order) {
@@ -81,7 +83,9 @@ public class PurchaseOrderService {
             PurchaseOrderInvoiceRepository orderInvoiceRepository,
             OrderReferenceValidator orderReferenceValidator,
             SystemParameterService systemParameterService,
-            DocumentPricingService documentPricingService) {
+            DocumentPricingService documentPricingService,
+            WorkflowEngine workflowEngine) {
+        this.workflowEngine = workflowEngine;
         this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
@@ -161,7 +165,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder submitForApproval(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.PENDING_APPROVAL);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.PENDING_APPROVAL.name());
         order.setStatus(PurchaseOrderStatus.PENDING_APPROVAL);
         order.setUpdatedAt(LocalDateTime.now());
         return orderRepository.save(order);
@@ -170,7 +174,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder rejectApproval(Long companyId, Long id, String reason) {
         PurchaseOrder order = get(companyId, id);
-        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.DRAFT);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.DRAFT.name());
         order.setStatus(PurchaseOrderStatus.DRAFT);
         order.setApprovalRejectionReason(reason);
         order.setUpdatedAt(LocalDateTime.now());
@@ -201,7 +205,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder approve(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.APPROVED);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.APPROVED.name());
 
         // bkz. PROGRESS madde 129 BUG-2 - pasif/silinmiş depoya beklenen tedarik yazılmaz.
         orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
@@ -221,7 +225,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder cancel(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        PurchaseOrderStateMachine.assertTransition(order.getStatus(), PurchaseOrderStatus.CANCELLED);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.CANCELLED.name());
         boolean hadOnWay = order.getStatus() == PurchaseOrderStatus.APPROVED
                 || order.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED
                 || order.getStatus() == PurchaseOrderStatus.FULFILLED;

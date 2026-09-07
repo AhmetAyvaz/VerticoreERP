@@ -3,7 +3,6 @@ package com.serp.service;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.order.SalesOrder;
 import com.serp.domain.order.SalesOrderItem;
-import com.serp.domain.order.SalesOrderStateMachine;
 import com.serp.domain.order.SalesOrderStatus;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.ProductRepository;
@@ -32,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li><b>APPROVED:</b> her kalem için kullanılabilir stok kontrol edilir ve {@code
  *       qty_reserved} atomik olarak artırılır ({@link StockReservationService}). Tüm işlem TEK
  *       {@code @Transactional} - bir kalem yetersizse önceki rezervasyonlar da rollback olur.</li>
- *   <li><b>Idempotency:</b> {@link SalesOrderStateMachine} {@code from == to} geçişini reddeder;
+ *   <li><b>Idempotency:</b> {@link WorkflowEngine} {@code from == to} geçişini reddeder;
  *       APPROVED bir sipariş tekrar APPROVE edilemez → çift rezervasyon YAPILMAZ.</li>
  *   <li><b>İptal:</b> yalnızca henüz sevk edilmemiş rezervasyon ({@code quantity -
  *       dispatched_quantity}) çözülür.</li>
@@ -51,6 +50,9 @@ public class SalesOrderService {
     private final OrderReferenceValidator orderReferenceValidator;
     private final DocumentPricingService documentPricingService;
     private final ApprovalWorkflowService approvalWorkflowService;
+    private final WorkflowEngine workflowEngine;
+
+    private static final String DOC_TYPE = "SALES_ORDER";
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
@@ -62,7 +64,9 @@ public class SalesOrderService {
             SalesRuleValidationService salesRuleValidationService,
             OrderReferenceValidator orderReferenceValidator,
             DocumentPricingService documentPricingService,
-            ApprovalWorkflowService approvalWorkflowService) {
+            ApprovalWorkflowService approvalWorkflowService,
+            WorkflowEngine workflowEngine) {
+        this.workflowEngine = workflowEngine;
         this.approvalWorkflowService = approvalWorkflowService;
         this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
@@ -170,7 +174,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder submitForApproval(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.PENDING_APPROVAL);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.PENDING_APPROVAL.name());
         order.setStatus(SalesOrderStatus.PENDING_APPROVAL);
         order.setUpdatedAt(LocalDateTime.now());
         // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tutar bazlı çok kademeli onay adımları üretilir.
@@ -181,7 +185,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder rejectApproval(Long companyId, Long id, String reason) {
         SalesOrder order = get(companyId, id);
-        SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.DRAFT);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.DRAFT.name());
         order.setStatus(SalesOrderStatus.DRAFT);
         order.setApprovalRejectionReason(reason);
         order.setUpdatedAt(LocalDateTime.now());
@@ -217,7 +221,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.APPROVED);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.APPROVED.name());
         // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tanımlı çok kademeli onay varsa TÜM adımlar
         // APPROVED olmadan sipariş onaylanamaz (kural yoksa isFullyApproved true → davranış değişmez).
         if (approvalWorkflowService.isRejected(companyId, "SALES_ORDER", id)) {
@@ -256,7 +260,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder cancel(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        SalesOrderStateMachine.assertTransition(order.getStatus(), SalesOrderStatus.CANCELLED);
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.CANCELLED.name());
 
         boolean hadReservation = order.getStatus() == SalesOrderStatus.APPROVED
                 || order.getStatus() == SalesOrderStatus.PARTIALLY_FULFILLED

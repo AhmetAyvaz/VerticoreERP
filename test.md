@@ -20,6 +20,7 @@
 | 2026-09-07 | **FP-01 (FAZ 2)** — scope hiyerarşisi + effective-date yoktu | **`parameter_value` tablosu** (`V141`: COMPANY[tarihli] + BRANCH..DOCUMENT; GLOBAL = katalog varsayılanı) + **`ParameterResolver`** (`resolve(companyId, key, ScopeContext, atDate, argDefault)` — en spesifik scope kazanır, eşitlikte en yeni `valid_from`; `PricingEngine.scopeMatch` deseni). **Mevcut 5 `SystemParameterService` metodu DEĞİŞMEDİ** (yalnız `ParameterResolver` yeni scoped yol). `ParameterOverrideService` + `/api/settings/parameters/{key}/overrides` (list/create/edit/close/history — **DELETE yok**, geçmiş append/close-only). `StockMovementService` depo-negatif-stok ezmesi → resolver (legacy `warehouses.allow_negative_stock` kolonu `V141` ile `parameter_value`'ya kopyalandı + WAREHOUSE override yoksa hâlâ fallback; kolon FAZ 3'te düşer). FE `ParameterCard` → "Kapsam Bazlı Ayarlar" + `ParameterOverridesDrawer` (scope+tarih formu + açık istisnalar + geçmiş). Test: `ParameterResolverTest` (öncelik merdiveni, tarih pencereleri), `ParameterOverride{Service,Controller}Test`. **Kalan (FAZ 3):** `depends_on`/`conflicts_with` enforcement, dinamik-key aileleri, `payroll_parameter_versions` birleştirme, legacy kolon temizliği. | _(bu oturum)_ |
 | 2026-09-07 | **FP-01 (FAZ 3 kısmi)** — dinamik-key aileleri + `depends_on`/`conflicts_with` enforcement yoktu | **`ParameterFamily`** (`com.serp.domain.parameter.catalog`) — runtime'da birleştirilen key'ler (`POS_ACCT_*`, `HR_DISABILITY_DEDUCTION_*`, `HR_SGK_INCENTIVE_*_RATE`) için şablon; `ParameterCatalog.byKey` tam eşleşme yoksa aileden `ParameterDefinition` sentezler (`isKnown` aile key'lerini kapsar, `isExplicit` yalnız listelenenler). **`ParameterRule`** (REQUIRES/CONFLICTS, değer-duyarlı) — katalog builder `.requires(whenValue, otherKey, otherValue, msg)` / `.conflicts(...)`; **`ParameterConstraintChecker`** iki yönlü uygular (ileri: yazılan parametrenin kuralları sibling MEVCUT değere karşı; geri: bu key'e işaret eden başka parametrelerin kuralları). Devreye alındı: `SystemParameterController.update` + `ParameterOverrideService.create` (COMPANY kapsamı). İlk 2 gerçek kural: `SALES_INV_STOCK_DEDUCT_MOMENT=ON_DELIVERY_NOTE` ve `SALES_VAN_SALES_DOCUMENT_TYPE=OPEN_DELIVERY_NOTE` ⇒ `SALES_OPEN_DELIVERY_NOTE_ENABLED=true` zorunlu. Kurallar `ParameterCatalogEntryDto.rules` + FE `ParameterCard` (uyarı listesi). Test: `ParameterConstraintCheckerTest` (3), `ParameterCatalogConsistencyTest` +2 (`ruleTargetsReferenceExistingKeys`, `everyFamilyKeyExampleSynthesizesConsistently`). 453/453 yeşil. **Kalan (FAZ 3):** `payroll_parameter_versions` birleştirme (golden-value riski), legacy kolon drop. | _(bu oturum)_ |
 | 2026-09-07 | **FP-01 (FAZ 3 — bordro birleştirme)** — iki ayrı effective-date sistemi vardı (`payroll_parameter_versions` + `parameter_value`) | **`V142`**: `payroll_parameter_versions` (24 satır, tek tüketici bordro) → `parameter_value` COMPANY kapsamına taşındı, tablo `DROP` edildi. `ParameterResolver.resolveScopedOnly(companyId, key, ScopeContext.company(), atDate)` (yalnız kapsam/tarih dilimi; katalog-varsayılan katmanına düşmez) eklendi. `PayrollService.paramStr` + `SeveranceService` → `resolveScopedOnly(...).orElseGet(eski fallback)` — **davranış birebir korundu** (taşınan satırlar aynı; `valid_to` açık uçlu → "en yeni valid_from kazanır" = eski "en güncel versiyon"). `PayrollParameterVersion` entity+repo silindi; `HrPayrollSetupController` "Yıl-Bazlı Bordro Parametreleri" ekranı artık `parameter_value` COMPANY dilimlerini yönetir (ekran alan adları korundu). 6 yeni HR key (`HR_MIN_WAGE_GROSS`, `HR_SGK_EMPLOYER_RATE`, `HR_UNEMPLOYMENT_{EMPLOYEE,EMPLOYER}_RATE`, `HR_BES_RATE`, `HR_SEVERANCE_CEILING`) kataloğa + `system_parameters`'a alındı. Golden-value: `Madde132LegalPayrollTest`/`Madde135BolumDTest`/severance testleri değişmeden geçti; `ParameterResolverTest` +1. 454/454 yeşil. **FP-01 tamamen kapandı** (kalan: opsiyonel şema temizliği). | _(bu oturum)_ |
+| 2026-09-07 | **RC-4 / WF-01 / WF-51 (Workflow Engine FAZ 1)** — tüm belge state machine'leri HARDCODE Java (`SalesOrderStateMachine` vb.) | **`V143`**: `workflow_definition` + `workflow_transition` tabloları; 5 statik state machine (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`) grafiği **bire bir** taşındı (23 transition satırı). Generic **`WorkflowEngine`** (`canTransition`/`assertTransition`→400/`assertTransitionConflict`→409, bellek-önbellekli, `reload()`). 4 statik sınıf **silindi**; `SalesOrderService`/`PurchaseOrderService`/`SalesOfferService`/`PurchaseOfferService`/`DeliveryNoteService`/`CheckNoteController` motoru enjekte ediyor (hata mesajları + HTTP kodları korundu). `GET /api/settings/workflows(/{type})(/graph)` salt-okunur görünüm. e-Defter kendi `EdefterStateTransitionService` + `edefter_state_transitions` altyapısında kaldı (kapsam dışı — zaten veri-izli). Test: `WorkflowEngineConsistencyTest` (4 — seed grafiği silinen state machine'lerin referans haritasıyla birebir; `CheckNoteStateMachineR2Test` değişmeden geçti). 458/458 yeşil. **Kalan (FAZ 2/3):** `guard_expression` (SpEL) + düzenleme UI; `side_effects` + `approval_rule_id` wiring. | _(bu oturum)_ |
 | 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. Katalog overload'u min/max/regex ekler. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
@@ -51,7 +52,7 @@ Ancak bu denetim, **"parametrik görünen ama parametrik olmayan"** bir yüzeyi 
 | **Ölü parametreler** | 🟡 17 ölü parametre **✅ `V136` ile "Henüz Aktif Değil" işaretlendi** (§0 FP-04) → UI artık dürüst. `SEC_SESSION_TIMEOUT_MINUTES` yanlış tespitti (FE-enforced, düzeltildi). **Kalan:** işaretleme ≠ işlevsellik; `INV_MULTI_WAREHOUSE_ENABLED` / `SYS_COMPANY_MODE` gerçek parametriklik için ayrı proje. `FX_FORWARD_FILL_DAYS` / `EDEFTER_SUBMIT_MAX_RETRY` doğrulanmadı (kod sabiti olabilir). |
 | **Çekirdek yevmiye motoru** | 🟢 **PARAMETRİK** — `posting_rules` (43 event × `posting_rule_lines`) + `PostingRuleEngine` + `VatRateAccountRouter` (KDV-oranı token'ları). Fatura/iade/COGS/tahsilat/POS/bordro/kıdem/dönem-yansıtma **hesap planı değişince yeni hesaplarla çalışır**. |
 | **İkincil yevmiye kayıtları** | 🟡 Hesap kodları ✅ **`V137` ile parametrik** (§0 HC-01..05): `StockScrapService`, `DepreciationService`, `FxRevaluationService`, `MealTicketReconciliationService`, `FinanceJournalPostingService` artık `system_parameters`'tan okuyor (varsayılan = eski sabit). **Kalan:** bu servisler `posting_rules` motorunu değil doğrudan `JournalEntry` kurmayı sürdürüyor (bilinçli mimari — `FinanceJournalPostingService` javadoc); `FiscalYearClosingService`/`PeriodEndClosingService` `590.01/591.01` belgelenmiş sadeleştirme. |
-| **Workflow / state machine** | 🟠 **HARDCODE** — `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `EdefterStateTransitionService`, `CheckNoteController.ALLOWED_TRANSITIONS` hepsi Java sınıfı. Workflow engine yok; onay adımları `approval_rules` ile kısmen dinamik ama transition kuralları kod. |
+| **Workflow / state machine** | 🟡 **FAZ 1 ✅ (§0 RC-4):** 5 belge state machine'i `workflow_transition` tablosuna taşındı, generic `WorkflowEngine` okuyor, statik sınıflar silindi. `EdefterStateTransitionService` kendi veri-izli altyapısında (kapsam dışı). Kalan: SpEL koşullu geçiş + düzenleme UI + side-effect/approval wiring (FAZ 2/3). |
 | **RBAC granülaritesi** | 🟠 3-seviye (VIEW/EDIT/APPROVE) × modül. `SYSTEM` modülü **tek blok**: `SYSTEM.EDIT` olan kullanıcı TÜM parametreleri (`SEC_*`, vergi oranları, hesap eşleşmeleri) değiştirebilir. Enum-rol `ADMIN` granular RBAC'i tamamen **bypass eder** (`if role == ADMIN return true` — hardcode). |
 | **Sır yönetimi** | 🟡 API sızıntısı ✅ kapatıldı (§0 SEC-01 — `/all` artık maskeliyor). **Kalan:** `SMTP_PASSWORD` / webhook secret / API key `system_parameters`'ta hâlâ at-rest plaintext (SEC-01-R). e-Defter sırları AES-GCM tabloda (madde 127) — o katman iyi. |
 | **Sektörel esneklik** | 🟠 `PresetWizardService` 3 preset (bakkal/kafe/toptancı) × 5 toggle. İmalatçı/BOM = Faz 3 (yok); hizmet-işletmesi preset'i yok; `INV_MULTI_WAREHOUSE_ENABLED` ölü olduğundan çoklu-depo bir sektör ayarı olarak enforce edilmiyor. |
@@ -219,7 +220,7 @@ Integrations:  EInvoiceIntegratorClient (mock :8088) · e-Defter (abstraction, N
 | HC-13 | POS gün-sonu sistem kullanıcısı | `PosDayEndScheduledJob.java:49` | `findFirstByCompanyIdAndRoleOrderByIdAsc(companyId, UserRole.ADMIN)` — job aktörü hep ilk ADMIN | 🔵 LOW | — | 🟡 |
 | HC-14 | ✅ ÇÖZÜLDÜ (§0) | `PayrollService` | `225` → `HR_MONTHLY_WORK_HOURS` parametresi (effective-date, varsayılan 225) | — | — | 🟢 |
 | HC-15 | ✅ ÇÖZÜLDÜ (bkz. §0) | `SeveranceService` | ~~`NOTE_INCOME_TAX_RATE=0.15` düz~~ → `HR_INCOME_TAX_BRACKETS` artan oranlı + damga `HR_STAMP_TAX_RATE` parametrik | — | — | 🟢 |
-| HC-16 | State machine'ler | `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`, `EdefterStateTransitionService` | Belge durum geçiş kuralları Java sınıfı | 🟡 MEDIUM | Workflow engine ideal; SMB için kabul edilebilir | 🟠 BUSINESS PARAMETER (gelecek) |
+| HC-16 | State machine'ler | ✅ ÇÖZÜLDÜ (§0 RC-4 FAZ 1) — `SalesOrder/PurchaseOrder/Offer/DeliveryNote` state machine'leri + `CheckNote` ALLOWED_TRANSITIONS `workflow_transition` tablosuna taşındı; `WorkflowEngine`. `EdefterStateTransitionService` zaten veri-izli (kapsam dışı). | 🟢 | Geçiş grafiği artık veri | ✅ ÇÖZÜLDÜ (FAZ 1) |
 | HC-17 | `225`, `100`, `12`, `365`, `30` çarpanları | `PayrollService`, `PricingCalculator`, `SpecialTaxCalculator`, `SeveranceService`, `AgingAnalysisService` | Magic number'lar (yüzde böleni, gün sayıları) | 🔵 LOW | Çoğu domain invariant | ⚫ MAGIC VALUE (düşük risk) |
 | HC-18 | `SALES_DEFAULT_RETAIL_TCKN` fallback | çeşitli | `"11111111111"` bazı yerlerde sabit fallback | 🔵 LOW | Param var (be=1); fallback kabul edilebilir | 🟢 |
 
@@ -368,7 +369,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 
 | ID | Severity | Bulgu | Kanıt |
 | :-- | :-- | :-- | :-- |
-| WF-01 | 🟡 MEDIUM | **Tüm state machine'ler HARDCODE Java sınıfı** — `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `EdefterStateTransitionService`, `CheckNoteController.ALLOWED_TRANSITIONS`. Geçiş kuralları veri değil kod → yeni bir statü / yeni bir onay adımı / sektöre özel akış **kod değişikliği gerektirir.** |
+| WF-01 | 🟢 FAZ 1 ✅ (§0) | 5 belge state machine'i (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`) → `workflow_transition` tablosu + generic `WorkflowEngine`. Yeni statü artık migration/satır. Kalan: SpEL koşullu geçiş + düzenleme UI (FAZ 2), side-effect wiring (FAZ 3). `EdefterStateTransitionService` kapsam dışı (veri-izli). |
 | WF-02 | 🟢 OK | **Belge onay (2-adımlı)** kısmen dinamik — `approval_rules` / `approval_steps` (`ApprovalWorkflowService`). **Kural tanımlı değilse `isFullyApproved` = `true`** (geriye uyumlu; boş stream `allMatch` → true). "Çok Kademeli Onay Akışı" yapılandırma sayfası madde 147/B'de KALDIRILDI → artık bu tabloya kural EKLENEMEZ (yalnız `submit-for-approval` → `PENDING_APPROVAL` → `approve` 2-adımı çalışır). |
 | WF-03 | 🟡 MEDIUM | **Onay kuralı ekleme UI'ı kaldırıldı ama backend `ApprovalController` + `approval_rules` tabloları duruyor** (madde 147/B "sadece frontend"). `SalesOrderService:226` / `PurchaseRequisitionService:194` hâlâ `isFullyApproved` çağırıyor → kural varsa çalışır, ama kural EKLENEMEZ. **Atıl ama zararsız** (kural yok → hep true). |
 | WF-04 | 🔵 LOW | **State bypass koruması VAR (spot-check)** — `CheckNoteController` (madde 146 BUG-R2-007 düzeltmesi): `ALLOWED_TRANSITIONS` + aynı-duruma/terminal geçiş → 409. `SalesOrderStateMachine` benzer. |
@@ -441,19 +442,32 @@ serbest key yaratılamaz. Bu, FP-01'i yapısal olarak çözer.
 
 ---
 
-## 15. WORKFLOW ENGINE PROPOSAL
+## 15. WORKFLOW ENGINE — 🟢 FAZ 1 ✅ (§0) · FAZ 2/3 açık
 
 ```
-workflow_definition (document_type başına)
+workflow_definition (document_type başına)          ✅ V143
   states[] · initial_state · terminal_states[]
 
-workflow_transition
-  from_state · to_state · required_permission · guard_expression (SpEL: "#doc.total <= 50000")
-  · side_effects[] (POST_JOURNAL, DEDUCT_STOCK, SEND_EINVOICE …) · approval_rule_id?
+workflow_transition                                 ✅ V143 (from/to grafiği)
+  from_state · to_state · required_permission · guard_expression (SpEL: "#doc.total <= 50000")   ← FAZ 2
+  · side_effects[] (POST_JOURNAL, DEDUCT_STOCK, SEND_EINVOICE …) · approval_rule_id?             ← FAZ 3
 
 Mevcut hardcode state machine'ler (SalesOrderStateMachine…) bu tabloyu okuyan generic
-WorkflowEngine.transition(doc, targetState, user) ile değiştirilir. Geçiş yoksa → 409.
+WorkflowEngine ile değiştirildi. Geçiş yoksa → 400/409 (belge tipine göre).
 ```
+
+**FAZ 1 (§0):** `V143` — `workflow_definition` + `workflow_transition` tabloları; 5 statik state
+machine grafiği (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`,
+`DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`) **bire bir** taşındı, statik
+sınıflar silindi. `WorkflowEngine` (`canTransition`/`assertTransition`/`assertTransitionConflict`,
+bellek-önbellekli). `GET /api/settings/workflows` salt-okunur. Drift guard: `WorkflowEngineConsistencyTest`.
+
+| Kalan | FAZ |
+| :-- | :-- |
+| `guard_expression` (SpEL) — koşullu geçiş (`#doc.total <= 50000`) + `WorkflowEngine.transition(doc, target, user)` context'li API | FAZ 2 |
+| Düzenleme UI — geçiş ekle/çıkar/guard, `reload()` (bugün salt-okunur + manuel `POST /reload`) | FAZ 2 |
+| `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/…) + `approval_rule_id` wiring | FAZ 3 |
+| e-Defter'i `WorkflowEngine`'e taşıma | değerlendirilecek (zaten `edefter_state_transitions` veri-izli) |
 
 ---
 
@@ -485,7 +499,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli, `REQUIRED` propagation) + idempotency index + FK guard'ları. |
 | Security | 66 | JWT + RBAC + audit listener iyi; ✅ sır API sızıntısı kapatıldı + güvenlik parametreleri APPROVE'a çekildi; kalan: at-rest plaintext, ADMIN bypass, webhook secret zayıf. |
 | Authorization | 70 | İki RBAC katmanı çalışıyor (union); ✅ güvenlik parametreleri APPROVE + ✅ GraphQL modül RBAC; kalan: SYSTEM tam alt-modül bölmesi yok, ADMIN blanket. |
-| Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
+| Workflow | 58 | ✅ **Generic `WorkflowEngine` + `workflow_transition` tablosu** (§0 RC-4 FAZ 1) — 5 belge state machine'i veriye taşındı; 2-adımlı onay + state guard'lar. Kalan: SpEL koşullu geçiş + düzenleme UI + side-effect wiring (FAZ 2/3). |
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
 | Configuration Management | 66 | ✅ Kod tanımlı parametre kataloğu + `consumed_by` (§0 FP-01); girdi validasyonu + ikincil hesap kodları. Kalan: sır at-rest plaintext, scope tablosu (FAZ 2). |
 | Auditability | 85 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü; ✅ `parameter_value` effective-date + geçmiş/kapatma (§0 FP-01 FAZ 2). Eksik: genel revert. |
@@ -494,9 +508,10 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 71 | madde 110-147 standardizasyonu; ✅ Kontrol Paneli katalogtan render + `consumed_by` tooltip + "Bağlanmamış" rozeti (§0 FP-01). |
 
-**Ağırlıklı ortalama ≈ 76 / 100 — "Functional SMB ERP, Configurable Core (parametre motoru FAZ 2)."**
-_(denetim anı 66; §0 sonrası ≈ 76 — FP-01 (FAZ 1+2: katalog + `ParameterResolver` scope/tarih), FP-02,
-SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi), SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı;
+**Ağırlıklı ortalama ≈ 78 / 100 — "Functional SMB ERP, Configurable Core (parametre motoru + workflow engine FAZ 1)."**
+_(denetim anı 66; §0 sonrası ≈ 78 — FP-01 (FAZ 1+2+3: katalog + `ParameterResolver` scope/tarih + bordro birleştirme),
+RC-4 Workflow Engine FAZ 1, FP-02,
+SEC-01 (API), FP-04, HC-15, HC-01..05, HC-16, SEC-02 (kısmi), SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı;
 TXN-01 false-positive)_
 
 ---
@@ -1270,8 +1285,8 @@ KOBİ ERP başlangıç seviyesi".
 | WF-047 | State geçişinde yan-etki (posting) | transition sonrası | endpoint içinde | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | WF-048 | Geçersiz transition API bypass (tüm belge tipleri) | tam matris | Check doğrulandı, diğerleri endpoint guard | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | WF-049 | Terminal durumda düzenleme | 409 | guard | 🔒 | 🟢 PASS | `[CODE]` |
-| WF-050 | Durum makinesi görselleştirme (UI) | akış diyagramı | YOK | 🟠 | 🟡 PARTIAL | `[CODE]` |
-| WF-051 | Workflow engine (genel) | veri-tabanlı transition | YOK — Java | 🔒 | 🔴 MISSING | `[CODE]` §15 |
+| WF-050 | Durum makinesi görselleştirme (UI) | akış diyagramı | `GET /api/settings/workflows/{type}/graph` var; UI diyagramı FAZ 2 | 🟠 | 🟡 PARTIAL | `[CODE]` §15 |
+| WF-051 | Workflow engine (genel) | veri-tabanlı transition | ✅ `WorkflowEngine` + `workflow_transition` (§0 FAZ 1) — 5 state machine taşındı | 🔒 | 🟢 PASS (FAZ 1) | `[TEST]` §0 |
 | WF-052 | Onay geçmişi/audit trail | kim ne zaman onayladı | `approval_steps` + audit | 🟢 | 🟢 PASS | `[CODE]` |
 | WF-053 | Onay reddi gerekçesi | zorunlu not | doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
 | WF-054 | Onay bekleyen belgeler kuyruğu (kullanıcı) | "onayımdaki belgeler" | menü kaldırıldı (madde 147/B) | 🟠 | 🟡 PARTIAL | `[CODE]` |
@@ -1667,7 +1682,7 @@ KOBİ ERP başlangıç seviyesi".
 | 7 | ~~TXN-01 / NUM-09~~ | ❌ FALSE POSITIVE | Numaratör zaten çağıranın tx'inde (`REQUIRED`) — rollback güvenli (§24) | — | — |
 | 8 | FP-04 (✅ kısmi) | 🔵 LOW | 17 ölü parametre → **`V136` "Henüz Aktif Değil"** işaretlendi (UI dürüst); kalan: gerçek işlevsellik ayrı proje | Kod akışına hiç bağlanmamış | — |
 | 9 | ~~HC-15~~ | ✅ ÇÖZÜLDÜ | İhbar/izin GV artan oranlı (§0) | — | — |
-| 10 | WF-01 / WF-51 | 🟡 MEDIUM | Genel workflow engine yok | Tüm state machine Java sınıfı | Yeni statü/sektörel akış = kod değişikliği |
+| 10 | WF-01 / WF-51 | 🟢 FAZ 1 ✅ | ~~Genel workflow engine yok~~ → `WorkflowEngine` + `workflow_transition` tablosu (§0). Geçiş grafiği veri. Kalan: SpEL guard + UI (FAZ 2/3) | 5 state machine Java sınıfı silindi | Yeni statü artık migration/satır; sektörel guard FAZ 2 |
 | 11 | HC-04 / JRN-27 | 🟡 MEDIUM | 691/692 kurumlar vergisi karşılığı yok | Hiç modellenmemiş | Kurumlar vergisi tahakkuku manuel |
 | 12 | ~~SEC-05~~ | ✅ ÇÖZÜLDÜ | Webhook secret `V138` ile 64-hex rastgele | — | — |
 | 13 | ~~SEC-06~~ | ✅ ÇÖZÜLDÜ | GraphQL sorgularına modül RBAC eklendi (§0) | — | — |
@@ -1683,7 +1698,7 @@ KOBİ ERP başlangıç seviyesi".
 | **RC-1: Parametre motoru bir "katalog" değil, generic key-value store** | FP-01 (FAZ 1 ✅), ~~FP-02~~ ✅, ~~FP-04~~ ✅, CTRL-024/25 (kalan) | **FAZ 1 (§0):** kod-register katalog (159 giriş) + `consumed_by` + validasyon + "materialize" akışı. **Kalan (FAZ 2/3):** scope hiyerarşisi (`parameter_value` tablosu + `ParameterResolver`), effective-date genelleştirme, dinamik-key aileleri. |
 | **RC-2: `posting_rules` motoru yalnızca birincil belge akışlarını kapsıyor** | ~~HC-01..05~~ ✅ (§0), JRN-19..24, CTRL-124, HARD-034..039 | 44 `PostingEventType` enum değerinden ~13'ü için `posting_rules` kaydı yok; bu event'leri üreten servisler `new JournalEntry()` ile hesabı Java'da kuruyor. **HC-01..05: hesap kodları `V137` ile `system_parameters`'a taşındı** (hesap planı özelleştirilebilir). Kalan: bu kayıtlar `PostingRuleEngine`'in tam token/amount-basis modelini kullanmıyor — `FinanceJournalPostingService` javadoc'unda açıklanan bilinçli mimari; tam entegrasyon §14/§15 kapsamında. |
 | **RC-3: İki RBAC katmanı + enum-rol hardcode bypass** | HC-11, SEC-02 (kısmi ✅), SEC-03, AUTH-001/02, HARD-024..028 | Legacy `User.role` enum ile yeni `role_permissions` yan yana yaşıyor; ADMIN/MANAGER 5 ayrı noktada `if role==ADMIN return true` ile granular katmanı bypass ediyor. **SEC-02: güvenlik/sır parametreleri APPROVE'a çekildi (§0)**; kalan: `SYSTEM` tam alt-modül bölmesi + ADMIN blanket (HC-11 — belgelenmiş kabul). |
-| **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 6 state machine + onay kuralları kısmen dinamik (`approval_rules`) ama transition kuralları Java. Sektörel/özel akış = kod değişikliği. Onay-kuralı UI'ı da kaldırıldı (madde 147/B). |
+| **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 🟡 **FAZ 1 ✅ (§0):** 5 belge state machine'i (`SalesOrderStateMachine` vb.) `workflow_transition` tablosuna taşındı; generic `WorkflowEngine` okuyor, statik sınıflar silindi. Geçiş grafiği artık VERİ. **Kalan (FAZ 2/3):** `guard_expression` (SpEL koşullu geçiş) + düzenleme UI + `side_effects`/`approval_rule_id` wiring. e-Defter kapsam dışı (zaten `edefter_state_transitions` veri-izli). |
 | **RC-5: Sır yönetimi tutarsız** | ~~SEC-01 (API)~~ ✅, SEC-01-R, SEC-05, INT-15, PARAM-125, UIUX-006 | e-Defter sırları AES-GCM tabloda (iyi). **API sızıntısı §0'da kapatıldı** (`/all` maskeleme). Kalan: SMTP/webhook/API/SMS sırları `system_parameters`'ta hâlâ at-rest plaintext. Tek bir sır-saklama deseni yok. |
 | **~~RC-6: Numaratör tahsisi belge tx'inden bağımsız~~** ❌ ÇÜRÜTÜLDÜ | — | Numaratör `Propagation.REQUIRED` ile çağıranın tx'inde çalışıyor (`DocumentSequenceService` javadoc, 20-eşzamanlı yük testi belgeli): atomik + race-safe + rollback-güvenli. Gerçek eksik: manuel numara / şube-scope (özellik eksiği, bütünlük riski değil — §16). |
 | **RC-7: Effective-date versiyonlama yalnız bordroda** | CTRL-24, CTRL-25, TAX-19, HR-08..10 | 🟡 **Altyapı hazır (§0 FP-01):** `parameter_value` + `ParameterResolver` her key için `valid_from`/`valid_to` destekliyor; eski `payroll_parameter_versions` buraya birleştirildi (tek sistem). Kalan: vergi/KDV oranları, risk limitleri vb. tüketicilerin `ScopeContext.company()` + dönem-tarihi ile resolver'a taşınması (mekanik iş, mimari değil). |

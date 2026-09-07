@@ -70,6 +70,7 @@ public class CheckNoteController {
     private final FinanceJournalPostingService financeJournalPostingService;
     private final SystemParameterService systemParameterService;
     private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
+    private final com.serp.service.WorkflowEngine workflowEngine;
 
     public CheckNoteController(
             CheckNoteRepository checkNoteRepository,
@@ -79,7 +80,9 @@ public class CheckNoteController {
             JournalEntryRepository journalEntryRepository,
             FinanceJournalPostingService financeJournalPostingService,
             SystemParameterService systemParameterService,
-            com.serp.service.AccountingPeriodLockService accountingPeriodLockService) {
+            com.serp.service.AccountingPeriodLockService accountingPeriodLockService,
+            com.serp.service.WorkflowEngine workflowEngine) {
+        this.workflowEngine = workflowEngine;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.checkNoteRepository = checkNoteRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
@@ -211,18 +214,11 @@ public class CheckNoteController {
      * bir kez daha çalışıp ÇİFT banka bakiyesi + ÇİFT Yevmiye Fişi üretiyordu; {@code KARSILIKSIZ}
      * sonrası {@code IADE_EDILDI} çağrısı {@link #reverseAndReinstate}'i İKİNCİ kez çalıştırıp cari
      * bakiyeyi 2× şişiriyordu. İzin verilen geçişler açıkça tanımlandı.
+     *
+     * <p>bkz. test.md §15 (RC-4) FAZ 1 - geçiş grafiği artık {@code workflow_transition} tablosunda
+     * ({@code document_type = 'CHECK_NOTE'}); {@link WorkflowEngine} okur. Bu ekranın "aynı duruma
+     * geçiş" mesajı + 409 davranışı korundu.
      */
-    private static final java.util.Map<CheckStatus, java.util.Set<CheckStatus>> ALLOWED_TRANSITIONS = java.util.Map.of(
-            CheckStatus.PORTFOYDE, java.util.Set.of(CheckStatus.TAHSILDE, CheckStatus.TEMINATA_VERILDI,
-                    CheckStatus.CIRO_EDILDI, CheckStatus.TAHSIL_EDILDI, CheckStatus.KARSILIKSIZ, CheckStatus.IADE_EDILDI),
-            CheckStatus.TAHSILDE, java.util.Set.of(CheckStatus.PORTFOYDE, CheckStatus.TAHSIL_EDILDI, CheckStatus.KARSILIKSIZ),
-            CheckStatus.TEMINATA_VERILDI, java.util.Set.of(CheckStatus.PORTFOYDE),
-            CheckStatus.TAHSIL_EDILDI, java.util.Set.of(CheckStatus.KARSILIKSIZ, CheckStatus.IADE_EDILDI),
-            // terminal durumlar - hiçbir geçiş yok
-            CheckStatus.CIRO_EDILDI, java.util.Set.of(),
-            CheckStatus.KARSILIKSIZ, java.util.Set.of(),
-            CheckStatus.IADE_EDILDI, java.util.Set.of());
-
     @PatchMapping("/{id}/status")
     @Transactional
     public ResponseEntity<CheckNoteDto> updateStatus(
@@ -239,7 +235,7 @@ public class CheckNoteController {
                         throw new BusinessRuleViolationException(
                                 "Çek/senet zaten '" + oldStatus + "' durumunda - aynı duruma geçiş yapılamaz.");
                     }
-                    if (!ALLOWED_TRANSITIONS.getOrDefault(oldStatus, java.util.Set.of()).contains(newStatus)) {
+                    if (!workflowEngine.canTransition("CHECK_NOTE", oldStatus.name(), newStatus.name())) {
                         throw new BusinessRuleViolationException(
                                 "Geçersiz çek/senet durum geçişi: '" + oldStatus + "' → '" + newStatus + "'.");
                     }
