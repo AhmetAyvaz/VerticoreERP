@@ -2306,8 +2306,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Test**: `IntegrationControllerTest` (5 — 5 kategori şeması + wired bayrağı; V147 migrasyon;
     at-rest şifreleme + DTO maskeleme + context decrypt; mask-echo mevcut sırrı korur; health-check
     handler'sız sağlayıcıda `UNKNOWN`). `mvn -o test` **470/470**, `npm run build` temiz.
+  - **Uyumsoft handler'ı** ✅ (aynı oturum, kullanıcı: "uyumsoftu ekler misin"): `UyumsoftEInvoiceClient`
+    (`service.einvoice`) — Uyumsoft **BasicIntegration SOAP** entegratörü. SOAP 1.1 + WS-Security
+    `UsernameToken` (kullanıcı adı / şifre); UBL-TR belge **GZIP + Base64** ile sarılır; JDK
+    `HttpClient` (yeni bağımlılık YOK). `send()` (`SendInvoice`), `query()` (`GetInvoiceStatus` →
+    GİB durum sözlüğü ACCEPTED/REJECTED/PARTIAL/PENDING'e eşlenir), `healthCheck()`
+    (`GetInboxInvoiceList` bugün-bugün → kimlik + bağlantı testi; SOAP Fault'ta yetki/erişim ayrımı).
+    Uç noktalar yapılandırılabilir (`serviceUrl`, varsayılan `efaturatest.uyumsoft.com.tr/Services/
+    BasicIntegration`). `UyumsoftIntegrationHandler` (`wired=true`, form: serviceUrl/username/
+    password[secret]/timeoutMs). **`EInvoiceIntegratorClient` provider-aware oldu**: aktif
+    E_TRANSFORMATION yapılandırmasının provider'ı `UYUMSOFT` ise `send`/`query` SOAP'a yönlendirilir,
+    `GENERIC` ise mevcut ham HTTP POST. 3 çağıran servis (SalesInvoice/PurchaseInvoice/DeliveryNote)
+    **değişmedi**. FE dinamik form Uyumsoft'u `/providers` şemasından otomatik çiziyor. Test:
+    `UyumsoftEInvoiceClientTest` (3 — WS-Security zarfı + XML-escape, GZIP round-trip, durum eşleme),
+    `IntegrationControllerTest` +Uyumsoft şema kontrolü. **Operasyon payload alan adları Uyumsoft
+    BasicIntegration WSDL'ine göredir; kurulum dokümanıyla küçük farklar olursa yalnız zarf metni
+    güncellenir (auth/GZIP/fault mekaniği doğru).**
   - **Sonraki fazlar (kapsam dışı — ayrı talimat)**: gerçek Iyzico/PayTR/açık bankacılık/Trendyol
-    handler'ları (`execute()` implementasyonu + downstream muhasebe/stok bağlantısı).
+    handler'ları; Logo/Sovos e-Fatura handler'ları.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

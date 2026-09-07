@@ -99,7 +99,7 @@ Tarih: hepsi 2026-09-07 (aynı çalışma bloğu). Testler: **başlangıç 438 �
 | Security | 74 | JWT + RBAC + audit; ✅ sır API maskeleme + **at-rest AES-GCM** + güvenlik/hesap parametreleri APPROVE. Kalan: ADMIN blanket (belgelenmiş). |
 | Authorization | 72 | İki RBAC katmanı (union); ✅ güvenlik/hesap parametreleri APPROVE + workflow APPROVE + GraphQL modül RBAC. Kalan: SYSTEM tam alt-modül bölmesi. |
 | Workflow | 70 | ✅ Generic `WorkflowEngine` + `workflow_transition` + SpEL guard + düzenleme UI. Kalan: side-effect orkestrasyonu serviste (bilinçli). |
-| Integration | 66 | Provider abstraction gerçek; e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
+| Integration | 74 | ✅ **Integration Hub** (PROGRESS madde 152) — polimorfik `integration_configs` + `IntegrationProviderHandler` (Strategy) + `integration_execution_logs` (süre/durum/maskeli payload izi) + health-check + KPI. e-Dönüşüm: GENERIC (ham XML) + **Uyumsoft** (BasicIntegration SOAP + WS-Security). Kalan: Iyzico/banka/pazaryeri downstream (`NOT_WIRED`), retry/circuit-breaker. |
 | Configuration Management | 76 | ✅ Katalog + `consumed_by` + validasyon + `ParameterRule` + sır at-rest şifreleme. |
 | Auditability | 85 | `HibernateAuditListener` diff + ip + correlation_id; ✅ `parameter_value` + `workflow_transition` geçmişi. Eksik: genel revert. |
 | Scalability | 68 | ✅ `findAll().filter` desenleri temizlendi. Kalan: tek-şirket varsayımları. |

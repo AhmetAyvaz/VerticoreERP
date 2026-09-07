@@ -47,6 +47,15 @@ class IntegrationControllerTest {
         assertThat(edonusum.fields()).extracting(IntegrationController.ProviderFieldDto::key).contains("baseUrl", "apiKey");
         var iyzico = provs.stream().filter(p -> p.providerCode().equals("IYZICO")).findFirst().orElseThrow();
         assertThat(iyzico.wired()).isFalse();
+
+        // bkz. Integration Hub - Uyumsoft gerçek handler (SOAP)
+        var uyumsoft = provs.stream().filter(p -> p.providerCode().equals("UYUMSOFT")).findFirst().orElseThrow();
+        assertThat(uyumsoft.category()).isEqualTo("E_TRANSFORMATION");
+        assertThat(uyumsoft.wired()).isTrue();
+        assertThat(uyumsoft.fields()).extracting(IntegrationController.ProviderFieldDto::key)
+                .contains("serviceUrl", "username", "password");
+        assertThat(uyumsoft.fields().stream().filter(f -> f.key().equals("password")).findFirst().orElseThrow().secret())
+                .isTrue();
     }
 
     @Test

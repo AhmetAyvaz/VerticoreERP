@@ -72,21 +72,26 @@ public class EInvoiceIntegratorClient {
     private record Config(String baseUrl, String apiKey, int timeoutMs, boolean testMode) {}
 
     private final IntegrationConfigService integrationConfigService;
+    private final UyumsoftEInvoiceClient uyumsoftClient;
     private final ObjectMapper objectMapper;
 
-    public EInvoiceIntegratorClient(IntegrationConfigService integrationConfigService, ObjectMapper objectMapper) {
+    public EInvoiceIntegratorClient(IntegrationConfigService integrationConfigService,
+            UyumsoftEInvoiceClient uyumsoftClient, ObjectMapper objectMapper) {
         this.integrationConfigService = integrationConfigService;
+        this.uyumsoftClient = uyumsoftClient;
         this.objectMapper = objectMapper;
     }
 
+    private IntegrationContext activeContext(Long companyId) {
+        return integrationConfigService.resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION).orElse(null);
+    }
+
     /**
-     * bkz. "Integration Hub" talimatı - yapılandırma artık {@code integration_configs}
-     * (category=E_TRANSFORMATION, aktif) satırından okunur (V146 ile E_INTEGRATION_* parametreleri
-     * buraya taşındı ve kaldırıldı). Sırlar at-rest AES-GCM şifreli.
+     * bkz. "Integration Hub" talimatı - yapılandırma {@code integration_configs}
+     * (category=E_TRANSFORMATION, aktif) satırından okunur; provider'a göre GENERIC (ham HTTP POST)
+     * ya da UYUMSOFT (SOAP) yoluna gidilir. Sırlar at-rest AES-GCM şifreli.
      */
-    private Config readConfig(Long companyId) {
-        IntegrationContext ctx = integrationConfigService
-                .resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION).orElse(null);
+    private Config readConfig(IntegrationContext ctx) {
         if (ctx == null) {
             return new Config("", "", 15000, true);
         }
@@ -95,7 +100,14 @@ public class EInvoiceIntegratorClient {
     }
 
     public IntegratorSendResult send(Long companyId, DocumentKind kind, String xmlBody) {
-        Config config = readConfig(companyId);
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return IntegratorSendResult.notConfigured();
+        }
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return uyumsoftClient.send(ctx, kind, xmlBody);
+        }
+        Config config = readConfig(ctx);
         if (config.baseUrl() == null || config.baseUrl().isBlank()) {
             return IntegratorSendResult.notConfigured();
         }
@@ -133,7 +145,14 @@ public class EInvoiceIntegratorClient {
      * status} alanını okur (jenerik entegratör sözleşmesi - belirli bir gerçek satıcının API'si
      * DEĞİL, {@link UblXmlBuilder}/{@link #send} ile AYNI "genel amaçlı adaptör" ilkesi). */
     public IntegratorQueryResult query(Long companyId, DocumentKind kind, String uuid) {
-        Config config = readConfig(companyId);
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return IntegratorQueryResult.notConfigured();
+        }
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return uyumsoftClient.query(ctx, uuid);
+        }
+        Config config = readConfig(ctx);
         if (config.baseUrl() == null || config.baseUrl().isBlank()) {
             return IntegratorQueryResult.notConfigured();
         }
