@@ -2273,6 +2273,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Sonuç**: `mvn -o test` **465/465** yeşil; `npm run build` temiz. test.md bulgu tabloları +
     946-senaryo matrisi kapanış kaydına indirildi (git geçmişinde tam sürüm). Olgunluk 66 → ~80/100.
 
+- [x] 152. feat: **Integration Hub** — "e-Dönüşüm Entegrasyonları Ekranı Yeniden Yapılandırma"
+  kullanıcı talimatı. Tekil hardcoded form → polimorfik entegrasyon yönetim motoru.
+  Kapsam kararı (AskUserQuestion): (1) framework + e-Dönüşüm gerçek uçtan-uca, diğer 4 kategori
+  sağlayıcı-şeması + config + health-check hazır ama `execute()` bağlı değil (`NOT_WIRED`, dürüstçe
+  belirtilir — test.md `consumedBy` dürüstlüğü ilkesi); (2) `E_INTEGRATION_*` parametreleri
+  `integration_configs`'e taşınıp kaldırıldı.
+  - **Veri modeli**: `V146` (`integration_configs` — company_id, category, provider_code, name,
+    is_active, is_test_mode, `credentials_json` [AES-GCM şifreli], `settings_json` [düz],
+    last_health_*, `@Version`; `integration_execution_logs` — config FK ON DELETE CASCADE, action,
+    status, http_code, execution_time_ms, maskelenmiş request/response payload, error + index'ler).
+    `V147` (Java migration, Spring bean) — eski `E_INTEGRATION_*` (5 param) → tek `integration_configs`
+    satırı (`GENERIC`); sırlar (`apiKey`/`webhookSecret`) çözülüp birleşik blob olarak yeniden
+    şifrelendi; `system_parameters` + katalogdan kaldırıldı.
+  - **Backend**: `IntegrationProviderHandler` (Strategy) + `IntegrationProviderRegistry`
+    (handler'lı + `SchemaOnlyProviders` birleşik). `EDonusumIntegrationHandler` (GERÇEK healthCheck —
+    HTTP GET + auth kontrolü). Şema-only: IYZICO/PAYTR/banka VPOS/açık bankacılık/ÖKC/Trendyol/
+    Hepsiburada (dinamik form alanları). `IntegrationConfigService` — CRUD + kimlik bilgisi at-rest
+    şifreleme (`SecretCodec`) + mask-echo koruması + `IntegrationContext` çözümü (sırlar decrypt,
+    asla loglanmaz). `IntegrationExecutor` — fonksiyonel "interceptor" (AOP DEĞİL, yeni bağımlılık yok):
+    süre ölçer, sonucu `integration_execution_logs`'a `REQUIRES_NEW` ayrı bean/tx ile yazar, payload
+    sır kalıpları regex maskelenir. `IntegrationController` — `GET/POST/PUT/DELETE /api/settings/integrations`,
+    `GET /providers` (dinamik form şeması), `POST /{id}/health-check`, `GET /{id}/logs` (KPI: başarı
+    oranı %, ort. yanıt süresi ms, 30g durum dağılımı). `EInvoiceIntegratorClient` +
+    `EInvoiceWebhookSecurityService` artık `integration_configs`'ten okur. `RbacGuardInterceptor`:
+    `/api/settings/integrations` non-GET → `SYSTEM.APPROVE` (SEC-02 gerekçesi).
+  - **Frontend**: `IntegrationsSettingsPage` tam yeniden yazıldı — 5 kategori sekmesi, sağlayıcı
+    kartları + durum rozetleri (🟢 Sağlıklı / 🔴 Erişilemiyor / ⚠️ Kimlik Hatası / ⚙️ Yapılandırılmadı)
+    + TEST rozeti + "Downstream bağlı değil" rozeti, sağlayıcı seçici modalı + backend şemasından
+    dinamik form, "Bağlantıyı Test Et" (Ping) + "Loglar" drawer'ı (KPI kartları + execution log tablosu
+    + tıklanınca maskelenmiş request/response payload görüntüleyici). `types.ts` +5 arayüz.
+  - **Test**: `IntegrationControllerTest` (5 — 5 kategori şeması + wired bayrağı; V147 migrasyon;
+    at-rest şifreleme + DTO maskeleme + context decrypt; mask-echo mevcut sırrı korur; health-check
+    handler'sız sağlayıcıda `UNKNOWN`). `mvn -o test` **470/470**, `npm run build` temiz.
+  - **Sonraki fazlar (kapsam dışı — ayrı talimat)**: gerçek Iyzico/PayTR/açık bankacılık/Trendyol
+    handler'ları (`execute()` implementasyonu + downstream muhasebe/stok bağlantısı).
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)
