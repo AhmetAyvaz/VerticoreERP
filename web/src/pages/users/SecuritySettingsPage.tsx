@@ -15,12 +15,15 @@ import { ParameterCard } from '../settings/ParameterCard'
  * BİREBİR karşılık gelir.
  */
 export function SecuritySettingsPage() {
-  const { parameters, loading, refresh } = useSystemSettings()
-  const securityParams = parameters
-    .filter((p) => p.paramKey.startsWith('SEC_'))
+  const { catalog, parameters, loading, refresh } = useSystemSettings()
+  const securityParams = catalog
+    .filter((c) => c.paramKey.startsWith('SEC_'))
     .sort((a, b) => (a.displayTitle || a.paramKey).localeCompare(b.displayTitle || b.paramKey, 'tr'))
 
   const onSaveParam = async (paramKey: string, value: string) => {
+    if (!parameters.some((p) => p.paramKey === paramKey)) {
+      await apiClient.post('/api/settings/parameters', { paramKey })
+    }
     await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
     await refresh()
   }
@@ -37,8 +40,8 @@ export function SecuritySettingsPage() {
         <p>Yükleniyor...</p>
       ) : (
         <div className="parameter-card-grid">
-          {securityParams.map((p) => (
-            <ParameterCard key={p.paramKey} param={p} onSave={onSaveParam} />
+          {securityParams.map((c) => (
+            <ParameterCard key={c.paramKey} entry={c} onSave={onSaveParam} />
           ))}
         </div>
       )}

@@ -1,0 +1,61 @@
+package com.serp.domain.parameter.catalog;
+
+import static com.serp.domain.parameter.ParameterDataType.BOOLEAN;
+import static com.serp.domain.parameter.ParameterDataType.ENUM;
+import static com.serp.domain.parameter.ParameterDataType.INTEGER;
+import static com.serp.domain.parameter.catalog.ParameterDefinition.of;
+import static com.serp.domain.parameter.catalog.ParameterModule.PURCHASE;
+
+import java.util.List;
+
+/** bkz. test.md FP-01 - PURCHASE modülü parametre kataloğu. */
+final class PurchaseParameters {
+
+    private PurchaseParameters() {}
+
+    static final List<ParameterDefinition> LIST = List.of(
+        of("PURCH_DN_INVOICING_DEADLINE_DAYS", PURCHASE, INTEGER, "7").title("Gelen İrsaliye Takip Süresi").unit("Gün").range("0", "365")
+            .desc("Açık bir gelen irsaliyenin faturasının beklendiği azami süre. (Henüz iş mantığına bağlı değil - satış tarafı bağlıdır.)")
+            .consumedBy().build(),
+
+        of("PURCH_INV_AUTO_STOCK_ENTRY", PURCHASE, BOOLEAN, "true").title("Fatura Onayında Stok Artsın mı?")
+            .desc("Alış faturası onaylandığında ürünlerin stok miktarı otomatik artırılsın mı?")
+            .consumedBy("service.PurchaseInvoiceService").build(),
+
+        of("PURCH_INV_CANCEL_POLICY", PURCHASE, ENUM, "REVERSAL_ENTRY").enumOpts("DRAFT_DELETE_ONLY,REVERSAL_ENTRY,BOTH_ALLOWED")
+            .title("Alış Faturası İptal Politikası")
+            .desc("Onaylanmış bir alış faturası iptal edilmek istendiğinde izlenecek yöntem.")
+            .consumedBy("service.PurchaseInvoiceService").build(),
+
+        of("PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID", PURCHASE, INTEGER, "2").title("Peşin Alış Ödeme Hesabı").min("1")
+            .desc("Peşin alış faturalarının ödemesinin otomatik işleneceği varsayılan kasa/banka hesabı kimliği.")
+            .consumedBy("service.CashBankAccountResolverService").build(),
+
+        of("PURCH_INV_DUPLICATE_DOC_NO_ACTION", PURCHASE, ENUM, "WARN").enumOpts("WARN,BLOCK").title("Yinelenen Belge No Aksiyonu")
+            .desc("Aynı tedarikçiden daha önce kullanılmış bir belge numarasıyla fatura girilmek istendiğinde davranış.")
+            .consumedBy("service.PurchaseInvoiceService").build(),
+
+        of("PURCH_INV_UPDATE_PRODUCT_BUY_PRICE", PURCHASE, BOOLEAN, "true").title("Alış Fiyatı Otomatik Güncellensin mi?")
+            .desc("Alış faturası onaylandığında birim fiyat ürün kartındaki güncel alış fiyatına yazılsın mı?")
+            .consumedBy("service.PurchaseInvoiceService").build(),
+
+        of("PURCH_MAX_STOCK_EXCEEDED_ACTION", PURCHASE, ENUM, "ALLOW").enumOpts("ALLOW,WARN,BLOCK")
+            .title("Maks. Stok Aşımı Eylemi (Satın Alma)")
+            .desc("Satın Alma Siparişi onayında öngörülen stok ürünün Maksimum Stok Seviyesini aşarsa uygulanacak eylem.")
+            .consumedBy("service.PurchaseOrderService").build(),
+
+        of("PURCH_OPEN_DELIVERY_NOTE_ENABLED", PURCHASE, BOOLEAN, "true").title("Açık İrsaliye Aktif mi? (Tedarikçi Yönü)")
+            .desc("Gelen mal için faturasız (açık) irsaliye kaydı kullanıma açılsın mı?")
+            .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
+
+        of("PURCH_RETURN_DOCUMENT_MODE", PURCHASE, ENUM, "CREDIT_NOTE").enumOpts("CREDIT_NOTE,NEGATIVE_INVOICE")
+            .title("Alış İade Belge Modu")
+            .desc("Satın alma iadeleri ayrı bir İade Faturası mı, yoksa negatif tutarlı bir fatura olarak mı? (Henüz iş mantığına bağlı değil - her zaman CreditNote.)")
+            .consumedBy().build(),
+
+        of("PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", PURCHASE, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
+            .title("Bakiyeli Tedarikçi Silinmek İstendiğinde")
+            .desc("Bakiyesi veya faturası olan bir tedarikçi silinmek istendiğinde davranış.")
+            .consumedBy("web.SupplierController").build()
+    );
+}

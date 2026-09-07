@@ -2129,9 +2129,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `DocumentSequenceService`/`NumeratorService` `Propagation.REQUIRED`, sayaç çağıranla rollback
     olur, boşluk yok (`DocumentSequenceService` javadoc'unda yük testiyle belgeli).
     `SEC_SESSION_TIMEOUT_MINUTES` — FE `AuthContext` kullanıyor, ölü değil.
-  - Faz 1+ (açık — yeni alt-sistem gerektirir): FP-01 (No-Code parametre motoru §14), Workflow
-    Engine (§15), SEC-01-R (sır at-rest şifreleme — SERP_SECRET_KEY ops ön koşulu), SEC-02 tam
-    alt-modül bölmesi, çoklu-şirket/BOM — `test.md`'de duruyor.
+  - Faz 1+ (açık): SEC-01-R (sır at-rest şifreleme — SERP_SECRET_KEY ops ön koşulu), SEC-02 tam
+    alt-modül bölmesi, çoklu-şirket/BOM, Workflow Engine (§15) — `test.md`'de duruyor.
+
+- [ ] 149. feat: **Dinamik Parametre Motoru — FAZ 1: Kod Tanımlı Parametre Kataloğu** (test.md FP-01, §14).
+  Kullanıcı yönergesi: "FP-01 ile başlayalım." Plan `.claude/plans/delightful-jumping-nygaard.md`.
+  - **Katalog** (`com.serp.domain.parameter.catalog`, `ScreenRegistry` idiomu — DB tablosu YOK):
+    `ScopeType` (8 kapsam), `ParameterModule` (9), `ParameterDefinition` (record + akıcı kurucu),
+    modül başına partial liste (`{Sales,Purchase,Inventory,Finance,Accounting,Hr,System,Edefter}
+    Parameters.LIST` — **159 parametrenin tamamı** açık tanım: key, tip, varsayılan, enumOptions,
+    unit, başlık, açıklama, `consumedBy` (grep haritası), `min`/`max`/`regex`, `scopeLevels`
+    (hepsi `[COMPANY]` — FAZ 2'de genişler), `advanced`, `secret`), `ParameterCatalog` (flatMap
+    birleşim + `byKey`/`forModule`/`isKnown`).
+  - **`ParameterCatalogService`** + **`GET /api/settings/parameter-catalog`** (`?module=`) —
+    katalog metadata + bu şirketin güncel değeri + `bound`/`known`; secret'larda `defaultValue=null`,
+    `currentCompanyValue` maskeli.
+  - **`ParameterValueValidator`** — katalog overload'u (`min`/`max` BigDecimal karşılaştırması +
+    `regex` Pattern). **`SystemParameterController`**: `POST` → serbest key yasak, yalnız katalog
+    key'i "materialize" edilir (bilinmeyen → 400, mevcut → 409); `PUT` → katalog varsa min/max/regex
+    zorlaması, yoksa (dinamik key) 3-arg fallback; `toDto` → `known`/`bound`/`consumedBy`.
+    **`isSecretKey`** daraltıldı: `contains("PASSWORD")` → `endsWith("_PASSWORD")` (SEC_MIN_PASSWORD_
+    LENGTH artık sır sayılmıyor — latent bug, katalog guard testi yakaladı).
+  - **`SystemParameterService`** — `getInteger/getLong/getBigDecimal` bozuk satırda 500 yerine
+    log + varsayılan. **`PresetWizardService`** — upsert tip/modül katalogtan.
+  - **Frontend**: `SystemSettingsContext` paralel `parameter-catalog` fetch + `getCatalogEntry`;
+    `SystemControlPanelPage` katalogtan render (modülün TÜM katalog parametreleri) + "Gelişmiş
+    ayarları göster" toggle + **"Yeni Parametre Ekle" kaldırıldı**; `ParameterCard` katalog-güdümlü
+    (`consumed_by` ⓘ tooltip, "Bağlanmamış"/"Bilinmeyen"/"Özelleştirildi" rozeti, client-side
+    min/max/regex); `ParameterCreateForm.tsx` **silindi**; `SecuritySettingsPage` katalogtan filtreler.
+  - **Test**: `ParameterCatalogConsistencyTest` (8 kontrol: her seed key katalogda, tip/enum/default
+    uyuşuyor, secret bayrağı heuristikle tutarlı, module ∈ enum, dependsOn/conflictsWith geçerli),
+    `ParameterValueValidatorCatalogTest`, `SystemParameterControllerCatalogTest`,
+    `SystemParameterServiceHardeningTest`. `mvn -o test` **438/438**, `npm run build` temiz.
+  - **FAZ 2 (ayrı onay)**: `parameter_value` tablosu + `ParameterResolver` (scope + effective-date)
+    + scope-override UI + geçmiş/revert + `StockMovementService` demonstratörü.
+  - **FAZ 3 (ayrı onay)**: depends_on/conflicts_with enforcement + dinamik-key aileleri +
+    `payroll_parameter_versions` birleştirme + legacy kolon temizliği.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

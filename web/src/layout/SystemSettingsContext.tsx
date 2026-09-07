@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { apiClient } from '../api/client'
-import type { SystemParameter } from '../api/types'
+import type { ParameterCatalogEntry, SystemParameter } from '../api/types'
 
 /**
  * bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Frontend State Sync & Cache
@@ -20,10 +20,13 @@ import type { SystemParameter } from '../api/types'
  */
 interface SystemSettingsContextValue {
   parameters: SystemParameter[]
+  /** bkz. test.md FP-01 - kod tanımlı parametre kataloğu (metadata + consumed_by + scope). */
+  catalog: ParameterCatalogEntry[]
   loading: boolean
   /** Ham deger - dataType'a gore cast SORUMLULUGU cagirana aittir (bkz. getBoolean/getString). */
   getParam: (key: string, defaultValue?: string) => string | undefined
   getBoolean: (key: string, defaultValue?: boolean) => boolean
+  getCatalogEntry: (key: string) => ParameterCatalogEntry | undefined
   refresh: () => Promise<void>
 }
 
@@ -31,11 +34,16 @@ const SystemSettingsContext = createContext<SystemSettingsContextValue | null>(n
 
 export function SystemSettingsProvider({ children }: { children: ReactNode }) {
   const [parameters, setParameters] = useState<SystemParameter[]>([])
+  const [catalog, setCatalog] = useState<ParameterCatalogEntry[]>([])
   const [loading, setLoading] = useState(true)
 
   const refresh = useCallback(async () => {
-    const res = await apiClient.get<SystemParameter[]>('/api/settings/parameters/all')
-    setParameters(res.data)
+    const [params, cat] = await Promise.all([
+      apiClient.get<SystemParameter[]>('/api/settings/parameters/all'),
+      apiClient.get<ParameterCatalogEntry[]>('/api/settings/parameter-catalog').catch(() => ({ data: [] as ParameterCatalogEntry[] })),
+    ])
+    setParameters(params.data)
+    setCatalog(cat.data)
   }, [])
 
   useEffect(() => {
@@ -53,9 +61,13 @@ export function SystemSettingsProvider({ children }: { children: ReactNode }) {
     },
     [getParam],
   )
+  const getCatalogEntry = useCallback(
+    (key: string) => catalog.find((c) => c.paramKey === key),
+    [catalog],
+  )
 
   return (
-    <SystemSettingsContext.Provider value={{ parameters, loading, getParam, getBoolean, refresh }}>
+    <SystemSettingsContext.Provider value={{ parameters, catalog, loading, getParam, getBoolean, getCatalogEntry, refresh }}>
       {children}
     </SystemSettingsContext.Provider>
   )

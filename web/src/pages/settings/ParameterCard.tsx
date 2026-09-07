@@ -1,34 +1,68 @@
 import { useState } from 'react'
-import type { SystemParameter } from '../../api/types'
+import { Info } from 'lucide-react'
+import type { ParameterCatalogEntry } from '../../api/types'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
- * bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 3.B "Görsel Parametre Kartı Bileşeni".
- * Sol: başlık + Türkçe açıklama + teknik anahtar rozeti. Sağ: dataType'a göre dinamik input
- * (BOOLEAN->mor toggle, ENUM->dropdown, INTEGER/DECIMAL->sayısal input+birim rozeti,
- * STRING->düz input). Ayrık alanlar (BOOLEAN/ENUM) değişir değişmez, serbest metin/sayı
- * alanları (STRING/INTEGER/DECIMAL) `onBlur`da kaydedilir - her tuş vuruşunda istek
- * atmamak için BİLİNÇLİ bir ayrım (established pattern - bkz. çoğu form alanı bu projede
- * "Kaydet" butonuna kadar bekler, burada ise GÖREV'in "günceldiğinde anında uygulanır"
- * isteğiyle tutarlı kalmak için discrete alanlar ANINDA, serbest metin alanlar odak
- * kaybında kaydedilir).
+ * bkz. test.md FP-01 - Kontrol Paneli parametre kartı artık KATALOG güdümlüdür:
+ * başlık/açıklama/birim/enum/varsayılan/scope/consumed_by hepsi koddaki katalogtan gelir.
+ * Kullanıcı serbest parametre yaratamaz; yalnız katalogdaki bir key'e değer atar.
+ *
+ * <p>Kaydetme deseni korundu: BOOLEAN/ENUM anında, INTEGER/DECIMAL/STRING odak kaybında.
+ * Sırlar (secret) password-input + "kayıtlı" ipucu (SEC-01). Min/max/regex istemci tarafında
+ * da ön-kontrol edilir (sunucu yine son sözü söyler).
  */
-export function ParameterCard({ param, onSave }: { param: SystemParameter; onSave: (paramKey: string, value: string) => Promise<void> }) {
-  const [value, setValue] = useState(param.paramValue)
+export function ParameterCard({
+  entry,
+  onSave,
+}: {
+  entry: ParameterCatalogEntry
+  onSave: (paramKey: string, value: string) => Promise<void>
+}) {
+  const effective = entry.currentCompanyValue ?? entry.defaultValue ?? ''
+  const [value, setValue] = useState(effective)
   const [saving, setSaving] = useState(false)
+  const [localError, setLocalError] = useState<string | null>(null)
   const { showNotification } = useNotification()
 
-  const title = param.displayTitle || prettifyKey(param.paramKey)
-  const enumOptions = param.enumOptions ? param.enumOptions.split(',').map((o) => o.trim()).filter(Boolean) : []
+  const title = entry.displayTitle || prettifyKey(entry.paramKey)
+  const enumOptions = entry.enumOptions ? entry.enumOptions.split(',').map((o) => o.trim()).filter(Boolean) : []
+  const customized = entry.currentCompanyValue != null
+  const isSecret = entry.secret
+
+  const clientValidate = (v: string): string | null => {
+    if (v === '') return null
+    if (entry.dataType === 'INTEGER' || entry.dataType === 'DECIMAL') {
+      const n = Number(v)
+      if (Number.isNaN(n)) return 'Sayısal bir değer girin.'
+      if (entry.min != null && n < Number(entry.min)) return `En az ${entry.min} olmalı.`
+      if (entry.max != null && n > Number(entry.max)) return `En fazla ${entry.max} olmalı.`
+    }
+    if (entry.dataType === 'STRING' && entry.regex) {
+      try {
+        if (!new RegExp(entry.regex).test(v)) return 'Geçerli bir biçimde değil.'
+      } catch {
+        /* katalog regex bozuksa istemcide atla */
+      }
+    }
+    return null
+  }
 
   const save = async (next: string) => {
+    const err = clientValidate(next)
+    setLocalError(err)
+    if (err) {
+      setValue(next)
+      return
+    }
     setValue(next)
     setSaving(true)
     try {
-      await onSave(param.paramKey, next)
-    } catch (err: any) {
-      showNotification({ type: 'error', title: 'Parametre Kaydedilemedi', message: err.response?.data?.message ?? 'Kaydedilemedi' })
-      setValue(param.paramValue)
+      await onSave(entry.paramKey, next)
+    } catch (e: unknown) {
+      const err2 = e as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Parametre Kaydedilemedi', message: err2.response?.data?.message ?? 'Kaydedilemedi' })
+      setValue(effective)
     } finally {
       setSaving(false)
     }
@@ -39,18 +73,34 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
       <div className="parameter-card-left">
         <div className="parameter-card-title">
           {title}
-          {param.isActiveLogic === false && <span className="parameter-card-placeholder-tag">Henüz Aktif Değil</span>}
+          {entry.known && !entry.bound && <span className="parameter-card-placeholder-tag">Bağlanmamış</span>}
+          {!entry.known && <span className="parameter-card-placeholder-tag">Bilinmeyen (eski)</span>}
+          {customized && entry.bound && (
+            <span className="parameter-card-placeholder-tag" style={{ background: 'var(--color-primary-soft, #eef)', color: 'var(--color-primary, #2563eb)' }}>
+              Özelleştirildi
+            </span>
+          )}
+          {entry.consumedBy.length > 0 && (
+            <span
+              className="parameter-card-info"
+              title={'Bu parametreyi kullanan:\n' + entry.consumedBy.join('\n')}
+              style={{ display: 'inline-flex', marginLeft: 6, color: 'var(--color-text-muted, #888)', cursor: 'help' }}
+            >
+              <Info size={13} />
+            </span>
+          )}
         </div>
-        {param.description && <div className="parameter-card-description">{param.description}</div>}
-        <code className="parameter-card-key">{param.paramKey}</code>
+        {entry.description && <div className="parameter-card-description">{entry.description}</div>}
+        <code className="parameter-card-key">{entry.paramKey}</code>
+        {localError && <div className="parameter-card-description" style={{ color: 'var(--color-danger, #dc2626)' }}>{localError}</div>}
       </div>
       <div className="parameter-card-right">
-        {param.dataType === 'BOOLEAN' ? (
+        {entry.dataType === 'BOOLEAN' ? (
           <label className="switch switch-purple">
             <input type="checkbox" checked={value === 'true'} disabled={saving} onChange={(e) => save(e.target.checked ? 'true' : 'false')} />
             <span className="switch-slider" />
           </label>
-        ) : param.dataType === 'ENUM' && enumOptions.length > 0 ? (
+        ) : entry.dataType === 'ENUM' && enumOptions.length > 0 ? (
           <select className="parameter-card-select" value={value} disabled={saving} onChange={(e) => save(e.target.value)}>
             {enumOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -58,7 +108,7 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
               </option>
             ))}
           </select>
-        ) : param.dataType === 'INTEGER' || param.dataType === 'DECIMAL' ? (
+        ) : entry.dataType === 'INTEGER' || entry.dataType === 'DECIMAL' ? (
           <div className="parameter-card-number-wrap">
             <input
               type="number"
@@ -67,13 +117,15 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
               disabled={saving}
               onChange={(e) => setValue(e.target.value)}
               onBlur={(e) => {
-                if (e.target.value !== param.paramValue) save(e.target.value)
+                if (e.target.value !== effective) save(e.target.value)
               }}
-              step={param.dataType === 'DECIMAL' ? '0.01' : '1'}
+              step={entry.dataType === 'DECIMAL' ? '0.01' : '1'}
+              min={entry.min ?? undefined}
+              max={entry.max ?? undefined}
             />
-            {param.unitLabel && <span className="parameter-card-unit">{param.unitLabel}</span>}
+            {entry.unitLabel && <span className="parameter-card-unit">{entry.unitLabel}</span>}
           </div>
-        ) : param.secretMasked ? (
+        ) : isSecret ? (
           <input
             type="password"
             className="parameter-card-text"
@@ -84,7 +136,7 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setValue(e.target.value)}
             onBlur={(e) => {
-              if (e.target.value !== param.paramValue) save(e.target.value)
+              if (e.target.value !== effective) save(e.target.value)
             }}
           />
         ) : (
@@ -95,7 +147,7 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
             disabled={saving}
             onChange={(e) => setValue(e.target.value)}
             onBlur={(e) => {
-              if (e.target.value !== param.paramValue) save(e.target.value)
+              if (e.target.value !== effective) save(e.target.value)
             }}
           />
         )}
@@ -104,9 +156,6 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
   )
 }
 
-/** bkz. sınıf yorumu - `displayTitle` boşsa (V55 öncesi eklenmiş özel/ek bir parametre için
- * olabilir) paramKey'den okunabilir bir varsayılan başlık türetir: modül öneki atılır,
- * alt çizgiler boşluğa çevrilir, ilk harfler büyütülür. */
 function prettifyKey(key: string): string {
   const withoutPrefix = key.replace(/^[A-Z]+_/, '')
   return withoutPrefix

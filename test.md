@@ -16,7 +16,8 @@
 
 | Tarih | Bulgu | Çözüm | Commit |
 | :-- | :-- | :-- | :-- |
-| 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. 16 test. | _(bu oturum)_ |
+| 2026-09-07 | **FP-01 (FAZ 1)** — "Yeni Parametre Ekle" sahte motordu; katalog + `consumed_by` görünürlüğü yoktu | **Kod tanımlı parametre kataloğu** (`com.serp.domain.parameter.catalog` — `ScreenRegistry` idiomu, DB tablosu yok): 159 parametrenin tamamı açık `ParameterDefinition` (key, tip, varsayılan, min/max/regex, `consumedBy`, `scopeLevels`, secret/advanced). `GET /api/settings/parameter-catalog`. `SystemParameterController.create` → serbest key yasak, yalnız katalog key'i "materialize" edilir (bilinmeyen → 400). `PUT` → katalog min/max/regex zorlaması. `SystemParameterService` sayısal getter'ları bozuk satırda 500 yerine varsayılana düşüyor. FE Kontrol Paneli katalogtan render ediyor: `consumed_by` tooltip, "Bağlanmamış"/"Özelleştirildi" rozetleri, "Gelişmiş ayarları göster", "Yeni Parametre Ekle" kaldırıldı. `ParameterCatalogConsistencyTest` (katalog↔DB drift). **Kalan (FAZ 2/3):** `parameter_value` tablosu + `ParameterResolver` (scope + effective-date), scope-override UI + geçmiş, dinamik-key aileleri, `payroll_parameter_versions` birleştirme. | _(bu oturum)_ |
+| 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. Katalog overload'u min/max/regex ekler. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
@@ -42,7 +43,7 @@ Ancak bu denetim, **"parametrik görünen ama parametrik olmayan"** bir yüzeyi 
 
 | Alan | Durum |
 | :-- | :-- |
-| **"Yeni Parametre Ekle"** | 🔴 **FAKE ENGINE** — canlı doğrulandı: novel key'li parametre 201 ile yaratılıyor, hiçbir servise bağlanamıyor, scope/binding/tip-validasyonu/versiyon yok. Generic key-value store + tip etiketi. |
+| **"Yeni Parametre Ekle"** | 🟡 **FAZ 1 ✅** (§0 FP-01) — serbest key yaratma kaldırıldı; **kod tanımlı katalog** (159 giriş) tek yazılabilir kaynak, bilinmeyen key → 400, `consumed_by` UI'da görünür, "Bağlanmamış" rozeti. **Kalan (FAZ 2/3):** `parameter_value` scope tablosu + `ParameterResolver` + effective-date. |
 | **Parametre güncelleme validasyonu** | ✅ **ÇÖZÜLDÜ** (§0 FP-02) — `ParameterValueValidator` artık tip + `enumOptions` üyelik + trim-normalize doğruluyor; `INV_ALLOW_NEGATIVE_STOCK="BANANA"` → 400. |
 | **Ölü parametreler** | 🟡 17 ölü parametre **✅ `V136` ile "Henüz Aktif Değil" işaretlendi** (§0 FP-04) → UI artık dürüst. `SEC_SESSION_TIMEOUT_MINUTES` yanlış tespitti (FE-enforced, düzeltildi). **Kalan:** işaretleme ≠ işlevsellik; `INV_MULTI_WAREHOUSE_ENABLED` / `SYS_COMPANY_MODE` gerçek parametriklik için ayrı proje. `FX_FORWARD_FILL_DAYS` / `EDEFTER_SUBMIT_MAX_RETRY` doğrulanmadı (kod sabiti olabilir). |
 | **Çekirdek yevmiye motoru** | 🟢 **PARAMETRİK** — `posting_rules` (43 event × `posting_rule_lines`) + `PostingRuleEngine` + `VatRateAccountRouter` (KDV-oranı token'ları). Fatura/iade/COGS/tahsilat/POS/bordro/kıdem/dönem-yansıtma **hesap planı değişince yeni hesaplarla çalışır**. |
@@ -227,14 +228,20 @@ yemek çeki receivable) motoru bypass edip hesabı Java'ya gömüyor."**
 
 ## 6. FAKE / NON-FUNCTIONAL PARAMETER FINDINGS
 
-### FP-01 — 🔴 CRITICAL: "Yeni Parametre Ekle" işlevsel bir motor DEĞİL
+### FP-01 — 🟡 FAZ 1 ✅ (katalog + validasyon + görünürlük) · FAZ 2/3 açık (scope + effective-date)
 
-| | |
+**FAZ 1 kapatıldı (§0):** kod tanımlı **parametre kataloğu** (`com.serp.domain.parameter.catalog`, 159 giriş) —
+serbest key yaratma kaldırıldı (`create` yalnız katalog key'ini materialize eder, bilinmeyen → 400);
+`consumed_by` UI'da görünür; "Bağlanmamış" rozeti katalogtan; min/max/regex validasyonu; sayısal
+getter'lar bozuk satırda düşmüyor; `ParameterCatalogConsistencyTest` drift'i yakalıyor.
+
+| Kalan (FAZ 2/3) | |
 | :-- | :-- |
-| **Endpoint** | `POST /api/settings/parameters?module=<M>` → `SystemParameterController.create` |
-| **Canlı kanıt** | `{"paramKey":"AUDIT_FAKE_PARAM_XYZ","dataType":"BOOLEAN","value":"true"}` → **HTTP 201**, `id:457` yaratıldı. |
-| **Root cause** | Endpoint yalnız `system_parameters` satırı insert eder. Bir parametrenin bir davranışa etki etmesi için bir geliştiricinin `systemParameterService.getString(companyId, "<KEY>", default)` çağrısını kaynağa gömmüş olması gerekir. **Kullanıcının yarattığı novel key hiçbir kod tarafından okunmaz.** |
-| **Eksikler** | (1) **Scope yok** — yalnız `company_id`; branch/warehouse/customer/product/document override hiyerarşisi YOK. (2) **Service binding yok** — parametrenin hangi kuralı etkileyeceği tanımlanamaz. (3) ~~Tip enforcement yok~~ → **FP-02 kapatıldı** (§0); yine de novel key'in bir kural ETKİLEMESİ hâlâ imkânsız. (4) **`default_value` ayrı kolonu yok** — mevcut değer = varsayılan; "sıfırla" imkânsız. (5) **DELETE endpoint yok** — yanlış yaratılan parametre API'den silinemez. (6) **Dependency/conflict tanımı yok.** (7) Effective-date/versiyon yok (audit_logs var ama revert yok). |
+| **Scope hiyerarşisi** | `parameter_value` tablosu (GLOBAL/COMPANY/BRANCH/WAREHOUSE/DEPARTMENT/CUSTOMER/PRODUCT/DOCUMENT) + `ParameterResolver` (en spesifik scope kazanır). Bugün her katalog girişi `scopeLevels=[COMPANY]`; tüketici taşındıkça genişletilir. `StockMovementService` depo-ezmesi demonstratör olacak. |
+| **Effective-date** | `parameter_value.valid_from/valid_to` + geçmiş/revert UI. `payroll_parameter_versions` FAZ 3'te birleştirilecek. |
+| **Dinamik key aileleri** | `POS_ACCT_*`, `HR_DISABILITY_DEDUCTION_*` vb. `ParameterFamily`. |
+| **`default_value`/DELETE** | Katalog varsayılanı `defaultValue` alanı sağlıyor; "sıfırla" = satırı silmek (FAZ 2 endpoint). |
+| **depends_on/conflicts_with** | Katalogda alan var, enforcement FAZ 3. |
 | **Sınıf** | 🔴 **FAKE / NON-FUNCTIONAL PARAMETER ENGINE** — generic key-value store + tip etiketi. |
 | **Öneri** | §14 Dynamic Parameter Architecture. |
 
@@ -353,7 +360,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 | :-- | :-- | :-- |
 | UX-01 | 🟡 MEDIUM | **Kontrol Paneli tip/enum validasyonu yok** — kullanıcı ENUM param'a serbest metin girebilir (FP-02). UI `enumOptions`'ı dropdown olarak gösteriyor olabilir ama API bypass açık. |
 | UX-02 | 🟡 MEDIUM | **Ölü parametreler UI'da gösteriliyor** — `SYS_COMPANY_MODE`, `INV_MULTI_WAREHOUSE_ENABLED` vb. Kontrol Paneli'nde düzenlenebilir görünüyor ama etkisiz → kullanıcıyı yanıltır. "Yakında / etkisiz" rozeti yok. |
-| UX-03 | 🔵 LOW | **"Yeni Parametre Ekle"** — kullanıcı novel key yaratabilir; UI hiçbir uyarı vermiyor ("bu parametre hiçbir yere bağlı değil"). |
+| UX-03 | ✅ ÇÖZÜLDÜ (§0 FP-01) | "Yeni Parametre Ekle" kaldırıldı; Kontrol Paneli katalogtan render ediyor, "Bağlanmamış" rozeti + `consumed_by` tooltip. |
 | UX-04 | 🔵 LOW | **Numaratör ekranı** — manuel numara / şube scope alanları yok; ekran mevcut kapasiteyi doğru yansıtıyor (fazladan söz vermiyor) → OK. |
 | UX-05 | 🔵 LOW | **Yevmiye Otomasyonu ekranı** — 43 event kuralı düzenlenebilir; kuralsız 13 event (`ASSET_DISPOSAL_POSTED` vb.) ekranda GÖRÜNMÜYOR → kullanıcı bu kayıtların hardcode olduğunu bilmiyor. |
 | UX-06 | ℹ️ | **Tab isimlendirme** (madde 110/112'de düzeltilmiş) — Kontrol Paneli tab'ları ile sol menü modülleri büyük ölçüde tutarlı; küçük sapmalar (Finans & Kasa/Banka vs Finans) kozmetik. |
@@ -450,7 +457,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Alan | Skor | Gerekçe |
 | :-- | --: | :-- |
 | Architecture | 72 | Katmanlı, temiz servis ayrımı, event dispatcher; ama 7 servis `posting_rules` bypass ediyor, workflow gömülü. |
-| **Parametricity** | **61** | Çekirdek yevmiye + belge toggle'ları gerçek parametrik; ≥17 ölü param, "yeni parametre" sahte. ~~Güncelleme validasyonsuz~~ ✅ §0'da kapatıldı. |
+| **Parametricity** | **68** | ✅ **Kod tanımlı katalog** (159 giriş, `consumed_by` + validasyon, §0 FP-01 FAZ 1); serbest key yaratma kaldırıldı. Kalan: scope hiyerarşisi + effective-date (FAZ 2/3), state machine'ler. |
 | Business Rules | 68 | Risk/vade/KDV/iptal politikaları parametrik; ✅ ikincil muhasebe hesapları + kıdem GV parametrik (§0); kalan: state machine'ler hardcode. |
 | Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
 | Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli, `REQUIRED` propagation) + idempotency index + FK guard'ları. |
@@ -458,16 +465,16 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Authorization | 70 | İki RBAC katmanı çalışıyor (union); ✅ güvenlik parametreleri APPROVE + ✅ GraphQL modül RBAC; kalan: SYSTEM tam alt-modül bölmesi yok, ADMIN blanket. |
 | Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
-| Configuration Management | 60 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (sır at-rest plaintext, scope yok); ✅ girdi validasyonu + ikincil hesap kodları eklendi (§0). |
+| Configuration Management | 66 | ✅ Kod tanımlı parametre kataloğu + `consumed_by` (§0 FP-01); girdi validasyonu + ikincil hesap kodları. Kalan: sır at-rest plaintext, scope tablosu (FAZ 2). |
 | Auditability | 82 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü. Eksik: effective-date, revert. |
 | Scalability | 68 | ✅ `findAll().stream().filter(companyId)` desenleri temizlendi (PERF-R2-001 + §0 REG-10); kalan: tek-şirket varsayımları, bazı raporlarda in-memory tarih filtresi. |
 | Concurrency | 86 | Numaratör (rollback-güvenli) + optimistic lock (✅ onay adımı dahil) + pessimistic stok lock + idempotency — güçlü. Kalan: param yazımı `@Version`'sız (config, kabul edilebilir). |
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
-| UX / Admin UX | 68 | madde 110-147 ile standardize edildi; ölü parametreler + hardcode event'ler ekranda işaretsiz. |
+| UX / Admin UX | 71 | madde 110-147 standardizasyonu; ✅ Kontrol Paneli katalogtan render + `consumed_by` tooltip + "Bağlanmamış" rozeti (§0 FP-01). |
 
-**Ağırlıklı ortalama ≈ 73 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
-_(denetim anı 66; §0 sonrası ≈ 73 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi),
-SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı; TXN-01 false-positive)_
+**Ağırlıklı ortalama ≈ 75 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
+_(denetim anı 66; §0 sonrası ≈ 75 — FP-01 (FAZ 1), FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05,
+SEC-02 (kısmi), SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı; TXN-01 false-positive)_
 
 ---
 
@@ -567,17 +574,17 @@ KOBİ ERP başlangıç seviyesi".
 
 | Test ID | Param / Sayfa | Önkoşul | Senaryo | Beklenen | Gerçekleşen | Parametrik Gerçeklik | Statü | Kanıt |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| CTRL-001 | POST /parameters | ADMIN | Yeni key `AUDIT_FAKE_PARAM_XYZ` BOOLEAN=true yarat | 422/400 — bilinmeyen key reddi | **HTTP 201**, id=457 yaratıldı | 🔴 sahte motor | 🔴 FAKE | `[LIVE]` recon |
-| CTRL-002 | POST /parameters | — | Yaratılan `AUDIT_FAKE_PARAM_XYZ`'i bir servise bağla | Bir kural etkilensin | Hiçbir kod okumuyor — davranış değişmez | 🔴 | 🔴 FAKE | `[CODE]` grep 0 ref |
+| CTRL-001 | POST /parameters | ADMIN | Yeni key `MADE_UP_KEY` yarat | 400 — bilinmeyen key reddi | ✅ **400** ("Bilinmeyen parametre") — serbest key yaratma kaldırıldı (§0 FP-01) | 🟢 | 🟢 PASS | `[TEST]` §0 |
+| CTRL-002 | POST /parameters | — | Katalog key'i `SALES_TX_DEFAULT_DATE_RANGE` materialize et | Katalogtan tip/modül/varsayılan | ✅ ENUM/SALES/`TODAY` (gövde metadata'sı yok sayıldı) | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-003 | POST /parameters | — | Boş `paramKey` ile yarat | 400 | 400 (blank kontrolü var) | n/a | 🟢 PASS | `[CODE]` |
 | CTRL-004 | POST /parameters | — | Var olan key `INV_ALLOW_NEGATIVE_STOCK` tekrar yarat | 409 duplicate | 409 | n/a | 🟢 PASS | `[CODE]` |
 | CTRL-005 | POST /parameters | — | `dataType="BANANA"` geçersiz enum | 400 | 400 (`ParameterDataType.valueOf` patlar) | n/a | 🟢 PASS | `[CODE]` |
 | CTRL-006 | POST /parameters | — | `dataType="DECIMAL"`, `value="abc"` | 400 tip-uyumsuz | ✅ **400** (`ParameterValueValidator`) | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-007 | POST /parameters | — | `enumOptions="A,B"`, `value="C"` (listede yok) | 400 | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-008 | POST /parameters | — | `module` query paramsız POST | 400/null modül | modül null kabul edilir | 🟡 | 🟡 PARTIAL | `[CODE]` |
-| CTRL-009 | POST /parameters | — | `scope` alanı gönder (branch/warehouse) | Kabul + scope saklanır | Alan DTO'da YOK — sessizce yok sayılır | 🔴 scope yok | 🔴 FAKE | `[CODE]` DTO |
-| CTRL-010 | POST /parameters | — | `defaultValue` ayrı alan gönder | Saklanır, "sıfırla" mümkün | Alan yok; mevcut değer = varsayılan | 🔴 | 🔴 FAKE | `[CODE]` |
-| CTRL-011 | DELETE /parameters/{k} | — | Yanlış yaratılan param'ı sil | 204 | **Endpoint YOK** (404 route) | 🔴 | 🔴 FAKE | `[LIVE]` |
+| CTRL-009 | scope | — | Bir parametreyi depo-bazlı override et | scope tablosu | `parameter_value` FAZ 2'de — `scopeLevels` katalogta hazır | 🟡 | 🟡 PARTIAL | `[CODE]` FAZ 2 |
+| CTRL-010 | defaultValue | — | Katalog varsayılanı ayrı tutuluyor mu | `ParameterDefinition.defaultValue` | ✅ katalog `defaultValue` alanı (kart "Varsayılan" vs "Özelleştirildi") | 🟢 | 🟢 PASS | `[TEST]` §0 |
+| CTRL-011 | DELETE /parameters/{k} | — | Şirket override'ını sıfırla | "sıfırla" = satırı sil | Endpoint FAZ 2 (`parameter_value` DELETE); şimdilik katalog varsayılanına elle set | 🟡 | 🟡 PARTIAL | `[CODE]` FAZ 2 |
 | CTRL-012 | PUT /parameters/{k} | `INV_ALLOW_NEGATIVE_STOCK` var | value=`"BANANA_NOT_AN_ENUM"` | 400 enum reddi | ✅ **400** (`ParameterValueValidator`) | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-013 | PUT /parameters/{k} | `ACCT_CASH_TEVSIK_LIMIT` DECIMAL | value=`"not-a-number"` | 400 | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-014 | PUT /parameters/{k} | geçersiz enum artık saklanamıyor | Consumer `getString(...,default)` | — | Girdi 400'de reddedildiği için sessiz-fallback yolu kapandı | 🟢 | 🟢 PASS | `[CODE]` §0 |
@@ -586,7 +593,8 @@ KOBİ ERP başlangıç seviyesi".
 | CTRL-017 | PUT /parameters/{k} | BOOLEAN param | value=`"TRUE"` (büyük harf) | Kabul + normalize | ✅ `"true"` olarak saklanır | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-018 | PUT /parameters/{k} | BOOLEAN param | value=`"1"` | 400 (yalnız true/false) | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-019 | PUT /parameters/{k} | INTEGER param | value=`"3.5"` | 400 | ✅ **400** (`BigInteger` parse) | 🟢 | 🟢 PASS | `[TEST]` §0 |
-| CTRL-020 | PUT /parameters/{k} | INTEGER param | value=`"-1"` | Kabul (tip geçerli) — range kuralı ayrı iş | `"-1"` saklanır; min/max kuralı katalogla gelecek | 🟡 | 🟡 PARTIAL | `[CODE]` |
+| CTRL-020 | PUT /parameters/{k} | INTEGER param min'li | `SEC_MIN_PASSWORD_LENGTH=2` (katalog min=6) | 400 | ✅ **400** (katalog min/max) | 🟢 | 🟢 PASS | `[TEST]` §0 |
+| CTRL-020b | PUT /parameters/{k} | STRING regex'li | `INV_SCRAP_EXPENSE_ACCOUNT="banana"` (katalog ACCOUNT_CODE regex) | 400 | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-021 | Audit | param güncelle | `PUT INV_ALLOW_NEGATIVE_STOCK` sonrası audit_logs | `SYSTEMPARAMETER_UPDATED` + before/after | Satır yazılıyor (253 mevcut) | 🟢 | 🟢 PASS | `[LIVE]` DB |
 | CTRL-022 | Audit | param yarat | `SYSTEMPARAMETER_CREATED` kaydı | before=null, after=json | Yazılıyor | 🟢 | 🟢 PASS | `[CODE]` HibernateAuditListener |
 | CTRL-023 | Audit revert | yanlış değişiklik | audit_log'dan eski değere dön butonu | Revert | **Revert mekanizması YOK** — sadece görüntüleme | 🟠 eksik | 🟡 PARTIAL | `[CODE]` |
@@ -1626,7 +1634,7 @@ KOBİ ERP başlangıç seviyesi".
 
 | # | ID | Severity | Başlık | Kök Neden | Etki |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 1 | FP-01 | 🔴 CRITICAL | "Yeni Parametre Ekle" işlevsel motor değil | Endpoint yalnız DB insert; katalog/binding/scope yok | Sektöre kod-değişikliğsiz uyarlama vaadi geçersiz |
+| 1 | FP-01 (FAZ 1 ✅) | 🟡 MEDIUM | ~~"Yeni Parametre Ekle" sahte motor~~ → **kod tanımlı katalog** (§0). Kalan: scope hiyerarşisi + effective-date (FAZ 2/3) | Endpoint yalnız DB insert'ti; artık katalog-gated | Sektöre uyarlama kısmen mümkün; tam scope FAZ 2 |
 | 2 | ~~FP-02 / SEC-04~~ | ✅ ÇÖZÜLDÜ | Parametre girdi doğrulaması eklendi (§0) | — | — |
 | 3 | SEC-01 (kısmi ✅) | 🟡 MEDIUM | ~~`/all`'da dönüyor~~ ✅ maskelendi; **kalan:** at-rest plaintext (SEC-01-R) | `system_parameters` şifresiz | DB dökümü erişimi olan biri sırları okuyabilir |
 | 4 | SEC-02 (kısmi ✅) | 🟡 MEDIUM | Güvenlik/sır parametreleri → APPROVE (§0); kalan: vergi/hesap-eşleşme parametreleri + tam alt-modül bölmesi | `resolveLevel` | Config kullanıcısı vergi oranı hâlâ değiştirebilir |
@@ -1648,7 +1656,7 @@ KOBİ ERP başlangıç seviyesi".
 
 | Kök Neden | Bağlı Bulgular | Açıklama |
 | :-- | :-- | :-- |
-| **RC-1: Parametre motoru bir "katalog" değil, generic key-value store** | FP-01, ~~FP-02~~ ✅, FP-04, FP-03, CTRL-024/25, UIUX-002/03 | Parametrenin bir davranışa etkisi = geliştiricinin `getX(key,default)` çağrısını gömmesi. Katalog (kod-register), scope hiyerarşisi, effective-date, service-binding registry yok. **Tip validasyonu (FP-02) §0'da kapatıldı;** kalan: "sahte parametre" (novel key bir kural etkileyemez) + "ölü parametre" + scope. |
+| **RC-1: Parametre motoru bir "katalog" değil, generic key-value store** | FP-01 (FAZ 1 ✅), ~~FP-02~~ ✅, ~~FP-04~~ ✅, CTRL-024/25 (kalan) | **FAZ 1 (§0):** kod-register katalog (159 giriş) + `consumed_by` + validasyon + "materialize" akışı. **Kalan (FAZ 2/3):** scope hiyerarşisi (`parameter_value` tablosu + `ParameterResolver`), effective-date genelleştirme, dinamik-key aileleri. |
 | **RC-2: `posting_rules` motoru yalnızca birincil belge akışlarını kapsıyor** | ~~HC-01..05~~ ✅ (§0), JRN-19..24, CTRL-124, HARD-034..039 | 44 `PostingEventType` enum değerinden ~13'ü için `posting_rules` kaydı yok; bu event'leri üreten servisler `new JournalEntry()` ile hesabı Java'da kuruyor. **HC-01..05: hesap kodları `V137` ile `system_parameters`'a taşındı** (hesap planı özelleştirilebilir). Kalan: bu kayıtlar `PostingRuleEngine`'in tam token/amount-basis modelini kullanmıyor — `FinanceJournalPostingService` javadoc'unda açıklanan bilinçli mimari; tam entegrasyon §14/§15 kapsamında. |
 | **RC-3: İki RBAC katmanı + enum-rol hardcode bypass** | HC-11, SEC-02 (kısmi ✅), SEC-03, AUTH-001/02, HARD-024..028 | Legacy `User.role` enum ile yeni `role_permissions` yan yana yaşıyor; ADMIN/MANAGER 5 ayrı noktada `if role==ADMIN return true` ile granular katmanı bypass ediyor. **SEC-02: güvenlik/sır parametreleri APPROVE'a çekildi (§0)**; kalan: `SYSTEM` tam alt-modül bölmesi + ADMIN blanket (HC-11 — belgelenmiş kabul). |
 | **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 6 state machine + onay kuralları kısmen dinamik (`approval_rules`) ama transition kuralları Java. Sektörel/özel akış = kod değişikliği. Onay-kuralı UI'ı da kaldırıldı (madde 147/B). |

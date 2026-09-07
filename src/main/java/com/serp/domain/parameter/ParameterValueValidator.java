@@ -1,10 +1,13 @@
 package com.serp.domain.parameter;
 
+import com.serp.domain.parameter.catalog.ParameterDefinition;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 /**
@@ -89,6 +92,37 @@ public final class ParameterValueValidator {
                 return value;
             }
         }
+    }
+
+    /**
+     * bkz. test.md FP-01 - katalog girişine göre doğrular: tip + enum + {@code min}/{@code max}
+     * (INTEGER/DECIMAL, BigDecimal karşılaştırması) + {@code regex} (STRING).
+     */
+    public static String validateAndNormalize(ParameterDefinition def, String rawValue) {
+        String normalized = validateAndNormalize(def.dataType(), def.enumOptions(), rawValue);
+
+        boolean numeric = def.dataType() == ParameterDataType.INTEGER || def.dataType() == ParameterDataType.DECIMAL;
+        if (numeric && !normalized.isEmpty()) {
+            BigDecimal v = new BigDecimal(normalized);
+            if (def.min() != null && v.compareTo(new BigDecimal(def.min())) < 0) {
+                throw new IllegalArgumentException("Değer en az " + def.min() + " olmalıdır (girilen: " + normalized + ").");
+            }
+            if (def.max() != null && v.compareTo(new BigDecimal(def.max())) > 0) {
+                throw new IllegalArgumentException("Değer en fazla " + def.max() + " olmalıdır (girilen: " + normalized + ").");
+            }
+        }
+
+        if (def.dataType() == ParameterDataType.STRING && def.regex() != null && !normalized.isEmpty()) {
+            try {
+                if (!Pattern.matches(def.regex(), normalized)) {
+                    throw new IllegalArgumentException(
+                            "'" + normalized + "' bu parametre için geçerli bir biçimde değil.");
+                }
+            } catch (PatternSyntaxException e) {
+                // katalogdaki regex bozuksa değeri reddetme - guard test bunu yakalar
+            }
+        }
+        return normalized;
     }
 
     private static Set<String> parseOptions(String enumOptions) {

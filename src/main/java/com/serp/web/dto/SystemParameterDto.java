@@ -20,4 +20,10 @@ public class SystemParameterDto {
     private String unitLabel;
     /** bkz. test.md SEC-01 - true ise paramValue gercek deger degil, maske ("********"). */
     private boolean secretMasked;
+    /** bkz. test.md FP-01 - parametre kod katalogunda tanimli mi. */
+    private boolean known;
+    /** bkz. test.md FP-01 - katalogda en az bir tuketici sinif var mi (yoksa "baglanmamis"). */
+    private boolean bound;
+    /** Bu parametreyi okuyan sinif(lar) - "paket.Sinif" biciminde. */
+    private java.util.List<String> consumedBy;
 }

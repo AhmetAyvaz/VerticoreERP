@@ -379,6 +379,37 @@ export interface SystemParameter {
   /** bkz. test.md SEC-01 - true ise paramValue gerçek değer değil, maske ("********").
    * Değiştirmeden kaydedilirse backend mevcut sırrı korur. */
   secretMasked?: boolean
+  /** bkz. test.md FP-01 - kod katalogunda tanımlı mı. */
+  known?: boolean
+  /** bkz. test.md FP-01 - katalogda en az bir tüketici sınıf var mı (yoksa "bağlanmamış"). */
+  bound?: boolean
+  /** Bu parametreyi okuyan sınıf(lar). */
+  consumedBy?: string[]
+}
+
+/** bkz. test.md FP-01 - GET /api/settings/parameter-catalog çıktısı. */
+export interface ParameterCatalogEntry {
+  paramKey: string
+  module: string
+  dataType: SystemParameter['dataType']
+  defaultValue?: string | null
+  enumOptions?: string
+  unitLabel?: string
+  displayTitle?: string
+  description?: string
+  consumedBy: string[]
+  min?: string | null
+  max?: string | null
+  regex?: string | null
+  scopeLevels: string[]
+  advanced: boolean
+  secret: boolean
+  dependsOn: string[]
+  conflictsWith: string[]
+  /** Bu şirket için kaydedilmiş değer (yoksa null = katalog varsayılanı geçerli). Secret ise maske. */
+  currentCompanyValue?: string | null
+  bound: boolean
+  known: boolean
 }
 
 /** bkz. serp-spec.md SS13 (field_definitions) - Kurulum "Alan Ayarlari" bolumu. */

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { Modal } from '../../components/Modal'
@@ -8,7 +7,6 @@ import type { FieldDefinition } from '../../api/types'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useNotification } from '../../layout/NotificationContext'
 import { ParameterCard } from './ParameterCard'
-import { ParameterCreateForm } from './ParameterCreateForm'
 import { FieldDefinitionForm } from './FieldDefinitionForm'
 import { screensForModule } from './screenRegistry'
 import { CompanySetupWizard } from './CompanySetupWizard'
@@ -41,18 +39,24 @@ const TABS: { key: string; icon: string; label: string }[] = [
 ]
 
 export function SystemControlPanelPage() {
-  const { parameters, loading, refresh } = useSystemSettings()
+  const { catalog, parameters, loading, refresh } = useSystemSettings()
   const { showNotification } = useNotification()
   const [activeTab, setActiveTab] = useState(TABS[0].key)
-  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
 
-  const paramsForTab = parameters
-    .filter((p) => p.module === activeTab)
+  // bkz. test.md FP-01 - kartlar KATALOGTAN gelir (serbest parametre yaratma kaldırıldı).
+  const catalogForTab = catalog
+    .filter((c) => c.module === activeTab)
+    .filter((c) => showAdvanced || !c.advanced)
     .sort((a, b) => (a.displayTitle || a.paramKey).localeCompare(b.displayTitle || b.paramKey, 'tr'))
+  const advancedCount = catalog.filter((c) => c.module === activeTab && c.advanced).length
 
   const onSaveParam = async (paramKey: string, value: string) => {
-    // bkz. test.md OBS-E - parametre değişiminde kullanıcıya "kaydedildi" geri bildirimi.
     try {
+      // Bu şirket için henüz satır yoksa önce katalogdan materialize et.
+      if (!parameters.some((p) => p.paramKey === paramKey)) {
+        await apiClient.post('/api/settings/parameters', { paramKey })
+      }
       await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
       await refresh()
       showNotification({ type: 'success', title: 'Ayar Kaydedildi', message: `${paramKey} güncellendi.` })
@@ -98,9 +102,9 @@ export function SystemControlPanelPage() {
         title="Sistem Kontrol Paneli"
         subtitle="Tüm ERP modüllerinin operasyonel iş kurallarını, kısıtlamalarını ve çalışma politikalarını tek merkezden yönetin."
         actions={
-          activeTab === 'COMPANY_SETUP' ? undefined : (
-            <button type="button" className="btn btn-primary" onClick={() => setCreateModalOpen(true)}>
-              <Plus size={15} /> Yeni Parametre Ekle
+          activeTab === 'COMPANY_SETUP' || advancedCount === 0 ? undefined : (
+            <button type="button" className="btn btn-secondary" onClick={() => setShowAdvanced((v) => !v)}>
+              {showAdvanced ? 'Gelişmiş ayarları gizle' : `Gelişmiş ayarları göster (${advancedCount})`}
             </button>
           )
         }
@@ -138,12 +142,12 @@ export function SystemControlPanelPage() {
 
       {loading ? (
         <p>Yükleniyor...</p>
-      ) : paramsForTab.length === 0 ? (
-        <div className="dynamic-row-empty">Bu modülde henüz tanımlı parametre yok.</div>
+      ) : catalogForTab.length === 0 ? (
+        <div className="dynamic-row-empty">Bu modülde tanımlı parametre yok.</div>
       ) : (
         <div className="parameter-card-grid">
-          {paramsForTab.map((p) => (
-            <ParameterCard key={p.paramKey} param={p} onSave={onSaveParam} />
+          {catalogForTab.map((c) => (
+            <ParameterCard key={c.paramKey} entry={c} onSave={onSaveParam} />
           ))}
         </div>
       )}
@@ -184,17 +188,6 @@ export function SystemControlPanelPage() {
         </>
       )}
 
-      {createModalOpen && (
-        <Modal title="Yeni Parametre Ekle" onClose={() => setCreateModalOpen(false)}>
-          <ParameterCreateForm
-            module={activeTab}
-            onSaved={() => {
-              setCreateModalOpen(false)
-              refresh()
-            }}
-          />
-        </Modal>
-      )}
       {fieldModalOpen && (
         <Modal title={editingField ? `Duzenle: ${editingField.fieldLabel}` : 'Yeni Alan Tanimi'} onClose={() => setFieldModalOpen(false)}>
           <FieldDefinitionForm

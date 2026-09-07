@@ -1,8 +1,9 @@
 package com.serp.web;
 
-import com.serp.domain.parameter.ParameterDataType;
 import com.serp.domain.parameter.ParameterValueValidator;
 import com.serp.domain.parameter.SystemParameter;
+import com.serp.domain.parameter.catalog.ParameterCatalog;
+import com.serp.domain.parameter.catalog.ParameterDefinition;
 import com.serp.repository.SystemParameterRepository;
 import com.serp.security.CurrentUser;
 import com.serp.web.dto.CreateSystemParameterRequest;
@@ -41,12 +42,14 @@ public class SystemParameterController {
     }
 
     /** paramKey bir sir (parola / secret / api key / token) mi? */
-    static boolean isSecretKey(String paramKey) {
+    public static boolean isSecretKey(String paramKey) {
         if (paramKey == null) {
             return false;
         }
         String k = paramKey.toUpperCase(Locale.ROOT);
-        return k.contains("PASSWORD")
+        // bkz. test.md FP-01 - "contains PASSWORD" fazla genişti (SEC_MIN_PASSWORD_LENGTH gibi
+        // sayısal politika parametrelerini de sır sayıyordu). Yalnız sonek kalıpları.
+        return k.endsWith("_PASSWORD")
                 || k.endsWith("_SECRET")
                 || k.endsWith("_API_KEY")
                 || k.endsWith("_TOKEN")
@@ -75,42 +78,37 @@ public class SystemParameterController {
     }
 
     /**
-     * bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi) + PROGRESS.md - Kurulum
-     * ekranlarindaki "+ Ekle" ile spesifikasyonda olmayan ozel/ek bir
-     * parametre tanimlar. paramKey ayni sirket+modul icin zaten varsa 409
-     * doner (GlobalExceptionHandler IllegalStateException'i CONFLICT'e cevirir).
+     * bkz. test.md FP-01 - "katalog parametresini bu şirket için materialize et". Gövdeden yalnızca
+     * {@code paramKey} okunur; tip/enum/başlık/varsayılan {@link ParameterCatalog}'tan gelir.
+     * Katalogda olmayan key → 400. Bu şirket için satır zaten varsa → 409.
+     * ({@code module} query paramı geriye-uyumluluk için kabul edilir, yok sayılır.)
      */
     @PostMapping
-    public ResponseEntity<SystemParameterDto> create(@RequestParam String module, @RequestBody CreateSystemParameterRequest req) {
+    public ResponseEntity<SystemParameterDto> create(
+            @RequestParam(required = false) String module, @RequestBody CreateSystemParameterRequest req) {
         Long companyId = CurrentUser.get().companyId();
-        String paramKey = req.getParamKey() == null ? "" : req.getParamKey().trim();
+        String paramKey = req.getParamKey() == null ? "" : req.getParamKey().trim().toUpperCase(Locale.ROOT);
         if (paramKey.isBlank()) {
             throw new IllegalArgumentException("Parametre adi bos olamaz");
         }
+        ParameterDefinition def = ParameterCatalog.byKey(paramKey)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Bilinmeyen parametre: '" + paramKey + "'. Yalnızca kataloğdaki parametreler tanımlanabilir."));
         if (systemParameterRepository.findByCompanyIdAndParamKey(companyId, paramKey).isPresent()) {
-            throw new IllegalStateException("Bu parametre adi zaten kullaniliyor: " + paramKey);
+            throw new IllegalStateException("Bu parametre bu şirket için zaten tanımlı: " + paramKey);
         }
-        ParameterDataType dataType;
-        try {
-            dataType = ParameterDataType.valueOf(req.getDataType());
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Gecersiz tip: " + req.getDataType());
-        }
-
-        // bkz. test.md FP-02 - deger tip/enum ile tutarli mi? (degilse 400)
-        String normalizedValue = ParameterValueValidator.validateAndNormalize(dataType, req.getEnumOptions(), req.getValue());
 
         SystemParameter param = new SystemParameter();
         param.setCompanyId(companyId);
         param.setParamKey(paramKey);
-        param.setParamValue(normalizedValue);
-        param.setDataType(dataType);
-        param.setModule(module);
-        param.setDescription(req.getDescription());
-        param.setDisplayTitle(req.getDisplayTitle());
-        param.setEnumOptions(req.getEnumOptions());
-        param.setUnitLabel(req.getUnitLabel());
-        param.setIsActiveLogic(true);
+        param.setParamValue(def.defaultValue() == null ? "" : def.defaultValue());
+        param.setDataType(def.dataType());
+        param.setModule(def.module().name());
+        param.setDescription(def.description());
+        param.setDisplayTitle(def.displayTitle());
+        param.setEnumOptions(def.enumOptions());
+        param.setUnitLabel(def.unitLabel());
+        param.setIsActiveLogic(def.bound());
         param.setUpdatedBy(CurrentUser.get().userId());
         param.setUpdatedAt(LocalDateTime.now());
 
@@ -129,10 +127,13 @@ public class SystemParameterController {
                     if (isSecretKey(paramKey) && SECRET_MASK.equals(incoming)) {
                         return ResponseEntity.ok(toDto(param));
                     }
-                    // bkz. test.md FP-02 - mevcut parametrenin tipi + enum secenekleriyle
-                    // yeni degerin tutarliligini dogrula (gecersizse 400).
-                    param.setParamValue(ParameterValueValidator.validateAndNormalize(
-                            param.getDataType(), param.getEnumOptions(), incoming));
+                    // bkz. test.md FP-01/FP-02 - katalog varsa tip + enum + min/max + regex;
+                    // yoksa (caller-supplied dinamik key) sadece mevcut tip + enum.
+                    String normalized = ParameterCatalog.byKey(paramKey)
+                            .map(def -> ParameterValueValidator.validateAndNormalize(def, incoming))
+                            .orElseGet(() -> ParameterValueValidator.validateAndNormalize(
+                                    param.getDataType(), param.getEnumOptions(), incoming));
+                    param.setParamValue(normalized);
                     param.setUpdatedBy(CurrentUser.get().userId());
                     param.setUpdatedAt(LocalDateTime.now());
                     return ResponseEntity.ok(toDto(systemParameterRepository.save(param)));
@@ -155,6 +156,11 @@ public class SystemParameterController {
         dto.setDisplayTitle(param.getDisplayTitle());
         dto.setEnumOptions(param.getEnumOptions());
         dto.setUnitLabel(param.getUnitLabel());
+        // bkz. test.md FP-01 - katalog zenginleştirmesi
+        ParameterDefinition def = ParameterCatalog.byKey(param.getParamKey()).orElse(null);
+        dto.setKnown(def != null);
+        dto.setBound(def != null && def.bound());
+        dto.setConsumedBy(def == null ? java.util.List.of() : def.consumedBy());
         return dto;
     }
 }

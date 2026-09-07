@@ -3,11 +3,15 @@ package com.serp.service;
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.SystemParameterRepository;
 import java.math.BigDecimal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** system_parameters tablosunu okuyan yardimci servis (bkz. serp-spec.md SS10.3). */
 @Service
 public class SystemParameterService {
+
+    private static final Logger log = LoggerFactory.getLogger(SystemParameterService.class);
 
     private final SystemParameterRepository systemParameterRepository;
 
@@ -29,12 +33,30 @@ public class SystemParameterService {
 
     public Long getLong(Long companyId, String paramKey) {
         String value = getString(companyId, paramKey, null);
-        return value == null || value.isBlank() ? null : Long.valueOf(value);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value.trim());
+        } catch (NumberFormatException e) {
+            // bkz. test.md FP-01 - eski/bozuk bir satır 500'e yol açmasın (parametre validasyonu
+            // yalnızca YENİ yazımlarda; geçmiş satırlar bozuk olabilir).
+            log.warn("Parametre {} sayısal değil ('{}'), null dönülüyor (şirket {})", paramKey, value, companyId);
+            return null;
+        }
     }
 
     public Integer getInteger(Long companyId, String paramKey, Integer defaultValue) {
         String value = getString(companyId, paramKey, null);
-        return value == null || value.isBlank() ? defaultValue : Integer.valueOf(value);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException e) {
+            log.warn("Parametre {} tam sayı değil ('{}'), varsayılana dönülüyor (şirket {})", paramKey, value, companyId);
+            return defaultValue;
+        }
     }
 
     /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Tip Dönüşümlerine dikkat et" -
@@ -44,6 +66,14 @@ public class SystemParameterService {
      * hatasına (floating-point) açık olduğundan BİLİNÇLİ olarak tercih edilmedi. */
     public BigDecimal getBigDecimal(Long companyId, String paramKey, BigDecimal defaultValue) {
         String value = getString(companyId, paramKey, null);
-        return value == null || value.isBlank() ? defaultValue : new BigDecimal(value);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException e) {
+            log.warn("Parametre {} ondalık değil ('{}'), varsayılana dönülüyor (şirket {})", paramKey, value, companyId);
+            return defaultValue;
+        }
     }
 }

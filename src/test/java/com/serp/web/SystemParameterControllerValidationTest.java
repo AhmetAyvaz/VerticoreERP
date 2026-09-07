@@ -80,15 +80,15 @@ class SystemParameterControllerValidationTest {
     }
 
     @Test
-    void create_rejectsInvalidBooleanValue() {
+    void create_rejectsKeyNotInCatalog() {
         authenticate();
         CreateSystemParameterRequest req = new CreateSystemParameterRequest();
-        req.setParamKey("TEST_FAKE_BOOL_" + System.nanoTime());
-        req.setDataType("BOOLEAN");
-        req.setValue("BANANA");
+        req.setParamKey("TEST_FAKE_KEY_" + System.nanoTime());
 
+        // bkz. test.md FP-01 - serbest key yaratma kaldırıldı; yalnız katalog key'i materialize edilir
         assertThatThrownBy(() -> controller.create("SYSTEM", req))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Bilinmeyen parametre");
     }
 
     @Test

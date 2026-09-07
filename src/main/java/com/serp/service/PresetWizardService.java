@@ -1,6 +1,5 @@
 package com.serp.service;
 
-import com.serp.domain.parameter.ParameterDataType;
 import com.serp.domain.parameter.SectorPreset;
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.SystemParameterRepository;
@@ -48,34 +47,26 @@ public class PresetWizardService {
     }
 
     private void upsert(Long companyId, String paramKey, String paramValue) {
+        // bkz. test.md FP-01 - tip/modül katalogtan (hardcoded BOOLEAN/prefix-tahmini yerine).
+        var def = com.serp.domain.parameter.catalog.ParameterCatalog.byKey(paramKey).orElseThrow(
+                () -> new IllegalStateException("Preset key kataloğda yok: " + paramKey));
         SystemParameter parameter = systemParameterRepository
                 .findByCompanyIdAndParamKey(companyId, paramKey)
                 .orElseGet(() -> {
                     SystemParameter created = new SystemParameter();
                     created.setCompanyId(companyId);
                     created.setParamKey(paramKey);
-                    created.setDataType(ParameterDataType.BOOLEAN);
-                    created.setModule(moduleForKey(paramKey));
+                    created.setDataType(def.dataType());
+                    created.setModule(def.module().name());
+                    created.setDisplayTitle(def.displayTitle());
+                    created.setDescription(def.description());
+                    created.setEnumOptions(def.enumOptions());
+                    created.setUnitLabel(def.unitLabel());
+                    created.setIsActiveLogic(def.bound());
                     return created;
                 });
         parameter.setParamValue(paramValue);
         parameter.setUpdatedAt(LocalDateTime.now());
         systemParameterRepository.save(parameter);
-    }
-
-    private String moduleForKey(String paramKey) {
-        if (paramKey.startsWith("PURCH")) {
-            return "PURCHASE";
-        }
-        if (paramKey.startsWith("FIN")) {
-            return "FINANCE";
-        }
-        if (paramKey.startsWith("INV")) {
-            return "INVENTORY";
-        }
-        if (paramKey.startsWith("ACCT")) {
-            return "ACCOUNTING";
-        }
-        return "SALES";
     }
 }
