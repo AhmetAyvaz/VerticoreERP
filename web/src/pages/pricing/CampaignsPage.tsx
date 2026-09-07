@@ -1,4 +1,4 @@
-import { Pencil, Power, Tag, Trash2 } from 'lucide-react'
+import { Pencil, Tag, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -114,12 +114,15 @@ export function CampaignsPage() {
         actionsWidth="120px"
         renderRowActions={(c) => (
           <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', alignItems: 'center' }}>
-            {/* bkz. PROGRESS madde 144/9 - metin butonları ikon aksiyonlara dönüştürüldü. */}
+            {/* bkz. PROGRESS madde 144/9 + yönerge madde E - çifte "Pasif Al/Aktif Yap" yerine
+                mevcut duruma göre dinamik değişen TEK toggle (ToggleRight=aktif / ToggleLeft=pasif). */}
             <button type="button" className="icon-btn icon-btn-edit" title="Düzenle" onClick={() => navigate(`/pricing/campaigns/${c.id}`)}>
               <Pencil size={15} />
             </button>
-            <button type="button" className={`icon-btn ${c.isActive ? '' : 'icon-btn-success'}`} title={c.isActive ? 'Pasif Yap' : 'Aktif Yap'} onClick={() => toggleActive(c)}>
-              <Power size={15} />
+            <button type="button" className="icon-btn" title={c.isActive ? 'Pasif Yap' : 'Aktif Yap'} onClick={() => toggleActive(c)}>
+              {c.isActive
+                ? <ToggleRight size={17} style={{ color: 'var(--color-success, #16a34a)' }} />
+                : <ToggleLeft size={17} style={{ color: 'var(--color-text-muted)' }} />}
             </button>
             {(c.currentUsageCount ?? 0) === 0 && (
               <button type="button" className="icon-btn icon-btn-danger" title="Sil" onClick={() => onDelete(c)}>

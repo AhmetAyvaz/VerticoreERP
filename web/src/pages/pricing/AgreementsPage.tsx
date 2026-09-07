@@ -1,4 +1,4 @@
-import { FileSignature } from 'lucide-react'
+import { CheckCircle2, FileSignature, GitBranch, Pause, Pencil, Play, Send, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -121,45 +121,46 @@ export function AgreementsPage() {
         getRowId={(a) => a.id!}
         searchPlaceholder="Anlaşma ara..."
         storageKey="table_agreements_v1"
-        actionsWidth="280px"
+        actionsWidth="150px"
         renderRowActions={(a) => (
-          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
-              Düzenle
+          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {/* bkz. yönerge madde 1.4 / E - metin butonları ikon-only + tooltip. */}
+            <button type="button" className="icon-btn" title="Düzenle" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
+              <Pencil size={16} />
             </button>
             {a.status === 'DRAFT' && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'submit')}>
-                Onaya Gönder
+              <button type="button" className="icon-btn" title="Onaya Gönder" onClick={() => act(a, 'submit')}>
+                <Send size={16} />
               </button>
             )}
             {a.status === 'PENDING_APPROVAL' && (
               <>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'approve')}>
-                  Onayla
+                <button type="button" className="icon-btn" title="Onayla" onClick={() => act(a, 'approve')}>
+                  <CheckCircle2 size={16} />
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'reject')}>
-                  Reddet
+                <button type="button" className="icon-btn icon-btn-danger" title="Reddet" onClick={() => act(a, 'reject')}>
+                  <XCircle size={16} />
                 </button>
               </>
             )}
             {a.status === 'ACTIVE' && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'suspend')}>
-                Askıya Al
+              <button type="button" className="icon-btn" title="Askıya Al" onClick={() => act(a, 'suspend')}>
+                <Pause size={16} />
               </button>
             )}
             {a.status === 'SUSPENDED' && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'resume')}>
-                Devam Ettir
+              <button type="button" className="icon-btn" title="Devam Ettir" onClick={() => act(a, 'resume')}>
+                <Play size={16} />
               </button>
             )}
             {(a.status === 'ACTIVE' || a.status === 'EXPIRED') && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(a, 'new-version')}>
-                Yeni Versiyon
+              <button type="button" className="icon-btn" title="Yeni Versiyon" onClick={() => act(a, 'new-version')}>
+                <GitBranch size={16} />
               </button>
             )}
             {(a.status === 'DRAFT' || a.status === 'CANCELLED') && (
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(a)}>
-                Sil
+              <button type="button" className="icon-btn icon-btn-danger" title="Sil" onClick={() => onDelete(a)}>
+                <Trash2 size={16} />
               </button>
             )}
           </div>

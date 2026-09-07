@@ -1,4 +1,4 @@
-import { ListTree } from 'lucide-react'
+import { ListTree, Pencil, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -117,26 +117,24 @@ export function PriceListsPage() {
         getRowId={(r) => r.id!}
         searchPlaceholder="Fiyat listesi ara..."
         storageKey="table_price_lists_v1"
-        actionsWidth="220px"
         renderRowActions={(r) => (
-          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/pricing/price-lists/${r.id}`)}>
-              Düzenle
+          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
+            {/* bkz. yönerge madde 1.4 / E - metin butonları ikon-only + tooltip; Aktif/Pasif tek toggle. */}
+            <button type="button" className="icon-btn" title="Düzenle" onClick={() => navigate(`/pricing/price-lists/${r.id}`)}>
+              <Pencil size={16} />
             </button>
-            {r.status !== 'ACTIVE' ? (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatus(r, 'ACTIVE')}>
-                Aktifleştir
-              </button>
-            ) : (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatus(r, 'PASSIVE')}>
-                Pasifleştir
-              </button>
-            )}
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(r)}>
-              Sil
+            <button type="button" className="icon-btn" title={r.status === 'ACTIVE' ? 'Pasifleştir' : 'Aktifleştir'}
+              onClick={() => setStatus(r, r.status === 'ACTIVE' ? 'PASSIVE' : 'ACTIVE')}>
+              {r.status === 'ACTIVE'
+                ? <ToggleRight size={17} style={{ color: 'var(--color-success, #16a34a)' }} />
+                : <ToggleLeft size={17} style={{ color: 'var(--color-text-muted)' }} />}
+            </button>
+            <button type="button" className="icon-btn icon-btn-danger" title="Sil" onClick={() => onDelete(r)}>
+              <Trash2 size={16} />
             </button>
           </div>
         )}
+        actionsWidth="120px"
       />
     </div>
   )

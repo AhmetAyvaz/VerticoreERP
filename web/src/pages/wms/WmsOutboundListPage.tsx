@@ -1,4 +1,4 @@
-import { ChevronDown, FileSpreadsheet, Printer, Send, Trash2 } from 'lucide-react'
+import { Ban, ChevronDown, FileSpreadsheet, Printer, Trash2, Truck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Driver, Warehouse, WmsOutboundHeader } from '../../api/types'
@@ -167,33 +167,35 @@ export function WmsOutboundListPage() {
         storageKey="table_wms_outbound_v1"
         emptyMessage="Henüz Sevkiyat fişi yok. Kayıtlar Sipariş/İrsaliye üzerinden otomatik oluşur."
         renderRowActions={(h) => (
-          <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
             {h.status === 'PENDING' && (
               <>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => openDispatch(h)}>
-                  <Send size={13} /> Sevk Et
+                {/* bkz. yönerge madde 1.4 / E - "Sevk Et" metin butonu → ikon-only + tooltip. */}
+                <button type="button" className="icon-btn" title="Sevk Et" onClick={() => openDispatch(h)}>
+                  <Truck size={16} />
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === h.id} onClick={() => deleteHeader(h)}>
-                  <Trash2 size={13} />
+                <button type="button" className="icon-btn" title="Sil" disabled={busyId === h.id} onClick={() => deleteHeader(h)}>
+                  <Trash2 size={16} />
                 </button>
               </>
             )}
             {h.status === 'DISPATCHED' && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="icon-btn"
+                title="İptal Et (Ters Stok Hareketi)"
                 onClick={async () => {
                   if (!window.confirm(`${h.outboundNo} iptal edilsin mi? Ters stok hareketi oluşturulur.`)) return
                   await apiClient.post(`/api/wms/outbound/${h.id}/cancel`)
                   load()
                 }}
               >
-                İptal
+                <Ban size={16} />
               </button>
             )}
           </div>
         )}
-        actionsWidth="200px"
+        actionsWidth="110px"
       />
 
       {dispatchTarget && (
