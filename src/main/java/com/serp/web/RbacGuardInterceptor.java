@@ -161,6 +161,11 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 || uri.endsWith("/reopen")) {
             return PermissionLevel.APPROVE;
         }
+        // bkz. test.md §15 (RC-4) FAZ 2 - workflow geçiş kuralı yazımı, onay adımlarını/guard'ları
+        // etkilediğinden güvenlik-kritiktir (SEC-02 ile aynı gerekçe): APPROVE seviyesi.
+        if (!"GET".equalsIgnoreCase(method) && uri.startsWith("/api/settings/workflows")) {
+            return PermissionLevel.APPROVE;
+        }
         // bkz. PROGRESS madde 127 - e-Defter'in kritik/geri-alınamaz aksiyonları (spec §58, §63
         // görev ayrılığı). Numaralandırma dönemi KİLİTLER; imza/gönderim geri alınamaz.
         if (uri.contains("/edefter/")

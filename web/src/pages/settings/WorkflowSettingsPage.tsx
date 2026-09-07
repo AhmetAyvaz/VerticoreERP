@@ -1,0 +1,326 @@
+import { GitBranch, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { apiClient } from '../../api/client'
+import { PageHeader } from '../../components/PageHeader'
+import { Modal } from '../../components/Modal'
+import { useNotification } from '../../layout/NotificationContext'
+import type { WorkflowDefinition, WorkflowTransition } from '../../api/types'
+
+/**
+ * bkz. test.md §15 (RC-4) - Workflow Engine FAZ 2. Belge durum-geçiş kuralları
+ * (workflow_transition) yönetimi: geçiş ekle/çıkar/pasifleştir + SpEL guard_expression
+ * (#doc değişkeni). Kaydetme sonrası backend WorkflowEngine önbelleğini otomatik tazeler.
+ */
+export function WorkflowSettingsPage() {
+  const { showNotification } = useNotification()
+  const [defs, setDefs] = useState<WorkflowDefinition[]>([])
+  const [activeType, setActiveType] = useState<string>('')
+  const [editing, setEditing] = useState<WorkflowTransition | null>(null)
+  const [modalOpen, setModalOpen] = useState(false)
+
+  const load = () =>
+    apiClient.get<WorkflowDefinition[]>('/api/settings/workflows').then((r) => {
+      setDefs(r.data)
+      setActiveType((prev) => prev || r.data[0]?.documentType || '')
+    })
+  useEffect(() => {
+    load()
+  }, [])
+
+  const def = useMemo(() => defs.find((d) => d.documentType === activeType), [defs, activeType])
+
+  const graph = useMemo(() => {
+    const m: Record<string, string[]> = {}
+    for (const t of def?.transitions ?? []) {
+      if (!t.active) continue
+      ;(m[t.fromState] ??= []).push(t.toState)
+    }
+    return m
+  }, [def])
+
+  const openNew = () => {
+    setEditing({
+      id: null,
+      documentType: activeType,
+      fromState: def?.initialState ?? '',
+      toState: '',
+      guardExpression: '',
+      sideEffects: '',
+      approvalRuleId: null,
+      active: true,
+      note: '',
+    })
+    setModalOpen(true)
+  }
+
+  const openEdit = (t: WorkflowTransition) => {
+    setEditing(t)
+    setModalOpen(true)
+  }
+
+  const deactivate = async (t: WorkflowTransition) => {
+    try {
+      await apiClient.delete(`/api/settings/workflows/${activeType}/transitions/${t.id}`)
+      showNotification({ type: 'success', title: 'Pasifleştirildi', message: `${t.fromState} → ${t.toState} geçişi kapatıldı.` })
+      load()
+    } catch (e) {
+      const err = e as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Pasifleştirilemedi' })
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Sistem', 'Kurulum', 'İş Akışı']}
+        title="İş Akışı — Belge Durum Geçişleri"
+        badge={{ icon: GitBranch, text: `${defs.length} belge tipi` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew} disabled={!def}>
+            <Plus size={14} /> Yeni Geçiş
+          </button>
+        }
+      />
+      <p className="form-hint">
+        Her belge tipinin izinli durum geçişleri veritabanından okunur (kod değil). Bir geçişe{' '}
+        <strong>koşul ifadesi</strong> (SpEL, <code>#doc</code> = belge) eklenirse geçiş yalnız koşul sağlandığında
+        yapılabilir — ör. <code>{'#doc.grandTotal.doubleValue() <= 50000'}</code>. Değişiklikler anında etkilidir.
+      </p>
+
+      <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
+        {defs.map((d) => (
+          <button
+            key={d.documentType}
+            type="button"
+            className={`btn btn-sm ${d.documentType === activeType ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setActiveType(d.documentType)}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+
+      {def && (
+        <>
+          <div className="card" style={{ marginBottom: 'var(--space-3)' }}>
+            <h4 style={{ margin: '0 0 var(--space-2)' }}>Durum Grafiği</h4>
+            <div style={{ fontSize: '.85rem' }}>
+              <div>
+                Başlangıç: <span className="status-badge status-default">{def.initialState}</span>
+                {def.terminalStates.length > 0 && (
+                  <>
+                    {'  '}· Terminal:{' '}
+                    {def.terminalStates.map((s) => (
+                      <span key={s} className="status-badge status-default" style={{ marginLeft: 4 }}>
+                        {s}
+                      </span>
+                    ))}
+                  </>
+                )}
+              </div>
+              <ul style={{ margin: 'var(--space-2) 0 0', paddingLeft: 18 }}>
+                {def.states.map((s) => (
+                  <li key={s}>
+                    <strong>{s}</strong> →{' '}
+                    {(graph[s] ?? []).length === 0 ? (
+                      <em style={{ color: 'var(--color-text-muted)' }}>hiçbir geçiş (terminal)</em>
+                    ) : (
+                      (graph[s] ?? []).map((to) => (
+                        <span key={to} className="status-badge status-approved" style={{ marginRight: 4 }}>
+                          {to}
+                        </span>
+                      ))
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="report-table-scroll">
+              <table className="items-table">
+                <thead>
+                  <tr>
+                    <th>Kaynak</th>
+                    <th>Hedef</th>
+                    <th>Koşul (SpEL)</th>
+                    <th>Not</th>
+                    <th>Durum</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {def.transitions.length === 0 && (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
+                        Geçiş tanımı yok.
+                      </td>
+                    </tr>
+                  )}
+                  {def.transitions.map((t) => (
+                    <tr
+                      key={t.id}
+                      onClick={() => openEdit(t)}
+                      style={{ cursor: 'pointer', opacity: t.active ? 1 : 0.45 }}
+                    >
+                      <td>
+                        <code>{t.fromState}</code>
+                      </td>
+                      <td>
+                        <code>{t.toState}</code>
+                      </td>
+                      <td style={{ fontFamily: 'monospace', fontSize: '.8rem' }}>{t.guardExpression || '—'}</td>
+                      <td style={{ color: 'var(--color-text-muted)' }}>{t.note}</td>
+                      <td>
+                        <span className={`status-badge ${t.active ? 'status-approved' : 'status-default'}`}>
+                          {t.active ? 'Aktif' : 'Pasif'}
+                        </span>
+                      </td>
+                      <td>
+                        {t.active && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            title="Geçişi pasifleştir"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              deactivate(t)
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {modalOpen && editing && def && (
+        <Modal
+          title={editing.id ? `${editing.fromState} → ${editing.toState}` : `${def.label} — Yeni Geçiş`}
+          onClose={() => setModalOpen(false)}
+        >
+          <TransitionForm
+            def={def}
+            transition={editing}
+            onSaved={() => {
+              setModalOpen(false)
+              load()
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function TransitionForm({
+  def,
+  transition,
+  onSaved,
+}: {
+  def: WorkflowDefinition
+  transition: WorkflowTransition
+  onSaved: () => void
+}) {
+  const { showNotification } = useNotification()
+  const [fromState, setFromState] = useState(transition.fromState)
+  const [toState, setToState] = useState(transition.toState)
+  const [guardExpression, setGuardExpression] = useState(transition.guardExpression ?? '')
+  const [note, setNote] = useState(transition.note ?? '')
+  const [active, setActive] = useState(transition.active)
+  const [saving, setSaving] = useState(false)
+  const isNew = !transition.id
+
+  const submit = async () => {
+    if (fromState === toState) {
+      showNotification({ type: 'error', title: 'Doğrulama', message: 'Kaynak ve hedef durum aynı olamaz' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        documentType: def.documentType,
+        fromState,
+        toState,
+        guardExpression: guardExpression.trim() || null,
+        sideEffects: transition.sideEffects ?? null,
+        approvalRuleId: transition.approvalRuleId ?? null,
+        active,
+        note: note.trim() || null,
+        version: transition.version ?? null,
+      }
+      if (isNew) {
+        await apiClient.post(`/api/settings/workflows/${def.documentType}/transitions`, payload)
+      } else {
+        await apiClient.put(`/api/settings/workflows/${def.documentType}/transitions/${transition.id}`, payload)
+      }
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Geçiş kuralı güncellendi ve motora yüklendi.' })
+      onSaved()
+    } catch (e) {
+      const err = e as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.message ?? 'Hata' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <div className="form-grid-2">
+        <label>
+          Kaynak Durum
+          <select value={fromState} onChange={(e) => setFromState(e.target.value)} disabled={!isNew}>
+            {def.states.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Hedef Durum
+          <select value={toState} onChange={(e) => setToState(e.target.value)} disabled={!isNew}>
+            <option value="">— seçin —</option>
+            {def.states.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-col-span-2">
+          Koşul İfadesi (SpEL, opsiyonel)
+          <input
+            value={guardExpression}
+            onChange={(e) => setGuardExpression(e.target.value)}
+            placeholder="#doc.grandTotal.doubleValue() <= 50000"
+            style={{ fontFamily: 'monospace' }}
+          />
+          <span className="form-hint">
+            Boş = koşulsuz. <code>#doc</code> = belge nesnesi. Geçiş yalnız ifade <code>true</code> dönerse yapılabilir.
+          </span>
+        </label>
+        <label className="form-col-span-2">
+          Not / Reddedilince gösterilecek mesaj
+          <input value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <label className="field-checkbox">
+          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+          Aktif
+        </label>
+      </div>
+      <div className="card-actions">
+        <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || !toState}>
+          Kaydet
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -2231,9 +2231,21 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (kapsam dışı). Test: `WorkflowEngineConsistencyTest` (4 — seed grafiği silinen state machine'lerin
     dondurulmuş referans haritasıyla birebir eşit; `assertTransition` mesaj/kod kontrolü); mevcut
     `CheckNoteStateMachineR2Test` değişmeden geçti. `mvn -o test` **458/458**.
-  - **FAZ 2 (sırada)**: `guard_expression` (SpEL — `#doc.total <= 50000`) + `WorkflowEngine.transition(doc,
-    target, user)` context'li API; geçiş düzenleme UI (+ otomatik `reload()`); durum diyagramı görselleştirme.
-  - **FAZ 3**: `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/SEND_EINVOICE) + `approval_rule_id` wiring;
+  - **FAZ 2** ✅ (aynı oturum): **SpEL `guard_expression`** — `WorkflowEngine.assertTransition(docType,
+    from, to, doc)` context'li overload: geçişin guard'ı varsa `#doc` üzerinde SpEL değerlendirilir,
+    `false` → 400 (guard `note`'u mesaj); context'siz çağrıda guard'lı geçiş 500 (çağıran taşınmalı).
+    `SalesOrderService.approve` context'li overload'a taşındı. **Düzenleme API** — `WorkflowController`
+    `POST/PUT/DELETE /api/settings/workflows/{type}/transitions` (durum `workflow_definition.states`'te mi
+    + SpEL parse validasyonu + `@Version` optimistic lock; DELETE = `active=false`, satır kalır) → her
+    yazımda `workflowEngine.reload()`. `RbacGuardInterceptor`: `/api/settings/workflows` non-GET →
+    **APPROVE** (SEC-02 gerekçesi — geçiş kuralı onay adımlarını etkiler). **FE**: `WorkflowSettingsPage`
+    (`/settings/workflows`, "Sistem" menüsü — `MenuService`) — belge tipi sekmeleri + durum grafiği (from→[to]
+    rozetleri) + geçiş tablosu (ekle/düzenle/pasifleştir modal'ı + koşul ifadesi alanı). `types.ts`
+    `WorkflowDefinition`/`WorkflowTransition`. Test: `WorkflowControllerTest` (5 — bilinmeyen durum reddi,
+    bozuk SpEL reddi, guard ekle+iki-yönlü enforcement, context'siz guard 500, pasifleştirme motordan düşürür).
+    `mvn -o test` **463/463**, `npm run build` temiz.
+  - **FAZ 3 (kalan)**: kalan call-site'ları (`PurchaseOrder`/`Offer`/`DeliveryNote`/`CheckNote`) context'li
+    overload'a taşı; `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/SEND_EINVOICE) + `approval_rule_id` wiring;
     e-Defter'i motora taşımayı değerlendir.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)

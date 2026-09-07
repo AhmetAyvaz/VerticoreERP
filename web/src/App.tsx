@@ -118,6 +118,7 @@ import { InvoiceScenariosPage } from './pages/accounting/setup/InvoiceScenariosP
 import { InvoiceTypesPage } from './pages/accounting/setup/InvoiceTypesPage'
 import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
+import { WorkflowSettingsPage } from './pages/settings/WorkflowSettingsPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
 import { EmailSettingsPage } from './pages/settings/EmailSettingsPage'
@@ -457,6 +458,7 @@ function App() {
           <Route path="accounting/setup/invoice-types" element={<InvoiceTypesPage />} />
           <Route path="accounting/setup/payment-types" element={<PaymentTypesPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
+          <Route path="settings/workflows" element={<WorkflowSettingsPage />} />
           {/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
               prompt - eski tekil `/sales/pos` (basit "sepeti doğrudan faturaya çevir" prototipi,
               PosPage.tsx) bu iki ekranla DEĞİŞTİRİLDİ (bkz. PROGRESS.md madde 91). */}

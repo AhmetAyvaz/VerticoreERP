@@ -4,22 +4,36 @@ import com.serp.domain.workflow.WorkflowDefinition;
 import com.serp.domain.workflow.WorkflowTransition;
 import com.serp.repository.WorkflowDefinitionRepository;
 import com.serp.repository.WorkflowTransitionRepository;
+import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.WorkflowEngine;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * bkz. test.md §15 (RC-4) - Workflow Engine FAZ 1: belge durum grafiğinin SALT-OKUNUR görünümü.
- * Düzenleme (geçiş ekle/çıkar + guard ifadesi) FAZ 2'de. {@code /api/settings/*} → RBAC SYSTEM.
+ * bkz. test.md §15 (RC-4) - Workflow Engine. FAZ 1: salt-okunur görünüm. FAZ 2: geçiş
+ * ekle/çıkar/pasifleştir + SpEL {@code guard_expression}. {@code /api/settings/workflows} yazımı
+ * RBAC'te APPROVE seviyesi (bkz. RbacGuardInterceptor - onay adımlarını etkilediğinden SEC-02 gerekçesi).
  */
 @RestController
 @RequestMapping("/api/settings/workflows")
 public class WorkflowController {
+
+    private static final SpelExpressionParser SPEL = new SpelExpressionParser();
 
     private final WorkflowDefinitionRepository definitionRepository;
     private final WorkflowTransitionRepository transitionRepository;
@@ -35,11 +49,12 @@ public class WorkflowController {
     public record WorkflowDto(String documentType, String label, List<String> states, String initialState,
             List<String> terminalStates, String note, List<TransitionDto> transitions) {}
 
-    public record TransitionDto(Long id, String fromState, String toState, String guardExpression,
-            String sideEffects, Long approvalRuleId, boolean active, String note) {
+    public record TransitionDto(Long id, String documentType, String fromState, String toState,
+            String guardExpression, String sideEffects, Long approvalRuleId, boolean active, String note, Long version) {
         static TransitionDto of(WorkflowTransition t) {
-            return new TransitionDto(t.getId(), t.getFromState(), t.getToState(), t.getGuardExpression(),
-                    t.getSideEffects(), t.getApprovalRuleId(), t.isActive(), t.getNote());
+            return new TransitionDto(t.getId(), t.getDocumentType(), t.getFromState(), t.getToState(),
+                    t.getGuardExpression(), t.getSideEffects(), t.getApprovalRuleId(), t.isActive(),
+                    t.getNote(), t.getVersion());
         }
     }
 
@@ -50,22 +65,112 @@ public class WorkflowController {
 
     @GetMapping("/{documentType}")
     public WorkflowDto get(@PathVariable String documentType) {
-        WorkflowDefinition def = definitionRepository.findById(documentType)
-                .orElseThrow(() -> new IllegalArgumentException("Bilinmeyen belge tipi: " + documentType));
-        return toDto(def);
+        return toDto(requireDefinition(documentType));
     }
 
     /** Grafik açık uçlu (from -> [to]) - hata mesajı / diyagram için. */
     @GetMapping("/{documentType}/graph")
     public Map<String, java.util.Set<String>> graph(@PathVariable String documentType) {
+        requireDefinition(documentType);
         return workflowEngine.graph(documentType);
     }
 
-    /** Tabloyu elle değiştirdikten sonra motor önbelleğini tazele (FAZ 2'ye kadar geçici). */
+    @PostMapping("/{documentType}/transitions")
+    @Transactional
+    public ResponseEntity<TransitionDto> create(@PathVariable String documentType, @RequestBody TransitionDto body) {
+        WorkflowDefinition def = requireDefinition(documentType);
+        String from = requireState(def, body.fromState(), "Kaynak");
+        String to = requireState(def, body.toState(), "Hedef");
+        if (from.equals(to)) {
+            throw new BusinessRuleViolationException("Kaynak ve hedef durum aynı olamaz");
+        }
+        transitionRepository
+                .findByDocumentTypeOrderByFromStateAscToStateAsc(documentType).stream()
+                .filter(t -> t.getFromState().equals(from) && t.getToState().equals(to))
+                .findAny()
+                .ifPresent(t -> { throw new BusinessRuleViolationException("Bu geçiş zaten tanımlı: " + from + " -> " + to); });
+
+        WorkflowTransition t = new WorkflowTransition();
+        t.setDocumentType(documentType);
+        t.setFromState(from);
+        t.setToState(to);
+        applyEditable(t, body);
+        t.setCreatedBy(CurrentUser.get().userId());
+        t.setCreatedAt(LocalDateTime.now());
+        WorkflowTransition saved = transitionRepository.saveAndFlush(t);
+        workflowEngine.reload();
+        return ResponseEntity.status(HttpStatus.CREATED).body(TransitionDto.of(saved));
+    }
+
+    @PutMapping("/{documentType}/transitions/{id}")
+    @Transactional
+    public TransitionDto update(@PathVariable String documentType, @PathVariable Long id, @RequestBody TransitionDto body) {
+        WorkflowTransition t = transitionRepository.findById(id)
+                .filter(x -> x.getDocumentType().equals(documentType))
+                .orElseThrow(() -> new IllegalArgumentException("Geçiş bulunamadı: id=" + id));
+        if (body.version() != null && !body.version().equals(t.getVersion())) {
+            throw new ObjectOptimisticLockingFailureException(WorkflowTransition.class, id);
+        }
+        applyEditable(t, body);
+        t.setUpdatedBy(CurrentUser.get().userId());
+        t.setUpdatedAt(LocalDateTime.now());
+        WorkflowTransition saved = transitionRepository.saveAndFlush(t);
+        workflowEngine.reload();
+        return TransitionDto.of(saved);
+    }
+
+    /** Geçişi PASİFLEŞTİRİR (silmez - iz kalır). Yeniden aktifleştirme PUT ile. */
+    @DeleteMapping("/{documentType}/transitions/{id}")
+    @Transactional
+    public void deactivate(@PathVariable String documentType, @PathVariable Long id) {
+        transitionRepository.findById(id)
+                .filter(x -> x.getDocumentType().equals(documentType))
+                .ifPresent(t -> {
+                    t.setActive(false);
+                    t.setUpdatedBy(CurrentUser.get().userId());
+                    t.setUpdatedAt(LocalDateTime.now());
+                    transitionRepository.saveAndFlush(t);
+                });
+        workflowEngine.reload();
+    }
+
     @PostMapping("/reload")
     public Map<String, Object> reload() {
         workflowEngine.reload();
         return Map.of("status", "ok");
+    }
+
+    // ---- helpers ----
+
+    private void applyEditable(WorkflowTransition t, TransitionDto body) {
+        String guard = body.guardExpression() == null || body.guardExpression().isBlank()
+                ? null : body.guardExpression().trim();
+        if (guard != null) {
+            try {
+                SPEL.parseExpression(guard);
+            } catch (Exception e) {
+                throw new BusinessRuleViolationException("Guard ifadesi geçersiz (SpEL): " + e.getMessage());
+            }
+        }
+        t.setGuardExpression(guard);
+        t.setSideEffects(body.sideEffects() == null || body.sideEffects().isBlank() ? null : body.sideEffects().trim());
+        t.setApprovalRuleId(body.approvalRuleId());
+        t.setActive(body.active());
+        t.setNote(body.note() == null || body.note().isBlank() ? null : body.note().trim());
+    }
+
+    private WorkflowDefinition requireDefinition(String documentType) {
+        return definitionRepository.findById(documentType)
+                .orElseThrow(() -> new IllegalArgumentException("Bilinmeyen belge tipi: " + documentType));
+    }
+
+    private String requireState(WorkflowDefinition def, String state, String which) {
+        String s = state == null ? "" : state.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!def.stateList().contains(s)) {
+            throw new BusinessRuleViolationException(
+                    which + " durum '" + s + "' " + def.getDocumentType() + " için tanımlı değil (geçerli: " + def.stateList() + ")");
+        }
+        return s;
     }
 
     private WorkflowDto toDto(WorkflowDefinition def) {

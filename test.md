@@ -460,12 +460,21 @@ WorkflowEngine ile değiştirildi. Geçiş yoksa → 400/409 (belge tipine göre
 machine grafiği (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`,
 `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`) **bire bir** taşındı, statik
 sınıflar silindi. `WorkflowEngine` (`canTransition`/`assertTransition`/`assertTransitionConflict`,
-bellek-önbellekli). `GET /api/settings/workflows` salt-okunur. Drift guard: `WorkflowEngineConsistencyTest`.
+bellek-önbellekli). Drift guard: `WorkflowEngineConsistencyTest`.
+
+**FAZ 2 (§0):** **SpEL `guard_expression`** — `WorkflowEngine.assertTransition(docType, from, to, doc)`
+context'li overload; geçişin guard'ı varsa `#doc` üzerinde değerlendirilir, `false` → 400 (guard'ın
+`note`'u mesaj olur). Context'siz çağrıda guard'lı geçiş 500 (çağıran taşınmalı — `SalesOrderService.approve`
+taşındı). **Düzenleme API** — `POST/PUT/DELETE /api/settings/workflows/{type}/transitions` (durum katalogda
+mı + SpEL parse validasyonu + optimistic lock; DELETE = pasifleştir, iz kalır) → her yazımda otomatik
+`reload()`. RBAC: workflow yazımı **APPROVE** seviyesi (SEC-02 gerekçesi). **FE** `WorkflowSettingsPage`
+(`/settings/workflows`, "Sistem" menüsü) — belge tipi sekmeleri + durum grafiği + geçiş tablosu (ekle/
+düzenle/pasifleştir + koşul ifadesi). Test: `WorkflowControllerTest` (5 — bilinmeyen durum/bozuk SpEL reddi,
+guard ekleme+enforcement, pasifleştirme).
 
 | Kalan | FAZ |
 | :-- | :-- |
-| `guard_expression` (SpEL) — koşullu geçiş (`#doc.total <= 50000`) + `WorkflowEngine.transition(doc, target, user)` context'li API | FAZ 2 |
-| Düzenleme UI — geçiş ekle/çıkar/guard, `reload()` (bugün salt-okunur + manuel `POST /reload`) | FAZ 2 |
+| Kalan call-site'ları context'li overload'a taşı (guard tüm geçişlerde kullanılabilsin) | FAZ 3 |
 | `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/…) + `approval_rule_id` wiring | FAZ 3 |
 | e-Defter'i `WorkflowEngine`'e taşıma | değerlendirilecek (zaten `edefter_state_transitions` veri-izli) |
 

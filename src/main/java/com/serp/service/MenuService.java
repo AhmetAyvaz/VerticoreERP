@@ -356,6 +356,8 @@ public class MenuService {
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
             MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numaratör Yönetimi", "SYSTEM"),
+            // bkz. test.md §15 (RC-4) - belge durum-geçiş kuralları (workflow_transition) yönetimi.
+            MenuEntryDefinition.adminManagerOnly("/settings/workflows", "İş Akışı (Durum Geçişleri)", "SYSTEM"),
             // bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3
             // - SMTP/SMS parametrik ayar ekranları AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda
             // gömülmeden eklendi (bkz. EmailSmsSettingsController/V68 migration -

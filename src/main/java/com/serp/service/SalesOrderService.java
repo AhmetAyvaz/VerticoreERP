@@ -221,7 +221,8 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.APPROVED.name());
+        // bkz. test.md §15 FAZ 2 - context'li overload: guard ifadesi (#doc) sipariş üzerinde değerlendirilir.
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.APPROVED.name(), order);
         // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tanımlı çok kademeli onay varsa TÜM adımlar
         // APPROVED olmadan sipariş onaylanamaz (kural yoksa isFullyApproved true → davranış değişmez).
         if (approvalWorkflowService.isRejected(companyId, "SALES_ORDER", id)) {

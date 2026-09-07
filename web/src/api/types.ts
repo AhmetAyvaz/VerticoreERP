@@ -278,6 +278,30 @@ export interface ProductBarcode {
 }
 
 /** bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi (`/settings/numerators`). */
+/** bkz. test.md §15 (RC-4) - belge durum-geçiş kuralı. */
+export interface WorkflowTransition {
+  id: number | null
+  documentType: string
+  fromState: string
+  toState: string
+  guardExpression?: string | null
+  sideEffects?: string | null
+  approvalRuleId?: number | null
+  active: boolean
+  note?: string | null
+  version?: number | null
+}
+
+export interface WorkflowDefinition {
+  documentType: string
+  label: string
+  states: string[]
+  initialState: string
+  terminalStates: string[]
+  note?: string | null
+  transitions: WorkflowTransition[]
+}
+
 export interface Numerator {
   id?: number
   objectType: string
