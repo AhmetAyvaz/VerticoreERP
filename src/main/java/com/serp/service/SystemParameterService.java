@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.SystemParameterRepository;
+import com.serp.security.SecretCodec;
 import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,15 +15,20 @@ public class SystemParameterService {
     private static final Logger log = LoggerFactory.getLogger(SystemParameterService.class);
 
     private final SystemParameterRepository systemParameterRepository;
+    private final SecretCodec secretCodec;
 
-    public SystemParameterService(SystemParameterRepository systemParameterRepository) {
+    public SystemParameterService(SystemParameterRepository systemParameterRepository, SecretCodec secretCodec) {
         this.systemParameterRepository = systemParameterRepository;
+        this.secretCodec = secretCodec;
     }
 
     public String getString(Long companyId, String paramKey, String defaultValue) {
         return systemParameterRepository
                 .findByCompanyIdAndParamKey(companyId, paramKey)
                 .map(SystemParameter::getParamValue)
+                // bkz. test.md SEC-01-R - at-rest şifreli sır değerleri okurken şeffaf çözülür
+                // (düz metin/eski satırlar dokunulmaz - prefix kontrolü).
+                .map(secretCodec::decryptIfNeeded)
                 .orElse(defaultValue);
     }
 

@@ -188,7 +188,12 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                     || key.contains("PASSWORD")
                     || key.endsWith("_SECRET")
                     || key.endsWith("_API_KEY")
-                    || key.endsWith("_TOKEN")) {
+                    || key.endsWith("_TOKEN")
+                    // bkz. test.md SEC-02 - muhasebe hesap eşleşmeleri (yevmiye yönlendirmesini
+                    // etkiler) + vergi dilimleri (bordro/beyanname) de APPROVE ister.
+                    || key.endsWith("_ACCOUNT")
+                    || key.contains("TAX_BRACKET")
+                    || key.contains("VAT_SUBACCOUNT")) {
                 return PermissionLevel.APPROVE;
             }
         }

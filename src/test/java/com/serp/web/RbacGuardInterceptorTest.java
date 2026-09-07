@@ -109,6 +109,12 @@ class RbacGuardInterceptorTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json").content("{\"value\":\"x\"}"))
                 .andExpect(status().isForbidden());
+
+        // bkz. test.md SEC-02 - muhasebe hesap eşleşmesi de APPROVE ister → 403
+        mockMvc.perform(put("/api/settings/parameters/INV_SCRAP_EXPENSE_ACCOUNT")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content("{\"value\":\"689.05\"}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

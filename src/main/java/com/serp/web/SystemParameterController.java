@@ -28,6 +28,7 @@ public class SystemParameterController {
 
     private final SystemParameterRepository systemParameterRepository;
     private final com.serp.service.ParameterConstraintChecker parameterConstraintChecker;
+    private final com.serp.security.SecretCodec secretCodec;
 
     /**
      * bkz. test.md SEC-01 - {@code SMTP_PASSWORD}, {@code E_INTEGRATION_WEBHOOK_SECRET},
@@ -40,9 +41,11 @@ public class SystemParameterController {
 
     public SystemParameterController(
             SystemParameterRepository systemParameterRepository,
-            com.serp.service.ParameterConstraintChecker parameterConstraintChecker) {
+            com.serp.service.ParameterConstraintChecker parameterConstraintChecker,
+            com.serp.security.SecretCodec secretCodec) {
         this.systemParameterRepository = systemParameterRepository;
         this.parameterConstraintChecker = parameterConstraintChecker;
+        this.secretCodec = secretCodec;
     }
 
     /** paramKey bir sir (parola / secret / api key / token) mi? */
@@ -105,7 +108,8 @@ public class SystemParameterController {
         SystemParameter param = new SystemParameter();
         param.setCompanyId(companyId);
         param.setParamKey(paramKey);
-        param.setParamValue(def.defaultValue() == null ? "" : def.defaultValue());
+        String initial = def.defaultValue() == null ? "" : def.defaultValue();
+        param.setParamValue(isSecretKey(paramKey) && !initial.isBlank() ? secretCodec.encrypt(initial) : initial);
         param.setDataType(def.dataType());
         param.setModule(def.module().name());
         param.setDescription(def.description());
@@ -139,7 +143,10 @@ public class SystemParameterController {
                                     param.getDataType(), param.getEnumOptions(), incoming));
                     // bkz. test.md FP-01 FAZ 3 - katalog REQUIRES/CONFLICTS tutarlılık kuralları
                     parameterConstraintChecker.check(companyId, paramKey, normalized);
-                    param.setParamValue(normalized);
+                    // bkz. test.md SEC-01-R - sır key'leri at-rest AES-GCM ile şifrelenir.
+                    param.setParamValue(isSecretKey(paramKey) && normalized != null && !normalized.isBlank()
+                            ? secretCodec.encrypt(normalized)
+                            : normalized);
                     param.setUpdatedBy(CurrentUser.get().userId());
                     param.setUpdatedAt(LocalDateTime.now());
                     return ResponseEntity.ok(toDto(systemParameterRepository.save(param)));
