@@ -376,6 +376,9 @@ export interface SystemParameter {
   enumOptions?: string
   /** '%' | 'Gün' | 'TL' vb. - yalnızca dataType==='INTEGER'|'DECIMAL' iken anlamlıdır. */
   unitLabel?: string
+  /** bkz. test.md SEC-01 - true ise paramValue gerçek değer değil, maske ("********").
+   * Değiştirmeden kaydedilirse backend mevcut sırrı korur. */
+  secretMasked?: boolean
 }
 
 /** bkz. serp-spec.md SS13 (field_definitions) - Kurulum "Alan Ayarlari" bolumu. */

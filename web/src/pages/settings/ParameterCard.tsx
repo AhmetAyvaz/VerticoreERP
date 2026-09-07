@@ -73,6 +73,20 @@ export function ParameterCard({ param, onSave }: { param: SystemParameter; onSav
             />
             {param.unitLabel && <span className="parameter-card-unit">{param.unitLabel}</span>}
           </div>
+        ) : param.secretMasked ? (
+          <input
+            type="password"
+            className="parameter-card-text"
+            value={value}
+            disabled={saving}
+            autoComplete="off"
+            title="Kayıtlı — değiştirmek için yeni değer girin"
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={(e) => {
+              if (e.target.value !== param.paramValue) save(e.target.value)
+            }}
+          />
         ) : (
           <input
             type="text"

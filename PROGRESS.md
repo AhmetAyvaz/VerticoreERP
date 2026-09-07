@@ -2080,6 +2080,25 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     rapor sayfaları "İşlemler" + "Özeti Göster" (varsayılan kapalı) + camsı anlık filtre + DataTable ·
     ~15 sayfa konsol taraması sıfır hata.
 
+- [ ] 148. fix, sec: **Mimari denetim (`test.md`) bulgularının kök-neden düzeltmesi — Faz 0.**
+  Bkz. `test.md` §0 "Çözüm Günlüğü". Kullanıcı: "tüm hataları eksikleri sorunları çöz ve çözdüklerini
+  test.md'den sil." Bu oturumda kapatılanlar:
+  - **FP-02** — `SystemParameterController.create/update` HİÇBİR sunucu-taraflı validasyon yapmıyordu
+    (`INV_ALLOW_NEGATIVE_STOCK="BANANA"` → 200; `ACCT_CASH_TEVSIK_LIMIT="not-a-number"` → 200).
+    Yeni `ParameterValueValidator`: tip (BOOLEAN yalnız true/false; INTEGER `BigInteger`; DECIMAL
+    `BigDecimal`) + `enumOptions` üyelik + bas/son boşluk kırpma. Geçersiz → 400.
+  - **SEC-01** (API sızıntısı) — `GET /parameters/all` sırları düz metin dönüyordu. Çıkışta
+    `PASSWORD` / `*_SECRET` / `*_API_KEY` / `*_TOKEN` → `********` + `secretMasked` bayrağı; PUT'ta
+    maske geri gönderilirse mevcut sır korunur (ekranların "hepsini kaydet" deseni güvenli).
+    FE `ParameterCard` maskeli sırlar için password-input + odakta seç. **Kalan:** at-rest AES-GCM.
+  - **FP-04** — `V136` migration: kod akışında (backend + frontend grep) okunmayan 17 parametre
+    `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti. Denetim hatası düzeltildi:
+    `SEC_SESSION_TIMEOUT_MINUTES` aslında FE `AuthContext`'te kullanılıyor (madde 135), listeden çıktı.
+  - **Doğrulama:** `mvn -o test` **410/410 BUILD SUCCESS** (yeni: `ParameterValueValidatorTest` 9 +
+    `SystemParameterControllerValidationTest` 8); `npm run build` temiz.
+  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 (SYSTEM alt-yetkileri), HC-01..05
+    (posting_rules genişletme), TXN-01 (numaratör gap), HC-15, SEC-01-R — `test.md`'de duruyor.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)

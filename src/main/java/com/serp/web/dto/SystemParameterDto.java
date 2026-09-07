@@ -18,4 +18,6 @@ public class SystemParameterDto {
     private String displayTitle;
     private String enumOptions;
     private String unitLabel;
+    /** bkz. test.md SEC-01 - true ise paramValue gercek deger degil, maske ("********"). */
+    private boolean secretMasked;
 }
