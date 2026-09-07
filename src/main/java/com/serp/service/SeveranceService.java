@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SeveranceService {
 
-    private static final BigDecimal STAMP_RATE = new BigDecimal("0.00759");
-    private static final BigDecimal NOTICE_INCOME_TAX_RATE = new BigDecimal("0.15");
+    /** bkz. test.md HC-15 - HR_STAMP_TAX_RATE parametresi yoksa kullanılan yasal varsayılan (yüzde). */
+    private static final BigDecimal DEFAULT_STAMP_RATE_PCT = new BigDecimal("0.759");
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final SeveranceCalculationRepository severanceRepository;
     private final EmployeeRepository employeeRepository;
@@ -86,6 +87,17 @@ public class SeveranceService {
         BigDecimal cappedGross = (ceiling.signum() > 0) ? monthlyGross.min(ceiling) : monthlyGross;
         BigDecimal dailyWage = monthlyGross.divide(BigDecimal.valueOf(30), 2, RoundingMode.HALF_UP);
 
+        // bkz. test.md HC-15 - gelir vergisi artan oranlı (HR_INCOME_TAX_BRACKETS), damga oranı
+        // parametrik (HR_STAMP_TAX_RATE %). Kıdem tavanı gibi effective-date'li okunur.
+        String incomeTaxBrackets = payrollParameterVersionRepository
+                .effectiveValue(companyId, "HR_INCOME_TAX_BRACKETS", exit)
+                .orElse(null);
+        BigDecimal stampRate = payrollParameterVersionRepository
+                .effectiveValue(companyId, "HR_STAMP_TAX_RATE", exit)
+                .map(v -> PayrollTaxCalculator.safeDecimal(v, DEFAULT_STAMP_RATE_PCT))
+                .orElse(DEFAULT_STAMP_RATE_PCT)
+                .divide(HUNDRED, 8, RoundingMode.HALF_UP);
+
         SeveranceCalculation s = new SeveranceCalculation();
         s.setCompanyId(companyId);
         s.setEmployeeId(emp.getId());
@@ -100,36 +112,40 @@ public class SeveranceService {
         s.setDailyWage(dailyWage);
         s.setSeveranceCeiling(ceiling);
 
-        // ── Kıdem tazminatı (yalnızca damga vergisi) ──
+        // ── Kıdem tazminatı (yalnızca damga vergisi - GVK m.25 gelir vergisinden istisna) ──
         if (req.includeSeverance() && totalDays >= 365) {
             BigDecimal years = BigDecimal.valueOf(totalDays)
                     .divide(BigDecimal.valueOf(365), 6, RoundingMode.HALF_UP);
             BigDecimal severanceGross = cappedGross.multiply(years).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal stamp = severanceGross.multiply(STAMP_RATE).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal stamp = severanceGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setSeveranceGross(severanceGross);
             s.setSeveranceStampTax(stamp);
             s.setSeveranceNet(severanceGross.subtract(stamp));
         }
 
-        // ── İhbar tazminatı (gelir + damga vergisi) ──
+        // ── İhbar tazminatı + kullanılmayan yıllık izin: gelir + damga vergisi ──
+        // bkz. test.md HC-15 - gelir vergisi ARTAN ORANLI. Kümülatif yıllık matrah taşınmadığından
+        // ihbar ve izin kalemleri üst üste yığılır: izin vergisi = f(ihbar+izin) - f(ihbar).
+        BigDecimal noticeGross = BigDecimal.ZERO;
         if (req.includeNotice()) {
             int weeks = noticeWeeks(totalDays);
             s.setNoticeWeeks(weeks);
-            BigDecimal noticeGross = dailyWage.multiply(BigDecimal.valueOf(7L * weeks)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal incomeTax = noticeGross.multiply(NOTICE_INCOME_TAX_RATE).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal stamp = noticeGross.multiply(STAMP_RATE).setScale(2, RoundingMode.HALF_UP);
+            noticeGross = dailyWage.multiply(BigDecimal.valueOf(7L * weeks)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal incomeTax = LegalPayrollEngine.progressiveIncomeTax(noticeGross, incomeTaxBrackets);
+            BigDecimal stamp = noticeGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setNoticeGross(noticeGross);
             s.setNoticeIncomeTax(incomeTax);
             s.setNoticeStampTax(stamp);
             s.setNoticeNet(noticeGross.subtract(incomeTax).subtract(stamp));
         }
 
-        // ── Kullanılmayan yıllık izin (gelir + damga vergisi) ──
         int leaveDays = req.unusedLeaveDays() == null ? 0 : Math.max(0, req.unusedLeaveDays());
         if (leaveDays > 0) {
             BigDecimal leaveGross = dailyWage.multiply(BigDecimal.valueOf(leaveDays)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal incomeTax = leaveGross.multiply(NOTICE_INCOME_TAX_RATE).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal stamp = leaveGross.multiply(STAMP_RATE).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal incomeTax = LegalPayrollEngine.progressiveIncomeTax(noticeGross.add(leaveGross), incomeTaxBrackets)
+                    .subtract(LegalPayrollEngine.progressiveIncomeTax(noticeGross, incomeTaxBrackets))
+                    .max(BigDecimal.ZERO);
+            BigDecimal stamp = leaveGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setUnusedLeaveDays(leaveDays);
             s.setUnusedLeaveGross(leaveGross);
             s.setUnusedLeaveNet(leaveGross.subtract(incomeTax).subtract(stamp));

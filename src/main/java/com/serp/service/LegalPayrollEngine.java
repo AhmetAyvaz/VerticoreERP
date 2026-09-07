@@ -152,6 +152,16 @@ public final class LegalPayrollEngine {
         return out;
     }
 
+    /**
+     * bkz. test.md HC-15 - kıdem harici tazminat kalemlerinin (ihbar, kullanılmayan yıllık izin)
+     * artan oranlı gelir vergisi. {@code bracketSpec} = {@code HR_INCOME_TAX_BRACKETS}
+     * ("üstSınır:oran%,..."); boş/null ise %15 sabit dilime düşer. Kümülatif matrah taşınmadığından
+     * çağıran, kalemleri üst üste yığmak için {@code (toplam) - (öncekiler)} farkını kullanır.
+     */
+    public static BigDecimal progressiveIncomeTax(BigDecimal taxableBase, String bracketSpec) {
+        return progressive(nz(taxableBase), parseBrackets(bracketSpec)).setScale(2, RoundingMode.HALF_UP);
+    }
+
     /** Yıllık kümülatif matrah üzerinden toplam vergi (artan oranlı). */
     private static BigDecimal progressive(BigDecimal base, List<Bracket> brackets) {
         BigDecimal b = nz(base);

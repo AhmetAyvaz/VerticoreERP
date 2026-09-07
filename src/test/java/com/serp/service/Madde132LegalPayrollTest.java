@@ -134,4 +134,34 @@ class Madde132LegalPayrollTest {
         assertThat(debit).isEqualByComparingTo(credit);
         assertThat(debit).isGreaterThan(BigDecimal.ZERO);
     }
+
+    /**
+     * bkz. test.md HC-15 - ihbar/izin tazminatı gelir vergisi artık düz %15 DEĞİL, HR_INCOME_TAX_BRACKETS
+     * artan oranlı tarife. Yüksek tutarlı ihbarda vergi, düz %15'in ÜZERİNDE olmalı.
+     */
+    @Test
+    void notice_incomeTax_isProgressive_notFlat15() {
+        Employee e = new Employee();
+        e.setCompanyId(COMPANY);
+        e.setEmployeeNo("M132-HC15-" + (seq++));
+        e.setFullName("HC-15 Progresif GV");
+        e.setHireDate(LocalDate.of(2010, 1, 1));   // >3 yıl → 8 haftalık ihbar
+        e.setSalaryType("GROSS");
+        e.setGrossSalary(new BigDecimal("300000")); // yüksek ücret → ihbar tabanı üst dilimlere taşar
+        e.setBaseNetSalary(new BigDecimal("200000"));
+        Long empId = employeeRepository.save(e).getId();
+
+        SeveranceCalculation s = severanceService.calculate(COMPANY, 1L, new SeveranceService.Request(
+                empId, LocalDate.now(), "ISVEREN_FESHI", new BigDecimal("300000"),
+                false, true, 0));
+
+        BigDecimal flat15 = s.getNoticeGross().multiply(new BigDecimal("0.15")).setScale(2, java.math.RoundingMode.HALF_UP);
+        assertThat(s.getNoticeGross()).isGreaterThan(new BigDecimal("400000")); // 300000/30*56 ≈ 560000
+        assertThat(s.getNoticeIncomeTax())
+                .as("artan oranlı GV, düz %%15'in üzerinde olmalı")
+                .isGreaterThan(flat15);
+        // Net = brüt - GV - damga; pozitif ve tutarlı.
+        assertThat(s.getNoticeNet()).isEqualByComparingTo(
+                s.getNoticeGross().subtract(s.getNoticeIncomeTax()).subtract(s.getNoticeStampTax()));
+    }
 }
