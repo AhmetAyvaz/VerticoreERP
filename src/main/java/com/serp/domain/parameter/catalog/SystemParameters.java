@@ -34,8 +34,8 @@ final class SystemParameters {
             .consumedBy("service.einvoice.EInvoiceIntegratorClient").build(),
 
         of("E_INTEGRATION_IS_TEST_MODE", SYSTEM, BOOLEAN, "true").title("Test Modu")
-            .desc("Açıkken UI'de 'TEST MODU' rozeti gösterilir. Salt bilgilendirici - gönderim mantığını DEĞİŞTİRMEZ (gerçek/test ayrımı entegratör URL'siyle yapılır).")
-            .consumedBy("web (frontend - TEST MODU rozeti; davranisi degistirmez)").build(),
+            .desc("Açıkken entegratöre 'X-Integrator-Test-Mode: true' başlığı gönderilir (belge test kuyruğuna alınır, GİB'e canlı gönderilmez) ve UI'de 'TEST MODU' rozeti gösterilir.")
+            .consumedBy("service.einvoice.EInvoiceIntegratorClient", "web (frontend - TEST MODU rozeti)").build(),
 
         of("E_INTEGRATION_TIMEOUT_MS", SYSTEM, INTEGER, "15000").title("e-Dönüşüm Zaman Aşımı").unit("ms").min("1000").advanced()
             .desc("Entegratör HTTP çağrısı için bağlantı/yanıt zaman aşımı (ms).")

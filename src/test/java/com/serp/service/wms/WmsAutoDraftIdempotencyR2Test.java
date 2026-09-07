@@ -56,7 +56,6 @@ class WmsAutoDraftIdempotencyR2Test {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("R2 WMS Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
-        w.setAllowNegativeStock("ALLOW");
         w.setHasInboundStaging(true);
         w.setInboundTriggerType(WmsTriggerType.INVOICE);
         w = warehouseRepository.save(w);

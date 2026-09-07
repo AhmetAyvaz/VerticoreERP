@@ -141,7 +141,7 @@ public class SalesOfferService {
     @Transactional
     public SalesOffer transition(Long companyId, Long id, OfferStatus target) {
         SalesOffer offer = get(companyId, id);
-        workflowEngine.assertTransition("OFFER", offer.getStatus().name(), target.name());
+        workflowEngine.assertTransition("OFFER", offer.getStatus().name(), target.name(), offer);
         offer.setStatus(target);
         offer.setUpdatedAt(LocalDateTime.now());
         return offerRepository.save(offer);

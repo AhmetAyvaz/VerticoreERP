@@ -160,24 +160,16 @@ public class StockMovementService {
                         "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
                                 + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
             }
-            // bkz. PROGRESS madde 135 ([TC-DEPO-004]) + test.md FP-01 FAZ 2 - depo-bazlı ezme
-            // ParameterResolver üzerinden: WAREHOUSE-scope parameter_value > şirket parametresi >
-            // katalog varsayılanı. GEÇİŞ (FAZ 3'e kadar): Depo formundan yazılan legacy
-            // warehouses.allow_negative_stock kolonu, o depoya özel bir parameter_value override'ı
-            // YOKSA hâlâ onurlandırılır (V141 mevcut kolon değerlerini parameter_value'ya kopyaladı).
+            // bkz. PROGRESS madde 135 ([TC-DEPO-004]) + test.md FP-01 - depo-bazlı ezme tek kod yolu:
+            // ParameterResolver WAREHOUSE-scope parameter_value > şirket parametresi > katalog varsayılanı.
+            // Eski warehouses.allow_negative_stock kolonu V141 ile parameter_value'ya kopyalandı ve
+            // V144 ile düşürüldü - artık ikinci kaynak yok.
             java.time.LocalDate today = java.time.LocalDate.now();
-            String policy;
-            if (warehouseId != null && !parameterResolver.hasScopedOverride(companyId, "INV_ALLOW_NEGATIVE_STOCK",
-                    com.serp.domain.parameter.catalog.ScopeType.WAREHOUSE, warehouseId, today)) {
-                String legacy = warehouseRepository.findById(warehouseId).map(Warehouse::getAllowNegativeStock).orElse(null);
-                policy = (legacy != null && !legacy.isBlank())
-                        ? legacy
-                        : parameterResolver.resolveString(companyId, "INV_ALLOW_NEGATIVE_STOCK",
-                                com.serp.domain.parameter.ScopeContext.company(), today, "ALLOW");
-            } else {
-                policy = parameterResolver.resolveString(companyId, "INV_ALLOW_NEGATIVE_STOCK",
-                        com.serp.domain.parameter.ScopeContext.warehouse(warehouseId), today, "ALLOW");
-            }
+            String policy = parameterResolver.resolveString(companyId, "INV_ALLOW_NEGATIVE_STOCK",
+                    warehouseId != null
+                            ? com.serp.domain.parameter.ScopeContext.warehouse(warehouseId)
+                            : com.serp.domain.parameter.ScopeContext.company(),
+                    today, "ALLOW");
             if ("BLOCK".equals(policy)) {
                 throw new InsufficientStockException(
                         "Stok yetersiz, islem engellendi: urun id=" + productId + ", mevcut=" + product.getCurrentStock()

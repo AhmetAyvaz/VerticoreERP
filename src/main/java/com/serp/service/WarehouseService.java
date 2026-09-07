@@ -152,8 +152,8 @@ public class WarehouseService {
         warehouse.setResponsibleName(request.getResponsibleName());
         warehouse.setResponsiblePhone(request.getResponsiblePhone());
         warehouse.setResponsibleEmail(request.getResponsibleEmail());
-        warehouse.setAllowNegativeStock(request.getAllowNegativeStock() == null || request.getAllowNegativeStock().isBlank()
-                ? null : request.getAllowNegativeStock().trim());
+        // bkz. test.md FP-01 - depo-bazlı negatif stok politikası artık parameter_value
+        // (INV_ALLOW_NEGATIVE_STOCK, WAREHOUSE scope); warehouses.allow_negative_stock V144 ile düştü.
         // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları (bkz. Warehouse.java yorumu). Alan
         // gönderilmezse (null) mevcut/varsayılan değer korunur - eski istemciler (bu alanları
         // hiç bilmeyen) depoyu kaydettiğinde WMS ayarları SIFIRLANMAZ.

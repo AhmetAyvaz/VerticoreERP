@@ -57,7 +57,6 @@ class Madde138LocationVoucherTest {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("M138 Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
-        w.setAllowNegativeStock("ALLOW");
         return warehouseRepository.save(w);
     }
 

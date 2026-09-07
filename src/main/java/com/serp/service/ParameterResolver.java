@@ -88,17 +88,6 @@ public class ParameterResolver {
     }
 
     /**
-     * bkz. test.md FP-01 FAZ 2 - belirli bir kapsam+hedef için {@code atDate}'te etkili bir
-     * {@code parameter_value} override'ı var mı? ({@code StockMovementService}'in legacy
-     * {@code warehouses.allow_negative_stock} kolonuna düşmeden önce kontrolü için.)
-     */
-    public boolean hasScopedOverride(Long companyId, String key, com.serp.domain.parameter.catalog.ScopeType type,
-            Long scopeId, LocalDate atDate) {
-        return parameterValueRepository.findEffective(companyId, key, atDate).stream()
-                .anyMatch(v -> v.getScopeType() == type && java.util.Objects.equals(v.getScopeId(), scopeId));
-    }
-
-    /**
      * bkz. test.md FP-01 FAZ 3 - YALNIZCA {@code parameter_value} kapsam/tarih dilimi (adım 1);
      * {@code system_parameters} / katalog / argDefault katmanlarına düşmez. Eski
      * {@code payroll_parameter_versions.effectiveValue} çağrılarının davranış-korumalı karşılığı:

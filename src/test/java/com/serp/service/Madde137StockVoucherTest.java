@@ -61,7 +61,6 @@ class Madde137StockVoucherTest {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("M137 Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
-        w.setAllowNegativeStock("ALLOW");
         return warehouseRepository.save(w);
     }
 

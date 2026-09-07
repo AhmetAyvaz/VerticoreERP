@@ -235,10 +235,8 @@ public class CheckNoteController {
                         throw new BusinessRuleViolationException(
                                 "Çek/senet zaten '" + oldStatus + "' durumunda - aynı duruma geçiş yapılamaz.");
                     }
-                    if (!workflowEngine.canTransition("CHECK_NOTE", oldStatus.name(), newStatus.name())) {
-                        throw new BusinessRuleViolationException(
-                                "Geçersiz çek/senet durum geçişi: '" + oldStatus + "' → '" + newStatus + "'.");
-                    }
+                    // bkz. test.md §15 FAZ 3 - grafik + (varsa) SpEL guard; geçersizde 409.
+                    workflowEngine.assertTransitionConflict("CHECK_NOTE", oldStatus.name(), newStatus.name(), checkNote);
 
                     if (newStatus == CheckStatus.TAHSIL_EDILDI) {
                         postCollection(checkNote, collectionCashBankAccountId);

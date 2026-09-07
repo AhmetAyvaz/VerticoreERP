@@ -67,7 +67,7 @@ public class EInvoiceIntegratorClient {
         }
     }
 
-    private record Config(String baseUrl, String apiKey, int timeoutMs) {}
+    private record Config(String baseUrl, String apiKey, int timeoutMs, boolean testMode) {}
 
     private final SystemParameterService systemParameterService;
     private final ObjectMapper objectMapper;
@@ -81,7 +81,11 @@ public class EInvoiceIntegratorClient {
         String baseUrl = systemParameterService.getString(companyId, "E_INTEGRATION_BASE_URL", "");
         String apiKey = systemParameterService.getString(companyId, "E_INTEGRATION_API_KEY", "");
         int timeoutMs = systemParameterService.getInteger(companyId, "E_INTEGRATION_TIMEOUT_MS", 15000);
-        return new Config(baseUrl, apiKey, timeoutMs);
+        // bkz. test.md FP-03 - E_INTEGRATION_IS_TEST_MODE artık gerçekten okunuyor: true iken
+        // entegratöre X-Integrator-Test-Mode: true başlığı gönderilir (jenerik adaptör sözleşmesi;
+        // gerçek entegratörler bu başlıkla belgeyi test kuyruğuna alır, GİB'e canlı göndermez).
+        boolean testMode = systemParameterService.getBoolean(companyId, "E_INTEGRATION_IS_TEST_MODE", true);
+        return new Config(baseUrl, apiKey, timeoutMs, testMode);
     }
 
     public IntegratorSendResult send(Long companyId, DocumentKind kind, String xmlBody) {
@@ -159,6 +163,9 @@ public class EInvoiceIntegratorClient {
     private static void authorize(HttpRequest.Builder requestBuilder, Config config) {
         if (config.apiKey() != null && !config.apiKey().isBlank()) {
             requestBuilder.header("Authorization", "Bearer " + config.apiKey());
+        }
+        if (config.testMode()) {
+            requestBuilder.header("X-Integrator-Test-Mode", "true");
         }
     }
 

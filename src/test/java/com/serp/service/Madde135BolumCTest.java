@@ -37,6 +37,7 @@ class Madde135BolumCTest {
     @Autowired WarehouseRepository warehouseRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired ProductKitComponentRepository kitComponentRepository;
+    @Autowired com.serp.repository.ParameterValueRepository parameterValueRepository;
 
     private long seq = System.nanoTime() % 100000;
 
@@ -56,8 +57,19 @@ class Madde135BolumCTest {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("M135C Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
-        w.setAllowNegativeStock(negPolicy);
-        return warehouseRepository.save(w);
+        w = warehouseRepository.save(w);
+        if (negPolicy != null && !negPolicy.isBlank()) {
+            // bkz. test.md FP-01 - depo-bazlı politika artık parameter_value (WAREHOUSE scope).
+            com.serp.domain.parameter.ParameterValue pv = new com.serp.domain.parameter.ParameterValue();
+            pv.setCompanyId(COMPANY);
+            pv.setParamKey("INV_ALLOW_NEGATIVE_STOCK");
+            pv.setScopeType(com.serp.domain.parameter.catalog.ScopeType.WAREHOUSE);
+            pv.setScopeId(w.getId());
+            pv.setParamValue(negPolicy);
+            pv.setValidFrom(LocalDate.of(2000, 1, 1));
+            parameterValueRepository.saveAndFlush(pv);
+        }
+        return w;
     }
 
     @Test

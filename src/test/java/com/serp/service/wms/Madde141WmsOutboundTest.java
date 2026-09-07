@@ -53,7 +53,6 @@ class Madde141WmsOutboundTest {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("M141O Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
-        w.setAllowNegativeStock("ALLOW");
         return warehouseRepository.save(w);
     }
 

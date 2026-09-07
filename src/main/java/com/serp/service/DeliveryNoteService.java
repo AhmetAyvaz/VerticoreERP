@@ -288,7 +288,7 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
-        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name());
+        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name(), dn);
         boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI;
         if (stockWasApplied) {
             reverseStock(dn);
@@ -451,7 +451,7 @@ public class DeliveryNoteService {
 
     private DeliveryNote transitionTo(Long id, DeliveryNoteState target) {
         DeliveryNote dn = get(id);
-        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), target.name());
+        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), target.name(), dn);
         dn.setState(target);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         Hibernate.initialize(saved.getItems());

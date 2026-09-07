@@ -165,7 +165,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder submitForApproval(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.PENDING_APPROVAL.name());
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.PENDING_APPROVAL.name(), order);
         order.setStatus(PurchaseOrderStatus.PENDING_APPROVAL);
         order.setUpdatedAt(LocalDateTime.now());
         return orderRepository.save(order);
@@ -174,7 +174,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder rejectApproval(Long companyId, Long id, String reason) {
         PurchaseOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.DRAFT.name());
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.DRAFT.name(), order);
         order.setStatus(PurchaseOrderStatus.DRAFT);
         order.setApprovalRejectionReason(reason);
         order.setUpdatedAt(LocalDateTime.now());
@@ -205,7 +205,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder approve(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.APPROVED.name());
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.APPROVED.name(), order);
 
         // bkz. PROGRESS madde 129 BUG-2 - pasif/silinmiş depoya beklenen tedarik yazılmaz.
         orderReferenceValidator.requireActiveWarehouse(companyId, order.getWarehouseId());
@@ -225,7 +225,7 @@ public class PurchaseOrderService {
     @Transactional
     public PurchaseOrder cancel(Long companyId, Long id) {
         PurchaseOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.CANCELLED.name());
+        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), PurchaseOrderStatus.CANCELLED.name(), order);
         boolean hadOnWay = order.getStatus() == PurchaseOrderStatus.APPROVED
                 || order.getStatus() == PurchaseOrderStatus.PARTIALLY_RECEIVED
                 || order.getStatus() == PurchaseOrderStatus.FULFILLED;

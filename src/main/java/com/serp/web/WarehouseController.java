@@ -85,7 +85,6 @@ public class WarehouseController {
         dto.setResponsiblePhone(warehouse.getResponsiblePhone());
         dto.setResponsibleEmail(warehouse.getResponsibleEmail());
         dto.setIsDefault(warehouse.getIsDefault());
-        dto.setAllowNegativeStock(warehouse.getAllowNegativeStock());
         dto.setIsActive(warehouse.getIsActive());
         // bkz. PROGRESS madde 141 - WMS Operasyon Kuralları.
         dto.setIsLocationRequired(warehouse.getIsLocationRequired());

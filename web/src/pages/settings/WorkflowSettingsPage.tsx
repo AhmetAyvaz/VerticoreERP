@@ -233,6 +233,7 @@ function TransitionForm({
   const [fromState, setFromState] = useState(transition.fromState)
   const [toState, setToState] = useState(transition.toState)
   const [guardExpression, setGuardExpression] = useState(transition.guardExpression ?? '')
+  const [sideEffects, setSideEffects] = useState(transition.sideEffects ?? '')
   const [note, setNote] = useState(transition.note ?? '')
   const [active, setActive] = useState(transition.active)
   const [saving, setSaving] = useState(false)
@@ -250,7 +251,7 @@ function TransitionForm({
         fromState,
         toState,
         guardExpression: guardExpression.trim() || null,
-        sideEffects: transition.sideEffects ?? null,
+        sideEffects: sideEffects.trim() || null,
         approvalRuleId: transition.approvalRuleId ?? null,
         active,
         note: note.trim() || null,
@@ -305,6 +306,18 @@ function TransitionForm({
           />
           <span className="form-hint">
             Boş = koşulsuz. <code>#doc</code> = belge nesnesi. Geçiş yalnız ifade <code>true</code> dönerse yapılabilir.
+          </span>
+        </label>
+        <label className="form-col-span-2">
+          Yan Etkiler (bilgi amaçlı, virgülle)
+          <input
+            value={sideEffects}
+            onChange={(e) => setSideEffects(e.target.value)}
+            placeholder="POST_JOURNAL, DEDUCT_STOCK"
+          />
+          <span className="form-hint">
+            Bu geçiş sırasında çalışan işlemler — <strong>belgeleme amaçlıdır</strong>, orkestrasyon ilgili
+            serviste kalır (yevmiye/stok sırası korunur).
           </span>
         </label>
         <label className="form-col-span-2">
