@@ -1,22 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ReorderAlertRow, Warehouse } from '../../api/types'
-import {
-  AlertOctagon,
-  ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FileSpreadsheet,
-  Printer,
-  ShoppingCart,
-  Truck,
-  Warehouse as WarehouseIcon,
-  X,
-} from 'lucide-react'
+import { AlertOctagon, ShoppingCart, Truck, Warehouse as WarehouseIcon, X } from 'lucide-react'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
-import { PortalMenu } from '../../components/PortalMenu'
+import { ReportActionsMenu } from '../../components/ReportActionsMenu'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
 /**
@@ -45,8 +35,6 @@ export function ReorderAlertsPage() {
   const [onWayFilter, setOnWayFilter] = useState<'ALL' | 'ON_WAY' | 'NOT_ON_WAY'>('ALL')
   // bkz. PROGRESS madde 125 bölüm 2 - özet kutuları VARSAYILAN KAPALI gelir.
   const [summaryCollapsed, setSummaryCollapsed] = useState(true)
-  const [actionsOpen, setActionsOpen] = useState(false)
-  const actionsRef = useRef<HTMLButtonElement>(null)
 
   const load = () => {
     setLoading(true)
@@ -119,24 +107,8 @@ export function ReorderAlertsPage() {
         badge={{ icon: AlertOctagon, text: 'Rapor' }}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
-              İşlemler <ChevronDown size={14} />
-            </button>
-            <PortalMenu open={actionsOpen} anchorRef={actionsRef} onClose={() => setActionsOpen(false)} align="right" minWidth={200}>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); exportCsv() }}>
-                <FileSpreadsheet size={14} /> Excel'e Aktar
-              </button>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
-                <Printer size={14} /> PDF İndir
-              </button>
-              <button type="button" className="dropdown-item" onClick={() => { setActionsOpen(false); window.print() }}>
-                <Printer size={14} /> Yazdır
-              </button>
-            </PortalMenu>
-            <button type="button" className="btn btn-primary" onClick={() => setSummaryCollapsed((v) => !v)}>
-              {summaryCollapsed ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />}
-              {summaryCollapsed ? ' Özeti Göster' : ' Özeti Gizle'}
-            </button>
+            <ReportActionsMenu onExcel={exportCsv} />
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
           </div>
         }
       />
