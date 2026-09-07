@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { ProfitLossStatementResponse } from '../../api/types'
-import { BarChart3, ChevronDown, ChevronRight, DollarSign, FileSpreadsheet, Printer, TrendingDown, TrendingUp } from 'lucide-react'
+import { BarChart3, ChevronDown, ChevronRight, DollarSign, TrendingDown, TrendingUp } from 'lucide-react'
+import { DateField } from '../../components/DateField'
 import { PageHeader } from '../../components/PageHeader'
+import { ReportActionsMenu } from '../../components/ReportActionsMenu'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
-import { DateField } from '../../components/DateField'
 
 type Preset = 'THIS_MONTH' | 'THIS_QUARTER' | 'THIS_YEAR' | 'CUSTOM'
 type ComparisonMode = 'NONE' | 'PREVIOUS_YEAR' | 'PREVIOUS_PERIOD'
@@ -64,7 +66,9 @@ export function ProfitLossStatementPage() {
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('NONE')
   const [data, setData] = useState<ProfitLossStatementResponse | null>(null)
   const [loading, setLoading] = useState(false)
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [expanded, setExpanded] = useState<Set<number>>(new Set([0, 1, 2]))
+  const first = useRef(true)
 
   const load = (f = from, t = to, cMode = comparisonMode) => {
     setLoading(true)
@@ -84,21 +88,18 @@ export function ProfitLossStatementPage() {
 
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // bkz. yönerge madde 1.3 - "Getir" butonu yok; tarih/dönem/karşılaştırma değişince anlık çeker.
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    const t = setTimeout(() => load(from, to, comparisonMode), 250)
+    return () => clearTimeout(t)
+  }, [from, to, comparisonMode]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const onPresetChange = (p: Preset) => {
     setPreset(p)
     const range = presetRange(p)
     setFrom(range.from)
     setTo(range.to)
-    load(range.from, range.to)
-  }
-
-  const clearFilters = () => {
-    setPreset('THIS_YEAR')
-    const range = presetRange('THIS_YEAR')
-    setFrom(range.from)
-    setTo(range.to)
-    setComparisonMode('NONE')
-    load(range.from, range.to, 'NONE')
   }
 
   const toggleSection = (idx: number) => {
@@ -136,62 +137,44 @@ export function ProfitLossStatementPage() {
         breadcrumb={['Finans Yönetimi', 'Raporlar', 'Gelir - Gider ve Özet Gelir Tablosu']}
         title="Gelir - Gider ve Özet Gelir Tablosu"
         badge={{ icon: BarChart3, text: 'Rapor' }}
+        actions={
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ReportActionsMenu onExcel={exportCsv} />
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+          </div>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>
-            Dönem
-            <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
-              <option value="THIS_MONTH">Bu Ay</option>
-              <option value="THIS_QUARTER">Bu Çeyrek</option>
-              <option value="THIS_YEAR">Bu Yıl</option>
-              <option value="CUSTOM">Özel Tarih Aralığı</option>
-            </select>
-          </label>
-          <label>
-            Başlangıç
-            <DateField value={from}
-              onChange={(e) => {
-                setFrom(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          <label>
-            Bitiş
-            <DateField value={to}
-              onChange={(e) => {
-                setTo(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          <label>
-            Karşılaştırma Dönemi
-            <select value={comparisonMode} onChange={(e) => setComparisonMode(e.target.value as ComparisonMode)}>
-              <option value="NONE">Yok</option>
-              <option value="PREVIOUS_YEAR">Önceki Yıl</option>
-              <option value="PREVIOUS_PERIOD">Önceki Dönem</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" onClick={() => load()} disabled={loading}>
-            {loading ? 'Yükleniyor…' : 'Getir'}
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Filtreleri Temizle
-          </button>
-          <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdır
-            </button>
-          </div>
-        </div>
+      <div className="report-toolbar">
+        <label>
+          Dönem
+          <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
+            <option value="THIS_MONTH">Bu Ay</option>
+            <option value="THIS_QUARTER">Bu Çeyrek</option>
+            <option value="THIS_YEAR">Bu Yıl</option>
+            <option value="CUSTOM">Özel Tarih Aralığı</option>
+          </select>
+        </label>
+        <label>
+          Başlangıç
+          <DateField value={from} onChange={(e) => { setFrom(e.target.value); setPreset('CUSTOM') }} />
+        </label>
+        <label>
+          Bitiş
+          <DateField value={to} onChange={(e) => { setTo(e.target.value); setPreset('CUSTOM') }} />
+        </label>
+        <label>
+          Karşılaştırma Dönemi
+          <select value={comparisonMode} onChange={(e) => setComparisonMode(e.target.value as ComparisonMode)}>
+            <option value="NONE">Yok</option>
+            <option value="PREVIOUS_YEAR">Önceki Yıl</option>
+            <option value="PREVIOUS_PERIOD">Önceki Dönem</option>
+          </select>
+        </label>
+        {loading && <span className="form-hint">Yükleniyor…</span>}
+      </div>
 
+      {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
@@ -231,7 +214,9 @@ export function ProfitLossStatementPage() {
             <div className="kpi-card-value">{formatMoney(data?.netProfit)} TRY</div>
           </div>
         </div>
+      )}
 
+      <div className="card">
         <div className="report-table-scroll">
           <table className="items-table">
             <thead>
