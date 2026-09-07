@@ -37,6 +37,8 @@ public class SessionService {
      * kullanıcıyı beklenmedik bir 403 ile karşılamamak için bilinçli tercih). */
     @Transactional
     public void enforceConcurrentLimit(Long userId, int limit) {
+        // bkz. test.md SEC-07 - SEC_CONCURRENT_SESSION_LIMIT <= 0 => SINIRSIZ (enforcement yok).
+        // Pozitif değer: en eski oturumlar bu sayıya inene dek CONCURRENT_LIMIT ile iptal edilir.
         if (limit <= 0) return;
         List<UserSession> open = userSessionRepository.findByUserIdAndRevokedAtIsNull(userId);
         if (open.size() <= limit) return;

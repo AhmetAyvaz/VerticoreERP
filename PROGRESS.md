@@ -2214,7 +2214,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Kalan (opsiyonel, düşük öncelik)**: legacy kolon drop (`warehouses.allow_negative_stock`,
     `is_active_logic`), `CreateSystemParameterRequest` deprecated alanları — şema temizliği, davranış etkisi yok.
 
-- [ ] 150. feat: **Workflow Engine** (test.md §15 / RC-4) — FAZ 1 ✅ · FAZ 2/3 açık.
+- [x] 150. feat: **Workflow Engine** (test.md §15 / RC-4) — FAZ 1 + FAZ 2 + FAZ 3 ✅ tamamlandı.
   Kullanıcı yönergesi: "FP-01 bitince sormadan Workflow Engine'e başla."
   - **FAZ 1** ✅ (aynı oturum): **`V143`** — `workflow_definition` + `workflow_transition` tabloları.
     5 statik belge state machine'i (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`,
@@ -2244,9 +2244,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `WorkflowDefinition`/`WorkflowTransition`. Test: `WorkflowControllerTest` (5 — bilinmeyen durum reddi,
     bozuk SpEL reddi, guard ekle+iki-yönlü enforcement, context'siz guard 500, pasifleştirme motordan düşürür).
     `mvn -o test` **463/463**, `npm run build` temiz.
-  - **FAZ 3 (kalan)**: kalan call-site'ları (`PurchaseOrder`/`Offer`/`DeliveryNote`/`CheckNote`) context'li
-    overload'a taşı; `side_effects[]` (POST_JOURNAL/DEDUCT_STOCK/SEND_EINVOICE) + `approval_rule_id` wiring;
-    e-Defter'i motora taşımayı değerlendir.
+  - **FAZ 3** ✅ (aynı oturum): kalan call-site'lar (`PurchaseOrderService` x4, `Sales/PurchaseOfferService`,
+    `DeliveryNoteService` x2, `CheckNoteController`) `WorkflowEngine.assertTransition(...,doc)` context'li
+    overload'a taşındı — guard ifadeleri artık **her geçiş noktasında** çalışır. `CheckNoteController`
+    manuel `ALLOWED_TRANSITIONS` kontrolü → `assertTransitionConflict(...,checkNote)`. FE
+    `WorkflowSettingsPage`'e `side_effects` alanı (declaratif metadata; yan-etki orkestrasyonu ilgili
+    serviste kalır — bilinçli karar). `mvn -o test` **463/463**.
+
+- [ ] 151. chore: **test.md denetim bulgularının kapatılması + kalıntı temizlik** (test.md §0).
+  - **SEC-01-R** (sır at-rest şifreleme): `SecretCrypto` (AES-256-GCM, `SERP_SECRET_KEY` / dev-key
+    fallback — `EdefterSecretService` şeması) + `SecretCodec` @Component. Saklama `gcm:v1:iv:ct`.
+    `SystemParameterService.getString` şeffaf decrypt (prefix kontrolü); `SystemParameterController`
+    yazarken sır key'leri (`isSecretKey`) encrypt. **`V145`** — ilk Java Flyway migration (Spring bean),
+    mevcut düz metin sırları şifreler (idempotent). Test: `SystemParameterSecretAtRestTest`.
+  - **SEC-02** (kalan): `RbacGuardInterceptor` — `*_ACCOUNT` / `*TAX_BRACKET*` / `*VAT_SUBACCOUNT*` param
+    yazımı da `SYSTEM.APPROVE` (yevmiye yönlendirmesi + vergi dilimleri güvenlik-kritik). Test +1.
+  - **FP-03**: `E_INTEGRATION_IS_TEST_MODE` gerçekten okunuyor — `EInvoiceIntegratorClient` true iken
+    entegratöre `X-Integrator-Test-Mode: true` başlığı. Katalog `consumedBy` güncellendi.
+  - **SEC-07**: `SEC_CONCURRENT_SESSION_LIMIT <= 0` = sınırsız — `SessionService` + katalog netleştirildi.
+  - **Kalıntı temizlik**: `V144` — `warehouses.allow_negative_stock` kolonu `DROP` (V141'de
+    `parameter_value`'ya taşınmıştı); `StockMovementService` tek kod yolu; Warehouse entity/DTO/controller/
+    service alanı + `ParameterResolver.hasScopedOverride` kaldırıldı; 6 test `parameter_value` WAREHOUSE
+    satırına uyarlandı.
+  - **Bilinçli erteleme (bug değil)**: HC-11/SEC-03 ADMIN blanket (belgelenmiş kabul), RC-2 posting token
+    modeli (bilinçli mimari), 691/692 kurumlar vergisi (yeni modül — Faz 2), effective-date yaygınlaştırma
+    (ayrı ölçülü proje), `is_active_logic` + `CreateSystemParameterRequest` deprecated alanları (sıfır
+    davranış etkisi). Ayrıntı: test.md §1.
+  - **Sonuç**: `mvn -o test` **465/465** yeşil; `npm run build` temiz. test.md bulgu tabloları +
+    946-senaryo matrisi kapanış kaydına indirildi (git geçmişinde tam sürüm). Olgunluk 66 → ~80/100.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
