@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { ReportActionsMenu } from '../../components/ReportActionsMenu'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 
 interface ValRow {
@@ -20,14 +23,15 @@ const METHOD_LABEL: Record<string, string> = {
 }
 
 /**
- * bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009 / TC-EKRAN-019]) - Stok Değerleme Raporu.
- * Yöntem Sistem Kontrol Paneli'ndeki INV_VALUATION_METHOD parametresinden gelir.
+ * bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009 / TC-EKRAN-019]) + "UI/UX Standardizasyonu" madde D5.
+ * Global UI standardı: PageHeader ("İşlemler" + "Özeti Göster") + camsı anlık filtre + DataTable.
  */
 export function StockValuationPage() {
   const [method, setMethod] = useState('')
   const [rows, setRows] = useState<ValRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
 
   const load = () => {
     setLoading(true)
@@ -50,72 +54,58 @@ export function StockValuationPage() {
       rows.map((r) => [r.stockCode, r.productName, r.quantity, r.unitCost, r.totalValue]),
     )
 
+  const columns: ColumnDef<ValRow>[] = [
+    { key: 'stockCode', header: 'Stok Kodu', accessor: (r) => r.stockCode, filterType: 'text', searchable: true, width: '150px' },
+    { key: 'productName', header: 'Ürün', accessor: (r) => r.productName, filterType: 'text', searchable: true },
+    { key: 'quantity', header: 'Miktar', accessor: (r) => r.quantity, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{r.quantity}</span>, width: '120px' },
+    { key: 'unitCost', header: 'Birim Maliyet', accessor: (r) => r.unitCost, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(r.unitCost)}</span>, width: '140px' },
+    { key: 'totalValue', header: 'Toplam Değer', accessor: (r) => r.totalValue, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(r.totalValue)}</span>, width: '150px' },
+  ]
+
   return (
     <div>
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Degerleme Raporu']}
         title="Stok Degerleme Raporu"
         badge={{ icon: Layers, text: METHOD_LABEL[method] ?? method ?? '—' }}
+        actions={
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ReportActionsMenu onExcel={exportCsv} />
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+          </div>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <span style={{ color: 'var(--color-text-muted)' }}>
-            Degerleme Yontemi: <strong>{METHOD_LABEL[method] ?? method ?? '—'}</strong> (Sistem Kontrol Paneli → INV_VALUATION_METHOD)
-          </span>
-          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
-            {loading ? 'Yukleniyor…' : 'Yenile'}
-          </button>
-          <div className="report-toolbar-actions">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv}>
-              Excel (CSV)
-            </button>
-          </div>
-        </div>
+      <div className="report-toolbar">
+        <span style={{ color: 'var(--color-text-muted)', flex: 1 }}>
+          Değerleme Yöntemi: <strong>{METHOD_LABEL[method] ?? method ?? '—'}</strong> (Sistem Kontrol Paneli → INV_VALUATION_METHOD)
+        </span>
+        <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
+          {loading ? 'Yükleniyor…' : 'Yenile'}
+        </button>
+      </div>
 
+      {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
-            <div className="kpi-card-label">Toplam Stok Degeri</div>
+            <div className="kpi-card-label">Toplam Stok Değeri</div>
             <div className="kpi-card-value">{formatMoney(total)} TL</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-card-label">Stoklu Urun Sayisi</div>
+            <div className="kpi-card-label">Stoklu Ürün Sayısı</div>
             <div className="kpi-card-value">{rows.length}</div>
           </div>
         </div>
+      )}
 
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Stok Kodu</th>
-                <th>Urun</th>
-                <th style={{ textAlign: 'right' }}>Miktar</th>
-                <th style={{ textAlign: 'right' }}>Birim Maliyet</th>
-                <th style={{ textAlign: 'right' }}>Toplam Deger</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Stoklu urun yok.
-                  </td>
-                </tr>
-              )}
-              {rows.map((r) => (
-                <tr key={r.productId}>
-                  <td>{r.stockCode}</td>
-                  <td>{r.productName}</td>
-                  <td style={{ textAlign: 'right' }}>{r.quantity}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(r.unitCost)}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(r.totalValue)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.productId}
+        searchPlaceholder="Stok kodu veya ürün ara…"
+        storageKey="table_stock_valuation_v1"
+        emptyMessage="Stoklu ürün yok."
+      />
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ReorderAlertRow, Warehouse } from '../../api/types'
 import { AlertOctagon, ShoppingCart, Truck, Warehouse as WarehouseIcon, X } from 'lucide-react'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
@@ -28,7 +29,6 @@ export function ReorderAlertsPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [loading, setLoading] = useState(false)
 
-  const [search, setSearch] = useState('')
   const [warehouseIds, setWarehouseIds] = useState<number[]>([])
   // bkz. PROGRESS madde 124 bölüm 5 - ek filtreler + daraltılabilir özet + İşlemler dropdown.
   const [belowLimitFilter, setBelowLimitFilter] = useState<'ALL' | 'BELOW'>('ALL')
@@ -50,23 +50,20 @@ export function ReorderAlertsPage() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFilters = () => {
-    setSearch('')
     setWarehouseIds([])
     setBelowLimitFilter('ALL')
     setOnWayFilter('ALL')
   }
 
   const filteredRows = useMemo(() => {
-    const term = search.trim().toLowerCase()
     return rows.filter((r) => {
-      if (term && !(r.stockCode?.toLowerCase().includes(term) || r.productName.toLowerCase().includes(term))) return false
       if (warehouseIds.length && !(r.warehouseId != null && warehouseIds.includes(r.warehouseId))) return false
       if (belowLimitFilter === 'BELOW' && !(r.qtyAvailable < r.minLimit)) return false
       if (onWayFilter === 'ON_WAY' && !(r.qtyOnWay > 0)) return false
       if (onWayFilter === 'NOT_ON_WAY' && r.qtyOnWay > 0) return false
       return true
     })
-  }, [rows, search, warehouseIds, belowLimitFilter, onWayFilter])
+  }, [rows, warehouseIds, belowLimitFilter, onWayFilter])
 
   const kpi = useMemo(
     () => ({
@@ -79,6 +76,24 @@ export function ReorderAlertsPage() {
   )
 
   const qty = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
+
+  const columns: ColumnDef<ReorderAlertRow>[] = [
+    { key: 'stockCode', header: 'Stok Kodu', accessor: (r) => r.stockCode ?? '-', filterType: 'text', searchable: true, width: '150px' },
+    { key: 'productName', header: 'Ürün Adı', accessor: (r) => r.productName, filterType: 'text', searchable: true },
+    { key: 'warehouseName', header: 'Depo', accessor: (r) => r.warehouseName ?? '-', filterType: 'text', width: '150px' },
+    { key: 'qtyPhysical', header: 'Fiziki Miktar', accessor: (r) => r.qtyPhysical, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{qty(r.qtyPhysical)}</span>, width: '120px' },
+    { key: 'qtyReserved', header: 'Rezerve', accessor: (r) => r.qtyReserved, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{qty(r.qtyReserved)}</span>, width: '110px' },
+    { key: 'qtyAvailable', header: 'Kullanılabilir', accessor: (r) => r.qtyAvailable, filterType: 'numberRange', render: (r) => <span className="cell-danger" style={{ display: 'block', textAlign: 'right' }}>{qty(r.qtyAvailable)}</span>, width: '120px' },
+    { key: 'minLimit', header: 'Kritik Limit', accessor: (r) => r.minLimit, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{qty(r.minLimit)}</span>, width: '110px' },
+    {
+      key: 'qtyOnWay', header: 'Yolda', accessor: (r) => (r.qtyOnWay > 0 ? 'Yolda' : 'Yolda Değil'),
+      filterType: 'enum', enumOptions: ['Yolda', 'Yolda Değil'], width: '110px',
+      render: (r) => r.qtyOnWay > 0
+        ? <span className="status-badge status-approved">{qty(r.qtyOnWay)}</span>
+        : <span className="status-badge status-cancelled">YOLDA DEĞİL</span>,
+    },
+    { key: 'shortageQty', header: 'Eksik Miktar', accessor: (r) => r.shortageQty ?? 0, filterType: 'numberRange', render: (r) => <span className="cell-danger" style={{ display: 'block', textAlign: 'right' }}>{qty(r.shortageQty)}</span>, width: '120px' },
+  ]
 
   const exportCsv = () =>
     exportRowsAsCsv(
@@ -113,45 +128,41 @@ export function ReorderAlertsPage() {
         }
       />
 
-      <div className="card">
-        {/* bkz. PROGRESS madde 125 bölüm 2 - camsı filtre barı; "Getir" butonu KALDIRILDI, filtreleme
-            anlık (client-side `filteredRows`). Ürün Ara / Depo / Kritik Limit / Yolda / Temizle. */}
-        <div className="report-toolbar">
-          <label>
-            Urun Ara
-            <input type="text" placeholder="Stok kodu veya urun adi..." value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-          <label>
-            Depo Secimi
-            <MultiSelectDropdown
-              options={warehouses.map((w) => ({ value: w.id!, label: w.warehouseName }))}
-              value={warehouseIds}
-              onChange={setWarehouseIds}
-            />
-          </label>
-          <label>
-            Kritik Limit Altında Kalanlar
-            <select value={belowLimitFilter} onChange={(e) => setBelowLimitFilter(e.target.value as 'ALL' | 'BELOW')}>
-              <option value="ALL">Tümü</option>
-              <option value="BELOW">Yalnızca limit altındakiler</option>
-            </select>
-          </label>
-          <label>
-            Yolda Olanlar
-            <select value={onWayFilter} onChange={(e) => setOnWayFilter(e.target.value as 'ALL' | 'ON_WAY' | 'NOT_ON_WAY')}>
-              <option value="ALL">Tümü</option>
-              <option value="ON_WAY">Yolda olanlar</option>
-              <option value="NOT_ON_WAY">Yolda olmayanlar</option>
-            </select>
-          </label>
+      {/* bkz. PROGRESS madde 125 / yönerge madde 1.3 - camsı ANLIK filtre barı; tablo dışında/üstünde. */}
+      <div className="report-toolbar">
+        <label>
+          Depo Seçimi
+          <MultiSelectDropdown
+            options={warehouses.map((w) => ({ value: w.id!, label: w.warehouseName }))}
+            value={warehouseIds}
+            onChange={setWarehouseIds}
+          />
+        </label>
+        <label>
+          Kritik Limit Altında Kalanlar
+          <select value={belowLimitFilter} onChange={(e) => setBelowLimitFilter(e.target.value as 'ALL' | 'BELOW')}>
+            <option value="ALL">Tümü</option>
+            <option value="BELOW">Yalnızca limit altındakiler</option>
+          </select>
+        </label>
+        <label>
+          Yolda Olanlar
+          <select value={onWayFilter} onChange={(e) => setOnWayFilter(e.target.value as 'ALL' | 'ON_WAY' | 'NOT_ON_WAY')}>
+            <option value="ALL">Tümü</option>
+            <option value="ON_WAY">Yolda olanlar</option>
+            <option value="NOT_ON_WAY">Yolda olmayanlar</option>
+          </select>
+        </label>
+        {(warehouseIds.length > 0 || belowLimitFilter !== 'ALL' || onWayFilter !== 'ALL') && (
           <button type="button" className="btn btn-secondary" onClick={clearFilters} title="Filtreleri Temizle">
-            <X size={14} /> Filtreleri Temizle
+            <X size={14} /> Temizle
           </button>
-          {loading && <span className="form-hint">Yükleniyor…</span>}
-        </div>
+        )}
+        {loading && <span className="form-hint">Yükleniyor…</span>}
+      </div>
 
-        {!summaryCollapsed && (
-        <div className="kpi-grid" style={{ marginTop: '0.75rem' }}>
+      {!summaryCollapsed && (
+        <div className="kpi-grid">
           <div className="kpi-card kpi-card-danger">
             <div className="kpi-card-label">
               <AlertOctagon size={12} /> Kritik Seviyedeki Urunler
@@ -175,84 +186,34 @@ export function ReorderAlertsPage() {
           </div>
           <div className="kpi-card">
             <div className="kpi-card-label">
-              <WarehouseIcon size={13} /> Kritik Depo Sayisi
+              <WarehouseIcon size={13} /> Kritik Depo Sayısı
             </div>
             <div className="kpi-card-value">{kpi.warehouseCount}</div>
           </div>
         </div>
-        )}
+      )}
 
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Stok Kodu</th>
-                <th>Urun Adi</th>
-                <th>Depo</th>
-                <th style={{ textAlign: 'right' }}>Fiziki Miktar</th>
-                <th style={{ textAlign: 'right' }}>Rezerve</th>
-                <th style={{ textAlign: 'right' }}>Kullanilabilir Stok</th>
-                <th style={{ textAlign: 'right' }}>Kritik Limit</th>
-                <th style={{ textAlign: 'center' }}>Yolda</th>
-                <th style={{ textAlign: 'right' }}>Eksik Miktar</th>
-                <th className="no-print" style={{ textAlign: 'center' }}>
-                  Islemler
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRows.length === 0 && (
-                <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Kritik seviyede urun bulunamadi.
-                  </td>
-                </tr>
-              )}
-              {filteredRows.map((r) => (
-                <tr key={r.productId}>
-                  <td>{r.stockCode ?? '-'}</td>
-                  <td>{r.productName}</td>
-                  <td>{r.warehouseName ?? '-'}</td>
-                  <td style={{ textAlign: 'right' }}>{qty(r.qtyPhysical)}</td>
-                  <td style={{ textAlign: 'right' }}>{qty(r.qtyReserved)}</td>
-                  <td className="cell-danger" style={{ textAlign: 'right' }}>
-                    {qty(r.qtyAvailable)}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{qty(r.minLimit)}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    {r.qtyOnWay > 0 ? (
-                      <span className="status-badge status-approved">{qty(r.qtyOnWay)}</span>
-                    ) : (
-                      <span className="status-badge status-cancelled">YOLDA DEGIL</span>
-                    )}
-                  </td>
-                  <td className="cell-danger" style={{ textAlign: 'right' }}>
-                    {qty(r.shortageQty)}
-                  </td>
-                  <td className="no-print" style={{ textAlign: 'center' }}>
-                    {/* bkz. PROGRESS madde 123 bölüm 4 - eskiden "Sipariş Oluştur" metni + yanlışlıkla
-                     * Alış Faturası ekranına (`/purchases/invoices/form`) yönlendiriyordu. Artık şık,
-                     * ikon-only buton doğrudan Satın Alma Siparişi formuna eksik miktar önceden
-                     * doldurulmuş olarak gider (bkz. OrderFormPage `?productId=&quantity=`). */}
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      title="Satın Alma Siparişi Oluştur"
-                      onClick={() =>
-                        navigate(
-                          `/purchases/orders/new?productId=${r.productId}&quantity=${Math.max(0, r.shortageQty ?? 0)}`,
-                        )
-                      }
-                    >
-                      <ShoppingCart size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        rows={filteredRows}
+        columns={columns}
+        getRowId={(r) => `${r.productId}-${r.warehouseId ?? 'x'}`}
+        searchPlaceholder="Stok kodu veya ürün adı ara…"
+        storageKey="table_reorder_alerts_v1"
+        emptyMessage="Kritik seviyede ürün bulunamadı."
+        actionsWidth="80px"
+        renderRowActions={(r) => (
+          <button
+            type="button"
+            className="icon-btn"
+            title="Satın Alma Siparişi Oluştur"
+            onClick={() =>
+              navigate(`/purchases/orders/new?productId=${r.productId}&quantity=${Math.max(0, r.shortageQty ?? 0)}`)
+            }
+          >
+            <ShoppingCart size={16} />
+          </button>
+        )}
+      />
     </div>
   )
 }

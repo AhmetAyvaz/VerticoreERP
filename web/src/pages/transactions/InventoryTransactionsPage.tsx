@@ -21,7 +21,9 @@ import type { StockMovement } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
-import { formatDateTR, formatMoney } from '../../utils/reportExport'
+import { ReportActionsMenu } from '../../components/ReportActionsMenu'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
+import { exportRowsAsCsv, formatDateTR, formatMoney } from '../../utils/reportExport'
 
 type Bucket = 'Giris' | 'Cikis' | 'Transfer' | 'SayimEksigi' | 'SayimFazlasi'
 
@@ -116,6 +118,23 @@ function buildTraceSteps(m: StockMovement, bucket: Bucket): TraceStep[] {
 export function InventoryTransactionsPage() {
   const [movements, setMovements] = useState<StockMovement[]>([])
   const [traceRow, setTraceRow] = useState<StockMovement | null>(null)
+  // bkz. "UI/UX Standardizasyonu" yönergesi madde 1.2 - özet kartları varsayılan gizli.
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
+
+  const exportCsv = () =>
+    exportRowsAsCsv(
+      `stok_hareketleri_${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Hareket Tipi', 'Tarih', 'Stok Kodu', 'Ürün', 'Kaynak/Hedef', 'Miktar', 'Birim', 'Birim Fiyat', 'Toplam Tutar', 'Bakiye', 'İlgili Belge'],
+      movements.map((m) => {
+        const b = bucketOf(m)
+        const q = signedQuantity(m, b)
+        return [
+          BUCKET_META[b].label, m.movementDate ?? '', m.productStockCode ?? '', m.productName ?? '',
+          sourceTargetLabel(m, b), q, m.unit ?? '', m.unitCost ?? 0,
+          Math.abs(q) * (m.unitCost ?? 0), m.runningBalance ?? 0, m.relatedDocumentNumber ?? '',
+        ]
+      }),
+    )
 
   useEffect(() => {
     apiClient.get<StockMovement[]>('/api/inventory/stock-movements').then((res) => setMovements(res.data))
@@ -241,8 +260,15 @@ export function InventoryTransactionsPage() {
         breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Hareketleri']}
         title="Stok Hareketleri"
         badge={{ icon: RefreshCw, text: `Toplam: ${movements.length} Hareket` }}
+        actions={
+          <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <ReportActionsMenu onExcel={exportCsv} />
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+          </div>
+        }
       />
 
+      {!summaryCollapsed && (
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-card-label">
@@ -281,6 +307,7 @@ export function InventoryTransactionsPage() {
           <div className="kpi-card-value">{kpi.cancelledCount}</div>
         </div>
       </div>
+      )}
 
       <DataTable
         rows={movements}
