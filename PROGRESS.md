@@ -2035,6 +2035,51 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Doğrulama:** her alan sonunda tam suite yeşil (388 → 394); son durum **`mvn -o test` 394/394**,
     `npm run build` temiz. Canlı API + Chrome doğrulamaları `test.md` §8'de.
 
+- [x] 147. feat: **UI/UX Standardizasyonu, Sayfa Yapılandırması ve Refactoring** (kullanıcı yönergesi).
+  Global UI Standard: sağ-üst "İşlemler" dropdown + "Özeti Göster" toggle (KPI VARSAYILAN GİZLİ),
+  tablo dışında camsı ANLIK filtre çubuğu ("Getir"/"Temizle" kaldırıldı), satır aksiyonları
+  ikon-only, çifte butonlar tek toggle. Modül-modül ayrı commit; her commit'te `npm run build`
+  (+ backend değişenlerde `mvn compile`) temiz. Kullanıcı onaylarıyla: Madde A (siparişe çoklu
+  irsaliye) ERTELENDİ; rapor tabloları YALNIZCA yönergede adı geçenlerde DataTable'a taşındı;
+  Madde B sadece frontend kaldırma.
+  - **Modül 0:** `index.css` `.report-toolbar` camsı (`--glass-bg-strong` + `backdrop-filter`);
+    yeni ortak `ReportActionsMenu` (İşlemler dropdown) + `SummaryToggleButton`.
+  - **Modül B:** "Çok Kademeli Onay Akışı" sayfası kaldırıldı — `ApprovalWorkflowPage.tsx` silindi,
+    `App.tsx` rota/import + `AppLayout` ikon/`IMPLEMENTED_ROUTES` + `MenuService.java` menü kaydı
+    temizlendi. Backend `ApprovalController` atıl bırakıldı (2-adımlı "onaya gönder" akışı AYRI).
+  - **Modül C:** "Satın Alma Talep & Teklif Yönetimi" → **"Satınalma Teklif Listesi"** (MenuService
+    + PageHeader). Tedarikçi Teklifleri sekmesi: `OfferListPage`'e `hideEmbeddedActions` +
+    `onEmbeddedState`; sekmenin "Toplu İşlemler / Yeni Teklif" barı kaldırıldı, "Toplu İşlemler"
+    konsol başlığına taşındı, "Teklif Gir" kaldırıldı. İç Talepler: `items-table` → `DataTable`,
+    Departman serbest metin → `HR_DEPARTMENT` dropdown (`useMasterData`), satır aksiyonları
+    ikon-only, kalem detayı Modal. Kıyaslama Matrisi "Talep Seç" filtresi genişletildi
+    (`['APPROVED','RFQ_SENT','COMPARING']` — dar, 'COMPARING' hiç set edilmiyordu → DRAFT/CANCELLED
+    hariç tüm talepler).
+  - **Modül F:** Yemek Çeki modülü 2 sayfaya bölündü. Backend: `MealTicketController` +
+    `MealTicketReconciliationService` — `GET/PUT /providers/{id}` + `PATCH /providers/{id}/status`
+    (`loadProvider` ile şirket-sahipliği). `MenuService`: "Yemek Çeki Mutabakat" → "Yemek Çeki
+    Firma Listesi" + "Yemek Çeki Dönem Mutabakatı". Frontend: YENİ `MealTicketProvidersPage`
+    (`/finance/meal-tickets`, DataTable + "Firma Ekle" + Düzenle/Aktif-Pasif toggle) + YENİ
+    `MealTicketProviderFormPage` (`FormPageHeader` "Listeye Dön" tam sayfa form, CustomerFormPage
+    deseni, `/providers/new` + `/providers/:id/edit`); `MealTicketReconciliationPage`
+    (`/finance/meal-tickets/reconciliation`) firma-CRUD'dan arındırıldı, geçmiş mutabakatlar
+    `DataTable`.
+  - **Modül D:** 5 stok/rapor sayfası (Stok Hareketleri, Anlık Stok Durumu, Kritik Stok Alarmı,
+    SKT Yaklaşan/Geçen, Stok Değerleme) → Global UI Standard + `items-table` → `DataTable`.
+    "Getir"/"Temizle" kaldırıldı (SKT eşiği 300ms debounce ile server-side).
+  - **Modül E:** Sevkiyat Listesi "Sevk Et" → ikon-only (Truck); Kampanyalar Aktif/Pasif toggle
+    `ToggleRight`/`ToggleLeft` (durum görsel net); Fiyat Listeleri + Cari Anlaşmalar tüm metin
+    aksiyon butonları → ikon-only + tooltip (Anlaşmalar'da 8 durum-bağımlı buton dahil).
+  - **Modül G:** Müşteri/Tedarikçi Yaşlandırma → Global UI Standard + `DataTable` (`.amount-badge`
+    drill-down hücreleri sütun `render` ile korundu, drill-down Modal aynen); satır aksiyonları
+    ikon-only. Gelir-Gider (Özet Gelir Tablosu): iç waterfall/accordion tablo + hesaplama
+    DOKUNULMADI, yalnızca dış arayüz (üst filtre / İşlemler / Özet toggle) standardize edildi.
+  - **Doğrulama:** `mvn -o test` **394/394 BUILD SUCCESS**, `npm run build` temiz. Canlı Chrome:
+    menüde "Onay Akışı" yok · "Satınalma Teklif Listesi" + 2 Yemek Çeki menüsü var · yemek çeki
+    firma kaydet/liste/mutabakat çalışıyor · purchase konsolda "Teklif Gir"/"Yeni Teklif" yok ·
+    rapor sayfaları "İşlemler" + "Özeti Göster" (varsayılan kapalı) + camsı anlık filtre + DataTable ·
+    ~15 sayfa konsol taraması sıfır hata.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)
