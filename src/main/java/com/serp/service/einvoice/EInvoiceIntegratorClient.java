@@ -82,12 +82,15 @@ public class EInvoiceIntegratorClient {
     private final IntegrationConfigService integrationConfigService;
     private final UyumsoftEInvoiceClient uyumsoftClient;
     private final ObjectMapper objectMapper;
+    private final com.serp.service.integration.IntegrationExecutor integrationExecutor;
 
     public EInvoiceIntegratorClient(IntegrationConfigService integrationConfigService,
-            UyumsoftEInvoiceClient uyumsoftClient, ObjectMapper objectMapper) {
+            UyumsoftEInvoiceClient uyumsoftClient, ObjectMapper objectMapper,
+            com.serp.service.integration.IntegrationExecutor integrationExecutor) {
         this.integrationConfigService = integrationConfigService;
         this.uyumsoftClient = uyumsoftClient;
         this.objectMapper = objectMapper;
+        this.integrationExecutor = integrationExecutor;
     }
 
     private IntegrationContext activeContext(Long companyId) {
@@ -121,6 +124,18 @@ public class EInvoiceIntegratorClient {
         if (ctx == null) {
             return IntegratorSendResult.notConfigured();
         }
+        long t0 = System.nanoTime();
+        IntegratorSendResult r = sendInternal(ctx, kind, profileType, xmlBody);
+        // UYUMSOFT kendi SOAP istek/yanıtını UyumsoftEInvoiceClient içinde loglar; burada yalnız GENERIC.
+        if (!UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            integrationExecutor.logCall(ctx, "SEND_" + kind.name(), xmlBody, r.responseBody(),
+                    r.httpStatus(), r.success(), r.errorMessage(), elapsedMs(t0));
+        }
+        return r;
+    }
+
+    private IntegratorSendResult sendInternal(IntegrationContext ctx, DocumentKind kind, String profileType,
+            String xmlBody) {
         if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
             return uyumsoftClient.send(ctx, kind, profileType, xmlBody);
         }
@@ -165,6 +180,20 @@ public class EInvoiceIntegratorClient {
         if (ctx == null) {
             return IntegratorQueryResult.notConfigured();
         }
+        long t0 = System.nanoTime();
+        IntegratorQueryResult r = queryInternal(ctx, kind, identifier);
+        if (!UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            integrationExecutor.logCall(ctx, "QUERY_" + kind.name(), "id=" + identifier, r.rawMessage(),
+                    r.gibStatusCode(), r.success(), r.errorMessage(), elapsedMs(t0));
+        }
+        return r;
+    }
+
+    private static int elapsedMs(long startNanos) {
+        return (int) ((System.nanoTime() - startNanos) / 1_000_000);
+    }
+
+    private IntegratorQueryResult queryInternal(IntegrationContext ctx, DocumentKind kind, String identifier) {
         if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
             return uyumsoftClient.query(ctx, kind, identifier);
         }

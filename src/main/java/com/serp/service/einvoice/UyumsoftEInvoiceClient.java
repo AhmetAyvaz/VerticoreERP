@@ -72,11 +72,52 @@ public class UyumsoftEInvoiceClient {
     private static final Pattern HTML_OUT = Pattern.compile(
             "(?s)<(?:\\w+:)?(?:Html|HtmlContent|PrintHtml|DocumentHtml)>(.*?)</");
 
+    /** Microsoft WCF ArrayOfString serileştirme namespace'i - {@code invoiceIds/despatchIds} için. */
+    private static final String ARR_NS = "http://schemas.microsoft.com/2003/10/Serialization/Arrays";
+
+    /** Gönderilen/gelen SOAP gövdesini {@code integration_execution_logs}'a yazar (opsiyonel - testte null). */
+    private final com.serp.service.integration.IntegrationExecutor executor;
+
+    public UyumsoftEInvoiceClient(com.serp.service.integration.IntegrationExecutor executor) {
+        this.executor = executor;
+    }
+
+    /** Sadece testlerde (statik yardımcılar + {@code routeFor}); loglama devre dışı. */
+    public UyumsoftEInvoiceClient() {
+        this.executor = null;
+    }
+
+    private void logExchange(IntegrationContext ctx, String action, Route route, String requestXml,
+            HttpCall resp, boolean success, String error, long startNanos) {
+        if (executor == null || ctx == null) {
+            return;
+        }
+        int ms = (int) ((System.nanoTime() - startNanos) / 1_000_000);
+        String req = "<!-- POST " + route.url + "  SOAPAction: " + NS + route.interfaceName + "/"
+                + route.operation + " -->\n" + (requestXml == null ? "" : requestXml);
+        executor.logCall(ctx, action, req, resp == null ? null : resp.body(),
+                resp == null ? null : resp.status(), success, error, ms);
+    }
+
     // ── EInvoiceIntegratorClient'ın çağırdığı yüzey ──
 
+    // Uyumsoft yanıtları ATTRIBUTE tabanlı: <...Result IsSucceded="true" Message="..."><Value Id=".." Number=".."
+    private static final Pattern ATTR_IS_SUCCEDED = Pattern.compile("IsSucce?e?ded=\"(true|false)\"");
+    private static final Pattern ATTR_MESSAGE = Pattern.compile("(?s)Message=\"([^\"]*)\"");
+    private static final Pattern ATTR_ID = Pattern.compile("\\bId=\"([^\"]+)\"");
+    private static final Pattern ATTR_NUMBER = Pattern.compile("\\bNumber=\"([^\"]+)\"");
+    private static final Pattern ATTR_STATUS = Pattern.compile("\\bStatus=\"([^\"]+)\"");
+    private static final Pattern ATTR_STATUS_CODE = Pattern.compile("\\bStatusCode=\"(-?\\d+)\"");
+    private static final Pattern ATTR_INVOICE_ID = Pattern.compile("\\bInvoiceId=\"([^\"]*)\"");
+    private static final Pattern ATTR_ENV_CODE = Pattern.compile("\\bEnvelopeStatusCode=\"(-?\\d+)\"");
+    private static final Pattern VIEW_HTML = Pattern.compile("(?s)<Html>(.*?)</Html>");
+
     public IntegratorSendResult send(IntegrationContext ctx, DocumentKind kind, String profileType, String ublXml) {
+        long t0 = System.nanoTime();
         String profile = (profileType == null || profileType.isBlank()) ? profileFromUbl(ublXml) : profileType;
-        Route route = routeFor(ctx, kind, profile);
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        Route route = routeFor(ctx, kind, profile)
+                .withOperation(despatch ? "CompressedSendDespatch" : "CompressedSendInvoice");
         String localId = extractLocalId(ublXml, kind);
         String zipB64;
         try {
@@ -84,91 +125,138 @@ public class UyumsoftEInvoiceClient {
         } catch (Exception e) {
             return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
         }
+        // WSDL: CompressedSendInvoice/data → BinaryRequestData { Hash?, Data(base64) }
         String body = """
                 <tem:%s>
-                  <tem:documentData>
-                    <tem:FileName>%s.xml</tem:FileName>
-                    <tem:BinaryData>%s</tem:BinaryData>
-                    <tem:DataFormat>UBL_TR</tem:DataFormat>
-                    <tem:CompressionType>ZIP</tem:CompressionType>
-                  </tem:documentData>
-                  <tem:localReferenceId>%s</tem:localReferenceId>
+                  <tem:data>
+                    <tem:Data>%s</tem:Data>
+                  </tem:data>
                 </tem:%s>
-                """.formatted(route.operation, xmlEscape(localId), zipB64, xmlEscape(localId), route.operation);
+                """.formatted(route.operation, zipB64, route.operation);
 
         HttpCall resp = call(ctx, route, body);
+        IntegratorSendResult r = parseSend(resp, route, localId);
+        logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
+        return r;
+    }
+
+    private IntegratorSendResult parseSend(HttpCall resp, Route route, String localId) {
         if (resp.status() == null) {
             return new IntegratorSendResult(false, null, null,
                     "Uyumsoft servisine (" + route.url + ") erişilemedi: " + resp.error());
         }
         String fault = faultOf(resp.body());
-        if (fault != null || resp.status() >= 400) {
-            return new IntegratorSendResult(false, resp.status(), clip(resp.body()),
-                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
+        if (fault != null) {
+            return new IntegratorSendResult(false, resp.status(), clip(resp.body()), "Uyumsoft: " + fault);
         }
-        Matcher ok = SEND_OK.matcher(resp.body() == null ? "" : resp.body());
-        boolean success = !ok.find() || "true".equalsIgnoreCase(ok.group(1));
-        String msg = firstGroup(MESSAGE, resp.body());
-        return new IntegratorSendResult(success, resp.status(), clip(resp.body()),
+        if (resp.status() >= 400) {
+            return new IntegratorSendResult(false, resp.status(), clip(resp.body()), "Uyumsoft: HTTP " + resp.status());
+        }
+        String b = resp.body() == null ? "" : resp.body();
+        Matcher ok = ATTR_IS_SUCCEDED.matcher(b);
+        boolean success = ok.find() && "true".equalsIgnoreCase(ok.group(1));
+        String msg = firstGroup(ATTR_MESSAGE, b);
+        String uyumsoftId = firstGroup(ATTR_ID, b);        // InvoiceIdentity/@Id — sonraki sorgular bununla
+        String number = firstGroup(ATTR_NUMBER, b);        // GİB belge no
+        return new IntegratorSendResult(success, resp.status(), clip(b),
                 success ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"),
-                localId, firstGroup(ENVELOPE_ID, resp.body()), firstGroup(GIB_DOC_NO, resp.body()),
-                parseInt(firstGroup(GIB_CODE, resp.body())));
+                localId, uyumsoftId, number, null);
     }
 
-    public IntegratorQueryResult query(IntegrationContext ctx, DocumentKind kind, String ettn) {
-        Route route = routeFor(ctx, kind, null);
-        String op = ctx.get("queryOperation", "GetOutboxInvoiceStatusWithLogs");
+    public IntegratorQueryResult query(IntegrationContext ctx, DocumentKind kind, String identifier) {
+        long t0 = System.nanoTime();
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        String op = ctx.get("queryOperation",
+                despatch ? "GetOutboxDespatchStatusWithLogs" : "GetOutboxInvoiceStatusWithLogs");
+        String idsElem = despatch ? "despatchIds" : "invoiceIds";
+        Route route = routeFor(ctx, kind, null).withOperation(op);
+        // WSDL: GetOutboxInvoiceStatusWithLogs/invoiceIds → ArrayOfString (arr:string)
         String body = """
                 <tem:%s>
-                  <tem:parameters>
-                    <tem:LocalReferenceId>%s</tem:LocalReferenceId>
-                    <tem:Uuid>%s</tem:Uuid>
-                  </tem:parameters>
+                  <tem:%s>
+                    <arr:string xmlns:arr="%s">%s</arr:string>
+                  </tem:%s>
                 </tem:%s>
-                """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
+                """.formatted(op, idsElem, ARR_NS, xmlEscape(identifier), idsElem, op);
 
-        HttpCall resp = call(ctx, route.withOperation(op), body);
+        HttpCall resp = call(ctx, route, body);
+        IntegratorQueryResult r = parseQuery(resp);
+        logExchange(ctx, "QUERY_" + kind.name(), route, body, resp, r.success(), r.errorMessage(), t0);
+        return r;
+    }
+
+    private IntegratorQueryResult parseQuery(HttpCall resp) {
         if (resp.status() == null) {
             return new IntegratorQueryResult(false, null, "Uyumsoft servisine erişilemedi: " + resp.error());
         }
         String fault = faultOf(resp.body());
-        if (fault != null || resp.status() >= 400) {
+        if (fault != null) {
+            return new IntegratorQueryResult(false, null, "Uyumsoft: " + fault);
+        }
+        if (resp.status() >= 400) {
+            return new IntegratorQueryResult(false, null, "Uyumsoft: HTTP " + resp.status());
+        }
+        String b = resp.body() == null ? "" : resp.body();
+        Matcher ok = ATTR_IS_SUCCEDED.matcher(b);
+        if (ok.find() && "false".equalsIgnoreCase(ok.group(1))) {
+            String m = firstGroup(ATTR_MESSAGE, b);
             return new IntegratorQueryResult(false, null,
-                    "Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
+                    "Uyumsoft sorgu başarısız" + (m != null && !m.isBlank() ? ": " + m : "")
+                            + " (belge Uyumsoft'a ulaşmamış olabilir)");
         }
-        Integer gibCode = parseInt(firstGroup(GIB_CODE, resp.body()));
-        String stateText = firstGroup(STATE_TEXT, resp.body());
-        if (gibCode == null && (stateText == null || stateText.isBlank())) {
-            return new IntegratorQueryResult(false, null, "Uyumsoft yanıtında durum alanı bulunamadı: " + clip(resp.body()));
+        String statusText = firstGroup(ATTR_STATUS, b);          // InvoiceStatus enum: Approved/Declined/...
+        Integer statusCode = parseInt(firstGroup(ATTR_STATUS_CODE, b));
+        Integer envCode = parseInt(firstGroup(ATTR_ENV_CODE, b));
+        String invoiceId = firstGroup(ATTR_INVOICE_ID, b);
+        String message = firstGroup(ATTR_MESSAGE, b);
+        if (statusText == null && statusCode == null) {
+            return new IntegratorQueryResult(false, null,
+                    "Uyumsoft yanıtında durum alanı bulunamadı: " + clip(b));
         }
-        String mapped = GibStatusMapper.combined(gibCode, stateText);
-        return new IntegratorQueryResult(true, mapped, null, gibCode,
-                firstGroup(ENVELOPE_ID, resp.body()), firstGroup(GIB_DOC_NO, resp.body()),
-                firstGroup(MESSAGE, resp.body()) != null ? firstGroup(MESSAGE, resp.body()) : stateText);
+        String mapped = mapUyumsoftInvoiceStatus(statusText, envCode != null ? envCode : statusCode);
+        return new IntegratorQueryResult(true, mapped, null, envCode != null ? envCode : statusCode,
+                null, invoiceId, message != null ? message : statusText);
     }
 
-    /** bkz. talimat 2.B - GİB onaylı belgenin imzalı UBL + resmi XSLT HTML çıktısı. */
-    public OfficialOutput fetchOfficialOutput(IntegrationContext ctx, DocumentKind kind, String ettn) {
-        // Uyumsoft IIntegration WSDL: GetXsltView (resmi görsel / imzalı XML).
-        String op = ctx.get("officialOutputOperation", "GetXsltView");
-        if (op.isBlank()) {
-            return OfficialOutput.unavailable(
-                    "Resmi çıktı operasyonu yapılandırılmadı (Sistem > Entegrasyonlar → Uyumsoft → 'Resmi Çıktı Operasyonu'). "
-                            + "Yerel şablon kullanılır.");
+    /** Uyumsoft {@code InvoiceStatus} enum'ı → ACCEPTED / REJECTED / PENDING. */
+    static String mapUyumsoftInvoiceStatus(String statusText, Integer gibCode) {
+        if (statusText != null) {
+            String s = statusText.trim();
+            if (s.equalsIgnoreCase("Approved")) {
+                return "ACCEPTED";
+            }
+            if (s.equalsIgnoreCase("Declined") || s.equalsIgnoreCase("Return")
+                    || s.equalsIgnoreCase("Error") || s.equalsIgnoreCase("Canceled")
+                    || s.equalsIgnoreCase("EArchivedCanceled")) {
+                return "REJECTED";
+            }
+            // NotPrepared/NotSend/Draft/Queued/Processing/SentToGib/WaitingForAprovement → beklemede
         }
+        String byCode = GibStatusMapper.fromEnvelopeCode(gibCode);
+        return byCode != null ? byCode : "PENDING";
+    }
+
+    /** bkz. talimat 2.B - GİB onaylı belgenin resmi görseli (HTML). Uyumsoft WSDL: {@code GetOutboxInvoiceView}. */
+    public OfficialOutput fetchOfficialOutput(IntegrationContext ctx, DocumentKind kind, String identifier) {
+        long t0 = System.nanoTime();
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        String op = ctx.get("officialOutputOperation",
+                despatch ? "GetOutboxDespatchView" : "GetOutboxInvoiceView");
         Route route = routeFor(ctx, kind, null).withOperation(op);
+        String idParam = despatch ? "despatchId" : "invoiceId";
         String body = """
                 <tem:%s>
-                  <tem:parameters>
-                    <tem:LocalReferenceId>%s</tem:LocalReferenceId>
-                    <tem:Uuid>%s</tem:Uuid>
-                    <tem:IncludeHtml>true</tem:IncludeHtml>
-                    <tem:IncludeSignedXml>true</tem:IncludeSignedXml>
-                  </tem:parameters>
+                  <tem:%s>%s</tem:%s>
                 </tem:%s>
-                """.formatted(op, xmlEscape(ettn), xmlEscape(ettn), op);
+                """.formatted(op, idParam, xmlEscape(identifier), idParam, op);
 
         HttpCall resp = call(ctx, route, body);
+        OfficialOutput r = parseOfficial(resp);
+        logExchange(ctx, "OFFICIAL_" + kind.name(), route, body, resp, r.success(), r.errorMessage(), t0);
+        return r;
+    }
+
+    private OfficialOutput parseOfficial(HttpCall resp) {
         if (resp.status() == null) {
             return OfficialOutput.unavailable("Uyumsoft servisine erişilemedi: " + resp.error());
         }
@@ -176,8 +264,11 @@ public class UyumsoftEInvoiceClient {
         if (fault != null || resp.status() >= 400) {
             return OfficialOutput.unavailable("Uyumsoft: " + (fault != null ? fault : "HTTP " + resp.status()));
         }
+        String html = decodeMaybeBase64(firstGroup(VIEW_HTML, resp.body()));
+        if (html == null) {
+            html = decodeMaybeBase64(firstGroup(HTML_OUT, resp.body()));
+        }
         String signed = decodeMaybeBase64(firstGroup(SIGNED_XML, resp.body()));
-        String html = decodeMaybeBase64(firstGroup(HTML_OUT, resp.body()));
         if (signed == null && html == null) {
             return OfficialOutput.unavailable("Uyumsoft yanıtında imzalı XML / HTML bulunamadı.");
         }
@@ -206,17 +297,9 @@ public class UyumsoftEInvoiceClient {
                 && (wsdl.body().contains("wsdl:definitions") || wsdl.body().contains("<definitions")
                         || wsdl.body().contains("WSDL"));
 
-        // (2) Kimlik doğrulamalı minimal SOAP POST.
-        String today = java.time.LocalDate.now().toString();
-        String soapBody = """
-                <tem:GetInboxInvoiceList>
-                  <tem:parameters>
-                    <tem:StartDate>%sT00:00:00</tem:StartDate>
-                    <tem:EndDate>%sT23:59:59</tem:EndDate>
-                  </tem:parameters>
-                </tem:GetInboxInvoiceList>
-                """.formatted(today, today);
-        HttpCall soap = call(ctx, route.withOperation("GetInboxInvoiceList"), soapBody);
+        // (2) Kimlik doğrulamalı SOAP POST — IsEInvoiceUser (IIntegration kontratı, hafif, auth gerektirir).
+        String soapBody = "<tem:IsEInvoiceUser><tem:vknTckn>11111111111</tem:vknTckn></tem:IsEInvoiceUser>";
+        HttpCall soap = call(ctx, route.withOperation("IsEInvoiceUser"), soapBody);
 
         String fault = soap.body() == null ? null : firstGroup(FAULT, soap.body());
         boolean authLike = fault != null
@@ -226,7 +309,13 @@ public class UyumsoftEInvoiceClient {
                     "Uyumsoft servisine erişildi ancak kimlik doğrulama reddedildi: "
                             + (fault != null ? fault : "HTTP " + soap.status()));
         }
-        // SOAP yanıt verdi (fault dahil) veya WSDL 200 → servis ayakta, bağlantı sağlıklı.
+        // 200 + IsSucceded=true → auth da doğrulandı.
+        if (soap.status() != null && soap.status() == 200 && soap.body() != null
+                && soap.body().contains("IsEInvoiceUserResponse")) {
+            return new IntegrationResult("HEALTHY", 200, clip(soap.body()),
+                    "Servise erişildi ve kimlik doğrulandı (IsEInvoiceUser).");
+        }
+        // SOAP yanıt verdi (fault dahil) veya WSDL 200 → servis ayakta.
         if (soap.status() != null && soap.status() < 500) {
             return new IntegrationResult("HEALTHY", soap.status(), clip(soap.body()),
                     fault != null ? "Servise erişildi (operasyon yanıtı: " + fault + ")" : "Servise erişildi.");

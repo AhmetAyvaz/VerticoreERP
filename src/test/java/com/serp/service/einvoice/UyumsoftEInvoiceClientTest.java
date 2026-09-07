@@ -84,6 +84,16 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void mapUyumsoftInvoiceStatus_mapsEnumToBusinessStatus() {
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Approved", null)).isEqualTo("ACCEPTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Declined", null)).isEqualTo("REJECTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Error", null)).isEqualTo("REJECTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("SentToGib", null)).isEqualTo("PENDING");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Processing", null)).isEqualTo("PENDING");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus(null, 1300)).isEqualTo("ACCEPTED");
+    }
+
+    @Test
     void gibStatusMapper_normalizesCodes() {
         assertThat(GibStatusMapper.fromEnvelopeCode(1300)).isEqualTo("ACCEPTED");
         assertThat(GibStatusMapper.fromEnvelopeCode(1200)).isEqualTo("PENDING");

@@ -2411,6 +2411,36 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     operasyon adlarını düzeltir. Canlı SOAP smoke-test: `IsEInvoiceUser` (Uyumsoft/Uyumsoft) →
     HTTP 200 `IsSucceded=true`; yanlış şifre → SOAP Fault "yetkiniz yok" (auth tespiti çalışıyor).
     `mvn -o test` **480/480**.
+  - **SOAP gövde şemaları + entegrasyon payload loglama** ✅ (aynı oturum, kullanıcı: "Fatura
+    sorgulanamadı: durum alanı bulunamadı ... bide göndermek istediğimiz ... xml dosyasını ...
+    entegrasyonlarda log da görmek istiyorum"). Kök neden: `UyumsoftEInvoiceClient` `send`/`query`/
+    `fetchOfficialOutput` **uydurma SOAP gövdeleri** kullanıyordu (`<parameters><LocalReferenceId>`)
+    → Uyumsoft deserialize edince NULL → `Object reference not set` (NRE). Gerçek WSDL (`?singleWsdl`)
+    incelemesiyle düzeltildi:
+    - `query()` → `GetOutboxInvoiceStatusWithLogs` · `<invoiceIds><arr:string xmlns:arr="…/Arrays">ID</arr:string></invoiceIds>`;
+      yanıt ATTRIBUTE tabanlı parse (`InvoiceStatusWithLogInfo/@Status /@StatusCode /@Message /@InvoiceId
+      /@EnvelopeStatusCode`); `InvoiceStatus` enum → ACCEPTED/REJECTED/PENDING (`mapUyumsoftInvoiceStatus`);
+      `IsSucceded="false"` → net iş hatası (NRE yerine). e-İrsaliye → `GetOutboxDespatchStatusWithLogs`/`despatchIds`.
+    - `send()` → `CompressedSendInvoice` · `<data><Data>{base64 ZIP}</Data></data>` (e-İrsaliye `CompressedSendDespatch`);
+      dönen `InvoiceIdentity/@Id` (Uyumsoft belge id'si) `envelopeId` alanına yazılır — sonraki sorgular bununla.
+    - `fetchOfficialOutput()` → `GetOutboxInvoiceView` · `<invoiceId>ID</invoiceId>` → `ViewResult/Html`.
+    - `healthCheck()` (2. adım) artık `IsEInvoiceUser` (IIntegration kontratı, hafif, auth doğrular);
+      200 + `IsEInvoiceUserResponse` → HEALTHY "kimlik doğrulandı".
+    - **Canlı doğrulama**: düzeltilmiş `GetOutboxInvoiceStatusWithLogs` → HTTP 200 `IsSucceded="false"
+      Message="Durum bilgisi alınacak invoiceId parametresi bulunamadı."` (NRE YOK).
+  - **Entegrasyon payload loglama**: `IntegrationExecutor.logCall(ctx, action, requestXml, responseXml,
+    httpStatus, success, error, ms)` + `LogWriter.writeRaw` (REQUIRES_NEW, ayrı tx). `UyumsoftEInvoiceClient`
+    her `send`/`query`/`fetchOfficialOutput`'ta gönderilen UBL + gelen SOAP yanıtını
+    `integration_execution_logs`'a yazar (`SEND_SALES_INVOICE` / `QUERY_*` / `OFFICIAL_*` aksiyon adı,
+    endpoint+SOAPAction başlık yorumu, başarı VE başarısızlıkta). GENERIC yol da loglanır
+    (`EInvoiceIntegratorClient`). Payload kırpma sınırı 4000→120000 (belge XML tam görünür).
+    Log drawer (`IntegrationLogsDrawer` + `PayloadBlock`/`XmlView`) zaten İstek/Yanıt XML render ediyor —
+    FE değişikliği gerekmedi. `mvn -o test` **480/480**, `npm run build` temiz.
+  - **Sonraki faz (bu oturumda YAPILMADI)**: gerçek e-Fatura `SendInvoice` (`<invoices><InvoiceInfo
+    LocalDocumentId><Invoice>{gömülü UBL}</Invoice><TargetCustomer VknTckn/Alias/Title><Scenario>`) +
+    GB posta-kutusu alias lookup (`GetEInvoiceUsers`/`FilterEInvoiceUsers`); e-SMM/e-Müstahsil gerçek
+    Uyumsoft operasyonları; sorgu-by-Uyumsoft-id'nin servis katmanına taşınması (şu an ETTN geçiliyor);
+    kayıtlı test VKN + örnek belge gerekiyor.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

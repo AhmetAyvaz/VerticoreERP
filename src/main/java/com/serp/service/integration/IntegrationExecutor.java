@@ -50,6 +50,20 @@ public class IntegrationExecutor {
         return result;
     }
 
+    /**
+     * Tipli sonuç döndüren dış çağrılar (e-Fatura/e-İrsaliye SOAP vb.) için ham log kaydı.
+     * {@code IntegrationResult} üretmeden doğrudan istek/yanıt gövdesini {@code integration_execution_logs}'a
+     * yazar - iş tx'i rollback olsa bile iz kalır. Gönderilen/gelen XML entegrasyon log drawer'ında görünür.
+     */
+    public void logCall(IntegrationContext ctx, String actionName, String requestPayload,
+            String responsePayload, Integer httpStatus, boolean success, String errorMessage, int elapsedMs) {
+        if (ctx == null || ctx.configId() == null) {
+            return; // yapılandırma yoksa (GENERIC not-configured) loglayacak config satırı da yok
+        }
+        logWriter.writeRaw(ctx, actionName, requestPayload, responsePayload, httpStatus,
+                success ? "SUCCESS" : "FAILED", errorMessage, elapsedMs);
+    }
+
     /** Ayrı bean: {@code REQUIRES_NEW} proxy'sinin çalışması için ({@code afterCommit REQUIRES_NEW} tuzağı). */
     @Component
     static class LogWriter {
@@ -84,6 +98,27 @@ public class IntegrationExecutor {
             }
         }
 
+        @Transactional(propagation = Propagation.REQUIRES_NEW)
+        public void writeRaw(IntegrationContext ctx, String actionName, String requestPayload,
+                String responsePayload, Integer httpStatus, String statusLabel, String errorMessage, int elapsedMs) {
+            try {
+                IntegrationExecutionLog row = new IntegrationExecutionLog();
+                row.setIntegrationConfigId(ctx.configId());
+                row.setCompanyId(ctx.companyId());
+                row.setActionName(actionName);
+                row.setStatus(statusLabel);
+                row.setHttpStatusCode(httpStatus);
+                row.setExecutionTimeMs(elapsedMs);
+                row.setRequestPayload(mask(clipPayload(requestPayload)));
+                row.setResponsePayload(mask(clipPayload(responsePayload)));
+                row.setErrorMessage(clip(errorMessage));
+                logRepository.save(row);
+            } catch (RuntimeException e) {
+                log.warn("integration_execution_logs (raw) yazılamadı (config={} action={}): {}",
+                        ctx.configId(), actionName, e.toString());
+            }
+        }
+
         static String mask(String s) {
             if (s == null || s.isBlank()) {
                 return s;
@@ -96,6 +131,14 @@ public class IntegrationExecutor {
                 return null;
             }
             return s.length() > 4000 ? s.substring(0, 4000) + "…" : s;
+        }
+
+        /** Belge XML'i uzun olur - drawer'da tam görülebilsin diye daha geniş sınır (TEXT kolonu). */
+        private static String clipPayload(String s) {
+            if (s == null) {
+                return null;
+            }
+            return s.length() > 120_000 ? s.substring(0, 120_000) + "\n…(kırpıldı)" : s;
         }
     }
 }
