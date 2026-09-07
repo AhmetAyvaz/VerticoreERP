@@ -139,13 +139,9 @@ public class AccountingReportController {
         // "bilinçli sadeleştirme" notu için PROGRESS.md madde 52).
         Map<String, BigDecimal[]> directOpening = new HashMap<>(); // [debit, credit]
         Map<String, BigDecimal[]> directPeriod = new HashMap<>();
-        for (JournalEntry entry : journalEntryRepository.findAll()) {
-            if (!companyId.equals(entry.getCompanyId()) || Boolean.TRUE.equals(entry.getIsDeleted())) {
-                continue;
-            }
-            if (entry.getStatus() != JournalStatus.POSTED) {
-                continue;
-            }
+        // bkz. test.md REG-10 / PERF-R2-001 - tek şirketin POSTED fişleri satırlarıyla (N+1 → 1);
+        // eskiden findAll() ile TÜM şirketlerin TÜM fişleri belleğe çekiliyordu.
+        for (JournalEntry entry : journalEntryRepository.findByCompanyIdAndStatusAndIsDeletedFalse(companyId, JournalStatus.POSTED)) {
             LocalDate d = entry.getEntryDate();
             boolean isOpening = d.isBefore(effectiveStart);
             boolean isPeriod = !d.isBefore(effectiveStart) && !d.isAfter(effectiveEnd);

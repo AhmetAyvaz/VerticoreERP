@@ -13,7 +13,6 @@ import com.serp.web.dto.PaymentDto;
 import com.serp.web.dto.report.CashFlowRowDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -52,12 +51,11 @@ public class FinanceReportController {
     public List<PaymentDto> dailyCash(@RequestParam(required = false) LocalDate date) {
         Long companyId = CurrentUser.get().companyId();
         LocalDate target = date == null ? LocalDate.now() : date;
-        Map<Long, CashBankAccount> kasaAccounts = cashBankAccountRepository.findAll().stream()
-                .filter(a -> companyId.equals(a.getCompanyId()) && "KASA".equals(a.getAccountType().name()))
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorguları (findAll().filter YERİNE).
+        Map<Long, CashBankAccount> kasaAccounts = cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId).stream()
+                .filter(a -> "KASA".equals(a.getAccountType().name()))
                 .collect(java.util.stream.Collectors.toMap(CashBankAccount::getId, a -> a));
-        return paymentRepository.findAll().stream()
-                .filter(p -> companyId.equals(p.getCompanyId()))
-                .filter(p -> target.equals(p.getPaymentDate()))
+        return paymentRepository.findByCompanyIdAndPaymentDate(companyId, target).stream()
                 .filter(p -> p.getCashBankAccountId() != null && kasaAccounts.containsKey(p.getCashBankAccountId()))
                 .map(this::toDto)
                 .toList();
@@ -66,9 +64,8 @@ public class FinanceReportController {
     @GetMapping("/account-statement")
     public List<PaymentDto> accountStatement(@RequestParam Long accountId) {
         Long companyId = CurrentUser.get().companyId();
-        return paymentRepository.findAll().stream()
-                .filter(p -> companyId.equals(p.getCompanyId()) && accountId.equals(p.getCashBankAccountId()))
-                .sorted(Comparator.comparing(Payment::getPaymentDate))
+        // bkz. test.md REG-10 - şirket + hesap kapsamlı repo sorgusu.
+        return paymentRepository.findByCompanyIdAndCashBankAccountIdOrderByPaymentDateAsc(companyId, accountId).stream()
                 .map(this::toDto)
                 .toList();
     }

@@ -28,4 +28,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     /** bkz. AUDIT_REPORT.md v5 bulgu 1.2 - Kasa/Banka hesap silme guard'ı için. */
     boolean existsByCashBankAccountId(Long cashBankAccountId);
+
+    /** bkz. test.md REG-10 - FinanceReportController günlük kasa raporu (findAll().filter YERİNE). */
+    List<Payment> findByCompanyIdAndPaymentDate(Long companyId, java.time.LocalDate paymentDate);
+
+    /** bkz. test.md REG-10 - FinanceReportController hesap ekstresi. */
+    List<Payment> findByCompanyIdAndCashBankAccountIdOrderByPaymentDateAsc(Long companyId, Long cashBankAccountId);
 }

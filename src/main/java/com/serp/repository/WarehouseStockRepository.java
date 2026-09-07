@@ -18,6 +18,9 @@ public interface WarehouseStockRepository extends JpaRepository<WarehouseStock, 
 
     List<WarehouseStock> findByCompanyIdAndProductId(Long companyId, Long productId);
 
+    /** bkz. test.md REG-10 - StockMovementController depo-bazlı bakiye raporu (findAll().filter YERİNE). */
+    List<WarehouseStock> findByCompanyId(Long companyId);
+
     Optional<WarehouseStock> findByCompanyIdAndProductIdAndWarehouseId(Long companyId, Long productId, Long warehouseId);
 
     @Modifying

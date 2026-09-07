@@ -20,6 +20,7 @@
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **REG-10** — `findAll().stream().filter(companyId)` kalıntıları (PERF-R2-001 turunda atlanan) | Şirket-kapsamlı repo sorgularına çevrildi: `GraphQlQueryController` (customers/products/invoices), `FinanceReportController` (daily-cash/account-statement → yeni `PaymentRepository` metotları), `PurchaseReportController` (supplier-summary), `StockMovementController` (warehouse-balances → yeni `WarehouseStockRepository.findByCompanyId`), `AccountingReportController` (trial-balance → mevcut `findByCompanyIdAndStatusAndIsDeletedFalse`). `PermissionCatalogController`/`RoleController` `permissionNodeRepository.findAll()` = global referans ağacı, şirket-bağımsız → kasıtlı bırakıldı. | _(bu oturum)_ |
 | 2026-09-07 | **TXN-01 / NUM-09** — ❌ **DENETİM HATASI** (kod değişikliği YOK) | `NumeratorService.generate` + `DocumentSequenceService.next` **`Propagation.REQUIRED`** kullanıyor (bilinçli tasarım — `DocumentSequenceService` javadoc'unda 20-eşzamanlı yük testiyle belgelenmiş). Sayaç çağıranın tx'iyle **birlikte rollback olur** → numara YANMAZ, bir sonraki başarılı çağrı yeniden kullanır, duplicate yok. "Rollback boşluğu" yok. Bulgu §24'e taşındı. | _(false-positive)_ |
 | 2026-09-07 | **SEC-06** — GraphQL sorguları modül RBAC'i uygulamıyordu (yalnız şirket izolasyonu) — DEPO rolü GraphQL'den `customers`/`invoices` çekebiliyordu | `GraphQlQueryController`: `customers`→SALES.VIEW, `invoices`→SALES.VIEW, `products`→INVENTORY/SALES/PURCHASE.VIEW (legacy ∪ granular). `GraphQlExceptionResolver`: `ForbiddenOperationException` → temiz GraphQL `FORBIDDEN`. Test: SALES yetkisiz rol → errors, veri yok. `menu` role-filtreli olduğu için kontrolsüz. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-05** — e-Fatura webhook secret seed değeri tahmin edilebilir (`SUPER-SECRET-KEY`) | `V138`: placeholder'ı hâlâ kullanan (entegratörünü yapılandırmamış) şirketlerde 64-hex rastgele değerle değiştirir; kendi değerini girmişlere dokunmaz. Webhook doğrulama zaten fail-closed + HMAC + sabit-zaman (`EInvoiceWebhookSecurityService`) — yalnız zayıf sır sorunuydu. | _(bu oturum)_ |
@@ -458,7 +459,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
 | Configuration Management | 60 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (sır at-rest plaintext, scope yok); ✅ girdi validasyonu + ikincil hesap kodları eklendi (§0). |
 | Auditability | 82 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü. Eksik: effective-date, revert. |
-| Scalability | 60 | `findAll().stream().filter(companyId)` desenleri (madde 146 PERF-R2-001 kısmen düzeltildi, `FinanceReportController`/graphql'de kaldı); tek-şirket varsayımları. |
+| Scalability | 68 | ✅ `findAll().stream().filter(companyId)` desenleri temizlendi (PERF-R2-001 + §0 REG-10); kalan: tek-şirket varsayımları, bazı raporlarda in-memory tarih filtresi. |
 | Concurrency | 82 | Numaratör + optimistic lock + pessimistic stok lock + idempotency — güçlü; onay-adımı ve param yazımı doğrulanmadı. |
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 68 | madde 110-147 ile standardize edildi; ölü parametreler + hardcode event'ler ekranda işaretsiz. |
@@ -1171,7 +1172,7 @@ KOBİ ERP başlangıç seviyesi".
 | CON-027 | Yüksek hacim: 1000 fatura/dk onay | numaratör darboğazı | tek satır kilidi | 🟠 UNVERIFIED | `[CODE]` |
 | CON-028 | Connection pool tükenmesi | 503/bekleme | HikariCP default | 🟠 UNVERIFIED | `[CODE]` |
 | CON-029 | Raporlama sorgusu + yazma yarışı | MVCC snapshot | PG | 🟢 PASS | `[CODE]` |
-| CON-030 | `findAll().stream().filter(companyId)` (PERF-R2-001) | kısmen düzeltildi | `FinanceReportController`/graphql'de kaldı | 🟡 PARTIAL | `[CODE]` memory |
+| CON-030 | `findAll().stream().filter(companyId)` (PERF-R2-001 + REG-10) | ✅ tümü şirket-kapsamlı repo sorgusu | `GraphQl/Finance/Purchase/Stock/AccountingReportController` | 🟢 PASS | `[CODE]` §0 |
 | CON-031 | Master data ekleme yarışı (aynı kod) | unique constraint | 409 | 🟢 PASS | `[CODE]` |
 | CON-032 | Kur senkronizasyonu + fatura kur okuma | tutarlı | job ayrı tx | 🟢 PASS | `[CODE]` |
 | CON-033 | POS gün sonu + yeni fiş yarışı | shift kapanışı guard | `PosShiftController` | 🟡 PARTIAL | `[CODE]` |
@@ -1526,7 +1527,7 @@ KOBİ ERP başlangıç seviyesi".
 | REG-007 | İcra kesinti sırası (madde 146) | `HR_EXECUTION_DEDUCTION_ORDER` | düzeltilmiş | 🟢 PASS | `[CODE]` memory |
 | REG-008 | Çek durum makinesi (BUG-R2-007) | `ALLOWED_TRANSITIONS` | düzeltilmiş | 🟢 PASS | `[CODE]` memory |
 | REG-009 | WMS idempotency (madde 146) | çift fiş engeli | düzeltilmiş | 🟢 PASS | `[CODE]` memory |
-| REG-010 | PERF-R2-001 `findAll().filter` | kısmen düzeltilmiş | `FinanceReportController`/graphql kaldı | 🟡 PARTIAL | `[CODE]` memory |
+| REG-010 | PERF-R2-001 `findAll().filter` | ✅ tümü temizlendi (§0 REG-10) | 5 controller şirket-kapsamlı sorguya | 🟢 PASS | `[CODE]` §0 |
 | REG-011 | OBS-C cari bakiye confirm'e ertelendi | approve'da değil | düzeltilmiş | 🟢 PASS | `[CODE]` memory |
 | REG-012 | V134 dönem sonu partial unique | idempotency | uygulanmış | 🟢 PASS | `[CODE]` |
 | REG-013 | V135 SGK %14 seed fix | doğru oran | uygulanmış | 🟢 PASS | `[CODE]` |
@@ -1637,7 +1638,7 @@ KOBİ ERP başlangıç seviyesi".
 | 11 | HC-04 / JRN-27 | 🟡 MEDIUM | 691/692 kurumlar vergisi karşılığı yok | Hiç modellenmemiş | Kurumlar vergisi tahakkuku manuel |
 | 12 | ~~SEC-05~~ | ✅ ÇÖZÜLDÜ | Webhook secret `V138` ile 64-hex rastgele | — | — |
 | 13 | ~~SEC-06~~ | ✅ ÇÖZÜLDÜ | GraphQL sorgularına modül RBAC eklendi (§0) | — | — |
-| 14 | REG-10 | 🔵 LOW | `findAll().filter(companyId)` kalıntıları | `FinanceReportController`/graphql | Yüksek hacimde performans |
+| 14 | ~~REG-10~~ | ✅ ÇÖZÜLDÜ | 5 controller şirket-kapsamlı repo sorgusuna çevrildi (§0) | — | — |
 | 15 | CON-04 | 🔵 LOW | Eş zamanlı aynı Idempotency-Key → 400 opak | 23505 zarif ele alınmıyor | UX pürüzü (sıralı retry çalışır) |
 
 ---
@@ -1726,7 +1727,7 @@ HC-14 (bordro çalışma saati). **False-positive tespit edildi:** TXN-01/NUM-09
 
 **Hâlâ açık (test.md'de duruyor):** RC-1 (FP-01 No-Code parametre motoru — §14), RC-4 (Workflow Engine — §15),
 SEC-01-R (sır at-rest şifreleme), SEC-02 tam alt-modül bölmesi, HC-11 (ADMIN blanket — belgelenmiş kabul),
-REG-10 (perf `findAll` kalıntıları), çoklu-şirket/BOM (Faz 2/3). Bunlar "hata düzeltme" değil, **yeni
+çoklu-şirket/BOM (Faz 2/3). Bunlar "hata düzeltme" değil, **yeni
 alt-sistem / mimari proje** gerektirir.
 
 

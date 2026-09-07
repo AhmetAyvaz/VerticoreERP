@@ -138,10 +138,10 @@ public class StockMovementController {
     public List<java.util.Map<String, Object>> warehouseBalances(
             @RequestParam(required = false) Long productId) {
         Long companyId = CurrentUser.get().companyId();
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu (findAll().filter YERİNE).
         List<com.serp.domain.inventory.WarehouseStock> rows = productId != null
                 ? warehouseStockRepository.findByCompanyIdAndProductId(companyId, productId)
-                : warehouseStockRepository.findAll().stream()
-                        .filter(w -> companyId.equals(w.getCompanyId())).toList();
+                : warehouseStockRepository.findByCompanyId(companyId);
         java.util.Map<Long, String> whNames = new java.util.HashMap<>();
         java.util.Map<Long, String> prNames = new java.util.HashMap<>();
         return rows.stream().map(w -> {

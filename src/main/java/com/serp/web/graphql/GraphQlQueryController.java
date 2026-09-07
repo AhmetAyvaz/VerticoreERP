@@ -77,9 +77,8 @@ public class GraphQlQueryController {
     @QueryMapping
     public List<CustomerDto> customers(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
         requireAnyModule(principal, ErpModule.SALES);
-        Long companyId = principal.companyId();
-        return customerRepository.findAll().stream()
-                .filter(c -> companyId.equals(c.getCompanyId()) && !Boolean.TRUE.equals(c.getIsDeleted()))
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu (findAll().filter YERİNE).
+        return customerRepository.findByCompanyIdAndIsDeletedFalse(principal.companyId()).stream()
                 .map(c -> {
                     CustomerDto dto = new CustomerDto();
                     dto.setId(c.getId());
@@ -98,9 +97,8 @@ public class GraphQlQueryController {
     @QueryMapping
     public List<ProductDto> products(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
         requireAnyModule(principal, ErpModule.INVENTORY, ErpModule.SALES, ErpModule.PURCHASE);
-        Long companyId = principal.companyId();
-        return productRepository.findAll().stream()
-                .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu.
+        return productRepository.findByCompanyIdAndIsDeletedFalse(principal.companyId()).stream()
                 .map(p -> {
                     ProductDto dto = new ProductDto();
                     dto.setId(p.getId());
@@ -120,9 +118,8 @@ public class GraphQlQueryController {
     @Transactional(readOnly = true)
     public List<InvoiceDto> invoices(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
         requireAnyModule(principal, ErpModule.SALES);
-        Long companyId = principal.companyId();
-        return invoiceRepository.findAll().stream()
-                .filter(i -> companyId.equals(i.getCompanyId()) && !Boolean.TRUE.equals(i.getIsDeleted()))
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu.
+        return invoiceRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(principal.companyId()).stream()
                 .map(invoiceMapper::toDto)
                 .toList();
     }

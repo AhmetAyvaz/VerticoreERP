@@ -37,15 +37,12 @@ public class PurchaseReportController {
     @GetMapping("/supplier-summary")
     public List<SupplierSummaryRowDto> supplierSummary() {
         Long companyId = CurrentUser.get().companyId();
-        Map<Long, Supplier> suppliersById = supplierRepository.findAll().stream()
-                .filter(s -> companyId.equals(s.getCompanyId()))
+        // bkz. test.md REG-10 - şirket-kapsamlı repo sorguları (findAll().filter YERİNE).
+        Map<Long, Supplier> suppliersById = supplierRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .collect(java.util.stream.Collectors.toMap(Supplier::getId, s -> s));
 
         Map<Long, SupplierSummaryRowDto> rows = new LinkedHashMap<>();
-        for (PurchaseInvoice invoice : purchaseInvoiceRepository.findAll()) {
-            if (!companyId.equals(invoice.getCompanyId()) || invoice.getStatus() != DocumentStatus.APPROVED) {
-                continue;
-            }
+        for (PurchaseInvoice invoice : purchaseInvoiceRepository.findByCompanyIdAndStatus(companyId, DocumentStatus.APPROVED)) {
             SupplierSummaryRowDto row = rows.computeIfAbsent(invoice.getSupplierId(), id -> {
                 Supplier supplier = suppliersById.get(id);
                 return new SupplierSummaryRowDto(id, supplier == null ? "#" + id : supplier.getCompanyName(), 0, BigDecimal.ZERO);
