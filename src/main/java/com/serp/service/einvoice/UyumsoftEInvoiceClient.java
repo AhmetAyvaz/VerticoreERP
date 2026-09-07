@@ -50,6 +50,9 @@ public class UyumsoftEInvoiceClient {
     public static final String DEFAULT_BASIC_PATH = "/Services/Integration";
     public static final String DEFAULT_EARCHIVE_PATH = "/Services/Integration";
     public static final String DEFAULT_DESPATCH_PATH = "/Services/DespatchIntegration";
+    // e-SMM = Uyumsoft "Voucher" (Serbest Meslek Makbuzu), e-Müstahsil = "ProducerReceipt".
+    public static final String DEFAULT_VOUCHER_PATH = "/Services/VoucherIntegration";
+    public static final String DEFAULT_PRODUCER_PATH = "/Services/ProducerReceiptIntegration";
 
     private static final Logger log = LoggerFactory.getLogger(UyumsoftEInvoiceClient.class);
     private static final String NS = "http://tempuri.org/";
@@ -105,7 +108,10 @@ public class UyumsoftEInvoiceClient {
     private static final Pattern ATTR_IS_SUCCEDED = Pattern.compile("IsSucce?e?ded=\"(true|false)\"");
     private static final Pattern ATTR_MESSAGE = Pattern.compile("(?s)Message=\"([^\"]*)\"");
     private static final Pattern ATTR_ID = Pattern.compile("\\bId=\"([^\"]+)\"");
+    private static final Pattern ATTR_DOCUMENT_ID = Pattern.compile("\\bDocumentId=\"([^\"]+)\"");
+    private static final Pattern ATTR_ETTN = Pattern.compile("\\bEttn=\"([^\"]+)\"");
     private static final Pattern ATTR_NUMBER = Pattern.compile("\\bNumber=\"([^\"]+)\"");
+    private static final Pattern ATTR_ANY_NUMBER = Pattern.compile("\\b(?:Voucher|Receipt|Invoice)Number=\"([^\"]+)\"");
     private static final Pattern ATTR_STATUS = Pattern.compile("\\bStatus=\"([^\"]+)\"");
     private static final Pattern ATTR_STATUS_CODE = Pattern.compile("\\bStatusCode=\"(-?\\d+)\"");
     private static final Pattern ATTR_INVOICE_ID = Pattern.compile("\\bInvoiceId=\"([^\"]*)\"");
@@ -115,28 +121,53 @@ public class UyumsoftEInvoiceClient {
     public IntegratorSendResult send(IntegrationContext ctx, DocumentKind kind, String profileType, String ublXml) {
         long t0 = System.nanoTime();
         String profile = (profileType == null || profileType.isBlank()) ? profileFromUbl(ublXml) : profileType;
+        String localId = extractLocalId(ublXml, kind);
+        String uuid = extractUuid(ublXml);
+        String entryName = (uuid != null ? uuid : localId) + ".xml";
+
+        if (kind == DocumentKind.E_SMM || kind == DocumentKind.E_MUSTAHSIL) {
+            // Uyumsoft e-SMM = Voucher (eArsivVeriSerbestMeslekMakbuz GİB XML), e-Müstahsil =
+            // ProducerReceipt (UBL CreditNote). Bu belge şemaları henüz UblXmlBuilder'da üretilmiyor —
+            // yanlış XML'i canlıya göndermemek için burada durduruyoruz (endpoint/route yapılandırıldı).
+            String msg = "Uyumsoft " + (kind == DocumentKind.E_SMM ? "e-SMM (Voucher)" : "e-Müstahsil (ProducerReceipt)")
+                    + " belge şeması henüz üretilmiyor (" + (kind == DocumentKind.E_SMM
+                            ? "eArsivVeriSerbestMeslekMakbuz" : "UBL CreditNote")
+                    + " gerekiyor). Endpoint hazır, belge XML üretimi eklendiğinde aktif olur.";
+            Route r = routeFor(ctx, kind, profile);
+            logExchange(ctx, "SEND_" + kind.name(), r, ublXml, null, false, msg, t0);
+            return new IntegratorSendResult(false, null, null, msg);
+        }
+
         boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
         Route route = routeFor(ctx, kind, profile)
                 .withOperation(despatch ? "CompressedSendDespatch" : "CompressedSendInvoice");
-        String localId = extractLocalId(ublXml, kind);
-        String zipB64;
+
+        // Alıcı GİB posta kutusu (e-Fatura için); e-Arşiv'de alıcı kutusu yok.
+        boolean eArsiv = profile != null && profile.toUpperCase(java.util.Locale.ROOT).contains("ARSIV");
+        String buyerVkn = extractBuyerVkn(ublXml);
+        String alias = (despatch || eArsiv || buyerVkn == null) ? null : resolveAlias(ctx, buyerVkn);
+
+        byte[] zip;
         try {
-            zipB64 = zipBase64(localId + ".xml", ublXml);
+            zip = zipBytes(entryName, ublXml);
         } catch (Exception e) {
             return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
         }
-        // WSDL: CompressedSendInvoice/data → BinaryRequestData { Hash?, Data(base64) }
+        // WSDL: Compressed*/data → BinaryRequestData { Hash?, Data(base64) }. PKZip zorunlu (GZIP kabul edilmez).
         String body = """
                 <tem:%s>
                   <tem:data>
+                    <tem:Hash>%s</tem:Hash>
                     <tem:Data>%s</tem:Data>
                   </tem:data>
                 </tem:%s>
-                """.formatted(route.operation, zipB64, route.operation);
+                """.formatted(route.operation, md5Hex(zip),
+                Base64.getEncoder().encodeToString(zip), route.operation);
 
         HttpCall resp = call(ctx, route, body);
         IntegratorSendResult r = parseSend(resp, route, localId);
-        logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
+        String note = alias != null ? "\n<!-- alıcı VKN " + buyerVkn + " → posta kutusu " + alias + " -->" : "";
+        logExchange(ctx, "SEND_" + kind.name(), route, ublXml + note, resp, r.success(), r.errorMessage(), t0);
         return r;
     }
 
@@ -156,19 +187,44 @@ public class UyumsoftEInvoiceClient {
         Matcher ok = ATTR_IS_SUCCEDED.matcher(b);
         boolean success = ok.find() && "true".equalsIgnoreCase(ok.group(1));
         String msg = firstGroup(ATTR_MESSAGE, b);
-        String uyumsoftId = firstGroup(ATTR_ID, b);        // InvoiceIdentity/@Id — sonraki sorgular bununla
-        String number = firstGroup(ATTR_NUMBER, b);        // GİB belge no
+        // InvoiceIdentity/@Id, DocumentIdentity/@Ettn, ProducerReceiptIdentity/@DocumentId → sonraki sorgular bununla
+        String uyumsoftId = firstGroup(ATTR_ID, b);
+        if (uyumsoftId == null) {
+            uyumsoftId = firstGroup(ATTR_DOCUMENT_ID, b);
+        }
+        String ettn = firstGroup(ATTR_ETTN, b);
+        // GİB belge no: @Number / @VoucherNumber / @ReceiptNumber
+        String number = firstGroup(ATTR_NUMBER, b);
+        if (number == null) {
+            number = firstGroup(ATTR_ANY_NUMBER, b);
+        }
         return new IntegratorSendResult(success, resp.status(), clip(b),
                 success ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"),
-                localId, uyumsoftId, number, null);
+                ettn != null ? ettn : localId, uyumsoftId, number, null);
     }
 
     public IntegratorQueryResult query(IntegrationContext ctx, DocumentKind kind, String identifier) {
         long t0 = System.nanoTime();
-        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
-        String op = ctx.get("queryOperation",
-                despatch ? "GetOutboxDespatchStatusWithLogs" : "GetOutboxInvoiceStatusWithLogs");
-        String idsElem = despatch ? "despatchIds" : "invoiceIds";
+        String op;
+        String idsElem;
+        switch (kind) {
+            case DESPATCH_ADVICE -> {
+                op = ctx.get("queryOperation", "GetOutboxDespatchStatusWithLogs");
+                idsElem = "despatchIds";
+            }
+            case E_SMM -> {
+                op = "QueryVoucherStatusWithLogs";
+                idsElem = "receiptIds";
+            }
+            case E_MUSTAHSIL -> {
+                op = "QueryProducerReceiptStatusWithLogs";
+                idsElem = "receiptIds";
+            }
+            default -> {
+                op = ctx.get("queryOperation", "GetOutboxInvoiceStatusWithLogs");
+                idsElem = "invoiceIds";
+            }
+        }
         Route route = routeFor(ctx, kind, null).withOperation(op);
         // WSDL: GetOutboxInvoiceStatusWithLogs/invoiceIds → ArrayOfString (arr:string)
         String body = """
@@ -239,11 +295,23 @@ public class UyumsoftEInvoiceClient {
     /** bkz. talimat 2.B - GİB onaylı belgenin resmi görseli (HTML). Uyumsoft WSDL: {@code GetOutboxInvoiceView}. */
     public OfficialOutput fetchOfficialOutput(IntegrationContext ctx, DocumentKind kind, String identifier) {
         long t0 = System.nanoTime();
-        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
-        String op = ctx.get("officialOutputOperation",
-                despatch ? "GetOutboxDespatchView" : "GetOutboxInvoiceView");
+        String op;
+        String idParam;
+        switch (kind) {
+            case DESPATCH_ADVICE -> {
+                op = ctx.get("officialOutputOperation", "GetOutboxDespatchView");
+                idParam = "despatchId";
+            }
+            case E_SMM, E_MUSTAHSIL -> {
+                op = "GetHtmlView";
+                idParam = kind == DocumentKind.E_MUSTAHSIL ? "receiptId" : "documentId";
+            }
+            default -> {
+                op = ctx.get("officialOutputOperation", "GetOutboxInvoiceView");
+                idParam = "invoiceId";
+            }
+        }
         Route route = routeFor(ctx, kind, null).withOperation(op);
-        String idParam = despatch ? "despatchId" : "invoiceId";
         String body = """
                 <tem:%s>
                   <tem:%s>%s</tem:%s>
@@ -353,14 +421,10 @@ public class UyumsoftEInvoiceClient {
         }
         return switch (kind) {
             case DESPATCH_ADVICE -> new Route(base + despatchPath, "IDespatchIntegration", "SendDespatch");
-            case E_SMM, E_MUSTAHSIL -> {
-                String smmPath = ctx.get("eSmmPath", "");
-                String smmOp = ctx.get("eSmmOperation", "");
-                if (!smmPath.isBlank() && !smmOp.isBlank()) {
-                    yield new Route(base + smmPath, "ISmmIntegration", smmOp);
-                }
-                yield new Route(base + basicPath, "IIntegration", "SendInvoice"); // fallback
-            }
+            case E_SMM -> new Route(base + ctx.get("eSmmPath", DEFAULT_VOUCHER_PATH),
+                    "IVoucherIntegration", "SendVoucher");
+            case E_MUSTAHSIL -> new Route(base + ctx.get("eMustahsilPath", DEFAULT_PRODUCER_PATH),
+                    "IProducerReceiptIntegration", "SendProducerReceipt");
             default -> new Route(base + basicPath, "IIntegration", "SendInvoice");
         };
     }
@@ -469,13 +533,69 @@ public class UyumsoftEInvoiceClient {
 
     /** bkz. talimat 3 - GZIP DEĞİL, standart ZipOutputStream (PKZip): tek {@code name} girdili zip → Base64. */
     static String zipBase64(String entryName, String xml) throws Exception {
+        return Base64.getEncoder().encodeToString(zipBytes(entryName, xml));
+    }
+
+    /** PKZip bayt dizisi - Uyumsoft {@code Compressed*} operasyonları GZIP DEĞİL PKZip bekler (canlı doğrulandı). */
+    static byte[] zipBytes(String entryName, String xml) throws Exception {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bos)) {
             zip.putNextEntry(new ZipEntry(entryName));
             zip.write(xml.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
-        return Base64.getEncoder().encodeToString(bos.toByteArray());
+        return bos.toByteArray();
+    }
+
+    private static String md5Hex(byte[] data) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("MD5").digest(data);
+            StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte x : d) {
+                sb.append(Character.forDigit((x >> 4) & 0xF, 16)).append(Character.forDigit(x & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "";
+        }
+    }
+
+    /** UBL {@code <cbc:UUID>} (belge ETTN'i). */
+    static String extractUuid(String ublXml) {
+        return firstGroup(Pattern.compile("<cbc:UUID>\\s*([^<\\s]+)\\s*</cbc:UUID>"), ublXml);
+    }
+
+    /** UBL {@code AccountingCustomerParty} VKN/TCKN (alıcı posta kutusu çözümü için). */
+    static String extractBuyerVkn(String ublXml) {
+        if (ublXml == null) {
+            return null;
+        }
+        Matcher cust = Pattern.compile("(?s)<cac:AccountingCustomerParty>(.*?)</cac:AccountingCustomerParty>")
+                .matcher(ublXml);
+        if (!cust.find()) {
+            return null;
+        }
+        Matcher id = Pattern.compile("<cbc:ID[^>]*>\\s*(\\d{10,11})\\s*</cbc:ID>").matcher(cust.group(1));
+        return id.find() ? id.group(1) : null;
+    }
+
+    /** Uyumsoft {@code GetUserAliasses(vknTckn)} → alıcının ilk GİB posta-kutusu (ReceiverboxAliases/@Alias). */
+    String resolveAlias(IntegrationContext ctx, String vknTckn) {
+        if (vknTckn == null || vknTckn.isBlank()) {
+            return null;
+        }
+        Route route = routeFor(ctx, DocumentKind.SALES_INVOICE, null).withOperation("GetUserAliasses");
+        String body = "<tem:GetUserAliasses><tem:vknTckn>" + xmlEscape(vknTckn) + "</tem:vknTckn></tem:GetUserAliasses>";
+        HttpCall resp = call(ctx, route, body);
+        if (resp.status() == null || resp.body() == null) {
+            return null;
+        }
+        Matcher m = Pattern.compile("(?s)<ReceiverboxAliases[^>]*\\bAlias=\"([^\"]+)\"").matcher(resp.body());
+        if (m.find()) {
+            return m.group(1);
+        }
+        Matcher pb = Pattern.compile("PostboxAlias=\"([^\"]+)\"").matcher(resp.body());
+        return pb.find() ? pb.group(1) : null;
     }
 
     private static String decodeMaybeBase64(String s) {

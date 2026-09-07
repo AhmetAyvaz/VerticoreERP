@@ -22,10 +22,12 @@ public class UyumsoftIntegrationHandler implements IntegrationProviderHandler {
 
     private static final IntegrationProviderDefinition DEF = new IntegrationProviderDefinition(
             UyumsoftEInvoiceClient.PROVIDER_CODE, IntegrationCategory.E_TRANSFORMATION, "Uyumsoft",
-            "Uyumsoft e-Fatura / e-Arşiv / e-İrsaliye - SOAP (WCF BasicHttpBinding). Belge tipine göre "
-                    + "endpoint: e-Fatura & e-Arşiv → /Services/Integration (SendInvoice), e-İrsaliye → "
-                    + "/Services/DespatchIntegration (SendDespatch). Test host'u: efatura-test.uyumsoft.com.tr. "
-                    + "UBL-TR belge ZIP+Base64; kimlik doğrulama WS-Security UsernameToken (kullanıcı adı / şifre).",
+            "Uyumsoft e-Fatura / e-Arşiv / e-İrsaliye / e-SMM / e-Müstahsil - SOAP (WCF BasicHttpBinding). "
+                    + "Belge tipine göre endpoint: e-Fatura & e-Arşiv → /Services/Integration, e-İrsaliye → "
+                    + "/Services/DespatchIntegration, e-SMM → /Services/VoucherIntegration, e-Müstahsil → "
+                    + "/Services/ProducerReceiptIntegration. Belge PKZip+Base64 (CompressedSendInvoice); "
+                    + "kimlik doğrulama WS-Security UsernameToken. Test host'u: efatura-test.uyumsoft.com.tr, "
+                    + "canlı: efatura.uyumsoft.com.tr.",
             List.of(
                     IntegrationFormField.url("baseUrl", "Taban Adres",
                             true, UyumsoftEInvoiceClient.DEFAULT_BASE_URL),
@@ -38,14 +40,14 @@ public class UyumsoftIntegrationHandler implements IntegrationProviderHandler {
                             "text", false, false, UyumsoftEInvoiceClient.DEFAULT_EARCHIVE_PATH, null),
                     new IntegrationFormField("eDespatchPath", "e-İrsaliye Servis Yolu",
                             "text", false, false, UyumsoftEInvoiceClient.DEFAULT_DESPATCH_PATH, null),
-                    new IntegrationFormField("eSmmPath", "e-SMM/e-Müstahsil Servis Yolu (opsiyonel)",
-                            "text", false, false, "", "/Services/ESmmIntegration"),
-                    new IntegrationFormField("eSmmOperation", "e-SMM/e-Müstahsil Operasyonu (opsiyonel)",
-                            "text", false, false, "", "SendSmm"),
-                    new IntegrationFormField("queryOperation", "Durum Sorgu Operasyonu",
+                    new IntegrationFormField("eSmmPath", "e-SMM (Voucher) Servis Yolu",
+                            "text", false, false, UyumsoftEInvoiceClient.DEFAULT_VOUCHER_PATH, null),
+                    new IntegrationFormField("eMustahsilPath", "e-Müstahsil (ProducerReceipt) Servis Yolu",
+                            "text", false, false, UyumsoftEInvoiceClient.DEFAULT_PRODUCER_PATH, null),
+                    new IntegrationFormField("queryOperation", "Durum Sorgu Operasyonu (e-Fatura)",
                             "text", false, false, "GetOutboxInvoiceStatusWithLogs", null),
-                    new IntegrationFormField("officialOutputOperation", "Resmi Çıktı (imzalı XML/HTML) Operasyonu",
-                            "text", false, false, "GetXsltView", null)),
+                    new IntegrationFormField("officialOutputOperation", "Resmi Çıktı Operasyonu (e-Fatura)",
+                            "text", false, false, "GetOutboxInvoiceView", null)),
             true,   // supportsHealthCheck
             true);  // wired
 

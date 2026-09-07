@@ -417,8 +417,10 @@ public class DeliveryNoteService {
                     HttpStatus.BAD_REQUEST,
                     "Yalnızca gerçekten gönderilmiş (Onaylandı + entegratöre iletilmiş) irsaliye sorgulanabilir: id=" + id);
         }
+        String queryId = eDocumentDetailService.queryIdentifier(dn.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE, id, dn.getEttn());
         EInvoiceIntegratorClient.IntegratorQueryResult result =
-                eInvoiceIntegratorClient.query(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, dn.getEttn());
+                eInvoiceIntegratorClient.query(dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, queryId);
         if (!result.success()) {
             throw new BusinessRuleViolationException("İrsaliye sorgulanamadı: " + result.errorMessage());
         }
@@ -428,7 +430,7 @@ public class DeliveryNoteService {
             eDocumentDetailService.attachOfficialOutput(dn.getCompanyId(),
                     com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE, id,
                     eInvoiceIntegratorClient.fetchOfficialOutput(dn.getCompanyId(),
-                            EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, dn.getEttn()));
+                            EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, queryId));
         }
         DeliveryNote saved = applyRemoteStatus(dn, result.status());
         Hibernate.initialize(saved.getItems());

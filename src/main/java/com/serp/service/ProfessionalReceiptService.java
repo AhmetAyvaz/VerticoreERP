@@ -224,7 +224,8 @@ public class ProfessionalReceiptService {
         var kind = "SMM".equals(r.getReceiptType())
                 ? com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_SMM
                 : com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind.E_MUSTAHSIL;
-        var result = eInvoiceIntegratorClient.query(companyId, kind, r.getEttn());
+        String queryId = eDocumentDetailService.queryIdentifier(companyId, edocType(r), id, r.getEttn());
+        var result = eInvoiceIntegratorClient.query(companyId, kind, queryId);
         if (!result.success()) {
             throw new BusinessRuleViolationException("Makbuz sorgulanamadı: " + result.errorMessage());
         }
@@ -234,7 +235,7 @@ public class ProfessionalReceiptService {
                 r.setEdocumentStatus("CONFIRMED");
                 r.setEdocumentError(null);
                 eDocumentDetailService.attachOfficialOutput(companyId, edocType(r), id,
-                        eInvoiceIntegratorClient.fetchOfficialOutput(companyId, kind, r.getEttn()));
+                        eInvoiceIntegratorClient.fetchOfficialOutput(companyId, kind, queryId));
             }
             case "REJECTED" -> {
                 r.setEdocumentStatus("REJECTED");

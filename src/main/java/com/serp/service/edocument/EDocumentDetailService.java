@@ -29,6 +29,26 @@ public class EDocumentDetailService {
         return repository.findByCompanyIdAndDocumentTypeAndDocumentId(companyId, type, documentId);
     }
 
+    /**
+     * Durum sorgusu / resmi çıktı için entegratör tarafı belge kimliği. Uyumsoft gönderim yanıtındaki
+     * {@code InvoiceIdentity/@Id} (envelopeId olarak saklanır) varsa onu, yoksa GİB belge no'yu, o da
+     * yoksa {@code fallback}'i (ETTN) döndürür.
+     */
+    public String queryIdentifier(Long companyId, EDocumentType type, Long documentId, String fallback) {
+        return find(companyId, type, documentId)
+                .map(d -> firstNonBlank(d.getEnvelopeId(), d.getGibDocumentNumber(), fallback))
+                .orElse(fallback);
+    }
+
+    private static String firstNonBlank(String... vals) {
+        for (String v : vals) {
+            if (v != null && !v.isBlank()) {
+                return v;
+            }
+        }
+        return null;
+    }
+
     private EDocumentIntegrationDetail getOrNew(Long companyId, EDocumentType type, Long documentId) {
         return repository.findByCompanyIdAndDocumentTypeAndDocumentId(companyId, type, documentId)
                 .orElseGet(() -> {

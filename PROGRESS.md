@@ -2436,15 +2436,41 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (`EInvoiceIntegratorClient`). Payload kırpma sınırı 4000→120000 (belge XML tam görünür).
     Log drawer (`IntegrationLogsDrawer` + `PayloadBlock`/`XmlView`) zaten İstek/Yanıt XML render ediyor —
     FE değişikliği gerekmedi. `mvn -o test` **480/480**, `npm run build` temiz.
-  - **Sonraki faz (bu oturumda YAPILMADI)**: gerçek e-Fatura `SendInvoice` (`<invoices><InvoiceInfo
-    LocalDocumentId><Invoice>{gömülü UBL}</Invoice><TargetCustomer VknTckn/Alias/Title><Scenario>`) +
-    GB posta-kutusu alias lookup (`GetEInvoiceUsers`/`FilterEInvoiceUsers`); e-SMM/e-Müstahsil gerçek
-    Uyumsoft operasyonları; sorgu-by-Uyumsoft-id'nin servis katmanına taşınması (şu an ETTN geçiliyor);
-    kayıtlı test VKN + örnek belge gerekiyor.
+  - **Faz 2 — gerçek Uyumsoft e-Dönüşüm bağlantısı** ✅ (aynı oturum, kullanıcı: "evet bu fazı yap ...
+    canlı ortama geçiyoruz, tek fark URL"). Artık "kapsam dışı" DEĞİL — canlı bağlantı kuruluyor.
+    - **e-SMM → Uyumsoft "Voucher"** (`/Services/VoucherIntegration`, `SendVoucher`/`QueryVoucherStatusWithLogs`/
+      `GetHtmlView`), **e-Müstahsil → "ProducerReceipt"** (`/Services/ProducerReceiptIntegration`,
+      `SendProducerReceipt`/`QueryProducerReceiptStatusWithLogs`/`GetHtmlView`). `routeFor` belge-tipi bazlı
+      endpoint+interface+operasyon; `query()`/`fetchOfficialOutput()` kind-aware (invoiceIds/despatchIds/receiptIds).
+    - **Alıcı GİB posta kutusu**: `resolveAlias(ctx, vkn)` → `GetUserAliasses(vknTckn)` → `ReceiverboxAliases/@Alias`;
+      alıcı VKN UBL `AccountingCustomerParty`'den çıkarılıyor (`extractBuyerVkn`). e-Fatura'da çözülüp log'a not düşülüyor.
+    - **Uyumsoft belge id'si servis katmanına taşındı**: `EDocumentDetailService.queryIdentifier(...)` gönderim
+      yanıtındaki `InvoiceIdentity/@Id` (→ `envelopeId`) / `@Ettn` / GİB no'yu döndürür; `SalesInvoiceService.sorgula`,
+      `ProfessionalReceiptService.sorgula`, `DeliveryNoteService.sorgula` artık ETTN yerine bunu geçiyor.
+    - **PKZip zorunlu** (canlı doğrulandı: GZIP → "Cannot read that as a ZipFile"); `zipBytes` + MD5 `<tem:Hash>` +
+      zip girdi adı `{UUID}.xml`.
+    - **`InvoiceStatus` enum** (`Approved`/`Declined`/`SentToGib`/`Processing`/…) → ACCEPTED/REJECTED/PENDING.
+    - Java migration **V150** (host `efaturatest`→`efatura-test`, yol `.svc`→`/Services/Integration`),
+      **V151** (e-SMM/e-Müstahsil endpoint'leri + `officialOutputOperation`→`GetOutboxInvoiceView`).
+    - **AÇIK KALAN — Uyumsoft entegrasyon dokümanı gerekiyor** (canlı test edilemez, tek eksik parça):
+      `CompressedSendInvoice` **zip içi XML kök yapısı**. Canlı: SOAP çağrısı + PKZip + Hash kabul ediliyor,
+      Uyumsoft zip'i açıp XML parse ediyor ama beklediği kök eleman **ham UBL `<Invoice>` DEĞİL**
+      ("There is an error in XML document (2,2)"). Denenenler: ham UBL, `<InvoiceInfo>`/`<ArrayOfInvoiceInfo>`
+      sarmalayıcı (tempuri ns). `SendInvoice` (gömülü UBL) → NRE. **Uyumsoft'un entegrasyon PDF'i veya
+      çalışan bir `CompressedSendInvoice` örnek isteği** ile bu netleşir → tek yerde (`send()` gövde şablonu) düzeltilir.
+    - **AÇIK KALAN — belge XML üreticileri**: e-SMM `eArsivVeriSerbestMeslekMakbuz` (GİB e-Arşiv XML),
+      e-Müstahsil UBL `CreditNote`. Endpoint/route hazır; `UblXmlBuilder`'a bu iki şema eklenene kadar
+      e-SMM/e-Müstahsil gönderimi bilinçli olarak durduruluyor (yanlış XML canlıya gitmiyor).
+    - `mvn -o test` **482/482**.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
-- [ ] e-Fatura/e-Arşiv GERÇEK GİB sertifikasyonu (madde 106/107'de genel UBL-TR + entegratör HTTP + gerçek State/Permission Map + webhook altyapısı kuruldu; kalan: gerçek GİB test/canlı ortam kimlik bilgileri, XSD/Schematron doğrulaması, Mali Mühür/e-imza)
+- [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
+  bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
+  Uyumsoft belge-id plumbing ✅, istek/yanıt XML loglama ✅, PKZip ✅, V150/V151 migration ✅.
+  **Kalan**: `CompressedSendInvoice` zip-içi XML kök yapısı (Uyumsoft entegrasyon dokümanı / örnek istek gerekiyor);
+  e-SMM `eArsivVeriSerbestMeslekMakbuz` + e-Müstahsil UBL CreditNote XML üreticileri; XSD/Şematron doğrulaması;
+  Mali Mühür/e-imza (Uyumsoft tarafında).
 - [ ] Çoklu döviz desteği
 - [ ] Tam ekran-bazlı RBAC
 - [ ] Çoklu şirket geçişi

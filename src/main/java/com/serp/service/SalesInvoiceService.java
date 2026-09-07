@@ -451,8 +451,10 @@ public class SalesInvoiceService {
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + invoiceId);
         }
+        String queryId = eDocumentDetailService.queryIdentifier(invoice.getCompanyId(),
+                com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoiceId, invoice.getEfaturaUuid());
         EInvoiceIntegratorClient.IntegratorQueryResult result = eInvoiceIntegratorClient.query(
-                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, invoice.getEfaturaUuid());
+                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, queryId);
         if (!result.success()) {
             throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
         }
@@ -464,7 +466,7 @@ public class SalesInvoiceService {
             eDocumentDetailService.attachOfficialOutput(invoice.getCompanyId(),
                     com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoiceId,
                     eInvoiceIntegratorClient.fetchOfficialOutput(invoice.getCompanyId(),
-                            EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, invoice.getEfaturaUuid()));
+                            EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE, queryId));
         }
         return switch (result.status()) {
             case "ACCEPTED" -> confirmEfatura(invoiceId, userId);

@@ -71,16 +71,33 @@ class UyumsoftEInvoiceClientTest {
         assertThat(eIrsaliye.interfaceName()).isEqualTo("IDespatchIntegration");
         assertThat(eIrsaliye.operation()).isEqualTo("SendDespatch");
 
-        // e-SMM: config yoksa Integration/SendInvoice fallback
-        var smmFallback = c.routeFor(ctx(base), DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
-        assertThat(smmFallback.operation()).isEqualTo("SendInvoice");
+        // e-SMM → Uyumsoft "Voucher" (varsayılan endpoint)
+        var smm = c.routeFor(ctx(base), DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
+        assertThat(smm.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/VoucherIntegration");
+        assertThat(smm.interfaceName()).isEqualTo("IVoucherIntegration");
+        assertThat(smm.operation()).isEqualTo("SendVoucher");
 
-        // e-SMM: config varsa özel endpoint
+        // e-Müstahsil → Uyumsoft "ProducerReceipt"
+        var mustahsil = c.routeFor(ctx(base), DocumentKind.E_MUSTAHSIL, "MUSTAHSILMAKBUZU");
+        assertThat(mustahsil.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/ProducerReceiptIntegration");
+        assertThat(mustahsil.interfaceName()).isEqualTo("IProducerReceiptIntegration");
+        assertThat(mustahsil.operation()).isEqualTo("SendProducerReceipt");
+
+        // e-SMM özel servis yolu yapılandırılabilir
         var smmConfigured = c.routeFor(
-                ctx(Map.of("baseUrl", "https://ef.uyumsoft.com.tr", "eSmmPath", "/Services/ESmm.svc", "eSmmOperation", "SendSmm")),
+                ctx(Map.of("baseUrl", "https://ef.uyumsoft.com.tr", "eSmmPath", "/Services/CustomVoucher")),
                 DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
-        assertThat(smmConfigured.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/ESmm.svc");
-        assertThat(smmConfigured.operation()).isEqualTo("SendSmm");
+        assertThat(smmConfigured.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/CustomVoucher");
+    }
+
+    @Test
+    void extractBuyerVkn_andUuid_fromUbl() {
+        String ubl = "<Invoice><cbc:UUID>abc-123</cbc:UUID>"
+                + "<cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">1234567890</cbc:ID></cac:PartyIdentification></cac:Party>"
+                + "</cac:AccountingCustomerParty></Invoice>";
+        assertThat(UyumsoftEInvoiceClient.extractUuid(ubl)).isEqualTo("abc-123");
+        assertThat(UyumsoftEInvoiceClient.extractBuyerVkn(ubl)).isEqualTo("1234567890");
     }
 
     @Test
