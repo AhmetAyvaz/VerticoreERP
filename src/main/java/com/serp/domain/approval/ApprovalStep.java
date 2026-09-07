@@ -51,4 +51,14 @@ public class ApprovalStep {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /**
+     * bkz. test.md CON-07 - {@code ApprovalWorkflowService.act} adımı okur, {@code status==PENDING}
+     * kontrol eder, sonra yazar. İki eşzamanlı çağrı ikisi de PENDING görüp ikisi de yazabiliyordu
+     * (biri diğerinin {@code actedBy}/{@code actedAt}'ini eziyor). Optimistic lock: ikinci commit
+     * {@code ObjectOptimisticLockingFailureException} → 409 (GlobalExceptionHandler).
+     */
+    @Version
+    @Column(name = "version")
+    private Long version;
 }

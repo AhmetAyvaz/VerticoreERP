@@ -2117,13 +2117,21 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     → FORBIDDEN.
   - **HC-14** — bordro saatlik ücret böleni `225` → `HR_MONTHLY_WORK_HOURS` parametresi
     (effective-date, varsayılan 225). `V139` seed.
-  - **Doğrulama:** `mvn -o test` **BUILD SUCCESS** (yeni: parametre validasyon 17,
-    `notice_incomeTax_isProgressive`, `dispose_usesParametricGainAccount`,
-    `systemEditRole_...butNotSecurityParam`, `graphQlQuery_enforcesModuleRbac`); `npm run build`
-    temiz. Migrationlar V136 (ölü param) → V139 (bordro saati).
-  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 tam alt-yetkiler, TXN-01
-    (numaratör gap), SEC-01-R (sır at-rest şifreleme), WF-* (workflow engine), REG-10 (perf) —
-    `test.md`'de duruyor.
+  - **REG-10** — PERF-R2-001 turunda atlanan 5 controller `findAll().stream().filter(companyId)`
+    yerine şirket-kapsamlı repo sorgusu: `GraphQlQueryController`, `FinanceReportController`
+    (+2 yeni `PaymentRepository` metodu), `PurchaseReportController`, `StockMovementController`
+    (+`WarehouseStockRepository.findByCompanyId`), `AccountingReportController` (trial-balance).
+  - **CON-07** — `ApprovalWorkflowService.act` eşzamanlı çift-verme koruması yoktu.
+    `ApprovalStep.@Version` + `V140`; ikinci commit 409.
+  - **Doğrulama:** `mvn -o test` **BUILD SUCCESS** (yeni testler dahil ~423); `npm run build` temiz.
+    Migrationlar V136 (ölü param) → V140 (approval_steps version).
+  - **False-positive (kod değişikliği YOK):** TXN-01/NUM-09 numaratör rollback boşluğu —
+    `DocumentSequenceService`/`NumeratorService` `Propagation.REQUIRED`, sayaç çağıranla rollback
+    olur, boşluk yok (`DocumentSequenceService` javadoc'unda yük testiyle belgeli).
+    `SEC_SESSION_TIMEOUT_MINUTES` — FE `AuthContext` kullanıyor, ölü değil.
+  - Faz 1+ (açık — yeni alt-sistem gerektirir): FP-01 (No-Code parametre motoru §14), Workflow
+    Engine (§15), SEC-01-R (sır at-rest şifreleme — SERP_SECRET_KEY ops ön koşulu), SEC-02 tam
+    alt-modül bölmesi, çoklu-şirket/BOM — `test.md`'de duruyor.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

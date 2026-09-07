@@ -78,6 +78,27 @@ class Madde135BolumBTest {
         assertThat(approvalWorkflowService.isFullyApproved(COMPANY, "SALES_ORDER", low)).isTrue();
     }
 
+    /** bkz. test.md CON-07 - onay adımı iki kez sonuçlandırılamaz; @Version optimistic lock
+     * eşzamanlı çift-vermede ikinci commit'i reddeder (burada sıralı tekrar denenir). */
+    @Test
+    void approvalStep_cannotBeActedTwice() {
+        ApprovalRule r = new ApprovalRule();
+        r.setCompanyId(COMPANY);
+        r.setDocType("SALES_ORDER");
+        r.setMinAmount(new BigDecimal("1000"));
+        r.setStepOrder(1);
+        approvalRuleRepository.save(r);
+
+        long docId = 910000L + (seq++);
+        var steps = approvalWorkflowService.ensureSteps(COMPANY, "SALES_ORDER", docId, new BigDecimal("5000"));
+        Long stepId = steps.get(0).getId();
+
+        approvalWorkflowService.act(COMPANY, stepId, 1L, true, "ilk onay");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> approvalWorkflowService.act(COMPANY, stepId, 2L, false, "ikinci kez"))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
     @Test
     void purchaseRequisition_flow_estimateAndQuoteSelection() {
         PurchaseRequisition r = new PurchaseRequisition();

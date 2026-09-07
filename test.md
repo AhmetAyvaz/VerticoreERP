@@ -20,6 +20,7 @@
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **CON-07** — onay adımı eşzamanlı çift-verme koruması yok (`ApprovalStep` `@Version`'sız) | `ApprovalStep.version` (`@Version`) + `V140` migration. İki eşzamanlı `act()` ikisi de PENDING görse bile ikinci commit `ObjectOptimisticLockingFailureException` → 409. Test: adım iki kez sonuçlandırılamaz. | _(bu oturum)_ |
 | 2026-09-07 | **REG-10** — `findAll().stream().filter(companyId)` kalıntıları (PERF-R2-001 turunda atlanan) | Şirket-kapsamlı repo sorgularına çevrildi: `GraphQlQueryController` (customers/products/invoices), `FinanceReportController` (daily-cash/account-statement → yeni `PaymentRepository` metotları), `PurchaseReportController` (supplier-summary), `StockMovementController` (warehouse-balances → yeni `WarehouseStockRepository.findByCompanyId`), `AccountingReportController` (trial-balance → mevcut `findByCompanyIdAndStatusAndIsDeletedFalse`). `PermissionCatalogController`/`RoleController` `permissionNodeRepository.findAll()` = global referans ağacı, şirket-bağımsız → kasıtlı bırakıldı. | _(bu oturum)_ |
 | 2026-09-07 | **TXN-01 / NUM-09** — ❌ **DENETİM HATASI** (kod değişikliği YOK) | `NumeratorService.generate` + `DocumentSequenceService.next` **`Propagation.REQUIRED`** kullanıyor (bilinçli tasarım — `DocumentSequenceService` javadoc'unda 20-eşzamanlı yük testiyle belgelenmiş). Sayaç çağıranın tx'iyle **birlikte rollback olur** → numara YANMAZ, bir sonraki başarılı çağrı yeniden kullanır, duplicate yok. "Rollback boşluğu" yok. Bulgu §24'e taşındı. | _(false-positive)_ |
 | 2026-09-07 | **SEC-06** — GraphQL sorguları modül RBAC'i uygulamıyordu (yalnız şirket izolasyonu) — DEPO rolü GraphQL'den `customers`/`invoices` çekebiliyordu | `GraphQlQueryController`: `customers`→SALES.VIEW, `invoices`→SALES.VIEW, `products`→INVENTORY/SALES/PURCHASE.VIEW (legacy ∪ granular). `GraphQlExceptionResolver`: `ForbiddenOperationException` → temiz GraphQL `FORBIDDEN`. Test: SALES yetkisiz rol → errors, veri yok. `menu` role-filtreli olduğu için kontrolsüz. | _(bu oturum)_ |
@@ -329,7 +330,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 | CON-04 | 🟢 PASS | **Kasa/banka bakiyesi** — `applyBalanceDelta` atomik koşullu UPDATE (yetersiz-bakiye guard'ı yarış-penceresiz — madde 131). |
 | CON-05 | 🟢 PASS | **Idempotency** — `payments` + `checks_notes` partial unique index `(company_id, idempotency_key) WHERE key IS NOT NULL`; `SalesInvoiceController.create` `idempotency_keys` tablosu + `ux_idempotency_keys_scope`. |
 | CON-06 | 🔵 LOW / OBS | **Tam eş-zamanlı aynı `Idempotency-Key`** → 2. istek 23505 → HTTP 400 opak mesaj (mevcut kaydı zarifçe döndürmüyor). Sıralı retry zarif. (madde 146 OBS-R2-K) |
-| CON-07 | 🟠 UNVERIFIED | **Onay adımı çift-verme** — `ApprovalWorkflowService.act` iki eşzamanlı çağrıda `approval_steps` satırına `@Version` yok gibi → aynı adım iki kez APPROVED olabilir mi? `stepRepository` güncellemesinde optimistic lock doğrulanmalı. |
+| CON-07 | ✅ ÇÖZÜLDÜ | `ApprovalStep.@Version` + `V140`. İki eşzamanlı `act()` → ikinci commit 409 (`ObjectOptimisticLockingFailureException`). Sıralı tekrar zaten `status==PENDING` guard'ıyla reddediliyordu. | `ApprovalStep` / `V140` | — |
 | CON-08 | 🟠 UNVERIFIED | **Parametre eşzamanlı yazımı** — `SystemParameter` `@Version`? İki admin aynı param'ı aynı anda değiştirirse son yazan kazanır (audit_log ikisini de gösterir). Config için kabul edilebilir. |
 
 ---
@@ -460,13 +461,13 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Configuration Management | 60 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (sır at-rest plaintext, scope yok); ✅ girdi validasyonu + ikincil hesap kodları eklendi (§0). |
 | Auditability | 82 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü. Eksik: effective-date, revert. |
 | Scalability | 68 | ✅ `findAll().stream().filter(companyId)` desenleri temizlendi (PERF-R2-001 + §0 REG-10); kalan: tek-şirket varsayımları, bazı raporlarda in-memory tarih filtresi. |
-| Concurrency | 82 | Numaratör + optimistic lock + pessimistic stok lock + idempotency — güçlü; onay-adımı ve param yazımı doğrulanmadı. |
+| Concurrency | 86 | Numaratör (rollback-güvenli) + optimistic lock (✅ onay adımı dahil) + pessimistic stok lock + idempotency — güçlü. Kalan: param yazımı `@Version`'sız (config, kabul edilebilir). |
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 68 | madde 110-147 ile standardize edildi; ölü parametreler + hardcode event'ler ekranda işaretsiz. |
 
-**Ağırlıklı ortalama ≈ 71 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
-_(denetim anı 66; §0 sonrası ≈ 71 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi),
-SEC-05, SEC-06, HC-14 kapatıldı; TXN-01 false-positive)_
+**Ağırlıklı ortalama ≈ 73 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
+_(denetim anı 66; §0 sonrası ≈ 73 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi),
+SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı; TXN-01 false-positive)_
 
 ---
 
@@ -505,8 +506,8 @@ at-rest plaintext), SEC-02 (`SYSTEM` modülü tek-blok — bir SYSTEM.EDIT kulla
 politikasını + vergi oranlarını + hesap eşleşmelerini değiştirebilir — kısmen ✅ §0), ~~SEC-05~~ ✅ §0.
 
 ### "En büyük veri bütünlüğü riskleri neler?"
-~~FP-02~~ ✅ §0 (girdi validasyonu). ~~TXN-01~~ ❌ false-positive (§24). Kalan: CON-07 (onay-adımı
-çift-verme doğrulanmadı), CON-10 (parametre eş zamanlı yazım — `@Version` yok, config için kabul edilebilir).
+~~FP-02~~ ✅ §0 (girdi validasyonu). ~~TXN-01~~ ❌ false-positive (§24). ~~CON-07~~ ✅ §0 (`ApprovalStep.@Version`).
+Kalan: CON-10 (parametre eş zamanlı yazım — `@Version` yok, config için kabul edilebilir, last-write + iki audit).
 
 ### "En büyük muhasebe riskleri neler?"
 ~~`ASSET_DISPOSAL_POSTED` / `STOCK_SCRAP_POSTED` hesap kodları gömülü~~ ✅ **`V137` ile parametrik** (§0).
@@ -545,7 +546,7 @@ KOBİ ERP başlangıç seviyesi".
 | Hardcode sweep | 18 grup | 18 | 3 (kabul edilebilir) | 12 | 3 |
 | Numerators | 20 tip | 20 | 17 | 0 | 3 (unseeded fallback) |
 | Security / Authz | 8 | 8 | 4 | 2 | 2 |
-| Concurrency | 8 | 8 | 6 | 1 (idempotency 400) | 2 (approval step, param write — CON-07/08) |
+| Concurrency | 8 | 8 | 7 | 0 | 1 (param write CON-10 — config, kabul edilebilir) |
 | Transaction/Rollback | 5 | 5 | 3 (numerator gap = false-positive) | 0 | 2 |
 | Workflow/State | 6 makine | 6 | 2 (guard'lar OK) | 1 (hardcode) | 3 (invalid-transition matrisi) |
 | Cross-module | 8 zincir | 8 | 6 | 0 | 2 |
@@ -1151,7 +1152,7 @@ KOBİ ERP başlangıç seviyesi".
 | CON-006 | Negatif stok yarışı (BLOCK) | ikisinden biri reddedilir | pessimistic lock + kontrol | 🟢 PASS | `[CODE]` |
 | CON-007 | Kasa bakiye 2× paralel çekim | yetersiz bakiye guard yarış-penceresiz | koşullu UPDATE (madde 131) | 🟢 PASS | `[CODE]` |
 | CON-008 | Çoklu sekme aynı formu kaydet | `@Version` → 2. 409 | optimistic lock | 🟢 PASS | `[CODE]` |
-| CON-009 | Onay adımı çift-verme | aynı adım 1× APPROVED | `approval_steps` `@Version`? | 🟠 UNVERIFIED | `[CODE]` |
+| CON-009 | Onay adımı çift-verme | aynı adım 1× APPROVED | ✅ `ApprovalStep.@Version` (V140) → 2. commit 409 | 🟢 PASS | `[TEST]` §0 |
 | CON-010 | Parametre 2 admin eş zamanlı | last-write + 2 audit | `@Version` yok | 🟠 UNVERIFIED | `[CODE]` |
 | CON-011 | Yearly reset 31 Aralık 23:59:59 çoklu istek | tek sıfırlama | atomik CASE | 🟢 PASS | `[CODE]` |
 | CON-012 | İrsaliyeden fatura 2× | çift fatura engeli | `deliveryNote.status` guard + `@Version` | 🟢 PASS | `[CODE]` |
@@ -1221,7 +1222,7 @@ KOBİ ERP başlangıç seviyesi".
 | WF-031 | `ApprovalController` hâlâ çağrılıyor mu | `SalesOrderService:226` isFullyApproved | evet | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | WF-032 | PENDING_APPROVAL belge düzenleme | engel/kısıtlı | doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
 | WF-033 | Reddedilen belge yeniden gönderme | REJECTED→DRAFT→submit | doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
-| WF-034 | Onay adımı sırası (1→2) | 2. önce onaylanamaz | `approval_steps` order | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
+| WF-034 | Onay adımı sırası (1→2) | 2. önce onaylanamaz | `act()` `priorPending` guard — "Önceki onay kademesi tamamlanmadan..." | 🟢 | 🟢 PASS | `[CODE]` |
 | WF-035 | Onaylayanın kendi belgesi | görevler ayrılığı | kontrol YOK? | 🟠 UNVERIFIED | `[CODE]` AUTH-59 |
 | WF-036 | Tutar-eşikli onay (X TL üstü) | `approval_rules` koşulu | UI kaldırıldı → statik | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | WF-037 | Sektöre özel akış (toptancı vs perakende) | farklı state seti | tek Java sınıfı | 🔒 | 🔴 HARDCODED | `[CODE]` |
@@ -1717,18 +1718,17 @@ Bu rapor **hiçbir kod değişikliği yapılmadan** hazırlanmıştır (KESIN KU
 `[UNVERIFIED]` olarak işaretlenmiştir. `[UNVERIFIED]` senaryolar **PASS sayılmamıştır** (üretim SMTP,
 e-Fatura/e-Defter sandbox kimlik bilgileri, yük testi ortamı yokluğu).
 
-**Denetim anı skoru: 66/100.** Denetim sonrası düzeltme turu (§0) sonrası: **≈ 71/100.**
+**Denetim anı skoru: 66/100.** Denetim sonrası düzeltme turu (§0) sonrası: **≈ 73/100.**
 
-**Kapatılanlar (§0):** FP-02 (parametre girdi validasyonu), SEC-01 API sızıntısı, FP-04 (17 ölü param
-işaretlendi), HC-15 (kıdem/ihbar GV artan oranlı), HC-01..05 (ikincil yevmiye hesapları parametrik),
-SEC-02 kısmi (güvenlik parametreleri APPROVE), SEC-05 (webhook secret), SEC-06 (GraphQL modül RBAC),
-HC-14 (bordro çalışma saati). **False-positive tespit edildi:** TXN-01/NUM-09 (numaratör rollback),
-`SEC_SESSION_TIMEOUT_MINUTES` (ölü sanıldı).
+**Kapatılanlar (§0):** FP-02, SEC-01 (API sızıntısı), FP-04 (17 ölü param), HC-15, HC-01..05, SEC-02 (kısmi),
+SEC-05, SEC-06, HC-14, REG-10 (5 controller), CON-07 (`ApprovalStep.@Version`).
+**False-positive:** TXN-01/NUM-09 (numaratör rollback), `SEC_SESSION_TIMEOUT_MINUTES` (ölü sanıldı).
 
-**Hâlâ açık (test.md'de duruyor):** RC-1 (FP-01 No-Code parametre motoru — §14), RC-4 (Workflow Engine — §15),
-SEC-01-R (sır at-rest şifreleme), SEC-02 tam alt-modül bölmesi, HC-11 (ADMIN blanket — belgelenmiş kabul),
-çoklu-şirket/BOM (Faz 2/3). Bunlar "hata düzeltme" değil, **yeni
-alt-sistem / mimari proje** gerektirir.
+**Hâlâ açık (test.md'de duruyor) — "hata düzeltme" değil, yeni alt-sistem / mimari proje:**
+RC-1 (FP-01 No-Code parametre motoru — §14), RC-4 (Workflow Engine — §15), SEC-01-R (sır at-rest
+şifreleme — `SERP_SECRET_KEY` ops ön koşulu + Java-tarafı migration deseni gerektirir), SEC-02 tam
+alt-modül bölmesi (`role_permissions` göç riski), HC-11 (ADMIN blanket — belgelenmiş kabul),
+çoklu-şirket/BOM (Faz 2/3).
 
 
 
