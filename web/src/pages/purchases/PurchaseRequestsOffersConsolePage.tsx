@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, ClipboardList, FileSignature, Plus, Send, Table2, Trophy, Zap } from 'lucide-react'
+import { CheckCircle2, ClipboardList, Eye, FileSignature, Plus, Send, Table2, Trophy, Zap } from 'lucide-react'
+// bkz. yönerge madde C - konsol yeniden yapılandırma (rename + tab refactor + DataTable + matris fix)
 import { apiClient } from '../../api/client'
-import type { Product, PurchaseComparisonMatrix, Supplier } from '../../api/types'
-import { PageHeader } from '../../components/PageHeader'
+import type { Offer, Product, PurchaseComparisonMatrix, Supplier } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { BulkOfferActionsBar } from '../offers/BulkOfferActionsBar'
 import { OfferListPage } from '../offers/OfferListPage'
 
 interface ReqItem { id?: number; productId?: number; description?: string; quantity: number; unit?: string; estimatedUnitPrice?: number }
@@ -23,20 +27,26 @@ const PRIORITY_BADGE: Record<string, string> = { ACIL: 'status-badge-red', NORMA
 const EVAL_LABEL: Record<string, string> = { CHEAP: '🟢 En Ucuz', BALANCED: '🟡 Dengeli Fiyat', EXPENSIVE: '🔴 Yüksek Fiyat' }
 
 type Tab = 'req' | 'offers' | 'matrix'
+type OffersState = { selectedIds: Set<string | number>; rows: Offer[]; reload: () => void }
 
 /**
- * bkz. PROGRESS madde 136 MODÜL 3 - Satın Alma Talep & Teklif Yönetimi Konsolu.
- * 3 sekme: İç Talepler / Tedarikçi Teklifleri (mevcut olgun PurchaseOffer listesi) / Kıyaslama Matrisi.
+ * bkz. PROGRESS madde 136 MODÜL 3 + "UI/UX Standardizasyonu" yönergesi madde C.
+ * Sayfa adı "Satınalma Teklif Listesi". 3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi.
+ * - Tedarikçi Teklifleri sekmesi kendi "Toplu İşlemler / Yeni Teklif" barını RENDER ETMEZ;
+ *   "Toplu İşlemler" konsol başlığına, "Yeni Talep Oluştur" yanına taşındı ("Teklif Gir" kaldırıldı).
+ * - İç Talepler sekmesi standart `DataTable` (Fatura Listesi deseni), Departman DROPDOWN (HR),
+ *   satır aksiyonları ikon-only, kalem detayı Modal.
  */
 export function PurchaseRequestsOffersConsolePage() {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
+  const { items: departmentItems } = useMasterData('HR_DEPARTMENT')
   const [tab, setTab] = useState<Tab>('req')
   const [rows, setRows] = useState<Req[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
-  const [expanded, setExpanded] = useState<number | null>(null)
   const [items, setItems] = useState<Record<number, ReqItem[]>>({})
+  const [detailReq, setDetailReq] = useState<Req | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState<{ requesterDept: string; priority: string; notes: string; lines: ReqItem[] }>({
     requesterDept: '', priority: 'NORMAL', notes: '', lines: [{ quantity: 1, unit: 'ADET', estimatedUnitPrice: 0 }],
@@ -44,6 +54,7 @@ export function PurchaseRequestsOffersConsolePage() {
   const [rfqReq, setRfqReq] = useState<Req | null>(null)
   const [matrixReqId, setMatrixReqId] = useState<number | ''>('')
   const [matrix, setMatrix] = useState<PurchaseComparisonMatrix | null>(null)
+  const [offersState, setOffersState] = useState<OffersState | null>(null)
 
   const load = () => apiClient.get<Req[]>('/api/purchases/requisitions').then((r) => setRows(r.data))
   useEffect(() => {
@@ -52,11 +63,11 @@ export function PurchaseRequestsOffersConsolePage() {
     apiClient.get<Product[]>('/api/inventory/products').then((r) => setProducts(r.data)).catch(() => {})
   }, [])
 
-  const loadItems = (id: number) => {
-    if (items[id]) return
+  const loadItems = (id: number, force = false) => {
+    if (items[id] && !force) return
     apiClient.get<ReqItem[]>(`/api/purchases/requisitions/${id}/items`).then((r) => setItems((m) => ({ ...m, [id]: r.data })))
   }
-  const toggleRow = (id: number) => { setExpanded((e) => (e === id ? null : id)); loadItems(id) }
+  const openDetail = (r: Req) => { setDetailReq(r); loadItems(r.id) }
 
   const saveReq = async () => {
     const lines = form.lines.filter((l) => l.productId || (l.description ?? '').trim())
@@ -107,18 +118,60 @@ export function PurchaseRequestsOffersConsolePage() {
     rfq: rows.filter((r) => r.status === 'RFQ_SENT' || r.status === 'COMPARING').length,
     done: rows.filter((r) => r.status === 'COMPLETED').length,
   }
-  const matrixReqs = rows.filter((r) => ['APPROVED', 'RFQ_SENT', 'COMPARING'].includes(r.status))
+  // bkz. yönerge madde C - "Talep Seç boş" düzeltmesi: yalnızca DRAFT/CANCELLED hariç TÜM talepler
+  // listelenir (eskiden ['APPROVED','RFQ_SENT','COMPARING'] filtresi çok dardı; 'COMPARING' hiç
+  // set edilmiyor). Teklifi olmayan talep için `comparison` uç noktası zaten boş döner.
+  const matrixReqs = rows.filter((r) => !['DRAFT', 'CANCELLED'].includes(r.status))
+
+  const columns: ColumnDef<Req>[] = [
+    { key: 'requisitionNo', header: 'Talep No', accessor: (r) => r.requisitionNo, filterType: 'text', searchable: true, width: '150px' },
+    { key: 'requestDate', header: 'Tarih', accessor: (r) => r.requestDate, filterType: 'dateRange', width: '120px' },
+    { key: 'requesterDept', header: 'Talep Eden', accessor: (r) => r.requesterDept ?? '-', filterType: 'text', searchable: true },
+    {
+      key: 'priority', header: 'Öncelik', accessor: (r) => PRIORITY_LABEL[r.priority] ?? r.priority,
+      filterType: 'enum', enumOptions: Object.values(PRIORITY_LABEL),
+      render: (r) => <span className={`status-badge ${PRIORITY_BADGE[r.priority] ?? 'status-badge-gray'}`}>{PRIORITY_LABEL[r.priority] ?? r.priority}</span>,
+    },
+    { key: 'totalEstimate', header: 'Tahmini Tutar', accessor: (r) => r.totalEstimate ?? 0, filterType: 'numberRange', render: (r) => <span style={{ display: 'block', textAlign: 'right' }}>{money(r.totalEstimate)}</span>, width: '150px' },
+    {
+      key: 'status', header: 'Durum', accessor: (r) => STATUS_LABEL[r.status] ?? r.status,
+      filterType: 'enum', enumOptions: Object.values(STATUS_LABEL),
+      render: (r) => <span className="status-badge">{STATUS_LABEL[r.status] ?? r.status}</span>,
+    },
+  ]
+
+  const renderRowActions = (r: Req) => (
+    <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
+      <button type="button" className="icon-btn" title="Kalemleri Görüntüle" onClick={() => openDetail(r)}><Eye size={16} /></button>
+      {r.status === 'DRAFT' && (
+        <button type="button" className="icon-btn" title="Onaya Gönder" onClick={() => act(r.id, 'submit', 'Onaya Gönderildi')}><Send size={16} /></button>
+      )}
+      {r.status === 'PENDING' && (
+        <button type="button" className="icon-btn" title="Onayla" onClick={() => act(r.id, 'status', 'Onaylandı')}><CheckCircle2 size={16} /></button>
+      )}
+      {['APPROVED', 'RFQ_SENT'].includes(r.status) && (
+        <button type="button" className="icon-btn" title="RFQ Gönder" onClick={() => setRfqReq(r)}><Send size={16} /></button>
+      )}
+    </div>
+  )
 
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satın Alma', 'İşlemler', 'Talep & Teklif Yönetimi']}
-        title="Satın Alma Talep & Teklif Yönetimi"
+        breadcrumb={['Satın Alma', 'İşlemler', 'Satınalma Teklif Listesi']}
+        title="Satınalma Teklif Listesi"
         badge={{ icon: ClipboardList, text: `${counts.draft} Taslak · ${counts.pending} Onayda · ${counts.rfq} RFQ · ${counts.done} Tamamlandı` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button className="btn btn-secondary" onClick={() => { setTab('req'); setShowForm(true) }}><Plus size={14} /> Yeni Talep Oluştur</button>
-            <button className="btn btn-primary" onClick={() => navigate('/purchases/offers/new')}><Plus size={14} /> Teklif Gir</button>
+            {tab === 'offers' && offersState && (
+              <BulkOfferActionsBar
+                kind="PURCHASE"
+                selectedIds={offersState.selectedIds}
+                rows={offersState.rows}
+                onDone={() => offersState.reload()}
+              />
+            )}
           </div>
         }
       />
@@ -136,7 +189,14 @@ export function PurchaseRequestsOffersConsolePage() {
           {showForm && (
             <div className="card">
               <div className="form-grid-3">
-                <label>Talep Eden Departman<input value={form.requesterDept} onChange={(e) => setForm({ ...form, requesterDept: e.target.value })} /></label>
+                <label>Talep Eden Departman
+                  <select value={form.requesterDept} onChange={(e) => setForm({ ...form, requesterDept: e.target.value })}>
+                    <option value="">Seçiniz</option>
+                    {withPreservedValue(departmentItems, form.requesterDept).map((it) => (
+                      <option key={masterDataValue(it)} value={masterDataValue(it)}>{it.name}</option>
+                    ))}
+                  </select>
+                </label>
                 <label>Öncelik
                   <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
                     <option value="ACIL">Acil</option><option value="NORMAL">Normal</option><option value="DUSUK">Düşük</option>
@@ -170,54 +230,24 @@ export function PurchaseRequestsOffersConsolePage() {
             </div>
           )}
 
-          <div className="card">
-            <div className="report-table-scroll">
-              <table className="items-table">
-                <thead><tr><th /><th>Talep No</th><th>Tarih</th><th>Talep Eden</th><th>Öncelik</th><th style={{ textAlign: 'right' }}>Tahmini Tutar</th><th style={{ textAlign: 'center' }}>Durum</th><th className="no-print" /></tr></thead>
-                <tbody>
-                  {rows.length === 0 && <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Talep yok.</td></tr>}
-                  {rows.map((r) => (
-                    <>
-                      <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => toggleRow(r.id)}>
-                        <td>{expanded === r.id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</td>
-                        <td>{r.requisitionNo}</td><td>{r.requestDate}</td><td>{r.requesterDept ?? '-'}</td>
-                        <td><span className={`status-badge ${PRIORITY_BADGE[r.priority] ?? 'status-badge-gray'}`}>{PRIORITY_LABEL[r.priority] ?? r.priority}</span></td>
-                        <td style={{ textAlign: 'right' }}>{money(r.totalEstimate)}</td>
-                        <td style={{ textAlign: 'center' }}><span className="status-badge">{STATUS_LABEL[r.status] ?? r.status}</span></td>
-                        <td className="no-print" onClick={(e) => e.stopPropagation()} style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          {r.status === 'DRAFT' && <button className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'submit', 'Onaya Gönderildi')}><Send size={13} /> Onaya Gönder</button>}
-                          {r.status === 'PENDING' && <button className="btn btn-primary btn-sm" onClick={() => act(r.id, 'status', 'Onaylandı')}>Onayla</button>}
-                          {['APPROVED', 'RFQ_SENT'].includes(r.status) && <button className="btn btn-secondary btn-sm" onClick={() => setRfqReq(r)}><Send size={13} /> RFQ Gönder</button>}
-                        </td>
-                      </tr>
-                      {expanded === r.id && (
-                        <tr key={`${r.id}-x`}>
-                          <td colSpan={8} style={{ background: 'var(--color-bg-subtle, #f8fafc)' }}>
-                            <table className="items-table" style={{ margin: 0 }}>
-                              <thead><tr><th>Ürün / Açıklama</th><th>Miktar</th><th>Birim</th><th>Tahmini Birim Fiyat</th></tr></thead>
-                              <tbody>
-                                {(items[r.id] ?? []).map((it, i) => (
-                                  <tr key={i}>
-                                    <td>{it.productId ? (products.find((p) => p.id === it.productId)?.productName ?? `Ürün #${it.productId}`) : (it.description ?? '-')}</td>
-                                    <td>{it.quantity}</td><td>{it.unit ?? '-'}</td><td>{money(it.estimatedUnitPrice)}</td>
-                                  </tr>
-                                ))}
-                                {(items[r.id] ?? []).length === 0 && <tr><td colSpan={4} className="form-hint">Kalem yok.</td></tr>}
-                              </tbody>
-                            </table>
-                          </td>
-                        </tr>
-                      )}
-                    </>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DataTable
+            rows={rows}
+            columns={columns}
+            getRowId={(r) => r.id}
+            renderRowActions={renderRowActions}
+            actionsWidth="140px"
+            searchPlaceholder="Talep ara…"
+            storageKey="table_purchase_requisitions_v1"
+            emptyMessage="Talep yok."
+          />
         </>
       )}
 
-      {tab === 'offers' && <div className="card"><OfferListPage kind="PURCHASE" embedded /></div>}
+      {tab === 'offers' && (
+        <div className="card">
+          <OfferListPage kind="PURCHASE" embedded hideEmbeddedActions onEmbeddedState={setOffersState} />
+        </div>
+      )}
 
       {tab === 'matrix' && (
         <div className="card">
@@ -227,6 +257,7 @@ export function PurchaseRequestsOffersConsolePage() {
               {matrixReqs.map((r) => <option key={r.id} value={r.id}>{r.requisitionNo} — {STATUS_LABEL[r.status] ?? r.status}</option>)}
             </select>
           </label>
+          {matrixReqs.length === 0 && <p className="form-hint">Kıyaslanacak talep yok. Önce bir talep oluşturup onaylayın ve RFQ gönderin.</p>}
           {matrix && matrix.offers.length === 0 && <p className="form-hint">Bu talep için henüz teklif yok. "RFQ Gönder" ile tedarikçilere teklif oluşturun.</p>}
           {matrix && matrix.offers.length > 0 && (
             <div className="report-table-scroll" style={{ marginTop: '0.5rem' }}>
@@ -299,6 +330,23 @@ export function PurchaseRequestsOffersConsolePage() {
             </div>
           )}
         </div>
+      )}
+
+      {detailReq && (
+        <Modal title={`Talep Kalemleri — ${detailReq.requisitionNo}`} onClose={() => setDetailReq(null)}>
+          <table className="items-table" style={{ margin: 0 }}>
+            <thead><tr><th>Ürün / Açıklama</th><th>Miktar</th><th>Birim</th><th>Tahmini Birim Fiyat</th></tr></thead>
+            <tbody>
+              {(items[detailReq.id] ?? []).map((it, i) => (
+                <tr key={i}>
+                  <td>{it.productId ? (products.find((p) => p.id === it.productId)?.productName ?? `Ürün #${it.productId}`) : (it.description ?? '-')}</td>
+                  <td>{it.quantity}</td><td>{it.unit ?? '-'}</td><td>{money(it.estimatedUnitPrice)}</td>
+                </tr>
+              ))}
+              {(items[detailReq.id] ?? []).length === 0 && <tr><td colSpan={4} className="form-hint">Kalem yok.</td></tr>}
+            </tbody>
+          </table>
+        </Modal>
       )}
 
       {rfqReq && (

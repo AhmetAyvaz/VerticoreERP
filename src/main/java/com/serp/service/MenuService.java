@@ -245,7 +245,7 @@ public class MenuService {
             // (/sales/approvals) menü + rota bağlantıları kaldırıldı (backend ApprovalController atıl).
             // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
             // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
-            MenuEntryDefinition.always("/purchases/requests-and-offers", "Satın Alma Talep & Teklif Yönetimi", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/requests-and-offers", "Satınalma Teklif Listesi", "PURCHASE"),
             // bkz. PROGRESS madde 136 MODÜL 1 - "/pos/shifts", "/pos/okc" ve
             // "/sales/operations/bulk-invoicing" sidebar kayıtları kaldırıldı: ilk ikisi POS
             // Operasyon Konsolu sekmelerine, üçüncüsü İrsaliye Listesi > İşlemler dropdown'ına taşındı.

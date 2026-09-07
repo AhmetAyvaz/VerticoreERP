@@ -15,8 +15,21 @@ import { BulkOfferActionsBar } from './BulkOfferActionsBar'
 import { OfferOfficialTemplate } from './OfferOfficialTemplate'
 
 /** bkz. PROGRESS madde 116/118 + madde 136 MODÜL 3 - Satış/Satın Alma Teklifi Listesi (ortak bileşen).
- * `embedded` true iken konsol sekmesi olarak render edilir (PageHeader gizli). */
-export function OfferListPage({ kind, embedded = false }: { kind: ModuleKind; embedded?: boolean }) {
+ * `embedded` true iken konsol sekmesi olarak render edilir (PageHeader gizli).
+ * bkz. "UI/UX Standardizasyonu" yönergesi madde C - `hideEmbeddedActions` true iken sekmenin
+ * kendi "Toplu İşlemler / + Yeni Teklif" barı RENDER EDİLMEZ; seçim/satır state'i
+ * `onEmbeddedState` ile üst konsola taşınır (Toplu İşlemler konsol başlığına konur). */
+export function OfferListPage({
+  kind,
+  embedded = false,
+  hideEmbeddedActions = false,
+  onEmbeddedState,
+}: {
+  kind: ModuleKind
+  embedded?: boolean
+  hideEmbeddedActions?: boolean
+  onEmbeddedState?: (s: { selectedIds: Set<string | number>; rows: Offer[]; reload: () => void }) => void
+}) {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const { hasPermission } = usePermissions()
@@ -45,6 +58,12 @@ export function OfferListPage({ kind, embedded = false }: { kind: ModuleKind; em
   }, [base])
 
   useEffect(load, [load])
+
+  // bkz. yönerge madde C - konsol, "Toplu İşlemler" barını kendi başlığında render edebilsin diye
+  // seçim + satır + reload state'i yukarı taşınır.
+  useEffect(() => {
+    onEmbeddedState?.({ selectedIds, rows, reload: load })
+  }, [onEmbeddedState, selectedIds, rows, load])
 
   useEffect(() => {
     apiClient.get<CompanyProfile>('/api/company/profile').then((res) => setCompany(res.data)).catch(() => {})
@@ -203,7 +222,7 @@ export function OfferListPage({ kind, embedded = false }: { kind: ModuleKind; em
           }
         />
       )}
-      {embedded && (
+      {embedded && !hideEmbeddedActions && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBottom: 'var(--space-3)' }}>
           <BulkOfferActionsBar kind={kind} selectedIds={selectedIds} rows={rows} onDone={() => { setSelectedIds(new Set()); load() }} />
           <PermissionGuard permission={`${perm}.CREATE`}>
