@@ -1,7 +1,9 @@
 package com.serp.web;
 
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.serp.domain.user.ErpModule;
@@ -70,6 +72,43 @@ class RbacGuardInterceptorTest {
         String token = tokenFor("rbac.admin", UserRole.ADMIN);
         mockMvc.perform(get("/api/purchases/suppliers").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * bkz. test.md SEC-02 - SYSTEM.EDIT olan bir kullanıcı sıradan bir parametreyi
+     * güncelleyebilir ama güvenlik-kritik parametreyi (SEC_*, *_PASSWORD, *_SECRET) YALNIZCA
+     * SYSTEM.APPROVE ile değiştirebilir.
+     */
+    @Test
+    void systemEditRole_canEditNormalParam_butNotSecurityParam() throws Exception {
+        RoleModulePermission permission = new RoleModulePermission();
+        permission.setCompanyId(COMPANY_ID);
+        permission.setRole(UserRole.MUHASEBECI);
+        permission.setModule(ErpModule.SYSTEM);
+        permission.setCanView(true);
+        permission.setCanEdit(true);
+        permission.setCanApprove(false);
+        roleModulePermissionRepository.save(permission);
+
+        String token = tokenFor("rbac.sysedit", UserRole.MUHASEBECI);
+
+        // sıradan parametre (EDIT yeterli) → 403 DEĞİL (200/404 olabilir, yeter ki yetki geçsin)
+        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content("{\"value\":\"30\"}"))
+                .andExpect(status().is(not(403)));
+
+        // güvenlik parametresi → APPROVE gerekli → 403
+        mockMvc.perform(put("/api/settings/parameters/SEC_MIN_PASSWORD_LENGTH")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content("{\"value\":\"8\"}"))
+                .andExpect(status().isForbidden());
+
+        // SMTP şifresi → APPROVE gerekli → 403
+        mockMvc.perform(put("/api/settings/parameters/SMTP_PASSWORD")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content("{\"value\":\"x\"}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

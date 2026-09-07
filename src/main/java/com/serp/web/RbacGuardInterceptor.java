@@ -173,6 +173,20 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (uri.endsWith("/pricing/calculate") || uri.endsWith("/pricing/calculate-batch")) {
             return PermissionLevel.VIEW;
         }
+        // bkz. test.md SEC-02 - SYSTEM modülü tek blok: SYSTEM.EDIT olan kullanıcı parola
+        // politikası (SEC_*), SMTP/entegratör sırları ve vergi/hesap eşleşmelerini de
+        // değiştirebiliyordu. Güvenlik-kritik parametre yazımı için APPROVE seviyesi istenir
+        // (SYSTEM içinde daha yüksek granülarite - tam alt-modül bölmesi §14 kapsamında).
+        if (!"GET".equalsIgnoreCase(method) && uri.startsWith("/api/settings/parameters/")) {
+            String key = uri.substring(uri.lastIndexOf('/') + 1).toUpperCase(java.util.Locale.ROOT);
+            if (key.startsWith("SEC_")
+                    || key.contains("PASSWORD")
+                    || key.endsWith("_SECRET")
+                    || key.endsWith("_API_KEY")
+                    || key.endsWith("_TOKEN")) {
+                return PermissionLevel.APPROVE;
+            }
+        }
         if ("GET".equalsIgnoreCase(method)) {
             return PermissionLevel.VIEW;
         }
