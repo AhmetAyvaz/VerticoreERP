@@ -2393,6 +2393,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     + `SSLParameters.setProtocols({"TLSv1.3","TLSv1.2"})` + `followRedirects(NORMAL)`. (4) `describe(Exception)`
     — SSLException/UnknownHostException/ConnectException/timeout → Türkçe tanı mesajları. `send()`/`query()`/
     `fetchOfficialOutput()` `HttpCall`'a uyarlandı. `mvn -o test` **480/480**, `npm run build` temiz.
+  - **GERÇEK kök neden — yanlış host + yanlış servis yolu** ✅ (aynı oturum, kullanıcı: "bu veriler
+    olmasına rağmen ulaşamadı neden" + loglar). Canlı WSDL/DNS incelemesiyle doğrulandı:
+    (a) `efaturatest.uyumsoft.com.tr` **DNS'te YOK (NXDOMAIN)** — doğru test host'u TİRELİ:
+    `efatura-test.uyumsoft.com.tr` (176.235.113.54). JDK HttpClient `UnknownHostException`'ı mesajsız
+    `ConnectException`'a sardığı için hata "Bağlantı reddedildi: null" görünüyordu.
+    (b) `/Services/BasicIntegrationServer.svc` yol da yanlış (404) — Uyumsoft WCF servisi
+    `/Services/Integration` (portType `IIntegration`, `.svc` uzantısı yok); e-Fatura + e-Arşiv aynı
+    endpoint `SendInvoice`, e-İrsaliye `/Services/DespatchIntegration` `SendDespatch`.
+    Düzeltmeler: `DEFAULT_BASE_URL`→`https://efatura-test.uyumsoft.com.tr`,
+    `DEFAULT_BASIC_PATH`/`DEFAULT_EARCHIVE_PATH`→`/Services/Integration`,
+    `DEFAULT_DESPATCH_PATH`=`/Services/DespatchIntegration`; `routeFor` interface adları
+    `IBasicIntegration`→`IIntegration`, `SendDespatchAdvice`→`SendDespatch`;
+    `queryOperation` varsayılanı `GetOutboxInvoiceStatusWithLogs`, `officialOutputOperation`=`GetXsltView`;
+    `describe()` sebep zincirinde `UnknownHostException` arar (DNS tanısı). Handler formu güncellendi
+    (+`eDespatchPath` alanı). **Java migration V150** mevcut UYUMSOFT config'lerinin host'unu/yollarını/
+    operasyon adlarını düzeltir. Canlı SOAP smoke-test: `IsEInvoiceUser` (Uyumsoft/Uyumsoft) →
+    HTTP 200 `IsSucceded=true`; yanlış şifre → SOAP Fault "yetkiniz yok" (auth tespiti çalışıyor).
+    `mvn -o test` **480/480**.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

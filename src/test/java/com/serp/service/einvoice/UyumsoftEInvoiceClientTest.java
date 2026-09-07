@@ -57,18 +57,21 @@ class UyumsoftEInvoiceClientTest {
         var base = Map.of("baseUrl", "https://ef.uyumsoft.com.tr");
 
         var eFatura = c.routeFor(ctx(base), DocumentKind.SALES_INVOICE, "TEMELFATURA");
-        assertThat(eFatura.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/BasicIntegrationServer.svc");
+        assertThat(eFatura.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/Integration");
+        assertThat(eFatura.interfaceName()).isEqualTo("IIntegration");
         assertThat(eFatura.operation()).isEqualTo("SendInvoice");
 
+        // e-Arşiv Uyumsoft'ta ayrı servis değil — aynı IIntegration/SendInvoice
         var eArsiv = c.routeFor(ctx(base), DocumentKind.SALES_INVOICE, "EARSIVFATURA");
-        assertThat(eArsiv.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/EArchiveServer.svc");
-        assertThat(eArsiv.operation()).isEqualTo("SaveEArchiveInvoice");
+        assertThat(eArsiv.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/Integration");
+        assertThat(eArsiv.operation()).isEqualTo("SendInvoice");
 
         var eIrsaliye = c.routeFor(ctx(base), DocumentKind.DESPATCH_ADVICE, "TEMELIRSALIYE");
-        assertThat(eIrsaliye.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/BasicIntegrationServer.svc");
-        assertThat(eIrsaliye.operation()).isEqualTo("SendDespatchAdvice");
+        assertThat(eIrsaliye.url()).isEqualTo("https://ef.uyumsoft.com.tr/Services/DespatchIntegration");
+        assertThat(eIrsaliye.interfaceName()).isEqualTo("IDespatchIntegration");
+        assertThat(eIrsaliye.operation()).isEqualTo("SendDespatch");
 
-        // e-SMM: config yoksa BasicIntegration/SendInvoice fallback
+        // e-SMM: config yoksa Integration/SendInvoice fallback
         var smmFallback = c.routeFor(ctx(base), DocumentKind.E_SMM, "SERBESTMESLEKMAKBUZU");
         assertThat(smmFallback.operation()).isEqualTo("SendInvoice");
 

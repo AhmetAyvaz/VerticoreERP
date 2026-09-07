@@ -43,9 +43,13 @@ import org.springframework.stereotype.Component;
 public class UyumsoftEInvoiceClient {
 
     public static final String PROVIDER_CODE = "UYUMSOFT";
-    public static final String DEFAULT_BASE_URL = "https://efaturatest.uyumsoft.com.tr";
-    public static final String DEFAULT_BASIC_PATH = "/Services/BasicIntegrationServer.svc";
-    public static final String DEFAULT_EARCHIVE_PATH = "/Services/EArchiveServer.svc";
+    // NOT: test ortamı host'u tireli — "efatura-test", "efaturatest" DEĞİL (ikincisi NXDOMAIN).
+    public static final String DEFAULT_BASE_URL = "https://efatura-test.uyumsoft.com.tr";
+    // Uyumsoft SOAP servisi WCF BasicHttpBinding: /Services/Integration (portType IIntegration).
+    // ".svc" uzantısı YOK. e-Fatura + e-Arşiv aynı endpoint (profil XML'e göre yönlenir).
+    public static final String DEFAULT_BASIC_PATH = "/Services/Integration";
+    public static final String DEFAULT_EARCHIVE_PATH = "/Services/Integration";
+    public static final String DEFAULT_DESPATCH_PATH = "/Services/DespatchIntegration";
 
     private static final Logger log = LoggerFactory.getLogger(UyumsoftEInvoiceClient.class);
     private static final String NS = "http://tempuri.org/";
@@ -113,7 +117,7 @@ public class UyumsoftEInvoiceClient {
 
     public IntegratorQueryResult query(IntegrationContext ctx, DocumentKind kind, String ettn) {
         Route route = routeFor(ctx, kind, null);
-        String op = ctx.get("queryOperation", "GetInvoiceStatus");
+        String op = ctx.get("queryOperation", "GetOutboxInvoiceStatusWithLogs");
         String body = """
                 <tem:%s>
                   <tem:parameters>
@@ -145,7 +149,8 @@ public class UyumsoftEInvoiceClient {
 
     /** bkz. talimat 2.B - GİB onaylı belgenin imzalı UBL + resmi XSLT HTML çıktısı. */
     public OfficialOutput fetchOfficialOutput(IntegrationContext ctx, DocumentKind kind, String ettn) {
-        String op = ctx.get("officialOutputOperation", "");
+        // Uyumsoft IIntegration WSDL: GetXsltView (resmi görsel / imzalı XML).
+        String op = ctx.get("officialOutputOperation", "GetXsltView");
         if (op.isBlank()) {
             return OfficialOutput.unavailable(
                     "Resmi çıktı operasyonu yapılandırılmadı (Sistem > Entegrasyonlar → Uyumsoft → 'Resmi Çıktı Operasyonu'). "
@@ -250,22 +255,24 @@ public class UyumsoftEInvoiceClient {
         String base = trimSlash(ctx.get("baseUrl", DEFAULT_BASE_URL));
         String basicPath = ctx.get("basicIntegrationPath", DEFAULT_BASIC_PATH);
         String archivePath = ctx.get("eArchivePath", DEFAULT_EARCHIVE_PATH);
+        String despatchPath = ctx.get("eDespatchPath", DEFAULT_DESPATCH_PATH);
         boolean isEArchive = profileType != null && profileType.toUpperCase(java.util.Locale.ROOT).contains("ARSIV");
 
+        // e-Arşiv Uyumsoft'ta ayrı servis DEĞİL — /Services/Integration · SendInvoice, profil XML'e göre.
         if (isEArchive) {
-            return new Route(base + archivePath, "IEArchiveIntegration", "SaveEArchiveInvoice");
+            return new Route(base + archivePath, "IIntegration", "SendInvoice");
         }
         return switch (kind) {
-            case DESPATCH_ADVICE -> new Route(base + basicPath, "IBasicIntegration", "SendDespatchAdvice");
+            case DESPATCH_ADVICE -> new Route(base + despatchPath, "IDespatchIntegration", "SendDespatch");
             case E_SMM, E_MUSTAHSIL -> {
                 String smmPath = ctx.get("eSmmPath", "");
                 String smmOp = ctx.get("eSmmOperation", "");
                 if (!smmPath.isBlank() && !smmOp.isBlank()) {
                     yield new Route(base + smmPath, "ISmmIntegration", smmOp);
                 }
-                yield new Route(base + basicPath, "IBasicIntegration", "SendInvoice"); // fallback
+                yield new Route(base + basicPath, "IIntegration", "SendInvoice"); // fallback
             }
-            default -> new Route(base + basicPath, "IBasicIntegration", "SendInvoice");
+            default -> new Route(base + basicPath, "IIntegration", "SendInvoice");
         };
     }
 
@@ -325,17 +332,28 @@ public class UyumsoftEInvoiceClient {
     }
 
     private static String describe(Exception e) {
+        // JDK HttpClient DNS hatasını çoğu zaman mesajsız ConnectException'a sarar — sebep zincirine bak.
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.UnknownHostException) {
+                return "Sunucu adı çözülemedi (DNS): '" + t.getMessage()
+                        + "'. Taban Adres'teki host adını kontrol edin (Uyumsoft test host'u tireli: "
+                        + "efatura-test.uyumsoft.com.tr).";
+            }
+        }
         if (e instanceof javax.net.ssl.SSLException) {
             return "TLS/SSL el sıkışma hatası: " + e.getMessage();
         }
-        if (e instanceof java.net.UnknownHostException) {
-            return "Sunucu adı çözülemedi (DNS): " + e.getMessage();
-        }
         if (e instanceof java.net.ConnectException) {
-            return "Bağlantı reddedildi: " + e.getMessage();
+            String m = e.getMessage();
+            return m != null && !m.isBlank()
+                    ? "Bağlantı kurulamadı: " + m
+                    : "Bağlantı kurulamadı (sunucu adı çözülemedi ya da bağlantı reddedildi). "
+                            + "Taban Adres ve servis yolunu kontrol edin.";
         }
-        if (e instanceof java.net.http.HttpTimeoutException || e instanceof java.net.SocketTimeoutException) {
-            return "Zaman aşımı.";
+        if (e instanceof java.net.http.HttpConnectTimeoutException
+                || e instanceof java.net.http.HttpTimeoutException
+                || e instanceof java.net.SocketTimeoutException) {
+            return "Zaman aşımı — sunucuya ulaşıldı ama yanıt vermedi (ağ/firewall olabilir).";
         }
         return e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
     }
