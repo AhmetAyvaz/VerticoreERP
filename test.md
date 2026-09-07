@@ -20,6 +20,7 @@
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **TXN-01 / NUM-09** — ❌ **DENETİM HATASI** (kod değişikliği YOK) | `NumeratorService.generate` + `DocumentSequenceService.next` **`Propagation.REQUIRED`** kullanıyor (bilinçli tasarım — `DocumentSequenceService` javadoc'unda 20-eşzamanlı yük testiyle belgelenmiş). Sayaç çağıranın tx'iyle **birlikte rollback olur** → numara YANMAZ, bir sonraki başarılı çağrı yeniden kullanır, duplicate yok. "Rollback boşluğu" yok. Bulgu §24'e taşındı. | _(false-positive)_ |
 | 2026-09-07 | **SEC-06** — GraphQL sorguları modül RBAC'i uygulamıyordu (yalnız şirket izolasyonu) — DEPO rolü GraphQL'den `customers`/`invoices` çekebiliyordu | `GraphQlQueryController`: `customers`→SALES.VIEW, `invoices`→SALES.VIEW, `products`→INVENTORY/SALES/PURCHASE.VIEW (legacy ∪ granular). `GraphQlExceptionResolver`: `ForbiddenOperationException` → temiz GraphQL `FORBIDDEN`. Test: SALES yetkisiz rol → errors, veri yok. `menu` role-filtreli olduğu için kontrolsüz. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-05** — e-Fatura webhook secret seed değeri tahmin edilebilir (`SUPER-SECRET-KEY`) | `V138`: placeholder'ı hâlâ kullanan (entegratörünü yapılandırmamış) şirketlerde 64-hex rastgele değerle değiştirir; kendi değerini girmişlere dokunmaz. Webhook doğrulama zaten fail-closed + HMAC + sabit-zaman (`EInvoiceWebhookSecurityService`) — yalnız zayıf sır sorunuydu. | _(bu oturum)_ |
 | 2026-09-07 | **HC-14** — bordro saatlik ücret böleni `225` sabit | `PayrollService`: `HR_MONTHLY_WORK_HOURS` parametresi (effective-date, varsayılan 225 = 30g × 7,5s). Sözleşmesel farklı çalışma süresi olan işletme değiştirebilir; ≤0 → 225'e düşer. | _(bu oturum)_ |
@@ -309,7 +310,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 
 | ID | Severity | Bulgu | Kanıt |
 | :-- | :-- | :-- | :-- |
-| TXN-01 | 🟡 MEDIUM | **Numaratör rollback boşluğu** — `NumeratorService.incrementAndGet` numarayı tx COMMIT'inden ÖNCE tahsis eder. Fatura kaydı sonrasında bir hata (posting rule bulunamadı, dönem kilidi, validasyon) tx'i rollback ederse **numara yanar** (FAT-2026-000042 hiç var olmaz, 43'e atlanır). `bumpCounterFloor` yalnız sayaç gerçek max'ın ALTINA düşerse onarır, boşluğu geri almaz. | `NumeratorRepository` javadoc + madde "numerator-rollback-only-trap" | 
+| TXN-01 | ❌ FALSE POSITIVE (bkz. §24) | ~~Numaratör rollback boşluğu~~ — `NumeratorService.generate` + `DocumentSequenceService.next` `Propagation.REQUIRED` kullanır: sayaç çağıranın tx'iyle **birlikte rollback olur** → numara yanmaz, sonraki başarılı çağrı yeniden kullanır, duplicate yok. `DocumentSequenceService` javadoc bunu 20-eşzamanlı yük testiyle belgeliyor. | `DocumentSequenceService` javadoc | — |
 | TXN-02 | 🟢 OK | **Cross-module fatura onayı tek `@Transactional`** — `SalesInvoiceService.approve` stok+cari+COGS+GL aynı tx; biri patlarsa hepsi rollback (önceki tur BUG-0001 düzeltmesiyle iptal tarafı da simetrik). `postApprovalReversal` içinde `journalPostingService.postOrWarn` — kural yoksa WARN + devam (kısmi commit DEĞİL, sadece o kayıt atlanır → **cari/stok geri alınır ama GL storno atlanır** → potansiyel tutarsızlık, ama `postOrWarn` bilinçli). |
 | TXN-03 | 🟡 MEDIUM | **`DomainEventDispatcher` afterCommit REQUIRES_NEW** (WMS auto-draft, madde 141) — ana tx commit olduktan SONRA ayrı tx'te çalışır; WMS taslağı yaratılamazsa İrsaliye etkilenmez (best-effort) ama **sessiz** — kullanıcı WMS taslağının oluşmadığını fark etmez (audit_log'a yazılıyor mu doğrulanmalı). |
 | TXN-04 | 🟡 MEDIUM | **`PurchaseInvoiceService.confirmEfatura`** — stok girişi + `updateProductBuyPrice` + GL posting + supplier balance (madde 146 OBS-C) hepsi tek tx. `journalPostingService.postOrWarn(...).isEmpty()` → `BusinessRuleViolationException` fırlatır → **tam rollback** (iyi). |
@@ -369,7 +370,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 ### Short Term (1-2 ay)
 5. ~~**HC-01..HC-05:**~~ ✅ ÇÖZÜLDÜ (§0) — hesap kodları `V137` ile parametrik. (İleri adım: servisleri tam `PostingRuleEngine` token modeline taşımak — §14/§15 ile birlikte, düşük öncelik.)
 6. **SEC-02** (kısmi ✅ §0): güvenlik/sır parametreleri APPROVE'a çekildi. Kalan: `SYSTEM` modülünü tam alt-permission'lara böl (`SYSTEM.SECURITY`, `SYSTEM.ACCOUNTING_MAPPING`, `SYSTEM.INTEGRATION`, `SYSTEM.GENERAL`).
-7. **TXN-01:** Numaratör tahsisini belge kaydıyla aynı tx'e al VEYA "taslak numara → onayda kesinleş" modeli (fatura müteselsil numaralandırması için kritik).
+7. ~~**TXN-01:** Numaratör rollback boşluğu~~ ❌ FALSE POSITIVE (§24) — numaratör zaten çağıranın tx'inde, rollback güvenli.
 8. ~~**HC-15:** `SeveranceService` ihbar/izin GV'sini `LegalPayrollEngine` progresif motoruna bağla.~~ ✅ ÇÖZÜLDÜ (§0)
 
 ### Medium Term (3-6 ay)
@@ -450,7 +451,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | **Parametricity** | **61** | Çekirdek yevmiye + belge toggle'ları gerçek parametrik; ≥17 ölü param, "yeni parametre" sahte. ~~Güncelleme validasyonsuz~~ ✅ §0'da kapatıldı. |
 | Business Rules | 68 | Risk/vade/KDV/iptal politikaları parametrik; ✅ ikincil muhasebe hesapları + kıdem GV parametrik (§0); kalan: state machine'ler hardcode. |
 | Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
-| Data Integrity | 80 | `@Version` + atomik numaratör + idempotency index + FK guard'ları; numaratör rollback boşluğu. |
+| Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli, `REQUIRED` propagation) + idempotency index + FK guard'ları. |
 | Security | 66 | JWT + RBAC + audit listener iyi; ✅ sır API sızıntısı kapatıldı + güvenlik parametreleri APPROVE'a çekildi; kalan: at-rest plaintext, ADMIN bypass, webhook secret zayıf. |
 | Authorization | 70 | İki RBAC katmanı çalışıyor (union); ✅ güvenlik parametreleri APPROVE + ✅ GraphQL modül RBAC; kalan: SYSTEM tam alt-modül bölmesi yok, ADMIN blanket. |
 | Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
@@ -502,8 +503,8 @@ at-rest plaintext), SEC-02 (`SYSTEM` modülü tek-blok — bir SYSTEM.EDIT kulla
 politikasını + vergi oranlarını + hesap eşleşmelerini değiştirebilir — kısmen ✅ §0), ~~SEC-05~~ ✅ §0.
 
 ### "En büyük veri bütünlüğü riskleri neler?"
-TXN-01 (numaratör rollback boşluğu — fatura müteselsil numaralandırması bozulabilir), FP-02 (parametre
-geçersiz değere set edilince consumer sessizce koda düşer), CON-07 (onay-adımı çift-verme doğrulanmadı).
+~~FP-02~~ ✅ §0 (girdi validasyonu). ~~TXN-01~~ ❌ false-positive (§24). Kalan: CON-07 (onay-adımı
+çift-verme doğrulanmadı), CON-10 (parametre eş zamanlı yazım — `@Version` yok, config için kabul edilebilir).
 
 ### "En büyük muhasebe riskleri neler?"
 ~~`ASSET_DISPOSAL_POSTED` / `STOCK_SCRAP_POSTED` hesap kodları gömülü~~ ✅ **`V137` ile parametrik** (§0).
@@ -661,7 +662,7 @@ KOBİ ERP başlangıç seviyesi".
 | CTRL-107 | numerator | şube-bazlı sayaç | Şube A / Şube B ayrı seri | Scope YOK | 🟠 eksik | 🟡 PARTIAL | `[CODE]` |
 | CTRL-108 | numerator | belge alt-tipi | Satış faturası / iade faturası ayrı seri | Alt-scope YOK — tek sayaç | 🟠 | 🟡 PARTIAL | `[CODE]` |
 | CTRL-109 | numerator | unseeded tip | `NumeratorObjectType` var, `numerators` satırı yok | `DocumentNumberGenerator.isDefined()` pre-check → fallback | 🟢 | 🟢 PASS | `[CODE]` memory |
-| CTRL-110 | numerator | rollback | Numara al → tx rollback | Numara yanar (boşluk) | Boşluk kalır | 🔒 | 🔴 INTEGRITY | `[CODE]` TXN-01 |
+| CTRL-110 | numerator | rollback | Numara al → tx rollback | Sayaç da rollback, numara yeniden kullanılır | ✅ `REQUIRED` propagation — boşluk YOK (§24) | 🟢 | 🟢 PASS | `[CODE]` |
 | CTRL-111 | master_data | `HR_DEPARTMENT` yeni değer ekle | Personel formunda görünür | `useMasterData` | 🟢 | 🟢 PASS | `[LIVE]` prior |
 | CTRL-112 | master_data | `CURRENCY` sil (kullanımda) | Silme guard | FK/guard var mı | Bazı kategoriler korumasız | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | CTRL-113 | master_data | `TAX_OFFICE` — 1000 kayıt | Performans | Dropdown yükleme | Kabul | 🟢 | 🟢 PASS | `[CODE]` |
@@ -879,7 +880,7 @@ KOBİ ERP başlangıç seviyesi".
 | JRN-034 | Manuel yevmiye fişi | serbest giriş | `JournalEntryController` | 🟢 | 🟢 PASS | `[CODE]` |
 | JRN-035 | Manuel fiş — silinmiş hesap | red | hesap aktiflik kontrolü | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | JRN-036 | Çok para birimli fiş | kur alanı | `PostingContext` | 🟢 | 🟢 PASS | `[CODE]` |
-| JRN-037 | Yevmiye no atlaması (rollback) | boşluk | `numerators` rollback-only | 🔒 | 🔴 INTEGRITY | `[CODE]` TXN-01 |
+| JRN-037 | Yevmiye no atlaması (rollback) | boşluk yok | ✅ `DocumentSequenceService` `REQUIRED` — sayaç çağıranla rollback | 🟢 | 🟢 PASS | `[CODE]` §24 |
 | JRN-038 | Fiş storno → orijinal referansı | `related_entity/related_id` | audit + reversal link | 🟢 | 🟢 PASS | `[CODE]` |
 | JRN-039 | Aynı belge iki kez posting | idempotency `existsByCompanyIdAndSourceEventAndSourceDocumentId` | çift kayıt engeli | 🟢 | 🟢 PASS | `[CODE]` memory |
 | JRN-040 | Fatura onayı — posting patlar | tam rollback | `@Transactional` | 🟢 | 🟢 PASS | `[CODE]` |
@@ -926,7 +927,7 @@ KOBİ ERP başlangıç seviyesi".
 | NUM-006 | `yearly_reset=false` yıl dönümü | devam eder | CASE else | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-007 | `current_counter` elle ileri | kabul | UPDATE | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-008 | `current_counter` elle geri | duplicate riski | `bumpCounterFloor` self-heal (yalnız yearly_reset=false) | 🟡 | 🟡 PARTIAL | `[CODE]` |
-| NUM-009 | Rollback sonrası numara | boşluk kalır | gap policy yok | 🔒 | 🔴 INTEGRITY | `[CODE]` TXN-01 |
+| NUM-009 | Rollback sonrası numara | sayaç geri alınır, yeniden kullanılır | ✅ `REQUIRED` propagation (§24) | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-010 | Unseeded `NumeratorObjectType` | `isDefined()` pre-check → fallback | `DocumentNumberGenerator` | 🟢 | 🟢 PASS | `[CODE]` memory |
 | NUM-011 | Unseeded + no fallback | poisoned tx riski (eski) | düzeltildi (isDefined) | 🟢 | 🟢 PASS | `[CODE]` memory |
 | NUM-012 | Manuel belge numarası | endpoint yok | otomatik zorunlu | 🟠 | 🟡 PARTIAL | `[CODE]` |
@@ -951,7 +952,7 @@ KOBİ ERP başlangıç seviyesi".
 | NUM-031 | Padding taşması (counter > padding hane) | numara genişler | `String.format` | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-032 | `last_reset_year` NULL | ilk kullanımda set | CASE | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-033 | Numaratör silme | endpoint yok | koruma | 🟢 | 🟢 PASS | `[CODE]` |
-| NUM-034 | Fatura iptali sonrası numara iadesi | iade yok (yasal — müteselsil) | boşluk kalır (yasal açıdan sorun) | 🔒 | 🔴 INTEGRITY | `[CODE]` |
+| NUM-034 | Fatura iptali sonrası numara | iade yok (yasal — müteselsil) | ✅ İptal edilen fatura numarasını KORUR (satır silinmez, statü değişir) → boşluk yok, yasal olarak DOĞRU | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-035 | Aynı anda 2 farklı belge tipi | bağımsız sayaçlar | ayrı satırlar | 🟢 | 🟢 PASS | `[CODE]` |
 | NUM-036 | Numara ön-izleme (kaydetmeden) | endpoint | doğrulanmalı | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | NUM-037 | e-Fatura ETTN vs iç numara | ayrı | `EInvoiceService` | 🟢 | 🟢 PASS | `[CODE]` |
@@ -1098,7 +1099,7 @@ KOBİ ERP başlangıç seviyesi".
 | TXN-001 | Fatura onayı: stok+cari+COGS+GL tek tx | biri patlarsa hepsi rollback | `@Transactional` | 🟢 PASS | `[CODE]` |
 | TXN-002 | Fatura onayı — GL kuralı yok | `postOrWarn` WARN, stok/cari işlenir | kısmi tutarsızlık (GL yok) | 🟡 PARTIAL | `[CODE]` |
 | TXN-003 | Fatura onayı — dönem kilitli | tam rollback + 409 | `AccountingPeriodLockService` | 🟢 PASS | `[LIVE]` |
-| TXN-004 | Fatura onayı — numara alındı sonra rollback | numara yanar | gap | 🔴 INTEGRITY | `[CODE]` |
+| TXN-004 | Fatura onayı — numara alındı sonra rollback | numara geri alınır | ✅ `NumeratorService` `REQUIRED` propagation — sayaç çağıranla rollback, gap yok | 🟢 PASS | `[CODE]` §24 |
 | TXN-005 | Alış faturası confirmEfatura tek tx | stok+fiyat+GL+bakiye | `journalPostingService...isEmpty() → throw` tam rollback | 🟢 PASS | `[CODE]` |
 | TXN-006 | Alış faturası — tedarikçi bakiye (madde 146 OBS-C) | approve'da değil confirm'de | `PurchaseInvoiceService` | 🟢 PASS | `[CODE]` memory |
 | TXN-007 | e-Fatura reddi | bakiye çıkarma YOK (eklenmemişti) | simetrik | 🟢 PASS | `[CODE]` memory |
@@ -1628,7 +1629,7 @@ KOBİ ERP başlangıç seviyesi".
 | 4 | SEC-02 (kısmi ✅) | 🟡 MEDIUM | Güvenlik/sır parametreleri → APPROVE (§0); kalan: vergi/hesap-eşleşme parametreleri + tam alt-modül bölmesi | `resolveLevel` | Config kullanıcısı vergi oranı hâlâ değiştirebilir |
 | 5 | ~~HC-01..HC-05~~ | ✅ ÇÖZÜLDÜ | İkincil yevmiye hesap kodları `V137` ile parametrik (§0) | — | — |
 | 6 | HC-11 / SEC-03 | 🟠 HIGH | RBAC'te ADMIN/MANAGER blanket bypass | `if role==ADMIN return true` (5 nokta) | Granular RBAC ADMIN'i kısıtlayamaz; görevler ayrılığı kurulamaz |
-| 7 | TXN-01 / NUM-09 | 🟡 MEDIUM | Numaratör rollback boşluğu | Numara tx commit'ten önce tahsis | Fatura müteselsil numaralandırması bozulabilir (yasal risk) |
+| 7 | ~~TXN-01 / NUM-09~~ | ❌ FALSE POSITIVE | Numaratör zaten çağıranın tx'inde (`REQUIRED`) — rollback güvenli (§24) | — | — |
 | 8 | FP-04 (✅ kısmi) | 🔵 LOW | 17 ölü parametre → **`V136` "Henüz Aktif Değil"** işaretlendi (UI dürüst); kalan: gerçek işlevsellik ayrı proje | Kod akışına hiç bağlanmamış | — |
 | 9 | ~~HC-15~~ | ✅ ÇÖZÜLDÜ | İhbar/izin GV artan oranlı (§0) | — | — |
 | 10 | WF-01 / WF-51 | 🟡 MEDIUM | Genel workflow engine yok | Tüm state machine Java sınıfı | Yeni statü/sektörel akış = kod değişikliği |
@@ -1649,7 +1650,7 @@ KOBİ ERP başlangıç seviyesi".
 | **RC-3: İki RBAC katmanı + enum-rol hardcode bypass** | HC-11, SEC-02 (kısmi ✅), SEC-03, AUTH-001/02, HARD-024..028 | Legacy `User.role` enum ile yeni `role_permissions` yan yana yaşıyor; ADMIN/MANAGER 5 ayrı noktada `if role==ADMIN return true` ile granular katmanı bypass ediyor. **SEC-02: güvenlik/sır parametreleri APPROVE'a çekildi (§0)**; kalan: `SYSTEM` tam alt-modül bölmesi + ADMIN blanket (HC-11 — belgelenmiş kabul). |
 | **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 6 state machine + onay kuralları kısmen dinamik (`approval_rules`) ama transition kuralları Java. Sektörel/özel akış = kod değişikliği. Onay-kuralı UI'ı da kaldırıldı (madde 147/B). |
 | **RC-5: Sır yönetimi tutarsız** | ~~SEC-01 (API)~~ ✅, SEC-01-R, SEC-05, INT-15, PARAM-125, UIUX-006 | e-Defter sırları AES-GCM tabloda (iyi). **API sızıntısı §0'da kapatıldı** (`/all` maskeleme). Kalan: SMTP/webhook/API/SMS sırları `system_parameters`'ta hâlâ at-rest plaintext. Tek bir sır-saklama deseni yok. |
-| **RC-6: Numaratör tahsisi belge tx'inden bağımsız** | TXN-01, TXN-04, NUM-09, NUM-34, JRN-37 | `incrementAndGet` atomik ve race-safe (iyi) ama commit'ten önce çalışıyor; rollback'te numara yanıyor. Gap policy / manuel numara / şube-scope yok. |
+| **~~RC-6: Numaratör tahsisi belge tx'inden bağımsız~~** ❌ ÇÜRÜTÜLDÜ | — | Numaratör `Propagation.REQUIRED` ile çağıranın tx'inde çalışıyor (`DocumentSequenceService` javadoc, 20-eşzamanlı yük testi belgeli): atomik + race-safe + rollback-güvenli. Gerçek eksik: manuel numara / şube-scope (özellik eksiği, bütünlük riski değil — §16). |
 | **RC-7: Effective-date versiyonlama yalnız bordroda** | CTRL-24, CTRL-25, TAX-19, HR-08..10 | `payroll_parameter_versions` deseni doğru ve çalışıyor; ama vergi oranları, KDV oranları, risk limitleri vb. için yok → oran değişince geçmiş dönemler retroaktif etkileniyor. |
 | **RC-8: Sektör modellemesi 3 preset ile sınırlı** | CTRL-95/96, STK-51, WF-37, PARAM-054 | `PresetWizardService` bakkal/kafe/toptancı; imalatçı (BOM) Faz 3, hizmet preset'i yok, `INV_MULTI_WAREHOUSE_ENABLED` ölü. |
 
