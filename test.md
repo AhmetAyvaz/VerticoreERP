@@ -463,8 +463,9 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 68 | madde 110-147 ile standardize edildi; ölü parametreler + hardcode event'ler ekranda işaretsiz. |
 
-**Ağırlıklı ortalama ≈ 69 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
-_(denetim anı 66; §0 düzeltmeleri sonrası ≈ 69 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05 kapatıldı)_
+**Ağırlıklı ortalama ≈ 71 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
+_(denetim anı 66; §0 sonrası ≈ 71 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi),
+SEC-05, SEC-06, HC-14 kapatıldı; TXN-01 false-positive)_
 
 ---
 
@@ -544,7 +545,7 @@ KOBİ ERP başlangıç seviyesi".
 | Numerators | 20 tip | 20 | 17 | 0 | 3 (unseeded fallback) |
 | Security / Authz | 8 | 8 | 4 | 2 | 2 |
 | Concurrency | 8 | 8 | 6 | 1 (idempotency 400) | 2 (approval step, param write — CON-07/08) |
-| Transaction/Rollback | 5 | 5 | 2 | 1 (numerator gap) | 2 |
+| Transaction/Rollback | 5 | 5 | 3 (numerator gap = false-positive) | 0 | 2 |
 | Workflow/State | 6 makine | 6 | 2 (guard'lar OK) | 1 (hardcode) | 3 (invalid-transition matrisi) |
 | Cross-module | 8 zincir | 8 | 6 | 0 | 2 |
 | Field Definitions | 12 ekran / 130 alan | 12 | 12 | 0 | 0 |
@@ -1704,6 +1705,7 @@ Aşağıdakiler **gap SANILDI ama kod incelemesiyle çürütüldü** — rapora 
 | "`POS_ACCT_*` parametreleri ölü (be=0)" | Dinamik key `"POS_ACCT_"+method` — `PosReceiptService:299` → FULLY |
 | "Bordro parametreleri `system_parameters`'tan okunuyor, versiyon yok" | `payroll_parameter_versions` effective-date öncelikli, `system_parameters` fallback |
 | "`SEC_SESSION_TIMEOUT_MINUTES` UI-only / ölü" (backend grep 0) | ❌ **denetim hatası** — FE `AuthContext.tsx:75` okuyup boşta-kalma oturum zaman aşımını uyguluyor (madde 135). FP-03/FP-04'ten çıkarıldı, `V136`'ya dahil edilmedi. Zero-assumption: backend-only grep yetersizdi. |
+| "TXN-01 / NUM-09 — numaratör rollback boşluğu, fatura müteselsil numaralandırması bozulur" | ❌ **denetim hatası** — `NumeratorService.generate` ve `DocumentSequenceService.next` `Propagation.REQUIRED` (varsayılan) kullanır; `DocumentSequenceService` javadoc bu kararı 20-eşzamanlı canlı yük testiyle belgeliyor. Sayaç çağıranın tx'iyle **birlikte** rollback olur → numara yanmaz, sonraki başarılı çağrıya yeniden kullandırılır, duplicate YOK. İptal edilen fatura numarasını korur (satır silinmez) — yasal müteselsil, boşluk değil. RC-6 çürütüldü. |
 
 ---
 
@@ -1714,11 +1716,18 @@ Bu rapor **hiçbir kod değişikliği yapılmadan** hazırlanmıştır (KESIN KU
 `[UNVERIFIED]` olarak işaretlenmiştir. `[UNVERIFIED]` senaryolar **PASS sayılmamıştır** (üretim SMTP,
 e-Fatura/e-Defter sandbox kimlik bilgileri, yük testi ortamı yokluğu).
 
-**Tek dosya çıktısı:** bu `test.md`. Başka hiçbir dosya değiştirilmemiştir.
+**Denetim anı skoru: 66/100.** Denetim sonrası düzeltme turu (§0) sonrası: **≈ 71/100.**
 
-**Nihai skor: 66/100** — *Functional SMB ERP with a Configurable Core and Hardcoded Secondary Decisions.*
-KOBİ üretimi için **kullanılabilir**; "tam parametrik / sektör-bağımsız" iddiası için **RC-1..RC-8'in
-adreslenmesi gerekir.**
+**Kapatılanlar (§0):** FP-02 (parametre girdi validasyonu), SEC-01 API sızıntısı, FP-04 (17 ölü param
+işaretlendi), HC-15 (kıdem/ihbar GV artan oranlı), HC-01..05 (ikincil yevmiye hesapları parametrik),
+SEC-02 kısmi (güvenlik parametreleri APPROVE), SEC-05 (webhook secret), SEC-06 (GraphQL modül RBAC),
+HC-14 (bordro çalışma saati). **False-positive tespit edildi:** TXN-01/NUM-09 (numaratör rollback),
+`SEC_SESSION_TIMEOUT_MINUTES` (ölü sanıldı).
+
+**Hâlâ açık (test.md'de duruyor):** RC-1 (FP-01 No-Code parametre motoru — §14), RC-4 (Workflow Engine — §15),
+SEC-01-R (sır at-rest şifreleme), SEC-02 tam alt-modül bölmesi, HC-11 (ADMIN blanket — belgelenmiş kabul),
+REG-10 (perf `findAll` kalıntıları), çoklu-şirket/BOM (Faz 2/3). Bunlar "hata düzeltme" değil, **yeni
+alt-sistem / mimari proje** gerektirir.
 
 
 
