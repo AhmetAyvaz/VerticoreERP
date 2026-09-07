@@ -89,6 +89,23 @@ class ParameterResolverTest {
     }
 
     @Test
+    void companyScope_twoOpenVersions_latestValidFromWins_perDate() {
+        // bkz. test.md FP-01 FAZ 3 - eski payroll_parameter_versions davranışı: iki açık uçlu
+        // COMPANY dilimi (valid_to NULL), sorgu tarihine göre en güncel valid_from kazanır.
+        setCompanyValue("ALLOW");
+        addOverride(ScopeType.COMPANY, null, "BLOCK", LocalDate.of(2024, 1, 1), null);
+        addOverride(ScopeType.COMPANY, null, "WARN_AND_ALLOW", LocalDate.of(2025, 1, 1), null);
+
+        assertThat(resolver.resolveScopedOnly(COMPANY, KEY, ScopeContext.company(), LocalDate.of(2024, 6, 1)))
+                .contains("BLOCK");
+        assertThat(resolver.resolveScopedOnly(COMPANY, KEY, ScopeContext.company(), LocalDate.of(2025, 6, 1)))
+                .contains("WARN_AND_ALLOW");
+        // 2023 → hiçbir dilim etkili değil → boş (çağıran kendi fallback'ine düşer)
+        assertThat(resolver.resolveScopedOnly(COMPANY, KEY, ScopeContext.company(), LocalDate.of(2023, 6, 1)))
+                .isEmpty();
+    }
+
+    @Test
     void closedOverrideNotApplied() {
         setCompanyValue("ALLOW");
         addOverride(ScopeType.WAREHOUSE, 8L, "BLOCK", LocalDate.now().minusDays(10), LocalDate.now().minusDays(1));

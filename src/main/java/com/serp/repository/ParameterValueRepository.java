@@ -24,4 +24,19 @@ public interface ParameterValueRepository extends JpaRepository<ParameterValue, 
     /** Bir key'in AÇIK (valid_to IS NULL) override'ları. */
     List<ParameterValue> findByCompanyIdAndParamKeyAndValidToIsNullOrderByScopeTypeAscScopeIdAsc(
             Long companyId, String key);
+
+    /**
+     * bkz. test.md FP-01 FAZ 3 - Yıl-Bazlı Bordro Parametreleri ekranı: COMPANY kapsamlı, prefix'e
+     * uyan tüm dilimler (eski {@code payroll_parameter_versions} listesinin karşılığı).
+     */
+    @Query("SELECT v FROM ParameterValue v WHERE v.companyId = :companyId AND v.scopeType = "
+            + "com.serp.domain.parameter.catalog.ScopeType.COMPANY AND v.scopeId IS NULL "
+            + "AND v.paramKey LIKE :prefix ORDER BY v.paramKey ASC, v.validFrom ASC")
+    List<ParameterValue> findCompanyScopedByPrefix(@Param("companyId") Long companyId, @Param("prefix") String prefix);
+
+    @Query("SELECT v FROM ParameterValue v WHERE v.companyId = :companyId AND v.paramKey = :key "
+            + "AND v.scopeType = com.serp.domain.parameter.catalog.ScopeType.COMPANY AND v.scopeId IS NULL "
+            + "AND v.validFrom = :validFrom")
+    java.util.Optional<ParameterValue> findCompanySlice(@Param("companyId") Long companyId,
+            @Param("key") String key, @Param("validFrom") LocalDate validFrom);
 }

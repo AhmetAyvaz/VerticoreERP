@@ -19,6 +19,7 @@
 | 2026-09-07 | **FP-01 (FAZ 1)** — "Yeni Parametre Ekle" sahte motordu; katalog + `consumed_by` görünürlüğü yoktu | **Kod tanımlı parametre kataloğu** (`com.serp.domain.parameter.catalog` — `ScreenRegistry` idiomu, DB tablosu yok): 159 parametrenin tamamı açık `ParameterDefinition` (key, tip, varsayılan, min/max/regex, `consumedBy`, `scopeLevels`, secret/advanced). `GET /api/settings/parameter-catalog`. `SystemParameterController.create` → serbest key yasak, yalnız katalog key'i "materialize" edilir (bilinmeyen → 400). `PUT` → katalog min/max/regex zorlaması. `SystemParameterService` sayısal getter'ları bozuk satırda 500 yerine varsayılana düşüyor. FE Kontrol Paneli katalogtan render ediyor: `consumed_by` tooltip, "Bağlanmamış"/"Özelleştirildi" rozetleri, "Gelişmiş ayarları göster", "Yeni Parametre Ekle" kaldırıldı. `ParameterCatalogConsistencyTest` (katalog↔DB drift). | _(bu oturum)_ |
 | 2026-09-07 | **FP-01 (FAZ 2)** — scope hiyerarşisi + effective-date yoktu | **`parameter_value` tablosu** (`V141`: COMPANY[tarihli] + BRANCH..DOCUMENT; GLOBAL = katalog varsayılanı) + **`ParameterResolver`** (`resolve(companyId, key, ScopeContext, atDate, argDefault)` — en spesifik scope kazanır, eşitlikte en yeni `valid_from`; `PricingEngine.scopeMatch` deseni). **Mevcut 5 `SystemParameterService` metodu DEĞİŞMEDİ** (yalnız `ParameterResolver` yeni scoped yol). `ParameterOverrideService` + `/api/settings/parameters/{key}/overrides` (list/create/edit/close/history — **DELETE yok**, geçmiş append/close-only). `StockMovementService` depo-negatif-stok ezmesi → resolver (legacy `warehouses.allow_negative_stock` kolonu `V141` ile `parameter_value`'ya kopyalandı + WAREHOUSE override yoksa hâlâ fallback; kolon FAZ 3'te düşer). FE `ParameterCard` → "Kapsam Bazlı Ayarlar" + `ParameterOverridesDrawer` (scope+tarih formu + açık istisnalar + geçmiş). Test: `ParameterResolverTest` (öncelik merdiveni, tarih pencereleri), `ParameterOverride{Service,Controller}Test`. **Kalan (FAZ 3):** `depends_on`/`conflicts_with` enforcement, dinamik-key aileleri, `payroll_parameter_versions` birleştirme, legacy kolon temizliği. | _(bu oturum)_ |
 | 2026-09-07 | **FP-01 (FAZ 3 kısmi)** — dinamik-key aileleri + `depends_on`/`conflicts_with` enforcement yoktu | **`ParameterFamily`** (`com.serp.domain.parameter.catalog`) — runtime'da birleştirilen key'ler (`POS_ACCT_*`, `HR_DISABILITY_DEDUCTION_*`, `HR_SGK_INCENTIVE_*_RATE`) için şablon; `ParameterCatalog.byKey` tam eşleşme yoksa aileden `ParameterDefinition` sentezler (`isKnown` aile key'lerini kapsar, `isExplicit` yalnız listelenenler). **`ParameterRule`** (REQUIRES/CONFLICTS, değer-duyarlı) — katalog builder `.requires(whenValue, otherKey, otherValue, msg)` / `.conflicts(...)`; **`ParameterConstraintChecker`** iki yönlü uygular (ileri: yazılan parametrenin kuralları sibling MEVCUT değere karşı; geri: bu key'e işaret eden başka parametrelerin kuralları). Devreye alındı: `SystemParameterController.update` + `ParameterOverrideService.create` (COMPANY kapsamı). İlk 2 gerçek kural: `SALES_INV_STOCK_DEDUCT_MOMENT=ON_DELIVERY_NOTE` ve `SALES_VAN_SALES_DOCUMENT_TYPE=OPEN_DELIVERY_NOTE` ⇒ `SALES_OPEN_DELIVERY_NOTE_ENABLED=true` zorunlu. Kurallar `ParameterCatalogEntryDto.rules` + FE `ParameterCard` (uyarı listesi). Test: `ParameterConstraintCheckerTest` (3), `ParameterCatalogConsistencyTest` +2 (`ruleTargetsReferenceExistingKeys`, `everyFamilyKeyExampleSynthesizesConsistently`). 453/453 yeşil. **Kalan (FAZ 3):** `payroll_parameter_versions` birleştirme (golden-value riski), legacy kolon drop. | _(bu oturum)_ |
+| 2026-09-07 | **FP-01 (FAZ 3 — bordro birleştirme)** — iki ayrı effective-date sistemi vardı (`payroll_parameter_versions` + `parameter_value`) | **`V142`**: `payroll_parameter_versions` (24 satır, tek tüketici bordro) → `parameter_value` COMPANY kapsamına taşındı, tablo `DROP` edildi. `ParameterResolver.resolveScopedOnly(companyId, key, ScopeContext.company(), atDate)` (yalnız kapsam/tarih dilimi; katalog-varsayılan katmanına düşmez) eklendi. `PayrollService.paramStr` + `SeveranceService` → `resolveScopedOnly(...).orElseGet(eski fallback)` — **davranış birebir korundu** (taşınan satırlar aynı; `valid_to` açık uçlu → "en yeni valid_from kazanır" = eski "en güncel versiyon"). `PayrollParameterVersion` entity+repo silindi; `HrPayrollSetupController` "Yıl-Bazlı Bordro Parametreleri" ekranı artık `parameter_value` COMPANY dilimlerini yönetir (ekran alan adları korundu). 6 yeni HR key (`HR_MIN_WAGE_GROSS`, `HR_SGK_EMPLOYER_RATE`, `HR_UNEMPLOYMENT_{EMPLOYEE,EMPLOYER}_RATE`, `HR_BES_RATE`, `HR_SEVERANCE_CEILING`) kataloğa + `system_parameters`'a alındı. Golden-value: `Madde132LegalPayrollTest`/`Madde135BolumDTest`/severance testleri değişmeden geçti; `ParameterResolverTest` +1. 454/454 yeşil. **FP-01 tamamen kapandı** (kalan: opsiyonel şema temizliği). | _(bu oturum)_ |
 | 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. Katalog overload'u min/max/regex ekler. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
@@ -99,7 +100,7 @@ Integrations:  EInvoiceIntegratorClient (mock :8088) · e-Defter (abstraction, N
 | `numerators` | 17 (enum 20) | belge numarası: prefix `{YYYY}` token + padding + yearly_reset |
 | `master_data_items` | 72 | departman/ünvan/vergi dairesi/para birimi/KDV/… tekil listeler |
 | `posting_rules` + `posting_rule_lines` | 43 + 123 | event-tipi → yevmiye satır şablonu (borç/alacak + amount_basis + hesap/token) |
-| `payroll_parameter_versions` | 25 | **tek** effective-date'li parametre seti (bordro — `valid_from` bazlı) |
+| `parameter_value` | 24+ | scope-hiyerarşili + effective-date parametre değerleri (§0 FP-01); eski `payroll_parameter_versions` `V142` ile buraya birleşti |
 
 ---
 
@@ -230,7 +231,7 @@ yemek çeki receivable) motoru bypass edip hesabı Java'ya gömüyor."**
 
 ## 6. FAKE / NON-FUNCTIONAL PARAMETER FINDINGS
 
-### FP-01 — 🟢 FAZ 1 + FAZ 2 + FAZ 3 (kısmi) ✅ · kalan: bordro birleştirme + legacy kolon drop
+### FP-01 — 🟢 FAZ 1 + FAZ 2 + FAZ 3 ✅ ÇÖZÜLDÜ · kalan (opsiyonel): legacy kolon drop
 
 **FAZ 1 (§0):** kod tanımlı **parametre kataloğu** (159 giriş) — serbest key yaratma kaldırıldı,
 `consumed_by` UI'da, min/max/regex validasyonu, drift guard testi.
@@ -250,10 +251,21 @@ tam eşleşme yoksa aileden `ParameterDefinition` sentezler. **Değer-duyarlı t
 tüketici varken reddedilir), `SystemParameterController.update` + `ParameterOverrideService.create` (COMPANY)
 devreye alındı; kurallar katalog DTO'sunda + `ParameterCard`'da görünür.
 
-| Kalan (FAZ 3) | |
+**FAZ 3 — bordro birleştirme (§0):** eski **`payroll_parameter_versions` tablosu `parameter_value`'ya
+birleştirildi** (`V142`: 24 satır COMPANY kapsamına taşındı, `valid_to` açık uçlu → resolver "en yeni
+`valid_from` kazanır" ile eski "en güncel versiyon" davranışını korur; tablo `DROP` edildi).
+`PayrollService.paramStr` + `SeveranceService` → `ParameterResolver.resolveScopedOnly(...).orElseGet(eski
+fallback)` (davranış-korumalı: katalog-varsayılan katmanı devreye girmez). `PayrollParameterVersion`
+entity + repo silindi; `HrPayrollSetupController` "Yıl-Bazlı Bordro Parametreleri" ekranı `parameter_value`
+COMPANY dilimlerini yönetir (ekran sözleşmesi korundu). 6 yeni HR key kataloğa + `system_parameters`'a
+alındı (`HR_MIN_WAGE_GROSS`, `HR_SGK_EMPLOYER_RATE`, `HR_UNEMPLOYMENT_*_RATE`, `HR_BES_RATE`,
+`HR_SEVERANCE_CEILING`). Golden-value: `Madde132LegalPayrollTest` + `Madde135BolumDTest` + severance
+testleri değişmeden geçti; `ParameterResolverTest` +1 (COMPANY iki açık versiyon, tarihe göre seçim).
+454/454 yeşil. **Artık tek bir effective-date sistemi var.**
+
+| Kalan (opsiyonel, düşük öncelik) | |
 | :-- | :-- |
-| **`payroll_parameter_versions` birleştirme** | HR effective-date değerleri `parameter_value`'ya; golden-value regresyon riski — ayrı dikkatli adım. |
-| **legacy temizlik** | `warehouses.allow_negative_stock` kolonu + `is_active_logic` kolonu drop; `CreateSystemParameterRequest` deprecated alanları. |
+| **legacy kolon drop** | `warehouses.allow_negative_stock` + `is_active_logic` kolonları (kod artık okumuyor); `CreateSystemParameterRequest` deprecated alanları. Şema temizliği — davranış etkisi yok. |
 
 ### FP-02 — ✅ ÇÖZÜLDÜ (bkz. §0) — parametre girdi doğrulaması eklendi
 
@@ -467,7 +479,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Alan | Skor | Gerekçe |
 | :-- | --: | :-- |
 | Architecture | 72 | Katmanlı, temiz servis ayrımı, event dispatcher; ama 7 servis `posting_rules` bypass ediyor, workflow gömülü. |
-| **Parametricity** | **77** | ✅ **Kod tanımlı katalog** (159 giriş + `ParameterFamily` dinamik-key aileleri, `consumed_by` + validasyon + `ParameterRule` tutarlılık kuralları) + **`ParameterResolver`** (8-scope hiyerarşisi + effective-date, §0 FP-01 FAZ 1+2+3 kısmi). Kalan: bordro effective-date birleştirme, state machine'ler. |
+| **Parametricity** | **79** | ✅ **Kod tanımlı katalog** (165 giriş + `ParameterFamily` dinamik-key aileleri, `consumed_by` + validasyon + `ParameterRule` tutarlılık kuralları) + **`ParameterResolver`** (8-scope hiyerarşisi + **tek** effective-date sistemi — bordro `payroll_parameter_versions` `parameter_value`'ya birleştirildi, §0 FP-01 FAZ 1+2+3). Kalan: regülasyon parametrelerine effective-date yaygınlaştırma, state machine'ler. |
 | Business Rules | 68 | Risk/vade/KDV/iptal politikaları parametrik; ✅ ikincil muhasebe hesapları + kıdem GV parametrik (§0); kalan: state machine'ler hardcode. |
 | Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
 | Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli, `REQUIRED` propagation) + idempotency index + FK guard'ları. |
@@ -1674,7 +1686,7 @@ KOBİ ERP başlangıç seviyesi".
 | **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 6 state machine + onay kuralları kısmen dinamik (`approval_rules`) ama transition kuralları Java. Sektörel/özel akış = kod değişikliği. Onay-kuralı UI'ı da kaldırıldı (madde 147/B). |
 | **RC-5: Sır yönetimi tutarsız** | ~~SEC-01 (API)~~ ✅, SEC-01-R, SEC-05, INT-15, PARAM-125, UIUX-006 | e-Defter sırları AES-GCM tabloda (iyi). **API sızıntısı §0'da kapatıldı** (`/all` maskeleme). Kalan: SMTP/webhook/API/SMS sırları `system_parameters`'ta hâlâ at-rest plaintext. Tek bir sır-saklama deseni yok. |
 | **~~RC-6: Numaratör tahsisi belge tx'inden bağımsız~~** ❌ ÇÜRÜTÜLDÜ | — | Numaratör `Propagation.REQUIRED` ile çağıranın tx'inde çalışıyor (`DocumentSequenceService` javadoc, 20-eşzamanlı yük testi belgeli): atomik + race-safe + rollback-güvenli. Gerçek eksik: manuel numara / şube-scope (özellik eksiği, bütünlük riski değil — §16). |
-| **RC-7: Effective-date versiyonlama yalnız bordroda** | CTRL-24, CTRL-25, TAX-19, HR-08..10 | `payroll_parameter_versions` deseni doğru ve çalışıyor; ama vergi oranları, KDV oranları, risk limitleri vb. için yok → oran değişince geçmiş dönemler retroaktif etkileniyor. |
+| **RC-7: Effective-date versiyonlama yalnız bordroda** | CTRL-24, CTRL-25, TAX-19, HR-08..10 | 🟡 **Altyapı hazır (§0 FP-01):** `parameter_value` + `ParameterResolver` her key için `valid_from`/`valid_to` destekliyor; eski `payroll_parameter_versions` buraya birleştirildi (tek sistem). Kalan: vergi/KDV oranları, risk limitleri vb. tüketicilerin `ScopeContext.company()` + dönem-tarihi ile resolver'a taşınması (mekanik iş, mimari değil). |
 | **RC-8: Sektör modellemesi 3 preset ile sınırlı** | CTRL-95/96, STK-51, WF-37, PARAM-054 | `PresetWizardService` bakkal/kafe/toptancı; imalatçı (BOM) Faz 3, hizmet preset'i yok, `INV_MULTI_WAREHOUSE_ENABLED` ölü. |
 
 **Bulgu şişirme kontrolü:** 946 test senaryosu ve ~40 ham bulgu **8 kök nedene** indirgenmiştir. FP-04'teki 17 ölü
@@ -1688,9 +1700,9 @@ neden (RC-2).
 | Yetenek | Durum | Kanıt |
 | :-- | :-- | :-- |
 | Audit trail | 🟢 VAR | `HibernateAuditListener` — entity_before/after + ip + correlation_id (44K satır) |
-| Parametre versiyonlama | 🟡 KISMİ | Yalnız `payroll_parameter_versions` |
-| Effective date | 🟡 KISMİ | Yalnız bordro |
-| Parametre scope (şube/depo/müşteri) | 🔴 YOK | Yalnız `company_id` (+ `INV_ALLOW_NEGATIVE_STOCK` depo özel-durumu) |
+| Parametre versiyonlama | 🟢 VAR | `parameter_value` (§0 FP-01) — her key için `valid_from`/`valid_to` + geçmiş/kapatma; bordro buraya birleşti |
+| Effective date | 🟢 ALTYAPI | `ParameterResolver` tüm key'lerde destekliyor; tüketici taşıması devam ediyor |
+| Parametre scope (şube/depo/müşteri) | 🟡 ALTYAPI | 8-scope `ParameterResolver` (§0 FP-01); bugün wire: COMPANY + WAREHOUSE (`INV_ALLOW_NEGATIVE_STOCK`) |
 | Workflow engine | 🔴 YOK | Java state machine'ler |
 | Onay akışı (yapılandırılabilir) | 🟡 KISMİ | `approval_rules` var, UI kaldırıldı |
 | Rollback / geri alma (parametre) | 🔴 YOK | audit görüntüleme var, revert yok |

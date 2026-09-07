@@ -2132,7 +2132,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - Faz 1+ (açık): SEC-01-R (sır at-rest şifreleme — SERP_SECRET_KEY ops ön koşulu), SEC-02 tam
     alt-modül bölmesi, çoklu-şirket/BOM, Workflow Engine (§15) — `test.md`'de duruyor.
 
-- [ ] 149. feat: **Dinamik Parametre Motoru** (test.md FP-01, §14) — FAZ 1 + FAZ 2 + FAZ 3 (kısmi) ✅ · kalan: bordro effective-date birleştirme + legacy kolon drop.
+- [x] 149. feat: **Dinamik Parametre Motoru** (test.md FP-01, §14) — FAZ 1 + FAZ 2 + FAZ 3 ✅ tamamlandı (kalan yalnızca opsiyonel şema temizliği: legacy kolon drop).
   Kullanıcı yönergesi: "FP-01 ile başlayalım." Plan `.claude/plans/delightful-jumping-nygaard.md`.
   - **Katalog** (`com.serp.domain.parameter.catalog`, `ScreenRegistry` idiomu — DB tablosu YOK):
     `ScopeType` (8 kapsam), `ParameterModule` (9), `ParameterDefinition` (record + akıcı kurucu),
@@ -2195,9 +2195,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `ParameterCard` uyarı listesi. Test: `ParameterConstraintCheckerTest` (3 - ileri/geri/ilgisiz),
     `ParameterCatalogConsistencyTest` +2 (`ruleTargetsReferenceExistingKeys`,
     `everyFamilyKeyExampleSynthesizesConsistently`). `mvn -o test` **453/453**, `npm run build` temiz.
-  - **FAZ 3 kalan (ayrı dikkatli adım)**: `payroll_parameter_versions` → `parameter_value`
-    birleştirmesi (golden-value net/brüt regresyon riski); legacy kolon drop
-    (`warehouses.allow_negative_stock`, `is_active_logic`); `CreateSystemParameterRequest` deprecated alanları.
+  - **FAZ 3 — bordro birleştirme** ✅ (aynı oturum): **`V142`** — eski `payroll_parameter_versions`
+    tablosu (24 satır, tek tüketici bordro) `parameter_value` COMPANY kapsamına taşındı; `valid_to`
+    açık uçlu bırakıldı (resolver "en yeni `valid_from` kazanır" ⇒ eski "en güncel versiyon" davranışı);
+    tablo `DROP` edildi. Yeni `ParameterResolver.resolveScopedOnly(companyId, key, ScopeContext.company(),
+    atDate)` — YALNIZCA kapsam/tarih dilimi (adım 1); `system_parameters`/katalog/argDefault katmanına
+    düşmez. `PayrollService.paramStr` + `SeveranceService` (`HR_SEVERANCE_CEILING`, `HR_INCOME_TAX_BRACKETS`,
+    `HR_STAMP_TAX_RATE`) → `resolveScopedOnly(...).orElseGet(eski fallback)` — **davranış birebir korundu**
+    (katalog-varsayılan katmanı yok). `PayrollParameterVersion` entity + `PayrollParameterVersionRepository`
+    silindi. `HrPayrollSetupController` "Yıl-Bazlı Bordro Parametreleri" ekranı → `parameter_value` COMPANY
+    dilimlerini yönetir (`PayrollParamDto` ile eski alan adları `id`/`paramKey`/`validFrom`/`paramValue`/`note`
+    korundu; katalog varsa değer valide edilir). 6 yeni HR key kataloğa + `system_parameters`'a alındı:
+    `HR_MIN_WAGE_GROSS`, `HR_SGK_EMPLOYER_RATE`, `HR_UNEMPLOYMENT_EMPLOYEE_RATE`,
+    `HR_UNEMPLOYMENT_EMPLOYER_RATE`, `HR_BES_RATE`, `HR_SEVERANCE_CEILING`. Golden-value:
+    `Madde132LegalPayrollTest` (5) + `Madde135BolumDTest` (3) + severance testleri **değişmeden** geçti;
+    `ParameterResolverTest` +1 (`companyScope_twoOpenVersions_latestValidFromWins_perDate`).
+    `mvn -o test` **454/454**, `npm run build` temiz. **Artık tek effective-date sistemi var; FP-01 kapandı.**
+  - **Kalan (opsiyonel, düşük öncelik)**: legacy kolon drop (`warehouses.allow_negative_stock`,
+    `is_active_logic`), `CreateSystemParameterRequest` deprecated alanları — şema temizliği, davranış etkisi yok.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

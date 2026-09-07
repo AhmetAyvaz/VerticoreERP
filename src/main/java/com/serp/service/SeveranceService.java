@@ -5,8 +5,8 @@ import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.SeveranceCalculation;
 import com.serp.engine.PostingContext;
+import com.serp.domain.parameter.ScopeContext;
 import com.serp.repository.EmployeeRepository;
-import com.serp.repository.PayrollParameterVersionRepository;
 import com.serp.repository.SeveranceCalculationRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,18 +38,23 @@ public class SeveranceService {
 
     private final SeveranceCalculationRepository severanceRepository;
     private final EmployeeRepository employeeRepository;
-    private final PayrollParameterVersionRepository payrollParameterVersionRepository;
+    private final ParameterResolver parameterResolver;
     private final JournalPostingService journalPostingService;
 
     public SeveranceService(
             SeveranceCalculationRepository severanceRepository,
             EmployeeRepository employeeRepository,
-            PayrollParameterVersionRepository payrollParameterVersionRepository,
+            ParameterResolver parameterResolver,
             JournalPostingService journalPostingService) {
         this.severanceRepository = severanceRepository;
         this.employeeRepository = employeeRepository;
-        this.payrollParameterVersionRepository = payrollParameterVersionRepository;
+        this.parameterResolver = parameterResolver;
         this.journalPostingService = journalPostingService;
+    }
+
+    /** bkz. test.md FP-01 FAZ 3 - eski {@code payroll_parameter_versions.effectiveValue} davranış-korumalı karşılığı. */
+    private java.util.Optional<String> effectiveParam(Long companyId, String key, LocalDate at) {
+        return parameterResolver.resolveScopedOnly(companyId, key, ScopeContext.company(), at);
     }
 
     public record Request(
@@ -81,7 +86,7 @@ public class SeveranceService {
                 ? req.grossWageBase()
                 : (emp.getGrossSalary() != null && emp.getGrossSalary().signum() > 0
                         ? emp.getGrossSalary() : emp.getBaseNetSalary());
-        BigDecimal ceiling = payrollParameterVersionRepository.effectiveValue(companyId, "HR_SEVERANCE_CEILING", exit)
+        BigDecimal ceiling = effectiveParam(companyId, "HR_SEVERANCE_CEILING", exit)
                 .map(v -> PayrollTaxCalculator.safeDecimal(v, BigDecimal.ZERO))
                 .orElse(BigDecimal.ZERO);
         BigDecimal cappedGross = (ceiling.signum() > 0) ? monthlyGross.min(ceiling) : monthlyGross;
@@ -89,11 +94,9 @@ public class SeveranceService {
 
         // bkz. test.md HC-15 - gelir vergisi artan oranlı (HR_INCOME_TAX_BRACKETS), damga oranı
         // parametrik (HR_STAMP_TAX_RATE %). Kıdem tavanı gibi effective-date'li okunur.
-        String incomeTaxBrackets = payrollParameterVersionRepository
-                .effectiveValue(companyId, "HR_INCOME_TAX_BRACKETS", exit)
+        String incomeTaxBrackets = effectiveParam(companyId, "HR_INCOME_TAX_BRACKETS", exit)
                 .orElse(null);
-        BigDecimal stampRate = payrollParameterVersionRepository
-                .effectiveValue(companyId, "HR_STAMP_TAX_RATE", exit)
+        BigDecimal stampRate = effectiveParam(companyId, "HR_STAMP_TAX_RATE", exit)
                 .map(v -> PayrollTaxCalculator.safeDecimal(v, DEFAULT_STAMP_RATE_PCT))
                 .orElse(DEFAULT_STAMP_RATE_PCT)
                 .divide(HUNDRED, 8, RoundingMode.HALF_UP);

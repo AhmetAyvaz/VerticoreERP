@@ -12,8 +12,8 @@ import com.serp.domain.hr.PayrollPeriodStatus;
 import com.serp.engine.PostingContext;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.LeaveRequestRepository;
+import com.serp.domain.parameter.ScopeContext;
 import com.serp.repository.PayrollLineRepository;
-import com.serp.repository.PayrollParameterVersionRepository;
 import com.serp.repository.PayrollPeriodRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,9 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Hesap {@link LegalPayrollEngine}'de (GVK 61/63/94/103, 5510, 488 s. DVK): brütten SGK işçi
  * %14 + işsizlik %1, kümülatif artan-oranlı gelir vergisi, damga vergisi %0,759, asgari ücret
  * GV/DV istisnası, engellilik indirimi, BES otomatik katılım, fazla mesai %50/%100. Yıl-bazlı
- * parametreler {@link PayrollParameterVersionRepository} (asgari ücret / SGK tavanı / GV
- * dilimleri yıl ortasında değişebildiğinden {@code valid_from} bazlı); tablo boşsa {@link
- * SystemParameterService}'e düşülür.
+ * parametreler {@link ParameterResolver} üzerinden {@code parameter_value} COMPANY tarih-dilimi
+ * (asgari ücret / SGK tavanı / GV dilimleri yıl ortasında değişebildiğinden {@code valid_from}
+ * bazlı); dilim yoksa {@link SystemParameterService}'e, o da yoksa kod varsayılanına düşülür.
  *
  * <p>Yevmiye fişi dengesi (bkz. {@link PayrollLine} sınıf yorumu) KORUNUR: 770.01 borç =
  * {@code employerCost}; 335.01 alacak = {@code netPayable}; 361.01 alacak = {@code sgkEmployer}
@@ -50,7 +50,7 @@ public class PayrollService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveCalendarService leaveCalendarService;
     private final SystemParameterService systemParameterService;
-    private final PayrollParameterVersionRepository payrollParameterVersionRepository;
+    private final ParameterResolver parameterResolver;
     private final PayrollAttendanceService payrollAttendanceService;
     private final com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository;
     private final JournalPostingService journalPostingService;
@@ -62,7 +62,7 @@ public class PayrollService {
             LeaveRequestRepository leaveRequestRepository,
             LeaveCalendarService leaveCalendarService,
             SystemParameterService systemParameterService,
-            PayrollParameterVersionRepository payrollParameterVersionRepository,
+            ParameterResolver parameterResolver,
             PayrollAttendanceService payrollAttendanceService,
             com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository,
             JournalPostingService journalPostingService) {
@@ -73,7 +73,7 @@ public class PayrollService {
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveCalendarService = leaveCalendarService;
         this.systemParameterService = systemParameterService;
-        this.payrollParameterVersionRepository = payrollParameterVersionRepository;
+        this.parameterResolver = parameterResolver;
         this.payrollAttendanceService = payrollAttendanceService;
         this.journalPostingService = journalPostingService;
     }
@@ -332,8 +332,13 @@ public class PayrollService {
                 PayrollTaxCalculator.safeDecimal(dflt, BigDecimal.ZERO));
     }
 
+    /**
+     * bkz. test.md FP-01 FAZ 3 - eski {@code payroll_parameter_versions} birleştirildi:
+     * {@code parameter_value} COMPANY tarih-dilimi → {@code system_parameters} → kod varsayılanı.
+     * (Davranış korunur: taşınan satırlar bire bir aynı; katalog-varsayılan katmanı devreye girmez.)
+     */
     private String paramStr(Long companyId, LocalDate at, String key, String dflt) {
-        return payrollParameterVersionRepository.effectiveValue(companyId, key, at)
+        return parameterResolver.resolveScopedOnly(companyId, key, ScopeContext.company(), at)
                 .orElseGet(() -> systemParameterService.getString(companyId, key, dflt));
     }
 

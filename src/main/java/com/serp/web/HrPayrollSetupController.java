@@ -1,11 +1,16 @@
 package com.serp.web;
 
 import com.serp.domain.hr.LeaveTypeRule;
-import com.serp.domain.hr.PayrollParameterVersion;
+import com.serp.domain.parameter.ParameterValue;
+import com.serp.domain.parameter.ParameterValueValidator;
+import com.serp.domain.parameter.catalog.ParameterCatalog;
+import com.serp.domain.parameter.catalog.ScopeType;
 import com.serp.repository.LeaveTypeRuleRepository;
-import com.serp.repository.PayrollParameterVersionRepository;
+import com.serp.repository.ParameterValueRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -13,59 +18,96 @@ import org.springframework.web.bind.annotation.*;
 /**
  * bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-021] / [TC-PUANTAJ-006/007]) - İK kurulum:
  * yıl-bazlı bordro parametre versiyonları + yasal izin türü kuralları CRUD.
+ *
+ * <p>bkz. test.md FP-01 FAZ 3 - yıl-bazlı bordro parametreleri artık ayrı
+ * {@code payroll_parameter_versions} tablosunda değil, birleşik {@code parameter_value}
+ * tablosunda COMPANY kapsamlı tarih-dilimleri olarak tutulur. Ekran sözleşmesi ({@code id},
+ * {@code paramKey}, {@code validFrom}, {@code paramValue}, {@code note}) korunur.
  */
 @RestController
 @RequestMapping("/api/hr/setup")
 public class HrPayrollSetupController {
 
-    private final PayrollParameterVersionRepository paramRepository;
+    private final ParameterValueRepository parameterValueRepository;
     private final LeaveTypeRuleRepository leaveRuleRepository;
 
-    public HrPayrollSetupController(PayrollParameterVersionRepository paramRepository,
+    public HrPayrollSetupController(ParameterValueRepository parameterValueRepository,
             LeaveTypeRuleRepository leaveRuleRepository) {
-        this.paramRepository = paramRepository;
+        this.parameterValueRepository = parameterValueRepository;
         this.leaveRuleRepository = leaveRuleRepository;
     }
 
-    // ── Yıl-bazlı bordro parametreleri ──
+    /** Ekran sözleşmesi: eski {@code PayrollParameterVersion} alan adlarıyla birebir. */
+    public record PayrollParamDto(Long id, String paramKey, LocalDate validFrom, String paramValue, String note) {
+        static PayrollParamDto of(ParameterValue v) {
+            return new PayrollParamDto(v.getId(), v.getParamKey(), v.getValidFrom(), v.getParamValue(), v.getNote());
+        }
+    }
+
+    // ── Yıl-bazlı bordro parametreleri (parameter_value COMPANY dilimleri) ──
     @GetMapping("/payroll-parameters")
-    public List<PayrollParameterVersion> listParams() {
-        return paramRepository.findByCompanyIdOrderByParamKeyAscValidFromAsc(CurrentUser.get().companyId());
+    public List<PayrollParamDto> listParams() {
+        return parameterValueRepository.findCompanyScopedByPrefix(CurrentUser.get().companyId(), "HR\\_%").stream()
+                .map(PayrollParamDto::of)
+                .toList();
     }
 
     @PostMapping("/payroll-parameters")
     @Transactional
-    public PayrollParameterVersion saveParam(@RequestBody PayrollParameterVersion body) {
+    public PayrollParamDto saveParam(@RequestBody PayrollParamDto body) {
         Long companyId = CurrentUser.get().companyId();
-        if (body.getParamKey() == null || body.getParamKey().isBlank()) {
+        Long userId = CurrentUser.get().userId();
+        String key = body.paramKey() == null ? "" : body.paramKey().trim().toUpperCase(java.util.Locale.ROOT);
+        if (key.isBlank()) {
             throw new BusinessRuleViolationException("Parametre anahtarı zorunludur");
         }
-        if (body.getValidFrom() == null) {
+        if (!key.startsWith("HR_")) {
+            throw new BusinessRuleViolationException("Bu ekran yalnızca HR_ önekli bordro parametrelerini yönetir");
+        }
+        if (body.validFrom() == null) {
             throw new BusinessRuleViolationException("Geçerlilik başlangıcı zorunludur");
         }
-        if (body.getParamValue() == null || body.getParamValue().isBlank()) {
+        if (body.paramValue() == null || body.paramValue().isBlank()) {
             throw new BusinessRuleViolationException("Parametre değeri zorunludur");
         }
-        PayrollParameterVersion target = body.getId() != null
-                ? paramRepository.findById(body.getId())
+        // Katalog varsa tip/enum/min/max/regex doğrula; yoksa (aile veya listelenmemiş HR key) ham kabul.
+        String value = ParameterCatalog.byKey(key)
+                .map(def -> ParameterValueValidator.validateAndNormalize(def, body.paramValue().trim()))
+                .orElse(body.paramValue().trim());
+
+        ParameterValue target = body.id() != null
+                ? parameterValueRepository.findById(body.id())
                         .filter(p -> companyId.equals(p.getCompanyId()))
                         .orElseThrow(() -> new BusinessRuleViolationException("Parametre bulunamadı"))
-                : new PayrollParameterVersion();
+                : parameterValueRepository.findCompanySlice(companyId, key, body.validFrom())
+                        .orElseGet(ParameterValue::new);
+
+        boolean isNew = target.getId() == null;
         target.setCompanyId(companyId);
-        target.setParamKey(body.getParamKey().trim());
-        target.setValidFrom(body.getValidFrom());
-        target.setParamValue(body.getParamValue().trim());
-        target.setNote(body.getNote());
-        return paramRepository.save(target);
+        target.setParamKey(key);
+        target.setScopeType(ScopeType.COMPANY);
+        target.setScopeId(null);
+        target.setValidFrom(body.validFrom());
+        target.setParamValue(value);
+        target.setNote(body.note());
+        if (isNew) {
+            target.setCreatedBy(userId);
+            target.setCreatedAt(LocalDateTime.now());
+        } else {
+            target.setUpdatedBy(userId);
+            target.setUpdatedAt(LocalDateTime.now());
+        }
+        return PayrollParamDto.of(parameterValueRepository.saveAndFlush(target));
     }
 
     @DeleteMapping("/payroll-parameters/{id}")
     @Transactional
     public void deleteParam(@PathVariable Long id) {
         Long companyId = CurrentUser.get().companyId();
-        paramRepository.findById(id)
+        parameterValueRepository.findById(id)
                 .filter(p -> companyId.equals(p.getCompanyId()))
-                .ifPresent(paramRepository::delete);
+                .filter(p -> p.getScopeType() == ScopeType.COMPANY && p.getParamKey().startsWith("HR_"))
+                .ifPresent(parameterValueRepository::delete);
     }
 
     // ── Yasal izin türü kuralları ──

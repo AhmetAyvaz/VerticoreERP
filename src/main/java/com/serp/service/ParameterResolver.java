@@ -98,6 +98,16 @@ public class ParameterResolver {
                 .anyMatch(v -> v.getScopeType() == type && java.util.Objects.equals(v.getScopeId(), scopeId));
     }
 
+    /**
+     * bkz. test.md FP-01 FAZ 3 - YALNIZCA {@code parameter_value} kapsam/tarih dilimi (adım 1);
+     * {@code system_parameters} / katalog / argDefault katmanlarına düşmez. Eski
+     * {@code payroll_parameter_versions.effectiveValue} çağrılarının davranış-korumalı karşılığı:
+     * çağıran kendi eski fallback zincirini {@code .orElseGet(...)} ile uygular.
+     */
+    public Optional<String> resolveScopedOnly(Long companyId, String key, ScopeContext scope, LocalDate atDate) {
+        return fromScopedValue(companyId, key, scope, atDate);
+    }
+
     private Optional<String> fromScopedValue(Long companyId, String key, ScopeContext scope, LocalDate atDate) {
         return parameterValueRepository.findEffective(companyId, key, atDate).stream()
                 .filter(v -> matchesScope(v, scope))
