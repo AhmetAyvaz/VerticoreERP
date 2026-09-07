@@ -2219,7 +2219,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **FAZ 1** ✅ (aynı oturum): **`V143`** — `workflow_definition` + `workflow_transition` tabloları.
     5 statik belge state machine'i (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`,
     `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`)
-    grafiği **bire bir** taşındı (23 transition satırı, `SATIŞ/ALIŞ teklifi` tek `OFFER` tipini paylaşır).
+    grafiği **bire bir** taşındı (60 transition satırı, `SATIŞ/ALIŞ teklifi` tek `OFFER` tipini paylaşır).
     Generic **`WorkflowEngine`** (`com.serp.service`): `canTransition(docType, from, to)` /
     `assertTransition` → 400 `ResponseStatusException` (sipariş/teklif/irsaliye) / `assertTransitionConflict`
     → 409 `BusinessRuleViolationException` (çek/senet); `from == to` → false; bellek-önbellek +
