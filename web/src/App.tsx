@@ -21,7 +21,6 @@ import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
 import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
-import { ApprovalWorkflowPage } from './pages/approvals/ApprovalWorkflowPage'
 import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
 import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
 // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
@@ -302,7 +301,6 @@ function App() {
           <Route path="settings/payment-terms" element={<PaymentTermsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
-          <Route path="sales/approvals" element={<ApprovalWorkflowPage />} />
           {/* bkz. PROGRESS madde 136 MODÜL 3 - Satın Alma Talep & Teklif Konsolu. */}
           <Route path="purchases/requests-and-offers" element={<PurchaseRequestsOffersConsolePage />} />
           <Route path="purchases/requisitions" element={<Navigate to="/purchases/requests-and-offers" replace />} />

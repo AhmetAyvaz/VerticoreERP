@@ -241,7 +241,8 @@ public class MenuService {
             // bkz. PROGRESS madde 135 BÖLÜM B.
             MenuEntryDefinition.always("/settings/payment-terms", "Ödeme Koşulları", "SYSTEM"),
             MenuEntryDefinition.always("/settings/exchange-rates", "Döviz Kurları", "ACCOUNTING"),
-            MenuEntryDefinition.always("/sales/approvals", "Onay Akışı / Onayımdaki Belgeler", "SALES"),
+            // bkz. "UI/UX Standardizasyonu" yönergesi madde B - "Çok Kademeli Onay Akışı" sayfası
+            // (/sales/approvals) menü + rota bağlantıları kaldırıldı (backend ApprovalController atıl).
             // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
             // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
             MenuEntryDefinition.always("/purchases/requests-and-offers", "Satın Alma Talep & Teklif Yönetimi", "PURCHASE"),
