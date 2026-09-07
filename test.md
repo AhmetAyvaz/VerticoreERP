@@ -20,6 +20,7 @@
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **SEC-06** — GraphQL sorguları modül RBAC'i uygulamıyordu (yalnız şirket izolasyonu) — DEPO rolü GraphQL'den `customers`/`invoices` çekebiliyordu | `GraphQlQueryController`: `customers`→SALES.VIEW, `invoices`→SALES.VIEW, `products`→INVENTORY/SALES/PURCHASE.VIEW (legacy ∪ granular). `GraphQlExceptionResolver`: `ForbiddenOperationException` → temiz GraphQL `FORBIDDEN`. Test: SALES yetkisiz rol → errors, veri yok. `menu` role-filtreli olduğu için kontrolsüz. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-05** — e-Fatura webhook secret seed değeri tahmin edilebilir (`SUPER-SECRET-KEY`) | `V138`: placeholder'ı hâlâ kullanan (entegratörünü yapılandırmamış) şirketlerde 64-hex rastgele değerle değiştirir; kendi değerini girmişlere dokunmaz. Webhook doğrulama zaten fail-closed + HMAC + sabit-zaman (`EInvoiceWebhookSecurityService`) — yalnız zayıf sır sorunuydu. | _(bu oturum)_ |
 | 2026-09-07 | **HC-14** — bordro saatlik ücret böleni `225` sabit | `PayrollService`: `HR_MONTHLY_WORK_HOURS` parametresi (effective-date, varsayılan 225 = 30g × 7,5s). Sözleşmesel farklı çalışma süresi olan işletme değiştirebilir; ≤0 → 225'e düşer. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-02** (kısmi) — `SYSTEM` modülü tek blok: `SYSTEM.EDIT` olan kullanıcı parola politikası + SMTP şifresi de değiştirebiliyordu | `RbacGuardInterceptor.resolveLevel`: `PUT /api/settings/parameters/{SEC_*, *PASSWORD, *_SECRET, *_API_KEY, *_TOKEN}` artık `SYSTEM.APPROVE` ister. Test: SYSTEM.EDIT rolü sıradan parametreyi günceller, `SEC_MIN_PASSWORD_LENGTH`/`SMTP_PASSWORD` → 403. **Kalan:** tam alt-modül bölmesi + vergi/hesap-eşleşme parametreleri hâlâ EDIT (§14). | _(bu oturum)_ |
@@ -293,7 +294,7 @@ PARAMETER CONFLICT NOKTALARI (§11):
 | SEC-03 | 🟡 MEDIUM | **Enum-rol ADMIN granular RBAC'i bypass eder** — `PermissionService:42 if role==ADMIN return true`. RBAC ekranından ADMIN'in yetkisi kısıtlanamaz (veri değil, kod). | `PermissionService.java:35,42` | Belgelenmiş kabul; en azından "super-admin" ayrı flag. |
 | SEC-04 | ✅ ÇÖZÜLDÜ | Tip + enum doğrulaması eklendi (§0 FP-02). `SEC_MIN_PASSWORD_LENGTH="abc"` artık 400. **Kalan (SEC-02):** yetkili kullanıcı hâlâ `SEC_MIN_PASSWORD_LENGTH="1"` (geçerli ama zayıf) yazabilir — min/max range kuralı ve SYSTEM alt-yetkisi ayrı iş. | Canlı | Range kuralı + SYSTEM.SECURITY alt-yetkisi. |
 | SEC-05 | ✅ ÇÖZÜLDÜ | `V138`: placeholder `SUPER-SECRET-KEY` → 64-hex rastgele (yalnız entegratörünü yapılandırmamış şirketlerde). Webhook doğrulama zaten fail-closed + HMAC-SHA256 + sabit-zaman. | `EInvoiceWebhookSecurityService` | — |
-| SEC-06 | 🔵 LOW | **GraphQL `permitAll` (SecurityConfig) ama `GraphQlAuthInterceptor` JWT doğruluyor** — auth bypass YOK. Ancak GraphQL sorguları için **modül-bazlı RBAC uygulanıyor mu?** `RbacGuardInterceptor` MVC-only; GraphQL kendi interceptor'ıyla yalnız kimlik kontrol ediyor → **GraphQL'de yetki (VIEW/EDIT) enforcement'ı YOK gibi** (doğrulanmalı). | `GraphQlAuthInterceptor` yalnız token | GraphQL resolver'larında `@PreAuthorize` veya interceptor'da modül kontrolü. |
+| SEC-06 | ✅ ÇÖZÜLDÜ | GraphQL sorguları eskiden yalnız şirket izolasyonu uyguluyordu, modül RBAC'i yoktu (DEPO rolü GraphQL'den `customers`/`invoices` çekebiliyordu). `GraphQlQueryController` her sorguda ilgili `ErpModule` için VIEW yetkisi ister (legacy ∪ granular); `GraphQlExceptionResolver` → FORBIDDEN. Test: yetkisiz rol → veri yok. | `GraphQlQueryController` | — |
 | SEC-07 | 🔵 LOW | **`SEC_CONCURRENT_SESSION_LIMIT=0`** — 0 = sınırsız mı, engelli mi? Deterministik değil; `SessionService` yorumu netleştirmeli. | param | Netleştir. |
 | SEC-08 | ℹ️ | **`csrf().disable()`** — stateless JWT + `Authorization` header için doğru; not olarak bırakıldı. | `SecurityConfig:51` | — |
 
@@ -379,7 +380,7 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 ### Long Term (6+ ay)
 12. Effective-date versiyonlama tüm regülasyon parametrelerine (bordro deseni `payroll_parameter_versions` genişletilir).
 13. İmalatçı/BOM sektör modeli (Faz 3) + hizmet-işletmesi preset'i.
-14. GraphQL'e modül-bazlı RBAC (SEC-06).
+14. ~~GraphQL'e modül-bazlı RBAC (SEC-06).~~ ✅ ÇÖZÜLDÜ (§0)
 
 ---
 
@@ -451,7 +452,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
 | Data Integrity | 80 | `@Version` + atomik numaratör + idempotency index + FK guard'ları; numaratör rollback boşluğu. |
 | Security | 66 | JWT + RBAC + audit listener iyi; ✅ sır API sızıntısı kapatıldı + güvenlik parametreleri APPROVE'a çekildi; kalan: at-rest plaintext, ADMIN bypass, webhook secret zayıf. |
-| Authorization | 67 | İki RBAC katmanı çalışıyor (union); ✅ güvenlik parametreleri APPROVE; kalan: SYSTEM tam alt-modül bölmesi yok, GraphQL RBAC şüpheli. |
+| Authorization | 70 | İki RBAC katmanı çalışıyor (union); ✅ güvenlik parametreleri APPROVE + ✅ GraphQL modül RBAC; kalan: SYSTEM tam alt-modül bölmesi yok, ADMIN blanket. |
 | Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
 | Configuration Management | 60 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (sır at-rest plaintext, scope yok); ✅ girdi validasyonu + ikincil hesap kodları eklendi (§0). |
@@ -987,7 +988,7 @@ KOBİ ERP başlangıç seviyesi".
 | SEC-018 | JWT `none` algoritması | 401 | jjwt reddi | 🟢 PASS | `[CODE]` |
 | SEC-019 | JWT başka şirketin companyId claim'i | server companyId kullanır | `CurrentUser` — claim'e güvenmez? doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
 | SEC-020 | GraphQL permitAll | `GraphQlAuthInterceptor` Bearer doğrular | auth bypass YOK | 🟢 PASS | `[CODE]` |
-| SEC-021 | GraphQL modül RBAC | resolver'da yetki | interceptor yalnız kimlik → RBAC şüpheli | 🟠 UNVERIFIED | `[CODE]` SEC-06 |
+| SEC-021 | GraphQL modül RBAC | resolver'da yetki | ✅ `customers/invoices`→SALES.VIEW, `products`→INV/SALES/PURCH; yetkisiz→FORBIDDEN | 🟢 PASS | `[TEST]` §0 |
 | SEC-022 | GraphQL introspection açık | prod'da kapalı ideal | `SYS_GRAPHQL_ENABLED` | 🟡 MEDIUM | `[CODE]` |
 | SEC-023 | GraphQL derinlik/batch saldırısı | limit | doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
 | SEC-024 | IDOR — `GET /api/invoices/{id}` başka şirket | 404/403 | `companyId` filtreli sorgu | 🟢 PASS | `[CODE]` |
@@ -1633,7 +1634,7 @@ KOBİ ERP başlangıç seviyesi".
 | 10 | WF-01 / WF-51 | 🟡 MEDIUM | Genel workflow engine yok | Tüm state machine Java sınıfı | Yeni statü/sektörel akış = kod değişikliği |
 | 11 | HC-04 / JRN-27 | 🟡 MEDIUM | 691/692 kurumlar vergisi karşılığı yok | Hiç modellenmemiş | Kurumlar vergisi tahakkuku manuel |
 | 12 | ~~SEC-05~~ | ✅ ÇÖZÜLDÜ | Webhook secret `V138` ile 64-hex rastgele | — | — |
-| 13 | SEC-06 | 🔵 LOW | GraphQL modül RBAC şüpheli | `GraphQlAuthInterceptor` yalnız kimlik | GraphQL'de yetki bypass olasılığı (doğrulanmalı) |
+| 13 | ~~SEC-06~~ | ✅ ÇÖZÜLDÜ | GraphQL sorgularına modül RBAC eklendi (§0) | — | — |
 | 14 | REG-10 | 🔵 LOW | `findAll().filter(companyId)` kalıntıları | `FinanceReportController`/graphql | Yüksek hacimde performans |
 | 15 | CON-04 | 🔵 LOW | Eş zamanlı aynı Idempotency-Key → 400 opak | 23505 zarif ele alınmıyor | UX pürüzü (sıralı retry çalışır) |
 
@@ -1694,7 +1695,7 @@ Aşağıdakiler **gap SANILDI ama kod incelemesiyle çürütüldü** — rapora 
 | "Parametre değişiklikleri audit'lenmiyor" (`SystemParameterController`'da audit çağrısı yok) | `HibernateAuditListener` `SYSTEMPARAMETER_UPDATED/CREATED` generic yazıyor (253 satır) |
 | "Numaratör SELECT+UPDATE yarışı var" | Tek atomik `UPDATE...RETURNING` — race-safe |
 | "e-Fatura webhook auth bypass (permitAll)" | `EInvoiceWebhookSecurityService` X-Signature doğruluyor (secret zayıf ama var) |
-| "GraphQL auth bypass (permitAll)" | `GraphQlAuthInterceptor` Bearer token doğruluyor (RBAC ayrı konu → SEC-06) |
+| "GraphQL auth bypass (permitAll)" | `GraphQlAuthInterceptor` Bearer token doğruluyor; modül RBAC ✅ §0'da eklendi (SEC-06) |
 | "Fatura iptali storno atlıyor" (eski BUG-0001) | madde 145'te düzeltilmiş — REVERSAL_ENTRY tam ters fiş |
 | "COGS 153 hardcoded" (eski BUG-0002) | madde 145'te `{VAT_SUBACCOUNT_153}` token'a çevrilmiş |
 | "Dönem sonu 690 kapatılmıyor" | madde 146'da 690→590/591 MAHSUP zinciri eklenmiş |

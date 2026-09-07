@@ -2107,11 +2107,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `FinanceJournalPostingService` (`FIN_ROUNDING_GAIN/LOSS_ACCOUNT`). Bu servisler bilinçli
     olarak `PostingRuleEngine` yerine doğrudan `JournalEntry` kuruyor (bkz. `FinanceJournal
     PostingService` javadoc) — parametrik hesap kodu bu boşluğu pratikte kapatıyor.
-  - **Doğrulama:** `mvn -o test` **413/413 BUILD SUCCESS** (yeni testler: parametre validasyon 17,
-    `notice_incomeTax_isProgressive`, `dispose_usesParametricGainAccount`); `npm run build` temiz.
-    Migrationlar V136 (ölü param) + V137 (ikincil hesaplar).
-  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 (SYSTEM alt-yetkileri), TXN-01
-    (numaratör gap), SEC-01-R (sır at-rest şifreleme), WF-* (workflow engine) — `test.md`'de duruyor.
+  - **SEC-02** (kısmi) — `SYSTEM` modülü tek bloktu. `RbacGuardInterceptor.resolveLevel`:
+    `PUT /api/settings/parameters/{SEC_*, *PASSWORD, *_SECRET, *_API_KEY, *_TOKEN}` artık
+    `SYSTEM.APPROVE` ister (EDIT yetmez).
+  - **SEC-05** — `E_INTEGRATION_WEBHOOK_SECRET` placeholder `SUPER-SECRET-KEY`. `V138`:
+    yapılandırılmamış şirketlerde 64-hex rastgele değere çevrilir.
+  - **SEC-06** — GraphQL sorguları modül RBAC uygulamıyordu. `GraphQlQueryController`:
+    `customers/invoices`→SALES.VIEW, `products`→INV/SALES/PURCH.VIEW; `GraphQlExceptionResolver`
+    → FORBIDDEN.
+  - **HC-14** — bordro saatlik ücret böleni `225` → `HR_MONTHLY_WORK_HOURS` parametresi
+    (effective-date, varsayılan 225). `V139` seed.
+  - **Doğrulama:** `mvn -o test` **BUILD SUCCESS** (yeni: parametre validasyon 17,
+    `notice_incomeTax_isProgressive`, `dispose_usesParametricGainAccount`,
+    `systemEditRole_...butNotSecurityParam`, `graphQlQuery_enforcesModuleRbac`); `npm run build`
+    temiz. Migrationlar V136 (ölü param) → V139 (bordro saati).
+  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 tam alt-yetkiler, TXN-01
+    (numaratör gap), SEC-01-R (sır at-rest şifreleme), WF-* (workflow engine), REG-10 (perf) —
+    `test.md`'de duruyor.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

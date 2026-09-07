@@ -72,6 +72,33 @@ class GraphQlQueryControllerTest {
         assertThat(result.getResponse().getStatus()).isEqualTo(401);
     }
 
+    /**
+     * bkz. test.md SEC-06 - GraphQL sorguları modül RBAC'i de uygular. SALES yetkisi olmayan
+     * bir rol {@code customers}/{@code invoices} çekemez (eskiden yalnızca şirket izolasyonu vardı).
+     */
+    @Test
+    void graphQlQuery_enforcesModuleRbac_notJustCompanyIsolation() throws Exception {
+        Customer customer = new Customer();
+        customer.setCompanyId(COMPANY_ID);
+        customer.setCustomerCode("GQL-RBAC-1");
+        customer.setCompanyName("SEC06 Müşteri");
+        customer.setCreatedAt(LocalDateTime.now());
+        customerRepository.save(customer);
+
+        User depo = new User();
+        depo.setCompanyId(COMPANY_ID);
+        depo.setUsername("graphql.depo.norbac");
+        depo.setFullName("Depo");
+        depo.setRole(UserRole.DEPO_SORUMLUSU);
+        String token = jwtService.generateToken(userRepository.save(depo), null);
+
+        MvcResult result = performGraphQl(token, "{ customers { companyName } }");
+        assertThat(result.getResponse().getStatus()).isEqualTo(200); // GraphQL hataları 200 gövdesinde
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).contains("\"errors\"");
+        assertThat(body).doesNotContain("SEC06 Müşteri");
+    }
+
     private MvcResult performGraphQl(String token, String query) throws Exception {
         var requestBuilder = post("/graphql").contentType("application/json").content("{\"query\":\"" + query + "\"}");
         if (token != null) {
