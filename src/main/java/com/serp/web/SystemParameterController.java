@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.*;
 public class SystemParameterController {
 
     private final SystemParameterRepository systemParameterRepository;
+    private final com.serp.service.ParameterConstraintChecker parameterConstraintChecker;
 
     /**
      * bkz. test.md SEC-01 - {@code SMTP_PASSWORD}, {@code E_INTEGRATION_WEBHOOK_SECRET},
@@ -37,8 +38,11 @@ public class SystemParameterController {
      */
     static final String SECRET_MASK = "********";
 
-    public SystemParameterController(SystemParameterRepository systemParameterRepository) {
+    public SystemParameterController(
+            SystemParameterRepository systemParameterRepository,
+            com.serp.service.ParameterConstraintChecker parameterConstraintChecker) {
         this.systemParameterRepository = systemParameterRepository;
+        this.parameterConstraintChecker = parameterConstraintChecker;
     }
 
     /** paramKey bir sir (parola / secret / api key / token) mi? */
@@ -133,6 +137,8 @@ public class SystemParameterController {
                             .map(def -> ParameterValueValidator.validateAndNormalize(def, incoming))
                             .orElseGet(() -> ParameterValueValidator.validateAndNormalize(
                                     param.getDataType(), param.getEnumOptions(), incoming));
+                    // bkz. test.md FP-01 FAZ 3 - katalog REQUIRES/CONFLICTS tutarlılık kuralları
+                    parameterConstraintChecker.check(companyId, paramKey, normalized);
                     param.setParamValue(normalized);
                     param.setUpdatedBy(CurrentUser.get().userId());
                     param.setUpdatedAt(LocalDateTime.now());

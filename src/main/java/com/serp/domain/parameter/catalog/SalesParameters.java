@@ -124,7 +124,10 @@ final class SalesParameters {
         of("SALES_INV_STOCK_DEDUCT_MOMENT", SALES, ENUM, "ON_APPROVE").enumOpts("ON_SAVE,ON_APPROVE,ON_DELIVERY_NOTE")
             .title("Stok Düşme Anı")
             .desc("Satış faturasındaki ürünlerin stoktan ne zaman düşüleceği: kayıt anında, onay anında, ya da irsaliye kesildiğinde.")
-            .consumedBy("service.SalesInvoiceService").build(),
+            .consumedBy("service.SalesInvoiceService")
+            .requires("ON_DELIVERY_NOTE", "SALES_OPEN_DELIVERY_NOTE_ENABLED", "true",
+                "Stok düşme anı 'İrsaliye kesildiğinde' seçildiğinde açık irsaliye akışı aktif olmalıdır (SALES_OPEN_DELIVERY_NOTE_ENABLED = true).")
+            .build(),
 
         of("SALES_OPEN_DELIVERY_NOTE_ENABLED", SALES, BOOLEAN, "true").title("Açık İrsaliye Aktif mi?")
             .desc("Faturasız (açık) irsaliye kesme akışı kullanıma açılsın mı?")
@@ -159,6 +162,8 @@ final class SalesParameters {
 
         of("SALES_VAN_SALES_DOCUMENT_TYPE", SALES, ENUM, "OPEN_DELIVERY_NOTE").enumOpts("OPEN_DELIVERY_NOTE,DIRECT_INVOICE")
             .title("Sıcak Satış Belge Tipi")
+            .requires("OPEN_DELIVERY_NOTE", "SALES_OPEN_DELIVERY_NOTE_ENABLED", "true",
+                "Sıcak satış belge tipi 'Açık irsaliye' seçildiğinde açık irsaliye akışı aktif olmalıdır (SALES_OPEN_DELIVERY_NOTE_ENABLED = true).")
             .desc("Sıcak satış tamamlandığında hangi belge türü kesilsin: açık irsaliye, ya da doğrudan fatura.")
             .consumedBy("service.VanSalesService").build(),
 

@@ -387,6 +387,15 @@ export interface SystemParameter {
   consumedBy?: string[]
 }
 
+/** bkz. test.md FP-01 FAZ 3 - katalog REQUIRES/CONFLICTS kuralı. */
+export interface ParameterRule {
+  kind: 'REQUIRES' | 'CONFLICTS'
+  whenValue?: string | null
+  otherKey: string
+  otherValue: string
+  message: string
+}
+
 /** bkz. test.md FP-01 - GET /api/settings/parameter-catalog çıktısı. */
 export interface ParameterCatalogEntry {
   paramKey: string
@@ -406,6 +415,8 @@ export interface ParameterCatalogEntry {
   secret: boolean
   dependsOn: string[]
   conflictsWith: string[]
+  /** bkz. test.md FP-01 FAZ 3 - değer-duyarlı tutarlılık kuralları. */
+  rules?: ParameterRule[]
   /** Bu şirket için kaydedilmiş değer (yoksa null = katalog varsayılanı geçerli). Secret ise maske. */
   currentCompanyValue?: string | null
   bound: boolean

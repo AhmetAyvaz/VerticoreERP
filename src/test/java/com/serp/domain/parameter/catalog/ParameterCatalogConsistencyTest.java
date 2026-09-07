@@ -132,6 +132,34 @@ class ParameterCatalogConsistencyTest {
     }
 
     @Test
+    void ruleTargetsReferenceExistingKeys() {
+        List<String> bad = new java.util.ArrayList<>();
+        for (ParameterDefinition def : ParameterCatalog.ALL) {
+            for (var rule : def.rules()) {
+                if (!ParameterCatalog.isKnown(rule.otherKey())) {
+                    bad.add(def.key() + " -> " + rule.otherKey());
+                }
+            }
+        }
+        assertThat(bad).as("ParameterRule.otherKey katalogda yok").isEmpty();
+    }
+
+    @Test
+    void everyFamilyKeyExampleSynthesizesConsistently() {
+        // aile örnekleri: sentezlenen tanım kendi validator'ından geçmeli
+        List<String> samples = List.of(
+                "POS_ACCT_NAKIT", "HR_DISABILITY_DEDUCTION_1", "HR_SGK_INCENTIVE_5510_RATE");
+        for (String key : samples) {
+            ParameterDefinition def = ParameterCatalog.byKey(key).orElseThrow(
+                    () -> new AssertionError("aile sentezi başarısız: " + key));
+            assertThat(def.bound()).as(key + " aile tüketicisi").isTrue();
+            if (def.defaultValue() != null && !def.defaultValue().isEmpty()) {
+                ParameterValueValidator.validateAndNormalize(def, def.defaultValue());
+            }
+        }
+    }
+
+    @Test
     void everySeededModuleIsInModuleEnum() {
         Set<String> bad = new TreeSet<>();
         for (SystemParameter row : repo.findByCompanyId(TEMPLATE_COMPANY)) {

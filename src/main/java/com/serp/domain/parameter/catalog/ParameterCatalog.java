@@ -44,12 +44,25 @@ public final class ParameterCatalog {
         BY_KEY = Map.copyOf(map);
     }
 
+    /**
+     * Tam eşleşme; yoksa runtime'da string birleştirmeyle üretilen key'ler için
+     * {@link ParameterFamily} şablonundan sentezlenmiş tanım.
+     */
     public static Optional<ParameterDefinition> byKey(String key) {
-        return Optional.ofNullable(BY_KEY.get(key));
+        ParameterDefinition exact = BY_KEY.get(key);
+        if (exact != null) {
+            return Optional.of(exact);
+        }
+        return ParameterFamily.synthesize(key);
+    }
+
+    /** Katalogda açıkça listelenen key'ler (aile sentezi HARİÇ). */
+    public static boolean isExplicit(String key) {
+        return BY_KEY.containsKey(key);
     }
 
     public static boolean isKnown(String key) {
-        return BY_KEY.containsKey(key);
+        return BY_KEY.containsKey(key) || ParameterFamily.isFamilyKey(key);
     }
 
     public static List<ParameterDefinition> forModule(ParameterModule module) {

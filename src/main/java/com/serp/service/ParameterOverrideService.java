@@ -22,9 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ParameterOverrideService {
 
     private final ParameterValueRepository repository;
+    private final ParameterConstraintChecker constraintChecker;
 
-    public ParameterOverrideService(ParameterValueRepository repository) {
+    public ParameterOverrideService(ParameterValueRepository repository, ParameterConstraintChecker constraintChecker) {
         this.repository = repository;
+        this.constraintChecker = constraintChecker;
     }
 
     public List<ParameterOverrideDto> listOpen(Long companyId, String key) {
@@ -53,6 +55,11 @@ public class ParameterOverrideService {
         Long scopeId = scopeType.requiresScopeId() ? req.getScopeId() : null;
 
         String normalized = ParameterValueValidator.validateAndNormalize(def, req.getValue());
+        // bkz. test.md FP-01 FAZ 3 - katalog REQUIRES/CONFLICTS kuralları (şirket kapsamında;
+        // alt kapsam kurallari henuz katalogda tanimli degil).
+        if (scopeType == ScopeType.COMPANY) {
+            constraintChecker.check(companyId, key, normalized);
+        }
         LocalDate validFrom = req.getValidFrom() != null ? req.getValidFrom() : LocalDate.now();
         if (req.getValidTo() != null && !req.getValidTo().isAfter(validFrom)) {
             throw new IllegalArgumentException("Bitiş tarihi başlangıçtan sonra olmalıdır.");

@@ -96,6 +96,16 @@ export function ParameterCard({
           )}
         </div>
         {entry.description && <div className="parameter-card-description">{entry.description}</div>}
+        {entry.rules && entry.rules.length > 0 && (
+          <ul className="parameter-card-description" style={{ margin: '2px 0 0', paddingLeft: 16, color: 'var(--color-text-muted, #888)' }}>
+            {entry.rules.map((r, i) => (
+              <li key={i}>
+                <Info size={11} style={{ verticalAlign: -1, marginRight: 3 }} />
+                {r.message}
+              </li>
+            ))}
+          </ul>
+        )}
         <code className="parameter-card-key">{entry.paramKey}</code>
         {localError && <div className="parameter-card-description" style={{ color: 'var(--color-danger, #dc2626)' }}>{localError}</div>}
         {scopeCapable && (

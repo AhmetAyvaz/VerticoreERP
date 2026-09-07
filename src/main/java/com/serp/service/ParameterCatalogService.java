@@ -64,6 +64,15 @@ public class ParameterCatalogService {
         dto.setSecret(def.secret());
         dto.setDependsOn(def.dependsOn());
         dto.setConflictsWith(def.conflictsWith());
+        dto.setRules(def.rules().stream().map(r -> {
+            ParameterCatalogEntryDto.RuleDto rd = new ParameterCatalogEntryDto.RuleDto();
+            rd.setKind(r.kind().name());
+            rd.setWhenValue(r.whenValue());
+            rd.setOtherKey(r.otherKey());
+            rd.setOtherValue(r.otherValue());
+            rd.setMessage(r.message());
+            return rd;
+        }).toList());
         dto.setBound(def.bound());
         dto.setKnown(true);
         if (row != null && row.getParamValue() != null) {

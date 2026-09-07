@@ -2132,7 +2132,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - Faz 1+ (açık): SEC-01-R (sır at-rest şifreleme — SERP_SECRET_KEY ops ön koşulu), SEC-02 tam
     alt-modül bölmesi, çoklu-şirket/BOM, Workflow Engine (§15) — `test.md`'de duruyor.
 
-- [ ] 149. feat: **Dinamik Parametre Motoru — FAZ 1: Kod Tanımlı Parametre Kataloğu** (test.md FP-01, §14).
+- [ ] 149. feat: **Dinamik Parametre Motoru** (test.md FP-01, §14) — FAZ 1 + FAZ 2 + FAZ 3 (kısmi) ✅ · kalan: bordro effective-date birleştirme + legacy kolon drop.
   Kullanıcı yönergesi: "FP-01 ile başlayalım." Plan `.claude/plans/delightful-jumping-nygaard.md`.
   - **Katalog** (`com.serp.domain.parameter.catalog`, `ScreenRegistry` idiomu — DB tablosu YOK):
     `ScopeType` (8 kapsam), `ParameterModule` (9), `ParameterDefinition` (record + akıcı kurucu),
@@ -2178,8 +2178,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `ParameterCard` → "Kapsam Bazlı Ayarlar" butonu (yalnız `scopeLevels`'da COMPANY dışı scope varsa).
     Test: `ParameterResolverTest` (8 - öncelik merdiveni, tarih pencereleri, kapalı override),
     `ParameterOverride{Controller}Test`. `mvn -o test` **448/448**, `npm run build` temiz.
-  - **FAZ 3 (ayrı onay)**: depends_on/conflicts_with enforcement + dinamik-key aileleri
-    (`POS_ACCT_*`) + `payroll_parameter_versions` birleştirme + legacy kolon temizliği.
+  - **FAZ 3 (kısmi)** ✅ (aynı oturum): **`ParameterFamily`** — runtime'da string birleştirmeyle
+    üretilen key'ler için şablon aile: `POS_ACCT_*` (STRING, hesap kodu regex), `HR_DISABILITY_
+    DEDUCTION_*` (DECIMAL, TL), `HR_SGK_INCENTIVE_*_RATE` (DECIMAL, %). `ParameterCatalog.byKey`
+    tam eşleşme yoksa `ParameterFamily.synthesize` ile `ParameterDefinition` üretir; `isKnown` aile
+    key'lerini kapsar, yeni `isExplicit` yalnız açıkça listelenenler. **`ParameterRule`** (record:
+    `kind` REQUIRES/CONFLICTS, `whenValue`, `otherKey`, `otherValue`, `message`) — katalog builder
+    `.requires(...)` / `.conflicts(...)`. **`ParameterConstraintChecker`** (`@Component`) — iki
+    yönlü: (ileri) yazılan parametrenin kuralları sibling'lerin MEVCUT değerine karşı; (geri) bu
+    key'e `otherKey` ile işaret eden başka parametrelerin kuralları, `proposedValue` "other" tarafı.
+    `BusinessRuleViolationException` (→ 409). Devrede: `SystemParameterController.update` +
+    `ParameterOverrideService.create` (yalnız COMPANY kapsamı — alt kapsam kuralları henüz yok).
+    İlk gerçek kurallar: `SALES_INV_STOCK_DEDUCT_MOMENT=ON_DELIVERY_NOTE` ve
+    `SALES_VAN_SALES_DOCUMENT_TYPE=OPEN_DELIVERY_NOTE` ⇒ `SALES_OPEN_DELIVERY_NOTE_ENABLED=true`.
+    Kurallar `ParameterCatalogEntryDto.rules` (nested `RuleDto`) + FE `types.ts` `ParameterRule` +
+    `ParameterCard` uyarı listesi. Test: `ParameterConstraintCheckerTest` (3 - ileri/geri/ilgisiz),
+    `ParameterCatalogConsistencyTest` +2 (`ruleTargetsReferenceExistingKeys`,
+    `everyFamilyKeyExampleSynthesizesConsistently`). `mvn -o test` **453/453**, `npm run build` temiz.
+  - **FAZ 3 kalan (ayrı dikkatli adım)**: `payroll_parameter_versions` → `parameter_value`
+    birleştirmesi (golden-value net/brüt regresyon riski); legacy kolon drop
+    (`warehouses.allow_negative_stock`, `is_active_logic`); `CreateSystemParameterRequest` deprecated alanları.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

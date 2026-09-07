@@ -32,6 +32,21 @@ public class ParameterCatalogEntryDto {
     private boolean secret;
     private List<String> dependsOn;
     private List<String> conflictsWith;
+    /** bkz. test.md FP-01 FAZ 3 - değer-duyarlı tutarlılık kuralları (UI grey-out / uyarı). */
+    private List<RuleDto> rules;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class RuleDto {
+        /** {@code REQUIRES} | {@code CONFLICTS} */
+        private String kind;
+        /** Bu parametre bu değere ayarlanınca kural tetiklenir ({@code null} = her değer). */
+        private String whenValue;
+        private String otherKey;
+        private String otherValue;
+        private String message;
+    }
 
     /** Bu şirket için {@code system_parameters}'ta kaydedilmiş değer (yoksa {@code null} = katalog varsayılanı geçerli). Secret ise maske. */
     private String currentCompanyValue;

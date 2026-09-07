@@ -37,7 +37,8 @@ public record ParameterDefinition(
         boolean advanced,
         boolean secret,
         List<String> dependsOn,
-        List<String> conflictsWith) {
+        List<String> conflictsWith,
+        List<ParameterRule> rules) {
 
     public ParameterDefinition {
         if (key == null || key.isBlank()) {
@@ -52,6 +53,7 @@ public record ParameterDefinition(
                 : List.copyOf(scopeLevels);
         dependsOn = dependsOn == null ? List.of() : List.copyOf(dependsOn);
         conflictsWith = conflictsWith == null ? List.of() : List.copyOf(conflictsWith);
+        rules = rules == null ? List.of() : List.copyOf(rules);
         if (dataType == ParameterDataType.ENUM && (enumOptions == null || enumOptions.isBlank())) {
             throw new IllegalArgumentException(key + ": ENUM tipi için enumOptions zorunlu");
         }
@@ -85,6 +87,7 @@ public record ParameterDefinition(
         private boolean secret;
         private List<String> dependsOn = List.of();
         private List<String> conflictsWith = List.of();
+        private final java.util.ArrayList<ParameterRule> rules = new java.util.ArrayList<>();
 
         private Builder(String key, ParameterModule module, ParameterDataType dataType, String defaultValue) {
             this.key = key;
@@ -108,10 +111,22 @@ public record ParameterDefinition(
         public Builder dependsOn(String... d) { this.dependsOn = List.of(d); return this; }
         public Builder conflictsWith(String... c) { this.conflictsWith = List.of(c); return this; }
 
+        /** bu parametre {@code whenValue}'ya ayarlanınca {@code otherKey == otherValue} olmalı. */
+        public Builder requires(String whenValue, String otherKey, String otherValue, String message) {
+            rules.add(new ParameterRule(ParameterRule.Kind.REQUIRES, whenValue, otherKey, otherValue, message));
+            return this;
+        }
+
+        /** bu parametre {@code whenValue}'ya ayarlanınca {@code otherKey != otherValue} olmalı. */
+        public Builder conflicts(String whenValue, String otherKey, String otherValue, String message) {
+            rules.add(new ParameterRule(ParameterRule.Kind.CONFLICTS, whenValue, otherKey, otherValue, message));
+            return this;
+        }
+
         public ParameterDefinition build() {
             return new ParameterDefinition(key, module, dataType, defaultValue, enumOptions, unitLabel,
                     displayTitle, description, consumedBy, min, max, regex, scopeLevels, advanced, secret,
-                    dependsOn, conflictsWith);
+                    dependsOn, conflictsWith, List.copyOf(rules));
         }
     }
 }
