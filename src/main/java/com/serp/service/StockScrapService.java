@@ -29,9 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StockScrapService {
 
-    private static final String EXPENSE_ACCOUNT = "689.05";
-    private static final String STOCK_ACCOUNT = "153.01";
-    private static final String VAT_ACCOUNT = "391.20";
+    // bkz. test.md HC-01 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
+    // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
+    private static final String DEFAULT_EXPENSE_ACCOUNT = "689.05";
+    private static final String DEFAULT_STOCK_ACCOUNT = "153.01";
+    private static final String DEFAULT_VAT_ACCOUNT = "391.20";
 
     private final StockScrapRepository repository;
     private final StockScrapItemRepository itemRepository;
@@ -40,11 +42,13 @@ public class StockScrapService {
     private final FinanceJournalPostingService financeJournalPostingService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final StockCostService stockCostService;
+    private final SystemParameterService systemParameterService;
 
     public StockScrapService(StockScrapRepository repository, StockScrapItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             FinanceJournalPostingService financeJournalPostingService,
-            DocumentNumberGenerator documentNumberGenerator, StockCostService stockCostService) {
+            DocumentNumberGenerator documentNumberGenerator, StockCostService stockCostService,
+            SystemParameterService systemParameterService) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -52,6 +56,7 @@ public class StockScrapService {
         this.financeJournalPostingService = financeJournalPostingService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.stockCostService = stockCostService;
+        this.systemParameterService = systemParameterService;
     }
 
     public List<StockScrapDocument> list(Long companyId) {
@@ -100,12 +105,16 @@ public class StockScrapService {
                     StockMovementType.FIRE_ZAYI, saved.getId(), it.getQuantity(), it.getUnitCost());
         }
 
+        String expenseAccount = systemParameterService.getString(companyId, "INV_SCRAP_EXPENSE_ACCOUNT", DEFAULT_EXPENSE_ACCOUNT);
+        String stockAccount = systemParameterService.getString(companyId, "INV_SCRAP_STOCK_ACCOUNT", DEFAULT_STOCK_ACCOUNT);
+        String vatAccount = systemParameterService.getString(companyId, "INV_SCRAP_VAT_ACCOUNT", DEFAULT_VAT_ACCOUNT);
+
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.debit(EXPENSE_ACCOUNT, totalCost));
-        lines.add(Line.credit(STOCK_ACCOUNT, totalCost));
+        lines.add(Line.debit(expenseAccount, totalCost));
+        lines.add(Line.credit(stockAccount, totalCost));
         if (totalVat.signum() > 0) {
-            lines.add(Line.debit(EXPENSE_ACCOUNT, totalVat));
-            lines.add(Line.credit(VAT_ACCOUNT, totalVat));
+            lines.add(Line.debit(expenseAccount, totalVat));
+            lines.add(Line.credit(vatAccount, totalVat));
         }
         JournalEntry entry = financeJournalPostingService.post(companyId, saved.getDocumentDate(),
                 PostingEventType.STOCK_SCRAP_POSTED, saved.getId(),

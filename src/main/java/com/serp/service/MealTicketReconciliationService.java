@@ -66,7 +66,7 @@ public class MealTicketReconciliationService {
     public MealTicketProvider saveProvider(Long companyId, MealTicketProvider p) {
         p.setCompanyId(companyId);
         if (p.getReceivableAccount() == null || p.getReceivableAccount().isBlank()) {
-            p.setReceivableAccount("108.02");
+            p.setReceivableAccount(defaultReceivableAccount(companyId));
         }
         return providerRepository.save(p);
     }
@@ -85,7 +85,7 @@ public class MealTicketReconciliationService {
         p.setCommissionVatRate(nz(patch.getCommissionVatRate()));
         p.setReceivableAccount(
                 patch.getReceivableAccount() == null || patch.getReceivableAccount().isBlank()
-                        ? "108.02" : patch.getReceivableAccount());
+                        ? defaultReceivableAccount(companyId) : patch.getReceivableAccount());
         p.setSettlementBankAccountId(patch.getSettlementBankAccountId());
         p.setSettlementDay(patch.getSettlementDay());
         return providerRepository.save(p);
@@ -228,6 +228,12 @@ public class MealTicketReconciliationService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** bkz. test.md HC-05 - firma alacak hesabi belirtilmezse kullanilan varsayilan;
+     * MEAL_TICKET_RECEIVABLE_ACCOUNT parametresinden (V137), yoksa 108.02. */
+    private String defaultReceivableAccount(Long companyId) {
+        return systemParameterService.getString(companyId, "MEAL_TICKET_RECEIVABLE_ACCOUNT", "108.02");
     }
 
     public record Preview(Long providerId, String providerName, int paymentCount,

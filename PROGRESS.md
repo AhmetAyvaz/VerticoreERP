@@ -2094,10 +2094,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **FP-04** — `V136` migration: kod akışında (backend + frontend grep) okunmayan 17 parametre
     `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti. Denetim hatası düzeltildi:
     `SEC_SESSION_TIMEOUT_MINUTES` aslında FE `AuthContext`'te kullanılıyor (madde 135), listeden çıktı.
-  - **Doğrulama:** `mvn -o test` **410/410 BUILD SUCCESS** (yeni: `ParameterValueValidatorTest` 9 +
-    `SystemParameterControllerValidationTest` 8); `npm run build` temiz.
-  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 (SYSTEM alt-yetkileri), HC-01..05
-    (posting_rules genişletme), TXN-01 (numaratör gap), HC-15, SEC-01-R — `test.md`'de duruyor.
+  - **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabitti. `SeveranceService`: ihbar +
+    kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.
+    progressiveIncomeTax`, ihbar+izin üst üste yığılır); damga oranı `HR_STAMP_TAX_RATE`
+    parametresinden (effective-date). Kıdem GVK m.25 istisnası korundu.
+  - **HC-01..HC-05** — ikincil yevmiye hesap kodları Java'da `static final` gömülüydü. `V137`:
+    13 hesap kodu `system_parameters`'a taşındı, mevcut sabitler VARSAYILAN olarak seed
+    (davranış değişmez). `StockScrapService` (`INV_SCRAP_EXPENSE/STOCK/VAT_ACCOUNT`),
+    `DepreciationService` (`ASSET_DISPOSAL_GAIN/LOSS_ACCOUNT`, `ASSET_REVALUATION_FUND_ACCOUNT`,
+    `ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT`), `FxRevaluationService` (`FX_REVAL_AR/AP_ACCOUNT`),
+    `MealTicketReconciliationService` (`MEAL_TICKET_RECEIVABLE_ACCOUNT`),
+    `FinanceJournalPostingService` (`FIN_ROUNDING_GAIN/LOSS_ACCOUNT`). Bu servisler bilinçli
+    olarak `PostingRuleEngine` yerine doğrudan `JournalEntry` kuruyor (bkz. `FinanceJournal
+    PostingService` javadoc) — parametrik hesap kodu bu boşluğu pratikte kapatıyor.
+  - **Doğrulama:** `mvn -o test` **413/413 BUILD SUCCESS** (yeni testler: parametre validasyon 17,
+    `notice_incomeTax_isProgressive`, `dispose_usesParametricGainAccount`); `npm run build` temiz.
+    Migrationlar V136 (ölü param) + V137 (ikincil hesaplar).
+  - Faz 1+ (açık): FP-01 (No-Code parametre motoru), SEC-02 (SYSTEM alt-yetkileri), TXN-01
+    (numaratör gap), SEC-01-R (sır at-rest şifreleme), WF-* (workflow engine) — `test.md`'de duruyor.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

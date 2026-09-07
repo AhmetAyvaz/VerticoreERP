@@ -49,18 +49,21 @@ public class FinanceJournalPostingService {
     private final DocumentSequenceService documentSequenceService;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
+    private final SystemParameterService systemParameterService;
 
     public FinanceJournalPostingService(
             JournalEntryRepository journalEntryRepository,
             DocumentNumberingService documentNumberingService,
             DocumentSequenceService documentSequenceService,
             AccountingPeriodLockService accountingPeriodLockService,
-            JournalVoucherTypeResolver journalVoucherTypeResolver) {
+            JournalVoucherTypeResolver journalVoucherTypeResolver,
+            SystemParameterService systemParameterService) {
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberingService = documentNumberingService;
         this.documentSequenceService = documentSequenceService;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.journalVoucherTypeResolver = journalVoucherTypeResolver;
+        this.systemParameterService = systemParameterService;
     }
 
     /** Bir yevmiye fisi satirini temsil eder; {@code partyType}/{@code partyId} yalnizca
@@ -95,7 +98,7 @@ public class FinanceJournalPostingService {
         // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.2 - eskiden Tahsilat/Ödeme akışı Mali
         // Yıl/ACCT_LOCK_DATE kontrolünü hiç yapmıyordu (bkz. JournalPostingService AYNI yorum).
         accountingPeriodLockService.assertNotLocked(companyId, entryDate);
-        List<Line> balanced = withRoundingBalanceLine(lines);
+        List<Line> balanced = withRoundingBalanceLine(companyId, lines);
 
         JournalEntry journalEntry = new JournalEntry();
         journalEntry.setCompanyId(companyId);
@@ -128,7 +131,7 @@ public class FinanceJournalPostingService {
         return journalEntryRepository.save(journalEntry);
     }
 
-    private List<Line> withRoundingBalanceLine(List<Line> lines) {
+    private List<Line> withRoundingBalanceLine(Long companyId, List<Line> lines) {
         BigDecimal debitTotal = sum(lines, true);
         BigDecimal creditTotal = sum(lines, false);
         BigDecimal diff = debitTotal.subtract(creditTotal).setScale(2, RoundingMode.HALF_UP);
@@ -139,15 +142,16 @@ public class FinanceJournalPostingService {
             throw new IllegalStateException(
                     "Fis dengesiz (kurus yuvarlamasinin cok otesinde bir fark): borc=" + debitTotal + " alacak=" + creditTotal);
         }
+        // bkz. test.md HC-03 - hesap kodlari V137 ile parametrik (FIN_ROUNDING_GAIN/LOSS_ACCOUNT).
+        String gainAccount = systemParameterService.getString(companyId, "FIN_ROUNDING_GAIN_ACCOUNT", "679.01");
+        String lossAccount = systemParameterService.getString(companyId, "FIN_ROUNDING_LOSS_ACCOUNT", "689.01");
         List<Line> withBalance = new ArrayList<>(lines);
         if (diff.compareTo(BigDecimal.ZERO) > 0) {
-            // Borc fazla -> alacak tarafina 689.01 (Diger Olagandisi Gider) ile DEGIL, Borc
-            // tarafi zaten buyuk oldugundan ALACAK tarafina bir "Diger Olagandisi Gelir"
-            // (679.01) satiri eklenerek dengelenir (gelir kaydi ALACAK bakiyeli calisir).
-            withBalance.add(Line.credit("679.01", diff.abs()));
+            // Borc fazla -> ALACAK tarafina bir "Diger Olagandisi Gelir" satiri eklenerek dengelenir.
+            withBalance.add(Line.credit(gainAccount, diff.abs()));
         } else {
-            // Alacak fazla -> borc tarafina 689.01 (Diger Olagandisi Gider) eklenir.
-            withBalance.add(Line.debit("689.01", diff.abs()));
+            // Alacak fazla -> borc tarafina "Diger Olagandisi Gider" eklenir.
+            withBalance.add(Line.debit(lossAccount, diff.abs()));
         }
         return withBalance;
     }

@@ -31,8 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FxRevaluationService {
 
-    private static final String AR_ACCOUNT = "120.01";
-    private static final String AP_ACCOUNT = "320.01";
+    // bkz. test.md HC-02 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
+    // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
+    private static final String DEFAULT_AR_ACCOUNT = "120.01";
+    private static final String DEFAULT_AP_ACCOUNT = "320.01";
 
     private final FxRevaluationRunRepository runRepository;
     private final FxRevaluationLineRepository lineRepository;
@@ -79,20 +81,22 @@ public class FxRevaluationService {
     /** Kaydetmeden değerleme satırlarını hesaplar (önizleme). */
     public List<FxRevaluationLine> preview(Long companyId, LocalDate valuationDate) {
         List<FxRevaluationLine> out = new ArrayList<>();
+        String arAccount = systemParameterService.getString(companyId, "FX_REVAL_AR_ACCOUNT", DEFAULT_AR_ACCOUNT);
+        String apAccount = systemParameterService.getString(companyId, "FX_REVAL_AP_ACCOUNT", DEFAULT_AP_ACCOUNT);
 
         for (var inv : invoiceRepository.findOpenForeignCurrency(companyId)) {
             BigDecimal booked = inv.getExchangeRate() != null && inv.getExchangeRate().signum() > 0
                     ? inv.getExchangeRate()
                     : safeRate(inv.getCurrency(), inv.getInvoiceDate());
             FxRevaluationLine l = buildLine("AR", inv.getId(),
-                    "Satış Fat. " + safe(inv.getInvoiceNumber()), AR_ACCOUNT,
+                    "Satış Fat. " + safe(inv.getInvoiceNumber()), arAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, true);
             if (l != null) out.add(l);
         }
         for (var inv : purchaseInvoiceRepository.findOpenForeignCurrency(companyId)) {
             BigDecimal booked = safeRate(inv.getCurrency(), inv.getInvoiceDate());
             FxRevaluationLine l = buildLine("AP", inv.getId(),
-                    "Alış Fat. " + safe(inv.getInvoiceNumber()), AP_ACCOUNT,
+                    "Alış Fat. " + safe(inv.getInvoiceNumber()), apAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, false);
             if (l != null) out.add(l);
         }

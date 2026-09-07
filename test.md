@@ -19,6 +19,8 @@
 | 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. 16 test. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
+| 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **HC-01..HC-05** — ikincil yevmiye hesap kodları Java'da `static final` gömülü | `V137`: 13 hesap kodu `system_parameters`'a taşındı, mevcut sabitler **varsayılan** olarak seed edildi (davranış değişmez). `StockScrapService` (`INV_SCRAP_*`), `DepreciationService` (`ASSET_DISPOSAL_GAIN/LOSS_ACCOUNT`, `ASSET_REVALUATION_FUND_ACCOUNT`, `ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT`), `FxRevaluationService` (`FX_REVAL_AR/AP_ACCOUNT`), `MealTicketReconciliationService` (`MEAL_TICKET_RECEIVABLE_ACCOUNT`), `FinanceJournalPostingService` (`FIN_ROUNDING_GAIN/LOSS_ACCOUNT`). Test: özelleştirilen hesap kodu yevmiyeye yansıyor. **Kalan:** bu servisler hâlâ `posting_rules` motorunu kullanmıyor (mimari karar — `FinanceJournalPostingService` javadoc); parametrik hesap kodu bu boşluğu pratikte kapatıyor. | _(bu oturum)_ |
 
 ---
 
@@ -37,7 +39,7 @@ Ancak bu denetim, **"parametrik görünen ama parametrik olmayan"** bir yüzeyi 
 | **Parametre güncelleme validasyonu** | ✅ **ÇÖZÜLDÜ** (§0 FP-02) — `ParameterValueValidator` artık tip + `enumOptions` üyelik + trim-normalize doğruluyor; `INV_ALLOW_NEGATIVE_STOCK="BANANA"` → 400. |
 | **Ölü parametreler** | 🟡 17 ölü parametre **✅ `V136` ile "Henüz Aktif Değil" işaretlendi** (§0 FP-04) → UI artık dürüst. `SEC_SESSION_TIMEOUT_MINUTES` yanlış tespitti (FE-enforced, düzeltildi). **Kalan:** işaretleme ≠ işlevsellik; `INV_MULTI_WAREHOUSE_ENABLED` / `SYS_COMPANY_MODE` gerçek parametriklik için ayrı proje. `FX_FORWARD_FILL_DAYS` / `EDEFTER_SUBMIT_MAX_RETRY` doğrulanmadı (kod sabiti olabilir). |
 | **Çekirdek yevmiye motoru** | 🟢 **PARAMETRİK** — `posting_rules` (43 event × `posting_rule_lines`) + `PostingRuleEngine` + `VatRateAccountRouter` (KDV-oranı token'ları). Fatura/iade/COGS/tahsilat/POS/bordro/kıdem/dönem-yansıtma **hesap planı değişince yeni hesaplarla çalışır**. |
-| **İkincil yevmiye kayıtları** | 🟠 **HARDCODE** — `posting_rules`'u BYPASS edip Java'da hesap kodu gömen servisler: `StockScrapService` (`689.05/153.01/391.20` `static final`), `FxRevaluationService` (`120.01/320.01/121.01/101.01/321.01/103.01/679.01/689.01`), `DepreciationService` (elden çıkarma `679.03/689.03`, yeniden değerleme `522.01`), `MealTicketReconciliationService` (`108.02` receivable + önizleme hesabı), `FiscalYearClosingService` (`590.01/591.01`), `PeriodEndClosingService` (690/590/591). |
+| **İkincil yevmiye kayıtları** | 🟡 Hesap kodları ✅ **`V137` ile parametrik** (§0 HC-01..05): `StockScrapService`, `DepreciationService`, `FxRevaluationService`, `MealTicketReconciliationService`, `FinanceJournalPostingService` artık `system_parameters`'tan okuyor (varsayılan = eski sabit). **Kalan:** bu servisler `posting_rules` motorunu değil doğrudan `JournalEntry` kurmayı sürdürüyor (bilinçli mimari — `FinanceJournalPostingService` javadoc); `FiscalYearClosingService`/`PeriodEndClosingService` `590.01/591.01` belgelenmiş sadeleştirme. |
 | **Workflow / state machine** | 🟠 **HARDCODE** — `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `EdefterStateTransitionService`, `CheckNoteController.ALLOWED_TRANSITIONS` hepsi Java sınıfı. Workflow engine yok; onay adımları `approval_rules` ile kısmen dinamik ama transition kuralları kod. |
 | **RBAC granülaritesi** | 🟠 3-seviye (VIEW/EDIT/APPROVE) × modül. `SYSTEM` modülü **tek blok**: `SYSTEM.EDIT` olan kullanıcı TÜM parametreleri (`SEC_*`, vergi oranları, hesap eşleşmeleri) değiştirebilir. Enum-rol `ADMIN` granular RBAC'i tamamen **bypass eder** (`if role == ADMIN return true` — hardcode). |
 | **Sır yönetimi** | 🟡 API sızıntısı ✅ kapatıldı (§0 SEC-01 — `/all` artık maskeliyor). **Kalan:** `SMTP_PASSWORD` / webhook secret / API key `system_parameters`'ta hâlâ at-rest plaintext (SEC-01-R). e-Defter sırları AES-GCM tabloda (madde 127) — o katman iyi. |
@@ -191,11 +193,11 @@ Integrations:  EInvoiceIntegratorClient (mock :8088) · e-Defter (abstraction, N
 
 | ID | Modül | Dosya:satır | Kural | Severity | Parametrik olmalı mı? | Sınıf |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| HC-01 | Stok Hurda | `StockScrapService.java:32-34` | `EXPENSE_ACCOUNT="689.05"`, `STOCK_ACCOUNT="153.01"`, `VAT_ACCOUNT="391.20"` `private static final` | 🟠 HIGH | **Evet** — `STOCK_SCRAP_POSTED` `posting_rules`'ta YOK; hesap planı değişince kırılır | 🔴 HARD CODED BUSINESS RULE |
-| HC-02 | Kur Değerleme | `FxRevaluationService.java:34-35,169-170` | `AR_ACCOUNT="120.01"`, `AP_ACCOUNT="320.01"`, çek hesapları `121.01/101.01/321.01/103.01` `static final` | 🟠 HIGH | **Evet** — `FX_REVALUATION_POSTED` kuralı var ama servis token yerine sabit kod veriyor | 🔴 HARD CODED |
-| HC-03 | Finans Kur Farkı | `FinanceJournalPostingService.java:147,150` | `679.01` (kur farkı geliri), `689.01` (kur farkı gideri) sabit | 🟠 HIGH | **Evet** | 🔴 HARD CODED |
-| HC-04 | Amortisman/Duran Varlık | `DepreciationService.java:221,223,258` | Elden çıkarma kâr `679.03` / zarar `689.03`; yeniden değerleme `522.01` sabit | 🟠 HIGH | **Evet** — `ASSET_DISPOSAL_POSTED` / `ASSET_REVALUATION_POSTED` `posting_rules`'ta YOK | 🔴 HARD CODED |
-| HC-05 | Yemek Çeki | `MealTicketReconciliationService.java:69,88` | Alacak hesabı `108.02` sabit (önizleme + kayıt); komisyon hesapları parametrik ama receivable değil | 🟡 MEDIUM | **Evet** (kısmi) | 🔴 HARD CODED (kısmi) |
+| HC-01 | ✅ ÇÖZÜLDÜ (§0) | `StockScrapService` | `INV_SCRAP_EXPENSE_ACCOUNT` / `_STOCK_ACCOUNT` / `_VAT_ACCOUNT` (V137, varsayılan = 689.05/153.01/391.20) | — | — | 🟢 |
+| HC-02 | ✅ ÇÖZÜLDÜ (§0) | `FxRevaluationService` | `FX_REVAL_AR_ACCOUNT` / `FX_REVAL_AP_ACCOUNT` (V137). Çek hesapları (121.01/101.01/321.01/103.01) zaten `FIN_CEK/SENET_*` fallback'liydi. | — | — | 🟢 |
+| HC-03 | ✅ ÇÖZÜLDÜ (§0) | `FinanceJournalPostingService` | `FIN_ROUNDING_GAIN_ACCOUNT` / `FIN_ROUNDING_LOSS_ACCOUNT` (V137). Not: bunlar yalnız ≤1 TL kuruş-yuvarlama satırı. | — | — | 🟢 |
+| HC-04 | ✅ ÇÖZÜLDÜ (§0) | `DepreciationService` | `ASSET_DISPOSAL_GAIN_ACCOUNT` / `_LOSS_ACCOUNT` / `ASSET_REVALUATION_FUND_ACCOUNT` / `ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT` (V137). Test: özel kod yevmiyeye yansıyor. | — | — | 🟢 |
+| HC-05 | ✅ ÇÖZÜLDÜ (§0) | `MealTicketReconciliationService` | `MEAL_TICKET_RECEIVABLE_ACCOUNT` (V137, varsayılan 108.02). Komisyon hesapları zaten parametrikti. | — | — | 🟢 |
 | HC-06 | Yıl-Sonu Kapanış | `FiscalYearClosingService.java:106,166-169` | `590.01`/`591.01` sabit + ensureAccount ile otomatik yaratma | 🔵 LOW | Belgelenmiş sadeleştirme (madde 56); 691/692 atlanmış | 🟡 CONFIGURATION |
 | HC-07 | Dönem-Sonu | `PeriodEndClosingService.java` (reflect + transferResult) | `632.01`, `771.01`, `690.01`, `590.01`/`591.01` sabit | 🔵 LOW | Belgelenmiş 7/A sadeleştirmesi | 🟡 CONFIGURATION |
 | HC-08 | Beyanname | `TaxDeclarationService.java:116-141` | `360.01/03/05/06/07`, `361`, `190.01` sabit (bakiye okuma) | 🔵 LOW | TDHP invariant'ı ama parametrik olması ideal | 🟡 ACCEPTABLE (domain) |
@@ -205,12 +207,12 @@ Integrations:  EInvoiceIntegratorClient (mock :8088) · e-Defter (abstraction, N
 | HC-12 | Kullanıcı varsayılan rol | `UserService.java:81,132,208,213` | `roleIds` boşsa `UserRole.SATIS_PERSONELI` (madde 145'te 400 eklendi ama enum default hâlâ var) | 🔵 LOW | — | 🟡 |
 | HC-13 | POS gün-sonu sistem kullanıcısı | `PosDayEndScheduledJob.java:49` | `findFirstByCompanyIdAndRoleOrderByIdAsc(companyId, UserRole.ADMIN)` — job aktörü hep ilk ADMIN | 🔵 LOW | — | 🟡 |
 | HC-14 | Bordro saatlik ücret böleni | `PayrollService.java:213` | `refMonthlyGross.divide(new BigDecimal("225"))` (30 gün × 7,5 saat) | 🔵 LOW | Mevzuat sabiti ama parametre ideal | 🟡 |
-| HC-15 | Kıdem/ihbar GV oranı | `SeveranceService.java` | `NOTE_INCOME_TAX_RATE = 0.15` düz (madde 146 SIMP-R2-D — progresif değil) | 🟡 MEDIUM | **Evet** — yüksek gelirde eksik stopaj | 🔴 REGULATORY HARD CODE |
+| HC-15 | ✅ ÇÖZÜLDÜ (bkz. §0) | `SeveranceService` | ~~`NOTE_INCOME_TAX_RATE=0.15` düz~~ → `HR_INCOME_TAX_BRACKETS` artan oranlı + damga `HR_STAMP_TAX_RATE` parametrik | — | — | 🟢 |
 | HC-16 | State machine'ler | `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`, `EdefterStateTransitionService` | Belge durum geçiş kuralları Java sınıfı | 🟡 MEDIUM | Workflow engine ideal; SMB için kabul edilebilir | 🟠 BUSINESS PARAMETER (gelecek) |
 | HC-17 | `225`, `100`, `12`, `365`, `30` çarpanları | `PayrollService`, `PricingCalculator`, `SpecialTaxCalculator`, `SeveranceService`, `AgingAnalysisService` | Magic number'lar (yüzde böleni, gün sayıları) | 🔵 LOW | Çoğu domain invariant | ⚫ MAGIC VALUE (düşük risk) |
 | HC-18 | `SALES_DEFAULT_RETAIL_TCKN` fallback | çeşitli | `"11111111111"` bazı yerlerde sabit fallback | 🔵 LOW | Param var (be=1); fallback kabul edilebilir | 🟢 |
 
-**Root grup:** HC-01..HC-05 tek kök nedene bağlı → **"`posting_rules` motoru yalnızca ana belge akışlarını kapsıyor;
+**Root grup (✅ HC-01..05 hesap kodu parametrikliği §0'da kapatıldı):** HC-01..HC-05 tek kök nedene bağlıydı → **"`posting_rules` motoru yalnızca ana belge akışlarını kapsıyor;
 ikincil/finansal yevmiye kayıtları (`ASSET_DISPOSAL`, `ASSET_REVALUATION`, `STOCK_SCRAP`, kur farkı geliri/gideri,
 yemek çeki receivable) motoru bypass edip hesabı Java'ya gömüyor."**
 
@@ -361,10 +363,10 @@ kullanıyor (client'a güvenmiyor — AUDIT_REPORT.md v5 SS15 düzeltmesi). Sist
 4. **UX-05:** Yevmiye Otomasyonu ekranına kuralsız event'leri "hardcode" rozetiyle listele.
 
 ### Short Term (1-2 ay)
-5. **HC-01..HC-05:** `ASSET_DISPOSAL_POSTED`, `ASSET_REVALUATION_POSTED`, `STOCK_SCRAP_POSTED`, kur farkı geliri/gideri, yemek çeki receivable için `posting_rules` kayıtları + token'lar; servisleri `PostingRuleEngine`'e taşı.
+5. ~~**HC-01..HC-05:**~~ ✅ ÇÖZÜLDÜ (§0) — hesap kodları `V137` ile parametrik. (İleri adım: servisleri tam `PostingRuleEngine` token modeline taşımak — §14/§15 ile birlikte, düşük öncelik.)
 6. **SEC-02:** `SYSTEM` modülünü alt-permission'lara böl (`SYSTEM.SECURITY`, `SYSTEM.ACCOUNTING_MAPPING`, `SYSTEM.INTEGRATION`, `SYSTEM.GENERAL`).
 7. **TXN-01:** Numaratör tahsisini belge kaydıyla aynı tx'e al VEYA "taslak numara → onayda kesinleş" modeli (fatura müteselsil numaralandırması için kritik).
-8. **HC-15:** `SeveranceService` ihbar/izin GV'sini `LegalPayrollEngine` progresif motoruna bağla.
+8. ~~**HC-15:** `SeveranceService` ihbar/izin GV'sini `LegalPayrollEngine` progresif motoruna bağla.~~ ✅ ÇÖZÜLDÜ (§0)
 
 ### Medium Term (3-6 ay)
 9. **§14 Dynamic Parameter Architecture** — scope hiyerarşisi + tip sistemi + validation + service binding registry + effective-date.
@@ -442,22 +444,22 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | :-- | --: | :-- |
 | Architecture | 72 | Katmanlı, temiz servis ayrımı, event dispatcher; ama 7 servis `posting_rules` bypass ediyor, workflow gömülü. |
 | **Parametricity** | **61** | Çekirdek yevmiye + belge toggle'ları gerçek parametrik; ≥17 ölü param, "yeni parametre" sahte. ~~Güncelleme validasyonsuz~~ ✅ §0'da kapatıldı. |
-| Business Rules | 62 | Risk/vade/KDV/iptal politikaları parametrik; state machine + ikincil muhasebe + kıdem GV hardcode. |
-| Accounting Integrity | 78 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; 691/692 yok (belgelenmiş), ikincil kayıt hesapları gömülü. |
+| Business Rules | 68 | Risk/vade/KDV/iptal politikaları parametrik; ✅ ikincil muhasebe hesapları + kıdem GV parametrik (§0); kalan: state machine'ler hardcode. |
+| Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
 | Data Integrity | 80 | `@Version` + atomik numaratör + idempotency index + FK guard'ları; numaratör rollback boşluğu. |
 | Security | 63 | JWT + RBAC + audit listener iyi; ✅ sır API sızıntısı kapatıldı; kalan: at-rest plaintext, SYSTEM modülü tek-blok, ADMIN bypass, webhook secret zayıf. |
 | Authorization | 64 | İki RBAC katmanı çalışıyor (union); granülarite düşük, GraphQL RBAC şüpheli. |
 | Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
-| Configuration Management | 55 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (bazı config plaintext, bazı şifreli; scope yok). |
+| Configuration Management | 60 | `system_parameters` + `field_definitions` + `posting_rules` + `numerators` çok katmanlı ama tutarsız (sır at-rest plaintext, scope yok); ✅ girdi validasyonu + ikincil hesap kodları eklendi (§0). |
 | Auditability | 82 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü. Eksik: effective-date, revert. |
 | Scalability | 60 | `findAll().stream().filter(companyId)` desenleri (madde 146 PERF-R2-001 kısmen düzeltildi, `FinanceReportController`/graphql'de kaldı); tek-şirket varsayımları. |
 | Concurrency | 82 | Numaratör + optimistic lock + pessimistic stok lock + idempotency — güçlü; onay-adımı ve param yazımı doğrulanmadı. |
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 68 | madde 110-147 ile standardize edildi; ölü parametreler + hardcode event'ler ekranda işaretsiz. |
 
-**Ağırlıklı ortalama ≈ 67 / 100 — "Functional SMB ERP, Configurable Surface over Hardcoded Core."**
-_(denetim anı 66; §0 düzeltmeleri sonrası ≈ 67 — FP-02 + SEC-01 API kapatıldı)_
+**Ağırlıklı ortalama ≈ 69 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
+_(denetim anı 66; §0 düzeltmeleri sonrası ≈ 69 — FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05 kapatıldı)_
 
 ---
 
@@ -481,10 +483,9 @@ parametreler) **HAYIR**. Genel: **%58 parametrik.**
 `E_INTEGRATION_IS_TEST_MODE` (UI-only), parametre güncelleme validasyonu (FP-02).
 
 ### "Hangi business rule'lar hardcoded?"
-İkincil yevmiye hesapları (`689.05/153.01/391.20` hurda, `120.01/320.01/679.01/689.01` kur farkı,
-`679.03/689.03/522.01` duran varlık, `108.02` yemek çeki receivable); tüm belge state-machine geçiş
-kuralları; kıdem/ihbar tazminatı gelir vergisi (düz %15); RBAC'te ADMIN/MANAGER blanket erişimi;
-bordro saatlik ücret böleni (225).
+~~İkincil yevmiye hesapları~~ ✅ **`V137` ile parametrik** (§0); ~~kıdem/ihbar tazminatı gelir vergisi~~ ✅ §0.
+Kalan: tüm belge state-machine geçiş kuralları (Java); RBAC'te ADMIN/MANAGER blanket erişimi;
+bordro saatlik ücret böleni (225); TDHP hesap prefix'leri (120/320) alt-defter tespitinde.
 
 ### "Hangi modüller birbirine yanlış bağlanmış?"
 `PeriodEndClosingService` (madde 146'da 690→590/591 düzeltildi ama hâlâ `FiscalYearClosingService` ile
@@ -501,9 +502,9 @@ TXN-01 (numaratör rollback boşluğu — fatura müteselsil numaralandırması 
 geçersiz değere set edilince consumer sessizce koda düşer), CON-07 (onay-adımı çift-verme doğrulanmadı).
 
 ### "En büyük muhasebe riskleri neler?"
-`ASSET_DISPOSAL_POSTED` / `ASSET_REVALUATION_POSTED` / `STOCK_SCRAP_POSTED` `posting_rules`'ta YOK →
-hesap planı özelleştiren bir müşteride bu kayıtlar yanlış/eksik hesaba gider (HC-01, HC-04). 691/692 vergi
-karşılığı hiç modellenmemiş (`ACCT_CORPORATE_TAX_RATE` ölü).
+~~`ASSET_DISPOSAL_POSTED` / `STOCK_SCRAP_POSTED` hesap kodları gömülü~~ ✅ **`V137` ile parametrik** (§0).
+Kalan: 691/692 kurumlar vergisi karşılığı hiç modellenmemiş (`ACCT_CORPORATE_TAX_RATE` ölü); bu event'ler hâlâ
+`posting_rules` motorunu değil doğrudan `JournalEntry` kurmayı kullanıyor (mimari karar).
 
 ### "Hangi özellikler tamamen eksik?"
 Genel workflow engine · parametre scope hiyerarşisi · effective-date versiyonlama (bordro hariç) ·
@@ -665,8 +666,8 @@ KOBİ ERP başlangıç seviyesi".
 | CTRL-116 | posting_rules | kural satırında geçersiz hesap `999.99` | Onayla | Hesap yok → hata veya oluştur | `ensureAccount`? doğrulanmalı | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | CTRL-117 | posting_rules | `{VAT_SUBACCOUNT_600}` token | %20 KDV fatura | `391.20` çözülür | `VatRateAccountRouter` | 🟢 | 🟢 PASS | `[CODE]` |
 | CTRL-118 | posting_rules | `{VAT_SUBACCOUNT_153}` COGS | %10 KDV alış | `153.10` STMM | Madde 146 BUG-0002 düzeltmesi | 🟢 | 🟢 PASS | `[CODE]` memory |
-| CTRL-119 | posting_rules | kuralsız event `ASSET_DISPOSAL_POSTED` | Duran varlık sat | `DepreciationService` hardcode `679.03/689.03` | 🔒 | 🔴 HARDCODED | `[CODE]` HC-04 |
-| CTRL-120 | posting_rules | kuralsız `STOCK_SCRAP_POSTED` | Hurda fişi | `StockScrapService` `689.05/153.01/391.20` static | 🔒 | 🔴 HARDCODED | `[CODE]` HC-01 |
+| CTRL-119 | posting_rules | kuralsız event `ASSET_DISPOSAL_POSTED` | Duran varlık sat | ✅ hesap kodları `ASSET_DISPOSAL_*` parametrik (V137); kural yok ama kod planı özelleştirilebilir | 🟡 | 🟡 PARTIAL | `[TEST]` §0 |
+| CTRL-120 | posting_rules | kuralsız `STOCK_SCRAP_POSTED` | Hurda fişi | ✅ `INV_SCRAP_*` parametrik (V137) | 🟡 | 🟡 PARTIAL | `[TEST]` §0 |
 | CTRL-121 | posting_rules | `amount_basis` = NET/GROSS/VAT | Kural satırı tutar bazı | Doğru baz | Engine 3 bazı işler | 🟢 | 🟢 PASS | `[CODE]` |
 | CTRL-122 | posting_rules | çok-para birimli | USD fatura → TL yevmiye | Kur çevrimi | `PostingContext` kur alanı | 🟢 | 🟢 PASS | `[CODE]` |
 | CTRL-123 | posting_rules | dengesizlik | Kural satırları toplamı ≠ 0 | Fiş dengesiz → red | `ACCT_ALLOW_UNBALANCED_JOURNAL=false` guard | 🟢 | 🟢 PASS | `[CODE]` |
@@ -854,14 +855,14 @@ KOBİ ERP başlangıç seviyesi".
 | JRN-014 | POS bilinmeyen ödeme yöntemi | `defaultLegAccount` switch fallback `108.01` | 🔒 fallback | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | JRN-015 | Bordro tahakkuku → 770/335/360/361 | `posting_rules[PAYROLL...]` | `LegalPayrollEngine` + rule | 🟢 | 🟢 PASS | `[CODE]` |
 | JRN-016 | Kıdem tazminatı → 472/770 | rule | `SeveranceService` | 🟢 | 🟢 PASS | `[CODE]` |
-| JRN-017 | Kıdem GV progresif değil | düz %15 | `SeveranceService` HC-15 | 🔒 | 🔴 HARDCODED | `[CODE]` |
+| JRN-017 | İhbar/izin GV artan oranlı | `HR_INCOME_TAX_BRACKETS` | ✅ `LegalPayrollEngine.progressiveIncomeTax` (§0) | 🟢 | 🟢 PASS | `[TEST]` |
 | JRN-018 | Amortisman (aylık) → 770/268 | `posting_rules[DEPRECIATION_POSTED]` | engine | 🟢 | 🟢 PASS | `[CODE]` |
-| JRN-019 | Duran varlık satışı → 679/689/253/257 | **kural YOK** — `DepreciationService` hardcode `679.03/689.03` | 🔒 | 🔴 HARDCODED | `[CODE]` HC-04 |
-| JRN-020 | Duran varlık yeniden değerleme → 522 | **kural YOK** — hardcode `522.01` | 🔒 | 🔴 HARDCODED | `[CODE]` HC-04 |
-| JRN-021 | Stok hurda fişi → 689/153/391 | **kural YOK** — `StockScrapService` static `689.05/153.01/391.20` | 🔒 | 🔴 HARDCODED | `[CODE]` HC-01 |
-| JRN-022 | Kur değerleme → 120.01/320.01 | **hardcode** `AR/AP_ACCOUNT` static | 🔒 | 🔴 HARDCODED | `[CODE]` HC-02 |
-| JRN-023 | Kur farkı geliri → 646/656 | **hardcode** `679.01/689.01` (FinanceJournalPostingService) | 🔒 | 🔴 HARDCODED | `[CODE]` HC-03 |
-| JRN-024 | Yemek çeki mutabakat → 108.02/653/191 | receivable `108.02` hardcode, komisyon param | 🔒 kısmi | 🔴 HARDCODED | `[CODE]` HC-05 |
+| JRN-019 | Duran varlık satışı → 679/689/253/257 | ✅ `ASSET_DISPOSAL_GAIN/LOSS_ACCOUNT` parametrik (V137) | 🟢 | 🟢 PASS | `[TEST]` §0 |
+| JRN-020 | Duran varlık yeniden değerleme → 522 | ✅ `ASSET_REVALUATION_FUND_ACCOUNT` parametrik (V137) | 🟢 | 🟢 PASS | `[CODE]` §0 |
+| JRN-021 | Stok hurda fişi → 689/153/391 | ✅ `INV_SCRAP_*` parametrik (V137) | 🟢 | 🟢 PASS | `[CODE]` §0 |
+| JRN-022 | Kur değerleme → 120.01/320.01 | ✅ `FX_REVAL_AR/AP_ACCOUNT` parametrik (V137) | 🟢 | 🟢 PASS | `[CODE]` §0 |
+| JRN-023 | Kuruş yuvarlama dengeleme → 679.01/689.01 | ✅ `FIN_ROUNDING_GAIN/LOSS_ACCOUNT` parametrik (V137) | 🟢 | 🟢 PASS | `[CODE]` §0 |
+| JRN-024 | Yemek çeki mutabakat → 108.02/653/191 | ✅ `MEAL_TICKET_RECEIVABLE_ACCOUNT` parametrik (V137); komisyon zaten param | 🟢 | 🟢 PASS | `[CODE]` §0 |
 | JRN-025 | Yıl sonu kapanış → 590/591 | hardcode `590.01/591.01` + ensureAccount | 🔒 | 🟡 PARTIAL | `[CODE]` HC-06 |
 | JRN-026 | Dönem sonu 690→590/591 (madde 146) | MAHSUP zinciri | `PeriodEndClosingService.transferResult` | 🟢 | 🟢 PASS | `[CODE]` memory |
 | JRN-027 | 691/692 kurumlar vergisi karşılığı | hiç modellenmemiş | `ACCT_CORPORATE_TAX_RATE` ölü | ⚫ | 🔴 MISSING | `[CODE]` |
@@ -1446,7 +1447,7 @@ KOBİ ERP başlangıç seviyesi".
 | HR-014 | Eksik gün (ücretsiz izin) (madde 146) | prorata | `PayrollService` | 🟢 | 🟢 PASS | `[CODE]` memory |
 | HR-015 | Ücretsiz izin tipleri | `HR_UNPAID_LEAVE_TYPES` | `PayrollService` | 🟢 | 🟢 PASS | `[CODE]` |
 | HR-016 | Kıdem tazminatı tavanı (madde 146) | `HR_SEVERANCE_CEILING` | `SeveranceService` | 🟢 | 🟢 PASS | `[CODE]` memory |
-| HR-017 | Kıdem GV progresif | düz %15 (hardcode) | HC-15 | 🔒 | 🔴 HARDCODED | `[CODE]` |
+| HR-017 | İhbar/izin GV artan oranlı | ✅ `HR_INCOME_TAX_BRACKETS` (§0) | `LegalPayrollEngine` | 🟢 | 🟢 PASS | `[TEST]` |
 | HR-018 | İhbar tazminatı | hesaplama | `SeveranceService` | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | HR-019 | İcra/nafaka kesinti sırası (madde 146) | `HR_EXECUTION_DEDUCTION_ORDER` | `PayrollDeductionOrderService` | 🟢 | 🟢 PASS | `[CODE]` memory |
 | HR-020 | İcra kesinti tavanı (1/4 ücret) | sınır | doğrulanmalı | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
@@ -1482,8 +1483,8 @@ KOBİ ERP başlangıç seviyesi".
 | XMOD-010 | POS gün sonu → Z raporu + GL | `PosDayEndScheduledJob` | 🟡 PARTIAL | `[CODE]` |
 | XMOD-011 | Bordro → 335 → ödeme fişi → 102 | zincir | tutarlı | 🟢 PASS | `[CODE]` |
 | XMOD-012 | Amortisman → duran varlık defter değeri | tutarlı | `DepreciationService` | 🟢 PASS | `[CODE]` |
-| XMOD-013 | Duran varlık satışı → stok/GL/KDV | kuralsız → hardcode | 🔴 HARDCODED | `[CODE]` HC-04 |
-| XMOD-014 | Kur değerleme → cari + GL | hardcode hesap | 🔴 HARDCODED | `[CODE]` HC-02 |
+| XMOD-013 | Duran varlık satışı → stok/GL/KDV | ✅ hesap kodları parametrik (V137) | 🟢 PASS | `[TEST]` §0 |
+| XMOD-014 | Kur değerleme → cari + GL | ✅ `FX_REVAL_*` parametrik (V137) | 🟢 PASS | `[CODE]` §0 |
 | XMOD-015 | Çek tahsil → banka + cari + portföy | tutarlı | `CheckNoteController` | 🟢 PASS | `[CODE]` |
 | XMOD-016 | Fiyat farkı faturası → 611 + cari | `PricingAccountingBridge` | 🟢 PASS | `[CODE]` |
 | XMOD-017 | İrsaliye→WMS otomatik fiş → stok | afterCommit | `DomainEventDispatcher` | 🟢 PASS | `[CODE]` memory |
@@ -1550,22 +1551,14 @@ KOBİ ERP başlangıç seviyesi".
 
 | Test ID | Konum | Değer | Sınıf | Statü | Kanıt |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| HARD-001 | `StockScrapService:32` | `EXPENSE_ACCOUNT="689.05"` | 🔴 HARD CODED BUSINESS RULE | 🔴 | `[CODE]` |
-| HARD-002 | `StockScrapService:33` | `STOCK_ACCOUNT="153.01"` | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-003 | `StockScrapService:34` | `VAT_ACCOUNT="391.20"` | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-004 | `FxRevaluationService:34` | `AR_ACCOUNT="120.01"` | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-005 | `FxRevaluationService:35` | `AP_ACCOUNT="320.01"` | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-006 | `FxRevaluationService:169-170` | `121.01/101.01/321.01/103.01` | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-007 | `FinanceJournalPostingService:147` | `679.01` kur farkı geliri | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-008 | `FinanceJournalPostingService:150` | `689.01` kur farkı gideri | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-009 | `DepreciationService:221` | `679.03` elden çıkarma kârı | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-010 | `DepreciationService:223` | `689.03` elden çıkarma zararı | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-011 | `DepreciationService:258` | `522.01` yeniden değerleme | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-012 | `DepreciationService:210` | `100.01` varsayılan tahsilat hesabı | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
-| HARD-013 | `MealTicketReconciliationService:69` | `108.02` receivable (önizleme) | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-014 | `MealTicketReconciliationService:88` | `108.02` receivable (kayıt) | 🔴 HARD CODED | 🔴 | `[CODE]` |
-| HARD-015 | `MealTicketReconciliationService:142` | `653.02` komisyon (param fallback) | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
-| HARD-016 | `MealTicketReconciliationService:193` | `191.20` komisyon KDV (param fallback) | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
+| HARD-001..003 | ✅ `StockScrapService` | 689.05/153.01/391.20 → `INV_SCRAP_*` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
+| HARD-004..005 | ✅ `FxRevaluationService` | 120.01/320.01 → `FX_REVAL_AR/AP_ACCOUNT` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
+| HARD-006 | `FxRevaluationService` çek hesapları | `121.01/101.01/321.01/103.01` — `FIN_CEK/SENET_*` param fallback'li (zaten) | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
+| HARD-007..008 | ✅ `FinanceJournalPostingService` | 679.01/689.01 → `FIN_ROUNDING_GAIN/LOSS_ACCOUNT` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
+| HARD-009..011 | ✅ `DepreciationService` | 679.03/689.03/522.01 → `ASSET_DISPOSAL_GAIN/LOSS_ACCOUNT`, `ASSET_REVALUATION_FUND_ACCOUNT` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[TEST]` |
+| HARD-012 | ✅ `DepreciationService` | `100.01` → `ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
+| HARD-013..014 | ✅ `MealTicketReconciliationService` | `108.02` → `MEAL_TICKET_RECEIVABLE_ACCOUNT` (V137) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
+| HARD-015..016 | `MealTicketReconciliationService` | `653.02`/`191.20` komisyon — zaten param fallback | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
 | HARD-017 | `FiscalYearClosingService:106` | `590.01` kâr | 🟡 CONFIGURATION (belgeli) | 🟡 | `[CODE]` |
 | HARD-018 | `FiscalYearClosingService:166` | `591.01` zarar | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
 | HARD-019 | `PeriodEndClosingService` | `632.01/771.01/690.01` | 🟡 CONFIGURATION (7/A basitleştirme) | 🟡 | `[CODE]` |
@@ -1581,7 +1574,7 @@ KOBİ ERP başlangıç seviyesi".
 | HARD-029 | `UserService:81,132,208,213` | default `UserRole.SATIS_PERSONELI` | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
 | HARD-030 | `PosDayEndScheduledJob:49` | ilk ADMIN kullanıcı aktör | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
 | HARD-031 | `PayrollService:213` | `divide("225")` saatlik böleni | 🟡 CONFIGURATION (mevzuat) | 🟡 | `[CODE]` |
-| HARD-032 | `SeveranceService` | `NOTE_INCOME_TAX_RATE=0.15` düz GV | 🔴 REGULATORY HARD CODE | 🔴 | `[CODE]` |
+| HARD-032 | ✅ `SeveranceService` | ~~`NOTE_INCOME_TAX_RATE=0.15`~~ → `HR_INCOME_TAX_BRACKETS` + `HR_STAMP_TAX_RATE` | ÇÖZÜLDÜ (§0) | 🟢 | `[TEST]` |
 | HARD-033 | `PosReceiptService.defaultLegAccount` | `NAKIT→100.01` vb. switch | 🟡 CONFIGURATION (param fallback) | 🟡 | `[CODE]` |
 | HARD-034 | `SalesOrderStateMachine` | tüm transition'lar | 🟠 BUSINESS PARAMETER (gelecek) | 🟠 | `[CODE]` |
 | HARD-035 | `PurchaseOrderStateMachine` | " | 🟠 BUSINESS PARAMETER | 🟠 | `[CODE]` |
@@ -1629,11 +1622,11 @@ KOBİ ERP başlangıç seviyesi".
 | 2 | ~~FP-02 / SEC-04~~ | ✅ ÇÖZÜLDÜ | Parametre girdi doğrulaması eklendi (§0) | — | — |
 | 3 | SEC-01 (kısmi ✅) | 🟡 MEDIUM | ~~`/all`'da dönüyor~~ ✅ maskelendi; **kalan:** at-rest plaintext (SEC-01-R) | `system_parameters` şifresiz | DB dökümü erişimi olan biri sırları okuyabilir |
 | 4 | SEC-02 | 🟠 HIGH | `SYSTEM` modülü tek-blok RBAC | `resolveModule` tüm `/api/settings/*` = SYSTEM | Bir config kullanıcısı güvenlik + vergi + hesap eşleşmelerini değiştirir |
-| 5 | HC-01..HC-05 | 🟠 HIGH | İkincil yevmiye hesapları hardcode | `posting_rules` yalnız ana akışları kapsıyor | Hesap planı özelleştiren müşteride hurda/duran-varlık/kur-farkı kayıtları yanlış hesaba |
+| 5 | ~~HC-01..HC-05~~ | ✅ ÇÖZÜLDÜ | İkincil yevmiye hesap kodları `V137` ile parametrik (§0) | — | — |
 | 6 | HC-11 / SEC-03 | 🟠 HIGH | RBAC'te ADMIN/MANAGER blanket bypass | `if role==ADMIN return true` (5 nokta) | Granular RBAC ADMIN'i kısıtlayamaz; görevler ayrılığı kurulamaz |
 | 7 | TXN-01 / NUM-09 | 🟡 MEDIUM | Numaratör rollback boşluğu | Numara tx commit'ten önce tahsis | Fatura müteselsil numaralandırması bozulabilir (yasal risk) |
 | 8 | FP-04 (✅ kısmi) | 🔵 LOW | 17 ölü parametre → **`V136` "Henüz Aktif Değil"** işaretlendi (UI dürüst); kalan: gerçek işlevsellik ayrı proje | Kod akışına hiç bağlanmamış | — |
-| 9 | HC-15 | 🟡 MEDIUM | Kıdem/ihbar GV düz %15 | `SeveranceService` sabit | Yüksek gelirde eksik stopaj |
+| 9 | ~~HC-15~~ | ✅ ÇÖZÜLDÜ | İhbar/izin GV artan oranlı (§0) | — | — |
 | 10 | WF-01 / WF-51 | 🟡 MEDIUM | Genel workflow engine yok | Tüm state machine Java sınıfı | Yeni statü/sektörel akış = kod değişikliği |
 | 11 | HC-04 / JRN-27 | 🟡 MEDIUM | 691/692 kurumlar vergisi karşılığı yok | Hiç modellenmemiş | Kurumlar vergisi tahakkuku manuel |
 | 12 | SEC-05 | 🔵 LOW | Webhook secret zayıf (`SUPER-SECRET-KEY`) | Seed değeri | e-Fatura durum spoofing riski |
@@ -1648,7 +1641,7 @@ KOBİ ERP başlangıç seviyesi".
 | Kök Neden | Bağlı Bulgular | Açıklama |
 | :-- | :-- | :-- |
 | **RC-1: Parametre motoru bir "katalog" değil, generic key-value store** | FP-01, ~~FP-02~~ ✅, FP-04, FP-03, CTRL-024/25, UIUX-002/03 | Parametrenin bir davranışa etkisi = geliştiricinin `getX(key,default)` çağrısını gömmesi. Katalog (kod-register), scope hiyerarşisi, effective-date, service-binding registry yok. **Tip validasyonu (FP-02) §0'da kapatıldı;** kalan: "sahte parametre" (novel key bir kural etkileyemez) + "ölü parametre" + scope. |
-| **RC-2: `posting_rules` motoru yalnızca birincil belge akışlarını kapsıyor** | HC-01, HC-02, HC-03, HC-04, HC-05, JRN-19..24, CTRL-119/120/124, XMOD-13/14, HARD-001..016 | 44 `PostingEventType` enum değerinden ~13'ü için kural yok; bu event'leri üreten 6 servis `new JournalEntry()` ile hesabı Java'ya gömüyor. Hesap planını özelleştiren müşteride bu kayıtlar kırılır. |
+| **RC-2: `posting_rules` motoru yalnızca birincil belge akışlarını kapsıyor** | ~~HC-01..05~~ ✅ (§0), JRN-19..24, CTRL-124, HARD-034..039 | 44 `PostingEventType` enum değerinden ~13'ü için `posting_rules` kaydı yok; bu event'leri üreten servisler `new JournalEntry()` ile hesabı Java'da kuruyor. **HC-01..05: hesap kodları `V137` ile `system_parameters`'a taşındı** (hesap planı özelleştirilebilir). Kalan: bu kayıtlar `PostingRuleEngine`'in tam token/amount-basis modelini kullanmıyor — `FinanceJournalPostingService` javadoc'unda açıklanan bilinçli mimari; tam entegrasyon §14/§15 kapsamında. |
 | **RC-3: İki RBAC katmanı + enum-rol hardcode bypass** | HC-11, SEC-02, SEC-03, AUTH-001/02, CTRL-33..35, HARD-024..028 | Legacy `User.role` enum ile yeni `role_permissions` yan yana yaşıyor; ADMIN/MANAGER 5 ayrı noktada `if role==ADMIN return true` ile granular katmanı bypass ediyor. Ayrıca `SYSTEM` modülü tek blok → alt-granülarite yok. |
 | **RC-4: Workflow ve durum geçişleri veri değil, kod** | WF-01, WF-05, WF-37, WF-51, HC-16, HARD-034..039 | 6 state machine + onay kuralları kısmen dinamik (`approval_rules`) ama transition kuralları Java. Sektörel/özel akış = kod değişikliği. Onay-kuralı UI'ı da kaldırıldı (madde 147/B). |
 | **RC-5: Sır yönetimi tutarsız** | ~~SEC-01 (API)~~ ✅, SEC-01-R, SEC-05, INT-15, PARAM-125, UIUX-006 | e-Defter sırları AES-GCM tabloda (iyi). **API sızıntısı §0'da kapatıldı** (`/all` maskeleme). Kalan: SMTP/webhook/API/SMS sırları `system_parameters`'ta hâlâ at-rest plaintext. Tek bir sır-saklama deseni yok. |

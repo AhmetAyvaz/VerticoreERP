@@ -26,8 +26,20 @@ class Madde133DepreciationTest {
 
     @Autowired DepreciationService depreciationService;
     @Autowired com.serp.repository.JournalEntryRepository journalEntryRepository;
+    @Autowired com.serp.repository.SystemParameterRepository systemParameterRepository;
 
     private long seq = System.nanoTime() % 100000;
+
+    private void setParam(String key, String value) {
+        var sp = systemParameterRepository.findByCompanyIdAndParamKey(COMPANY, key)
+                .orElseGet(com.serp.domain.parameter.SystemParameter::new);
+        sp.setCompanyId(COMPANY);
+        sp.setParamKey(key);
+        sp.setParamValue(value);
+        sp.setDataType(com.serp.domain.parameter.ParameterDataType.STRING);
+        sp.setModule("ACCOUNTING");
+        systemParameterRepository.saveAndFlush(sp);
+    }
 
     private FixedAsset asset(String method, String cost, int lifeYears) {
         FixedAsset a = new FixedAsset();
@@ -64,6 +76,26 @@ class Madde133DepreciationTest {
         // aktarılan satır posted=true, varlık birikmiş amortismanı arttı
         assertThat(depreciationService.schedule(a.getId()).stream()
                 .filter(e -> e.getPeriodYear() == 2031 && e.getPeriodMonth() == 3).findFirst().orElseThrow().getPosted()).isTrue();
+    }
+
+    /** bkz. test.md HC-04 - elden çıkarma kâr hesabı artık parametrik (ASSET_DISPOSAL_GAIN_ACCOUNT).
+     * Hesap planını özelleştiren müşteri kendi kodunu kullanabilir. */
+    @Test
+    void dispose_usesParametricGainAccount_notHardcoded679_03() {
+        setParam("ASSET_DISPOSAL_GAIN_ACCOUNT", "679.99");
+        FixedAsset a = depreciationService.save(COMPANY, 1L, asset("STRAIGHT_LINE", "10000", 5));
+
+        // net defter değeri 10000; 15000'e sat → 5000 kâr.
+        FixedAsset disposed = depreciationService.dispose(
+                COMPANY, a.getId(), LocalDate.of(2031, 6, 1), new BigDecimal("15000"), "102.01", 1L);
+
+        JournalEntry entry = journalEntryRepository.findAll().stream()
+                .filter(e -> e.getSourceEvent() == com.serp.domain.accounting.PostingEventType.ASSET_DISPOSAL_POSTED
+                        && a.getId().equals(e.getSourceDocumentId()))
+                .findFirst().orElseThrow();
+        assertThat(entry.getLines()).anyMatch(l -> l.getAccountCode().equals("679.99") && l.getCredit().signum() > 0);
+        assertThat(entry.getLines()).noneMatch(l -> l.getAccountCode().equals("679.03"));
+        assertThat(disposed.getStatus()).isEqualTo("DISPOSED");
     }
 
     @Test

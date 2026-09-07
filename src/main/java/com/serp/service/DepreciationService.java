@@ -33,13 +33,22 @@ public class DepreciationService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final ResilientJournalNumberService resilientJournalNumberService;
+    private final SystemParameterService systemParameterService;
+
+    // bkz. test.md HC-04 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
+    // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
+    private static final String DEFAULT_DISPOSAL_GAIN_ACCOUNT = "679.03";
+    private static final String DEFAULT_DISPOSAL_LOSS_ACCOUNT = "689.03";
+    private static final String DEFAULT_REVALUATION_FUND_ACCOUNT = "522.01";
+    private static final String DEFAULT_DISPOSAL_COLLECTION_ACCOUNT = "100.01";
 
     public DepreciationService(FixedAssetRepository assetRepository, DepreciationScheduleRepository scheduleRepository,
             JournalPostingService journalPostingService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             AccountingPeriodLockService accountingPeriodLockService,
-            ResilientJournalNumberService resilientJournalNumberService) {
+            ResilientJournalNumberService resilientJournalNumberService,
+            SystemParameterService systemParameterService) {
         this.assetRepository = assetRepository;
         this.scheduleRepository = scheduleRepository;
         this.journalPostingService = journalPostingService;
@@ -47,6 +56,7 @@ public class DepreciationService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.resilientJournalNumberService = resilientJournalNumberService;
+        this.systemParameterService = systemParameterService;
     }
 
     public List<FixedAsset> list(Long companyId) {
@@ -207,7 +217,9 @@ public class DepreciationService {
         BigDecimal netBook = cost.subtract(accum);
         BigDecimal cash = nz(proceeds).max(BigDecimal.ZERO);
         BigDecimal gainLoss = cash.subtract(netBook); // + kâr, - zarar
-        String collAcc = (collectionAccount == null || collectionAccount.isBlank()) ? "100.01" : collectionAccount.trim();
+        String collAcc = (collectionAccount == null || collectionAccount.isBlank())
+                ? systemParameterService.getString(companyId, "ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT", DEFAULT_DISPOSAL_COLLECTION_ACCOUNT)
+                : collectionAccount.trim();
 
         java.util.List<JournalEntryLine> lines = new java.util.ArrayList<>();
         if (accum.signum() > 0) {
@@ -218,9 +230,11 @@ public class DepreciationService {
         }
         lines.add(jline(a.getAssetAccount(), cost, false, "Varlık maliyeti çıkışı"));
         if (gainLoss.signum() > 0) {
-            lines.add(jline("679.03", gainLoss, false, "Sabit kıymet satış kârı"));
+            lines.add(jline(systemParameterService.getString(companyId, "ASSET_DISPOSAL_GAIN_ACCOUNT", DEFAULT_DISPOSAL_GAIN_ACCOUNT),
+                    gainLoss, false, "Sabit kıymet satış kârı"));
         } else if (gainLoss.signum() < 0) {
-            lines.add(jline("689.03", gainLoss.negate(), true, "Sabit kıymet satış zararı"));
+            lines.add(jline(systemParameterService.getString(companyId, "ASSET_DISPOSAL_LOSS_ACCOUNT", DEFAULT_DISPOSAL_LOSS_ACCOUNT),
+                    gainLoss.negate(), true, "Sabit kıymet satış zararı"));
         }
         JournalEntry entry = buildManualEntry(companyId, d, userId,
                 "Duran Varlık Elden Çıkarma - " + a.getAssetCode() + " (" + a.getName() + ")", lines,
@@ -255,7 +269,8 @@ public class DepreciationService {
         if (accumIncrease.signum() > 0) {
             lines.add(jline(a.getAccumDeprAccount(), accumIncrease, false, "Yeniden değerleme - birikmiş amortisman artışı"));
         }
-        lines.add(jline("522.01", equityIncrease, false, "MDV yeniden değerleme artışı"));
+        lines.add(jline(systemParameterService.getString(companyId, "ASSET_REVALUATION_FUND_ACCOUNT", DEFAULT_REVALUATION_FUND_ACCOUNT),
+                equityIncrease, false, "MDV yeniden değerleme artışı"));
         JournalEntry entry = buildManualEntry(companyId, d, userId,
                 "VUK Mük.298 Yeniden Değerleme - " + a.getAssetCode() + " (%" + ratePercent + ")", lines,
                 PostingEventType.ASSET_REVALUATION_POSTED, a.getId());
