@@ -20,6 +20,8 @@
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
 | 2026-09-07 | **HC-15** — kıdem/ihbar tazminatı gelir vergisi düz %15 sabit | `SeveranceService`: ihbar + kullanılmayan izin GV artık `HR_INCOME_TAX_BRACKETS` artan oranlı (`LegalPayrollEngine.progressiveIncomeTax`); ihbar+izin üst üste yığılıyor. Damga oranı `HR_STAMP_TAX_RATE` parametresinden (effective-date). Kıdem GV istisnası korundu. Test: yüksek ihbarda GV > düz %15. | _(bu oturum)_ |
+| 2026-09-07 | **SEC-05** — e-Fatura webhook secret seed değeri tahmin edilebilir (`SUPER-SECRET-KEY`) | `V138`: placeholder'ı hâlâ kullanan (entegratörünü yapılandırmamış) şirketlerde 64-hex rastgele değerle değiştirir; kendi değerini girmişlere dokunmaz. Webhook doğrulama zaten fail-closed + HMAC + sabit-zaman (`EInvoiceWebhookSecurityService`) — yalnız zayıf sır sorunuydu. | _(bu oturum)_ |
+| 2026-09-07 | **HC-14** — bordro saatlik ücret böleni `225` sabit | `PayrollService`: `HR_MONTHLY_WORK_HOURS` parametresi (effective-date, varsayılan 225 = 30g × 7,5s). Sözleşmesel farklı çalışma süresi olan işletme değiştirebilir; ≤0 → 225'e düşer. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-02** (kısmi) — `SYSTEM` modülü tek blok: `SYSTEM.EDIT` olan kullanıcı parola politikası + SMTP şifresi de değiştirebiliyordu | `RbacGuardInterceptor.resolveLevel`: `PUT /api/settings/parameters/{SEC_*, *PASSWORD, *_SECRET, *_API_KEY, *_TOKEN}` artık `SYSTEM.APPROVE` ister. Test: SYSTEM.EDIT rolü sıradan parametreyi günceller, `SEC_MIN_PASSWORD_LENGTH`/`SMTP_PASSWORD` → 403. **Kalan:** tam alt-modül bölmesi + vergi/hesap-eşleşme parametreleri hâlâ EDIT (§14). | _(bu oturum)_ |
 | 2026-09-07 | **HC-01..HC-05** — ikincil yevmiye hesap kodları Java'da `static final` gömülü | `V137`: 13 hesap kodu `system_parameters`'a taşındı, mevcut sabitler **varsayılan** olarak seed edildi (davranış değişmez). `StockScrapService` (`INV_SCRAP_*`), `DepreciationService` (`ASSET_DISPOSAL_GAIN/LOSS_ACCOUNT`, `ASSET_REVALUATION_FUND_ACCOUNT`, `ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT`), `FxRevaluationService` (`FX_REVAL_AR/AP_ACCOUNT`), `MealTicketReconciliationService` (`MEAL_TICKET_RECEIVABLE_ACCOUNT`), `FinanceJournalPostingService` (`FIN_ROUNDING_GAIN/LOSS_ACCOUNT`). Test: özelleştirilen hesap kodu yevmiyeye yansıyor. **Kalan:** bu servisler hâlâ `posting_rules` motorunu kullanmıyor (mimari karar — `FinanceJournalPostingService` javadoc); parametrik hesap kodu bu boşluğu pratikte kapatıyor. | _(bu oturum)_ |
 
@@ -207,7 +209,7 @@ Integrations:  EInvoiceIntegratorClient (mock :8088) · e-Defter (abstraction, N
 | HC-11 | RBAC — enum rol | `PermissionService.java:35,42`, `UserPermissionService.java:58`, `MenuService.java:428`, `PermissionCatalogController.java:40` | `if role == ADMIN return true` / `role != ADMIN && role != MANAGER` blanket | 🟠 HIGH | Rol yetkileri veri olmalı, ADMIN'in her şeye erişimi hardcode → granular RBAC ADMIN'i kısıtlayamaz | 🔴 HARD CODED BUSINESS RULE |
 | HC-12 | Kullanıcı varsayılan rol | `UserService.java:81,132,208,213` | `roleIds` boşsa `UserRole.SATIS_PERSONELI` (madde 145'te 400 eklendi ama enum default hâlâ var) | 🔵 LOW | — | 🟡 |
 | HC-13 | POS gün-sonu sistem kullanıcısı | `PosDayEndScheduledJob.java:49` | `findFirstByCompanyIdAndRoleOrderByIdAsc(companyId, UserRole.ADMIN)` — job aktörü hep ilk ADMIN | 🔵 LOW | — | 🟡 |
-| HC-14 | Bordro saatlik ücret böleni | `PayrollService.java:213` | `refMonthlyGross.divide(new BigDecimal("225"))` (30 gün × 7,5 saat) | 🔵 LOW | Mevzuat sabiti ama parametre ideal | 🟡 |
+| HC-14 | ✅ ÇÖZÜLDÜ (§0) | `PayrollService` | `225` → `HR_MONTHLY_WORK_HOURS` parametresi (effective-date, varsayılan 225) | — | — | 🟢 |
 | HC-15 | ✅ ÇÖZÜLDÜ (bkz. §0) | `SeveranceService` | ~~`NOTE_INCOME_TAX_RATE=0.15` düz~~ → `HR_INCOME_TAX_BRACKETS` artan oranlı + damga `HR_STAMP_TAX_RATE` parametrik | — | — | 🟢 |
 | HC-16 | State machine'ler | `SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`, `EdefterStateTransitionService` | Belge durum geçiş kuralları Java sınıfı | 🟡 MEDIUM | Workflow engine ideal; SMB için kabul edilebilir | 🟠 BUSINESS PARAMETER (gelecek) |
 | HC-17 | `225`, `100`, `12`, `365`, `30` çarpanları | `PayrollService`, `PricingCalculator`, `SpecialTaxCalculator`, `SeveranceService`, `AgingAnalysisService` | Magic number'lar (yüzde böleni, gün sayıları) | 🔵 LOW | Çoğu domain invariant | ⚫ MAGIC VALUE (düşük risk) |
@@ -290,7 +292,7 @@ PARAMETER CONFLICT NOKTALARI (§11):
 | SEC-02 | 🟡 MEDIUM (kısmi ✅) | ✅ Güvenlik/sır parametreleri (`SEC_*`, `*PASSWORD`, `*_SECRET`, `*_API_KEY`, `*_TOKEN`) artık `SYSTEM.APPROVE` ister — `SYSTEM.EDIT` yetmez (§0). **Kalan:** vergi oranları / hesap eşleşmeleri hâlâ `SYSTEM.EDIT`; tam alt-modül bölmesi (`SYSTEM.INTEGRATION` vb.) §14. | `RbacGuardInterceptor.resolveLevel` | Tam alt-modül permission kataloğu. |
 | SEC-03 | 🟡 MEDIUM | **Enum-rol ADMIN granular RBAC'i bypass eder** — `PermissionService:42 if role==ADMIN return true`. RBAC ekranından ADMIN'in yetkisi kısıtlanamaz (veri değil, kod). | `PermissionService.java:35,42` | Belgelenmiş kabul; en azından "super-admin" ayrı flag. |
 | SEC-04 | ✅ ÇÖZÜLDÜ | Tip + enum doğrulaması eklendi (§0 FP-02). `SEC_MIN_PASSWORD_LENGTH="abc"` artık 400. **Kalan (SEC-02):** yetkili kullanıcı hâlâ `SEC_MIN_PASSWORD_LENGTH="1"` (geçerli ama zayıf) yazabilir — min/max range kuralı ve SYSTEM alt-yetkisi ayrı iş. | Canlı | Range kuralı + SYSTEM.SECURITY alt-yetkisi. |
-| SEC-05 | 🔵 LOW / ℹ️ | **`E_INTEGRATION_WEBHOOK_SECRET` gerçek secret olarak kullanılıyor** — `/api/v1/efatura/webhook` `permitAll`; kimlik doğrulama `X-Signature` + bu secret. Secret zayıf/tahmin edilebilir (`SUPER-SECRET-KEY`) → webhook spoofing riski (e-fatura durum manipülasyonu). | `EInvoiceWebhookSecurityService` | Güçlü rastgele secret + rotate. |
+| SEC-05 | ✅ ÇÖZÜLDÜ | `V138`: placeholder `SUPER-SECRET-KEY` → 64-hex rastgele (yalnız entegratörünü yapılandırmamış şirketlerde). Webhook doğrulama zaten fail-closed + HMAC-SHA256 + sabit-zaman. | `EInvoiceWebhookSecurityService` | — |
 | SEC-06 | 🔵 LOW | **GraphQL `permitAll` (SecurityConfig) ama `GraphQlAuthInterceptor` JWT doğruluyor** — auth bypass YOK. Ancak GraphQL sorguları için **modül-bazlı RBAC uygulanıyor mu?** `RbacGuardInterceptor` MVC-only; GraphQL kendi interceptor'ıyla yalnız kimlik kontrol ediyor → **GraphQL'de yetki (VIEW/EDIT) enforcement'ı YOK gibi** (doğrulanmalı). | `GraphQlAuthInterceptor` yalnız token | GraphQL resolver'larında `@PreAuthorize` veya interceptor'da modül kontrolü. |
 | SEC-07 | 🔵 LOW | **`SEC_CONCURRENT_SESSION_LIMIT=0`** — 0 = sınırsız mı, engelli mi? Deterministik değil; `SessionService` yorumu netleştirmeli. | param | Netleştir. |
 | SEC-08 | ℹ️ | **`csrf().disable()`** — stateless JWT + `Authorization` header için doğru; not olarak bırakıldı. | `SecurityConfig:51` | — |
@@ -496,7 +498,7 @@ iki ayrı motor); `MEAL_TICKET_COMMISSION_*` parametrik ama receivable hardcode 
 ### "En büyük güvenlik açıkları neler?"
 ~~SEC-01 (sırlar `/all`'da dönüyor)~~ ✅ **kapatıldı** (§0 — maskeleme). Kalan: SEC-01-R (sırlar
 at-rest plaintext), SEC-02 (`SYSTEM` modülü tek-blok — bir SYSTEM.EDIT kullanıcısı parola
-politikasını + vergi oranlarını + hesap eşleşmelerini değiştirebilir), SEC-05 (webhook secret zayıf).
+politikasını + vergi oranlarını + hesap eşleşmelerini değiştirebilir — kısmen ✅ §0), ~~SEC-05~~ ✅ §0.
 
 ### "En büyük veri bütünlüğü riskleri neler?"
 TXN-01 (numaratör rollback boşluğu — fatura müteselsil numaralandırması bozulabilir), FP-02 (parametre
@@ -977,7 +979,7 @@ KOBİ ERP başlangıç seviyesi".
 | SEC-010 | enum-rol ADMIN granular RBAC bypass | RBAC kısıtlaması geçerli | `if role==ADMIN return true` | 🔴 SECURITY | `[CODE]` PermissionService:42 |
 | SEC-011 | enum-rol MANAGER blanket menü | kısıtlı | `role != ADMIN && role != MANAGER` bypass | 🔴 SECURITY | `[CODE]` MenuService:428 |
 | SEC-012 | Webhook `/api/v1/efatura/webhook` permitAll | imza doğrulama | `X-Signature` + secret | 🟡 MEDIUM | `[CODE]` |
-| SEC-013 | Webhook zayıf secret spoofing | güçlü secret | `SUPER-SECRET-KEY` tahmin edilebilir | 🔴 SECURITY | `[CODE]` SEC-05 |
+| SEC-013 | Webhook zayıf secret spoofing | güçlü secret | ✅ `V138` 64-hex rastgele | 🟢 PASS | `[CODE]` §0 |
 | SEC-014 | Webhook yanlış imza | 401 | `EInvoiceWebhookSecurityService` reddi | 🟢 PASS | `[CODE]` |
 | SEC-015 | Webhook replay (aynı payload 2x) | idempotent | doğrulanmalı | 🟠 UNVERIFIED | `[CODE]` |
 | SEC-016 | JWT süresi dolmuş | 401 | `JwtAuthenticationFilter` | 🟢 PASS | `[CODE]` |
@@ -1452,7 +1454,7 @@ KOBİ ERP başlangıç seviyesi".
 | HR-018 | İhbar tazminatı | hesaplama | `SeveranceService` | 🟡 | 🟡 PARTIAL | `[CODE]` |
 | HR-019 | İcra/nafaka kesinti sırası (madde 146) | `HR_EXECUTION_DEDUCTION_ORDER` | `PayrollDeductionOrderService` | 🟢 | 🟢 PASS | `[CODE]` memory |
 | HR-020 | İcra kesinti tavanı (1/4 ücret) | sınır | doğrulanmalı | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
-| HR-021 | Saatlik ücret böleni 225 | hardcode (30×7.5) | HC-14 | 🔒 | 🟡 PARTIAL | `[CODE]` |
+| HR-021 | Saatlik ücret böleni | ✅ `HR_MONTHLY_WORK_HOURS` (varsayılan 225) | `PayrollService` | 🟢 | 🟢 PASS | `[CODE]` §0 |
 | HR-022 | Fazla mesai (%50/%100) | çarpan | doğrulanmalı | 🟡 | 🟠 UNVERIFIED | `[CODE]` |
 | HR-023 | Bordro yevmiye tahakkuku | 770/335/360/361 | `posting_rules[PAYROLL_*]` | 🟢 | 🟢 PASS | `[CODE]` |
 | HR-024 | Bordro ödeme | 335/102 | rule | 🟢 | 🟢 PASS | `[CODE]` |
@@ -1574,7 +1576,7 @@ KOBİ ERP başlangıç seviyesi".
 | HARD-028 | `PermissionCatalogController:40` | ADMIN kontrolü | 🔴 HARD CODED | 🔴 | `[CODE]` |
 | HARD-029 | `UserService:81,132,208,213` | default `UserRole.SATIS_PERSONELI` | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
 | HARD-030 | `PosDayEndScheduledJob:49` | ilk ADMIN kullanıcı aktör | 🟡 CONFIGURATION | 🟡 | `[CODE]` |
-| HARD-031 | `PayrollService:213` | `divide("225")` saatlik böleni | 🟡 CONFIGURATION (mevzuat) | 🟡 | `[CODE]` |
+| HARD-031 | ✅ `PayrollService` | `225` → `HR_MONTHLY_WORK_HOURS` (V-seed) | ÇÖZÜLDÜ (§0) | 🟢 | `[CODE]` |
 | HARD-032 | ✅ `SeveranceService` | ~~`NOTE_INCOME_TAX_RATE=0.15`~~ → `HR_INCOME_TAX_BRACKETS` + `HR_STAMP_TAX_RATE` | ÇÖZÜLDÜ (§0) | 🟢 | `[TEST]` |
 | HARD-033 | `PosReceiptService.defaultLegAccount` | `NAKIT→100.01` vb. switch | 🟡 CONFIGURATION (param fallback) | 🟡 | `[CODE]` |
 | HARD-034 | `SalesOrderStateMachine` | tüm transition'lar | 🟠 BUSINESS PARAMETER (gelecek) | 🟠 | `[CODE]` |
@@ -1630,7 +1632,7 @@ KOBİ ERP başlangıç seviyesi".
 | 9 | ~~HC-15~~ | ✅ ÇÖZÜLDÜ | İhbar/izin GV artan oranlı (§0) | — | — |
 | 10 | WF-01 / WF-51 | 🟡 MEDIUM | Genel workflow engine yok | Tüm state machine Java sınıfı | Yeni statü/sektörel akış = kod değişikliği |
 | 11 | HC-04 / JRN-27 | 🟡 MEDIUM | 691/692 kurumlar vergisi karşılığı yok | Hiç modellenmemiş | Kurumlar vergisi tahakkuku manuel |
-| 12 | SEC-05 | 🔵 LOW | Webhook secret zayıf (`SUPER-SECRET-KEY`) | Seed değeri | e-Fatura durum spoofing riski |
+| 12 | ~~SEC-05~~ | ✅ ÇÖZÜLDÜ | Webhook secret `V138` ile 64-hex rastgele | — | — |
 | 13 | SEC-06 | 🔵 LOW | GraphQL modül RBAC şüpheli | `GraphQlAuthInterceptor` yalnız kimlik | GraphQL'de yetki bypass olasılığı (doğrulanmalı) |
 | 14 | REG-10 | 🔵 LOW | `findAll().filter(companyId)` kalıntıları | `FinanceReportController`/graphql | Yüksek hacimde performans |
 | 15 | CON-04 | 🔵 LOW | Eş zamanlı aynı Idempotency-Key → 400 opak | 23505 zarif ele alınmıyor | UX pürüzü (sıralı retry çalışır) |

@@ -204,13 +204,19 @@ public class PayrollService {
                 : BigDecimal.ZERO;
         BigDecimal cumMwBaseBefore = mwMonthlyBase.multiply(BigDecimal.valueOf(month - 1L));
 
-        // Fazla mesai (%50 / %100) - saatlik ücret = aylık brüt / 225 (30 gün × 7,5 saat).
+        // Fazla mesai (%50 / %100) - saatlik ücret = aylık brüt / aylık normal çalışma saati.
+        // bkz. test.md HC-14 - varsayılan 225 (30 gün × 7,5 saat / haftalık 45 saat); sözleşmesel
+        // farklı çalışma süresi olan işletme HR_MONTHLY_WORK_HOURS ile değiştirebilir.
+        BigDecimal monthlyWorkHours = param(companyId, at, "HR_MONTHLY_WORK_HOURS", "225");
+        if (monthlyWorkHours.signum() <= 0) {
+            monthlyWorkHours = new BigDecimal("225");
+        }
         BigDecimal baseGross = "GROSS".equalsIgnoreCase(employee.getSalaryType())
                 ? nz(employee.getGrossSalary()) : BigDecimal.ZERO; // NET ise gross-up ile bulunur
         BigDecimal targetNet = nz(employee.getBaseNetSalary());
         BigDecimal refMonthlyGross = baseGross.signum() > 0 ? baseGross
                 : targetNet.multiply(new BigDecimal("1.55")); // gross-up öncesi kaba tahmin (yalnızca mesai saatlik ücreti için)
-        BigDecimal hourly = refMonthlyGross.divide(new BigDecimal("225"), 4, RoundingMode.HALF_UP);
+        BigDecimal hourly = refMonthlyGross.divide(monthlyWorkHours, 4, RoundingMode.HALF_UP);
         BigDecimal ot50 = hourly.multiply(nz(line.getOvertime50Hours())).multiply(new BigDecimal("1.5"));
         BigDecimal ot100 = hourly.multiply(nz(line.getOvertime100Hours())).multiply(new BigDecimal("2.0"));
         BigDecimal overtimeAmount = ot50.add(ot100).setScale(2, RoundingMode.HALF_UP);
