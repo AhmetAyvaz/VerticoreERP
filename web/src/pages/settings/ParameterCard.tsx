@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Info } from 'lucide-react'
+import { Info, Layers } from 'lucide-react'
 import type { ParameterCatalogEntry } from '../../api/types'
 import { useNotification } from '../../layout/NotificationContext'
+import { ParameterOverridesDrawer } from './ParameterOverridesDrawer'
 
 /**
  * bkz. test.md FP-01 - Kontrol Paneli parametre kartı artık KATALOG güdümlüdür:
@@ -15,15 +16,19 @@ import { useNotification } from '../../layout/NotificationContext'
 export function ParameterCard({
   entry,
   onSave,
+  onOverridesChanged,
 }: {
   entry: ParameterCatalogEntry
   onSave: (paramKey: string, value: string) => Promise<void>
+  onOverridesChanged?: () => void
 }) {
   const effective = entry.currentCompanyValue ?? entry.defaultValue ?? ''
   const [value, setValue] = useState(effective)
   const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const { showNotification } = useNotification()
+  const scopeCapable = entry.scopeLevels.some((s) => s !== 'GLOBAL' && s !== 'COMPANY')
 
   const title = entry.displayTitle || prettifyKey(entry.paramKey)
   const enumOptions = entry.enumOptions ? entry.enumOptions.split(',').map((o) => o.trim()).filter(Boolean) : []
@@ -93,6 +98,16 @@ export function ParameterCard({
         {entry.description && <div className="parameter-card-description">{entry.description}</div>}
         <code className="parameter-card-key">{entry.paramKey}</code>
         {localError && <div className="parameter-card-description" style={{ color: 'var(--color-danger, #dc2626)' }}>{localError}</div>}
+        {scopeCapable && (
+          <button
+            type="button"
+            className="btn btn-link"
+            style={{ padding: 0, marginTop: 4, fontSize: '.8rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Layers size={12} /> Kapsam Bazlı Ayarlar
+          </button>
+        )}
       </div>
       <div className="parameter-card-right">
         {entry.dataType === 'BOOLEAN' ? (
@@ -152,6 +167,13 @@ export function ParameterCard({
           />
         )}
       </div>
+      {drawerOpen && (
+        <ParameterOverridesDrawer
+          entry={entry}
+          onClose={() => setDrawerOpen(false)}
+          onChanged={() => onOverridesChanged?.()}
+        />
+      )}
     </div>
   )
 }

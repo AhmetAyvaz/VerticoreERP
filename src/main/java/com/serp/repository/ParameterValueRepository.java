@@ -1,0 +1,27 @@
+package com.serp.repository;
+
+import com.serp.domain.parameter.ParameterValue;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ParameterValueRepository extends JpaRepository<ParameterValue, Long> {
+
+    /**
+     * bkz. test.md FP-01 FAZ 2 - bir key'in bir tarihte etkili TÜM kapsam dilimleri (tek sorgu).
+     * Çağıran, {@code ScopeContext} ile eşleşen en spesifik olanı bellekten seçer.
+     */
+    @Query("SELECT v FROM ParameterValue v WHERE v.companyId = :companyId AND v.paramKey = :key "
+            + "AND v.validFrom <= :date AND (v.validTo IS NULL OR v.validTo > :date)")
+    List<ParameterValue> findEffective(@Param("companyId") Long companyId, @Param("key") String key,
+            @Param("date") LocalDate date);
+
+    /** Bir key'in TÜM kapsam/versiyon geçmişi (kapalılar dahil), yeni → eski. */
+    List<ParameterValue> findByCompanyIdAndParamKeyOrderByValidFromDescIdDesc(Long companyId, String key);
+
+    /** Bir key'in AÇIK (valid_to IS NULL) override'ları. */
+    List<ParameterValue> findByCompanyIdAndParamKeyAndValidToIsNullOrderByScopeTypeAscScopeIdAsc(
+            Long companyId, String key);
+}

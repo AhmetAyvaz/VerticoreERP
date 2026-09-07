@@ -2161,10 +2161,25 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     uyuşuyor, secret bayrağı heuristikle tutarlı, module ∈ enum, dependsOn/conflictsWith geçerli),
     `ParameterValueValidatorCatalogTest`, `SystemParameterControllerCatalogTest`,
     `SystemParameterServiceHardeningTest`. `mvn -o test` **438/438**, `npm run build` temiz.
-  - **FAZ 2 (ayrı onay)**: `parameter_value` tablosu + `ParameterResolver` (scope + effective-date)
-    + scope-override UI + geçmiş/revert + `StockMovementService` demonstratörü.
-  - **FAZ 3 (ayrı onay)**: depends_on/conflicts_with enforcement + dinamik-key aileleri +
-    `payroll_parameter_versions` birleştirme + legacy kolon temizliği.
+  - **FAZ 2** ✅ (aynı oturum): **`parameter_value` tablosu** (`V141` — COMPANY[tarihli] +
+    BRANCH..DOCUMENT; GLOBAL = katalog varsayılanı; `ux_parameter_value_slice` benzersiz dilim
+    indeksi). `ParameterValue` entity (`@Version`), `ParameterValueRepository`, `ScopeContext`
+    record. **`ParameterResolver`** (`resolve(companyId, key, ScopeContext, atDate, argDefault)` +
+    tipli varyantlar) — 4 adımlı sıra: `parameter_value` (en spesifik scope + o tarihte etkili) →
+    `system_parameters` → katalog varsayılanı → argDefault (`PricingEngine.scopeMatch` deseni).
+    **Mevcut 5 `SystemParameterService` metodu DEĞİŞMEDİ** (cycle önlemek + regresyon riski).
+    `ParameterOverrideService` + `/api/settings/parameters/{key}/overrides` (list/create/edit/
+    close/history — **DELETE yok**, geçmiş append/close-only; `scopeType ∉ catalog.scopeLevels` →
+    400; optimistic lock 409). Demonstratör: `StockMovementService.adjustProductStock` depo-
+    negatif-stok ezmesi → `parameterResolver` (`INV_ALLOW_NEGATIVE_STOCK.scopeLevels=[COMPANY,
+    WAREHOUSE]`); legacy `warehouses.allow_negative_stock` kolonu `V141` ile `parameter_value`'ya
+    kopyalandı + o depoya WAREHOUSE override yoksa hâlâ fallback (FAZ 3'te kolon+fallback düşer).
+    FE: `ParameterOverridesDrawer` (scope+tarih formu + açık istisnalar tablosu + geçmiş);
+    `ParameterCard` → "Kapsam Bazlı Ayarlar" butonu (yalnız `scopeLevels`'da COMPANY dışı scope varsa).
+    Test: `ParameterResolverTest` (8 - öncelik merdiveni, tarih pencereleri, kapalı override),
+    `ParameterOverride{Controller}Test`. `mvn -o test` **448/448**, `npm run build` temiz.
+  - **FAZ 3 (ayrı onay)**: depends_on/conflicts_with enforcement + dinamik-key aileleri
+    (`POS_ACCT_*`) + `payroll_parameter_versions` birleştirme + legacy kolon temizliği.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

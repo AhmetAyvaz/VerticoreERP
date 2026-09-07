@@ -147,7 +147,7 @@ export function SystemControlPanelPage() {
       ) : (
         <div className="parameter-card-grid">
           {catalogForTab.map((c) => (
-            <ParameterCard key={c.paramKey} entry={c} onSave={onSaveParam} />
+            <ParameterCard key={c.paramKey} entry={c} onSave={onSaveParam} onOverridesChanged={refresh} />
           ))}
         </div>
       )}

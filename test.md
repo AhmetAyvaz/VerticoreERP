@@ -16,7 +16,8 @@
 
 | Tarih | Bulgu | Çözüm | Commit |
 | :-- | :-- | :-- | :-- |
-| 2026-09-07 | **FP-01 (FAZ 1)** — "Yeni Parametre Ekle" sahte motordu; katalog + `consumed_by` görünürlüğü yoktu | **Kod tanımlı parametre kataloğu** (`com.serp.domain.parameter.catalog` — `ScreenRegistry` idiomu, DB tablosu yok): 159 parametrenin tamamı açık `ParameterDefinition` (key, tip, varsayılan, min/max/regex, `consumedBy`, `scopeLevels`, secret/advanced). `GET /api/settings/parameter-catalog`. `SystemParameterController.create` → serbest key yasak, yalnız katalog key'i "materialize" edilir (bilinmeyen → 400). `PUT` → katalog min/max/regex zorlaması. `SystemParameterService` sayısal getter'ları bozuk satırda 500 yerine varsayılana düşüyor. FE Kontrol Paneli katalogtan render ediyor: `consumed_by` tooltip, "Bağlanmamış"/"Özelleştirildi" rozetleri, "Gelişmiş ayarları göster", "Yeni Parametre Ekle" kaldırıldı. `ParameterCatalogConsistencyTest` (katalog↔DB drift). **Kalan (FAZ 2/3):** `parameter_value` tablosu + `ParameterResolver` (scope + effective-date), scope-override UI + geçmiş, dinamik-key aileleri, `payroll_parameter_versions` birleştirme. | _(bu oturum)_ |
+| 2026-09-07 | **FP-01 (FAZ 1)** — "Yeni Parametre Ekle" sahte motordu; katalog + `consumed_by` görünürlüğü yoktu | **Kod tanımlı parametre kataloğu** (`com.serp.domain.parameter.catalog` — `ScreenRegistry` idiomu, DB tablosu yok): 159 parametrenin tamamı açık `ParameterDefinition` (key, tip, varsayılan, min/max/regex, `consumedBy`, `scopeLevels`, secret/advanced). `GET /api/settings/parameter-catalog`. `SystemParameterController.create` → serbest key yasak, yalnız katalog key'i "materialize" edilir (bilinmeyen → 400). `PUT` → katalog min/max/regex zorlaması. `SystemParameterService` sayısal getter'ları bozuk satırda 500 yerine varsayılana düşüyor. FE Kontrol Paneli katalogtan render ediyor: `consumed_by` tooltip, "Bağlanmamış"/"Özelleştirildi" rozetleri, "Gelişmiş ayarları göster", "Yeni Parametre Ekle" kaldırıldı. `ParameterCatalogConsistencyTest` (katalog↔DB drift). | _(bu oturum)_ |
+| 2026-09-07 | **FP-01 (FAZ 2)** — scope hiyerarşisi + effective-date yoktu | **`parameter_value` tablosu** (`V141`: COMPANY[tarihli] + BRANCH..DOCUMENT; GLOBAL = katalog varsayılanı) + **`ParameterResolver`** (`resolve(companyId, key, ScopeContext, atDate, argDefault)` — en spesifik scope kazanır, eşitlikte en yeni `valid_from`; `PricingEngine.scopeMatch` deseni). **Mevcut 5 `SystemParameterService` metodu DEĞİŞMEDİ** (yalnız `ParameterResolver` yeni scoped yol). `ParameterOverrideService` + `/api/settings/parameters/{key}/overrides` (list/create/edit/close/history — **DELETE yok**, geçmiş append/close-only). `StockMovementService` depo-negatif-stok ezmesi → resolver (legacy `warehouses.allow_negative_stock` kolonu `V141` ile `parameter_value`'ya kopyalandı + WAREHOUSE override yoksa hâlâ fallback; kolon FAZ 3'te düşer). FE `ParameterCard` → "Kapsam Bazlı Ayarlar" + `ParameterOverridesDrawer` (scope+tarih formu + açık istisnalar + geçmiş). Test: `ParameterResolverTest` (öncelik merdiveni, tarih pencereleri), `ParameterOverride{Service,Controller}Test`. **Kalan (FAZ 3):** `depends_on`/`conflicts_with` enforcement, dinamik-key aileleri, `payroll_parameter_versions` birleştirme, legacy kolon temizliği. | _(bu oturum)_ |
 | 2026-09-07 | **FP-02** — parametre güncelleme/yaratmada sunucu-taraflı validasyon yok | `ParameterValueValidator` eklendi; `SystemParameterController.create/update` artık tip (BOOLEAN/INTEGER/DECIMAL parse) + `enumOptions` üyelik + trim-normalize doğruluyor, geçersizde 400. Katalog overload'u min/max/regex ekler. | _(bu oturum)_ |
 | 2026-09-07 | **SEC-01** (kısmi) — sırlar `GET /parameters/all` yanıtında düz metin dönüyordu | `SystemParameterController` çıkışta `PASSWORD/*_SECRET/*_API_KEY/*_TOKEN` değerlerini `********` ile maskeliyor; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunuyor. FE `ParameterCard` password-input + "kayıtlı" ipucu. **Kalan:** at-rest şifreleme (AES-GCM) — bkz. §8 SEC-01-R. | _(bu oturum)_ |
 | 2026-09-07 | **FP-04** — 17 ölü parametre "parametrik" görünüyordu | `V136` migration: kod akışında okunmayan 17 parametre `is_active_logic=false` → `ParameterCard` "Henüz Aktif Değil" rozeti gösteriyor. **Düzeltme:** `SEC_SESSION_TIMEOUT_MINUTES` aslında ölü DEĞİL (FE `AuthContext` boşta-kalma oturum zaman aşımını uyguluyor — madde 135) → listeden çıkarıldı, `secretMasked`/false yapılmadı. | _(bu oturum)_ |
@@ -228,22 +229,23 @@ yemek çeki receivable) motoru bypass edip hesabı Java'ya gömüyor."**
 
 ## 6. FAKE / NON-FUNCTIONAL PARAMETER FINDINGS
 
-### FP-01 — 🟡 FAZ 1 ✅ (katalog + validasyon + görünürlük) · FAZ 2/3 açık (scope + effective-date)
+### FP-01 — 🟢 FAZ 1 + FAZ 2 ✅ · FAZ 3 açık (depends_on, dinamik key, bordro birleştirme)
 
-**FAZ 1 kapatıldı (§0):** kod tanımlı **parametre kataloğu** (`com.serp.domain.parameter.catalog`, 159 giriş) —
-serbest key yaratma kaldırıldı (`create` yalnız katalog key'ini materialize eder, bilinmeyen → 400);
-`consumed_by` UI'da görünür; "Bağlanmamış" rozeti katalogtan; min/max/regex validasyonu; sayısal
-getter'lar bozuk satırda düşmüyor; `ParameterCatalogConsistencyTest` drift'i yakalıyor.
+**FAZ 1 (§0):** kod tanımlı **parametre kataloğu** (159 giriş) — serbest key yaratma kaldırıldı,
+`consumed_by` UI'da, min/max/regex validasyonu, drift guard testi.
 
-| Kalan (FAZ 2/3) | |
+**FAZ 2 (§0):** **`parameter_value` tablosu** (`V141`) + **`ParameterResolver`** (scope hiyerarşisi:
+COMPANY → BRANCH/WAREHOUSE/DEPARTMENT/CUSTOMER/PRODUCT/DOCUMENT, en spesifik + o tarihte etkili kazanır;
+GLOBAL = katalog varsayılanı) + effective-date (`valid_from`/`valid_to`, silme yok — kapatma var) +
+`/overrides` uç noktaları (list/create/edit/close/history) + FE `ParameterOverridesDrawer`.
+Demonstratör: `StockMovementService` depo-negatif-stok ezmesi resolver'a taşındı (`INV_ALLOW_NEGATIVE_STOCK.scopeLevels=[COMPANY,WAREHOUSE]`; legacy `warehouses.allow_negative_stock` kolonu `V141` ile taşındı + geçiş fallback).
+
+| Kalan (FAZ 3) | |
 | :-- | :-- |
-| **Scope hiyerarşisi** | `parameter_value` tablosu (GLOBAL/COMPANY/BRANCH/WAREHOUSE/DEPARTMENT/CUSTOMER/PRODUCT/DOCUMENT) + `ParameterResolver` (en spesifik scope kazanır). Bugün her katalog girişi `scopeLevels=[COMPANY]`; tüketici taşındıkça genişletilir. `StockMovementService` depo-ezmesi demonstratör olacak. |
-| **Effective-date** | `parameter_value.valid_from/valid_to` + geçmiş/revert UI. `payroll_parameter_versions` FAZ 3'te birleştirilecek. |
 | **Dinamik key aileleri** | `POS_ACCT_*`, `HR_DISABILITY_DEDUCTION_*` vb. `ParameterFamily`. |
-| **`default_value`/DELETE** | Katalog varsayılanı `defaultValue` alanı sağlıyor; "sıfırla" = satırı silmek (FAZ 2 endpoint). |
 | **depends_on/conflicts_with** | Katalogda alan var, enforcement FAZ 3. |
-| **Sınıf** | 🔴 **FAKE / NON-FUNCTIONAL PARAMETER ENGINE** — generic key-value store + tip etiketi. |
-| **Öneri** | §14 Dynamic Parameter Architecture. |
+| **`payroll_parameter_versions` birleştirme** | HR effective-date değerleri `parameter_value`'ya; golden-value regresyon. |
+| **legacy temizlik** | `warehouses.allow_negative_stock` kolonu + `is_active_logic` kolonu drop. |
 
 ### FP-02 — ✅ ÇÖZÜLDÜ (bkz. §0) — parametre girdi doğrulaması eklendi
 
@@ -457,7 +459,7 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Alan | Skor | Gerekçe |
 | :-- | --: | :-- |
 | Architecture | 72 | Katmanlı, temiz servis ayrımı, event dispatcher; ama 7 servis `posting_rules` bypass ediyor, workflow gömülü. |
-| **Parametricity** | **68** | ✅ **Kod tanımlı katalog** (159 giriş, `consumed_by` + validasyon, §0 FP-01 FAZ 1); serbest key yaratma kaldırıldı. Kalan: scope hiyerarşisi + effective-date (FAZ 2/3), state machine'ler. |
+| **Parametricity** | **74** | ✅ **Kod tanımlı katalog** (159 giriş, `consumed_by` + validasyon) + **`ParameterResolver`** (8-scope hiyerarşisi + effective-date, §0 FP-01 FAZ 1+2). Kalan: dinamik-key aileleri + bordro birleştirme (FAZ 3), state machine'ler. |
 | Business Rules | 68 | Risk/vade/KDV/iptal politikaları parametrik; ✅ ikincil muhasebe hesapları + kıdem GV parametrik (§0); kalan: state machine'ler hardcode. |
 | Accounting Integrity | 82 | Önceki turda CRITICAL'ler düzeltildi; `posting_rules` + `VatRateAccountRouter` sağlam; ✅ ikincil kayıt hesapları `V137` ile parametrik (§0); 691/692 yok (belgelenmiş). |
 | Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli, `REQUIRED` propagation) + idempotency index + FK guard'ları. |
@@ -466,15 +468,16 @@ Numara tahsisi:  DocumentNumberService.reserve(type, scope) → belge tx'i için
 | Workflow | 45 | 2-adımlı onay + state guard'lar var; genel workflow engine yok, onay-kuralı UI'ı kaldırıldı. |
 | Integration | 66 | Provider abstraction gerçek (`if provider==X` yok); e-Defter/e-Fatura NOT_CONFIGURED; retry/queue kısmen. |
 | Configuration Management | 66 | ✅ Kod tanımlı parametre kataloğu + `consumed_by` (§0 FP-01); girdi validasyonu + ikincil hesap kodları. Kalan: sır at-rest plaintext, scope tablosu (FAZ 2). |
-| Auditability | 82 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü. Eksik: effective-date, revert. |
+| Auditability | 85 | `HibernateAuditListener` entity_before/after diff + ip + correlation_id — güçlü; ✅ `parameter_value` effective-date + geçmiş/kapatma (§0 FP-01 FAZ 2). Eksik: genel revert. |
 | Scalability | 68 | ✅ `findAll().stream().filter(companyId)` desenleri temizlendi (PERF-R2-001 + §0 REG-10); kalan: tek-şirket varsayımları, bazı raporlarda in-memory tarih filtresi. |
 | Concurrency | 86 | Numaratör (rollback-güvenli) + optimistic lock (✅ onay adımı dahil) + pessimistic stok lock + idempotency — güçlü. Kalan: param yazımı `@Version`'sız (config, kabul edilebilir). |
 | Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı var; business-rule vs system error ayrımı çoğunlukla net; FP-02'de 200 dönmesi kusur. |
 | UX / Admin UX | 71 | madde 110-147 standardizasyonu; ✅ Kontrol Paneli katalogtan render + `consumed_by` tooltip + "Bağlanmamış" rozeti (§0 FP-01). |
 
-**Ağırlıklı ortalama ≈ 75 / 100 — "Functional SMB ERP, increasingly Configurable Core."**
-_(denetim anı 66; §0 sonrası ≈ 75 — FP-01 (FAZ 1), FP-02, SEC-01 (API), FP-04, HC-15, HC-01..05,
-SEC-02 (kısmi), SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı; TXN-01 false-positive)_
+**Ağırlıklı ortalama ≈ 76 / 100 — "Functional SMB ERP, Configurable Core (parametre motoru FAZ 2)."**
+_(denetim anı 66; §0 sonrası ≈ 76 — FP-01 (FAZ 1+2: katalog + `ParameterResolver` scope/tarih), FP-02,
+SEC-01 (API), FP-04, HC-15, HC-01..05, SEC-02 (kısmi), SEC-05, SEC-06, HC-14, REG-10, CON-07 kapatıldı;
+TXN-01 false-positive)_
 
 ---
 
@@ -582,9 +585,10 @@ KOBİ ERP başlangıç seviyesi".
 | CTRL-006 | POST /parameters | — | `dataType="DECIMAL"`, `value="abc"` | 400 tip-uyumsuz | ✅ **400** (`ParameterValueValidator`) | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-007 | POST /parameters | — | `enumOptions="A,B"`, `value="C"` (listede yok) | 400 | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-008 | POST /parameters | — | `module` query paramsız POST | 400/null modül | modül null kabul edilir | 🟡 | 🟡 PARTIAL | `[CODE]` |
-| CTRL-009 | scope | — | Bir parametreyi depo-bazlı override et | scope tablosu | `parameter_value` FAZ 2'de — `scopeLevels` katalogta hazır | 🟡 | 🟡 PARTIAL | `[CODE]` FAZ 2 |
+| CTRL-009 | scope | `INV_ALLOW_NEGATIVE_STOCK` | Depo-bazlı override (`POST .../overrides {WAREHOUSE, <depo>, BLOCK}`) | Şirket=ALLOW iken o depo BLOCK | ✅ `ParameterResolver` — en spesifik scope kazanır | 🟢 | 🟢 PASS | `[TEST]` §0 FAZ 2 |
 | CTRL-010 | defaultValue | — | Katalog varsayılanı ayrı tutuluyor mu | `ParameterDefinition.defaultValue` | ✅ katalog `defaultValue` alanı (kart "Varsayılan" vs "Özelleştirildi") | 🟢 | 🟢 PASS | `[TEST]` §0 |
-| CTRL-011 | DELETE /parameters/{k} | — | Şirket override'ını sıfırla | "sıfırla" = satırı sil | Endpoint FAZ 2 (`parameter_value` DELETE); şimdilik katalog varsayılanına elle set | 🟡 | 🟡 PARTIAL | `[CODE]` FAZ 2 |
+| CTRL-011 | override kapatma | — | Kapsam istisnasını kaldır (`POST .../overrides/{id}/close`) | `valid_to`=bugün, geçmişte kalır | ✅ silme yok, kapatma var; `history` kapalı satırı gösterir | 🟢 | 🟢 PASS | `[TEST]` §0 FAZ 2 |
+| CTRL-011b | effective-date | `INV_ALLOW_NEGATIVE_STOCK` | Gelecek `valid_from`'lu depo override'ı | Bugün etkisiz, o tarihten etkili | ✅ `ParameterResolver` tarih penceresi | 🟢 | 🟢 PASS | `[TEST]` §0 FAZ 2 |
 | CTRL-012 | PUT /parameters/{k} | `INV_ALLOW_NEGATIVE_STOCK` var | value=`"BANANA_NOT_AN_ENUM"` | 400 enum reddi | ✅ **400** (`ParameterValueValidator`) | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-013 | PUT /parameters/{k} | `ACCT_CASH_TEVSIK_LIMIT` DECIMAL | value=`"not-a-number"` | 400 | ✅ **400** | 🟢 | 🟢 PASS | `[TEST]` §0 |
 | CTRL-014 | PUT /parameters/{k} | geçersiz enum artık saklanamıyor | Consumer `getString(...,default)` | — | Girdi 400'de reddedildiği için sessiz-fallback yolu kapandı | 🟢 | 🟢 PASS | `[CODE]` §0 |

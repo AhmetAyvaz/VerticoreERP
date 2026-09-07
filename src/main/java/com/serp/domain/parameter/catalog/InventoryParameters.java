@@ -18,8 +18,8 @@ final class InventoryParameters {
 
     static final List<ParameterDefinition> LIST = List.of(
         of("INV_ALLOW_NEGATIVE_STOCK", INVENTORY, ENUM, "WARN_AND_ALLOW").enumOpts("ALLOW,WARN_AND_ALLOW,BLOCK")
-            .title("Negatif Stok Politikası")
-            .desc("Stokta yeterli ürün olmadığında satış/çıkış işlemine: izin ver, uyarıp izin ver, ya da tamamen engelle.")
+            .title("Negatif Stok Politikası").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Stokta yeterli ürün olmadığında satış/çıkış işlemine: izin ver, uyarıp izin ver, ya da tamamen engelle. Depo bazında ezilebilir.")
             .consumedBy("service.StockReservationService", "service.StockMovementService", "service.SalesInvoiceService").build(),
 
         of("INV_AUTO_EAN13_BARCODE", INVENTORY, BOOLEAN, "false").title("Otomatik Barkod Üretilsin mi?")

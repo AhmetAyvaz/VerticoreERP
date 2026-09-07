@@ -27,6 +27,7 @@ public class StockMovementService {
     private final ProductTypeRepository productTypeRepository;
     private final WarehouseRepository warehouseRepository;
     private final SystemParameterService systemParameterService;
+    private final ParameterResolver parameterResolver;
     private final DomainEventDispatcher domainEventDispatcher;
     private final WarnAndAllowChannelService warnAndAllowChannelService;
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
@@ -38,10 +39,12 @@ public class StockMovementService {
             ProductTypeRepository productTypeRepository,
             WarehouseRepository warehouseRepository,
             SystemParameterService systemParameterService,
+            ParameterResolver parameterResolver,
             DomainEventDispatcher domainEventDispatcher,
             WarnAndAllowChannelService warnAndAllowChannelService,
             com.serp.repository.WarehouseStockRepository warehouseStockRepository,
             StockCostService stockCostService) {
+        this.parameterResolver = parameterResolver;
         this.stockCostService = stockCostService;
         this.warehouseStockRepository = warehouseStockRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -157,15 +160,23 @@ public class StockMovementService {
                         "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
                                 + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
             }
-            // bkz. PROGRESS madde 135 ([TC-DEPO-004]) - depo-bazlı ezme: deponun kendi
-            // allow_negative_stock ayarı doluysa şirket parametresinin YERİNE geçer.
-            String policy = systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
-            if (warehouseId != null) {
-                String whPolicy = warehouseRepository.findById(warehouseId)
-                        .map(com.serp.domain.inventory.Warehouse::getAllowNegativeStock).orElse(null);
-                if (whPolicy != null && !whPolicy.isBlank()) {
-                    policy = whPolicy;
-                }
+            // bkz. PROGRESS madde 135 ([TC-DEPO-004]) + test.md FP-01 FAZ 2 - depo-bazlı ezme
+            // ParameterResolver üzerinden: WAREHOUSE-scope parameter_value > şirket parametresi >
+            // katalog varsayılanı. GEÇİŞ (FAZ 3'e kadar): Depo formundan yazılan legacy
+            // warehouses.allow_negative_stock kolonu, o depoya özel bir parameter_value override'ı
+            // YOKSA hâlâ onurlandırılır (V141 mevcut kolon değerlerini parameter_value'ya kopyaladı).
+            java.time.LocalDate today = java.time.LocalDate.now();
+            String policy;
+            if (warehouseId != null && !parameterResolver.hasScopedOverride(companyId, "INV_ALLOW_NEGATIVE_STOCK",
+                    com.serp.domain.parameter.catalog.ScopeType.WAREHOUSE, warehouseId, today)) {
+                String legacy = warehouseRepository.findById(warehouseId).map(Warehouse::getAllowNegativeStock).orElse(null);
+                policy = (legacy != null && !legacy.isBlank())
+                        ? legacy
+                        : parameterResolver.resolveString(companyId, "INV_ALLOW_NEGATIVE_STOCK",
+                                com.serp.domain.parameter.ScopeContext.company(), today, "ALLOW");
+            } else {
+                policy = parameterResolver.resolveString(companyId, "INV_ALLOW_NEGATIVE_STOCK",
+                        com.serp.domain.parameter.ScopeContext.warehouse(warehouseId), today, "ALLOW");
             }
             if ("BLOCK".equals(policy)) {
                 throw new InsufficientStockException(

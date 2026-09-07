@@ -412,6 +412,22 @@ export interface ParameterCatalogEntry {
   known: boolean
 }
 
+/** bkz. test.md FP-01 FAZ 2 - bir parametrenin kapsam/tarih bazlı override kaydı. */
+export interface ParameterOverride {
+  id: number
+  paramKey: string
+  scopeType: string
+  scopeId?: number | null
+  paramValue: string
+  validFrom: string
+  validTo?: string | null
+  note?: string | null
+  createdBy?: number | null
+  createdAt?: string
+  version?: number | null
+  open: boolean
+}
+
 /** bkz. serp-spec.md SS13 (field_definitions) - Kurulum "Alan Ayarlari" bolumu. */
 export interface FieldDefinition {
   id?: number
