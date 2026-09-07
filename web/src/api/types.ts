@@ -387,6 +387,66 @@ export interface InvoiceItem {
  * `enumOptions`/`unitLabel` YENİ alanlar; `ParameterCard`in görsel kartı doğrudan bunlardan
  * beslenir (eskiden `description`nin sonuna gömülü ": DEĞER1, DEĞER2" metni regex ile
  * parse ediliyordu, artık `enumOptions` kendi alanı). */
+/** bkz. "Integration Hub" - dinamik form alanı şeması. */
+export interface IntegrationProviderField {
+  key: string
+  label: string
+  type: 'text' | 'password' | 'url' | 'number' | 'checkbox'
+  required: boolean
+  secret: boolean
+  defaultValue?: string
+  placeholder?: string | null
+}
+
+export interface IntegrationProvider {
+  providerCode: string
+  category: string
+  displayName: string
+  description: string
+  supportsHealthCheck: boolean
+  wired: boolean
+  fields: IntegrationProviderField[]
+}
+
+export interface IntegrationConfig {
+  id: number
+  category: string
+  providerCode: string
+  providerDisplayName: string
+  name: string
+  active: boolean
+  testMode: boolean
+  wired: boolean
+  values: Record<string, string>
+  lastHealthCheckAt?: string | null
+  lastHealthStatus?: string | null
+  version?: number | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface IntegrationLogRow {
+  id: number
+  actionName: string
+  status: string
+  httpStatusCode?: number | null
+  executionTimeMs: number
+  requestPayload?: string | null
+  responsePayload?: string | null
+  errorMessage?: string | null
+  createdAt: string
+}
+
+export interface IntegrationLogsResponse {
+  kpi: {
+    total30d: number
+    successRate?: number | null
+    avgResponseMs?: number | null
+    byStatus: Record<string, number>
+  }
+  rows: IntegrationLogRow[]
+}
+
 export interface SystemParameter {
   id?: number
   paramKey: string

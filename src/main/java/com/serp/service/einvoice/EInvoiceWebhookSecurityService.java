@@ -1,7 +1,9 @@
 package com.serp.service.einvoice;
 
+import com.serp.domain.integration.IntegrationCategory;
 import com.serp.security.WebhookAuthException;
-import com.serp.service.SystemParameterService;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.service.integration.IntegrationContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import javax.crypto.Mac;
@@ -23,18 +25,21 @@ import org.springframework.stereotype.Service;
 @Service
 public class EInvoiceWebhookSecurityService {
 
-    private final SystemParameterService systemParameterService;
+    private final IntegrationConfigService integrationConfigService;
 
-    public EInvoiceWebhookSecurityService(SystemParameterService systemParameterService) {
-        this.systemParameterService = systemParameterService;
+    public EInvoiceWebhookSecurityService(IntegrationConfigService integrationConfigService) {
+        this.integrationConfigService = integrationConfigService;
     }
 
     public void verify(Long companyId, String rawBody, String signatureHeader, String authorizationHeader) {
-        String secret = systemParameterService.getString(companyId, "E_INTEGRATION_WEBHOOK_SECRET", "");
+        // bkz. "Integration Hub" - webhook sırrı artık integration_configs (E_TRANSFORMATION, aktif)
+        // credentials'ından okunur (at-rest AES-GCM şifreli).
+        String secret = integrationConfigService.resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION)
+                .map(ctx -> ctx.get("webhookSecret", ""))
+                .orElse("");
         if (secret == null || secret.isBlank()) {
-            // bkz. V66 migration yorumu - gizli anahtar tanımlı değilse TÜM webhook istekleri
-            // güvenli varsayılan olarak reddedilir (izin verilen bir "doğrulama yok" modu YOK).
-            throw new WebhookAuthException("Webhook doğrulaması yapılandırılmamış (E_INTEGRATION_WEBHOOK_SECRET boş).");
+            // Gizli anahtar tanımlı değilse TÜM webhook istekleri güvenli varsayılan olarak reddedilir.
+            throw new WebhookAuthException("Webhook doğrulaması yapılandırılmamış (Sistem > Entegrasyonlar → e-Dönüşüm → Webhook Gizli Anahtarı boş).");
         }
         if (signatureHeader != null && !signatureHeader.isBlank()) {
             String trimmed = signatureHeader.trim();

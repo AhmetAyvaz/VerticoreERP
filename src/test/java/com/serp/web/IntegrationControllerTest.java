@@ -1,0 +1,122 @@
+package com.serp.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.serp.domain.integration.IntegrationCategory;
+import com.serp.domain.user.UserRole;
+import com.serp.security.AuthenticatedPrincipal;
+import com.serp.service.integration.IntegrationConfigService;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
+
+/** bkz. "Integration Hub" - polimorfik entegrasyon CRUD + kimlik bilgisi at-rest şifreleme + context çözümü. */
+@SpringBootTest
+@Transactional
+class IntegrationControllerTest {
+
+    private static final Long COMPANY = 1L;
+
+    @Autowired IntegrationController controller;
+    @Autowired IntegrationConfigService configService;
+    @Autowired com.serp.repository.IntegrationConfigRepository repo;
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void auth() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new AuthenticatedPrincipal(1L, COMPANY, "admin", UserRole.ADMIN, 0L), "x", List.of()));
+    }
+
+    @Test
+    void providers_listAllFiveCategories_withDynamicSchema() {
+        var provs = controller.providers();
+        assertThat(provs).extracting(IntegrationController.ProviderDto::category).contains(
+                "E_TRANSFORMATION", "PAYMENT_GATEWAY", "BANK_STATEMENT", "POS_DEVICE", "MARKETPLACE");
+        var edonusum = provs.stream().filter(p -> p.providerCode().equals("GENERIC")).findFirst().orElseThrow();
+        assertThat(edonusum.wired()).isTrue();
+        assertThat(edonusum.fields()).extracting(IntegrationController.ProviderFieldDto::key).contains("baseUrl", "apiKey");
+        var iyzico = provs.stream().filter(p -> p.providerCode().equals("IYZICO")).findFirst().orElseThrow();
+        assertThat(iyzico.wired()).isFalse();
+    }
+
+    @Test
+    void v147_migratedEDonusumConfig_exists() {
+        // V147 şirket 1 için bir E_TRANSFORMATION/GENERIC satırı yaratmış olmalı
+        var configs = repo.findByCompanyIdAndCategory(COMPANY, IntegrationCategory.E_TRANSFORMATION);
+        assertThat(configs).anyMatch(c -> c.getProviderCode().equals("GENERIC"));
+    }
+
+    @Test
+    void create_encryptsSecretAtRest_andMasksInDto() {
+        auth();
+        var req = new com.serp.web.dto.IntegrationConfigDto();
+        req.setProviderCode("IYZICO");
+        req.setName("Test iyzico " + System.nanoTime());
+        req.setActive(true);
+        req.setTestMode(true);
+        req.setValues(Map.of("baseUrl", "https://api.iyzipay.com", "apiKey", "sandbox-KEY-123", "secretKey", "sandbox-SECRET-456"));
+        var created = controller.create(req).getBody();
+        assertThat(created).isNotNull();
+
+        // DB'de credentials_json şifreli (gcm:) + düz sır görünmüyor
+        var row = repo.findById(created.getId()).orElseThrow();
+        assertThat(row.getCredentialsJson()).startsWith(com.serp.security.SecretCrypto.PREFIX);
+        assertThat(row.getCredentialsJson()).doesNotContain("sandbox-SECRET-456");
+        assertThat(row.getSettingsJson()).contains("api.iyzipay.com");
+
+        // DTO'da sırlar maskeli, ayarlar açık
+        assertThat(created.getValues().get("apiKey")).isEqualTo("***");
+        assertThat(created.getValues().get("baseUrl")).isEqualTo("https://api.iyzipay.com");
+
+        // context çözümünde sırlar decrypt
+        var ctx = configService.resolveById(COMPANY, created.getId()).orElseThrow();
+        assertThat(ctx.get("secretKey")).isEqualTo("sandbox-SECRET-456");
+    }
+
+    @Test
+    void update_maskEcho_keepsExistingSecret() {
+        auth();
+        var req = new com.serp.web.dto.IntegrationConfigDto();
+        req.setProviderCode("TRENDYOL");
+        req.setName("TY " + System.nanoTime());
+        req.setActive(false);
+        req.setValues(Map.of("sellerId", "12345", "apiKey", "K1", "apiSecret", "S1"));
+        var created = controller.create(req).getBody();
+
+        var upd = new com.serp.web.dto.IntegrationConfigDto();
+        upd.setActive(true);
+        upd.setValues(Map.of("sellerId", "99999", "apiKey", "***", "apiSecret", "***"));
+        upd.setVersion(created.getVersion());
+        controller.update(created.getId(), upd);
+
+        var ctx = configService.resolveById(COMPANY, created.getId()).orElseThrow();
+        assertThat(ctx.get("apiKey")).isEqualTo("K1");     // maske geri geldi → korundu
+        assertThat(ctx.get("apiSecret")).isEqualTo("S1");
+        assertThat(ctx.get("sellerId")).isEqualTo("99999"); // düz alan güncellendi
+    }
+
+    @Test
+    void healthCheck_notWiredProviderWithNoNetwork_recordsStatus() {
+        auth();
+        var req = new com.serp.web.dto.IntegrationConfigDto();
+        req.setProviderCode("OKC_GENERIC");
+        req.setName("OKC " + System.nanoTime());
+        req.setActive(true);
+        req.setValues(Map.of("host", "127.0.0.1", "port", "1", "terminalId", "T1"));
+        var created = controller.create(req).getBody();
+
+        // OKC_GENERIC handler yok → "UNKNOWN"
+        var res = controller.healthCheck(created.getId());
+        assertThat(res.get("status")).isEqualTo("UNKNOWN");
+    }
+}

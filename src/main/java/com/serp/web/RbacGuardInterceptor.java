@@ -166,6 +166,11 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (!"GET".equalsIgnoreCase(method) && uri.startsWith("/api/settings/workflows")) {
             return PermissionLevel.APPROVE;
         }
+        // bkz. "Integration Hub" - entegrasyon kimlik bilgileri (API key, secret) yazımı SEC-02
+        // gerekçesiyle APPROVE ister. Health-check (POST .../health-check) da yazım sayılır.
+        if (!"GET".equalsIgnoreCase(method) && uri.startsWith("/api/settings/integrations")) {
+            return PermissionLevel.APPROVE;
+        }
         // bkz. PROGRESS madde 127 - e-Defter'in kritik/geri-alınamaz aksiyonları (spec §58, §63
         // görev ayrılığı). Numaralandırma dönemi KİLİTLER; imza/gönderim geri alınamaz.
         if (uri.contains("/edefter/")

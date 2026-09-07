@@ -2,7 +2,9 @@ package com.serp.service.einvoice;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.serp.service.SystemParameterService;
+import com.serp.domain.integration.IntegrationCategory;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.service.integration.IntegrationContext;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,12 +16,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. kullanicinin "GİB'e Gönder... UBL-TR XML... E_INTEGRATION_BASE_URL adresine POST...
- * HTTP 200/Success yanıtına göre... güncellensin" (V65) ve devamındaki "E-DÖNÜŞÜM MİMARİSİ VE
- * ENTEGRASYON REFACTORING" master promptu bölüm 2/4 talimatları. Taban adres/API anahtarı/
- * zaman aşımı {@code E_INTEGRATION_*} system_parameters'inden (V66 - V65'teki {@code
- * EINV_INTEGRATOR_*} adlarından yeniden adlandırıldı) şirket bazında okunur - JDK'nin kendi
- * {@link HttpClient}'i kullanılır (yeni bir kütüphane bağımlılığı EKLENMEDİ).
+ * bkz. kullanicinin "GİB'e Gönder... UBL-TR XML... POST... HTTP 200/Success yanıtına göre...
+ * güncellensin" (V65) ve devamındaki "E-DÖNÜŞÜM MİMARİSİ" + "Integration Hub" talimatları.
+ * Taban adres / API anahtarı / zaman aşımı / test modu artık {@code integration_configs}
+ * (category=E_TRANSFORMATION, aktif) satırından okunur ({@code IntegrationConfigService};
+ * V146 ile E_INTEGRATION_* parametreleri buraya taşındı). JDK'nin kendi {@link HttpClient}'i
+ * kullanılır (yeni kütüphane bağımlılığı YOK).
  * RabbitMqEventPublisher ile AYNI "best-effort, hatayı yut/logla, iş işlemini asla ACID-kirici
  * şekilde bozma" ilkesi burada da geçerli - fark şu ki burada sonuç (başarılı/başarısız)
  * ÇAĞIRANA dönük bir şekilde raporlanır, çünkü faturanın/irsaliyenin durumu bu sonuca göre
@@ -46,11 +48,13 @@ public class EInvoiceIntegratorClient {
         }
     }
 
+    private static final String NOT_CONFIGURED_MSG =
+            "e-Dönüşüm entegratörü yapılandırılmadı - Sistem > Entegrasyonlar ekranından aktif bir "
+                    + "e-Dönüşüm entegratörü (adres + gerekiyorsa API anahtarı) tanımlanmadan işlem yapılamaz.";
+
     public record IntegratorSendResult(boolean success, Integer httpStatus, String responseBody, String errorMessage) {
         public static IntegratorSendResult notConfigured() {
-            return new IntegratorSendResult(
-                    false, null, null,
-                    "E_INTEGRATION_BASE_URL parametresi tanımlı değil - Sistem > Entegrasyonlar ekranından gerçek entegratör adresi girilmeden gönderim yapılamaz.");
+            return new IntegratorSendResult(false, null, null, NOT_CONFIGURED_MSG);
         }
     }
 
@@ -61,31 +65,33 @@ public class EInvoiceIntegratorClient {
      * durumuna çevirir. */
     public record IntegratorQueryResult(boolean success, String status, String errorMessage) {
         public static IntegratorQueryResult notConfigured() {
-            return new IntegratorQueryResult(
-                    false, null,
-                    "E_INTEGRATION_BASE_URL parametresi tanımlı değil - Sistem > Entegrasyonlar ekranından gerçek entegratör adresi girilmeden sorgulanamaz.");
+            return new IntegratorQueryResult(false, null, NOT_CONFIGURED_MSG);
         }
     }
 
     private record Config(String baseUrl, String apiKey, int timeoutMs, boolean testMode) {}
 
-    private final SystemParameterService systemParameterService;
+    private final IntegrationConfigService integrationConfigService;
     private final ObjectMapper objectMapper;
 
-    public EInvoiceIntegratorClient(SystemParameterService systemParameterService, ObjectMapper objectMapper) {
-        this.systemParameterService = systemParameterService;
+    public EInvoiceIntegratorClient(IntegrationConfigService integrationConfigService, ObjectMapper objectMapper) {
+        this.integrationConfigService = integrationConfigService;
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * bkz. "Integration Hub" talimatı - yapılandırma artık {@code integration_configs}
+     * (category=E_TRANSFORMATION, aktif) satırından okunur (V146 ile E_INTEGRATION_* parametreleri
+     * buraya taşındı ve kaldırıldı). Sırlar at-rest AES-GCM şifreli.
+     */
     private Config readConfig(Long companyId) {
-        String baseUrl = systemParameterService.getString(companyId, "E_INTEGRATION_BASE_URL", "");
-        String apiKey = systemParameterService.getString(companyId, "E_INTEGRATION_API_KEY", "");
-        int timeoutMs = systemParameterService.getInteger(companyId, "E_INTEGRATION_TIMEOUT_MS", 15000);
-        // bkz. test.md FP-03 - E_INTEGRATION_IS_TEST_MODE artık gerçekten okunuyor: true iken
-        // entegratöre X-Integrator-Test-Mode: true başlığı gönderilir (jenerik adaptör sözleşmesi;
-        // gerçek entegratörler bu başlıkla belgeyi test kuyruğuna alır, GİB'e canlı göndermez).
-        boolean testMode = systemParameterService.getBoolean(companyId, "E_INTEGRATION_IS_TEST_MODE", true);
-        return new Config(baseUrl, apiKey, timeoutMs, testMode);
+        IntegrationContext ctx = integrationConfigService
+                .resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION).orElse(null);
+        if (ctx == null) {
+            return new Config("", "", 15000, true);
+        }
+        return new Config(ctx.get("baseUrl", ""), ctx.get("apiKey", ""),
+                ctx.getInt("timeoutMs", 15000), ctx.testMode());
     }
 
     public IntegratorSendResult send(Long companyId, DocumentKind kind, String xmlBody) {

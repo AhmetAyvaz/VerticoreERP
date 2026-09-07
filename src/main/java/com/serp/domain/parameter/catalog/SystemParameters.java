@@ -21,29 +21,11 @@ final class SystemParameters {
 
         of("EFATURA_PROVIDER", SYSTEM, ENUM, "NONE").enumOpts("NONE,FORIBA,UYUMSOFT,LOGO,QNB_EFINANS")
             .title("e-Fatura Sağlayıcısı")
-            .desc("Legacy anahtar - e-Fatura entegratörü artık E_INTEGRATION_* ile yapılandırılır. (Hiçbir kod okumaz.)")
+            .desc("Legacy anahtar - e-Fatura entegratörü artık Sistem > Entegrasyonlar (integration_configs) ile yapılandırılır. (Hiçbir kod okumaz.)")
             .consumedBy().build(),
 
-        of("E_INTEGRATION_API_KEY", SYSTEM, STRING, "").title("e-Dönüşüm API Anahtarı").secret()
-            .desc("Entegratör servisine gönderilen isteklerin Authorization: Bearer başlığına eklenecek API anahtarı.")
-            .consumedBy("service.einvoice.EInvoiceIntegratorClient").build(),
-
-        of("E_INTEGRATION_BASE_URL", SYSTEM, STRING, "http://localhost:8088/api/v1/mock/integrator")
-            .title("e-Dönüşüm Entegratör Adresi")
-            .desc("e-Fatura/e-İrsaliye entegratör servisinin taban adresi. Boş bırakılırsa hiçbir dış çağrı yapılmaz.")
-            .consumedBy("service.einvoice.EInvoiceIntegratorClient").build(),
-
-        of("E_INTEGRATION_IS_TEST_MODE", SYSTEM, BOOLEAN, "true").title("Test Modu")
-            .desc("Açıkken entegratöre 'X-Integrator-Test-Mode: true' başlığı gönderilir (belge test kuyruğuna alınır, GİB'e canlı gönderilmez) ve UI'de 'TEST MODU' rozeti gösterilir.")
-            .consumedBy("service.einvoice.EInvoiceIntegratorClient", "web (frontend - TEST MODU rozeti)").build(),
-
-        of("E_INTEGRATION_TIMEOUT_MS", SYSTEM, INTEGER, "15000").title("e-Dönüşüm Zaman Aşımı").unit("ms").min("1000").advanced()
-            .desc("Entegratör HTTP çağrısı için bağlantı/yanıt zaman aşımı (ms).")
-            .consumedBy("service.einvoice.EInvoiceIntegratorClient").build(),
-
-        of("E_INTEGRATION_WEBHOOK_SECRET", SYSTEM, STRING, "").title("e-Dönüşüm Webhook Gizli Anahtarı").secret()
-            .desc("Entegratörden gelen webhook isteklerinin X-Signature (HMAC-SHA256) / Bearer başlığını doğrulamak için paylaşılan sır. Boşsa TÜM webhook istekleri 401.")
-            .consumedBy("service.einvoice.EInvoiceWebhookSecurityService").build(),
+        // bkz. "Integration Hub" - E_INTEGRATION_* parametreleri V146/V147 ile integration_configs
+        // tablosuna taşındı ve system_parameters'tan kaldırıldı. Yapılandırma: Sistem > Entegrasyonlar.
 
         of("SEC_CONCURRENT_SESSION_LIMIT", SYSTEM, INTEGER, "0").title("Eşzamanlı Oturum Sınırı").unit("oturum").range("0", "50")
             .desc("Bir kullanıcının aynı anda açık tutabileceği maksimum oturum/cihaz sayısı (0 = sınırsız).")
