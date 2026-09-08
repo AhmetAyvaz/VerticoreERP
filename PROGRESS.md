@@ -2539,6 +2539,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - `EDocumentDetailService.queryIdentifier()` — bozuk `_0` envelopeId atlanır, **ETTN (UUID)**
       fallback'e düşer (Uyumsoft outbox sorgusu UUID ile çalışır; mevcut FAT-2026-000086 için de).
     - Test +1. `mvn -o test` **492/492**.
+  - **Sorgula "invoiceId bulunamadı" GERÇEK KÖK NEDEN** ✅ (`_0` düzeltmesinden sonra da devam etti):
+    WSDL'de query `invoiceIds` = **`tns:ArrayOfString`** (ns `http://tempuri.org/`,
+    `elementFormDefault=qualified`) → iç eleman **`<tem:string>`**. Biz Microsoft
+    Serialization/Arrays'in `<arr:string xmlns:arr="…">`'ini gönderiyorduk → Uyumsoft `invoiceIds`'i
+    BOŞ görüyordu.
+    - `query()`: `<arr:string …>` → `<tem:string>` (e-İrsaliye `despatchIds` + e-SMM/e-Müstahsil
+      `receiptIds` sorgularını da kapsar). `ARR_NS` sabiti kaldırıldı.
+    - **`@Autowired` 1-arg kurucuya**: iki kurucu + `@Autowired` yokluğunda Spring no-arg olanı seçip
+      `executor=null` bırakıyordu → **send/query `logCall`'ları HİÇ yazılmıyordu** (yalnız health
+      check). Artık Entegrasyonlar → Loglar'da SEND/QUERY de görünür.
+    - `mvn -o test` **492/492**.
   - **`<cbc:ProfileID>` / `<cbc:InvoiceTypeCode>` kanonik forma çevriliyor** (Uyumsoft: "Invalid profile
     id 'TEMEL_FATURA'"): `gibProfileId()`/`gibInvoiceTypeCode()` — iç değer `TEMEL_FATURA` → GİB
     `TEMELFATURA` (alt çizgi/boşluk/tire silinir + bilinen senaryo eşlemesi). Test +2. `mvn -o test` **491/491**.
