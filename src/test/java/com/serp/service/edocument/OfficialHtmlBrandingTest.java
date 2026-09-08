@@ -50,6 +50,23 @@ class OfficialHtmlBrandingTest {
     }
 
     @Test
+    void despatchHtmlSwapsRightAlignedLogoAndRemovesSignature() {
+        // e-İrsaliye resmi HTML: firma logosu align='right' + data:image (anlamlı alt yok),
+        // GİB amblemi align="middle" (dokunulmaz), imza alt="Firma İmzası".
+        String despatch = "<html><body>"
+                + "<img style=\"width:91px;\" align=\"middle\" alt=\"E-Fatura Logo\" src=\"data:image/jpeg;base64,SEAL\">"
+                + "<img style='max-width:300px;float:right' align='right' alt='' src='data:image/png;base64,KARAGOZ'/>"
+                + "<img align='center' alt='Firma İmzası' src='data:image/jpeg;base64,SIGN'/>"
+                + "</body></html>";
+        String out = branding.rebrand(despatch, "data:image/png;base64,MYLOGO");
+        assertThat(out).contains("src='data:image/png;base64,MYLOGO'");
+        assertThat(out).doesNotContain("KARAGOZ");
+        assertThat(out).contains("base64,SEAL"); // GİB amblemi korundu
+        assertThat(out).doesNotContain("Firma İmzası");
+        assertThat(out).doesNotContain("base64,SIGN");
+    }
+
+    @Test
     void nullOrBlankHtmlPassthrough() {
         assertThat(branding.rebrand(null, null)).isNull();
         assertThat(branding.rebrand("  ", null)).isEqualTo("  ");

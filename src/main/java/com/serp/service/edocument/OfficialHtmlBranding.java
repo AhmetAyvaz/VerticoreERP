@@ -26,11 +26,17 @@ public class OfficialHtmlBranding {
 
     private static final Logger log = LoggerFactory.getLogger(OfficialHtmlBranding.class);
 
-    /** {@code alt="Firma İmzası"} — Türkçe İ/ı varyasyonlarına toleranslı, attribute sırasından bağımsız. */
+    /** {@code alt="Firma İmzası"} / imza — Türkçe İ/ı varyasyonlarına toleranslı, tırnak tipi ve
+     * attribute sırasından bağımsız. */
     private static final Pattern SIGNATURE_IMG =
-            Pattern.compile("(?is)<img\\b[^>]*\\balt=\"[^\"]*mzas[ıi][^\"]*\"[^>]*>");
+            Pattern.compile("(?is)<img\\b[^>]*\\balt=['\"][^'\"]*mzas[ıi][^'\"]*['\"][^>]*>");
+    /** e-Fatura resmi HTML: {@code alt="Firma Logo"} img'inin src'si. */
     private static final Pattern LOGO_IMG_SRC =
             Pattern.compile("(?is)(<img\\b[^>]*\\balt=\"Firma Logo\"[^>]*\\bsrc=\")[^\"]*(\")");
+    /** e-İrsaliye resmi HTML: firma logosu {@code align="right"} + {@code src="data:image..."}
+     * (anlamlı alt yok); GİB amblemi {@code align="middle"} olduğundan eşleşmez. */
+    private static final Pattern DESPATCH_LOGO_IMG_SRC =
+            Pattern.compile("(?is)(<img\\b[^>]*\\balign=['\"]right['\"][^>]*\\bsrc=['\"])data:image[^'\"]*(['\"])");
 
     private final String verticoreLogoDataUri = loadVerticoreLogo();
 
@@ -48,6 +54,7 @@ public class OfficialHtmlBranding {
         String out = SIGNATURE_IMG.matcher(officialHtml).replaceAll("");
         if (logo != null && !logo.isBlank()) {
             out = LOGO_IMG_SRC.matcher(out).replaceAll(mr -> mr.group(1) + logo + mr.group(2));
+            out = DESPATCH_LOGO_IMG_SRC.matcher(out).replaceAll(mr -> mr.group(1) + logo + mr.group(2));
         }
         return out;
     }

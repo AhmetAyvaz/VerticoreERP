@@ -461,10 +461,21 @@ public class UblXmlBuilder {
         };
     }
 
-    /** UBL-TR {@code DespatchAdvice} XML'i (e-İrsaliye). */
+    /** Geriye uyumlu — fiili sevk tarihi verilmezse {@code issueDate} kullanılır. */
     public String buildDespatchAdviceXml(
             String documentId, String uuid, LocalDate issueDate, String currency,
             Party sender, Party receiver, List<Line> lines) {
+        return buildDespatchAdviceXml(documentId, uuid, issueDate, currency, sender, receiver, lines, null);
+    }
+
+    /** UBL-TR {@code DespatchAdvice} XML'i (e-İrsaliye). bkz. PROGRESS madde 153 — GİB hatası
+     * "İrsaliye sevk tarihi bulunamadı": fiili sevk tarihi {@code <cac:Shipment>/<cac:Delivery>/
+     * <cac:Despatch>/<cbc:ActualDespatchDate>} olarak ZORUNLU (kabul edilen örnek e-İrsaliye ile
+     * doğrulandı). */
+    public String buildDespatchAdviceXml(
+            String documentId, String uuid, LocalDate issueDate, String currency,
+            Party sender, Party receiver, List<Line> lines, LocalDate actualDespatchDate) {
+        LocalDate despatchDate = actualDespatchDate != null ? actualDespatchDate : issueDate;
         StringBuilder xml = new StringBuilder(4096);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<DespatchAdvice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2\"\n")
@@ -475,7 +486,7 @@ public class UblXmlBuilder {
         xml.append("  <ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent>")
            .append("</ext:UBLExtension></ext:UBLExtensions>\n");
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
-        xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
+        xml.append("  <cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>\n");
         xml.append("  <cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>\n");
         xml.append("  <cbc:ID>").append(esc(gibInvoiceSerialId(documentId, issueDate))).append("</cbc:ID>\n");
         xml.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
@@ -488,10 +499,13 @@ public class UblXmlBuilder {
         xml.append(signatureBlock(sender, gibInvoiceSerialId(documentId, issueDate)));
         xml.append(partyBlock("cac:DespatchSupplierParty", sender));
         xml.append(partyBlock("cac:DeliveryCustomerParty", receiver));
-        // <cac:Shipment> - e-İrsaliye'de ZORUNLU (teslimat/paket bilgisi).
+        // <cac:Shipment> - e-İrsaliye'de ZORUNLU. bkz. kabul edilen örnek e-İrsaliye:
+        // ID, GoodsItem, Delivery(DeliveryAddress + Despatch/ActualDespatchDate+Time). GİB hatası
+        // "İrsaliye sevk tarihi bulunamadı" → <cac:Despatch>/<cbc:ActualDespatchDate> ZORUNLU.
+        String cur = currency == null ? "TRY" : currency;
         xml.append("  <cac:Shipment>\n");
-        xml.append("    <cbc:ID>1</cbc:ID>\n");
-        xml.append("    <cac:Consignment><cbc:ID>1</cbc:ID></cac:Consignment>\n");
+        xml.append("    <cbc:ID>").append(esc(uuid)).append("</cbc:ID>\n");
+        xml.append("    <cac:GoodsItem><cbc:ValueAmount currencyID=\"").append(esc(cur)).append("\">0</cbc:ValueAmount></cac:GoodsItem>\n");
         xml.append("    <cac:Delivery>\n");
         xml.append("      <cac:DeliveryAddress>\n");
         xml.append("        <cbc:StreetName>").append(esc(receiver.address())).append("</cbc:StreetName>\n");
@@ -499,7 +513,10 @@ public class UblXmlBuilder {
         xml.append("        <cbc:CityName>").append(esc(blankToDash(receiver.city()))).append("</cbc:CityName>\n");
         xml.append("        <cac:Country><cbc:Name>").append(esc(receiver.country() == null ? "Türkiye" : receiver.country())).append("</cbc:Name></cac:Country>\n");
         xml.append("      </cac:DeliveryAddress>\n");
-        xml.append("      <cac:ActualDeliveryDate>").append(issueDate).append("</cac:ActualDeliveryDate>\n");
+        xml.append("      <cac:Despatch>\n");
+        xml.append("        <cbc:ActualDespatchDate>").append(despatchDate).append("</cbc:ActualDespatchDate>\n");
+        xml.append("        <cbc:ActualDespatchTime>").append(ISSUE_TIME).append("</cbc:ActualDespatchTime>\n");
+        xml.append("      </cac:Despatch>\n");
         xml.append("    </cac:Delivery>\n");
         xml.append("  </cac:Shipment>\n");
         for (int i = 0; i < lines.size(); i++) {

@@ -351,11 +351,16 @@ public class DeliveryNoteService {
 
         String uuid = dn.getEttn() != null ? dn.getEttn() : UblXmlBuilder.newUuid();
         boolean weAreSender = dn.getDirection() == Direction.SALES;
+        // bkz. PROGRESS madde 153 — GİB "İrsaliye sevk tarihi bulunamadı": fiili sevk tarihi
+        // (yoksa irsaliye tarihi) <cac:Despatch>/<cbc:ActualDespatchDate> olarak yazılır.
+        java.time.LocalDate actualDespatch = dn.getActualShipDate() != null
+                ? dn.getActualShipDate().toLocalDate()
+                : dn.getDeliveryDate();
         String xml = ublXmlBuilder.buildDespatchAdviceXml(
                 dn.getDeliveryNoteNumber(), uuid, dn.getDeliveryDate(), "TRY",
                 weAreSender ? companyParty : counterpartyParty,
                 weAreSender ? counterpartyParty : companyParty,
-                lines);
+                lines, actualDespatch);
 
         EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
                 dn.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.DESPATCH_ADVICE, "TEMELIRSALIYE", xml);

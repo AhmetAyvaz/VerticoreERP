@@ -2651,6 +2651,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       / `<cac:Signature>` / `<cac:Shipment>` eklendi; `<cbc:ID>` kanonik GİB seri no'suna
       (`IRS2026000000049`); geçersiz `<cbc:DocumentCurrencyCode>` kaldırıldı.
     - Test: `UyumsoftEInvoiceClientTest` +3, `UblXmlBuilderTest` +1. `mvn -o test` **506/506**.
+  - **e-İrsaliye CANLI: "(2,2)" GİTTİ, GİB "İrsaliye sevk tarihi bulunamadı"** ✅ (aynı oturum;
+    kullanıcı kabul edilmiş örnek e-İrsaliye XML'i paylaştı). Uyumsoft belgeyi artık parse ediyor;
+    yeni (net) hata: fiili sevk tarihi eksik.
+    - **Kök neden**: GİB e-İrsaliye'de fiili sevk tarihi `<cac:Shipment>/<cac:Delivery>/<cac:Despatch>/
+      <cbc:ActualDespatchDate>` (+`<cbc:ActualDespatchTime>`) olarak ZORUNLU — `buildDespatchAdviceXml`
+      yanlışlıkla `<cac:ActualDeliveryDate>` yazıyordu.
+    - **`buildDespatchAdviceXml`**: `<cac:Shipment>` kabul edilen örneğe göre yeniden yapılandırıldı
+      (`ID`=UUID, `GoodsItem/ValueAmount`, `Delivery/DeliveryAddress`, `Delivery/Despatch/
+      ActualDespatchDate+Time`); yeni opsiyonel `actualDespatchDate` parametresi (geriye uyumlu
+      overload). `DeliveryNoteService.sendToGib` → `dn.actualShipDate` (yoksa `deliveryDate`) geçer.
+      `CustomizationID` `TR1.2` → `TR1.2.1` (e-İrsaliye kabul örneğiyle uyumlu).
+    - **`OfficialHtmlBranding`**: e-İrsaliye resmi HTML'inde firma logosu `align="right"` +
+      `src="data:image..."` (anlamlı alt yok; GİB amblemi `align="middle"` olduğundan eşleşmez) →
+      VertiCore/firma logosuyla değiştirilir; imza (`alt="Firma İmzası"`) tek/çift tırnak toleranslı
+      regex ile kaldırılır (fatura + irsaliye ortak).
+    - Test: `UblXmlBuilderTest` +2 (ActualDespatchDate + fallback), `OfficialHtmlBrandingTest` +1.
+      `mvn -o test` **508/508**.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

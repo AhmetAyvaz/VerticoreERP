@@ -219,16 +219,29 @@ class UblXmlBuilderTest {
                 new BigDecimal("3"), null, null, null, null);
         String xml = builder.buildDespatchAdviceXml(
                 "IRS-2026-000049", "uuid-irs", LocalDate.of(2026, 9, 8), "TRY",
-                seller(), customer(), List.of(line));
+                seller(), customer(), List.of(line), LocalDate.of(2026, 9, 10));
         assertThat(xml).contains("<ext:UBLExtensions>");
+        assertThat(xml).contains("<cbc:CustomizationID>TR1.2.1</cbc:CustomizationID>");
         assertThat(xml).contains("<cbc:ID>IRS2026000000049</cbc:ID>");
         assertThat(xml).contains("<cbc:CopyIndicator>false</cbc:CopyIndicator>");
         assertThat(xml).contains("<cbc:IssueTime>12:00:00</cbc:IssueTime>");
         assertThat(xml).contains("<cac:Signature>");
         assertThat(xml).contains("<cac:Shipment>");
+        // bkz. PROGRESS madde 153 — GİB "sevk tarihi bulunamadı": ActualDespatchDate ZORUNLU
+        assertThat(xml).contains("<cac:Despatch>");
+        assertThat(xml).contains("<cbc:ActualDespatchDate>2026-09-10</cbc:ActualDespatchDate>");
+        assertThat(xml).doesNotContain("<cac:ActualDeliveryDate>");
         assertThat(xml.indexOf("<cac:Signature>")).isLessThan(xml.indexOf("<cac:DespatchSupplierParty>"));
         assertThat(xml.indexOf("<cac:Shipment>")).isLessThan(xml.indexOf("<cac:DespatchLine>"));
         assertThat(xml).doesNotContain("<cbc:DocumentCurrencyCode>");
+    }
+
+    @Test
+    void despatchAdviceFallsBackToIssueDateWhenNoActualDespatch() {
+        var line = new UblXmlBuilder.Line("A", "Ürün", "Adet", new BigDecimal("1"), null, null, null, null);
+        String xml = builder.buildDespatchAdviceXml(
+                "IRS-1", "u", LocalDate.of(2026, 9, 8), "TRY", seller(), customer(), List.of(line));
+        assertThat(xml).contains("<cbc:ActualDespatchDate>2026-09-08</cbc:ActualDespatchDate>");
     }
 
     @Test
