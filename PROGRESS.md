@@ -2591,6 +2591,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Uyumsoft entegrasyonu tamamlanınca otomatik dolar, şimdilik "-"). Yeni repo yöntemi
       `findByCompanyIdAndDocumentTypeAndDocumentIdIn` + `EDocumentDetailService.findAll`.
     - `mvn -o test` **499/499**, `npm run build` temiz.
+  - **İADE faturası GİB Şematron reddi + "GİB ONAYLANDI" yanlış rozeti** ✅ (aynı oturum; kullanıcı:
+    "temel faturadan iade fatura oluşturdum, onayla → GİB onaylandı yazdı ama Uyumsoft'ta kuyrukta").
+    İki ayrı kök neden:
+    - **(1) GİB reddi** — Uyumsoft log: *"IADE, TEVKIFATIADE, YTBTEVKIFATIADE ve YTBIADE fatura
+      tiplerinde ... cbc:DocumentTypeCode değeri IADE ve 16 haneli ID değeri olan iade fatura sayısı
+      kadar cac:BillingReference/cac:InvoiceDocumentReference elemanı içermelidir."* İADE tipli fatura,
+      iade edilen ORİJİNAL faturayı `<cac:BillingReference>` ile referanslamak ZORUNDA — `UblXmlBuilder`
+      bu bloğu hiç üretmiyordu.
+      - `Invoice`/`PurchaseInvoice` += `original_invoice_id` (`V154`); `InvoiceDto`/`PurchaseInvoiceDto`
+        += `originalInvoiceId`; `SalesInvoiceController.applyRequestToInvoice` yazar (create+update).
+      - `UblXmlBuilder`: `InvoiceUbl` += `returnedInvoiceSerialId`/`returnedInvoiceDate`;
+        `isReturnType()` (IADE/TEVKIFATIADE/YTBTEVKIFATIADE/YTBIADE); iade tipinde
+        `<cac:BillingReference><cac:InvoiceDocumentReference>` (orijinalin 16 haneli kanonik seri no +
+        IssueDate + `<cbc:DocumentTypeCode>IADE</cbc:DocumentTypeCode>`), UBL sırasında OrderReference
+        sonrası.
+      - `SalesInvoiceService.sendToGib` / `PurchaseInvoiceService.sendToGib`: iade tipindeyse orijinal
+        faturayı çözer (gibInvoiceNumber varsa o, yoksa `gibInvoiceSerialId(no, tarih)`); orijinal
+        seçilmemişse net hata ile GİB'e göndermeyi ENGELLER.
+      - `SalesInvoiceFormPage`: Fatura Tipi = İADE seçilince "İade Edilen Fatura" zorunlu select
+        (onaylı, İADE-olmayan faturalar; müşteriye göre filtreli).
+    - **(2) Yanlış rozet** — FE `classify()` (Satış + Satın Alma listesi): `invoiceType === 'IADE'`
+      kontrolü, GERÇEK bir İADE tipli `Invoice`'u (id>0, e-Fatura yaşam döngüsü VAR) da yanlışlıkla
+      "GİB ONAYLANDI" gösteriyordu (gönderim GİB'de "Kuyrukta"/RED iken bile). Artık yalnızca İADE
+      SATIRLARI (adapte CreditNote, `isReturnRow` → id<0) 2-durumlu kısayolu kullanır; gerçek İADE
+      faturası `eInvoiceState`'i yansıtır.
+    - Test: `UblXmlBuilderTest` +3 (BillingReference emisyonu, iade-dışında yok, `isReturnType`).
+      `mvn -o test` **502/502**, `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

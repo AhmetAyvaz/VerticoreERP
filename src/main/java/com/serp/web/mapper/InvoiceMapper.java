@@ -70,6 +70,7 @@ public class InvoiceMapper {
         dto.setNotes(invoice.getNotes());
         dto.setGibEttn(invoice.getEfaturaUuid());
         dto.setGibInvoiceNumber(invoice.getGibInvoiceNumber());
+        dto.setOriginalInvoiceId(invoice.getOriginalInvoiceId());
         dto.setPaymentStatus(invoice.getPaymentStatus());
         dto.setRemainingBalance(invoice.getRemainingBalance());
         dto.setEfaturaSendError(invoice.getEfaturaSendError());

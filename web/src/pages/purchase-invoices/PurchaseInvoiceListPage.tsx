@@ -38,7 +38,9 @@ function purchaseInvoiceToEBelgeShape(pi: PurchaseInvoice): Invoice {
 type InvoiceUiState = 'TASLAK' | 'KAYDEDILDI' | 'ONAYLANDI' | 'CEVAP_BEKLENIYOR' | 'GIB_ONAYLANDI' | 'GIB_REDDEDILDI' | 'IPTAL_EDILDI'
 
 function classify(invoice: PurchaseInvoice): InvoiceUiState {
-  if (invoice.invoiceType === 'IADE') {
+  // bkz. PROGRESS madde 153 / InvoiceListPage.tsx classify() - yalnızca İADE SATIRLARI (adapte
+  // CreditNote, id<0) 2 durumludur; gerçek İADE tipli Invoice e-Fatura yaşam döngüsü taşır.
+  if (isReturnRow(invoice)) {
     if (invoice.status === 'CANCELLED') return 'IPTAL_EDILDI'
     return invoice.status === 'APPROVED' ? 'GIB_ONAYLANDI' : 'TASLAK'
   }

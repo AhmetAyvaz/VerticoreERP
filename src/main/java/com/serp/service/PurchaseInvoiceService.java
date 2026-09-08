@@ -218,6 +218,22 @@ public class PurchaseInvoiceService {
                     "Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + purchaseInvoiceId);
         }
 
+        // bkz. PROGRESS madde 153 - GİB Şematron: İADE tipli faturada iade edilen orijinal fatura ZORUNLU.
+        String returnedInvoiceSerialId = null;
+        java.time.LocalDate returnedInvoiceDate = null;
+        if (UblXmlBuilder.isReturnType(invoice.getInvoiceType())) {
+            if (invoice.getOriginalInvoiceId() == null) {
+                throw new IllegalStateException(
+                        "İade tipli fatura GİB'e gönderilemez: iade edilen orijinal fatura seçilmemiş.");
+            }
+            PurchaseInvoice original = purchaseInvoiceRepository.findById(invoice.getOriginalInvoiceId()).orElseThrow(
+                    () -> new IllegalStateException("İade edilen orijinal fatura bulunamadı: id=" + invoice.getOriginalInvoiceId()));
+            returnedInvoiceSerialId = original.getGibInvoiceNumber() != null
+                    ? original.getGibInvoiceNumber()
+                    : UblXmlBuilder.gibInvoiceSerialId(original.getInvoiceNumber(), original.getInvoiceDate());
+            returnedInvoiceDate = original.getInvoiceDate();
+        }
+
         Company buyerCompany = companyRepository
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
@@ -290,7 +306,8 @@ public class PurchaseInvoiceService {
                 null, null,
                 invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
                 invoice.getNotes(),
-                invoice.getSpecialTaxTotal(), BigDecimal.ZERO));
+                invoice.getSpecialTaxTotal(), BigDecimal.ZERO,
+                returnedInvoiceSerialId, returnedInvoiceDate));
 
         EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
                 invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE,

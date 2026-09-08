@@ -173,6 +173,47 @@ class UblXmlBuilderTest {
     }
 
     @Test
+    void iadeInvoiceEmitsBillingReferenceToOriginal() {
+        var line = new UblXmlBuilder.Line("A", "İade ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        var d = new UblXmlBuilder.InvoiceUbl(
+                "FAT-2026-000091", "uuid-iade", LocalDate.of(2026, 9, 8), "IADE", "TEMEL_FATURA", "TRY", null,
+                seller(), customer(), List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00"),
+                BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null, null,
+                null, null, null, null, null,
+                null, null,
+                "FAT2026000000042", LocalDate.of(2026, 8, 1));
+        String xml = builder.buildInvoiceXml(d);
+        assertThat(xml).contains("<cbc:InvoiceTypeCode>IADE</cbc:InvoiceTypeCode>");
+        assertThat(xml).contains("<cac:BillingReference>");
+        assertThat(xml).contains("<cbc:ID>FAT2026000000042</cbc:ID>");
+        assertThat(xml).contains("<cbc:DocumentTypeCode>IADE</cbc:DocumentTypeCode>");
+        assertThat(xml).contains("<cbc:IssueDate>2026-08-01</cbc:IssueDate>");
+        // UBL sırası: OrderReference'tan sonra, taraflardan önce
+        assertThat(xml.indexOf("<cac:BillingReference>")).isLessThan(xml.indexOf("<cac:AccountingSupplierParty>"));
+    }
+
+    @Test
+    void nonIadeInvoiceHasNoBillingReference() {
+        var line = new UblXmlBuilder.Line("A", "Ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        String xml = builder.buildInvoiceXml(invoice(List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00")));
+        assertThat(xml).doesNotContain("<cac:BillingReference>");
+    }
+
+    @Test
+    void isReturnTypeRecognisesIadeFamily() {
+        assertThat(UblXmlBuilder.isReturnType("IADE")).isTrue();
+        assertThat(UblXmlBuilder.isReturnType("TEVKIFAT_IADE")).isTrue();
+        assertThat(UblXmlBuilder.isReturnType("SATIS")).isFalse();
+        assertThat(UblXmlBuilder.isReturnType(null)).isFalse();
+    }
+
+    @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
         assertThat(UblXmlBuilder.unitCode("Kg")).isEqualTo("KGM");

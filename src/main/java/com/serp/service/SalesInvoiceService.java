@@ -352,6 +352,24 @@ public class SalesInvoiceService {
             throw new IllegalStateException("Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + invoiceId);
         }
 
+        // bkz. PROGRESS madde 153 - GİB Şematron: İADE tipli faturada iade edilen orijinal fatura
+        // ZORUNLU (aksi halde "cac:BillingReference/cac:InvoiceDocumentReference eksik" ile RED).
+        String returnedInvoiceSerialId = null;
+        java.time.LocalDate returnedInvoiceDate = null;
+        if (UblXmlBuilder.isReturnType(invoice.getInvoiceType())) {
+            if (invoice.getOriginalInvoiceId() == null) {
+                throw new IllegalStateException(
+                        "İade tipli fatura GİB'e gönderilemez: iade edilen orijinal fatura seçilmemiş. "
+                        + "Faturayı düzenleyip 'İade Edilen Fatura' alanını doldurun.");
+            }
+            Invoice original = invoiceRepository.findById(invoice.getOriginalInvoiceId()).orElseThrow(
+                    () -> new IllegalStateException("İade edilen orijinal fatura bulunamadı: id=" + invoice.getOriginalInvoiceId()));
+            returnedInvoiceSerialId = original.getGibInvoiceNumber() != null
+                    ? original.getGibInvoiceNumber()
+                    : UblXmlBuilder.gibInvoiceSerialId(original.getInvoiceNumber(), original.getInvoiceDate());
+            returnedInvoiceDate = original.getInvoiceDate();
+        }
+
         Company seller = companyRepository
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
@@ -423,7 +441,8 @@ public class SalesInvoiceService {
                 ublDelivery(invoice), ublInternetSales(invoice),
                 invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
                 invoice.getNotes(),
-                invoice.getSpecialTaxTotal(), invoice.getAccommodationTaxAmount()));
+                invoice.getSpecialTaxTotal(), invoice.getAccommodationTaxAmount(),
+                returnedInvoiceSerialId, returnedInvoiceDate));
 
         EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
                 invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE,

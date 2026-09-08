@@ -413,6 +413,8 @@ public class SalesInvoiceController {
         invoice.setVehiclePlate(request.getVehiclePlate());
         invoice.setInvoiceProfile(request.getInvoiceProfile());
         invoice.setInvoiceType(request.getInvoiceType());
+        // bkz. PROGRESS madde 153 — İADE tipli faturada iade edilen orijinal fatura (GİB BillingReference).
+        invoice.setOriginalInvoiceId(request.getOriginalInvoiceId());
         invoice.setWaybillNumber(request.getWaybillNumber());
         invoice.setWaybillDate(request.getWaybillDate());
         invoice.setOrderNumber(request.getOrderNumber());

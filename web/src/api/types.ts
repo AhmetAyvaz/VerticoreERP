@@ -1252,6 +1252,9 @@ export interface Invoice {
   gibEttn?: string
   /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (örn. FAT2026000000086). */
   gibInvoiceNumber?: string
+  /** bkz. PROGRESS madde 153 — İADE tipli faturada iade edilen orijinal faturanın id'si
+   * (GİB cac:BillingReference için ZORUNLU). */
+  originalInvoiceId?: number
   /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
    * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
    * 'NONE' | 'PARTIAL' | 'FULL' etiketi. */
@@ -1350,6 +1353,8 @@ export interface PurchaseInvoice {
   gibEttn?: string
   /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (satış ile SİMETRİK). */
   gibInvoiceNumber?: string
+  /** bkz. PROGRESS madde 153 — İADE tipli alış faturasında iade edilen orijinal faturanın id'si. */
+  originalInvoiceId?: number
   /** bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 - InvoiceDto.returnStatus
    * ile AYNI (SİMETRİK). */
   returnStatus?: 'NONE' | 'PARTIAL' | 'FULL'

@@ -95,6 +95,9 @@ public class InvoiceDto {
     /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (örn.
      * {@code FAT2026000000086}); gönderim anında yazılır, Fatura Listesi "GİB Fatura No" sütunu. */
     private String gibInvoiceNumber;
+    /** bkz. PROGRESS madde 153 — İADE tipli faturada iade edilen orijinal faturanın id'si
+     * (GİB {@code cac:BillingReference} için ZORUNLU). */
+    private Long originalInvoiceId;
     /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
      * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
      * 'NONE' | 'PARTIAL' | 'FULL' etiketi (yalnızca ONAYLANMIŞ iadeler sayılır). */

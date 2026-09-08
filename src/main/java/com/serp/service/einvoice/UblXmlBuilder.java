@@ -95,9 +95,13 @@ public class UblXmlBuilder {
             String orderNumber, LocalDate orderDate, String despatchNumber, LocalDate despatchDate,
             String notes,
             /** bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV/ÖİV + konaklama vergisi. */
-            BigDecimal specialTaxTotal, BigDecimal accommodationTaxTotal) {
+            BigDecimal specialTaxTotal, BigDecimal accommodationTaxTotal,
+            /** bkz. PROGRESS madde 153 - İADE fatura tiplerinde GİB Şematron ZORUNLU
+             * {@code <cac:BillingReference>}: iade edilen orijinal faturanın 16 haneli kanonik
+             * GİB seri no'su + düzenlenme tarihi. */
+            String returnedInvoiceSerialId, LocalDate returnedInvoiceDate) {
 
-        /** Geriye-uyumlu (madde 135 öncesi) - özel vergisiz. */
+        /** Geriye-uyumlu (madde 135 öncesi) - özel vergisiz + iade referanssız. */
         public InvoiceUbl(
                 String documentId, String uuid, LocalDate issueDate,
                 String invoiceTypeCode, String profileId, String currency, BigDecimal exchangeRate,
@@ -111,7 +115,25 @@ public class UblXmlBuilder {
             this(documentId, uuid, issueDate, invoiceTypeCode, profileId, currency, exchangeRate,
                     supplier, customer, lines, netTotal, vatTotal, grandTotal, withholdingTaxTotal, headerDiscount,
                     paymentMeansCode, dueDate, iban, delivery, internetSales,
-                    orderNumber, orderDate, despatchNumber, despatchDate, notes, null, null);
+                    orderNumber, orderDate, despatchNumber, despatchDate, notes, null, null, null, null);
+        }
+
+        /** Geriye-uyumlu (madde 153 iade referansı öncesi). */
+        public InvoiceUbl(
+                String documentId, String uuid, LocalDate issueDate,
+                String invoiceTypeCode, String profileId, String currency, BigDecimal exchangeRate,
+                Party supplier, Party customer, List<Line> lines,
+                BigDecimal netTotal, BigDecimal vatTotal, BigDecimal grandTotal,
+                BigDecimal withholdingTaxTotal, BigDecimal headerDiscount,
+                String paymentMeansCode, LocalDate dueDate, String iban,
+                Delivery delivery, InternetSales internetSales,
+                String orderNumber, LocalDate orderDate, String despatchNumber, LocalDate despatchDate,
+                String notes, BigDecimal specialTaxTotal, BigDecimal accommodationTaxTotal) {
+            this(documentId, uuid, issueDate, invoiceTypeCode, profileId, currency, exchangeRate,
+                    supplier, customer, lines, netTotal, vatTotal, grandTotal, withholdingTaxTotal, headerDiscount,
+                    paymentMeansCode, dueDate, iban, delivery, internetSales,
+                    orderNumber, orderDate, despatchNumber, despatchDate, notes, specialTaxTotal, accommodationTaxTotal,
+                    null, null);
         }
     }
 
@@ -168,6 +190,21 @@ public class UblXmlBuilder {
             xml.append("  <cac:OrderReference><cbc:ID>").append(esc(d.orderNumber())).append("</cbc:ID>")
                .append(d.orderDate() != null ? "<cbc:IssueDate>" + d.orderDate() + "</cbc:IssueDate>" : "")
                .append("</cac:OrderReference>\n");
+        }
+        // bkz. PROGRESS madde 153 - GİB Şematron: İADE / TEVKIFATIADE / YTBTEVKIFATIADE / YTBIADE
+        // fatura tiplerinde iade edilen orijinal faturaya <cac:BillingReference> ZORUNLU
+        // (cbc:ID = orijinalin 16 haneli kanonik seri no'su, cbc:DocumentTypeCode = IADE).
+        if (isReturnType(d.invoiceTypeCode())
+                && d.returnedInvoiceSerialId() != null && !d.returnedInvoiceSerialId().isBlank()) {
+            xml.append("  <cac:BillingReference>\n")
+               .append("    <cac:InvoiceDocumentReference>\n")
+               .append("      <cbc:ID>").append(esc(d.returnedInvoiceSerialId())).append("</cbc:ID>\n")
+               .append("      <cbc:IssueDate>")
+               .append(d.returnedInvoiceDate() != null ? d.returnedInvoiceDate() : d.issueDate())
+               .append("</cbc:IssueDate>\n")
+               .append("      <cbc:DocumentTypeCode>IADE</cbc:DocumentTypeCode>\n")
+               .append("    </cac:InvoiceDocumentReference>\n")
+               .append("  </cac:BillingReference>\n");
         }
         if (d.despatchNumber() != null && !d.despatchNumber().isBlank()) {
             xml.append("  <cac:DespatchDocumentReference><cbc:ID>").append(esc(d.despatchNumber())).append("</cbc:ID>")
@@ -698,6 +735,17 @@ public class UblXmlBuilder {
             seq = 0L;
         }
         return prefix + year + String.format("%09d", seq);
+    }
+
+    /** bkz. PROGRESS madde 153 - GİB Şematron'un {@code <cac:BillingReference>} zorunlu kıldığı
+     * iade fatura tipleri. Ham ya da kanonik değer verilebilir ({@code IADE}, {@code TEVKIFAT_IADE}
+     * vb. içeride normalize edilir). */
+    public static boolean isReturnType(String invoiceTypeCode) {
+        String c = gibInvoiceTypeCode(invoiceTypeCode);
+        return switch (c) {
+            case "IADE", "TEVKIFATIADE", "YTBTEVKIFATIADE", "YTBIADE" -> true;
+            default -> false;
+        };
     }
 
     public static String newUuid() {

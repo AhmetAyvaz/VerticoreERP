@@ -160,6 +160,9 @@ export function SalesInvoiceFormPage() {
   const [dueDate, setDueDate] = useState('')
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
+  // bkz. PROGRESS madde 153 - İADE tipli faturada iade edilen orijinal fatura (GİB BillingReference ZORUNLU).
+  const [originalInvoiceId, setOriginalInvoiceId] = useState<number | ''>('')
+  const [approvedInvoices, setApprovedInvoices] = useState<Invoice[]>([])
   const [waybillNumber, setWaybillNumber] = useState('')
   const [waybillDate, setWaybillDate] = useState('')
   const [orderNumber, setOrderNumber] = useState('')
@@ -216,6 +219,7 @@ export function SalesInvoiceFormPage() {
     setInvoiceDate(prefill.invoiceDate || todayLocalDate())
     setInvoiceProfile(prefill.invoiceProfile ?? '')
     setInvoiceType(prefill.invoiceType ?? '')
+    setOriginalInvoiceId(prefill.originalInvoiceId ?? '')
     setWaybillNumber(prefill.waybillNumber ?? '')
     setWaybillDate(prefill.waybillDate ?? '')
     setCurrency(prefill.currency ?? 'TRY')
@@ -237,6 +241,11 @@ export function SalesInvoiceFormPage() {
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'SALES' } }).then((res) => setOpenDeliveryNotes(res.data))
     apiClient.get<Order[]>('/api/sales/orders').then((res) => setCustomerOrders(res.data)).catch(() => {})
+    // bkz. PROGRESS madde 153 - İADE faturası için "iade edilen fatura" seçimi (onaylı, İADE olmayan).
+    apiClient
+      .get<Invoice[]>('/api/sales/invoices')
+      .then((res) => setApprovedInvoices(res.data.filter((i) => i.status === 'APPROVED' && i.invoiceType !== 'IADE')))
+      .catch(() => {})
   }, [])
 
   // bkz. PROGRESS madde 122 bölüm 3 - seçili müşterinin, kalemleri faturalanabilir (Onaylı /
@@ -290,6 +299,7 @@ export function SalesInvoiceFormPage() {
       setDueDate(inv.dueDate ?? '')
       setInvoiceProfile(inv.invoiceProfile ?? '')
       setInvoiceType(inv.invoiceType ?? '')
+      setOriginalInvoiceId(inv.originalInvoiceId ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
       setWaybillDate(inv.waybillDate ?? '')
       setShowWaybillInfo(!!inv.waybillNumber || !!inv.linkedDeliveryNoteId)
@@ -659,6 +669,11 @@ export function SalesInvoiceFormPage() {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı eklemelisiniz.' })
       return
     }
+    // bkz. PROGRESS madde 153 - İADE faturası GİB'e gönderilecekse iade edilen orijinal fatura ZORUNLU.
+    if (invoiceType === 'IADE' && originalInvoiceId === '') {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'İade faturası için "İade Edilen Fatura" seçilmelidir (GİB zorunlu kılar).' })
+      return
+    }
     if (lineItems.some((it) => !(Number(it.quantity) > 0))) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Her satırda Miktar 0’dan büyük olmalıdır.' })
       return
@@ -682,6 +697,8 @@ export function SalesInvoiceFormPage() {
         source: 'STANDARD',
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
+        // bkz. PROGRESS madde 153 - İADE faturasında iade edilen orijinal fatura id'si.
+        originalInvoiceId: invoiceType === 'IADE' && originalInvoiceId !== '' ? originalInvoiceId : undefined,
         waybillNumber: showWaybillInfo ? waybillNumber || undefined : undefined,
         waybillDate: showWaybillInfo ? waybillDate || undefined : undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
@@ -831,6 +848,25 @@ export function SalesInvoiceFormPage() {
                       {it.name}
                     </option>
                   ))}
+                </select>
+              </label>
+            )}
+            {/* bkz. PROGRESS madde 153 - GİB Şematron: İADE faturası iade edilen orijinali referanslamalı. */}
+            {invoiceType === 'IADE' && (
+              <label>
+                İade Edilen Fatura<span style={{ color: 'var(--color-danger)' }}> *</span>
+                <select
+                  value={originalInvoiceId}
+                  onChange={(e) => setOriginalInvoiceId(e.target.value ? Number(e.target.value) : '')}
+                >
+                  <option value="">Seçiniz</option>
+                  {approvedInvoices
+                    .filter((i) => customerId === '' || i.customerId === customerId)
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.invoiceNumber} — {i.invoiceDate} ({(i.grandTotal ?? 0).toLocaleString('tr-TR')} {i.currency ?? 'TRY'})
+                      </option>
+                    ))}
                 </select>
               </label>
             )}

@@ -75,6 +75,11 @@ public class PurchaseInvoice {
     @Column(name = "gib_invoice_number", length = 20)
     private String gibInvoiceNumber;
 
+    /** bkz. PROGRESS madde 153 — İADE tipli alış faturasında iade edilen orijinal faturanın id'si
+     * (satış {@code Invoice.originalInvoiceId} ile SİMETRİK). */
+    @Column(name = "original_invoice_id")
+    private Long originalInvoiceId;
+
     @Column(name = "efatura_send_error", columnDefinition = "TEXT")
     private String efaturaSendError;
 

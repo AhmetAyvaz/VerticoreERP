@@ -192,6 +192,11 @@ public class Invoice {
     @Column(name = "gib_invoice_number", length = 20)
     private String gibInvoiceNumber;
 
+    /** bkz. PROGRESS madde 153 — İADE tipli faturada, iade edilen ORİJİNAL faturanın id'si. GİB
+     * Şematron kuralı: İADE faturası {@code <cac:BillingReference>} ile orijinali referanslamalı. */
+    @Column(name = "original_invoice_id")
+    private Long originalInvoiceId;
+
     /** bkz. kullanicinin "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimati (V65) -
      * son gonderim denemesinin HTTP hatasi/istisna metni (basarili gonderimde temizlenir). */
     @Column(name = "efatura_send_error", columnDefinition = "TEXT")

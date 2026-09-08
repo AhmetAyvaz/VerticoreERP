@@ -29,10 +29,14 @@ import { useNotification } from '../../layout/NotificationContext'
 type InvoiceUiState = 'TASLAK' | 'KAYDEDILDI' | 'ONAYLANDI' | 'CEVAP_BEKLENIYOR' | 'GIB_ONAYLANDI' | 'GIB_REDDEDILDI' | 'IPTAL_EDILDI'
 
 function classify(invoice: Invoice): InvoiceUiState {
-  // bkz. sınıf yorumu (creditNoteToInvoiceRow) - İade satırlarının (adapte edilmiş CreditNote)
-  // kendi, çok daha basit 2 durumlu ömrü vardır (DRAFT/APPROVED, e-Fatura iletim fazı hiç YOK);
-  // eInvoiceState bu adapte satırlar için backend'de HESAPLANMAZ.
-  if (invoice.invoiceType === 'IADE') {
+  // bkz. sınıf yorumu (creditNoteToInvoiceRow) - İade SATIRLARININ (adapte edilmiş CreditNote,
+  // id<0) kendi, çok daha basit 2 durumlu ömrü vardır (DRAFT/APPROVED, e-Fatura iletim fazı hiç
+  // YOK); eInvoiceState bu adapte satırlar için backend'de HESAPLANMAZ.
+  // bkz. PROGRESS madde 153 - GERÇEK bir Invoice (id>0) İADE tipli olsa bile e-Fatura yaşam
+  // döngüsü taşır (sendToGib → PENDING → sorgula → CONFIRMED/REJECTED); eskiden `invoiceType===
+  // 'IADE'` kontrolü bunları da yanlışlıkla "GİB ONAYLANDI" gösteriyordu (gönderim GİB'de
+  // "Kuyrukta"/RED iken bile).
+  if (isReturnRow(invoice)) {
     if (invoice.status === 'CANCELLED') return 'IPTAL_EDILDI'
     return invoice.status === 'APPROVED' ? 'GIB_ONAYLANDI' : 'TASLAK'
   }
