@@ -2494,9 +2494,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `CopyIndicator`/`IssueTime`/`cac:Signature` varlığı ve sırası, oran-bazlı `TaxSubtotal`+`Percent`,
       UN/ECE birim kodu, boş `SellersItemIdentification` atlanması. `mvn -o test` **486/486**,
       `npm run build` temiz.
-    - **NOT**: Bu değişiklik `CompressedSendInvoice` "(2,2)" hatasının en olası kök nedenini (eksik
-      `ext:UBLExtensions` + `CopyIndicator` + `IssueTime` → UBL-TR XSD ihlali) giderir; canlı doğrulama
-      Uyumsoft test ortamıyla yapılacak.
+    - **NOT**: Bu değişiklik `ext:UBLExtensions` + `CopyIndicator` + `IssueTime` eksikliğini giderir
+      ama "(2,2)" hatası DEVAM ETTİ — kök neden aşağıda.
+  - **"(2,2)" hatasının GERÇEK kök nedeni + gönderim şekli değişikliği** ✅ (aynı oturum; kullanıcı
+    "yine aynı hata, kök nedeni bul" + WSDL sekmesi açık). `?singleWsdl` incelemesiyle netleşti:
+    **`SendInvoice` / `CompressedSendInvoice` ham UBL `<Invoice>` DEĞİL, `<tem:ArrayOfInvoiceInfo>`
+    bekler** (`elementFormDefault="qualified"`, ns `http://tempuri.org/`). `.NET XmlSerializer`
+    `<Invoice xmlns="urn:oasis:…Invoice-2">` alınca beklediği kök `ArrayOfInvoiceInfo` olmadığından
+    "There is an error in XML document (2, 2)" fırlatıyordu (2,2 = kök eleman konumu).
+    - **`InvoiceInfo` yapısı**: `Invoice`(UBL) + `TargetCustomer`(@VknTckn/@Alias) + `[EArchiveInvoiceInfo
+      @DeliveryType]` + **`Scenario` (ZORUNLU** — enum `Automated`/`eInvoice`/`eArchive`/`MusteArchive`**)**
+      + **`CreateDateUtc` (ZORUNLU** xs:dateTime**)** + `@LocalDocumentId`.
+    - **`UyumsoftEInvoiceClient.send()` fatura yolu**: `CompressedSendInvoice`(zip) → **`SendInvoice`**
+      (zip YOK, SOAP gövdesinde `ArrayOfInvoiceInfo`; hata ayıklaması log'dan okunabilir). Ham UBL kök
+      tag'i sıyrılıp (`ublBody()`) `<tem:Invoice>` içine gömülüyor; `cbc`/`cac`/`ext` ns'leri SOAP
+      zarfına eklendi (`envelope()`). `Scenario` = e-Arşiv'de `eArchive`, aksi halde `Automated`
+      (Uyumsoft alıcıya göre e-Fatura/e-Arşiv seçsin). `CreateDateUtc` = `Instant.now()`.
+      **e-İrsaliye yolu değişmedi** (`CompressedSendDespatch` zip — ayrı kontrat, kapsam dışı).
+    - **Test**: `UyumsoftEInvoiceClientTest` += 2 (`ublBody` kök-tag sıyırma, `envelope` UBL ns).
+      `mvn -o test` **488/488**, `npm run build` temiz.
+    - **AÇIK — canlı doğrulama + `<tem:Invoice>` ns**: `elementFormDefault=qualified` yorumuna göre
+      `<tem:Invoice>` tempuri-nitelikli yapıldı; Uyumsoft'un generate ettiği proxy `<Invoice
+      xmlns="urn:oasis:…Invoice-2">` bekliyorsa değişebilir. **Çalışan bir `SendInvoice`/
+      `CompressedSendInvoice` örnek isteği** (Uyumsoft entegrasyon PDF'i / SoapUI) bunu netleştirir.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

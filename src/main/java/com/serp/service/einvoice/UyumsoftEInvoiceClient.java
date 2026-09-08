@@ -138,37 +138,93 @@ public class UyumsoftEInvoiceClient {
             return new IntegratorSendResult(false, null, null, msg);
         }
 
-        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
-        Route route = routeFor(ctx, kind, profile)
-                .withOperation(despatch ? "CompressedSendDespatch" : "CompressedSendInvoice");
-
-        // Alıcı GİB posta kutusu (e-Fatura için); e-Arşiv'de alıcı kutusu yok.
         boolean eArsiv = profile != null && profile.toUpperCase(java.util.Locale.ROOT).contains("ARSIV");
         String buyerVkn = extractBuyerVkn(ublXml);
-        String alias = (despatch || eArsiv || buyerVkn == null) ? null : resolveAlias(ctx, buyerVkn);
 
-        byte[] zip;
-        try {
-            zip = zipBytes(entryName, ublXml);
-        } catch (Exception e) {
-            return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
+        if (kind == DocumentKind.DESPATCH_ADVICE) {
+            Route route = routeFor(ctx, kind, profile).withOperation("CompressedSendDespatch");
+            byte[] zip;
+            try {
+                zip = zipBytes(entryName, ublXml);
+            } catch (Exception e) {
+                return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
+            }
+            String body = """
+                    <tem:%s>
+                      <tem:data>
+                        <tem:Hash>%s</tem:Hash>
+                        <tem:Data>%s</tem:Data>
+                      </tem:data>
+                    </tem:%s>
+                    """.formatted(route.operation, md5Hex(zip),
+                    Base64.getEncoder().encodeToString(zip), route.operation);
+            HttpCall resp = call(ctx, route, body);
+            IntegratorSendResult r = parseSend(resp, route, localId);
+            logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
+            return r;
         }
-        // WSDL: Compressed*/data → BinaryRequestData { Hash?, Data(base64) }. PKZip zorunlu (GZIP kabul edilmez).
+
+        // bkz. Uyumsoft IIntegration WSDL — "(2,2)" hatasının KÖK NEDENİ: SendInvoice/CompressedSendInvoice
+        // ham UBL <Invoice> DEĞİL, <tem:ArrayOfInvoiceInfo> (elementFormDefault=qualified, ns http://tempuri.org/)
+        // bekler. InvoiceInfo: Invoice(UBL) + TargetCustomer + [EArchiveInvoiceInfo] + Scenario(ZORUNLU:
+        // Automated/eInvoice/eArchive) + CreateDateUtc(ZORUNLU xs:dateTime). Ham UBL kök tag'i sıyrılıp
+        // <tem:Invoice> içine gömülür (cbc/cac/ext ns'leri SOAP zarfında tanımlı).
+        Route route = routeFor(ctx, kind, profile).withOperation("SendInvoice");
+        String alias = (eArsiv || buyerVkn == null) ? null : resolveAlias(ctx, buyerVkn);
+        String scenario = eArsiv ? "eArchive" : "Automated";
+        String createUtc = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+        StringBuilder invoiceInfo = new StringBuilder(512);
+        invoiceInfo.append("      <tem:InvoiceInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
+        invoiceInfo.append("        <tem:Invoice>").append(ublBody(ublXml)).append("</tem:Invoice>\n");
+        if (buyerVkn != null || alias != null) {
+            invoiceInfo.append("        <tem:TargetCustomer");
+            if (buyerVkn != null) {
+                invoiceInfo.append(" VknTckn=\"").append(xmlEscape(buyerVkn)).append('"');
+            }
+            if (alias != null) {
+                invoiceInfo.append(" Alias=\"").append(xmlEscape(alias)).append('"');
+            }
+            invoiceInfo.append(" />\n");
+        }
+        if (eArsiv) {
+            invoiceInfo.append("        <tem:EArchiveInvoiceInfo DeliveryType=\"Electronic\" />\n");
+        }
+        invoiceInfo.append("        <tem:Scenario>").append(scenario).append("</tem:Scenario>\n");
+        invoiceInfo.append("        <tem:CreateDateUtc>").append(createUtc).append("</tem:CreateDateUtc>\n");
+        invoiceInfo.append("      </tem:InvoiceInfo>");
+
         String body = """
-                <tem:%s>
-                  <tem:data>
-                    <tem:Hash>%s</tem:Hash>
-                    <tem:Data>%s</tem:Data>
-                  </tem:data>
-                </tem:%s>
-                """.formatted(route.operation, md5Hex(zip),
-                Base64.getEncoder().encodeToString(zip), route.operation);
+                <tem:SendInvoice>
+                  <tem:invoices>
+                %s
+                  </tem:invoices>
+                </tem:SendInvoice>
+                """.formatted(invoiceInfo);
 
         HttpCall resp = call(ctx, route, body);
         IntegratorSendResult r = parseSend(resp, route, localId);
         String note = alias != null ? "\n<!-- alıcı VKN " + buyerVkn + " → posta kutusu " + alias + " -->" : "";
         logExchange(ctx, "SEND_" + kind.name(), route, ublXml + note, resp, r.success(), r.errorMessage(), t0);
         return r;
+    }
+
+    /** Ham UBL belgesinden ({@code <?xml?>} + kök {@code <Invoice ...>}) yalnızca gövdeyi (ext/cbc/cac
+     * prefiksli iç elemanlar) döndürür - {@code <tem:Invoice>} içine gömmek için. */
+    static String ublBody(String ublXml) {
+        if (ublXml == null) {
+            return "";
+        }
+        String s = ublXml.replaceFirst("(?s)^\\s*<\\?xml[^>]*\\?>\\s*", "");
+        int open = s.indexOf("<Invoice");
+        int close = s.lastIndexOf("</Invoice>");
+        if (open < 0 || close < 0) {
+            return s.trim();
+        }
+        int gt = s.indexOf('>', open);
+        if (gt < 0 || close <= gt) {
+            return s.trim();
+        }
+        return s.substring(gt + 1, close).trim();
     }
 
     private IntegratorSendResult parseSend(HttpCall resp, Route route, String localId) {
@@ -514,7 +570,10 @@ public class UyumsoftEInvoiceClient {
     static String envelope(String username, String password, String bodyXml) {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
-                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tem="http://tempuri.org/">
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tem="http://tempuri.org/"
+                    xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2"
+                    xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+                    xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
                   <s:Header>
                     <wsse:Security s:mustUnderstand="1"
                         xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">

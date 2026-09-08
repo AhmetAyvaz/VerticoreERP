@@ -41,6 +41,30 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void ublBody_stripsXmlDeclarationAndInvoiceRootTag() {
+        String ubl = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"\n"
+                + "         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n"
+                + "  <ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent></ext:UBLExtension></ext:UBLExtensions>\n"
+                + "  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n"
+                + "</Invoice>\n";
+        String body = UyumsoftEInvoiceClient.ublBody(ubl);
+        assertThat(body).doesNotContain("<?xml");
+        assertThat(body).doesNotContain("<Invoice");
+        assertThat(body).doesNotContain("</Invoice>");
+        assertThat(body).startsWith("<ext:UBLExtensions>");
+        assertThat(body).contains("<cbc:UBLVersionID>2.1</cbc:UBLVersionID>");
+    }
+
+    @Test
+    void envelope_declaresUblNamespacesForEmbeddedInvoiceBody() {
+        String env = UyumsoftEInvoiceClient.envelope("u", "p", "<tem:SendInvoice/>");
+        assertThat(env).contains("xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"");
+        assertThat(env).contains("xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"");
+        assertThat(env).contains("xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\"");
+    }
+
+    @Test
     void profileFromUbl_extractsProfileId() {
         assertThat(UyumsoftEInvoiceClient.profileFromUbl(
                 "<Invoice><cbc:ProfileID>EARSIVFATURA</cbc:ProfileID></Invoice>")).isEqualTo("EARSIVFATURA");
