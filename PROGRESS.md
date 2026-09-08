@@ -2525,6 +2525,9 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `mvn -o test` **489/489**.
     - **KULLANICI AKSİYONU**: Sistem → Entegrasyonlar → Uyumsoft → Düzenle → **Gönderici VKN =
       `9000068418`** kaydet, sonra tekrar "GİB'e Gönder".
+  - **`<cbc:ProfileID>` / `<cbc:InvoiceTypeCode>` kanonik forma çevriliyor** (Uyumsoft: "Invalid profile
+    id 'TEMEL_FATURA'"): `gibProfileId()`/`gibInvoiceTypeCode()` — iç değer `TEMEL_FATURA` → GİB
+    `TEMELFATURA` (alt çizgi/boşluk/tire silinir + bilinen senaryo eşlemesi). Test +2. `mvn -o test` **491/491**.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

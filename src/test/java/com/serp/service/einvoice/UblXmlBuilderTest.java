@@ -111,6 +111,34 @@ class UblXmlBuilderTest {
     }
 
     @Test
+    void gibProfileIdNormalizesInternalValues() {
+        assertThat(UblXmlBuilder.gibProfileId("TEMEL_FATURA")).isEqualTo("TEMELFATURA");
+        assertThat(UblXmlBuilder.gibProfileId("TICARI_FATURA")).isEqualTo("TICARIFATURA");
+        assertThat(UblXmlBuilder.gibProfileId("EARSIV_FATURA")).isEqualTo("EARSIVFATURA");
+        assertThat(UblXmlBuilder.gibProfileId("TEMELFATURA")).isEqualTo("TEMELFATURA");
+        assertThat(UblXmlBuilder.gibProfileId(null)).isEqualTo("TEMELFATURA");
+        assertThat(UblXmlBuilder.gibInvoiceTypeCode("SATIS")).isEqualTo("SATIS");
+        assertThat(UblXmlBuilder.gibInvoiceTypeCode("OZEL_MATRAH")).isEqualTo("OZELMATRAH");
+        assertThat(UblXmlBuilder.gibInvoiceTypeCode(null)).isEqualTo("SATIS");
+    }
+
+    @Test
+    void buildInvoiceXmlEmitsCanonicalProfileId() {
+        var line = new UblXmlBuilder.Line("A", "Ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        var d = new UblXmlBuilder.InvoiceUbl(
+                "FAT-1", "uuid-1", LocalDate.of(2026, 9, 8), "SATIS", "TEMEL_FATURA", "TRY", null,
+                seller(), customer(), List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00"),
+                BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null, null,
+                null, null, null, null, null);
+        String xml = builder.buildInvoiceXml(d);
+        assertThat(xml).contains("<cbc:ProfileID>TEMELFATURA</cbc:ProfileID>");
+        assertThat(xml).doesNotContain("TEMEL_FATURA");
+    }
+
+    @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
         assertThat(UblXmlBuilder.unitCode("Kg")).isEqualTo("KGM");

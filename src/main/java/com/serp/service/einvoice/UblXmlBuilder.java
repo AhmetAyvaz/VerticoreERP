@@ -150,13 +150,13 @@ public class UblXmlBuilder {
            .append("  </ext:UBLExtensions>\n");
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
-        xml.append("  <cbc:ProfileID>").append(esc(d.profileId() == null ? "TEMELFATURA" : d.profileId())).append("</cbc:ProfileID>\n");
+        xml.append("  <cbc:ProfileID>").append(esc(gibProfileId(d.profileId()))).append("</cbc:ProfileID>\n");
         xml.append("  <cbc:ID>").append(esc(d.documentId())).append("</cbc:ID>\n");
         xml.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
         xml.append("  <cbc:UUID>").append(esc(d.uuid())).append("</cbc:UUID>\n");
         xml.append("  <cbc:IssueDate>").append(d.issueDate()).append("</cbc:IssueDate>\n");
         xml.append("  <cbc:IssueTime>").append(ISSUE_TIME).append("</cbc:IssueTime>\n");
-        xml.append("  <cbc:InvoiceTypeCode>").append(esc(d.invoiceTypeCode() == null ? "SATIS" : d.invoiceTypeCode())).append("</cbc:InvoiceTypeCode>\n");
+        xml.append("  <cbc:InvoiceTypeCode>").append(esc(gibInvoiceTypeCode(d.invoiceTypeCode()))).append("</cbc:InvoiceTypeCode>\n");
         if (d.notes() != null && !d.notes().isBlank()) {
             xml.append("  <cbc:Note>").append(esc(d.notes())).append("</cbc:Note>\n");
         }
@@ -623,6 +623,48 @@ public class UblXmlBuilder {
                 null, null, null, null, null, null, null, null, null,
                 description);
         return buildInvoiceXml(d);
+    }
+
+    /** bkz. PROGRESS madde 153 - Uyumsoft hatası "Invalid profile id 'TEMEL_FATURA'". GİB UBL-TR
+     * {@code <cbc:ProfileID>} değerleri alt çizgisiz/boşluksuz: TEMELFATURA / TICARIFATURA /
+     * EARSIVFATURA / IHRACAT / YOLCUBERABERFATURA / KAMU / HKS / SGK. Sistemin iç değeri
+     * ({@code TEMEL_FATURA} vb.) kanonik forma çevrilir. */
+    static String gibProfileId(String p) {
+        if (p == null || p.isBlank()) {
+            return "TEMELFATURA";
+        }
+        String u = p.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[ _\\-]", "");
+        return switch (u) {
+            case "TEMEL", "TEMELFATURA" -> "TEMELFATURA";
+            case "TICARI", "TICARIFATURA", "TİCARİ", "TİCARİFATURA" -> "TICARIFATURA";
+            case "IHRACAT", "IHRACATFATURA", "İHRACAT" -> "IHRACAT";
+            case "EARSIV", "EARSIVFATURA", "EARSIVFATURASI" -> "EARSIVFATURA";
+            case "YOLCUBERABER", "YOLCUBERABERFATURA", "TAXFREE" -> "YOLCUBERABERFATURA";
+            case "KAMU", "KAMUFATURA", "KAMUFATURASI" -> "KAMU";
+            case "HKS", "HALKAYITSISTEMI" -> "HKS";
+            case "SGK" -> "SGK";
+            default -> u;
+        };
+    }
+
+    /** bkz. {@link #gibProfileId} - GİB {@code <cbc:InvoiceTypeCode>}: SATIS / IADE / TEVKIFAT /
+     * ISTISNA / OZELMATRAH / IHRACKAYITLI / KOMISYONCU / SGK / KAMUOZELMATRAH ... (alt çizgisiz). */
+    static String gibInvoiceTypeCode(String t) {
+        if (t == null || t.isBlank()) {
+            return "SATIS";
+        }
+        String u = t.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[ _\\-]", "");
+        return switch (u) {
+            case "SATIS", "SATİS" -> "SATIS";
+            case "IADE", "İADE" -> "IADE";
+            case "TEVKIFAT", "TEVKİFAT" -> "TEVKIFAT";
+            case "ISTISNA", "İSTISNA", "İSTİSNA" -> "ISTISNA";
+            case "OZELMATRAH", "ÖZELMATRAH" -> "OZELMATRAH";
+            case "IHRACKAYITLI", "İHRACKAYITLI" -> "IHRACKAYITLI";
+            case "KOMISYONCU" -> "KOMISYONCU";
+            case "SGK" -> "SGK";
+            default -> u;
+        };
     }
 
     public static String newUuid() {
