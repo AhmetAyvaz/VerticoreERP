@@ -139,6 +139,40 @@ class UblXmlBuilderTest {
     }
 
     @Test
+    void gibInvoiceSerialIdMatchesSchematronFormat() {
+        // GİB Şematron: [A-Z0-9]{3} + yıl(4) + sıra(9) = 16 hane, tire yok
+        assertThat(UblXmlBuilder.gibInvoiceSerialId("FAT-2026-000086", LocalDate.of(2026, 9, 8)))
+                .isEqualTo("FAT2026000000086")
+                .matches("[A-Z0-9]{3}[0-9]{13}");
+        // zaten kanonik → dokunma (idempotent)
+        assertThat(UblXmlBuilder.gibInvoiceSerialId("ZZZ2026000000013", LocalDate.of(2026, 7, 17)))
+                .isEqualTo("ZZZ2026000000013");
+        // yıl issueDate'ten; numaradaki yıl bloğu ayıklanır
+        assertThat(UblXmlBuilder.gibInvoiceSerialId("SMM2025000123", LocalDate.of(2025, 1, 1)))
+                .isEqualTo("SMM2025000000123");
+        // kısa harf öneki 3 karaktere tamamlanır
+        assertThat(UblXmlBuilder.gibInvoiceSerialId("A/17", LocalDate.of(2026, 1, 1)))
+                .matches("[A-Z0-9]{3}[0-9]{13}");
+    }
+
+    @Test
+    void buildInvoiceXmlEmitsSchematronCompliantDocumentId() {
+        var line = new UblXmlBuilder.Line("A", "Ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        var d = new UblXmlBuilder.InvoiceUbl(
+                "FAT-2026-000086", "uuid-x", LocalDate.of(2026, 9, 8), "SATIS", "TEMEL_FATURA", "TRY", null,
+                seller(), customer(), List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00"),
+                BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null, null,
+                null, null, null, null, null);
+        String xml = builder.buildInvoiceXml(d);
+        assertThat(xml).contains("<cbc:ID>FAT2026000000086</cbc:ID>");
+        assertThat(xml).contains("<cbc:URI>#FAT2026000000086</cbc:URI>");
+        assertThat(xml).doesNotContain("FAT-2026-000086");
+    }
+
+    @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
         assertThat(UblXmlBuilder.unitCode("Kg")).isEqualTo("KGM");

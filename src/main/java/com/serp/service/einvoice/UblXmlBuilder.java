@@ -151,7 +151,8 @@ public class UblXmlBuilder {
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
         xml.append("  <cbc:ProfileID>").append(esc(gibProfileId(d.profileId()))).append("</cbc:ProfileID>\n");
-        xml.append("  <cbc:ID>").append(esc(d.documentId())).append("</cbc:ID>\n");
+        String docId = gibInvoiceSerialId(d.documentId(), d.issueDate());
+        xml.append("  <cbc:ID>").append(esc(docId)).append("</cbc:ID>\n");
         xml.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
         xml.append("  <cbc:UUID>").append(esc(d.uuid())).append("</cbc:UUID>\n");
         xml.append("  <cbc:IssueDate>").append(d.issueDate()).append("</cbc:IssueDate>\n");
@@ -194,7 +195,7 @@ public class UblXmlBuilder {
 
         // bkz. PROGRESS madde 153 + GİB kabul örneği - <cac:Signature>: faturayı düzenleyen /
         // finansal mührü uygulayan taraf = SATICI ({@code d.supplier()}). AccountingSupplierParty'den ÖNCE.
-        xml.append(signatureBlock(d.supplier(), d.documentId()));
+        xml.append(signatureBlock(d.supplier(), docId));
 
         xml.append(partyBlock("cac:AccountingSupplierParty", d.supplier()));
         xml.append(partyBlock("cac:AccountingCustomerParty", d.customer()));
@@ -665,6 +666,38 @@ public class UblXmlBuilder {
             case "SGK" -> "SGK";
             default -> u;
         };
+    }
+
+    /**
+     * bkz. PROGRESS madde 153 - GİB reddi: "SCHEMATRON KONTROL SONUCU HATALI ... cbc:ID elemanı
+     * 'ABC2009123456789' formatında olmalıdır." UBL-TR Şematron kuralı {@code /Invoice/cbc:ID} için:
+     * {@code [A-Z0-9]{3}} (seri) + {@code [0-9]{4}} (yıl) + {@code [0-9]{9}} (sıra no) = 16 karakter,
+     * tire/boşluk YOK. Sistemin iç fatura no'su ("FAT-2026-000086") bu kanonik forma çevrilir:
+     * harf öneki 3 karaktere tamamlanır, yıl {@code issueDate}'ten alınır (numaradaki yıl bloğu
+     * ayıklanır), kalan rakamlar son 9 haneye sıfır-dolgulanır. Zaten kanonik ise dokunulmaz.
+     */
+    static String gibInvoiceSerialId(String raw, LocalDate issueDate) {
+        String year = String.valueOf(issueDate != null ? issueDate.getYear() : java.time.Year.now().getValue());
+        String compact = raw == null ? "" : raw.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (compact.matches("[A-Z0-9]{3}[0-9]{13}")) {
+            return compact;
+        }
+        String letters = raw == null ? "" : raw.replaceAll("[^A-Za-z]", "").toUpperCase(java.util.Locale.ROOT);
+        String prefix = letters.length() >= 3 ? letters.substring(0, 3) : (letters + "SRP").substring(0, 3);
+        String digits = raw == null ? "" : raw.replaceAll("\\D", "");
+        if (digits.startsWith(year) && digits.length() > year.length()) {
+            digits = digits.substring(year.length());
+        } else {
+            digits = digits.replaceFirst("(19|20)\\d{2}", "");
+        }
+        long seq;
+        try {
+            seq = digits.isEmpty() ? 0L
+                    : Long.parseLong(digits.length() > 9 ? digits.substring(digits.length() - 9) : digits);
+        } catch (NumberFormatException e) {
+            seq = 0L;
+        }
+        return prefix + year + String.format("%09d", seq);
     }
 
     public static String newUuid() {

@@ -2553,6 +2553,20 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **`<cbc:ProfileID>` / `<cbc:InvoiceTypeCode>` kanonik forma çevriliyor** (Uyumsoft: "Invalid profile
     id 'TEMEL_FATURA'"): `gibProfileId()`/`gibInvoiceTypeCode()` — iç değer `TEMEL_FATURA` → GİB
     `TEMELFATURA` (alt çizgi/boşluk/tire silinir + bilinen senaryo eşlemesi). Test +2. `mvn -o test` **491/491**.
+  - **Sorgula CANLI BAŞARILI + fatura Uyumsoft/GİB'e ulaştı** ✅ (`<tem:string>` düzeltmesinden sonra).
+    Yeni durum: **GİB REDDETTİ** — Uyumsoft log kaydı: *"SCHEMATRON KONTROL SONUCU HATALI … Geçersiz
+    cbc:ID elemanı değeri. cbc:ID elemanı 'ABC2009123456789' formatında olmalıdır."* (Zarf Durumu Kodu 1195).
+  - **GİB Şematron RED — `cbc:ID` seri no formatı** ✅ (aynı oturum): UBL-TR Şematron kuralı
+    `/Invoice/cbc:ID` için `[A-Z0-9]{3}` (seri) + `[0-9]{4}` (yıl) + `[0-9]{9}` (sıra) = **16 karakter,
+    tire/boşluk YOK**. Bizim değerimiz `FAT-2026-000086` (tireli, 13 hane) → RED.
+    - `UblXmlBuilder.gibInvoiceSerialId(raw, issueDate)` — iç fatura no'yu kanonik forma çevirir:
+      harf öneki 3 karaktere tamamlanır, yıl `issueDate`'ten alınır (numaradaki `20xx` yıl bloğu
+      ayıklanır), kalan rakamlar son 9 haneye `%09d` sıfır-dolgulanır. `FAT-2026-000086` →
+      `FAT2026000000086`. Zaten kanonik ise dokunulmaz (idempotent).
+    - `buildInvoiceXml` hem `<cbc:ID>` hem `<cac:Signature>/…/cbc:URI=#{id}` için bu kanonik değeri
+      kullanır (tutarlı). e-SMM/e-Müstahsil de `buildInvoiceXml` üzerinden aynı normalizasyonu alır.
+    - Test: `UblXmlBuilderTest` +2 (`gibInvoiceSerialIdMatchesSchematronFormat`,
+      `buildInvoiceXmlEmitsSchematronCompliantDocumentId`). `mvn -o test` **494/494**, `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
