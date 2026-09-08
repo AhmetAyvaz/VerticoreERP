@@ -2525,6 +2525,20 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `mvn -o test` **489/489**.
     - **KULLANICI AKSİYONU**: Sistem → Entegrasyonlar → Uyumsoft → Düzenle → **Gönderici VKN =
       `9000068418`** kaydet, sonra tekrar "GİB'e Gönder".
+  - **`<cbc:ProfileID>` / `<cbc:InvoiceTypeCode>` kanonik forma** ✅ (Uyumsoft: "Invalid profile id
+    'TEMEL_FATURA'"): `UblXmlBuilder.gibProfileId()`/`gibInvoiceTypeCode()` — ayraç (`_`, boşluk, `-`)
+    siler + bilinen senaryo/tip eşlemesi (TEMELFATURA/TICARIFATURA/EARSIVFATURA/IHRACAT/… ; SATIS/
+    IADE/TEVKIFAT/ISTISNA/OZELMATRAH/…). Test +2. `mvn -o test` **491/491**.
+  - **SendInvoice CANLI BAŞARILI** ✅ — fatura GİB'e iletildi (`efaturaStatus=PENDING`, "CEVAP
+    BEKLENİYOR"). Gönderim akışının tamamı çalışıyor.
+  - **"Sorgula" `_0` envelopeId düzeltmesi** ✅ (Sorgula → "Durum bilgisi alınacak invoiceId parametresi
+    bulunamadı"). Kök neden: `parseSend`'in `\bId="` regex'i SOAP güvenlik başlığındaki
+    `<u:Timestamp u:Id="_0">`'ı yakalayıp `envelope_id="_0"` kaydediyordu.
+    - `resultScope()` — Id/Ettn/Number YALNIZ `<Value …>` / `<*Identity …>` elemanının
+      attribute'larından; `_\d+` biçimli id reddedilir.
+    - `EDocumentDetailService.queryIdentifier()` — bozuk `_0` envelopeId atlanır, **ETTN (UUID)**
+      fallback'e düşer (Uyumsoft outbox sorgusu UUID ile çalışır; mevcut FAT-2026-000086 için de).
+    - Test +1. `mvn -o test` **492/492**.
   - **`<cbc:ProfileID>` / `<cbc:InvoiceTypeCode>` kanonik forma çevriliyor** (Uyumsoft: "Invalid profile
     id 'TEMEL_FATURA'"): `gibProfileId()`/`gibInvoiceTypeCode()` — iç değer `TEMEL_FATURA` → GİB
     `TEMELFATURA` (alt çizgi/boşluk/tire silinir + bilinen senaryo eşlemesi). Test +2. `mvn -o test` **491/491**.
