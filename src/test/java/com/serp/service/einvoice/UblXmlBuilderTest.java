@@ -244,6 +244,57 @@ class UblXmlBuilderTest {
         assertThat(xml).contains("<cbc:ActualDespatchDate>2026-09-08</cbc:ActualDespatchDate>");
     }
 
+    // ── bkz. PROGRESS madde 153 (Faz 2) — e-SMM / e-Müstahsil GİB belge şemaları ──
+
+    @Test
+    void eSmmVoucherHasGibVoucherSchema() {
+        String xml = builder.buildESmmVoucherXml("SMM-2026-000007", "8ad825c8-000e-47d4-b243-4bc007aa4b08",
+                LocalDate.of(2026, 9, 8), seller(),
+                new UblXmlBuilder.Party("11111111110", "Ahmet Yılmaz", null, null),
+                "Danışmanlık hizmeti", new BigDecimal("1000"), new BigDecimal("20"),
+                new BigDecimal("200"), new BigDecimal("200"), new BigDecimal("1000"));
+        assertThat(xml).contains("<vch:VoucherSource");
+        assertThat(xml).contains("<gib:eArsivVeriSerbestMeslekMakbuz>");
+        assertThat(xml).contains("<gib:makbuzNo>SMM2026000000007</gib:makbuzNo>");
+        assertThat(xml).contains("<gib:ETTN>8ad825c8-000e-47d4-b243-4bc007aa4b08</gib:ETTN>");
+        assertThat(xml).contains("<gib:gonderimSekli>ELEKTRONIK</gib:gonderimSekli>");
+        assertThat(xml).contains("<gib:vergiKodu>0015</gib:vergiKodu>");
+        assertThat(xml).contains("<gib:tevkifat>");
+        assertThat(xml).contains("<gib:gercekKisi>");
+        assertThat(xml).contains("<gib:toplamTutar>1200.00</gib:toplamTutar>");
+        assertThat(xml).contains("<vch:LocalDocumentId>SMM-2026-000007</vch:LocalDocumentId>");
+    }
+
+    @Test
+    void eMustahsilCreditNoteHasMustahsilMakbuzSchema() {
+        String xml = builder.buildEMustahsilCreditNoteXml("MUS-2026-000090", "733d8d3c-8f89-400b-b7b6-3073808445ac",
+                LocalDate.of(2026, 9, 4), seller(),
+                new UblXmlBuilder.Party("14604153088", "Mehmet Çiftçi", null, null),
+                "Domates", new BigDecimal("2000"), new BigDecimal("40"), new BigDecimal("1960"));
+        assertThat(xml).contains("<CreditNote ");
+        assertThat(xml).contains("<cbc:CreditNoteTypeCode>MUSTAHSILMAKBUZ</cbc:CreditNoteTypeCode>");
+        assertThat(xml).contains("<cbc:ProfileID>EARSIVBELGE</cbc:ProfileID>");
+        assertThat(xml).contains("<cbc:ID>MUS2026000000090</cbc:ID>");
+        assertThat(xml).contains("<cbc:TaxTypeCode>0003</cbc:TaxTypeCode>");
+        assertThat(xml).contains("<cbc:CreditedQuantity unitCode=\"KGM\">");
+        assertThat(xml).contains("<cbc:PayableAmount currencyID=\"TRY\">1960.00</cbc:PayableAmount>");
+        assertThat(xml).contains("<cac:Person>");
+        assertThat(xml).doesNotContain("<cbc:TaxTypeCode>0015</cbc:TaxTypeCode>");
+    }
+
+    @Test
+    void professionalReceiptXmlRoutesByType() {
+        var party = new UblXmlBuilder.Party("11111111110", "Ali Veli", null, null);
+        String smm = builder.buildProfessionalReceiptXml("SMM-1", "u", LocalDate.of(2026, 9, 8), true,
+                seller(), party, "hizmet", new BigDecimal("100"), new BigDecimal("20"),
+                new BigDecimal("20"), new BigDecimal("20"), new BigDecimal("100"));
+        String mus = builder.buildProfessionalReceiptXml("MUS-1", "u", LocalDate.of(2026, 9, 8), false,
+                seller(), party, "ürün", new BigDecimal("100"), null, null,
+                new BigDecimal("2"), new BigDecimal("98"));
+        assertThat(smm).contains("<gib:eArsivVeriSerbestMeslekMakbuz>");
+        assertThat(mus).contains("MUSTAHSILMAKBUZ");
+    }
+
     @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");

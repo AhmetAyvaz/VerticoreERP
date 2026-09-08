@@ -206,6 +206,24 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void mapUyumsoftInvoiceStatus_mapsVoucherAndProducerReceiptEnums() {
+        // bkz. PROGRESS madde 153 (Faz 2) — VoucherStatus/ProducerReceiptStatus: Signed = kesinleşti
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Signed", null)).isEqualTo("ACCEPTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("EVoucherCanceled", null)).isEqualTo("REJECTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("PReceiptCanceled", null)).isEqualTo("REJECTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Deleted", null)).isEqualTo("REJECTED");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Queued", null)).isEqualTo("PENDING");
+    }
+
+    @Test
+    void between_extractsElementContent() {
+        String xml = "<a><gib:eArsivVeriSerbestMeslekMakbuz><x>1</x></gib:eArsivVeriSerbestMeslekMakbuz></a>";
+        assertThat(UyumsoftEInvoiceClient.between(xml, "<gib:eArsivVeriSerbestMeslekMakbuz>",
+                "</gib:eArsivVeriSerbestMeslekMakbuz>")).isEqualTo("<x>1</x>");
+        assertThat(UyumsoftEInvoiceClient.between(xml, "<nope>", "</nope>")).isNull();
+    }
+
+    @Test
     void gibStatusMapper_normalizesCodes() {
         assertThat(GibStatusMapper.fromEnvelopeCode(1300)).isEqualTo("ACCEPTED");
         assertThat(GibStatusMapper.fromEnvelopeCode(1200)).isEqualTo("PENDING");

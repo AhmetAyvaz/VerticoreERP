@@ -257,12 +257,16 @@ export function ProfessionalReceiptFormPage() {
 
           {!readOnly && (
             <div className="card-actions">
-              <button type="button" className="btn btn-secondary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
-                {saving === 'draft' ? 'Kaydediliyor...' : 'Taslak Olarak Kaydet'}
+              <button type="button" className="btn btn-primary" onClick={saveDraft} disabled={!canSave || saving !== ''}>
+                {saving === 'draft' ? 'Kaydediliyor...' : id ? 'Taslağı Kaydet' : 'Taslak Olarak Kaydet'}
               </button>
-              <button type="button" className="btn btn-primary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
-                {saving === 'approve' ? 'İşleniyor...' : 'Onayla ve Muhasebeleştir'}
-              </button>
+              {/* bkz. PROGRESS madde 153 - yaşam döngüsü: makbuz oluşturulunca TASLAK'ta kalır; onay
+                  yalnızca kayıtlı bir taslak üzerinde (liste ya da bu form) ayrı bir adımdır. */}
+              {id && (
+                <button type="button" className="btn btn-secondary" onClick={saveAndApprove} disabled={!canSave || saving !== ''}>
+                  {saving === 'approve' ? 'İşleniyor...' : 'Onayla ve Muhasebeleştir'}
+                </button>
+              )}
               {!canSave && <span className="form-hint">Taraf, brüt tutar ve ödeme hesabı zorunludur.</span>}
             </div>
           )}

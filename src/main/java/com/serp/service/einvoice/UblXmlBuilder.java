@@ -672,33 +672,211 @@ public class UblXmlBuilder {
     }
 
     /**
-     * bkz. "Tüm e-Dönüşüm Modülleri" 2 - e-SMM / e-Müstahsil Makbuzu için UBL-TR belge. GİB'in
-     * SelfEmployedInvoice / ProducerReceipt kabusuna tam uyum (XSD/Şematron) sonraki fazdadır;
-     * bu, Invoice şablonu üzerinden yapılandırılmış, well-formed, GVK 94 stopajlı bir belgedir.
-     *
-     * @param smm  {@code true} = e-SMM (KDV var), {@code false} = e-Müstahsil (KDV yok)
-     * @param sellerIsCompany  belgeyi düzenleyen firma (SMM'de hizmeti ALAN, makbuzu düzenleyen)
-     * @param party  serbest meslek erbabı / çiftçi (TCKN)
+     * bkz. PROGRESS madde 153 (Faz 2) - e-SMM / e-Müstahsil Makbuzu GİB belge şeması. e-SMM ve
+     * e-Müstahsil FARKLI şemalar kullanır:
+     * <ul>
+     *   <li><b>e-SMM</b> → GİB tescilli XML {@code <vch:VoucherSource>/<gib:eArsivVeriSerbestMeslekMakbuz>}
+     *       (Uyumsoft {@code IVoucherIntegration.SendVoucher}).</li>
+     *   <li><b>e-Müstahsil</b> → UBL 2.1 {@code <CreditNote>} · {@code CreditNoteTypeCode=MUSTAHSILMAKBUZ}
+     *       · {@code ProfileID=EARSIVBELGE} · {@code TaxTypeCode=0003} (GELİR VERGİSİ STOPAJI)
+     *       (Uyumsoft {@code IProducerReceiptIntegration.SendProducerReceipt}).</li>
+     * </ul>
+     * Kabul edilmiş örnek belgelere (Ahmet paylaştı) göre modellendi; GİB Şematron ince ayarları
+     * canlı test döngüsünde (fatura/irsaliye'de olduğu gibi) yapılır.
      */
     public String buildProfessionalReceiptXml(String documentId, String uuid, LocalDate issueDate, boolean smm,
             Party sellerIsCompany, Party party, String description,
             BigDecimal gross, BigDecimal vatRate, BigDecimal vatAmount,
             BigDecimal withholdingAmount, BigDecimal netPayable) {
-        String typeCode = smm ? "SERBESTMESLEKMAKBUZU" : "MUSTAHSILMAKBUZU";
-        Line line = new Line(
-                smm ? "SMM" : "MSM", blankToDash(description == null ? (smm ? "Serbest meslek hizmeti" : "Zirai ürün alımı") : description),
-                "C62", BigDecimal.ONE, gross, gross,
-                smm ? nz(vatRate) : BigDecimal.ZERO, smm ? nz(vatAmount) : BigDecimal.ZERO,
-                null,
-                smm ? "0011" : "0012",   // GVK 94 - serbest meslek / zirai kazanç tevkifat kodları
-                null, null, null, null, null, null, null);
-        InvoiceUbl d = new InvoiceUbl(documentId, uuid, issueDate, typeCode, "TEMELFATURA", "TRY",
-                null, sellerIsCompany, party, List.of(line),
-                gross, smm ? nz(vatAmount) : BigDecimal.ZERO, netPayable,
-                nz(withholdingAmount), BigDecimal.ZERO,
-                null, null, null, null, null, null, null, null, null,
-                description);
-        return buildInvoiceXml(d);
+        return smm
+                ? buildESmmVoucherXml(documentId, uuid, issueDate, sellerIsCompany, party, description,
+                        gross, vatRate, vatAmount, withholdingAmount, netPayable)
+                : buildEMustahsilCreditNoteXml(documentId, uuid, issueDate, sellerIsCompany, party, description,
+                        gross, withholdingAmount, netPayable);
+    }
+
+    /** Ondalık oranı yalın (sondaki sıfırsız, ama "20" → "20", "2E+1" değil) yazar. */
+    private static String plainRate(BigDecimal v) {
+        BigDecimal n = nz(v).stripTrailingZeros();
+        return (n.scale() < 0 ? n.setScale(0) : n).toPlainString();
+    }
+
+    /**
+     * e-SMM → {@code <vch:VoucherSource>} sarmalı içinde GİB {@code <gib:eArsivVeriSerbestMeslekMakbuz>}.
+     * KDV (vergiKodu 0015) + GVK 94 stopajı ({@code <gib:tevkifat>}). {@code makbuzNo} 16 haneli GİB
+     * kanonik seri no. {@code <vch:LocalDocumentId>} entegratör eşleştirmesi için.
+     */
+    public String buildESmmVoucherXml(String documentId, String uuid, LocalDate issueDate,
+            Party issuer, Party party, String description,
+            BigDecimal gross, BigDecimal vatRate, BigDecimal vatAmount,
+            BigDecimal withholdingAmount, BigDecimal netPayable) {
+        String makbuzNo = gibInvoiceSerialId(documentId, issueDate);
+        BigDecimal g = nz(gross);
+        BigDecimal vr = nz(vatRate);
+        BigDecimal va = nz(vatAmount);
+        BigDecimal wh = nz(withholdingAmount);
+        BigDecimal total = g.add(va);
+        BigDecimal payable = netPayable != null ? netPayable : total.subtract(wh);
+        BigDecimal whRate = g.signum() > 0
+                ? wh.multiply(BigDecimal.valueOf(100)).divide(g, 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        String tckn = party.taxNumber() == null ? "" : party.taxNumber().replaceAll("\\D", "");
+        boolean gercekKisi = tckn.length() == 11;
+        String desc = blankToDash(description == null ? "Serbest meslek hizmeti" : description);
+
+        StringBuilder x = new StringBuilder(2560);
+        x.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        x.append("<vch:VoucherSource xmlns:gib=\"http://earsiv.efatura.gov.tr\"")
+                .append(" xmlns:dom=\"urn:names:myinvoice:domain\"")
+                .append(" xmlns:vch=\"urn:names:myinvoice:voucher\">\n");
+        x.append("  <gib:eArsivVeriSerbestMeslekMakbuz>\n");
+        x.append("    <gib:makbuzNo>").append(esc(makbuzNo)).append("</gib:makbuzNo>\n");
+        x.append("    <gib:ETTN>").append(esc(uuid)).append("</gib:ETTN>\n");
+        x.append("    <gib:gonderimSekli>ELEKTRONIK</gib:gonderimSekli>\n");
+        x.append("    <gib:belgeTarihi>").append(issueDate).append("</gib:belgeTarihi>\n");
+        x.append("    <gib:belgeZamani>").append(ISSUE_TIME).append("</gib:belgeZamani>\n");
+        x.append("    <gib:toplamTutar>").append(money(total)).append("</gib:toplamTutar>\n");
+        x.append("    <gib:odenecekTutar>").append(money(payable)).append("</gib:odenecekTutar>\n");
+        x.append("    <gib:paraBirimi>TRY</gib:paraBirimi>\n");
+        x.append("    <gib:vergiBilgisi>\n");
+        x.append("      <gib:vergilerToplami>").append(money(va)).append("</gib:vergilerToplami>\n");
+        x.append("      <gib:vergi>\n");
+        x.append("        <gib:matrah>").append(money(g)).append("</gib:matrah>\n");
+        x.append("        <gib:vergiKodu>0015</gib:vergiKodu>\n");
+        x.append("        <gib:vergiTutari>").append(money(va)).append("</gib:vergiTutari>\n");
+        x.append("        <gib:vergiOrani>").append(plainRate(vr)).append("</gib:vergiOrani>\n");
+        x.append("      </gib:vergi>\n");
+        if (wh.signum() > 0) {
+            x.append("      <gib:tevkifat>\n");
+            x.append("        <gib:tevkifatTutari>").append(money(wh)).append("</gib:tevkifatTutari>\n");
+            x.append("        <gib:tevkifatOrani>").append(plainRate(whRate)).append("</gib:tevkifatOrani>\n");
+            x.append("      </gib:tevkifat>\n");
+        }
+        x.append("    </gib:vergiBilgisi>\n");
+        x.append("    <gib:aliciBilgileri>\n");
+        if (gercekKisi) {
+            x.append("      <gib:gercekKisi>\n");
+            x.append("        <gib:tckn>").append(esc(tckn)).append("</gib:tckn>\n");
+            x.append("        <gib:adiSoyadi>").append(esc(party.name())).append("</gib:adiSoyadi>\n");
+            x.append("      </gib:gercekKisi>\n");
+        } else {
+            x.append("      <gib:tuzelKisi>\n");
+            x.append("        <gib:vkn>").append(esc(tckn.isEmpty() ? "1111111111" : tckn)).append("</gib:vkn>\n");
+            x.append("        <gib:unvan>").append(esc(party.name())).append("</gib:unvan>\n");
+            x.append("      </gib:tuzelKisi>\n");
+        }
+        x.append("      <gib:adres>\n");
+        x.append("        <gib:caddeSokak>").append(esc(blankToDash(party.address()))).append("</gib:caddeSokak>\n");
+        if (notBlank(party.district())) {
+            x.append("        <gib:semt>").append(esc(party.district())).append("</gib:semt>\n");
+        }
+        x.append("        <gib:sehir>").append(esc(blankToDash(party.city()))).append("</gib:sehir>\n");
+        x.append("        <gib:ulke>TR</gib:ulke>\n");
+        x.append("      </gib:adres>\n");
+        x.append("    </gib:aliciBilgileri>\n");
+        x.append("    <gib:malHizmetBilgisi>\n");
+        x.append("      <gib:malHizmet>\n");
+        x.append("        <gib:ad>").append(esc(desc)).append("</gib:ad>\n");
+        x.append("        <gib:vergiBilgisi>\n");
+        x.append("          <gib:vergilerToplami>").append(money(va)).append("</gib:vergilerToplami>\n");
+        x.append("          <gib:vergi>\n");
+        x.append("            <gib:matrah>").append(money(g)).append("</gib:matrah>\n");
+        x.append("            <gib:vergiKodu>0015</gib:vergiKodu>\n");
+        x.append("            <gib:vergiTutari>").append(money(va)).append("</gib:vergiTutari>\n");
+        x.append("            <gib:vergiOrani>").append(plainRate(vr)).append("</gib:vergiOrani>\n");
+        x.append("          </gib:vergi>\n");
+        x.append("        </gib:vergiBilgisi>\n");
+        x.append("        <gib:burutUcret>").append(money(g)).append("</gib:burutUcret>\n");
+        x.append("        <gib:netUcret>").append(money(g.subtract(wh))).append("</gib:netUcret>\n");
+        x.append("        <gib:tahsilEdilenTutar>").append(money(payable)).append("</gib:tahsilEdilenTutar>\n");
+        x.append("        <gib:MappedObjectId>0</gib:MappedObjectId>\n");
+        x.append("        <gib:MappedObjectId2>0</gib:MappedObjectId2>\n");
+        x.append("      </gib:malHizmet>\n");
+        x.append("    </gib:malHizmetBilgisi>\n");
+        x.append("  </gib:eArsivVeriSerbestMeslekMakbuz>\n");
+        x.append("  <vch:LocalDocumentId>").append(esc(documentId)).append("</vch:LocalDocumentId>\n");
+        x.append("</vch:VoucherSource>\n");
+        return x.toString();
+    }
+
+    /**
+     * e-Müstahsil → UBL 2.1 {@code <CreditNote>} ({@code MUSTAHSILMAKBUZ} / {@code EARSIVBELGE}).
+     * Stopaj {@code <cac:TaxTotal>} · {@code TaxTypeCode 0003} (GELİR VERGİSİ STOPAJI). KDV YOK
+     * (defter tutmayan çiftçiden alım). Tek kalem, {@code unitCode="KGM"}.
+     */
+    public String buildEMustahsilCreditNoteXml(String documentId, String uuid, LocalDate issueDate,
+            Party issuer, Party party, String description,
+            BigDecimal gross, BigDecimal withholdingAmount, BigDecimal netPayable) {
+        String id = gibInvoiceSerialId(documentId, issueDate);
+        BigDecimal g = nz(gross);
+        BigDecimal wh = nz(withholdingAmount);
+        BigDecimal payable = netPayable != null ? netPayable : g.subtract(wh);
+        BigDecimal whRate = g.signum() > 0
+                ? wh.multiply(BigDecimal.valueOf(100)).divide(g, 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        boolean tckn = party.taxNumber() != null && party.taxNumber().replaceAll("\\D", "").length() == 11;
+        String item = blankToDash(description == null ? "Zirai ürün" : description);
+
+        StringBuilder x = new StringBuilder(3584);
+        x.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        x.append("<CreditNote xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2\"")
+                .append(" xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"")
+                .append(" xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"")
+                .append(" xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\">\n");
+        x.append("  <ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent>")
+                .append("</ext:UBLExtension></ext:UBLExtensions>\n");
+        x.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
+        x.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
+        x.append("  <cbc:ProfileID>EARSIVBELGE</cbc:ProfileID>\n");
+        x.append("  <cbc:ID>").append(esc(id)).append("</cbc:ID>\n");
+        x.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
+        x.append("  <cbc:UUID>").append(esc(uuid)).append("</cbc:UUID>\n");
+        x.append("  <cbc:IssueDate>").append(issueDate).append("</cbc:IssueDate>\n");
+        x.append("  <cbc:IssueTime>").append(ISSUE_TIME).append("</cbc:IssueTime>\n");
+        x.append("  <cbc:CreditNoteTypeCode>MUSTAHSILMAKBUZ</cbc:CreditNoteTypeCode>\n");
+        x.append("  <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>\n");
+        x.append("  <cbc:LineCountNumeric>1</cbc:LineCountNumeric>\n");
+        x.append("  <cac:Signature>\n");
+        x.append("    <cbc:ID schemeID=\"VKN_TCKN\">").append(esc(issuer.taxNumber())).append("</cbc:ID>\n");
+        x.append("    <cac:SignatoryParty>\n").append(partyInner(issuer)).append("    </cac:SignatoryParty>\n");
+        x.append("    <cac:DigitalSignatureAttachment><cac:ExternalReference><cbc:URI>#")
+                .append(esc(id)).append("</cbc:URI></cac:ExternalReference></cac:DigitalSignatureAttachment>\n");
+        x.append("  </cac:Signature>\n");
+        x.append("  <cac:AccountingSupplierParty><cac:Party>\n").append(partyInner(issuer))
+                .append("  </cac:Party></cac:AccountingSupplierParty>\n");
+        x.append("  <cac:AccountingCustomerParty><cac:Party>\n").append(partyInner(party));
+        if (tckn) {
+            String[] parts = (party.name() == null ? "" : party.name()).trim().split("\\s+", 2);
+            x.append("    <cac:Person><cbc:FirstName>").append(esc(parts.length > 0 ? parts[0] : "-"))
+                    .append("</cbc:FirstName><cbc:FamilyName>").append(esc(parts.length > 1 ? parts[1] : "-"))
+                    .append("</cbc:FamilyName></cac:Person>\n");
+        }
+        x.append("  </cac:Party></cac:AccountingCustomerParty>\n");
+        x.append("  <cac:TaxTotal>\n");
+        x.append("    <cbc:TaxAmount currencyID=\"TRY\">").append(money(wh)).append("</cbc:TaxAmount>\n");
+        x.append("    <cac:TaxSubtotal>\n");
+        x.append("      <cbc:TaxableAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:TaxableAmount>\n");
+        x.append("      <cbc:TaxAmount currencyID=\"TRY\">").append(money(wh)).append("</cbc:TaxAmount>\n");
+        x.append("      <cbc:Percent>").append(plainRate(whRate)).append("</cbc:Percent>\n");
+        x.append("      <cac:TaxCategory><cac:TaxScheme>\n");
+        x.append("        <cbc:Name>GELİR VERGİSİ STOPAJI</cbc:Name>\n");
+        x.append("        <cbc:TaxTypeCode>0003</cbc:TaxTypeCode>\n");
+        x.append("      </cac:TaxScheme></cac:TaxCategory>\n");
+        x.append("    </cac:TaxSubtotal>\n");
+        x.append("  </cac:TaxTotal>\n");
+        x.append("  <cac:LegalMonetaryTotal>\n");
+        x.append("    <cbc:LineExtensionAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:LineExtensionAmount>\n");
+        x.append("    <cbc:TaxExclusiveAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:TaxExclusiveAmount>\n");
+        x.append("    <cbc:TaxInclusiveAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:TaxInclusiveAmount>\n");
+        x.append("    <cbc:PayableAmount currencyID=\"TRY\">").append(money(payable)).append("</cbc:PayableAmount>\n");
+        x.append("  </cac:LegalMonetaryTotal>\n");
+        x.append("  <cac:CreditNoteLine>\n");
+        x.append("    <cbc:ID>1</cbc:ID>\n");
+        x.append("    <cbc:CreditedQuantity unitCode=\"KGM\">1</cbc:CreditedQuantity>\n");
+        x.append("    <cbc:LineExtensionAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:LineExtensionAmount>\n");
+        x.append("    <cac:Item><cbc:Name>").append(esc(item)).append("</cbc:Name></cac:Item>\n");
+        x.append("    <cac:Price><cbc:PriceAmount currencyID=\"TRY\">").append(money(g)).append("</cbc:PriceAmount></cac:Price>\n");
+        x.append("  </cac:CreditNoteLine>\n");
+        x.append("</CreditNote>\n");
+        return x.toString();
     }
 
     /** bkz. PROGRESS madde 153 - Uyumsoft hatası "Invalid profile id 'TEMEL_FATURA'". GİB UBL-TR

@@ -2669,6 +2669,36 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - Test: `UblXmlBuilderTest` +2 (ActualDespatchDate + fallback), `OfficialHtmlBrandingTest` +1.
       `mvn -o test` **508/508**.
 
+  - **e-SMM / e-Müstahsil: yaşam döngüsü + GERÇEK GİB gönderimi (Faz 2)** ✅ (aynı oturum;
+    kullanıcı: "makbuz oluşur oluşmaz onaylandı statüsünde oluyor bu yanlış … ve gibe göndermiyor").
+    - **Yaşam döngüsü**: backend (`ProfessionalReceiptService`) zaten doğru modellenmişti (TASLAK→
+      ONAYLA→GİB'e GÖNDER→SORGULA→KESİNLEŞTİ/RED). Sorun formun birincil butonu "Onayla ve
+      Muhasebeleştir"in yeni makbuzda kayıt+onayı birleştirmesiydi. `ProfessionalReceiptFormPage`:
+      yeni makbuzda YALNIZ "Taslak Olarak Kaydet" (birincil); "Onayla ve Muhasebeleştir" yalnız
+      kayıtlı bir taslağı düzenlerken görünür → makbuz her zaman TASLAK'ta doğar.
+    - **e-SMM belge şeması** (`UblXmlBuilder.buildESmmVoucherXml`): GİB tescilli
+      `<vch:VoucherSource>/<gib:eArsivVeriSerbestMeslekMakbuz>` — makbuzNo (16 hane GİB kanonik),
+      ETTN, gonderimSekli ELEKTRONIK, KDV (`vergiKodu 0015`) + GVK 94 stopajı (`<gib:tevkifat>`),
+      alıcı gerçek/tüzel kişi ayrımı, malHizmetBilgisi. Kabul edilmiş örneğe göre.
+    - **e-Müstahsil belge şeması** (`buildEMustahsilCreditNoteXml`): UBL 2.1 `<CreditNote>` —
+      `CreditNoteTypeCode=MUSTAHSILMAKBUZ`, `ProfileID=EARSIVBELGE`, `TaxTypeCode=0003` (GELİR
+      VERGİSİ STOPAJI), KDV YOK, tek kalem `unitCode="KGM"`, gerçek kişi alıcıda `<cac:Person>`.
+    - **Uyumsoft SOAP** (`UyumsoftEInvoiceClient.send` — E_SMM/E_MUSTAHSIL artık hard-fail DEĞİL):
+      · e-SMM → `IVoucherIntegration.SendVoucher` · `<tem:vouchers><tem:VoucherSource>` içine TAM
+      `<gib:eArsivVeriSerbestMeslekMakbuz>` + `<vch:LocalDocumentId>` (WSDL: VoucherSource.ref
+      q2:eArsivVeriSerbestMeslekMakbuz).
+      · e-Müstahsil → `IProducerReceiptIntegration.SendProducerReceipt` · `<tem:receipts>
+      <tem:ProducerReceiptInfo>` içine `<prd:LocalDocumentId>` + kök `<CreditNote>`→`<Receipt>`
+      (WSDL: ProducerReceiptInfo.ref q2:Receipt, CreditNote-2 ns) + test portalı `senderVkn`
+      override (AccountingSupplierParty + Signature).
+    - Durum sorgu (`QueryVoucherStatusWithLogs`/`QueryProducerReceiptStatusWithLogs` · receiptIds
+      ArrayOfString) ve resmi görsel (`GetHtmlView` · documentId/receiptId) zaten bağlıydı;
+      `mapUyumsoftInvoiceStatus` VoucherStatus/ProducerReceiptStatus enum'larını tanır artık
+      (`Signed`→KESİNLEŞTİ, `*Canceled`/`Deleted`→RED).
+    - Test: `UblXmlBuilderTest` +3, `UyumsoftEInvoiceClientTest` +2. `mvn -o test` **513/513**.
+    - **Canlı test bekleniyor** (fatura/irsaliye'de olduğu gibi GİB Şematron ince ayarı iterasyonu
+      gerekebilir).
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
@@ -2676,9 +2706,10 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   Uyumsoft belge-id plumbing ✅, istek/yanıt XML loglama ✅, PKZip ✅, V150/V151 migration ✅,
   **fatura UBL-TR şema uyumu (GİB kabul örneğine göre: ext:UBLExtensions / CopyIndicator / IssueTime /
   cac:Signature / oran-bazlı TaxSubtotal+Percent / UN-ECE birim kodu) ✅ (V152)**.
-  **Kalan**: `CompressedSendInvoice` canlı doğrulaması (yeni şema ile "(2,2)" tekrar denenecek);
-  e-SMM `eArsivVeriSerbestMeslekMakbuz` + e-Müstahsil UBL CreditNote XML üreticileri; XSD/Şematron doğrulaması;
-  Mali Mühür/e-imza (Uyumsoft tarafında).
+  **e-SMM `<gib:eArsivVeriSerbestMeslekMakbuz>` (SendVoucher) + e-Müstahsil UBL `<CreditNote>`
+  (SendProducerReceipt) XML üreticileri ✅** (yaşam döngüsü TASLAK-first ✅).
+  **Kalan**: canlı GİB Şematron doğrulaması (e-SMM/e-Müstahsil ilk canlı deneme); Mali Mühür/e-imza
+  (Uyumsoft tarafında).
 - [ ] Çoklu döviz desteği
 - [ ] Tam ekran-bazlı RBAC
 - [ ] Çoklu şirket geçişi

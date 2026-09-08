@@ -61,7 +61,8 @@ class ProfessionalReceiptEDocumentTest {
 
         var detail = detailService.find(COMPANY, EDocumentType.E_SMM, r.getId()).orElseThrow();
         assertThat(detail.getEttn()).isEqualTo(sent.getEttn());
-        assertThat(detail.getOutgoingUblXml()).contains("SERBESTMESLEKMAKBUZU");
+        // bkz. PROGRESS madde 153 (Faz 2) — e-SMM artık GİB tescilli VoucherSource XML
+        assertThat(detail.getOutgoingUblXml()).contains("<gib:eArsivVeriSerbestMeslekMakbuz>");
     }
 
     @Test

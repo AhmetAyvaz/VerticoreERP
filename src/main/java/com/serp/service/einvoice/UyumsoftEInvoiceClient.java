@@ -127,17 +127,56 @@ public class UyumsoftEInvoiceClient {
         String profile = (profileType == null || profileType.isBlank()) ? profileFromUbl(ublXml) : profileType;
         String localId = extractLocalId(ublXml, kind);
 
-        if (kind == DocumentKind.E_SMM || kind == DocumentKind.E_MUSTAHSIL) {
-            // Uyumsoft e-SMM = Voucher (eArsivVeriSerbestMeslekMakbuz GİB XML), e-Müstahsil =
-            // ProducerReceipt (UBL CreditNote). Bu belge şemaları henüz UblXmlBuilder'da üretilmiyor —
-            // yanlış XML'i canlıya göndermemek için burada durduruyoruz (endpoint/route yapılandırıldı).
-            String msg = "Uyumsoft " + (kind == DocumentKind.E_SMM ? "e-SMM (Voucher)" : "e-Müstahsil (ProducerReceipt)")
-                    + " belge şeması henüz üretilmiyor (" + (kind == DocumentKind.E_SMM
-                            ? "eArsivVeriSerbestMeslekMakbuz" : "UBL CreditNote")
-                    + " gerekiyor). Endpoint hazır, belge XML üretimi eklendiğinde aktif olur.";
-            Route r = routeFor(ctx, kind, profile);
-            logExchange(ctx, "SEND_" + kind.name(), r, ublXml, null, false, msg, t0);
-            return new IntegratorSendResult(false, null, null, msg);
+        if (kind == DocumentKind.E_SMM) {
+            // bkz. PROGRESS madde 153 (Faz 2) — IVoucherIntegration.SendVoucher. WSDL: vouchers =
+            // ArrayOfVoucherSource; array item <tem:VoucherSource> (tempuri, elementFormDefault=qualified),
+            // içinde TAM <gib:eArsivVeriSerbestMeslekMakbuz> elemanı (earsiv ns) + <vch:LocalDocumentId>.
+            Route route = routeFor(ctx, kind, profile).withOperation("SendVoucher");
+            String makbuz = between(ublXml, "<gib:eArsivVeriSerbestMeslekMakbuz>", "</gib:eArsivVeriSerbestMeslekMakbuz>");
+            String makbuzEl = makbuz == null ? stripXmlDeclaration(ublXml)
+                    : "<gib:eArsivVeriSerbestMeslekMakbuz xmlns:gib=\"http://earsiv.efatura.gov.tr\">"
+                            + makbuz + "</gib:eArsivVeriSerbestMeslekMakbuz>";
+            String body = """
+                    <tem:SendVoucher>
+                      <tem:vouchers>
+                        <tem:VoucherSource>
+                          %s
+                          <vch:LocalDocumentId xmlns:vch="urn:names:myinvoice:voucher">%s</vch:LocalDocumentId>
+                        </tem:VoucherSource>
+                      </tem:vouchers>
+                    </tem:SendVoucher>
+                    """.formatted(makbuzEl, xmlEscape(localId));
+            HttpCall resp = call(ctx, route, body);
+            IntegratorSendResult r = parseSend(resp, route, localId);
+            logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
+            return r;
+        }
+        if (kind == DocumentKind.E_MUSTAHSIL) {
+            // bkz. PROGRESS madde 153 (Faz 2) — IProducerReceiptIntegration.SendProducerReceipt. WSDL:
+            // receipts = ArrayOfProducerReceiptInfo; array item <tem:ProducerReceiptInfo> içinde
+            // <prd:LocalDocumentId> + ref q2:Receipt (CreditNote-2 ns → kök <CreditNote> → <Receipt>).
+            Route route = routeFor(ctx, kind, profile).withOperation("SendProducerReceipt");
+            String doc = stripXmlDeclaration(ublXml);
+            String senderVkn = ctx.get("senderVkn", "");
+            if (!senderVkn.isBlank()) {
+                doc = overrideVknInBlock(doc, "<cac:AccountingSupplierParty>", "</cac:AccountingSupplierParty>", senderVkn);
+                doc = overrideVknInBlock(doc, "<cac:Signature>", "</cac:Signature>", senderVkn);
+            }
+            doc = doc.replaceFirst("(?s)<CreditNote\\b", "<Receipt").replaceFirst("(?s)</CreditNote>\\s*$", "</Receipt>");
+            String body = """
+                    <tem:SendProducerReceipt>
+                      <tem:receipts>
+                        <tem:ProducerReceiptInfo>
+                          <prd:LocalDocumentId xmlns:prd="urn:names:myinvoice:producerreceipt">%s</prd:LocalDocumentId>
+                          %s
+                        </tem:ProducerReceiptInfo>
+                      </tem:receipts>
+                    </tem:SendProducerReceipt>
+                    """.formatted(xmlEscape(localId), doc);
+            HttpCall resp = call(ctx, route, body);
+            IntegratorSendResult r = parseSend(resp, route, localId);
+            logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
+            return r;
         }
 
         boolean eArsiv = profile != null && profile.toUpperCase(java.util.Locale.ROOT).contains("ARSIV");
@@ -270,6 +309,16 @@ public class UyumsoftEInvoiceClient {
      * {@code <tem:DespatchInfo>} içine TAM {@code <DespatchAdvice>} elemanı gömmek için. */
     static String stripXmlDeclaration(String xml) {
         return xml == null ? "" : xml.replaceFirst("(?s)^\\s*<\\?xml[^>]*\\?>\\s*", "").trim();
+    }
+
+    /** {@code open}/{@code close} etiketleri arasındaki (etiketler HARİÇ) içeriği döndürür; yoksa null. */
+    static String between(String xml, String open, String close) {
+        if (xml == null) {
+            return null;
+        }
+        int s = xml.indexOf(open);
+        int e = s < 0 ? -1 : xml.indexOf(close, s + open.length());
+        return e < 0 ? null : xml.substring(s + open.length(), e);
     }
 
     /** e-İrsaliye alıcı VKN'si — {@code <cac:DeliveryCustomerParty>} bloğundaki ilk 10-11 haneli cbc:ID. */
@@ -447,12 +496,16 @@ public class UyumsoftEInvoiceClient {
     static String mapUyumsoftInvoiceStatus(String statusText, Integer gibCode) {
         if (statusText != null) {
             String s = statusText.trim();
-            if (s.equalsIgnoreCase("Approved")) {
+            if (s.equalsIgnoreCase("Approved") || s.equalsIgnoreCase("Signed")
+                    || s.equalsIgnoreCase("Delivered") || s.equalsIgnoreCase("Succeed")) {
+                // e-SMM (VoucherStatus) / e-Müstahsil (ProducerReceiptStatus): "Signed" = GİB'e
+                // iletilip imzalandı = kesinleşti (e-Arşiv belgede onay adımı yok).
                 return "ACCEPTED";
             }
             if (s.equalsIgnoreCase("Declined") || s.equalsIgnoreCase("Return")
                     || s.equalsIgnoreCase("Error") || s.equalsIgnoreCase("Canceled")
-                    || s.equalsIgnoreCase("EArchivedCanceled")) {
+                    || s.equalsIgnoreCase("EArchivedCanceled") || s.equalsIgnoreCase("Deleted")
+                    || s.equalsIgnoreCase("EVoucherCanceled") || s.equalsIgnoreCase("PReceiptCanceled")) {
                 return "REJECTED";
             }
             // NotPrepared/NotSend/Draft/Queued/Processing/SentToGib/WaitingForAprovement → beklemede
@@ -797,6 +850,15 @@ public class UyumsoftEInvoiceClient {
     }
 
     private static String extractLocalId(String ublXml, DocumentKind kind) {
+        if (kind == DocumentKind.E_SMM) {
+            String local = between(ublXml, "<vch:LocalDocumentId>", "</vch:LocalDocumentId>");
+            if (local == null) {
+                local = between(ublXml, "<gib:makbuzNo>", "</gib:makbuzNo>");
+            }
+            if (local != null && !local.isBlank()) {
+                return local.trim();
+            }
+        }
         Matcher m = Pattern.compile("<cbc:ID>([^<]+)</cbc:ID>").matcher(ublXml);
         if (m.find()) {
             return m.group(1);
