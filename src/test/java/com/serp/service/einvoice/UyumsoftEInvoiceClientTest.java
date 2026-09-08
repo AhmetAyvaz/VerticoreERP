@@ -77,6 +77,42 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void stripXmlDeclaration_keepsFullDespatchAdviceElement() {
+        String ubl = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<DespatchAdvice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2\">"
+                + "<cbc:ID>X</cbc:ID></DespatchAdvice>\n";
+        String out = UyumsoftEInvoiceClient.stripXmlDeclaration(ubl);
+        assertThat(out).doesNotContain("<?xml");
+        assertThat(out).startsWith("<DespatchAdvice xmlns=");
+        assertThat(out).endsWith("</DespatchAdvice>");
+    }
+
+    @Test
+    void extractReceiverVkn_readsDeliveryCustomerPartyVkn() {
+        String ubl = "<DespatchAdvice>"
+                + "<cac:DespatchSupplierParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">1111111111</cbc:ID></cac:PartyIdentification></cac:Party></cac:DespatchSupplierParty>"
+                + "<cac:DeliveryCustomerParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">3465005643</cbc:ID></cac:PartyIdentification></cac:Party></cac:DeliveryCustomerParty>"
+                + "</DespatchAdvice>";
+        assertThat(UyumsoftEInvoiceClient.extractReceiverVkn(ubl)).isEqualTo("3465005643");
+        assertThat(UyumsoftEInvoiceClient.extractReceiverVkn("<DespatchAdvice/>")).isNull();
+    }
+
+    @Test
+    void overrideVknInBlock_replacesOnlyInsideNamedBlock() {
+        String ubl = "<cac:DespatchSupplierParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">1111111111</cbc:ID></cac:PartyIdentification></cac:Party></cac:DespatchSupplierParty>"
+                + "<cac:DeliveryCustomerParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">2222222222</cbc:ID></cac:PartyIdentification></cac:Party></cac:DeliveryCustomerParty>";
+        String out = UyumsoftEInvoiceClient.overrideVknInBlock(ubl,
+                "<cac:DespatchSupplierParty>", "</cac:DespatchSupplierParty>", "9000068418");
+        assertThat(out).contains("schemeID=\"VKN\">9000068418</cbc:ID>");
+        assertThat(out).doesNotContain("1111111111");
+        assertThat(out).contains("schemeID=\"VKN\">2222222222</cbc:ID>");
+    }
+
+    @Test
     void envelope_declaresUblNamespacesForEmbeddedInvoiceBody() {
         String env = UyumsoftEInvoiceClient.envelope("u", "p", "<tem:SendInvoice/>");
         assertThat(env).contains("xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"");

@@ -469,18 +469,39 @@ public class UblXmlBuilder {
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<DespatchAdvice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2\"\n")
                 .append("         xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\n")
-                .append("         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n");
+                .append("         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"\n")
+                .append("         xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\">\n");
+        // bkz. PROGRESS madde 153 - UBL-TR e-İrsaliye XSD: root'tan hemen sonra <ext:UBLExtensions> ZORUNLU.
+        xml.append("  <ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent>")
+           .append("</ext:UBLExtension></ext:UBLExtensions>\n");
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
         xml.append("  <cbc:ProfileID>TEMELIRSALIYE</cbc:ProfileID>\n");
-        xml.append("  <cbc:ID>").append(esc(documentId)).append("</cbc:ID>\n");
+        xml.append("  <cbc:ID>").append(esc(gibInvoiceSerialId(documentId, issueDate))).append("</cbc:ID>\n");
+        xml.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
         xml.append("  <cbc:UUID>").append(esc(uuid)).append("</cbc:UUID>\n");
         xml.append("  <cbc:IssueDate>").append(issueDate).append("</cbc:IssueDate>\n");
+        xml.append("  <cbc:IssueTime>").append(ISSUE_TIME).append("</cbc:IssueTime>\n");
         xml.append("  <cbc:DespatchAdviceTypeCode>SEVK</cbc:DespatchAdviceTypeCode>\n");
-        xml.append("  <cbc:DocumentCurrencyCode>").append(esc(currency == null ? "TRY" : currency)).append("</cbc:DocumentCurrencyCode>\n");
         xml.append("  <cbc:LineCountNumeric>").append(lines.size()).append("</cbc:LineCountNumeric>\n");
+        // <cac:Signature> - irsaliyeyi düzenleyen taraf = gönderici (sender).
+        xml.append(signatureBlock(sender, gibInvoiceSerialId(documentId, issueDate)));
         xml.append(partyBlock("cac:DespatchSupplierParty", sender));
         xml.append(partyBlock("cac:DeliveryCustomerParty", receiver));
+        // <cac:Shipment> - e-İrsaliye'de ZORUNLU (teslimat/paket bilgisi).
+        xml.append("  <cac:Shipment>\n");
+        xml.append("    <cbc:ID>1</cbc:ID>\n");
+        xml.append("    <cac:Consignment><cbc:ID>1</cbc:ID></cac:Consignment>\n");
+        xml.append("    <cac:Delivery>\n");
+        xml.append("      <cac:DeliveryAddress>\n");
+        xml.append("        <cbc:StreetName>").append(esc(receiver.address())).append("</cbc:StreetName>\n");
+        xml.append("        <cbc:CitySubdivisionName>").append(esc(blankToDash(receiver.district()))).append("</cbc:CitySubdivisionName>\n");
+        xml.append("        <cbc:CityName>").append(esc(blankToDash(receiver.city()))).append("</cbc:CityName>\n");
+        xml.append("        <cac:Country><cbc:Name>").append(esc(receiver.country() == null ? "Türkiye" : receiver.country())).append("</cbc:Name></cac:Country>\n");
+        xml.append("      </cac:DeliveryAddress>\n");
+        xml.append("      <cac:ActualDeliveryDate>").append(issueDate).append("</cac:ActualDeliveryDate>\n");
+        xml.append("    </cac:Delivery>\n");
+        xml.append("  </cac:Shipment>\n");
         for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);
             xml.append("  <cac:DespatchLine>\n");

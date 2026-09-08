@@ -2631,6 +2631,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `efaturaUuid` yine denemeden önce yazılır (tekrar gönderimde AYNI UUID = duplicate ETTN önlenir).
       Mevcut `ALS-2026-000016`'nın bayat `gib_invoice_number`'ı temizlendi.
     - `mvn -o test` **502/502**, `npm run build` temiz.
+  - **e-İrsaliye "(2,2)" hatası + ETTN'in GİB'ten gelmesi beklentisi** ✅ (aynı oturum; kullanıcı:
+    "irsaliyeyi GİB'e gönderdim, 'There is an error in XML document (2, 2)'; ETTN oluştu ama GİB'de
+    yok, sistem üretmez GİB'ten gelmesi lazım"):
+    - **ETTN mimarisi (değişiklik YOK — bilgilendirme)**: GİDEN e-Fatura/e-İrsaliye'de ETTN
+      (`<cbc:UUID>`) **gönderen yazılım üretir**, GİB "vermez" — tüm entegratörlerde (Logo/Mikro/
+      Uyumsoft portalı dâhil) böyledir; GİB yalnız tekilliği/formatı doğrular. GELEN belgede ETTN'i
+      karşı taraf üretmiştir. "GİB'ten alınmalı" mimari olarak mümkün değil; mevcut davranış DOĞRU.
+    - **"(2,2)" — fatura ile AYNI kök neden**: `SendDespatch` ham UBL `<DespatchAdvice>` DEĞİL
+      `<tem:ArrayOfDespatchInfo>` bekler. `CompressedSendDespatch`(zip) → **`SendDespatch`** +
+      `<tem:DespatchInfo LocalDocumentId=…><DespatchAdvice …/><tem:TargetCustomer …/></tem:DespatchInfo>`.
+      `DespatchInfo`, `InvoiceInfo`'nun aksine `ref q1:DespatchAdvice` (TAM eleman ns'leriyle,
+      tempuri'ye SARILMAZ) + Scenario/CreateDateUtc YOK. `senderVkn` override e-İrsaliye'de
+      `<cac:DespatchSupplierParty>` + `<cac:Signature>`'a uygulanır. Yeni yardımcılar:
+      `stripXmlDeclaration`, `extractReceiverVkn`, `overrideVknInBlock`.
+    - **config sızıntısı**: `queryOperation` / `officialOutputOperation` config'i FATURA'ya özel;
+      e-İrsaliye artık `GetOutboxDespatchStatusWithLogs` / `GetOutboxDespatchView`'ı SABİT kullanır.
+    - **e-İrsaliye UBL-TR eksikleri**: `<ext:UBLExtensions>` / `<cbc:CopyIndicator>` / `<cbc:IssueTime>`
+      / `<cac:Signature>` / `<cac:Shipment>` eklendi; `<cbc:ID>` kanonik GİB seri no'suna
+      (`IRS2026000000049`); geçersiz `<cbc:DocumentCurrencyCode>` kaldırıldı.
+    - Test: `UyumsoftEInvoiceClientTest` +3, `UblXmlBuilderTest` +1. `mvn -o test` **506/506**.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

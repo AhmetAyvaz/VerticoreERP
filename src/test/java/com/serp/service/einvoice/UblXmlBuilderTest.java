@@ -214,6 +214,24 @@ class UblXmlBuilderTest {
     }
 
     @Test
+    void despatchAdviceHasMandatoryUblTrElements() {
+        var line = new UblXmlBuilder.Line("STK1", "Ürün", "Adet",
+                new BigDecimal("3"), null, null, null, null);
+        String xml = builder.buildDespatchAdviceXml(
+                "IRS-2026-000049", "uuid-irs", LocalDate.of(2026, 9, 8), "TRY",
+                seller(), customer(), List.of(line));
+        assertThat(xml).contains("<ext:UBLExtensions>");
+        assertThat(xml).contains("<cbc:ID>IRS2026000000049</cbc:ID>");
+        assertThat(xml).contains("<cbc:CopyIndicator>false</cbc:CopyIndicator>");
+        assertThat(xml).contains("<cbc:IssueTime>12:00:00</cbc:IssueTime>");
+        assertThat(xml).contains("<cac:Signature>");
+        assertThat(xml).contains("<cac:Shipment>");
+        assertThat(xml.indexOf("<cac:Signature>")).isLessThan(xml.indexOf("<cac:DespatchSupplierParty>"));
+        assertThat(xml.indexOf("<cac:Shipment>")).isLessThan(xml.indexOf("<cac:DespatchLine>"));
+        assertThat(xml).doesNotContain("<cbc:DocumentCurrencyCode>");
+    }
+
+    @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
         assertThat(UblXmlBuilder.unitCode("Kg")).isEqualTo("KGM");

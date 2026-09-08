@@ -126,8 +126,6 @@ public class UyumsoftEInvoiceClient {
         long t0 = System.nanoTime();
         String profile = (profileType == null || profileType.isBlank()) ? profileFromUbl(ublXml) : profileType;
         String localId = extractLocalId(ublXml, kind);
-        String uuid = extractUuid(ublXml);
-        String entryName = (uuid != null ? uuid : localId) + ".xml";
 
         if (kind == DocumentKind.E_SMM || kind == DocumentKind.E_MUSTAHSIL) {
             // Uyumsoft e-SMM = Voucher (eArsivVeriSerbestMeslekMakbuz GİB XML), e-Müstahsil =
@@ -146,22 +144,42 @@ public class UyumsoftEInvoiceClient {
         String buyerVkn = extractBuyerVkn(ublXml);
 
         if (kind == DocumentKind.DESPATCH_ADVICE) {
-            Route route = routeFor(ctx, kind, profile).withOperation("CompressedSendDespatch");
-            byte[] zip;
-            try {
-                zip = zipBytes(entryName, ublXml);
-            } catch (Exception e) {
-                return new IntegratorSendResult(false, null, null, "Belge zip'lenemedi: " + e.getMessage());
+            // bkz. PROGRESS madde 153 — e-İrsaliye "(2,2)" hatası fatura ile AYNI kök neden:
+            // SendDespatch ham UBL <DespatchAdvice> DEĞİL <tem:ArrayOfDespatchInfo> bekler.
+            // DespatchInfo: ref q1:DespatchAdvice (UBL DespatchAdvice-2 — TAM eleman, ns'leriyle;
+            // InvoiceInfo'nun aksine tempuri'ye sarılmaz) + [TargetCustomer] + [Notification] +
+            // @LocalDocumentId. Scenario / CreateDateUtc YOK.
+            Route route = routeFor(ctx, kind, profile).withOperation("SendDespatch");
+            String receiverVkn = extractReceiverVkn(ublXml);
+            String alias = receiverVkn == null ? null : resolveAlias(ctx, receiverVkn);
+            String despatchDoc = stripXmlDeclaration(ublXml);
+            String senderVkn = ctx.get("senderVkn", "");
+            if (!senderVkn.isBlank()) {
+                despatchDoc = overrideVknInBlock(despatchDoc,
+                        "<cac:DespatchSupplierParty>", "</cac:DespatchSupplierParty>", senderVkn);
+                despatchDoc = overrideVknInBlock(despatchDoc, "<cac:Signature>", "</cac:Signature>", senderVkn);
             }
+            StringBuilder di = new StringBuilder(4096);
+            di.append("      <tem:DespatchInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
+            di.append("        ").append(despatchDoc).append('\n');
+            if (receiverVkn != null || alias != null) {
+                di.append("        <tem:TargetCustomer");
+                if (receiverVkn != null) {
+                    di.append(" VknTckn=\"").append(xmlEscape(receiverVkn)).append('"');
+                }
+                if (alias != null) {
+                    di.append(" Alias=\"").append(xmlEscape(alias)).append('"');
+                }
+                di.append(" />\n");
+            }
+            di.append("      </tem:DespatchInfo>");
             String body = """
-                    <tem:%s>
-                      <tem:data>
-                        <tem:Hash>%s</tem:Hash>
-                        <tem:Data>%s</tem:Data>
-                      </tem:data>
-                    </tem:%s>
-                    """.formatted(route.operation, md5Hex(zip),
-                    Base64.getEncoder().encodeToString(zip), route.operation);
+                    <tem:SendDespatch>
+                      <tem:despatches>
+                    %s
+                      </tem:despatches>
+                    </tem:SendDespatch>
+                    """.formatted(di);
             HttpCall resp = call(ctx, route, body);
             IntegratorSendResult r = parseSend(resp, route, localId);
             logExchange(ctx, "SEND_" + kind.name(), route, ublXml, resp, r.success(), r.errorMessage(), t0);
@@ -233,10 +251,42 @@ public class UyumsoftEInvoiceClient {
         if (ublBody == null || vkn == null || vkn.isBlank()) {
             return ublBody;
         }
-        String repl = "$1" + java.util.regex.Matcher.quoteReplacement(xmlEscape(vkn.trim())) + "$2";
-        String out = replaceInBlock(ublBody, "<cac:Signature>", "</cac:Signature>", repl);
-        out = replaceInBlock(out, "<cac:AccountingSupplierParty>", "</cac:AccountingSupplierParty>", repl);
+        String out = overrideVknInBlock(ublBody, "<cac:Signature>", "</cac:Signature>", vkn);
+        out = overrideVknInBlock(out, "<cac:AccountingSupplierParty>", "</cac:AccountingSupplierParty>", vkn);
         return out;
+    }
+
+    /** Verilen açık/kapanış etiketi arasındaki bloktaki 10-11 haneli {@code <cbc:ID schemeID="VKN...">}'yi
+     * ezer (e-İrsaliye {@code DespatchSupplierParty} + fatura {@code AccountingSupplierParty}/Signature). */
+    static String overrideVknInBlock(String xml, String open, String close, String vkn) {
+        if (xml == null || vkn == null || vkn.isBlank()) {
+            return xml;
+        }
+        String repl = "$1" + java.util.regex.Matcher.quoteReplacement(xmlEscape(vkn.trim())) + "$2";
+        return replaceInBlock(xml, open, close, repl);
+    }
+
+    /** {@code <?xml ...?>} bildirimini atarak ham UBL belgesini (kök eleman ns'leriyle) döndürür —
+     * {@code <tem:DespatchInfo>} içine TAM {@code <DespatchAdvice>} elemanı gömmek için. */
+    static String stripXmlDeclaration(String xml) {
+        return xml == null ? "" : xml.replaceFirst("(?s)^\\s*<\\?xml[^>]*\\?>\\s*", "").trim();
+    }
+
+    /** e-İrsaliye alıcı VKN'si — {@code <cac:DeliveryCustomerParty>} bloğundaki ilk 10-11 haneli cbc:ID. */
+    static String extractReceiverVkn(String ublXml) {
+        if (ublXml == null) {
+            return null;
+        }
+        int s = ublXml.indexOf("<cac:DeliveryCustomerParty>");
+        if (s < 0) {
+            return null;
+        }
+        int e = ublXml.indexOf("</cac:DeliveryCustomerParty>", s);
+        if (e < 0) {
+            return null;
+        }
+        Matcher m = Pattern.compile("<cbc:ID[^>]*>\\s*(\\d{10,11})\\s*</cbc:ID>").matcher(ublXml.substring(s, e));
+        return m.find() ? m.group(1) : null;
     }
 
     private static String replaceInBlock(String xml, String open, String close, String replacement) {
@@ -324,7 +374,9 @@ public class UyumsoftEInvoiceClient {
         String idsElem;
         switch (kind) {
             case DESPATCH_ADVICE -> {
-                op = ctx.get("queryOperation", "GetOutboxDespatchStatusWithLogs");
+                // bkz. PROGRESS madde 153 - `queryOperation` config'i FATURA'ya özel
+                // (GetOutboxInvoiceStatusWithLogs); e-İrsaliye kendi operasyonunu kullanır.
+                op = "GetOutboxDespatchStatusWithLogs";
                 idsElem = "despatchIds";
             }
             case E_SMM -> {
@@ -416,7 +468,8 @@ public class UyumsoftEInvoiceClient {
         String idParam;
         switch (kind) {
             case DESPATCH_ADVICE -> {
-                op = ctx.get("officialOutputOperation", "GetOutboxDespatchView");
+                // bkz. PROGRESS madde 153 - `officialOutputOperation` config'i FATURA'ya özel.
+                op = "GetOutboxDespatchView";
                 idParam = "despatchId";
             }
             case E_SMM, E_MUSTAHSIL -> {
