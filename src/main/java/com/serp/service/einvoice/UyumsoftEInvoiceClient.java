@@ -117,6 +117,10 @@ public class UyumsoftEInvoiceClient {
     private static final Pattern ATTR_INVOICE_ID = Pattern.compile("\\bInvoiceId=\"([^\"]*)\"");
     private static final Pattern ATTR_ENV_CODE = Pattern.compile("\\bEnvelopeStatusCode=\"(-?\\d+)\"");
     private static final Pattern VIEW_HTML = Pattern.compile("(?s)<Html>(.*?)</Html>");
+    /** Gönderim yanıtındaki sonuç elemanının attribute'ları (Value / InvoiceIdentity / *Identity) -
+     * Id/Ettn/Number YALNIZ burada aranır (SOAP header'daki u:Id="_0" değil). */
+    private static final Pattern RESULT_ELEM_ATTRS = Pattern.compile(
+            "(?s)<(?:\\w+:)?(?:Value|[A-Za-z]*Identity)\\b([^>]*?)/?>");
 
     public IntegratorSendResult send(IntegrationContext ctx, DocumentKind kind, String profileType, String ublXml) {
         long t0 = System.nanoTime();
@@ -265,6 +269,14 @@ public class UyumsoftEInvoiceClient {
         return s.substring(gt + 1, close).trim();
     }
 
+    /** Gönderim yanıtında Id/Ettn/Number aramasının kapsamı: {@code <Value ...>} / {@code <*Identity ...>}
+     * elemanının attribute'ları; bulunamazsa tüm gövde. SOAP güvenlik başlığındaki {@code u:Id="_0"}'ı
+     * dışarıda bırakmak için (bkz. PROGRESS madde 153). */
+    static String resultScope(String body) {
+        String s = firstGroup(RESULT_ELEM_ATTRS, body);
+        return s != null ? s : (body == null ? "" : body);
+    }
+
     private IntegratorSendResult parseSend(HttpCall resp, Route route, String localId) {
         if (resp.status() == null) {
             return new IntegratorSendResult(false, null, null,
@@ -281,16 +293,22 @@ public class UyumsoftEInvoiceClient {
         Matcher ok = ATTR_IS_SUCCEDED.matcher(b);
         boolean success = ok.find() && "true".equalsIgnoreCase(ok.group(1));
         String msg = firstGroup(ATTR_MESSAGE, b);
-        // InvoiceIdentity/@Id, DocumentIdentity/@Ettn, ProducerReceiptIdentity/@DocumentId → sonraki sorgular bununla
-        String uyumsoftId = firstGroup(ATTR_ID, b);
+        // bkz. PROGRESS madde 153 - Id/Number YALNIZ sonuç elemanından (<Value ...> / <InvoiceIdentity ...>)
+        // çekilir; aksi halde SOAP güvenlik başlığındaki <u:Timestamp u:Id="_0"> yakalanıp envelopeId "_0"
+        // kaydediliyordu (→ "invoiceId parametresi bulunamadı").
+        String scope = resultScope(b);
+        String uyumsoftId = firstGroup(ATTR_ID, scope);
         if (uyumsoftId == null) {
-            uyumsoftId = firstGroup(ATTR_DOCUMENT_ID, b);
+            uyumsoftId = firstGroup(ATTR_DOCUMENT_ID, scope);
         }
-        String ettn = firstGroup(ATTR_ETTN, b);
+        String ettn = firstGroup(ATTR_ETTN, scope);
         // GİB belge no: @Number / @VoucherNumber / @ReceiptNumber
-        String number = firstGroup(ATTR_NUMBER, b);
+        String number = firstGroup(ATTR_NUMBER, scope);
         if (number == null) {
-            number = firstGroup(ATTR_ANY_NUMBER, b);
+            number = firstGroup(ATTR_ANY_NUMBER, scope);
+        }
+        if (uyumsoftId != null && uyumsoftId.matches("_\\d+")) {
+            uyumsoftId = null; // güvenlik başlığı kalıntısı
         }
         return new IntegratorSendResult(success, resp.status(), clip(b),
                 success ? null : "Uyumsoft belgeyi kabul etmedi: " + (msg != null ? msg : "bilinmeyen"),

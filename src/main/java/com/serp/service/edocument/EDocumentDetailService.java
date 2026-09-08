@@ -36,7 +36,13 @@ public class EDocumentDetailService {
      */
     public String queryIdentifier(Long companyId, EDocumentType type, Long documentId, String fallback) {
         return find(companyId, type, documentId)
-                .map(d -> firstNonBlank(d.getEnvelopeId(), d.getGibDocumentNumber(), fallback))
+                .map(d -> {
+                    String env = d.getEnvelopeId();
+                    // bkz. PROGRESS madde 153 - "_0" gibi bozuk envelopeId (SOAP header kalıntısı) atlanır;
+                    // Uyumsoft outbox sorgusu ETTN (UUID) ile de çalıştığından fallback güvenlidir.
+                    boolean envUsable = env != null && !env.isBlank() && !env.matches("_\\d+");
+                    return firstNonBlank(envUsable ? env : null, fallback, d.getGibDocumentNumber());
+                })
                 .orElse(fallback);
     }
 

@@ -145,6 +145,21 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void resultScope_ignoresSoapSecurityTimestampId() {
+        // gerçek yanıt: güvenlik başlığında u:Id="_0", gövdede asıl <Value Id="GUID">
+        String body = "<s:Envelope><s:Header><o:Security><u:Timestamp u:Id=\"_0\">"
+                + "<u:Created>2026-09-08T11:00:00Z</u:Created></u:Timestamp></o:Security></s:Header>"
+                + "<s:Body><SendInvoiceResponse xmlns=\"http://tempuri.org/\">"
+                + "<SendInvoiceResult IsSucceded=\"true\" Message=\"OK\">"
+                + "<Value Id=\"a1b2c3d4-0000-1111-2222-333344445555\" Number=\"GIB2026000000001\" InvoiceScenario=\"eInvoice\"/>"
+                + "</SendInvoiceResult></SendInvoiceResponse></s:Body></s:Envelope>";
+        String scope = UyumsoftEInvoiceClient.resultScope(body);
+        assertThat(scope).contains("a1b2c3d4-0000-1111-2222-333344445555");
+        assertThat(scope).doesNotContain("_0");
+        assertThat(scope).doesNotContain("u:Created");
+    }
+
+    @Test
     void mapUyumsoftInvoiceStatus_mapsEnumToBusinessStatus() {
         assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Approved", null)).isEqualTo("ACCEPTED");
         assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Declined", null)).isEqualTo("REJECTED");
