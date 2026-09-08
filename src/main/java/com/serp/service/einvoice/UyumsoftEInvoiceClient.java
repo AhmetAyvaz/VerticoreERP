@@ -75,12 +75,12 @@ public class UyumsoftEInvoiceClient {
     private static final Pattern HTML_OUT = Pattern.compile(
             "(?s)<(?:\\w+:)?(?:Html|HtmlContent|PrintHtml|DocumentHtml)>(.*?)</");
 
-    /** Microsoft WCF ArrayOfString serileştirme namespace'i - {@code invoiceIds/despatchIds} için. */
-    private static final String ARR_NS = "http://schemas.microsoft.com/2003/10/Serialization/Arrays";
-
     /** Gönderilen/gelen SOAP gövdesini {@code integration_execution_logs}'a yazar (opsiyonel - testte null). */
     private final com.serp.service.integration.IntegrationExecutor executor;
 
+    // bkz. PROGRESS madde 153 - İKİ kurucu var; @Autowired OLMADAN Spring no-arg olanı seçip
+    // executor'ı null bırakıyordu → send/query logCall'ları hiç yazılmıyordu (yalnız health check).
+    @org.springframework.beans.factory.annotation.Autowired
     public UyumsoftEInvoiceClient(com.serp.service.integration.IntegrationExecutor executor) {
         this.executor = executor;
     }
@@ -338,14 +338,16 @@ public class UyumsoftEInvoiceClient {
             }
         }
         Route route = routeFor(ctx, kind, null).withOperation(op);
-        // WSDL: GetOutboxInvoiceStatusWithLogs/invoiceIds → ArrayOfString (arr:string)
+        // bkz. PROGRESS madde 153 - "invoiceId parametresi bulunamadı" KÖK NEDENİ: WSDL'de
+        // invoiceIds = tns:ArrayOfString (ns http://tempuri.org/, elementFormDefault=qualified) →
+        // iç eleman <tem:string>, Microsoft Serialization/Arrays'in <arr:string>'i DEĞİL.
         String body = """
                 <tem:%s>
                   <tem:%s>
-                    <arr:string xmlns:arr="%s">%s</arr:string>
+                    <tem:string>%s</tem:string>
                   </tem:%s>
                 </tem:%s>
-                """.formatted(op, idsElem, ARR_NS, xmlEscape(identifier), idsElem, op);
+                """.formatted(op, idsElem, xmlEscape(identifier), idsElem, op);
 
         HttpCall resp = call(ctx, route, body);
         IntegratorQueryResult r = parseQuery(resp);
