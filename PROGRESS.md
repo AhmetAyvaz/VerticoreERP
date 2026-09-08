@@ -2513,10 +2513,18 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       **e-İrsaliye yolu değişmedi** (`CompressedSendDespatch` zip — ayrı kontrat, kapsam dışı).
     - **Test**: `UyumsoftEInvoiceClientTest` += 2 (`ublBody` kök-tag sıyırma, `envelope` UBL ns).
       `mvn -o test` **488/488**, `npm run build` temiz.
-    - **AÇIK — canlı doğrulama + `<tem:Invoice>` ns**: `elementFormDefault=qualified` yorumuna göre
-      `<tem:Invoice>` tempuri-nitelikli yapıldı; Uyumsoft'un generate ettiği proxy `<Invoice
-      xmlns="urn:oasis:…Invoice-2">` bekliyorsa değişebilir. **Çalışan bir `SendInvoice`/
-      `CompressedSendInvoice` örnek isteği** (Uyumsoft entegrasyon PDF'i / SoapUI) bunu netleştirir.
+  - **Canlı doğrulama: "(2,2)" GİTTİ — `SendInvoice` + `ArrayOfInvoiceInfo` ÇALIŞTI** ✅. Uyumsoft
+    artık XML'i parse edip deserialize ediyor. Yeni (çok daha net) hata: *"Fatura gönderimi yapmaya
+    çalıştığınız kullanıcının VKN'si, Faturanın gönderici (AccountingSupplierParty) alanındakinden
+    farklıdır. EFT-TESTPORTAL"* → e-Dönüşüm hesabının VKN'si ile faturadaki satıcı VKN'si AYNI olmalı
+    (iki kabul örneğinde de hesap+satıcı VKN'si `9000068418`).
+    - **`senderVkn` config alanı** (`UyumsoftIntegrationHandler` — opsiyonel; üretimde boş, test
+      portalında `9000068418`). Doluysa `UyumsoftEInvoiceClient.overrideSupplierVkn()` YALNIZ
+      `<cac:Signature>` + `<cac:AccountingSupplierParty>` bloklarındaki VKN'yi ezer (alıcı =
+      `AccountingCustomerParty` DOKUNULMAZ); yalnız `SALES_INVOICE`. Test: `overrideSupplierVkn` (1).
+      `mvn -o test` **489/489**.
+    - **KULLANICI AKSİYONU**: Sistem → Entegrasyonlar → Uyumsoft → Düzenle → **Gönderici VKN =
+      `9000068418`** kaydet, sonra tekrar "GİB'e Gönder".
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

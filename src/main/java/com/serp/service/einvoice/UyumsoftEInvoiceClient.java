@@ -173,9 +173,18 @@ public class UyumsoftEInvoiceClient {
         String alias = (eArsiv || buyerVkn == null) ? null : resolveAlias(ctx, buyerVkn);
         String scenario = eArsiv ? "eArchive" : "Automated";
         String createUtc = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+        // bkz. Uyumsoft hatası "kullanıcının VKN'si gönderici (AccountingSupplierParty) alanındakinden
+        // farklıdır": e-Dönüşüm hesabının VKN'si ile faturadaki satıcı VKN'si AYNI olmalı. Test portalında
+        // ortak hesap VKN'si 9000068418; şirket kaydının VKN'si farklıysa `senderVkn` config'i ile ezilir
+        // (üretimde şirket VKN'si = hesap VKN'si olacağından boş bırakılır). Yalnız SATIŞ faturasında.
+        String innerBody = ublBody(ublXml);
+        String senderVkn = ctx.get("senderVkn", "");
+        if (!senderVkn.isBlank() && kind == DocumentKind.SALES_INVOICE) {
+            innerBody = overrideSupplierVkn(innerBody, senderVkn);
+        }
         StringBuilder invoiceInfo = new StringBuilder(512);
         invoiceInfo.append("      <tem:InvoiceInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
-        invoiceInfo.append("        <tem:Invoice>").append(ublBody(ublXml)).append("</tem:Invoice>\n");
+        invoiceInfo.append("        <tem:Invoice>").append(innerBody).append("</tem:Invoice>\n");
         if (buyerVkn != null || alias != null) {
             invoiceInfo.append("        <tem:TargetCustomer");
             if (buyerVkn != null) {
@@ -206,6 +215,35 @@ public class UyumsoftEInvoiceClient {
         String note = alias != null ? "\n<!-- alıcı VKN " + buyerVkn + " → posta kutusu " + alias + " -->" : "";
         logExchange(ctx, "SEND_" + kind.name(), route, ublXml + note, resp, r.success(), r.errorMessage(), t0);
         return r;
+    }
+
+    private static final Pattern VKN_ID_TAG = Pattern.compile(
+            "(<cbc:ID schemeID=\"VKN(?:_TCKN)?\">)\\s*\\d{10,11}\\s*(</cbc:ID>)");
+
+    /** Yalnız {@code <cac:Signature>} ve {@code <cac:AccountingSupplierParty>} bloklarındaki
+     * VKN'yi verilen değerle değiştirir (alıcı = AccountingCustomerParty DOKUNULMAZ). */
+    static String overrideSupplierVkn(String ublBody, String vkn) {
+        if (ublBody == null || vkn == null || vkn.isBlank()) {
+            return ublBody;
+        }
+        String repl = "$1" + java.util.regex.Matcher.quoteReplacement(xmlEscape(vkn.trim())) + "$2";
+        String out = replaceInBlock(ublBody, "<cac:Signature>", "</cac:Signature>", repl);
+        out = replaceInBlock(out, "<cac:AccountingSupplierParty>", "</cac:AccountingSupplierParty>", repl);
+        return out;
+    }
+
+    private static String replaceInBlock(String xml, String open, String close, String replacement) {
+        int s = xml.indexOf(open);
+        if (s < 0) {
+            return xml;
+        }
+        int e = xml.indexOf(close, s);
+        if (e < 0) {
+            return xml;
+        }
+        e += close.length();
+        String block = VKN_ID_TAG.matcher(xml.substring(s, e)).replaceAll(replacement);
+        return xml.substring(0, s) + block + xml.substring(e);
     }
 
     /** Ham UBL belgesinden ({@code <?xml?>} + kök {@code <Invoice ...>}) yalnızca gövdeyi (ext/cbc/cac

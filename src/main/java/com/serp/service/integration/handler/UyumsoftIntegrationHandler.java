@@ -34,6 +34,8 @@ public class UyumsoftIntegrationHandler implements IntegrationProviderHandler {
                     IntegrationFormField.text("username", "Kullanıcı Adı", true),
                     IntegrationFormField.secret("password", "Şifre", true),
                     IntegrationFormField.number("timeoutMs", "Zaman Aşımı (ms)", "30000"),
+                    new IntegrationFormField("senderVkn", "Gönderici VKN (test portalında: 9000068418)",
+                            "text", false, false, "", null),
                     new IntegrationFormField("basicIntegrationPath", "e-Fatura/e-Arşiv Servis Yolu",
                             "text", false, false, UyumsoftEInvoiceClient.DEFAULT_BASIC_PATH, null),
                     new IntegrationFormField("eArchivePath", "e-Arşiv Servis Yolu",

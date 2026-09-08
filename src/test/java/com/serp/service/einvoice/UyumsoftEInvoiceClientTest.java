@@ -57,6 +57,26 @@ class UyumsoftEInvoiceClientTest {
     }
 
     @Test
+    void overrideSupplierVkn_replacesOnlySignatureAndSupplierParty() {
+        String ubl = "<cac:Signature><cbc:ID schemeID=\"VKN_TCKN\">1111111111</cbc:ID>"
+                + "<cac:SignatoryParty><cac:PartyIdentification><cbc:ID schemeID=\"VKN\">1111111111</cbc:ID>"
+                + "</cac:PartyIdentification></cac:SignatoryParty></cac:Signature>"
+                + "<cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">1111111111</cbc:ID></cac:PartyIdentification></cac:Party>"
+                + "</cac:AccountingSupplierParty>"
+                + "<cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification>"
+                + "<cbc:ID schemeID=\"VKN\">2222222222</cbc:ID></cac:PartyIdentification></cac:Party>"
+                + "</cac:AccountingCustomerParty>";
+        String out = UyumsoftEInvoiceClient.overrideSupplierVkn(ubl, "9000068418");
+        // satıcı + imza VKN'si değişti
+        assertThat(out).contains("<cbc:ID schemeID=\"VKN_TCKN\">9000068418</cbc:ID>");
+        assertThat(out).contains("schemeID=\"VKN\">9000068418</cbc:ID>");
+        assertThat(out).doesNotContain("1111111111");
+        // alıcı VKN'si KORUNDU
+        assertThat(out).contains("<cbc:ID schemeID=\"VKN\">2222222222</cbc:ID>");
+    }
+
+    @Test
     void envelope_declaresUblNamespacesForEmbeddedInvoiceBody() {
         String env = UyumsoftEInvoiceClient.envelope("u", "p", "<tem:SendInvoice/>");
         assertThat(env).contains("xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"");
