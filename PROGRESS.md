@@ -2462,13 +2462,50 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       e-Müstahsil UBL `CreditNote`. Endpoint/route hazır; `UblXmlBuilder`'a bu iki şema eklenene kadar
       e-SMM/e-Müstahsil gönderimi bilinçli olarak durduruluyor (yanlış XML canlıya gitmiyor).
     - `mvn -o test` **482/482**.
+  - **`UblXmlBuilder` UBL-TR şema uyumu — GİB kabul örneğine göre** ✅ (aynı oturum; kullanıcı GİB'in
+    kabul ettiği gerçek e-Fatura XML'ini [`ZZZ2026000000013`] paylaştı: "satış ve satınalma faturalarının
+    formatlarını buna göre ayarla, mapping yap"). Fatura XML üreticisi kabul edilen belgenin element
+    sırasına getirildi:
+    - **Eklenen zorunlu alanlar**: root'a `xmlns:ext`/`xmlns:xsi`+`schemaLocation`; ilk child
+      `<ext:UBLExtensions>` (Mali Mühür placeholder'ı); `<cbc:CopyIndicator>false</cbc:CopyIndicator>`
+      (ID↔UUID arası); `<cbc:IssueTime>` (sabit `12:00:00`); `<cac:Signature>` bloğu (schemeID
+      `VKN_TCKN` + SignatoryParty = **satıcı** = `d.supplier()` + `DigitalSignatureAttachment/…/URI=#{id}`),
+      AccountingSupplierParty'den ÖNCE.
+    - **KDV toplamı KDV oranı BAŞINA `<cac:TaxSubtotal>` + `<cbc:Percent>`** (eskiden tek toplu
+      subtotal, `<cbc:Percent>` yoktu → çok oranlı faturada satır↔başlık mutabakatsızlığı = RED).
+    - **`cac:PricingExchangeRate`** doğru UBL konumuna taşındı (AllowanceCharge'dan sonra, ilk
+      TaxTotal'dan önce; eskiden `LineCountNumeric`'ten hemen sonraydı = XSD ihlali).
+    - **e-Arşiv `AdditionalDocumentReference`** (InternetSatis) InvoiceLine'lardan ÖNCE'ye alındı.
+    - **`partyBlock` → `partyInner`** (Party + Signature/SignatoryParty ortak): PostalAddress'te
+      `CityName`/`CitySubdivisionName` artık HER ZAMAN (boşsa "-"); `PostalZone`, `cbc:WebsiteURI`,
+      `cac:Contact` (Telephone/Telefax/ElectronicMail) eklendi.
+    - **`unitCode(product.unit)`** — UN/ECE Rec 20 çevirisi (Adet→C62, Kg→KGM, Litre→LTR, m²→MTK…;
+      bilinmeyen→C62); `InvoicedQuantity`/`BaseQuantity` artık sabit `C62` değil. Boş
+      `SellersItemIdentification/cbc:ID` artık yazılmıyor (Şematron RED).
+    - **`Party` record** += `postalZone`/`phone`/`fax`/`email`/`website` (4-arg + 7-arg geriye-uyumlu
+      kurucular korundu). **`Company`** += `iban`/`city`/`district`/`postal_code` (`V152` migration;
+      `companies.address` serbest metin olarak korunur — GİB UBL-TR PostalAddress zorunlu il/ilçe için).
+    - **`SalesInvoiceService.sendToGib`**: satıcı = `Company` (il/ilçe/posta/tel/fax/e-posta/web) + IBAN;
+      alıcı = `Customer` + `PartyAddress` (billingAddressId) il/ilçe/posta.
+    - **`PurchaseInvoiceService.sendToGib`**: eski 12-arg `buildInvoiceXml` imzası → tam `InvoiceUbl`
+      (satışla simetrik: tevkifat/ÖTV/vade/sipariş-irsaliye ref.); YÖN TERS — tedarikçi =
+      AccountingSupplierParty/SignatoryParty, kendi firmamız = AccountingCustomerParty.
+    - **Test**: yeni `UblXmlBuilderTest` (4) — kabul örneği element sırası + `ext:UBLExtensions`/
+      `CopyIndicator`/`IssueTime`/`cac:Signature` varlığı ve sırası, oran-bazlı `TaxSubtotal`+`Percent`,
+      UN/ECE birim kodu, boş `SellersItemIdentification` atlanması. `mvn -o test` **486/486**,
+      `npm run build` temiz.
+    - **NOT**: Bu değişiklik `CompressedSendInvoice` "(2,2)" hatasının en olası kök nedenini (eksik
+      `ext:UBLExtensions` + `CopyIndicator` + `IssueTime` → UBL-TR XSD ihlali) giderir; canlı doğrulama
+      Uyumsoft test ortamıyla yapılacak.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
-  Uyumsoft belge-id plumbing ✅, istek/yanıt XML loglama ✅, PKZip ✅, V150/V151 migration ✅.
-  **Kalan**: `CompressedSendInvoice` zip-içi XML kök yapısı (Uyumsoft entegrasyon dokümanı / örnek istek gerekiyor);
+  Uyumsoft belge-id plumbing ✅, istek/yanıt XML loglama ✅, PKZip ✅, V150/V151 migration ✅,
+  **fatura UBL-TR şema uyumu (GİB kabul örneğine göre: ext:UBLExtensions / CopyIndicator / IssueTime /
+  cac:Signature / oran-bazlı TaxSubtotal+Percent / UN-ECE birim kodu) ✅ (V152)**.
+  **Kalan**: `CompressedSendInvoice` canlı doğrulaması (yeni şema ile "(2,2)" tekrar denenecek);
   e-SMM `eArsivVeriSerbestMeslekMakbuz` + e-Müstahsil UBL CreditNote XML üreticileri; XSD/Şematron doğrulaması;
   Mali Mühür/e-imza (Uyumsoft tarafında).
 - [ ] Çoklu döviz desteği

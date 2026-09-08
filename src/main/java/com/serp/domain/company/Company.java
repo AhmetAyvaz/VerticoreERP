@@ -47,4 +47,19 @@ public class Company {
 
     @Column(name = "trade_registry_no")
     private String tradeRegistryNo;
+
+    /** bkz. PROGRESS madde 153 (Faz 2 — Uyumsoft e-Dönüşüm) — GİB UBL-TR PostalAddress ZORUNLU
+     * alanları (CityName / CitySubdivisionName) ve PaymentMeans/PayeeFinancialAccount IBAN'ı için.
+     * {@link #address} serbest metin kaldığından il/ilçe/posta kodu ayrı tutulur. */
+    @Column(name = "iban", length = 34)
+    private String iban;
+
+    @Column(name = "city", length = 100)
+    private String city;
+
+    @Column(name = "district", length = 100)
+    private String district;
+
+    @Column(name = "postal_code", length = 10)
+    private String postalCode;
 }

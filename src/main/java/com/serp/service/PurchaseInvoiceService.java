@@ -222,23 +222,35 @@ public class PurchaseInvoiceService {
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
         Supplier supplier = invoice.getSupplierId() == null ? null : supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-        String supplierAddress = invoice.getSupplierId() == null
+        PartyAddress supplierAddr = invoice.getSupplierId() == null
                 ? null
                 : partyAddressRepository
                         .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
                                 invoice.getCompanyId(), com.serp.domain.common.PartyType.SUPPLIER, invoice.getSupplierId())
                         .stream()
                         .findFirst()
-                        .map(PartyAddress::getFullAddress)
                         .orElse(null);
 
+        // bkz. PROGRESS madde 153 - alış faturasında YÖN TERS: tedarikçi = AccountingSupplierParty
+        // (belgeyi düzenleyen/imzalayan), kendi firmamız = AccountingCustomerParty.
         UblXmlBuilder.Party supplierParty = new UblXmlBuilder.Party(
                 supplier == null ? null : supplier.getTaxNumber(),
                 supplier == null ? null : supplier.getCompanyName(),
                 supplier == null ? null : supplier.getTaxOffice(),
-                supplierAddress);
-        UblXmlBuilder.Party customerParty =
-                new UblXmlBuilder.Party(buyerCompany.getTaxNumber(), buyerCompany.getName(), buyerCompany.getTaxOffice(), buyerCompany.getAddress());
+                supplierAddr == null ? null : supplierAddr.getFullAddress(),
+                supplierAddr != null && supplierAddr.getCountry() != null ? supplierAddr.getCountry() : "Türkiye",
+                supplierAddr == null ? null : supplierAddr.getCity(),
+                supplierAddr == null ? null : supplierAddr.getDistrict(),
+                supplierAddr == null ? null : supplierAddr.getPostalCode(),
+                supplier == null ? null : supplier.getPhone(),
+                null,
+                supplier == null ? null : supplier.getEmail(),
+                null);
+        UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
+                buyerCompany.getTaxNumber(), buyerCompany.getName(), buyerCompany.getTaxOffice(), buyerCompany.getAddress(),
+                "Türkiye", buyerCompany.getCity(), buyerCompany.getDistrict(),
+                buyerCompany.getPostalCode(), buyerCompany.getPhone(), buyerCompany.getFax(),
+                buyerCompany.getEmail(), buyerCompany.getWebsite());
 
         Map<Long, Product> productsById = new HashMap<>();
         for (PurchaseInvoiceItem item : invoice.getItems()) {
@@ -256,16 +268,29 @@ public class PurchaseInvoiceService {
                     product == null ? null : product.getStockCode(),
                     product == null ? null : product.getProductName(),
                     product == null ? null : product.getUnit(),
-                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat()));
+                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat(),
+                    null,
+                    item.getWithholdingCode(), item.getWithholdingNumerator(), item.getWithholdingDenominator(),
+                    item.getWithholdingTaxAmount(),
+                    null, null, null, null));
         }
 
+        // bkz. PROGRESS madde 153 - satış tarafıyla SİMETRİK: tam InvoiceUbl (tevkifat/ÖTV/vade/
+        // sipariş-irsaliye referansı + GİB kabul örneği yapısı). Eski 12-arg imza artık kullanılmıyor.
         String uuid = invoice.getEfaturaUuid() != null ? invoice.getEfaturaUuid() : UblXmlBuilder.newUuid();
-        String xml = ublXmlBuilder.buildInvoiceXml(
+        String xml = ublXmlBuilder.buildInvoiceXml(new UblXmlBuilder.InvoiceUbl(
                 invoice.getInvoiceNumber(), uuid, invoice.getInvoiceDate(),
                 invoice.getInvoiceType() == null ? "SATIS" : invoice.getInvoiceType(),
                 invoice.getInvoiceProfile(), invoice.getCurrency(),
+                null,
                 supplierParty, customerParty, lines,
-                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal());
+                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal(),
+                invoice.getWithholdingTaxTotal(), BigDecimal.ZERO,
+                null, invoice.getDueDate(), null,
+                null, null,
+                invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
+                invoice.getNotes(),
+                invoice.getSpecialTaxTotal(), BigDecimal.ZERO));
 
         EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
                 invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE,

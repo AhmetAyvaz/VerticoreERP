@@ -1,0 +1,122 @@
+package com.serp.service.einvoice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * bkz. PROGRESS madde 153 (Faz 2 — Uyumsoft e-Dönüşüm). GİB'in kabul ettiği örnek e-Faturaya
+ * (ZZZ2026000000013) göre UBL-TR yapısı: {@code ext:UBLExtensions}, {@code cbc:CopyIndicator},
+ * {@code cbc:IssueTime}, {@code cac:Signature}, KDV oranı başına {@code cac:TaxSubtotal} +
+ * {@code cbc:Percent}, UN/ECE birim kodu. Ağ / Spring YOK.
+ */
+class UblXmlBuilderTest {
+
+    private final UblXmlBuilder builder = new UblXmlBuilder();
+
+    private static UblXmlBuilder.Party seller() {
+        return new UblXmlBuilder.Party("9000068418", "MusteriPro Sanayi ve Ticaret A.Ş.", "Esenler V.D.",
+                "Yıldız Teknik Üniversitesi Davutpaşa Kampüsü Teknopark B Blok", "Türkiye", "İstanbul", "Esenler",
+                "34220", "02120000000", null, "info@musteripro.example", "www.musteripro.example");
+    }
+
+    private static UblXmlBuilder.Party customer() {
+        return new UblXmlBuilder.Party("1234567801", "Demo Müşteri A.Ş.", "Esenler V.D.",
+                "Bir cadde No:1", "Türkiye", "İstanbul", "Merkez");
+    }
+
+    private UblXmlBuilder.InvoiceUbl invoice(List<UblXmlBuilder.Line> lines,
+            BigDecimal net, BigDecimal vat, BigDecimal grand) {
+        return new UblXmlBuilder.InvoiceUbl(
+                "ZZZ2026000000013", "48bbdab3-6715-4f58-a569-1325348e89da", LocalDate.of(2026, 7, 17),
+                "SATIS", "TEMELFATURA", "TRY", null,
+                seller(), customer(), lines,
+                net, vat, grand, BigDecimal.ZERO, BigDecimal.ZERO,
+                null, null, null, null, null,
+                null, null, null, null, null);
+    }
+
+    @Test
+    void producesUblTrMandatoryHeaderInGibAcceptedOrder() {
+        var line = new UblXmlBuilder.Line("152004000703", "Demo Ürün", "Adet",
+                new BigDecimal("10"), new BigDecimal("15500.00"),
+                new BigDecimal("155000.00"), new BigDecimal("20"), new BigDecimal("31000.00"));
+        String xml = builder.buildInvoiceXml(invoice(List.of(line),
+                new BigDecimal("155000.00"), new BigDecimal("31000.00"), new BigDecimal("186000.00")));
+
+        assertThat(xml).contains("xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\"");
+        assertThat(xml).contains("<ext:UBLExtensions>");
+        assertThat(xml.indexOf("<ext:UBLExtensions>")).isLessThan(xml.indexOf("<cbc:UBLVersionID>"));
+        assertThat(xml).contains("<cbc:CustomizationID>TR1.2</cbc:CustomizationID>");
+        assertThat(xml).contains("<cbc:ProfileID>TEMELFATURA</cbc:ProfileID>");
+        assertThat(xml.indexOf("<cbc:ID>")).isLessThan(xml.indexOf("<cbc:CopyIndicator>false</cbc:CopyIndicator>"));
+        assertThat(xml.indexOf("<cbc:CopyIndicator>")).isLessThan(xml.indexOf("<cbc:UUID>"));
+        assertThat(xml.indexOf("<cbc:IssueDate>")).isLessThan(xml.indexOf("<cbc:IssueTime>"));
+        assertThat(xml).contains("<cbc:IssueTime>12:00:00</cbc:IssueTime>");
+
+        // cac:Signature — schemeID VKN_TCKN + belge referansı; AccountingSupplierParty'den ÖNCE
+        assertThat(xml).contains("<cbc:ID schemeID=\"VKN_TCKN\">9000068418</cbc:ID>");
+        assertThat(xml).contains("<cbc:URI>#ZZZ2026000000013</cbc:URI>");
+        assertThat(xml.indexOf("<cac:Signature>")).isLessThan(xml.indexOf("<cac:AccountingSupplierParty>"));
+        assertThat(xml.indexOf("<cac:AccountingSupplierParty>")).isLessThan(xml.indexOf("<cac:AccountingCustomerParty>"));
+
+        // PostalAddress zorunlu alanları + iletişim
+        assertThat(xml).contains("<cbc:CityName>İstanbul</cbc:CityName>");
+        assertThat(xml).contains("<cbc:CitySubdivisionName>Esenler</cbc:CitySubdivisionName>");
+        assertThat(xml).contains("<cbc:ElectronicMail>info@musteripro.example</cbc:ElectronicMail>");
+
+        // header TaxSubtotal Percent içerir + KDV şeması
+        assertThat(xml).contains("<cbc:Percent>20</cbc:Percent>");
+        assertThat(xml).contains("<cbc:TaxTypeCode>0015</cbc:TaxTypeCode>");
+        assertThat(xml).contains("<cbc:PayableAmount currencyID=\"TRY\">186000.00</cbc:PayableAmount>");
+
+        // birim kodu + fiyat
+        assertThat(xml).contains("<cbc:InvoicedQuantity unitCode=\"C62\">10</cbc:InvoicedQuantity>");
+        assertThat(xml).contains("<cbc:PriceAmount currencyID=\"TRY\">15500.00</cbc:PriceAmount>");
+        assertThat(xml).contains("<cac:SellersItemIdentification><cbc:ID>152004000703</cbc:ID></cac:SellersItemIdentification>");
+        assertThat(xml).endsWith("</Invoice>\n");
+    }
+
+    @Test
+    void groupsTaxSubtotalPerVatRateAndMapsUnitCode() {
+        var l20 = new UblXmlBuilder.Line("A", "Yüzde 20", "Kg",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        var l10 = new UblXmlBuilder.Line("B", "Yüzde 10", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("10"), new BigDecimal("10.00"));
+        String xml = builder.buildInvoiceXml(invoice(List.of(l20, l10),
+                new BigDecimal("200.00"), new BigDecimal("30.00"), new BigDecimal("230.00")));
+
+        String header = xml.substring(xml.indexOf("<cac:TaxTotal>"), xml.indexOf("<cac:InvoiceLine>"));
+        assertThat(header).contains("<cbc:Percent>20</cbc:Percent>");
+        assertThat(header).contains("<cbc:Percent>10</cbc:Percent>");
+        // 2 ayrı TaxSubtotal (split ile parça sayısı = subtotal + 1)
+        assertThat(header.split("<cac:TaxSubtotal>", -1)).hasSize(3);
+        assertThat(xml).contains("unitCode=\"KGM\"");
+    }
+
+    @Test
+    void skipsEmptySellersItemIdentificationWhenStockCodeBlank() {
+        var line = new UblXmlBuilder.Line(null, "Kodsuz ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("10"), new BigDecimal("10.00"),
+                new BigDecimal("20"), new BigDecimal("2.00"));
+        String xml = builder.buildInvoiceXml(invoice(List.of(line),
+                new BigDecimal("10.00"), new BigDecimal("2.00"), new BigDecimal("12.00")));
+        assertThat(xml).doesNotContain("<cbc:ID></cbc:ID>");
+        assertThat(xml).doesNotContain("<cac:SellersItemIdentification>");
+    }
+
+    @Test
+    void unitCodeMapper() {
+        assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
+        assertThat(UblXmlBuilder.unitCode("Kg")).isEqualTo("KGM");
+        assertThat(UblXmlBuilder.unitCode("Litre")).isEqualTo("LTR");
+        assertThat(UblXmlBuilder.unitCode("m2")).isEqualTo("MTK");
+        assertThat(UblXmlBuilder.unitCode(null)).isEqualTo("C62");
+        assertThat(UblXmlBuilder.unitCode("bilinmeyen-birim")).isEqualTo("C62");
+    }
+}

@@ -356,19 +356,30 @@ public class SalesInvoiceService {
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
         Customer customer = invoice.getCustomerId() == null ? null : customerRepository.findById(invoice.getCustomerId()).orElse(null);
-        String customerAddress = invoice.getBillingAddressId() == null
+        PartyAddress billing = invoice.getBillingAddressId() == null
                 ? null
                 : partyAddressRepository
                         .findByIdAndCompanyIdAndIsDeletedFalse(invoice.getBillingAddressId(), invoice.getCompanyId())
-                        .map(PartyAddress::getFullAddress)
                         .orElse(null);
 
-        UblXmlBuilder.Party sellerParty = new UblXmlBuilder.Party(seller.getTaxNumber(), seller.getName(), seller.getTaxOffice(), seller.getAddress());
+        // bkz. PROGRESS madde 153 - GİB UBL-TR: satıcı (kendi firmamız) + il/ilçe/posta/iletişim + IBAN.
+        UblXmlBuilder.Party sellerParty = new UblXmlBuilder.Party(
+                seller.getTaxNumber(), seller.getName(), seller.getTaxOffice(), seller.getAddress(),
+                "Türkiye", seller.getCity(), seller.getDistrict(),
+                seller.getPostalCode(), seller.getPhone(), seller.getFax(), seller.getEmail(), seller.getWebsite());
         UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
                 customer == null ? null : customer.getTaxNumber(),
                 customer == null ? null : customer.getCompanyName(),
                 customer == null ? null : customer.getTaxOffice(),
-                customerAddress);
+                billing == null ? null : billing.getFullAddress(),
+                billing != null && billing.getCountry() != null ? billing.getCountry() : "Türkiye",
+                billing == null ? null : billing.getCity(),
+                billing == null ? null : billing.getDistrict(),
+                billing == null ? null : billing.getPostalCode(),
+                customer == null ? null : customer.getPhone(),
+                null,
+                customer == null ? null : customer.getEmail(),
+                null);
 
         Map<Long, Product> productsById = new HashMap<>();
         for (InvoiceItem item : invoice.getItems()) {
@@ -408,7 +419,7 @@ public class SalesInvoiceService {
                 sellerParty, customerParty, lines,
                 invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal(),
                 invoice.getWithholdingTaxTotal(), invoice.getHeaderDiscountAmount(),
-                invoice.getPaymentMeansCode(), invoice.getDueDate(), null,
+                invoice.getPaymentMeansCode(), invoice.getDueDate(), seller.getIban(),
                 ublDelivery(invoice), ublInternetSales(invoice),
                 invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
                 invoice.getNotes(),

@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,18 +28,30 @@ import org.springframework.stereotype.Component;
 @Component
 public class UblXmlBuilder {
 
-    /** Belge tarafı (satıcı/alıcı). */
+    /** bkz. PROGRESS madde 153 - UBL-TR {@code cbc:IssueTime} ZORUNLU (xsd:time). Belge saatini
+     * tutan bir alanımız yok; yeniden gönderimde XML'in değişmemesi için deterministik sabit. */
+    private static final String ISSUE_TIME = "12:00:00";
+
+    /** Belge tarafı (satıcı/alıcı). {@code postalZone}/{@code phone}/{@code fax}/{@code email}/
+     * {@code website} bkz. PROGRESS madde 153 - GİB kabul örneğindeki PostalAddress/PostalZone +
+     * cac:Contact + cbc:WebsiteURI için. */
     public record Party(String taxNumber, String name, String taxOffice, String address,
-                        String country, String city, String district) {
+                        String country, String city, String district,
+                        String postalZone, String phone, String fax, String email, String website) {
         public Party {
             taxNumber = blankToDash(taxNumber);
             name = blankToDash(name);
             taxOffice = blankToDash(taxOffice);
             address = blankToDash(address);
         }
-        /** Geriye uyumlu 4 arg kurucu. */
+        /** Geriye uyumlu 4 arg kurucu (adres serbest metin, il/ilçe/iletişim yok). */
         public Party(String taxNumber, String name, String taxOffice, String address) {
-            this(taxNumber, name, taxOffice, address, "Türkiye", null, null);
+            this(taxNumber, name, taxOffice, address, "Türkiye", null, null, null, null, null, null, null);
+        }
+        /** Geriye uyumlu 7 arg kurucu (il/ilçe var, posta kodu/iletişim yok). */
+        public Party(String taxNumber, String name, String taxOffice, String address,
+                     String country, String city, String district) {
+            this(taxNumber, name, taxOffice, address, country, city, district, null, null, null, null, null);
         }
     }
 
@@ -123,26 +137,31 @@ public class UblXmlBuilder {
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"\n")
                 .append("         xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\n")
-                .append("         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n");
+                .append("         xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"\n")
+                .append("         xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\"\n")
+                .append("         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n")
+                .append("         xsi:schemaLocation=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2 UBL-Invoice-2.1.xsd\">\n");
+        // bkz. PROGRESS madde 153 + GİB'in kabul ettiği örnek e-Fatura - UBL-TR XSD: root'tan hemen
+        // sonra <ext:UBLExtensions> ZORUNLU (Mali Mühür / e-imza entegratör tarafından buraya yazılır).
+        xml.append("  <ext:UBLExtensions>\n")
+           .append("    <ext:UBLExtension>\n")
+           .append("      <ext:ExtensionContent></ext:ExtensionContent>\n")
+           .append("    </ext:UBLExtension>\n")
+           .append("  </ext:UBLExtensions>\n");
         xml.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         xml.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
         xml.append("  <cbc:ProfileID>").append(esc(d.profileId() == null ? "TEMELFATURA" : d.profileId())).append("</cbc:ProfileID>\n");
         xml.append("  <cbc:ID>").append(esc(d.documentId())).append("</cbc:ID>\n");
+        xml.append("  <cbc:CopyIndicator>false</cbc:CopyIndicator>\n");
         xml.append("  <cbc:UUID>").append(esc(d.uuid())).append("</cbc:UUID>\n");
         xml.append("  <cbc:IssueDate>").append(d.issueDate()).append("</cbc:IssueDate>\n");
+        xml.append("  <cbc:IssueTime>").append(ISSUE_TIME).append("</cbc:IssueTime>\n");
         xml.append("  <cbc:InvoiceTypeCode>").append(esc(d.invoiceTypeCode() == null ? "SATIS" : d.invoiceTypeCode())).append("</cbc:InvoiceTypeCode>\n");
         if (d.notes() != null && !d.notes().isBlank()) {
             xml.append("  <cbc:Note>").append(esc(d.notes())).append("</cbc:Note>\n");
         }
         xml.append("  <cbc:DocumentCurrencyCode>").append(esc(currency)).append("</cbc:DocumentCurrencyCode>\n");
         xml.append("  <cbc:LineCountNumeric>").append(d.lines().size()).append("</cbc:LineCountNumeric>\n");
-        if (d.exchangeRate() != null && d.exchangeRate().signum() > 0 && !"TRY".equals(currency)) {
-            xml.append("  <cac:PricingExchangeRate>\n")
-               .append("    <cbc:SourceCurrencyCode>").append(esc(currency)).append("</cbc:SourceCurrencyCode>\n")
-               .append("    <cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode>\n")
-               .append("    <cbc:CalculationRate>").append(rate(d.exchangeRate())).append("</cbc:CalculationRate>\n")
-               .append("  </cac:PricingExchangeRate>\n");
-        }
         // Sipariş / İrsaliye referansı
         if (d.orderNumber() != null && !d.orderNumber().isBlank()) {
             xml.append("  <cac:OrderReference><cbc:ID>").append(esc(d.orderNumber())).append("</cbc:ID>")
@@ -154,6 +173,29 @@ public class UblXmlBuilder {
                .append(d.despatchDate() != null ? "<cbc:IssueDate>" + d.despatchDate() + "</cbc:IssueDate>" : "")
                .append("</cac:DespatchDocumentReference>\n");
         }
+
+        // e-Arşiv internet satışı bloğu - UBL sırası: AdditionalDocumentReference, cac:Signature'dan
+        // ve taraf bloklarından ÖNCE gelir (eskiden yanlışlıkla InvoiceLine'lardan sonra yazılıyordu).
+        if (d.internetSales() != null) {
+            InternetSales is = d.internetSales();
+            xml.append("  <cac:AdditionalDocumentReference>\n")
+               .append("    <cbc:ID>ELEKTRONIK_TICARET</cbc:ID>\n")
+               .append("    <cbc:DocumentType>InternetSatis</cbc:DocumentType>\n")
+               .append("    <cbc:DocumentDescription>WebAdresi=").append(esc(is.webAddress()))
+               .append(";OdemeSekli=").append(esc(is.paymentMethod()))
+               .append(";OdemeAraci=").append(esc(is.paymentAgent()))
+               .append(";OdemeTarihi=").append(is.paymentDate())
+               .append(";KargoUnvan=").append(esc(is.carrierName()))
+               .append(";KargoVKN=").append(esc(is.carrierTaxNumber()))
+               .append(";GonderiTarihi=").append(is.shipmentDate())
+               .append("</cbc:DocumentDescription>\n")
+               .append("  </cac:AdditionalDocumentReference>\n");
+        }
+
+        // bkz. PROGRESS madde 153 + GİB kabul örneği - <cac:Signature>: faturayı düzenleyen /
+        // finansal mührü uygulayan taraf = SATICI ({@code d.supplier()}). AccountingSupplierParty'den ÖNCE.
+        xml.append(signatureBlock(d.supplier(), d.documentId()));
+
         xml.append(partyBlock("cac:AccountingSupplierParty", d.supplier()));
         xml.append(partyBlock("cac:AccountingCustomerParty", d.customer()));
 
@@ -205,14 +247,30 @@ public class UblXmlBuilder {
                .append("  </cac:AllowanceCharge>\n");
         }
 
-        // KDV toplamı
+        // bkz. PROGRESS madde 153 - döviz faturada PricingExchangeRate UBL sırasında AllowanceCharge'dan
+        // SONRA, ilk cac:TaxTotal'dan ÖNCE gelir (eskiden LineCountNumeric'ten hemen sonraydı = XSD ihlali).
+        if (d.exchangeRate() != null && d.exchangeRate().signum() > 0 && !"TRY".equals(currency)) {
+            xml.append("  <cac:PricingExchangeRate>\n")
+               .append("    <cbc:SourceCurrencyCode>").append(esc(currency)).append("</cbc:SourceCurrencyCode>\n")
+               .append("    <cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode>\n")
+               .append("    <cbc:CalculationRate>").append(rate(d.exchangeRate())).append("</cbc:CalculationRate>\n")
+               .append("  </cac:PricingExchangeRate>\n");
+        }
+
+        // KDV toplamı - bkz. PROGRESS madde 153: UBL-TR'de KDV oranı BAŞINA ayrı <cac:TaxSubtotal> +
+        // <cbc:Percent> gerekir (satır ↔ başlık KDV mutabakatı; çok oranlı faturada tek toplu subtotal RED).
         xml.append("  <cac:TaxTotal>\n");
         xml.append("    <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.vatTotal())).append("</cbc:TaxAmount>\n");
-        xml.append("    <cac:TaxSubtotal>\n");
-        xml.append("      <cbc:TaxableAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.netTotal())).append("</cbc:TaxableAmount>\n");
-        xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(d.vatTotal())).append("</cbc:TaxAmount>\n");
-        xml.append("      <cac:TaxCategory><cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme></cac:TaxCategory>\n");
-        xml.append("    </cac:TaxSubtotal>\n");
+        Map<String, BigDecimal[]> vatGroups = groupByVatRate(d.lines());
+        if (vatGroups.isEmpty()) {
+            appendVatSubtotal(xml, currency, d.netTotal(), d.vatTotal(), null, null);
+        } else {
+            for (Map.Entry<String, BigDecimal[]> g : vatGroups.entrySet()) {
+                String pct = g.getKey();
+                String exemptionCode = "0".equals(pct) ? firstExemptionCode(d.lines()) : null;
+                appendVatSubtotal(xml, currency, g.getValue()[0], g.getValue()[1], pct, exemptionCode);
+            }
+        }
         xml.append("  </cac:TaxTotal>\n");
 
         // bkz. PROGRESS madde 135 ([TC-VERGI-050 / TC-VERGI-052]) - ÖTV/ÖİV (4171) + Konaklama Vergisi (0059).
@@ -268,25 +326,101 @@ public class UblXmlBuilder {
             xml.append(invoiceLineBlock(i + 1, d.lines().get(i), currency));
         }
 
-        // e-Arşiv internet satışı bloğu
-        if (d.internetSales() != null) {
-            InternetSales is = d.internetSales();
-            xml.append("  <cac:AdditionalDocumentReference>\n")
-               .append("    <cbc:ID>ELEKTRONIK_TICARET</cbc:ID>\n")
-               .append("    <cbc:DocumentType>InternetSatis</cbc:DocumentType>\n")
-               .append("    <cbc:DocumentDescription>WebAdresi=").append(esc(is.webAddress()))
-               .append(";OdemeSekli=").append(esc(is.paymentMethod()))
-               .append(";OdemeAraci=").append(esc(is.paymentAgent()))
-               .append(";OdemeTarihi=").append(is.paymentDate())
-               .append(";KargoUnvan=").append(esc(is.carrierName()))
-               .append(";KargoVKN=").append(esc(is.carrierTaxNumber()))
-               .append(";GonderiTarihi=").append(is.shipmentDate())
-               .append("</cbc:DocumentDescription>\n")
-               .append("  </cac:AdditionalDocumentReference>\n");
-        }
-
         xml.append("</Invoice>\n");
         return xml.toString();
+    }
+
+    // ── bkz. PROGRESS madde 153 - GİB kabul örneğine göre yapı yardımcıları ──
+
+    /** KDV oranına göre gruplar: {@code oran(plain) -> [Σ matrah, Σ KDV]}. Oran alanı
+     * {@code stripTrailingZeros} ile normalize (20.00 → "20"), sıra korunur (LinkedHashMap). */
+    private static Map<String, BigDecimal[]> groupByVatRate(List<Line> lines) {
+        Map<String, BigDecimal[]> m = new LinkedHashMap<>();
+        for (Line l : lines) {
+            String pct = l.vatRate() == null ? "0" : l.vatRate().stripTrailingZeros().toPlainString();
+            BigDecimal[] acc = m.computeIfAbsent(pct, k -> new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO});
+            acc[0] = acc[0].add(nz(l.lineNet()));
+            acc[1] = acc[1].add(nz(l.vatAmount()));
+        }
+        return m;
+    }
+
+    private static String firstExemptionCode(List<Line> lines) {
+        return lines.stream()
+                .map(Line::taxExemptionReasonCode)
+                .filter(c -> c != null && !c.isBlank())
+                .findFirst().orElse(null);
+    }
+
+    private static void appendVatSubtotal(StringBuilder xml, String currency, BigDecimal taxable,
+            BigDecimal tax, String percent, String exemptionCode) {
+        xml.append("    <cac:TaxSubtotal>\n");
+        xml.append("      <cbc:TaxableAmount currencyID=\"").append(esc(currency)).append("\">").append(money(taxable)).append("</cbc:TaxableAmount>\n");
+        xml.append("      <cbc:TaxAmount currencyID=\"").append(esc(currency)).append("\">").append(money(tax)).append("</cbc:TaxAmount>\n");
+        if (percent != null) {
+            xml.append("      <cbc:Percent>").append(percent).append("</cbc:Percent>\n");
+        }
+        xml.append("      <cac:TaxCategory>\n");
+        if (exemptionCode != null && !exemptionCode.isBlank()) {
+            xml.append("        <cbc:TaxExemptionReasonCode>").append(esc(exemptionCode)).append("</cbc:TaxExemptionReasonCode>\n");
+        }
+        xml.append("        <cac:TaxScheme><cbc:Name>KDV</cbc:Name><cbc:TaxTypeCode>0015</cbc:TaxTypeCode></cac:TaxScheme>\n");
+        xml.append("      </cac:TaxCategory>\n");
+        xml.append("    </cac:TaxSubtotal>\n");
+    }
+
+    /** bkz. PROGRESS madde 153 - <cac:Signature>: faturayı düzenleyen/imzalayan taraf (satıcı);
+     * {@code schemeID="VKN_TCKN"} + SignatoryParty (satıcı bilgileri) + belge referansı {@code #{id}}. */
+    private String signatureBlock(Party issuer, String documentId) {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("  <cac:Signature>\n");
+        sb.append("    <cbc:ID schemeID=\"VKN_TCKN\">").append(esc(issuer.taxNumber())).append("</cbc:ID>\n");
+        sb.append("    <cac:SignatoryParty>\n");
+        sb.append(partyInner(issuer));
+        sb.append("    </cac:SignatoryParty>\n");
+        sb.append("    <cac:DigitalSignatureAttachment>\n");
+        sb.append("      <cac:ExternalReference>\n");
+        sb.append("        <cbc:URI>#").append(esc(documentId)).append("</cbc:URI>\n");
+        sb.append("      </cac:ExternalReference>\n");
+        sb.append("    </cac:DigitalSignatureAttachment>\n");
+        sb.append("  </cac:Signature>\n");
+        return sb.toString();
+    }
+
+    /** Ürün birimini ({@code product.unit}) GİB'in beklediği UN/ECE Rec 20 koduna çevirir (bkz.
+     * kabul edilen e-Fatura XSLT'sindeki birim çeviri tablosu). Bilinmeyen/boş → {@code C62} (adet). */
+    static String unitCode(String unit) {
+        if (unit == null || unit.isBlank()) {
+            return "C62";
+        }
+        return switch (unit.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "adet", "ad", "ad.", "piece", "pcs", "c62", "niu" -> "C62";
+            case "kg", "kilo", "kilogram", "kgm" -> "KGM";
+            case "gr", "gram", "grm" -> "GRM";
+            case "mg", "mgm" -> "MGM";
+            case "ton", "tonne", "tne" -> "TNE";
+            case "lt", "l", "litre", "liter", "ltr" -> "LTR";
+            case "ml", "mlt" -> "MLT";
+            case "mt", "m", "metre", "meter", "mtr" -> "MTR";
+            case "cm", "cmt" -> "CMT";
+            case "mm", "mmt" -> "MMT";
+            case "km", "ktm" -> "KTM";
+            case "m2", "metrekare", "mtk" -> "MTK";
+            case "m3", "metreküp", "metrekup", "mtq" -> "MTQ";
+            case "paket", "pa" -> "PA";
+            case "pk", "pk." -> "PK";
+            case "kutu", "box", "bx" -> "BX";
+            case "koli", "karton", "ct", "ctn" -> "CT";
+            case "çift", "cift", "pair", "pr" -> "PR";
+            case "düzine", "duzine", "dzn" -> "DZN";
+            case "saat", "hur", "hr" -> "HUR";
+            case "gün", "gun", "day" -> "DAY";
+            case "ay", "mon" -> "MON";
+            case "yıl", "yil", "ann" -> "ANN";
+            case "rulo", "ro" -> "RO";
+            case "top", "aa" -> "AA";
+            default -> "C62";
+        };
     }
 
     /** UBL-TR {@code DespatchAdvice} XML'i (e-İrsaliye). */
@@ -327,8 +461,9 @@ public class UblXmlBuilder {
     private String invoiceLineBlock(int lineNo, Line l, String currency) {
         StringBuilder sb = new StringBuilder(768);
         sb.append("  <cac:InvoiceLine>\n");
+        String uc = unitCode(l.unit());
         sb.append("    <cbc:ID>").append(lineNo).append("</cbc:ID>\n");
-        sb.append("    <cbc:InvoicedQuantity unitCode=\"C62\">").append(qty(l.quantity())).append("</cbc:InvoicedQuantity>\n");
+        sb.append("    <cbc:InvoicedQuantity unitCode=\"").append(uc).append("\">").append(qty(l.quantity())).append("</cbc:InvoicedQuantity>\n");
         sb.append("    <cbc:LineExtensionAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.lineNet())).append("</cbc:LineExtensionAmount>\n");
         if (nz(l.lineDiscount()).signum() > 0) {
             sb.append("    <cac:AllowanceCharge>\n")
@@ -368,7 +503,10 @@ public class UblXmlBuilder {
         }
         sb.append("    <cac:Item>\n");
         sb.append("      <cbc:Name>").append(esc(l.productName())).append("</cbc:Name>\n");
-        sb.append("      <cac:SellersItemIdentification><cbc:ID>").append(esc(l.stockCode())).append("</cbc:ID></cac:SellersItemIdentification>\n");
+        // bkz. PROGRESS madde 153 - boş <cbc:ID> Şematron RED sebebi; stok kodu yoksa eleman YAZMA.
+        if (l.stockCode() != null && !l.stockCode().isBlank()) {
+            sb.append("      <cac:SellersItemIdentification><cbc:ID>").append(esc(l.stockCode())).append("</cbc:ID></cac:SellersItemIdentification>\n");
+        }
         if (l.gtipCode() != null && !l.gtipCode().isBlank()) {
             sb.append("      <cac:CommodityClassification><cbc:ItemClassificationCode listID=\"GTIP\">")
               .append(esc(l.gtipCode())).append("</cbc:ItemClassificationCode></cac:CommodityClassification>\n");
@@ -379,31 +517,57 @@ public class UblXmlBuilder {
         sb.append("    </cac:Item>\n");
         sb.append("    <cac:Price>\n");
         sb.append("      <cbc:PriceAmount currencyID=\"").append(esc(currency)).append("\">").append(money(l.unitPrice())).append("</cbc:PriceAmount>\n");
-        sb.append("      <cbc:BaseQuantity unitCode=\"C62\">1</cbc:BaseQuantity>\n");
+        sb.append("      <cbc:BaseQuantity unitCode=\"").append(uc).append("\">1</cbc:BaseQuantity>\n");
         sb.append("    </cac:Price>\n");
         sb.append("  </cac:InvoiceLine>\n");
         return sb.toString();
     }
 
     private String partyBlock(String tag, Party party) {
+        return "  <" + tag + ">\n    <cac:Party>\n" + partyInner(party) + "    </cac:Party>\n  </" + tag + ">\n";
+    }
+
+    /** cac:Party iç gövdesi - AccountingSupplierParty / AccountingCustomerParty ve cac:Signature /
+     * SignatoryParty ortak kullanır. bkz. PROGRESS madde 153: UBL-TR PostalAddress'te CityName /
+     * CitySubdivisionName ZORUNLU (boşsa "-"); WebsiteURI + cac:Contact GİB kabul örneğinde var. */
+    private String partyInner(Party party) {
         StringBuilder sb = new StringBuilder(512);
         String schemeId = party.taxNumber() != null && party.taxNumber().length() == 11 ? "TCKN" : "VKN";
-        sb.append("  <").append(tag).append(">\n");
-        sb.append("    <cac:Party>\n");
+        if (party.website() != null && !party.website().isBlank()) {
+            sb.append("      <cbc:WebsiteURI>").append(esc(party.website())).append("</cbc:WebsiteURI>\n");
+        }
         sb.append("      <cac:PartyIdentification><cbc:ID schemeID=\"").append(schemeId).append("\">")
                 .append(esc(party.taxNumber())).append("</cbc:ID></cac:PartyIdentification>\n");
         sb.append("      <cac:PartyName><cbc:Name>").append(esc(party.name())).append("</cbc:Name></cac:PartyName>\n");
-        sb.append("      <cac:PostalAddress><cbc:StreetName>").append(esc(party.address())).append("</cbc:StreetName>");
-        if (party.city() != null) {
-            sb.append("<cbc:CitySubdivisionName>").append(esc(blankToDash(party.district()))).append("</cbc:CitySubdivisionName>")
-              .append("<cbc:CityName>").append(esc(party.city())).append("</cbc:CityName>");
+        sb.append("      <cac:PostalAddress>\n");
+        sb.append("        <cbc:StreetName>").append(esc(party.address())).append("</cbc:StreetName>\n");
+        sb.append("        <cbc:CitySubdivisionName>").append(esc(blankToDash(party.district()))).append("</cbc:CitySubdivisionName>\n");
+        sb.append("        <cbc:CityName>").append(esc(blankToDash(party.city()))).append("</cbc:CityName>\n");
+        if (party.postalZone() != null && !party.postalZone().isBlank()) {
+            sb.append("        <cbc:PostalZone>").append(esc(party.postalZone())).append("</cbc:PostalZone>\n");
         }
-        sb.append("<cac:Country><cbc:Name>").append(esc(party.country() == null ? "Türkiye" : party.country())).append("</cbc:Name></cac:Country>");
-        sb.append("</cac:PostalAddress>\n");
+        sb.append("        <cac:Country><cbc:Name>").append(esc(party.country() == null ? "Türkiye" : party.country())).append("</cbc:Name></cac:Country>\n");
+        sb.append("      </cac:PostalAddress>\n");
         sb.append("      <cac:PartyTaxScheme><cac:TaxScheme><cbc:Name>").append(esc(party.taxOffice())).append("</cbc:Name></cac:TaxScheme></cac:PartyTaxScheme>\n");
-        sb.append("    </cac:Party>\n");
-        sb.append("  </").append(tag).append(">\n");
+        boolean anyContact = notBlank(party.phone()) || notBlank(party.fax()) || notBlank(party.email());
+        if (anyContact) {
+            sb.append("      <cac:Contact>\n");
+            if (notBlank(party.phone())) {
+                sb.append("        <cbc:Telephone>").append(esc(party.phone())).append("</cbc:Telephone>\n");
+            }
+            if (notBlank(party.fax())) {
+                sb.append("        <cbc:Telefax>").append(esc(party.fax())).append("</cbc:Telefax>\n");
+            }
+            if (notBlank(party.email())) {
+                sb.append("        <cbc:ElectronicMail>").append(esc(party.email())).append("</cbc:ElectronicMail>\n");
+            }
+            sb.append("      </cac:Contact>\n");
+        }
         return sb.toString();
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 
     private static BigDecimal nz(BigDecimal v) {
