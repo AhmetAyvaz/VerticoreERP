@@ -15,7 +15,7 @@ function lifecycleLabel(status: string, ed: string): { label: string; cls: strin
   if (ed === 'CONFIRMED') return { label: 'KESİNLEŞTİ', cls: 'status-approved' }
   if (ed === 'PENDING') return { label: 'CEVAP BEKLENİYOR', cls: 'status-badge-blue' }
   if (status === 'POSTED') return { label: 'ONAYLANDI', cls: 'status-approved' }
-  return { label: 'KAYDEDİLDİ', cls: 'status-badge-amber' }
+  return { label: 'TASLAK', cls: 'status-badge-amber' }
 }
 
 /**

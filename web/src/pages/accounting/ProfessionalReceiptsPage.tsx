@@ -10,7 +10,7 @@ import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 
-const STATUS_LABEL: Record<string, string> = { DRAFT: 'KAYDEDİLDİ', POSTED: 'ONAYLANDI', CANCELLED: 'İPTAL EDİLDİ' }
+const STATUS_LABEL: Record<string, string> = { DRAFT: 'TASLAK', POSTED: 'ONAYLANDI', CANCELLED: 'İPTAL EDİLDİ' }
 
 /** bkz. "Tüm e-Dönüşüm Modülleri" 2.A - status (iş/muhasebe) + edocumentStatus (e-belge) → 7 statü. */
 function lifecycle(r: ProfessionalReceipt): { label: string; cls: string } {
@@ -21,7 +21,7 @@ function lifecycle(r: ProfessionalReceipt): { label: string; cls: string } {
   if (ed === 'CONFIRMED') return { label: 'KESİNLEŞTİ', cls: 'status-approved' }
   if (ed === 'PENDING') return { label: 'CEVAP BEKLENİYOR', cls: 'status-badge-blue' }
   if (st === 'POSTED') return { label: 'ONAYLANDI', cls: 'status-approved' }
-  return { label: 'KAYDEDİLDİ', cls: 'status-badge-amber' }
+  return { label: 'TASLAK', cls: 'status-badge-amber' }
 }
 
 const TYPE_LABEL: Record<string, string> = { SMM: 'e-SMM', MUSTAHSIL: 'e-Müstahsil' }
@@ -165,7 +165,7 @@ export function ProfessionalReceiptsPage() {
       header: 'Durum',
       accessor: (r) => lifecycle(r).label,
       filterType: 'enum',
-      enumOptions: ['KAYDEDİLDİ', 'ONAYLANDI', 'CEVAP BEKLENİYOR', 'KESİNLEŞTİ', 'REDDEDİLDİ / HATA', 'İPTAL EDİLDİ'],
+      enumOptions: ['TASLAK', 'ONAYLANDI', 'CEVAP BEKLENİYOR', 'KESİNLEŞTİ', 'REDDEDİLDİ / HATA', 'İPTAL EDİLDİ'],
       width: '150px',
       render: (r) => {
         const lc = lifecycle(r)

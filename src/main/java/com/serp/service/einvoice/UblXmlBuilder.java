@@ -819,10 +819,10 @@ public class UblXmlBuilder {
         x.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         x.append("<CreditNote xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2\"")
                 .append(" xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"")
-                .append(" xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"")
-                .append(" xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\">\n");
-        x.append("  <ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent></ext:ExtensionContent>")
-                .append("</ext:UBLExtension></ext:UBLExtensions>\n");
+                .append(" xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\">\n");
+        // bkz. PROGRESS madde 153 (Faz 2) — Uyumsoft XSD reddi: "ExtensionContent has incomplete
+        // content (##other:* expected)". BOŞ <ext:UBLExtensions> geçersiz; imzayı (ds:Signature)
+        // Uyumsoft Mali Mühür ile kendisi ekler → gönderilen belgede UBLExtensions HİÇ verilmez.
         x.append("  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>\n");
         x.append("  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>\n");
         x.append("  <cbc:ProfileID>EARSIVBELGE</cbc:ProfileID>\n");

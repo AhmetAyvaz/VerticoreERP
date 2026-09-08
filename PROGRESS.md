@@ -2696,8 +2696,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `mapUyumsoftInvoiceStatus` VoucherStatus/ProducerReceiptStatus enum'larını tanır artık
       (`Signed`→KESİNLEŞTİ, `*Canceled`/`Deleted`→RED).
     - Test: `UblXmlBuilderTest` +3, `UyumsoftEInvoiceClientTest` +2. `mvn -o test` **513/513**.
-    - **Canlı test bekleniyor** (fatura/irsaliye'de olduğu gibi GİB Şematron ince ayarı iterasyonu
-      gerekebilir).
+  - **CANLI 1. iterasyon** — e-SMM SOAP çağrısı GİB'e ULAŞTI ve işlendi (yapı DOĞRU), 2 gerçek hata:
+    - **e-SMM**: `"makbuz numarası daha önce kullanılmış ve başarılı olmuş"`. Kök neden: test
+      portalı hesabı (VKN 9000068418) PAYLAŞIMLI; `gibInvoiceSerialId` sıralı düşük no üretiyordu
+      (`SMM2026000000019`) → başka test kullanıcılarınca yakılmış. Çözüm: 16 haneli GİB belge
+      no'sunun 9 haneli sıra bloğu artık **ETTN (UUID) türevi** (`BigInteger(ettn,16) mod 1e9`) —
+      makbuz başına kararlı, pratikte küresel benzersiz. (`ProfessionalReceiptService.sendToGib`)
+    - **e-Müstahsil**: Uyumsoft XSD reddi `"ExtensionContent has incomplete content"`. Kök neden:
+      BOŞ `<ext:UBLExtensions>` geçersiz. Çözüm: gönderilen `<CreditNote>`'da UBLExtensions HİÇ
+      verilmez (imzalı extension'ı Uyumsoft Mali Mühür ile ekler). (`buildEMustahsilCreditNoteXml`)
+    - **Statü etiketi**: DRAFT artık "KAYDEDİLDİ" değil **"TASLAK"** (liste + form + filtre).
+    - `mvn -o test` yeşil, `npm run build` temiz. **2. canlı iterasyon bekleniyor.**
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

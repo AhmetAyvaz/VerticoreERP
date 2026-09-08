@@ -193,7 +193,17 @@ public class ProfessionalReceiptService {
         var party = new com.serp.service.einvoice.UblXmlBuilder.Party(
                 r.getPartyTckn(), r.getPartyName(), null, null);
 
-        String xml = ublXmlBuilder.buildProfessionalReceiptXml(r.getReceiptNumber(), ettn, r.getReceiptDate(), smm,
+        // bkz. PROGRESS madde 153 (Faz 2) — Uyumsoft GİB reddi: "makbuz numarası daha önce
+        // kullanılmış". Test portalı hesabı (VKN 9000068418) PAYLAŞIMLIDIR; sıralı düşük makbuz
+        // no'ları ("SMM2026000000019") başka test kullanıcılarınca yakılmış olur. Bu yüzden 16
+        // haneli GİB belge no'sunun 9 haneli sıra bloğu ETTN (UUID) türevidir → makbuz başına
+        // KARARLI (yeniden gönderimde aynı), ama pratikte küresel BENZERSİZ.
+        String seq = new java.math.BigInteger(ettn.replace("-", ""), 16)
+                .mod(java.math.BigInteger.valueOf(1_000_000_000L)).toString();
+        String gibDocId = (smm ? "SMM" : "MUS") + r.getReceiptDate().getYear()
+                + "0".repeat(Math.max(0, 9 - seq.length())) + seq;
+
+        String xml = ublXmlBuilder.buildProfessionalReceiptXml(gibDocId, ettn, r.getReceiptDate(), smm,
                 seller, party, r.getDescription(),
                 r.getGrossAmount(), r.getVatRate(), r.getVatAmount(), r.getWithholdingAmount(), r.getNetPayable());
 
