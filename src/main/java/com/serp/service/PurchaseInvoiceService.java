@@ -297,6 +297,9 @@ public class PurchaseInvoiceService {
                 invoice.getInvoiceProfile(), xml);
 
         invoice.setEfaturaUuid(uuid);
+        // bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik seri no (satış tarafıyla SİMETRİK).
+        invoice.setGibInvoiceNumber(
+                UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
         invoice.setEfaturaSentAt(LocalDateTime.now());
         if (result.success()) {
             invoice.setEfaturaStatus(EfaturaStatus.PENDING);

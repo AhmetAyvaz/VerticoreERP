@@ -676,7 +676,7 @@ public class UblXmlBuilder {
      * harf öneki 3 karaktere tamamlanır, yıl {@code issueDate}'ten alınır (numaradaki yıl bloğu
      * ayıklanır), kalan rakamlar son 9 haneye sıfır-dolgulanır. Zaten kanonik ise dokunulmaz.
      */
-    static String gibInvoiceSerialId(String raw, LocalDate issueDate) {
+    public static String gibInvoiceSerialId(String raw, LocalDate issueDate) {
         String year = String.valueOf(issueDate != null ? issueDate.getYear() : java.time.Year.now().getValue());
         String compact = raw == null ? "" : raw.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]", "");
         if (compact.matches("[A-Z0-9]{3}[0-9]{13}")) {

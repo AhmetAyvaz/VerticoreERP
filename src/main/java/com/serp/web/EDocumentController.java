@@ -2,8 +2,10 @@ package com.serp.web;
 
 import com.serp.domain.edocument.EDocumentIntegrationDetail;
 import com.serp.domain.edocument.EDocumentType;
+import com.serp.repository.CompanyRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.edocument.EDocumentDetailService;
+import com.serp.service.edocument.OfficialHtmlBranding;
 import java.time.LocalDateTime;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -24,9 +26,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class EDocumentController {
 
     private final EDocumentDetailService detailService;
+    private final CompanyRepository companyRepository;
+    private final OfficialHtmlBranding officialHtmlBranding;
 
-    public EDocumentController(EDocumentDetailService detailService) {
+    public EDocumentController(EDocumentDetailService detailService, CompanyRepository companyRepository,
+            OfficialHtmlBranding officialHtmlBranding) {
         this.detailService = detailService;
+        this.companyRepository = companyRepository;
+        this.officialHtmlBranding = officialHtmlBranding;
     }
 
     public record EDocumentDetailDto(Long id, String documentType, Long documentId, String ettn,
@@ -71,7 +78,12 @@ public class EDocumentController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Bu belge için entegratörden resmi XSLT çıktısı henüz alınmadı (yerel şablon kullanılır).");
         }
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(d.getOfficialXsltHtml());
+        // bkz. PROGRESS madde 153 - entegratörün döndürdüğü resmi HTML'deki imza/mühür damgası
+        // kaldırılır + logo firma logosuyla (yoksa VertiCore) değiştirilir.
+        String companyLogo = companyRepository.findById(CurrentUser.get().companyId())
+                .map(c -> c.getLogoDataUri()).orElse(null);
+        String branded = officialHtmlBranding.rebrand(d.getOfficialXsltHtml(), companyLogo);
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(branded);
     }
 
     private EDocumentIntegrationDetail require(String documentType, Long documentId) {

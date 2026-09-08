@@ -29,6 +29,20 @@ public class EDocumentDetailService {
         return repository.findByCompanyIdAndDocumentTypeAndDocumentId(companyId, type, documentId);
     }
 
+    /** bkz. PROGRESS madde 153 — liste ekranı sütunları ("ETTN" / "GİB Belge No") için toplu çekim:
+     * {@code documentId -> detay}. */
+    public java.util.Map<Long, EDocumentIntegrationDetail> findAll(Long companyId, EDocumentType type,
+            java.util.Collection<Long> documentIds) {
+        if (documentIds == null || documentIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, EDocumentIntegrationDetail> map = new java.util.HashMap<>();
+        for (EDocumentIntegrationDetail d : repository.findByCompanyIdAndDocumentTypeAndDocumentIdIn(companyId, type, documentIds)) {
+            map.put(d.getDocumentId(), d);
+        }
+        return map;
+    }
+
     /**
      * Durum sorgusu / resmi çıktı için entegratör tarafı belge kimliği. Uyumsoft gönderim yanıtındaki
      * {@code InvoiceIdentity/@Id} (envelopeId olarak saklanır) varsa onu, yoksa GİB belge no'yu, o da

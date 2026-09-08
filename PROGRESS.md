@@ -2567,6 +2567,30 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       kullanır (tutarlı). e-SMM/e-Müstahsil de `buildInvoiceXml` üzerinden aynı normalizasyonu alır.
     - Test: `UblXmlBuilderTest` +2 (`gibInvoiceSerialIdMatchesSchematronFormat`,
       `buildInvoiceXmlEmitsSchematronCompliantDocumentId`). `mvn -o test` **494/494**, `npm run build` temiz.
+  - **e-Belge görsel markası + PDF indir + Fatura tablosu GİB alanları** ✅ (aynı oturum; kullanıcı
+    isteği — ekran görüntüsünde işaretlenmiş imza damgası + logo değişimi + PDF akışı + tablo sütunları):
+    - **`OfficialHtmlBranding`** (yeni) — entegratörün (`GetOutboxInvoiceView`) döndürdüğü RESMİ
+      e-Belge XSLT HTML'inde: `alt="Firma İmzası"` `<img>` (imza/mühür damgası) TAMAMEN kaldırılır;
+      `alt="Firma Logo"` `<img>` src'si firma logosuyla (yoksa **VertiCore** ürün logosu —
+      `src/main/resources/branding/verticore-logo.png` → data URI) değiştirilir; GİB amblemi
+      (`alt="E-Fatura Logo"`) dokunulmaz. `EDocumentController.officialHtml` artık bu markalı
+      HTML'i döndürür. Test: `OfficialHtmlBrandingTest` (5).
+    - **`Company.logoDataUri`** (`V153`) — firma logosu (tam data URI); `CompanyProfileDto` +
+      `GET /api/company/profile` ile FE'ye açılır (yükleme ekranı ayrı görev). Yerel şablonlar
+      (`EInvoiceOfficialTemplate`) satıcı bloğunda `company?.logoDataUri || verticoreLogo` gösterir.
+    - **`invoices.gib_invoice_number` + `purchase_invoices.gib_invoice_number`** (`V153`) —
+      `sendToGib` anında `UblXmlBuilder.gibInvoiceSerialId(...)` ile üretilip kalıcı yazılır
+      (XML'e giden `<cbc:ID>` ile AYNI). `InvoiceDto`/`PurchaseInvoiceDto` += `gibInvoiceNumber`.
+    - **`EDocumentViewerModal`**: "PDF / Yazdır" butonu + `autoPrint` — resmi XSLT iframe'ini
+      doğrudan yazdırır (tarayıcı "PDF'e kaydet"); yoksa yerel şablon. Fatura Listesi'ndeki
+      "PDF İndir" ikonu artık iç detay modalını değil **e-Belge (resmi fatura şeması)** modalını
+      açıp otomatik yazdırır (satış + satın alma).
+    - **Tablo sütunları** (kullanıcı isteği): Satış Faturaları + Satın Alma Faturaları →
+      "GİB Fatura No" + "ETTN"; Satış/Satın Alma İrsaliye Listesi + e-SMM/e-Müstahsil ekranı →
+      "GİB Belge No" + "ETTN" (bu son üçü `e_document_integration_details`'ten toplu çekilir —
+      Uyumsoft entegrasyonu tamamlanınca otomatik dolar, şimdilik "-"). Yeni repo yöntemi
+      `findByCompanyIdAndDocumentTypeAndDocumentIdIn` + `EDocumentDetailService.findAll`.
+    - `mvn -o test` **499/499**, `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

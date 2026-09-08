@@ -70,6 +70,11 @@ public class PurchaseInvoice {
     @Column(name = "efatura_uuid", length = 100)
     private String efaturaUuid;
 
+    /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (satış
+     * {@code Invoice.gibInvoiceNumber} ile SİMETRİK). */
+    @Column(name = "gib_invoice_number", length = 20)
+    private String gibInvoiceNumber;
+
     @Column(name = "efatura_send_error", columnDefinition = "TEXT")
     private String efaturaSendError;
 

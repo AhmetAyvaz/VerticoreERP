@@ -47,6 +47,7 @@ public class PurchaseInvoiceMapper {
         dto.setPaymentStatus(invoice.getPaymentStatus());
         dto.setRemainingBalance(invoice.getRemainingBalance());
         dto.setGibEttn(invoice.getEfaturaUuid());
+        dto.setGibInvoiceNumber(invoice.getGibInvoiceNumber());
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
         dto.setJournalWarning(invoice.getJournalWarning());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());

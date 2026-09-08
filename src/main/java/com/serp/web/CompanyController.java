@@ -43,6 +43,7 @@ public class CompanyController {
         dto.setWebsite(c.getWebsite());
         dto.setMersisNo(c.getMersisNo());
         dto.setTradeRegistryNo(c.getTradeRegistryNo());
+        dto.setLogoDataUri(c.getLogoDataUri());
         return dto;
     }
 }

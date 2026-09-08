@@ -68,6 +68,8 @@ public class DeliveryNoteController {
     private final com.serp.service.SystemParameterService systemParameterService;
     private final com.serp.repository.SalesOrderRepository salesOrderRepository;
     private final com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
+    /** bkz. PROGRESS madde 153 — liste ekranı "ETTN" / "GİB Belge No" sütunları için. */
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -87,7 +89,9 @@ public class DeliveryNoteController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             com.serp.service.SystemParameterService systemParameterService,
             com.serp.repository.SalesOrderRepository salesOrderRepository,
-            com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository) {
+            com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+        this.eDocumentDetailService = eDocumentDetailService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
         this.deliveryNoteToInvoiceService = deliveryNoteToInvoiceService;
@@ -126,7 +130,27 @@ public class DeliveryNoteController {
                 }
             }
         }
-        return deliveryNotes.stream().map(dn -> enrich(deliveryNoteMapper.toDto(dn), dn, productById)).toList();
+        List<DeliveryNoteDto> dtos = deliveryNotes.stream()
+                .map(dn -> enrich(deliveryNoteMapper.toDto(dn), dn, productById))
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+        // bkz. PROGRESS madde 153 — "ETTN" / "GİB Belge No" sütunları (e-İrsaliye entegrasyonu
+        // tamamlanınca otomatik dolar; şimdilik çoğu satırda boş).
+        java.util.Map<Long, com.serp.domain.edocument.EDocumentIntegrationDetail> edocs =
+                eDocumentDetailService.findAll(companyId, com.serp.domain.edocument.EDocumentType.DESPATCH_ADVICE,
+                        dtos.stream().map(DeliveryNoteDto::getId).toList());
+        for (DeliveryNoteDto dto : dtos) {
+            com.serp.domain.edocument.EDocumentIntegrationDetail d = edocs.get(dto.getId());
+            if (d == null) {
+                continue;
+            }
+            if (d.getGibDocumentNumber() != null) {
+                dto.setGibDocumentNumber(d.getGibDocumentNumber());
+            }
+            if ((dto.getEttn() == null || dto.getEttn().isBlank()) && d.getEttn() != null) {
+                dto.setEttn(d.getEttn());
+            }
+        }
+        return dtos;
     }
 
     @GetMapping("/{id}")

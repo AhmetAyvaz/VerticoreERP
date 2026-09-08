@@ -130,6 +130,12 @@ export function InvoiceListPage() {
   // fatura alanlarına birebir sahip olmayan, adapte edilmiş CreditNote nesneleri gösterebilir -
   // resmi UBL şablonu yalnızca GERÇEK fatura verisiyle çağrılır.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<Invoice | null>(null)
+  // bkz. PROGRESS madde 153 - "PDF İndir" e-Belge modalını açıp resmi fatura şemasını yazdırır.
+  const [eBelgeAutoPrint, setEBelgeAutoPrint] = useState(false)
+  const openEBelge = (invoice: Invoice, print: boolean) => {
+    setEBelgeAutoPrint(print)
+    setEBelgeInvoice(invoice)
+  }
   // bkz. PROGRESS madde 114 bölüm 3 - "Tahsilat Ekle"de cari alacaklıysa açılan Mahsup/Manuel modalı.
   const [offsetInvoice, setOffsetInvoice] = useState<Invoice | null>(null)
   // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" drawer'ı (Teklif→Sipariş→İrsaliye→Fatura).
@@ -432,6 +438,20 @@ export function InvoiceListPage() {
       width: 'minmax(110px, 0.8fr)',
       render: (i) => `${money(i.grandTotal)} ${i.currency ?? 'TRY'}`,
     },
+    // bkz. PROGRESS madde 153 - kullanıcı isteği: fatura tablolarına GİB Fatura No + ETTN sütunları.
+    {
+      key: 'gibInvoiceNumber',
+      header: 'GİB Fatura No',
+      accessor: (i) => i.gibInvoiceNumber ?? '-',
+      width: 'minmax(150px, 1fr)',
+    },
+    {
+      key: 'gibEttn',
+      header: 'ETTN',
+      accessor: (i) => i.gibEttn ?? '-',
+      width: 'minmax(240px, 1.4fr)',
+      render: (i) => <span style={{ fontFamily: 'monospace', fontSize: '0.8em' }}>{i.gibEttn ?? '-'}</span>,
+    },
     {
       key: 'status',
       header: 'Durum',
@@ -640,10 +660,10 @@ export function InvoiceListPage() {
               )}
               {eState === 'GIB_ONAYLANDI' && (
                 <>
-                  <button type="button" title="E-Belge Gör" onClick={() => setEBelgeInvoice(invoice)}>
+                  <button type="button" title="E-Belge Gör" onClick={() => openEBelge(invoice, false)}>
                     <FileScan size={16} />
                   </button>
-                  <button type="button" title="PDF İndir / Yazdır" onClick={() => onPrint(invoice)}>
+                  <button type="button" title="PDF İndir / Yazdır" onClick={() => openEBelge(invoice, true)}>
                     <Download size={16} />
                   </button>
                   <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
@@ -692,7 +712,17 @@ export function InvoiceListPage() {
         <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPrint(detail)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const inv = detail
+                  setDetail(null)
+                  // bkz. madde 153 - GİB onaylıysa resmi e-Belge şemasını, değilse iç detay yazdırma.
+                  if (inv && classify(inv) === 'GIB_ONAYLANDI') openEBelge(inv, true)
+                  else if (inv) onPrint(inv)
+                }}
+              >
                 <Printer size={14} /> Yazdır / PDF (e-Fatura Görüntüle)
               </button>
             </div>
@@ -819,7 +849,11 @@ export function InvoiceListPage() {
           documentType="SALES_INVOICE"
           documentId={eBelgeInvoice.id}
           title={`E-Fatura ${eBelgeInvoice.invoiceNumber}`}
-          onClose={() => setEBelgeInvoice(null)}
+          autoPrint={eBelgeAutoPrint}
+          onClose={() => {
+            setEBelgeInvoice(null)
+            setEBelgeAutoPrint(false)
+          }}
           fallback={
             <EInvoiceOfficialTemplate
               invoice={eBelgeInvoice}

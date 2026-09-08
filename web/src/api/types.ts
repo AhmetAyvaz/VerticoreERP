@@ -805,6 +805,8 @@ export interface DeliveryNote {
    * e-İrsaliye Visual Template" master prompt bölüm 4.5 (V42) - resmi GİB e-İrsaliye şablonunun
    * ETTN'i. Bu alan eklenmeden ÖNCE oluşturulmuş irsaliyelerde `undefined` kalır. */
   ettn?: string
+  /** bkz. PROGRESS madde 153 — GİB Belge No (e-İrsaliye entegrasyonu tamamlanınca otomatik dolar). */
+  gibDocumentNumber?: string
   items: DeliveryNoteItem[]
 
   /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
@@ -925,6 +927,8 @@ export interface ProfessionalReceipt {
   status?: 'DRAFT' | 'POSTED' | 'CANCELLED'
   /** bkz. "Tüm e-Dönüşüm Modülleri" - e-belge yaşam döngüsü (status'tan ortogonal). */
   ettn?: string | null
+  /** bkz. PROGRESS madde 153 — GİB Belge No (e-SMM/e-Müstahsil entegrasyonu tamamlanınca otomatik dolar). */
+  gibDocumentNumber?: string | null
   edocumentStatus?: 'NONE' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
   edocumentSentAt?: string | null
   edocumentError?: string | null
@@ -1246,6 +1250,8 @@ export interface Invoice {
 
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
   gibEttn?: string
+  /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (örn. FAT2026000000086). */
+  gibInvoiceNumber?: string
   /** bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE
    * EKRANLARI REFACTORING" master prompt bölüm 1 "Statü Güncellemesi" - salt-okunur, türetilmiş
    * 'NONE' | 'PARTIAL' | 'FULL' etiketi. */
@@ -1342,6 +1348,8 @@ export interface PurchaseInvoice {
 
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */
   gibEttn?: string
+  /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (satış ile SİMETRİK). */
+  gibInvoiceNumber?: string
   /** bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 1 - InvoiceDto.returnStatus
    * ile AYNI (SİMETRİK). */
   returnStatus?: 'NONE' | 'PARTIAL' | 'FULL'
@@ -1887,6 +1895,9 @@ export interface CompanyProfile {
   website?: string
   mersisNo?: string
   tradeRegistryNo?: string
+  /** bkz. PROGRESS madde 153 — e-Belge / fatura PDF markası için firma logosu (tam data URI);
+   * boşsa VertiCore ürün logosu kullanılır. */
+  logoDataUri?: string
 }
 
 /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master

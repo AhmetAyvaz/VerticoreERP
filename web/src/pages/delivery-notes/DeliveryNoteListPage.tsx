@@ -409,6 +409,21 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         enumOptions: Object.values(DESPATCH_STATE_LABELS),
         render: (n) => <span className={`status-badge ${DESPATCH_STATE_BADGE_CLASS[classifyDespatch(n)]}`}>{DESPATCH_STATE_LABELS[classifyDespatch(n)]}</span>,
       },
+      // bkz. PROGRESS madde 153 - kullanıcı isteği: ETTN + GİB Belge No sütunları (e-İrsaliye
+      // Uyumsoft entegrasyonu tamamlanınca otomatik dolar; şimdilik çoğu satırda "-").
+      {
+        key: 'gibDocumentNumber',
+        header: 'GİB Belge No',
+        accessor: (n) => n.gibDocumentNumber ?? '-',
+        filterType: 'text',
+      },
+      {
+        key: 'ettn',
+        header: 'ETTN',
+        accessor: (n) => n.ettn ?? '-',
+        filterType: 'text',
+        render: (n) => <span style={{ fontFamily: 'monospace', fontSize: '0.8em' }}>{n.ettn ?? '-'}</span>,
+      },
       {
         // bkz. PROGRESS madde 118 bölüm 3/4 - TÜM listelerde ortak tek "Bağlı Belgeler" kolonu
         // (eski ayrı "Bağlı Sipariş" vb. kolonlar yerine). Tıklayınca ortak zincir drawer'ı.

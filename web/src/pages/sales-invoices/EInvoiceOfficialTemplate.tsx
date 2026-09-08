@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { Printer } from 'lucide-react'
+import verticoreLogo from '../../assets/verticore-logo.png'
 import type { CompanyProfile, Customer, Invoice, Supplier } from '../../api/types'
 
 /**
@@ -89,6 +90,14 @@ export function EInvoiceOfficialTemplate({
 
       <div className="edespatch-official-header">
         <div className="edo-col edo-sender">
+          {/* bkz. PROGRESS madde 153 - firma logosu (yoksa VertiCore ürün logosu). */}
+          {senderIsCompany && (
+            <img
+              src={company?.logoDataUri || verticoreLogo}
+              alt="Logo"
+              style={{ maxHeight: 46, maxWidth: 190, marginBottom: 6, objectFit: 'contain' }}
+            />
+          )}
           <div className="edo-label">GÖNDEREN</div>
           <strong>{senderTitle ?? '-'}</strong>
           <div>{senderAddress ?? '-'}</div>

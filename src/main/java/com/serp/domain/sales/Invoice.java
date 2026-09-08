@@ -186,6 +186,12 @@ public class Invoice {
     @Column(name = "efatura_uuid", length = 100)
     private String efaturaUuid;
 
+    /** bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik fatura seri no'su (örn.
+     * {@code FAT2026000000086}); {@code sendToGib}'de {@code UblXmlBuilder.gibInvoiceSerialId}
+     * ile üretilip kalıcı yazılır. Görüntüleme amaçlı (Fatura Listesi "GİB Fatura No" sütunu). */
+    @Column(name = "gib_invoice_number", length = 20)
+    private String gibInvoiceNumber;
+
     /** bkz. kullanicinin "GİB'e Gönder... gerçek UBL-TR XML... entegratöre POST" talimati (V65) -
      * son gonderim denemesinin HTTP hatasi/istisna metni (basarili gonderimde temizlenir). */
     @Column(name = "efatura_send_error", columnDefinition = "TEXT")

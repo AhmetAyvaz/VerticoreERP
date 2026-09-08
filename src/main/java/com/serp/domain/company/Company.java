@@ -62,4 +62,10 @@ public class Company {
 
     @Column(name = "postal_code", length = 10)
     private String postalCode;
+
+    /** bkz. PROGRESS madde 153 — e-Belge resmi görsel / PDF markası için firma logosu (tam bir
+     * {@code data:image/...;base64,...} URI). Boşsa VertiCore ürün logosu fallback kullanılır
+     * ({@link com.serp.service.edocument.OfficialHtmlBranding}). Yükleme ekranı ayrı bir görevdir. */
+    @Column(name = "logo_data_uri", columnDefinition = "TEXT")
+    private String logoDataUri;
 }

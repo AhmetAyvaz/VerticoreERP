@@ -116,6 +116,12 @@ export function PurchaseInvoiceListPage() {
   const [printMode, setPrintMode] = useState(false)
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<PurchaseInvoice | null>(null)
+  // bkz. PROGRESS madde 153 - "PDF İndir" e-Belge (resmi fatura şeması) modalını açıp yazdırır.
+  const [eBelgeAutoPrint, setEBelgeAutoPrint] = useState(false)
+  const openEBelge = (invoice: PurchaseInvoice, print: boolean) => {
+    setEBelgeAutoPrint(print)
+    setEBelgeInvoice(invoice)
+  }
   // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
   const { hasPermission } = usePermissions()
@@ -262,6 +268,13 @@ export function PurchaseInvoiceListPage() {
     setPrintMode(true)
   }
 
+  // bkz. PROGRESS madde 153 - e-Belge modalı açılınca (PDF İndir yolu) resmi şablonu yazdır.
+  useEffect(() => {
+    if (!eBelgeInvoice || !eBelgeAutoPrint) return
+    const t = setTimeout(() => window.print(), 450)
+    return () => clearTimeout(t)
+  }, [eBelgeInvoice, eBelgeAutoPrint])
+
   useEffect(() => {
     if (detail && printMode) {
       const timer = setTimeout(() => {
@@ -343,6 +356,18 @@ export function PurchaseInvoiceListPage() {
       accessor: (i) => i.grandTotal ?? 0,
       filterType: 'numberRange',
       render: (i) => `${money(i.grandTotal)} ${i.currency ?? 'TRY'}`,
+    },
+    // bkz. PROGRESS madde 153 - kullanıcı isteği: fatura tablolarına GİB Fatura No + ETTN sütunları.
+    {
+      key: 'gibInvoiceNumber',
+      header: 'GİB Fatura No',
+      accessor: (i) => i.gibInvoiceNumber ?? '-',
+    },
+    {
+      key: 'gibEttn',
+      header: 'ETTN',
+      accessor: (i) => i.gibEttn ?? '-',
+      render: (i) => <span style={{ fontFamily: 'monospace', fontSize: '0.8em' }}>{i.gibEttn ?? '-'}</span>,
     },
     {
       key: 'status',
@@ -528,10 +553,10 @@ export function PurchaseInvoiceListPage() {
               )}
               {eState === 'GIB_ONAYLANDI' && (
                 <>
-                  <button type="button" title="E-Belge Gör" onClick={() => setEBelgeInvoice(invoice)}>
+                  <button type="button" title="E-Belge Gör" onClick={() => openEBelge(invoice, false)}>
                     <FileScan size={16} />
                   </button>
-                  <button type="button" title="PDF İndir / Yazdır" onClick={() => onPrint(invoice)}>
+                  <button type="button" title="PDF İndir / Yazdır" onClick={() => openEBelge(invoice, true)}>
                     <Download size={16} />
                   </button>
                   <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
@@ -692,7 +717,14 @@ export function PurchaseInvoiceListPage() {
         </Modal>
       )}
       {eBelgeInvoice && (
-        <Modal title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`} onClose={() => setEBelgeInvoice(null)} wide>
+        <Modal
+          title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`}
+          onClose={() => {
+            setEBelgeInvoice(null)
+            setEBelgeAutoPrint(false)
+          }}
+          wide
+        >
           <EInvoiceOfficialTemplate
             invoice={purchaseInvoiceToEBelgeShape(eBelgeInvoice)}
             direction="PURCHASE"

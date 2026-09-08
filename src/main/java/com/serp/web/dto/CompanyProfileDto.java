@@ -20,4 +20,7 @@ public class CompanyProfileDto {
     private String website;
     private String mersisNo;
     private String tradeRegistryNo;
+    /** bkz. PROGRESS madde 153 — e-Belge / fatura PDF markası için firma logosu (tam data URI);
+     * boşsa frontend VertiCore ürün logosunu kullanır. */
+    private String logoDataUri;
 }

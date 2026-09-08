@@ -150,6 +150,16 @@ export function ProfessionalReceiptsPage() {
     },
     { key: 'vatAmount', header: 'KDV', accessor: (r) => r.vatAmount ?? 0, width: '120px', render: (r) => money(r.vatAmount) },
     { key: 'netPayable', header: 'Net Ödenen', accessor: (r) => r.netPayable ?? 0, width: '130px', render: (r) => money(r.netPayable) },
+    // bkz. PROGRESS madde 153 - kullanıcı isteği: GİB Belge No + ETTN (Uyumsoft e-SMM/e-Müstahsil
+    // entegrasyonu tamamlanınca otomatik dolar; şimdilik çoğu satırda "-").
+    { key: 'gibDocumentNumber', header: 'GİB Belge No', accessor: (r) => r.gibDocumentNumber ?? '-', filterType: 'text' },
+    {
+      key: 'ettn',
+      header: 'ETTN',
+      accessor: (r) => r.ettn ?? '-',
+      filterType: 'text',
+      render: (r) => <span style={{ fontFamily: 'monospace', fontSize: '0.8em' }}>{r.ettn ?? '-'}</span>,
+    },
     {
       key: 'status',
       header: 'Durum',
