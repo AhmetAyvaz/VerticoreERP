@@ -449,16 +449,17 @@ public class SalesInvoiceService {
                 invoice.getInvoiceProfile(), xml);
 
         invoice.setEfaturaUuid(uuid);
-        // bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik seri no (XML'e yazılan ile AYNI);
-        // Fatura Listesi "GİB Fatura No" sütunu ve e-Belge görselinde gösterilir.
-        invoice.setGibInvoiceNumber(
-                UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
         invoice.setEfaturaSentAt(LocalDateTime.now());
         if (result.success()) {
             invoice.setEfaturaStatus(EfaturaStatus.PENDING);
             invoice.setEfaturaSendError(null);
             invoice.setEfaturaProvider(
                     eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()));
+            // bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik seri no (XML'e yazılan ile AYNI);
+            // yalnız BAŞARILI gönderimde yazılır (reddedilen faturada "GİB Fatura No" gösterilmesi
+            // kullanıcıyı belge GİB'e ulaşmış gibi yanıltıyordu).
+            invoice.setGibInvoiceNumber(
+                    UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
         } else {
             invoice.setEfaturaSendError(result.errorMessage());
         }

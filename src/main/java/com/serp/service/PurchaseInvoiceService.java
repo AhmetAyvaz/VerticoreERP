@@ -314,14 +314,14 @@ public class PurchaseInvoiceService {
                 invoice.getInvoiceProfile(), xml);
 
         invoice.setEfaturaUuid(uuid);
-        // bkz. PROGRESS madde 153 — GİB Şematron uyumlu kanonik seri no (satış tarafıyla SİMETRİK).
-        invoice.setGibInvoiceNumber(
-                UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
         invoice.setEfaturaSentAt(LocalDateTime.now());
         if (result.success()) {
             invoice.setEfaturaStatus(EfaturaStatus.PENDING);
             invoice.setEfaturaSendError(null);
             invoice.setEfaturaProvider(eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()));
+            // bkz. PROGRESS madde 153 — kanonik seri no yalnız BAŞARILI gönderimde (satış ile SİMETRİK).
+            invoice.setGibInvoiceNumber(
+                    UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
         } else {
             invoice.setEfaturaSendError(result.errorMessage());
         }

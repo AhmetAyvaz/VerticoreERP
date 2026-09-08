@@ -178,12 +178,15 @@ public class UyumsoftEInvoiceClient {
         String scenario = eArsiv ? "eArchive" : "Automated";
         String createUtc = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
         // bkz. Uyumsoft hatası "kullanıcının VKN'si gönderici (AccountingSupplierParty) alanındakinden
-        // farklıdır": e-Dönüşüm hesabının VKN'si ile faturadaki satıcı VKN'si AYNI olmalı. Test portalında
-        // ortak hesap VKN'si 9000068418; şirket kaydının VKN'si farklıysa `senderVkn` config'i ile ezilir
-        // (üretimde şirket VKN'si = hesap VKN'si olacağından boş bırakılır). Yalnız SATIŞ faturasında.
+        // farklıdır": e-Dönüşüm hesabının VKN'si ile faturadaki gönderici (AccountingSupplierParty) VKN'si
+        // AYNI olmalı. Test portalında ortak hesap VKN'si 9000068418; şirket kaydının VKN'si farklıysa
+        // `senderVkn` config'i ile ezilir (üretimde şirket VKN'si = hesap VKN'si olacağından boş bırakılır).
+        // bkz. PROGRESS madde 153 - Satın alma faturasında da (test portalında "GİB'e Gönder" denemesi)
+        // gönderici AccountingSupplierParty tedarikçidir; test portalı yine hesap VKN'si bekler.
         String innerBody = ublBody(ublXml);
         String senderVkn = ctx.get("senderVkn", "");
-        if (!senderVkn.isBlank() && kind == DocumentKind.SALES_INVOICE) {
+        if (!senderVkn.isBlank()
+                && (kind == DocumentKind.SALES_INVOICE || kind == DocumentKind.PURCHASE_INVOICE)) {
             innerBody = overrideSupplierVkn(innerBody, senderVkn);
         }
         StringBuilder invoiceInfo = new StringBuilder(512);

@@ -2618,6 +2618,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       faturası `eInvoiceState`'i yansıtır.
     - Test: `UblXmlBuilderTest` +3 (BillingReference emisyonu, iade-dışında yok, `isReturnType`).
       `mvn -o test` **502/502**, `npm run build` temiz.
+  - **Satın alma faturası GİB gönderimi: VKN uyuşmazlığı + yanıltıcı ETTN/GİB No** ✅ (aynı oturum;
+    kullanıcı: "satınalma faturası ... Uyumsoft belgeyi kabul etmedi ... kullanıcının VKN'si
+    AccountingSupplierParty alanındakinden farklıdır ... ama nasıl ETTN/GİB No oluştu, fatura gitti mi?"):
+    - **Kontrol sonucu**: `ALS-2026-000016` (id 94) → `efatura_status=NONE` (Gönderime Hazır) —
+      **GİB'e ULAŞMADI**. `efatura_send_error`'a Uyumsoft reddi yazıldı; kullanıcı tekrar deneyebilir.
+    - **VKN uyuşmazlığı**: `senderVkn` override'ı (test portalı ortak hesap VKN'si) eskiden yalnız
+      `SALES_INVOICE`'a uygulanıyordu; artık `PURCHASE_INVOICE`'a da (`UyumsoftEInvoiceClient.send`).
+    - **Yanıltıcı ETTN/GİB No**: `gibInvoiceNumber` gönderim denemesinden ÖNCE (result kontrol
+      edilmeden) yazılıyordu → reddedilen faturada da "GİB Fatura No" görünüp belge GİB'e ulaşmış gibi
+      yanıltıyordu. Artık yalnız `result.success()` olduğunda yazılır (satış + satın alma).
+      `efaturaUuid` yine denemeden önce yazılır (tekrar gönderimde AYNI UUID = duplicate ETTN önlenir).
+      Mevcut `ALS-2026-000016`'nın bayat `gib_invoice_number`'ı temizlendi.
+    - `mvn -o test` **502/502**, `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
