@@ -361,6 +361,9 @@ export interface InvoiceItem {
    * prompt bölüm 4.2/4.3 - "GELDİĞİ İRSALİYE" sütunu. */
   sourceDespatchId?: number
   sourceDespatchNumber?: string
+  /** bkz. PROGRESS madde 116/155 - kaynak sipariş/irsaliye KALEMİ (kilitli fiyat işareti). */
+  sourceOrderItemId?: number
+  sourceDeliveryNoteItemId?: number
   /** bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları. Frontend
    * `/api/v1/pricing/calculate-batch` sonucundan taşır; backend RULE-001/RULE-002 uyarınca
    * yalnızca DRAFT create/update'te yazar, onay sonrası dokunmaz. */

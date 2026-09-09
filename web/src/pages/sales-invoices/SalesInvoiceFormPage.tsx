@@ -493,17 +493,24 @@ export function SalesInvoiceFormPage() {
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
 
-  // bkz. PROGRESS madde 126 FAZ 5 (spec §2/RULE-001) - "Fiyatlandır": tüm ürün satırlarını
-  // backend Pricing Engine'ine gönderir; dönen net birim fiyatı satıra yazar, rozet/snapshot
-  // alanlarını satırda saklar. Fiyat hesabının TEK OTORİTESİ backend'dir - burada hiçbir
-  // fiyat/iskonto matematiği yapılmaz.
-  const handleRepricing = async () => {
+  // bkz. PROGRESS madde 155 FAZ 5 - "Belge Çağır" ile aktarılan satır: fiyat KİLİTLİ (kaynak
+  // belgeden gelir, Pricing Engine ÇALIŞMAZ, kullanıcı değiştiremez).
+  const isLockedLine = (it: FormItem) =>
+    !!(it.sourceDespatchId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
+
+  // bkz. PROGRESS madde 155 FAZ 5 (kullanıcı kararı) - manuel "Fiyatlandır" butonu KALDIRILDI;
+  // Pricing Engine cari/ürün/miktar değişiminde OTOMATİK (sessiz) çalışır. Fiyat hesabının TEK
+  // OTORİTESİ backend'dir - burada hiçbir fiyat/iskonto matematiği yapılmaz. Kilitli satırlar hariç.
+  const handleRepricing = async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent ?? false
     if (isReadOnly) return
     const targets = items
       .map((it, index) => ({ it, index }))
-      .filter(({ it }) => it.productId && Number(it.quantity) > 0)
+      .filter(({ it }) => it.productId && Number(it.quantity) > 0 && !isLockedLine(it))
     if (targets.length === 0) {
-      showNotification({ type: 'error', title: 'Fiyatlandırma', message: 'Fiyatlandırılacak (ürün + pozitif miktar) satır yok.' })
+      if (!silent) {
+        showNotification({ type: 'error', title: 'Fiyatlandırma', message: 'Fiyatlandırılacak (ürün + pozitif miktar) satır yok.' })
+      }
       return
     }
     setPricingBusy(true)
@@ -544,15 +551,37 @@ export function SalesInvoiceFormPage() {
         showNotification({ type: 'error', title: 'Fiyatlandırma - Engellendi', message: blocked.flatMap((r) => r.validationMessages ?? []).join(' ') || 'Bir veya daha fazla satır minimum fiyat/marj kuralını ihlal ediyor.' })
       } else if (warned.length > 0) {
         showNotification({ type: 'info', title: 'Fiyatlandırma - Uyarı', message: warned.flatMap((r) => r.validationMessages ?? []).join(' ') })
-      } else {
+      } else if (!silent) {
         showNotification({ type: 'success', title: 'Fiyatlandırıldı', message: `${results.length} satır güncellendi.` })
       }
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Fiyatlandırılamadı', message: err.response?.data?.message ?? 'Fiyat motoru çağrısı başarısız.' })
+      if (!silent) {
+        showNotification({ type: 'error', title: 'Fiyatlandırılamadı', message: err.response?.data?.message ?? 'Fiyat motoru çağrısı başarısız.' })
+      }
     } finally {
       setPricingBusy(false)
     }
   }
+
+  // bkz. PROGRESS madde 155 FAZ 5 - otomatik fiyatlandırma: cari / ürün / miktar / birim / tarih /
+  // döviz değişiminde (debounce) Pricing Engine sessiz çalışır. İmza fiyat/iskonto alanlarını
+  // İÇERMEZ → kendini tetiklemez. Kilitli (Belge Çağır) satırlar hariç.
+  const pricingSignature = JSON.stringify([
+    customerId,
+    invoiceDate,
+    currency,
+    items.map((it) => [it.productId, it.quantity, it.isSecondaryUnit, it.unitCode, isLockedLine(it)]),
+  ])
+  useEffect(() => {
+    if (isReadOnly) return
+    const hasReprisable = items.some((it) => it.productId && Number(it.quantity) > 0 && !isLockedLine(it))
+    if (!hasReprisable) return
+    const t = setTimeout(() => {
+      handleRepricing({ silent: true })
+    }, 600)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricingSignature])
 
   // bkz. PROGRESS madde 143 FAZ 4 - hediye ürün satırı: yeni 0 TL kalem, arka plan yeşil, fiyat kilitli.
   const addGiftRows = (gifts: PricingLineResult[], opts?: { pendingFulfillment?: boolean; clearProduct?: boolean }) => {
@@ -1197,7 +1226,13 @@ export function SalesInvoiceFormPage() {
                       )}
                     </td>
                     <td>
-                      <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
+                      {isLockedLine(item) ? (
+                        <span className="status-badge status-badge-gray" title="Fiyat kaynak belgeden kilitli geldi">
+                          🔒 Kaynak Belge Fiyatı
+                        </span>
+                      ) : (
+                        <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
+                      )}
                       {item.isPriceOverridden && (
                         <div style={{ marginTop: '0.25rem' }}>
                           <span className="status-badge status-badge-amber" style={{ marginBottom: '0.2rem', display: 'inline-block' }}>
@@ -1224,15 +1259,17 @@ export function SalesInvoiceFormPage() {
               })}
             </tbody>
           </table>
-          <div className="card-actions" style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="card-actions" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <button type="button" className="btn btn-secondary" onClick={addItemRow}>
               + Kalem Ekle
             </button>
-            {/* bkz. PROGRESS madde 126 FAZ 5 (spec §2, RULE-001) - fiyatları backend Pricing
-                Engine'den çöz (sözleşme/liste/kademe/iskonto zinciri + min fiyat/marj doğrulama). */}
-            <button type="button" className="btn btn-primary" onClick={handleRepricing} disabled={pricingBusy || isReadOnly}>
-              <Calculator size={14} /> {pricingBusy ? 'Fiyatlandırılıyor…' : 'Fiyatlandır'}
-            </button>
+            {/* bkz. PROGRESS madde 155 FAZ 5 - manuel "Fiyatlandır" butonu KALDIRILDI; Pricing Engine
+                cari/ürün/miktar değişiminde otomatik çalışır. */}
+            {pricingBusy && (
+              <span className="form-hint">
+                <Calculator size={12} /> Fiyatlandırılıyor…
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>

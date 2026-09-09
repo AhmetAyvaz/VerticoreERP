@@ -2759,6 +2759,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (gri/sarı/yeşil `X/Y (%N)`). Teklif Listesi → **SİPARİŞ DURUMU**; Sipariş Listesi → mevcut
     "Sevk Durumu" renkli rozete + yeni **FATURA DURUMU**; İrsaliye Listesi → yeni **FATURA DURUMU**.
     Sunucu toplamları short-close farkında. `npm run build` temiz.
+  - **[x] FAZ 5 — Fiyatlandırma otomasyonu** (kullanıcı kararı: butonu kaldır):
+    `SalesInvoiceFormPage` — manuel "Fiyatlandır" butonu KALDIRILDI. Pricing Engine artık
+    cari/ürün/miktar/birim/tarih/döviz değişiminde (600ms debounce, `pricingSignature` useEffect)
+    OTOMATİK + SESSİZ çalışır (yalnız BLOCKED/WARNING toast); imza fiyat/iskonto alanı içermez →
+    kendini tetiklemez. **Kilitli fiyat**: "Belge Çağır" ile aktarılan satır (`sourceOrderItemId` /
+    `sourceDeliveryNoteItemId` / `sourceDespatchId`) Pricing Engine'e GÖNDERİLMEZ, "🔒 Kaynak Belge
+    Fiyatı" rozeti gösterir. `InvoiceItemDto`+mapper `sourceOrderItemId`/`sourceDeliveryNoteItemId`
+    taşır; FE `InvoiceItem` tipine eklendi. Not: Sipariş/Teklif formları zaten Pricing Engine
+    kullanmıyor (ürün varsayılan fiyatı) — değişiklik yalnız faturada.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

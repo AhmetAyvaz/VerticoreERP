@@ -63,6 +63,9 @@ public class InvoiceItemDto {
      * `sourceDespatchNumber` salt-okunur, sunucu tarafında çözülür (Product alanlarıyla AYNI
      * ilke). Manuel oluşturulan (irsaliyesiz) faturalarda ikisi de null. */
     private Long sourceDespatchId;
+    /** bkz. PROGRESS madde 116/155 - kaynak sipariş/irsaliye KALEMİ (kilitli fiyat işareti). */
+    private Long sourceOrderItemId;
+    private Long sourceDeliveryNoteItemId;
     private String sourceDespatchNumber;
 
     // bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5).
