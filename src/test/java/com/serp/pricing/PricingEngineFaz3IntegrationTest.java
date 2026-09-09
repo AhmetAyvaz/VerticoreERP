@@ -542,6 +542,14 @@ class PricingEngineFaz3IntegrationTest {
     }
 
     private PriceList defaultList(PriceType type) {
+        // ux_price_lists_company_type_default kısmi-benzersiz indeksi: şirket+tip başına tek
+        // varsayılan. Paylaşımlı DB'de UI'dan eklenmiş bir varsayılan olabilir; @Transactional
+        // testi için geçici olarak düşürülür (test sonunda rollback ile geri gelir).
+        em.createNativeQuery("UPDATE price_lists SET is_default = false WHERE company_id = :c "
+                        + "AND price_type = :t AND is_default = true")
+                .setParameter("c", COMPANY)
+                .setParameter("t", type.name())
+                .executeUpdate();
         PriceList pl = new PriceList();
         pl.setCompanyId(COMPANY);
         pl.setCode("F3-PL-" + (seq++));

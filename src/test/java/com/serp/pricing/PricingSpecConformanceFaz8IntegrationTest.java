@@ -521,6 +521,12 @@ class PricingSpecConformanceFaz8IntegrationTest {
     }
 
     private PriceList defaultList() {
+        // ux_price_lists_company_type_default: şirket+tip başına tek varsayılan. Paylaşımlı DB'de
+        // UI'dan eklenmiş bir varsayılan olabilir; @Transactional testi için geçici düşürülür.
+        em.createNativeQuery("UPDATE price_lists SET is_default = false WHERE company_id = :c "
+                        + "AND price_type = 'SALES' AND is_default = true")
+                .setParameter("c", COMPANY)
+                .executeUpdate();
         PriceList pl = new PriceList();
         pl.setCompanyId(COMPANY);
         pl.setCode("F8-PL-" + (seq++));
