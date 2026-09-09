@@ -2845,6 +2845,45 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       · 5 kural doğrulandı: yatay scroll YOK · simetrik 2-kolon üst form · İrsaliye lojistik
         4-grid label çakışması yok · dar iskonto girişleri (52px) · dip toplam sağ alt tek kart.
       Commit `f2372b4`. `npm run build` + `tsc -b` temiz. **HARD REFRESH gerekli.**
+    - **[x] FAZ 8 — EVRENSEL CANLI FİYAT MOTORU + split-iskonto + Cari Anlaşma revizyonu**
+      (kullanıcı "MASTER REFACTORING PROMPT"; kök neden: Sipariş formunda anlaşma %15 iskontosu
+      hiç gelmiyor):
+      - **KÖK NEDEN (backend `PricingEngine.calculateLine`)**: taban fiyat ürün kartından (`PRODUCT_
+        CARD`) geldiğinde, anlaşma indirim kuralı uygulansa bile sonucun `priceSourceType`'ı
+        `PRODUCT_CARD` + `agreementId` null kalıyordu → `PricingOverrideService.reconcileLine`
+        bunu "düz ürün kartı sapması" sayıp `passthrough(clientPrice)`'a düşürüyor, indirimi
+        SİLİYORDU. Fix: indirim zincirinde anlaşma kuralı varsa `priceSourceType=
+        "COMMERCIAL_AGREEMENT"` + `agreementId`/`agreementVersion`/`priceRuleId` set edilir.
+      - **SPLIT-İSKONTO MODELİ**: anlaşma YÜZDE iskontosu artık birim fiyata GÖMÜLMEZ.
+        `LineResult.discountRate1/2/3` (öncelik sıralı: yüksek priority → İSK 1, düşük → İSK 2) +
+        `discountAmountPerUnit` (TUTAR iskontoları). `baseUnitPrice` liste fiyatı olarak kalır.
+        `LinePricing` + `reconcileLine` bu alanları taşır (`hasEngineDiscounts()`).
+        `SalesOrderService`/`SalesOfferService.applySplitPricing`: motor anlaşma iskontosu
+        çözünce satıra liste fiyatı + İSK %'leri yazar (kullanıcının elle girdiği iskonto
+        korunur). `SalesInvoiceController` `serverSplit` yolu.
+      - **4 SATIŞ FORMU EŞİT** (`OrderFormPage` / `OfferFormPage` / `DeliveryNoteFormPage` /
+        `SalesInvoiceFormPage`): müşteri + ürün + miktar değişince `/api/v1/pricing/calculate-
+        batch` 500ms debounce → Birim Fiyat (liste) + İSK 1/2/3 % + "Sözleşme: %15" rozeti
+        OTOMATİK. Eskiden yalnız Fatura formunda vardı. `applyPricingResult` helper; `pricing.ts`
+        + `types.ts` yeni alanlar. İrsaliye: İSK UI'da gizli, payload'da taşınır (fatura
+        matrahına yansır).
+      - **ÇOKLU ANLAŞMA**: `discountRules` `calculationOrder ASC, priority DESC` sıralı → ilk
+        yüzde İSK 1, ikinci İSK 2.
+      - **BELGE ÇAĞIR**: dönüşüm servisleri (FAZ 4A `copyIntegrity`) `discount1/2/3` + `unitPrice`
+        zaten birebir taşıyor; kaynak belge artık bu alanları dolu tuttuğu için zincir bozulmaz.
+      - **CARİ ANLAŞMA FORMU** (`AgreementDetailPage` + `CommercialAgreementService`): "Bağlı
+        Fiyat Listesi" alanı/ilişkisi KALDIRILDI (`priceListId` formdan set edilmez, kolon
+        şemada kalır); "Sözleşme No" otomatik `AGR-{yıl}-NNNNNN` (`resolveNo` +
+        `countByCompanyIdAndAgreementNoStartingWith`); "Kapsam Hedefi" dinamik (Tüm Ürünler=pasif ·
+        Kategori/Ürün Grubu=kategori SearchableSelect · Ürün=ürün SearchableSelect — ham ID input
+        kaldırıldı); "Değer" hücresi KURAL TİPİ'ne göre birim eki (% / para birimi) + 0-100
+        validation; Miktar Kademesi'nde Min/Maks zorunlu.
+      - **FOLLOW-UP**: PROMOTIONAL_FREE "X alana Y bedelsiz" (kampanya motoru işi); agreement
+        `price_list_id` kolonu + `PricingEngine.resolvePriceList` agreement-linked-list dalının
+        tam kaldırılması (şimdilik şemada kalıyor).
+      - Testler: **526/526 yeşil** (sıfır regresyon), `npm run build` + `tsc -b` temiz.
+      - Commit'ler: backend `3744df4`, frontend `9d77359`. **CANLI TARAYICI QA bekliyor**
+        (oturum backend restart'ta düştü; kullanıcı login + "er v1" anlaşmasını resume etmeli).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
