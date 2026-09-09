@@ -2773,6 +2773,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     aktarımda karışık kaynak tipi (İrsaliye + Sipariş) reddeder ("aynı türde ... birleştirilebilir").
     Sipariş→Sipariş dönüşüm yolu YOK (yapısal olarak yasak). Test: `SourceDocumentTransferF3Test`
     (4 — kısmi aktarım, kalan aşımı reddi, karışık tip reddi, farklı cari reddi).
+  - **Tam suite**: `mvn -o test` **518 yeşil / 525**. 7 hata (`PricingEngineFaz3` 3 +
+    `PricingSpecConformanceFaz8` 4) madde 155 REGRESYONU DEĞİL — paylaşımlı test DB'sinde
+    dışarıdan (çalışan backend UI'ı) eklenmiş kalıntı bir varsayılan SALES fiyat listesi
+    (`price_lists` id 2154, ad "de", `is_default=true`, 2026-09-09 10:35) `ux_price_lists_company_
+    type_default` kısmi-benzersiz indeksini işgal ediyor; pricing testlerinin `defaultList()`
+    fixture'ı çakışıyor. Temiz checkout'ta da kırılır. (Aynı DB'de 2026-09-07'den kalma "s" adlı
+    ikinci kalıntı liste var — `is_default` olmadığından test kırmıyordu.) Kalıntı satır silinince
+    7 test yeşile döner.
   - **[~] FAZ 4 — 4 form UI standardizasyonu** (KISMİ): `DeliveryNoteFormPage` lojistik alanları
     (şoför/plaka/taşıyıcı/dorse/kap/teslim alan/konsinye — 13 alan) varsayılan KAPALI
     "🚚 Lojistik, Araç ve Taşıyıcı Bilgileri" `<details>` akordiyonuna alındı (spec 2.2). "Belge
