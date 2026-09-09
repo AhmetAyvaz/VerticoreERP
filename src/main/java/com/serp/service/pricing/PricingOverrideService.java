@@ -174,6 +174,15 @@ public class PricingOverrideService {
     }
 
     private LineResult safeReference(OverrideCheck c) {
+        // bkz. PROGRESS madde 155 FAZ 9 — silinmiş/eksik/başka-şirket ürünlü satır için motoru HİÇ
+        // çağırma: PricingEngine.calculate @Transactional olduğundan fırlattığı istisna dış YAZMA
+        // tx'ini "rollback-only" işaretler → belge kaydı opak UnexpectedRollbackException ile patlar.
+        if (c.productId == null
+                || productRepository.findById(c.productId)
+                        .filter(p -> c.companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
+                        .isEmpty()) {
+            return null;
+        }
         LineInput in = new LineInput();
         in.setProductId(c.productId);
         in.setQuantity(c.quantity);
