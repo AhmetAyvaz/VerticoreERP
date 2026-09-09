@@ -2895,6 +2895,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         · Sipariş→Fatura "Belge Çağır" dönüşümü: `unitPrice=117` · `discount1=15` ·
           `lineTotal=2506.14` — SIFIR DRIFT.
         · Otomatik sözleşme no: `AGR-2026-000001` üretildi ✅.
+    - **[~] FAZ 9 — SALES MODULE UI LAYOUT, DOCUMENT FLOW & STATE MANAGEMENT**
+      (kullanıcı "CRITICAL REFACTORING DIRECTIVE"; 4 clarification kararı: tam istemci-taraflı
+      Belge Çağır · e-Belge alanları "Gelişmiş" akordiyona · İrsaliye parasal (Birim Fiyat dahil,
+      istemci-hesap) · Not sol kolon sonuna):
+      - **[x] "Belge Çağır" İSTEMCİ-TARAFLI** (`BelgeCagirModal` + backend): modal artık backend'de
+        belge OLUŞTURMAZ; `onImported(lines)` ile seçili kaynak kalemleri forma verir. Kalemler
+        state'e eklenir (kaynak "🔗 …" rozetli, ürün/fiyat/iskonto KİLİTLİ, miktar düzenlenebilir,
+        satır silinebilir). Modal butonu her zaman açık, `+ Kalem Ekle` her zaman aktif.
+      - **[x] GECİKMELİ STAT MUTASYONU** (`OfferOrderLinkService`): Teklif ancak Sipariş KAYDEDİLİNCE
+        `CONVERTED_TO_ORDER` (kısmi ise `ACCEPTED` kalır); Sipariş İPTAL/silme → Teklif geri
+        `ACCEPTED` (geçerlilik geçmişse `EXPIRED`). `SalesOfferToOrderService.convert*` artık kendi
+        linklemesini yapmıyor (sync üzerinden). `SourceDocumentDto.Line` += discount3/lot/seri/SKT/not.
+      - **[x] Sipariş formu**: onImported wiring · Cari/Para Birimi/Plasiyer teklif çağrılınca
+        kilitli (Sipariş Tarihi/Çıkış Deposu/PO No serbest) · kilitli satır motora gitmez ·
+        Not/Açıklama sol kolon sonuna (kompakt).
+      - **[x] Teklif formu**: "Revizyon No" kaldırıldı · Not/Açıklama sol kolon sonuna.
+      - **[x] İrsaliye formu (kısmi)**: "Sipariş Seçimi" çoklu dropdown KALDIRILDI → Belge Çağır ·
+        onImported (sourceOrderItemId + İSK 1/2/3 + KDV + lot/seri payload'da).
+      - **[x] Fatura formu (kısmi)**: onImported (ORDER/DELIVERY_NOTE → source kalem ref).
+      - **[ ] KALAN**: İrsaliye — üst bar (FormPageHeader/Kaydet üste) · lojistik akordiyon kaldır
+        + inline · "2. Şoför Ekle" toggle · Kap/Taşıma Şekli/Teslim Alan → "⚙️ e-Belge / Gelişmiş"
+        akordiyonu · kalem tablosuna Birim Fiyat + İSK 1/2/KDV/Net Tutar kolonları + Genel Toplam
+        kartı. Fatura — "İrsaliye Bilgisi Ekle" + e-Arşiv bloğu tek "⚙️ e-Belge" akordiyonuna ·
+        "Sipariş Seçimi" dropdown kaldır · Fatura Oluştur butonu üste · Not sol kolona · Fatura
+        Tarihi/Senaryosu import'ta korunur (doğrula). Tüm formlarda dikey padding sıkılaştır
+        (1080p scroll'suz özet). Canlı tarayıcı QA.
+      - Testler: 20/20 hedefli backend yeşil · `npm run build` + `tsc -b` temiz.
+      - Commit'ler: `ada2156` (backend link) · `350a298` (istemci import) · `d1ead79` (teklif).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
