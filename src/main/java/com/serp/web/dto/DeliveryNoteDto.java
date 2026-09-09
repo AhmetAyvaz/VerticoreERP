@@ -78,4 +78,8 @@ public class DeliveryNoteDto {
     private java.time.LocalDateTime integratorSentAt;
     /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
     private java.util.List<RelatedDocumentDto> relatedDocuments = new java.util.ArrayList<>();
+
+    // bkz. PROGRESS madde 155 FAZ 1/6 - FATURA DURUMU süreç izleme kolonu
+    private java.math.BigDecimal invoiceableQuantityTotal;
+    private java.math.BigDecimal invoicedQuantityTotal;
 }

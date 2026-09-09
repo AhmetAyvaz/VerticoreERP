@@ -2753,6 +2753,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Aktar" → oluşan taslağa yönlendirir). `OrderFormPage` / `DeliveryNoteFormPage` /
     `SalesInvoiceFormPage` başlığına "🔗 Belge Çağır" butonu (yeni belge, salt-okunur değilse).
     Test: `SourceDocumentTransferF3Test` (2). `npm run build` temiz.
+  - **[x] FAZ 6 — Süreç İzleme kolonları** (mevcut evrak statülerine DOKUNMADAN):
+    `OrderDto`/`OfferDto` zaten süreç toplamları taşıyordu (FAZ 1); `DeliveryNoteDto` +
+    `invoiceableQuantityTotal`/`invoicedQuantityTotal` (mapper). Yeni `components/ProgressBadge.tsx`
+    (gri/sarı/yeşil `X/Y (%N)`). Teklif Listesi → **SİPARİŞ DURUMU**; Sipariş Listesi → mevcut
+    "Sevk Durumu" renkli rozete + yeni **FATURA DURUMU**; İrsaliye Listesi → yeni **FATURA DURUMU**.
+    Sunucu toplamları short-close farkında. `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

@@ -7,6 +7,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
+import { ProgressBadge } from '../../components/ProgressBadge'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
@@ -161,6 +162,20 @@ export function OfferListPage({
       width: '150px',
       render: (o) => <span className={statusBadgeClass(o.status)}>{OFFER_STATUS_LABELS[o.status ?? ''] ?? o.status}</span>,
     },
+    // bkz. PROGRESS madde 155 FAZ 6 - SİPARİŞ DURUMU süreç izleme (mevcut DURUM'a dokunmadan)
+    ...(kind === 'SALES'
+      ? [
+          {
+            key: 'orderStatus',
+            header: 'Sipariş Durumu',
+            accessor: (o: Offer) =>
+              (o.totalQuantity ?? 0) > 0 ? Math.round(((o.orderedQuantityTotal ?? 0) / (o.totalQuantity ?? 1)) * 100) : 0,
+            width: '150px',
+            render: (o: Offer) =>
+              (o.totalQuantity ?? 0) === 0 ? '-' : <ProgressBadge done={o.orderedQuantityTotal} total={o.totalQuantity} />,
+          } as ColumnDef<Offer>,
+        ]
+      : []),
     {
       key: 'relatedDocuments',
       header: 'Bağlı Belgeler',

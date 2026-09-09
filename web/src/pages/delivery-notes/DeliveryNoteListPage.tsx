@@ -9,6 +9,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { ProgressBadge } from '../../components/ProgressBadge'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { todayLocalDate } from '../../utils/date'
 import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
@@ -408,6 +409,20 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         filterType: 'enum',
         enumOptions: Object.values(DESPATCH_STATE_LABELS),
         render: (n) => <span className={`status-badge ${DESPATCH_STATE_BADGE_CLASS[classifyDespatch(n)]}`}>{DESPATCH_STATE_LABELS[classifyDespatch(n)]}</span>,
+      },
+      // bkz. PROGRESS madde 155 FAZ 6 - FATURA DURUMU süreç izleme (GİB evrak durumuna dokunmadan)
+      {
+        key: 'invoiceStatus',
+        header: 'Fatura Durumu',
+        accessor: (n) =>
+          (n.invoiceableQuantityTotal ?? 0) > 0
+            ? Math.round(((n.invoicedQuantityTotal ?? 0) / (n.invoiceableQuantityTotal ?? 1)) * 100)
+            : 0,
+        width: '150px',
+        render: (n) =>
+          (n.invoiceableQuantityTotal ?? 0) === 0 ? '-' : (
+            <ProgressBadge done={n.invoicedQuantityTotal} total={n.invoiceableQuantityTotal} />
+          ),
       },
       // bkz. PROGRESS madde 153 - kullanıcı isteği: ETTN + GİB Belge No sütunları (e-İrsaliye
       // Uyumsoft entegrasyonu tamamlanınca otomatik dolar; şimdilik çoğu satırda "-").

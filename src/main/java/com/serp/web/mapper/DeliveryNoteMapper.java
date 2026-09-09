@@ -81,6 +81,17 @@ public class DeliveryNoteMapper {
             items.add(itemDto);
         }
         dto.setItems(items);
+        // bkz. PROGRESS madde 155 FAZ 1/6 - FATURA DURUMU toplamları
+        java.math.BigDecimal invAble = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal invDone = java.math.BigDecimal.ZERO;
+        for (com.serp.domain.deliverynote.DeliveryNoteItem it : deliveryNote.getItems()) {
+            invAble = invAble.add(it.getInvoiceableQuantity() == null ? java.math.BigDecimal.ZERO : it.getInvoiceableQuantity());
+            invDone = invDone.add(it.isInvoiceShortClosed()
+                    ? it.getInvoiceableQuantity()
+                    : (it.getInvoicedQuantity() == null ? java.math.BigDecimal.ZERO : it.getInvoicedQuantity()));
+        }
+        dto.setInvoiceableQuantityTotal(invAble);
+        dto.setInvoicedQuantityTotal(invDone);
         try {
             dto.setRelatedDocuments(documentChainService.relatedSummary(
                     deliveryNote.getCompanyId(), com.serp.service.DocumentChainService.DELIVERY_NOTE, deliveryNote.getId()));

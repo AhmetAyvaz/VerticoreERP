@@ -6,10 +6,11 @@ import type { Order } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
+import { ProgressBadge } from '../../components/ProgressBadge'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
-import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
+import { type ModuleKind, ORDER_STATUS_LABELS, money, statusBadgeClass } from './orderShared'
 import { BulkOrderActionsBar } from './BulkOrderActionsBar'
 import { OrderConvertModal } from './OrderConvertModal'
 
@@ -120,14 +121,25 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       accessor: (o) => fulfillmentRatio(o).pct,
       width: '150px',
       render: (o) => {
-        const f = fulfillmentRatio(o)
-        return (
-          <span title={`${qty(f.done)} / ${qty(f.total)}`}>
-            {f.total === 0 ? '-' : `${qty(f.done)} / ${qty(f.total)} (%${f.pct})`}
-          </span>
-        )
+        // bkz. PROGRESS madde 155 FAZ 6 - sunucu toplamları (short-close farkında) varsa onları kullan.
+        const total = o.totalQuantity ?? fulfillmentRatio(o).total
+        const done = kind === 'SALES' ? (o.dispatchedQuantityTotal ?? fulfillmentRatio(o).done) : fulfillmentRatio(o).done
+        return total === 0 ? '-' : <ProgressBadge done={done} total={total} />
       },
     },
+    ...(kind === 'SALES'
+      ? [
+          {
+            key: 'invoiceStatus',
+            header: 'Fatura Durumu',
+            accessor: (o: Order) =>
+              (o.totalQuantity ?? 0) > 0 ? Math.round(((o.invoicedQuantityTotal ?? 0) / (o.totalQuantity ?? 1)) * 100) : 0,
+            width: '150px',
+            render: (o: Order) =>
+              (o.totalQuantity ?? 0) === 0 ? '-' : <ProgressBadge done={o.invoicedQuantityTotal} total={o.totalQuantity} />,
+          } as ColumnDef<Order>,
+        ]
+      : []),
     {
       key: 'relatedDocuments',
       header: 'Bağlı Belgeler',

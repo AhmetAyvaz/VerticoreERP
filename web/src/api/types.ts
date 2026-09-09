@@ -822,6 +822,9 @@ export interface DeliveryNote {
   gibErrorMessage?: string
   integratorSentAt?: string
   relatedDocuments?: RelatedDocument[]
+  // bkz. PROGRESS madde 155 FAZ 1/6 - FATURA DURUMU süreç izleme
+  invoiceableQuantityTotal?: number
+  invoicedQuantityTotal?: number
 }
 
 export interface CreditNoteItem {
@@ -2297,6 +2300,9 @@ export interface Offer {
   discountTotal?: number
   vatTotal?: number
   grandTotal?: number
+  // bkz. PROGRESS madde 155 FAZ 1/6 - SİPARİŞ DURUMU süreç izleme
+  totalQuantity?: number
+  orderedQuantityTotal?: number
   items: OfferItem[]
   relatedDocuments?: RelatedDocument[]
 }
@@ -2378,6 +2384,11 @@ export interface Order {
   linkedDeliveryNoteCount?: number
   linkedInvoiceCount?: number
   relatedDocuments?: RelatedDocument[]
+  // bkz. PROGRESS madde 155 FAZ 1/6 - SEVK / FATURA DURUMU süreç izleme + Short-Close
+  shortClosed?: boolean
+  totalQuantity?: number
+  dispatchedQuantityTotal?: number
+  invoicedQuantityTotal?: number
 }
 
 // ── PROGRESS madde 117 (Plasiyer / Satış Temsilcisi) ─────────────────────────
