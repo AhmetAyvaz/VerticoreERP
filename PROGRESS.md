@@ -2895,7 +2895,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         · Sipariş→Fatura "Belge Çağır" dönüşümü: `unitPrice=117` · `discount1=15` ·
           `lineTotal=2506.14` — SIFIR DRIFT.
         · Otomatik sözleşme no: `AGR-2026-000001` üretildi ✅.
-    - **[~] FAZ 9 — SALES MODULE UI LAYOUT, DOCUMENT FLOW & STATE MANAGEMENT**
+    - **[x] FAZ 9 — SALES MODULE UI LAYOUT, DOCUMENT FLOW & STATE MANAGEMENT**
       (kullanıcı "CRITICAL REFACTORING DIRECTIVE"; 4 clarification kararı: tam istemci-taraflı
       Belge Çağır · e-Belge alanları "Gelişmiş" akordiyona · İrsaliye parasal (Birim Fiyat dahil,
       istemci-hesap) · Not sol kolon sonuna):
@@ -2937,11 +2937,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         · Sipariş İPTAL → Teklif **geri ACCEPTED**, convertedOrderId null, orderedQty [0,0]. ✅
         · İrsaliye + Fatura formları: üst aksiyon barı, akordiyonlar, monetary kolonlar, Genel
           Toplam kartı görsel OK. Fatura düz create regresyon OK (FAT-2026-000101 → sil).
-      - **[ ] KALAN (küçük)**: dikey padding daha da sıkılaştır (1080p — kısmen) · e-Arşiv İnternet
-        Satışı akordiyonunu "⚙️ e-Belge" ile birleştir · "+ 2. Şoför Ekle" butonunun grid'deki
-        boş hücrede yalnız durması (kozmetik).
+      - **[x] Polish** (`826fe34`): `.doc-header`/`.field-grid-4`/`FormCard` dikey boşluklar küçültüldü
+        (1080p'de dip toplam daha erken görünür) · "+ 2. Şoför Ekle" butonu grid hücresinden çıkarıldı
+        · e-Arşiv İnternet Satışı akordiyonu `.form-accordion` + "⚙️" ile tutarlı.
       - Testler: **526/526 backend yeşil** (sıfır regresyon) · `npm run build` + `tsc -b` temiz.
-      - Commit'ler: `ada2156` · `350a298` · `d1ead79` · `3ccd124` · `abd8e85` · `e12a5ec` (motor fix).
+      - Commit'ler: `ada2156` · `350a298` · `d1ead79` · `3ccd124` · `abd8e85` · `e12a5ec` (motor fix)
+        · `826fe34` (polish). **FAZ 9 KAPANDI.**
       - **NOT**: paylaşımlı test DB'sinde ürün 22 (Bardak) soft-delete edilmişti (16:38 oturum
         aktivitesi veya non-transactional bir test) → geri yüklendi (`UPDATE products SET
         is_deleted=false WHERE id=22`). madde 155 regresyonu DEĞİL.
