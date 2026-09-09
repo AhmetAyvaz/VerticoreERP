@@ -6,6 +6,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Driver, Order, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
+import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DateField } from '../../components/DateField'
@@ -72,6 +73,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   // bir/birden fazlasını seçip kalemlerini irsaliyeye aktarır (Fatura formundaki desenle simetrik).
   const [customerOrders, setCustomerOrders] = useState<Order[]>([])
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
+  const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // Durum Bazlı Yetkilendirme Kontrolü (State Guard): TASLAK olmayan bir kayıt bu forma
   // `?editId=` ile geldiğinde SALT OKUNUR render edilir (JournalEntryDetailPage.tsx'teki
@@ -339,7 +341,32 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           <ArrowLeft size={16} /> Listeye Don
         </button>
         <h2 style={{ margin: 0 }}>{editId ? `${title} - ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : title}</h2>
+        {direction === 'SALES' && !editId && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => setBelgeCagirOpen(true)}
+          >
+            🔗 Belge Çağır (Açık Siparişler)
+          </button>
+        )}
       </div>
+      {belgeCagirOpen && (
+        <BelgeCagirModal
+          targetType="DELIVERY_NOTE"
+          customerId={partyId ? Number(partyId) : null}
+          currency="TRY"
+          warehouseId={warehouseId ? Number(warehouseId) : null}
+          documentDate={deliveryDate}
+          onClose={() => setBelgeCagirOpen(false)}
+          onTransferred={(r) => {
+            setBelgeCagirOpen(false)
+            showNotification({ type: 'success', title: 'Aktarıldı', message: `${r.number} irsaliye taslağı oluşturuldu.` })
+            navigate(`/sales/delivery-notes/form?editId=${r.id}`)
+          }}
+        />
+      )}
       <div className="card">
         <form onSubmit={onSubmit}>
           <div className="card-field-grid">

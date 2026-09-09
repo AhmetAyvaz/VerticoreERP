@@ -139,6 +139,21 @@ public class DeliveryNoteToInvoiceService {
 
     @Transactional
     public Invoice convertToSalesInvoice(List<Long> deliveryNoteIds, LocalDate invoiceDate) {
+        return convertToSalesInvoice(deliveryNoteIds, invoiceDate, java.util.Map.of());
+    }
+
+    /**
+     * bkz. PROGRESS madde 155 FAZ 3 ("Belge Çağır") - çoklu irsaliye + kalem-bazlı miktarla tek
+     * faturada birleştirme. {@code lineQuantities} (irsaliye kalemi id → fatura miktarı) boşsa
+     * her irsaliyenin TÜM (kabul edilen) miktarı faturalanır ve irsaliye INVOICED işaretlenir
+     * (mevcut davranış); doluysa yalnızca haritadaki kalemler ve miktarlar (kalan fatura miktarını
+     * AŞAMAZ), irsaliye durumu DEĞİŞTİRİLMEZ (kısmi faturalama — kalan `invoiced_quantity` ile izlenir).
+     */
+    @Transactional
+    public Invoice convertToSalesInvoice(List<Long> deliveryNoteIds, LocalDate invoiceDate,
+            java.util.Map<Long, BigDecimal> lineQuantities) {
+        java.util.Map<Long, BigDecimal> lineQty = lineQuantities == null ? java.util.Map.of() : lineQuantities;
+        boolean partial = !lineQty.isEmpty();
         List<DeliveryNote> deliveryNotes = loadOpenDeliveryNotes(deliveryNoteIds);
         DeliveryNote first = deliveryNotes.get(0);
 
@@ -162,6 +177,17 @@ public class DeliveryNoteToInvoiceService {
         BigDecimal vat = BigDecimal.ZERO;
         for (DeliveryNote deliveryNote : deliveryNotes) {
             for (DeliveryNoteItem dnItem : deliveryNote.getItems()) {
+                // bkz. PROGRESS madde 155 FAZ 3 - kalem-bazlı miktar (Belge Çağır); boşsa tam (kabul edilen) miktar.
+                BigDecimal qty = partial
+                        ? lineQty.getOrDefault(dnItem.getId(), BigDecimal.ZERO)
+                        : effectiveQuantity(dnItem);
+                if (qty == null || qty.signum() <= 0) {
+                    continue;
+                }
+                if (partial && qty.compareTo(dnItem.getRemainingInvoiceQuantity()) > 0) {
+                    throw new BusinessRuleViolationException(
+                            "Fatura miktarı kalan irsaliye miktarını aşamaz (kalem #" + dnItem.getId() + ").");
+                }
                 Product product = productRepository
                         .findById(dnItem.getProductId())
                         .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + dnItem.getProductId()));
@@ -180,10 +206,10 @@ public class DeliveryNoteToInvoiceService {
                                 "quantity", effectiveQuantity(dnItem) == null ? "" : effectiveQuantity(dnItem),
                                 "unit_price", unitPrice));
                 BigDecimal vatRate = resolveVatRate(product, true);
-                LineTotals totals = PricingCalculator.computeLine(effectiveQuantity(dnItem), unitPrice, null, null, vatRate);
+                LineTotals totals = PricingCalculator.computeLine(qty, unitPrice, null, null, vatRate);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
-                invoiceItem.setQuantity(effectiveQuantity(dnItem));
+                invoiceItem.setQuantity(qty);
                 invoiceItem.setUnitPrice(unitPrice);
                 // bkz. "İADE FATURALARI STOK HAREKETLERİ..." master prompt bölüm 2 - satış
                 // ANINDAKİ ürün maliyeti snapshot'ı (SalesInvoiceController#create ile AYNI ilke).
@@ -217,8 +243,12 @@ public class DeliveryNoteToInvoiceService {
         Invoice savedInvoice = invoiceRepository.save(invoice);
 
         for (DeliveryNote deliveryNote : deliveryNotes) {
-            deliveryNote.setStatus(DeliveryNoteStatus.INVOICED);
-            deliveryNoteRepository.save(deliveryNote);
+            // bkz. PROGRESS madde 155 FAZ 3 - kısmi faturalamada irsaliye OPEN kalır (kalan
+            // `invoiced_quantity`/`RemainingInvoiceQuantity` ile izlenir, fatura ONAYINDA güncellenir).
+            if (!partial) {
+                deliveryNote.setStatus(DeliveryNoteStatus.INVOICED);
+                deliveryNoteRepository.save(deliveryNote);
+            }
             invoiceDeliveryNoteRepository.save(new InvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
         }
 

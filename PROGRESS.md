@@ -2739,8 +2739,20 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     ön-filtresi: cari + para birimi eşleşmesi. Ayrıca: `DeliveryNoteToInvoiceService` +
     `SalesOrderToInvoiceService.directInvoiceRemaining` + `SalesOrderToDeliveryNoteService`
     short-close farkında yapıldı; DN→Fatura dönüşümü `source_delivery_note_item_id` işaretler.
-    Test: `SourceDocumentServiceF2Test` (3). Not: çoklu-kaynak + kalem-bazlı "Aktar" orkestrasyonu
-    FAZ 3'te (modal ile birlikte).
+    Test: `SourceDocumentServiceF2Test` (3).
+  - **[x] FAZ 3 — "Belge Çağır" modal + aktarım orkestrasyonu**:
+    Backend: `SourceDocumentTransferService` + `POST /api/sales/source-documents/transfer` —
+    seçili kaynak kalemleri seçili miktarlarla TEK hedef TASLAĞI oluşturur; mevcut dönüşüm
+    servislerine kalem-bazlı overload'larla delege: `SalesOfferToOrderService.convertLines`
+    (yeni — çoklu teklif + kısmi miktar → tek sipariş, `ordered_quantity` artışı, tam tükenirse
+    CONVERTED_TO_ORDER), `SalesOrderToDeliveryNoteService.convertMany(...,lineQuantities)` +
+    `SalesOrderToInvoiceService.convertMany(...,lineQuantities)` + `DeliveryNoteToInvoiceService
+    .convertToSalesInvoice(...,lineQuantities)` (yeni overload'lar — boş harita = eski davranış;
+    kısmi faturalamada irsaliye OPEN kalır). Frontend: `components/BelgeCagirModal.tsx` (sekmeli,
+    akordiyon belge listesi, kalem seçimi + düzenlenebilir aktarılacak miktar, "Seçilen Kalemleri
+    Aktar" → oluşan taslağa yönlendirir). `OrderFormPage` / `DeliveryNoteFormPage` /
+    `SalesInvoiceFormPage` başlığına "🔗 Belge Çağır" butonu (yeni belge, salt-okunur değilse).
+    Test: `SourceDocumentTransferF3Test` (2). `npm run build` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

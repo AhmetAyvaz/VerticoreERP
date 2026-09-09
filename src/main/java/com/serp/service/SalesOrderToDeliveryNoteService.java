@@ -133,9 +133,21 @@ public class SalesOrderToDeliveryNoteService {
      */
     @Transactional
     public DeliveryNote convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate deliveryDate) {
+        return convertMany(companyId, userId, orderIds, deliveryDate, java.util.Map.of());
+    }
+
+    /**
+     * bkz. PROGRESS madde 155 FAZ 3 ("Belge Çağır") - çoklu sipariş + kalem-bazlı miktarla tek
+     * irsaliyede birleştirme. {@code lineQuantities} (sipariş kalemi id → sevk miktarı) boşsa her
+     * kalemin TÜM kalan sevk miktarı; doluysa yalnızca haritadaki kalemler (kalanı AŞAMAZ).
+     */
+    @Transactional
+    public DeliveryNote convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate deliveryDate,
+            java.util.Map<Long, BigDecimal> lineQuantities) {
         if (orderIds == null || orderIds.isEmpty()) {
             throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
         }
+        java.util.Map<Long, BigDecimal> lineQty = lineQuantities == null ? java.util.Map.of() : lineQuantities;
         java.util.List<SalesOrder> orders =
                 orderIds.stream().distinct().map(oid -> salesOrderService.get(companyId, oid)).toList();
         for (SalesOrder o : orders) {
@@ -173,9 +185,17 @@ public class SalesOrderToDeliveryNoteService {
                 if (remaining.signum() <= 0) {
                     continue;
                 }
+                BigDecimal qty = lineQty.isEmpty() ? remaining : lineQty.getOrDefault(oi.getId(), BigDecimal.ZERO);
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                if (qty.compareTo(remaining) > 0) {
+                    throw new BusinessRuleViolationException(
+                            "Sevk miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
+                }
                 DeliveryNoteItem line = new DeliveryNoteItem();
                 line.setProductId(oi.getProductId());
-                line.setQuantity(remaining);
+                line.setQuantity(qty);
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setSourceOrderItemId(oi.getId());

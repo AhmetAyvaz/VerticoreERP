@@ -170,6 +170,107 @@ public class SalesOfferToOrderService {
         return saved;
     }
 
+    /**
+     * bkz. PROGRESS madde 155 FAZ 3 ("Belge Çağır") - bir veya birden çok kabul edilmiş teklifin
+     * SEÇİLİ kalemlerini SEÇİLİ miktarlarla TEK bir sipariş taslağında birleştirir. Teklif kalemi
+     * {@code ordered_quantity}'si artırılır; teklif TAMAMEN dönüştüyse CONVERTED_TO_ORDER olur.
+     *
+     * @param selections (offerItemId → aktarılacak miktar); miktar kalanı aşamaz
+     */
+    @Transactional
+    public SalesOrder convertLines(Long companyId, Long userId,
+            java.util.Map<Long, java.math.BigDecimal> selections, Long warehouseId) {
+        if (selections == null || selections.isEmpty()) {
+            throw new BusinessRuleViolationException("Aktarılacak en az bir teklif kalemi seçiniz.");
+        }
+        // Seçilen kalemlerin ait olduğu teklifleri topla
+        java.util.LinkedHashMap<Long, SalesOffer> offers = new java.util.LinkedHashMap<>();
+        java.util.Map<Long, SalesOfferItem> itemsById = new java.util.HashMap<>();
+        for (SalesOffer o : offerRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            for (SalesOfferItem it : o.getItems()) {
+                if (selections.containsKey(it.getId())) {
+                    offers.put(o.getId(), o);
+                    itemsById.put(it.getId(), it);
+                }
+            }
+        }
+        if (itemsById.size() != selections.size()) {
+            throw new BusinessRuleViolationException("Bazı teklif kalemleri bulunamadı.");
+        }
+        for (SalesOffer o : offers.values()) {
+            if (o.getStatus() != OfferStatus.ACCEPTED) {
+                throw new BusinessRuleViolationException(
+                        "Yalnızca KABUL EDİLMİŞ teklif siparişe dönüştürülebilir (" + o.getOfferNumber()
+                                + ": " + o.getStatus() + ").");
+            }
+        }
+        if (offers.values().stream().map(SalesOffer::getCustomerId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException("Farklı carilere ait teklifler tek siparişte birleştirilemez!");
+        }
+        if (offers.values().stream().map(o -> o.getCurrency() == null ? "TRY" : o.getCurrency())
+                .distinct().count() > 1) {
+            throw new BusinessRuleViolationException("Farklı para birimli teklifler tek siparişte birleştirilemez!");
+        }
+
+        SalesOffer first = offers.values().iterator().next();
+        SalesOrder order = new SalesOrder();
+        order.setCustomerId(first.getCustomerId());
+        order.setWarehouseId(resolveWarehouse(companyId, warehouseId));
+        order.setOrderDate(LocalDate.now());
+        order.setCurrency(first.getCurrency());
+        order.setPaymentType(first.getPaymentType());
+        order.setSalesRepresentativeId(first.getSalesRepresentativeId());
+        order.setSourceOfferId(first.getId());
+        order.setNotes(offers.values().stream().map(SalesOffer::getOfferNumber)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(", ")));
+
+        selections.forEach((itemId, qty) -> {
+            SalesOfferItem oi = itemsById.get(itemId);
+            java.math.BigDecimal remaining = oi.getRemainingOrderQuantity();
+            if (qty == null || qty.signum() <= 0) {
+                return;
+            }
+            if (qty.compareTo(remaining) > 0) {
+                throw new BusinessRuleViolationException(
+                        "Sipariş miktarı kalan teklif miktarını aşamaz (kalem #" + itemId + ").");
+            }
+            SalesOrderItem line = new SalesOrderItem();
+            line.setProductId(oi.getProductId());
+            line.setQuantity(qty);
+            line.setUnit(oi.getUnit());
+            line.setUnitPrice(oi.getUnitPrice());
+            line.setVatRate(oi.getVatRate());
+            line.setDiscountRate(oi.getDiscountRate());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscountAmount(oi.getDiscountAmount());
+            line.setSourceOfferItemId(oi.getId());
+            line.setOrder(order);
+            order.getItems().add(line);
+            oi.setOrderedQuantity(nz(oi.getOrderedQuantity()).add(qty));
+        });
+        if (order.getItems().isEmpty()) {
+            throw new BusinessRuleViolationException("Aktarılacak geçerli kalem yok.");
+        }
+
+        SalesOrder saved = salesOrderService.create(companyId, userId, order);
+        for (SalesOffer o : offers.values()) {
+            offerOrderRepository.save(new SalesOfferOrder(o.getId(), saved.getId()));
+            boolean fullyConsumed = o.getItems().stream().allMatch(
+                    it -> it.getRemainingOrderQuantity().signum() == 0);
+            if (fullyConsumed) {
+                o.setConvertedOrderId(saved.getId());
+                o.setStatus(OfferStatus.CONVERTED_TO_ORDER);
+            }
+            o.setUpdatedAt(LocalDateTime.now());
+            offerRepository.save(o);
+        }
+        return saved;
+    }
+
+    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
+    }
+
     private Long resolveWarehouse(Long companyId, Long requested) {
         if (requested != null) {
             return requested;

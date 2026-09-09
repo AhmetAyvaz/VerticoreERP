@@ -9,6 +9,7 @@ import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
+import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -171,6 +172,7 @@ export function SalesInvoiceFormPage() {
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
   // bkz. PROGRESS madde 143 FAZ 4 - hediye ürün stoğu yetersizse açılan 3 seçenekli modal.
   const [giftShortageModal, setGiftShortageModal] = useState<PricingLineResult[] | null>(null)
+  const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
   // bkz. PROGRESS madde 132 FAZ A - KDV tevkifatı / istisna / dip iskonto / e-Arşiv internet satış
   const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
   const [exemptionReasons, setExemptionReasons] = useState<ExemptionReason[]>([])
@@ -764,7 +766,31 @@ export function SalesInvoiceFormPage() {
           <ArrowLeft size={16} /> Listeye Don
         </button>
         <h2 style={{ margin: 0 }}>{editId ? `Satis Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satis Faturasi'}</h2>
+        {!editId && !isReadOnly && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => setBelgeCagirOpen(true)}
+          >
+            🔗 Belge Çağır (İrsaliyeler & Siparişler)
+          </button>
+        )}
       </div>
+      {belgeCagirOpen && (
+        <BelgeCagirModal
+          targetType="INVOICE"
+          customerId={customerId || null}
+          currency={currency}
+          documentDate={invoiceDate}
+          onClose={() => setBelgeCagirOpen(false)}
+          onTransferred={(r) => {
+            setBelgeCagirOpen(false)
+            showNotification({ type: 'success', title: 'Aktarıldı', message: `${r.number} fatura taslağı oluşturuldu.` })
+            navigate(`/sales/invoices/form?editId=${r.id}`)
+          }}
+        />
+      )}
       <div className="card">
         <form onSubmit={onSubmit}>
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1

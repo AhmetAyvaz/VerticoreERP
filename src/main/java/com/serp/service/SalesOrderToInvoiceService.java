@@ -218,9 +218,22 @@ public class SalesOrderToInvoiceService {
      */
     @Transactional
     public Invoice convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate invoiceDate) {
+        return convertMany(companyId, userId, orderIds, invoiceDate, java.util.Map.of());
+    }
+
+    /**
+     * bkz. PROGRESS madde 155 FAZ 3 ("Belge Çağır") - çoklu sipariş + kalem-bazlı miktarla tek
+     * faturada birleştirme. {@code lineQuantities} (sipariş kalemi id → aktarılacak miktar) boşsa
+     * her kalemin TÜM kalan miktarı faturalanır; doluysa yalnızca haritadaki kalemler ve miktarlar
+     * (kalan miktarı AŞAMAZ).
+     */
+    @Transactional
+    public Invoice convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate invoiceDate,
+            java.util.Map<Long, BigDecimal> lineQuantities) {
         if (orderIds == null || orderIds.isEmpty()) {
             throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
         }
+        java.util.Map<Long, BigDecimal> lineQty = lineQuantities == null ? java.util.Map.of() : lineQuantities;
         java.util.List<SalesOrder> orders =
                 orderIds.stream().distinct().map(oid -> salesOrderService.get(companyId, oid)).toList();
         for (SalesOrder o : orders) {
@@ -269,11 +282,19 @@ public class SalesOrderToInvoiceService {
                 if (remaining.signum() <= 0) {
                     continue;
                 }
+                BigDecimal qty = lineQty.isEmpty() ? remaining : lineQty.getOrDefault(oi.getId(), BigDecimal.ZERO);
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                if (qty.compareTo(remaining) > 0) {
+                    throw new BusinessRuleViolationException(
+                            "Fatura miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
+                }
                 LineTotals t = PricingCalculator.computeLine(
-                        remaining, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
+                        qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
                 InvoiceItem line = new InvoiceItem();
                 line.setProductId(oi.getProductId());
-                line.setQuantity(remaining);
+                line.setQuantity(qty);
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setUnitCost(oi.getProductId() == null
                         ? null

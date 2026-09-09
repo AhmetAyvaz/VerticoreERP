@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
+import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -74,6 +75,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [orderNumber, setOrderNumber] = useState('')
   const [loaded, setLoaded] = useState(!id)
   const [saving, setSaving] = useState(false)
+  const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
 
   const readOnly = !!id && !editMode
 
@@ -238,7 +240,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           formId="order-form"
           saving={saving}
           hideSave={readOnly}
-          extraActions={id ? <span className={statusBadgeClass(status)}>{ORDER_STATUS_LABELS[status] ?? status}</span> : undefined}
+          extraActions={
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {kind === 'SALES' && !readOnly && (
+                <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
+                  🔗 Belge Çağır (Onaylı Teklifler)
+                </button>
+              )}
+              {id && <span className={statusBadgeClass(status)}>{ORDER_STATUS_LABELS[status] ?? status}</span>}
+            </span>
+          }
         />
         <div className="form-page-body">
           <FormSectionCard icon={ClipboardList} title="Sipariş Bilgileri">
@@ -394,6 +405,21 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           </FormSectionCard>
         </div>
       </form>
+      {belgeCagirOpen && (
+        <BelgeCagirModal
+          targetType="ORDER"
+          customerId={partyId ? Number(partyId) : null}
+          currency={currency}
+          warehouseId={warehouseId ? Number(warehouseId) : null}
+          documentDate={orderDate}
+          onClose={() => setBelgeCagirOpen(false)}
+          onTransferred={(r) => {
+            setBelgeCagirOpen(false)
+            showNotification({ type: 'success', title: 'Aktarıldı', message: `${r.number} taslağı oluşturuldu.` })
+            navigate(`${uiBase}/${r.id}`)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -3,9 +3,14 @@ package com.serp.web;
 import com.serp.security.CurrentUser;
 import com.serp.service.SourceDocumentService;
 import com.serp.service.SourceDocumentService.TargetType;
+import com.serp.service.SourceDocumentTransferService;
 import com.serp.web.dto.SourceDocumentDto;
+import com.serp.web.dto.SourceDocumentTransferRequest;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,9 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class SourceDocumentController {
 
     private final SourceDocumentService service;
+    private final SourceDocumentTransferService transferService;
 
-    public SourceDocumentController(SourceDocumentService service) {
+    public SourceDocumentController(SourceDocumentService service,
+            SourceDocumentTransferService transferService) {
         this.service = service;
+        this.transferService = transferService;
     }
 
     @GetMapping
@@ -30,5 +38,13 @@ public class SourceDocumentController {
             @RequestParam(required = false) Long customerId,
             @RequestParam(required = false) String currency) {
         return service.available(CurrentUser.get().companyId(), targetType, customerId, currency);
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 3 - "Seçilen Kalemleri Aktar" → tek hedef belge TASLAĞI oluşturur. */
+    @PostMapping("/transfer")
+    @Transactional
+    public SourceDocumentTransferService.Result transfer(@RequestBody SourceDocumentTransferRequest req) {
+        var u = CurrentUser.get();
+        return transferService.transfer(u.companyId(), u.userId(), req);
     }
 }
