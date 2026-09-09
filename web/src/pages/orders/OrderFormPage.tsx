@@ -6,6 +6,7 @@ import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
+import { LineNotePopover } from '../../components/LineNotePopover'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
@@ -21,18 +22,22 @@ interface Line {
   vatRate: string
   discountRate: string
   discount2: string
+  discount3: string
   discountAmount: string
+  lotNo: string
+  serialNo: string
+  lineNote: string
   dispatchedQuantity?: number
   receivedQuantity?: number
   invoicedQuantity?: number
 }
 
-const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0', discount2: '0', discountAmount: '0' })
+const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0', discount2: '0', discount3: '0', discountAmount: '0', lotNo: '', serialNo: '', lineNote: '' })
 
 // bkz. PROGRESS madde 131 (test.md GAP-02) - iskonto zinciri: brüt → %d1 → %d2 → TL sabit indirim.
 const lineNet = (l: Line) => {
   const gross = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
-  const afterPct = gross * (1 - (Number(l.discountRate) || 0) / 100) * (1 - (Number(l.discount2) || 0) / 100)
+  const afterPct = gross * (1 - (Number(l.discountRate) || 0) / 100) * (1 - (Number(l.discount2) || 0) / 100) * (1 - (Number(l.discount3) || 0) / 100)
   return Math.max(0, afterPct - (Number(l.discountAmount) || 0))
 }
 const lineVat = (l: Line) => (lineNet(l) * (Number(l.vatRate) || 0)) / 100
@@ -119,7 +124,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           vatRate: String(it.vatRate ?? '20'),
           discountRate: String(it.discountRate ?? '0'),
           discount2: String(it.discount2 ?? '0'),
+          discount3: String(it.discount3 ?? '0'),
           discountAmount: String(it.discountAmount ?? '0'),
+          lotNo: it.lotNo ?? '',
+          serialNo: it.serialNo ?? '',
+          lineNote: it.lineNote ?? '',
           dispatchedQuantity: it.dispatchedQuantity,
           receivedQuantity: it.receivedQuantity,
           invoicedQuantity: it.invoicedQuantity,
@@ -200,7 +209,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
         vatRate: Number(l.vatRate) || 0,
         discountRate: Number(l.discountRate) || 0,
         discount2: Number(l.discount2) || 0,
+        discount3: Number(l.discount3) || 0,
         discountAmount: Number(l.discountAmount) || 0,
+        lotNo: l.lotNo || undefined,
+        serialNo: l.serialNo || undefined,
+        lineNote: l.lineNote || undefined,
       })),
     }
     if (kind === 'SALES') {
@@ -323,7 +336,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
 
           <FormSectionCard icon={Package} title="Kalemler">
             <div style={{ width: '100%', overflowX: 'auto' }}>
-              <table className="items-table" style={{ minWidth: '1100px' }}>
+              <table className="items-table" style={{ minWidth: '1320px' }}>
                 <thead>
                   <tr>
                     <th style={{ width: '24%' }}>ÜRÜN</th>
@@ -336,11 +349,13 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                     {id && <th>{kind === 'SALES' ? 'SEVK' : 'ALINAN'}</th>}
                     <th>BİRİM FİYAT</th>
                     <th>KDV %</th>
-                    <th>İSK. %</th>
+                    <th>İSK. 1 %</th>
                     <th>İSK. 2 %</th>
+                    <th>İSK. 3 %</th>
                     <th>İSK. TL</th>
+                    <th>LOT / SERİ</th>
                     <th>TUTAR</th>
-                    {!readOnly && <th></th>}
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -375,17 +390,23 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                         )}
                         <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly} style={{ width: '100px' }} /></td>
                         <td><input type="number" step="0.01" value={l.vatRate} onChange={(e) => setLine(i, { vatRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
-                        <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
-                        <td><input type="number" step="0.01" value={l.discount2} onChange={(e) => setLine(i, { discount2: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: e.target.value })} disabled={readOnly} style={{ width: '58px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discount2} onChange={(e) => setLine(i, { discount2: e.target.value })} disabled={readOnly} style={{ width: '58px' }} /></td>
+                        <td><input type="number" step="0.01" value={l.discount3} onChange={(e) => setLine(i, { discount3: e.target.value })} disabled={readOnly} style={{ width: '58px' }} /></td>
                         <td><input type="number" step="0.01" value={l.discountAmount} onChange={(e) => setLine(i, { discountAmount: e.target.value })} disabled={readOnly} style={{ width: '80px' }} /></td>
+                        <td>
+                          <input value={l.lotNo} onChange={(e) => setLine(i, { lotNo: e.target.value })} disabled={readOnly} placeholder="Lot" style={{ width: '64px' }} />
+                          <input value={l.serialNo} onChange={(e) => setLine(i, { serialNo: e.target.value })} disabled={readOnly} placeholder="Seri" style={{ width: '64px' }} />
+                        </td>
                         <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
-                        {!readOnly && (
-                          <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <LineNotePopover value={l.lineNote} onChange={(v) => setLine(i, { lineNote: v })} disabled={readOnly} />
+                          {!readOnly && (
                             <button type="button" className="btn-icon" onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}>
                               <Trash2 size={15} />
                             </button>
-                          </td>
-                        )}
+                          )}
+                        </td>
                       </tr>
                     )
                   })}

@@ -364,6 +364,8 @@ export interface InvoiceItem {
   /** bkz. PROGRESS madde 116/155 - kaynak sipariş/irsaliye KALEMİ (kilitli fiyat işareti). */
   sourceOrderItemId?: number
   sourceDeliveryNoteItemId?: number
+  /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - satır bazlı not. */
+  lineNote?: string
   /** bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları. Frontend
    * `/api/v1/pricing/calculate-batch` sonucundan taşır; backend RULE-001/RULE-002 uyarınca
    * yalnızca DRAFT create/update'te yazar, onay sonrası dokunmaz. */
@@ -753,6 +755,13 @@ export interface DeliveryNoteItem {
   lotNo?: string
   serialNo?: string
   expiryDate?: string
+  // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - İrsaliye UI'da gizli, veri korunur.
+  discount1?: number
+  discount2?: number
+  discount3?: number
+  vatRate?: number
+  priceSource?: string
+  lineNote?: string
   /** bkz. GÖREV bölüm 3 (madde 48) - salt-okunur, sunucu tarafında çözülür. */
   stockCode?: string
   productName?: string
@@ -2276,6 +2285,13 @@ export interface OfferItem {
   discount2?: number
   discountAmount?: number
   lineTotal?: number
+  // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY)
+  discount3?: number
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
+  lineNote?: string
+  priceSource?: string
 }
 
 export interface Offer {
@@ -2349,6 +2365,13 @@ export interface OrderItem {
   discount2?: number
   discountAmount?: number
   lineTotal?: number
+  // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY)
+  discount3?: number
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
+  lineNote?: string
+  priceSource?: string
   dispatchedQuantity?: number
   receivedQuantity?: number
   invoicedQuantity?: number

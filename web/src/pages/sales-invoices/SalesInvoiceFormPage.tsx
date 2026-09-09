@@ -10,6 +10,7 @@ import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinition
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { LineNotePopover } from '../../components/LineNotePopover'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -1249,10 +1250,18 @@ export function SalesInvoiceFormPage() {
                       )}
                     </td>
                     <td>{money(lineTotals.grand)}</td>
-                    <td>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
-                        Sil
-                      </button>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {/* bkz. PROGRESS madde 155 FAZ 4 - satır bazlı not (💬 popover) */}
+                      <LineNotePopover
+                        value={item.lineNote ?? ''}
+                        onChange={(v) => updateItem(index, { lineNote: v })}
+                        disabled={isReadOnly}
+                      />
+                      {!isReadOnly && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>
+                          Sil
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )

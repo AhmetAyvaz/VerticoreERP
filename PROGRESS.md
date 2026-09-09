@@ -2794,9 +2794,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       837.90 matrah). Regresyon 40/40.
     - **[x] FAZ 4B/kısmi — lojistik akordiyon**: `DeliveryNoteFormPage` 13 lojistik alanı varsayılan
       KAPALI "🚚 Lojistik…" `<details>` akordiyonuna alındı.
-    - **Kalan** (FAZ 4C — FE form layout): 4 formun 3-blok hizası (header split %50/%50, dip toplam
-      kartı tek başına), ortak 12-kolon kalem tablosu (3 açık iskonto input + 💬 satır notu
-      popover + stok göstergesi), evrak-türüne-özel dinamik grid, truncate+tooltip. Ayrı UI turu.
+    - **[x] FAZ 4C/kısmi — kalem tablosu ortak alanlar (FE)**: yeni `components/LineNotePopover.tsx`
+      (💬 ikon + popover, tabloyu dikeyde genişletmez). `OfferFormPage` + `OrderFormPage` kalem
+      tablosu: **3 açık iskonto input** (İSK. 1/2/3 %) + **LOT / SERİ** hücresi + **💬 satır notu**
+      İşlem kolonunda. `lineNet` 3 kademe iskonto zincirini uygular. Yükleme/payload yeni alanları
+      taşır. `SalesInvoiceFormPage` kalem satırına 💬 satır notu (disc1-4 zaten vardı).
+      `DeliveryNoteFormPage` "Açıklama/Not" kolonu zaten var (satır notu). FE tipleri
+      (`OfferItem`/`OrderItem`/`DeliveryNoteItem`/`InvoiceItem`) + `npm run build` temiz.
+    - **Kalan** (FAZ 4D — tam form layout): 4 formun 3-blok header split %50/%50 + dip toplam kartı
+      tek başına + evrak-türüne-özel dinamik grid + tüm uzun metinlerde truncate+tooltip. Ayrı UI turu.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
