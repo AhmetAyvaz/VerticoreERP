@@ -2882,8 +2882,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `price_list_id` kolonu + `PricingEngine.resolvePriceList` agreement-linked-list dalının
         tam kaldırılması (şimdilik şemada kalıyor).
       - Testler: **526/526 yeşil** (sıfır regresyon), `npm run build` + `tsc -b` temiz.
-      - Commit'ler: backend `3744df4`, frontend `9d77359`. **CANLI TARAYICI QA bekliyor**
-        (oturum backend restart'ta düştü; kullanıcı login + "er v1" anlaşmasını resume etmeli).
+      - Commit'ler: backend `3744df4`, frontend `9d77359`.
+      - **CANLI TARAYICI QA ✅** (Ahmet Yılmaz #13, Bardak #22, iki anlaşma: `er v1` prio 100
+        ALL_PRODUCTS %15 qty 20-30 + `AGR-2026-000001` prio 50 PRODUCT #22 %5):
+        · Motor: `priceSourceType=COMMERCIAL_AGREEMENT` + `agreementId` + `discountRate1=15`/
+          `discountRate2=5` (qty 21) · qty 5 → yalnız `discountRate1=5`.
+        · Sipariş kaydı uçtan uca: `unitPrice=117` · `discountRate=15` · `lineTotal=2088.45`
+          (ESKİ HATA: 117/0/2457 — indirim tamamen düşüyordu).
+        · Teklif / Sipariş / Fatura formları: İSK 1=15 · İSK 2=5 · "SÖZLEŞME: %19" rozeti ·
+          matrah 1.984,03 · genel toplam 2.380,8x — HEPSİ CANLI OTOMATİK.
+        · İrsaliye formu: Birim Fiyat 117 + rozet (İSK kolonları UI'da gizli, payload'da taşınır).
+        · Sipariş→Fatura "Belge Çağır" dönüşümü: `unitPrice=117` · `discount1=15` ·
+          `lineTotal=2506.14` — SIFIR DRIFT.
+        · Otomatik sözleşme no: `AGR-2026-000001` üretildi ✅.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
