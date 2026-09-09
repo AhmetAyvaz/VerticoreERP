@@ -12,6 +12,7 @@ import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
+import { FormSection } from '../../components/DocumentFormLayout'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -832,14 +833,14 @@ export function SalesInvoiceFormPage() {
           />
         </div>
       )}
-      <div className="card">
-        <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit}>
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
            * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK
            * bir noktadan devre dışı bırakmak için native `<fieldset disabled>` kullanılır
            * (DeliveryNoteFormPage.tsx'te alan-alan `disabled={isReadOnly}` uygulanmıştı - bu
            * formda kalem satırı başına daha fazla alan olduğundan fieldset daha az riskli). */}
           <fieldset disabled={isReadOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
+          <FormSection number="1" icon="⚙️" title="Fatura Üst Bilgileri ve Resmi Parametreler">
           <div className="card-field-grid">
             {customerIdActive && (
               <label>
@@ -1047,7 +1048,10 @@ export function SalesInvoiceFormPage() {
               </label>
             )}
           </div>
+          </FormSection>
 
+          <FormSection number="2" icon="🛍️" title="Fatura Kalemleri (3 İskonto Açık Kolonlu & Tam Nizam Tablo)">
+          <div style={{ width: '100%', overflowX: 'auto' }}>
           <table className="items-table">
             <thead>
               <tr>
@@ -1291,7 +1295,10 @@ export function SalesInvoiceFormPage() {
               </span>
             )}
           </div>
+          </div>
+          </FormSection>
 
+          <FormSection number="3" icon="📊" title="Dip Toplam Özet Kartı ve Ek Bilgiler">
           {/* bkz. PROGRESS madde 155 FAZ 4D - Dip Toplam Özet Kartı: en alt sağda tek başına. */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
             <div className="card" style={{ minWidth: '320px', padding: '0.75rem 1rem' }}>
@@ -1417,6 +1424,7 @@ export function SalesInvoiceFormPage() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
             </label>
           )}
+          </FormSection>
           </fieldset>
 
           <div className="card-actions">
@@ -1440,7 +1448,6 @@ export function SalesInvoiceFormPage() {
             )}
           </div>
         </form>
-      </div>
 
       {pricingModalIndex !== null && items[pricingModalIndex]?.pricing && (
         <PricingDetailModal

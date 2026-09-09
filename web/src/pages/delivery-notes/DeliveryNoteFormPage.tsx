@@ -8,6 +8,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
+import { FormSection } from '../../components/DocumentFormLayout'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DateField } from '../../components/DateField'
@@ -379,8 +380,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           />
         </div>
       )}
-      <div className="card">
-        <form onSubmit={onSubmit}>
+      <form onSubmit={onSubmit}>
+        <FormSection number="1" icon="⚙️" title="İrsaliye Üst Bilgileri ve Sevk Detayları">
           <div className="card-field-grid">
             {partyIdActive && (
               <label>
@@ -460,11 +461,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </label>
             )}
           </div>
-          {/* bkz. PROGRESS madde 155 FAZ 4 (spec 2.2) - "🚚 Lojistik, Araç ve Taşıyıcı Bilgileri"
-              varsayılan KAPALI akordiyon. */}
-          <details className="form-accordion" style={{ marginTop: 'var(--space-3)' }}>
+          {/* bkz. PROGRESS madde 155 FAZ 4D (spec bölüm 3, İrsaliye mockup C) - Lojistik 5'li grid;
+              <details> ile daraltılabilir, mockup'a uygun varsayılan AÇIK. */}
+          <details className="form-accordion" style={{ marginTop: 'var(--space-3)' }} open>
             <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.5rem 0' }}>
-              🚚 Lojistik, Araç ve Taşıyıcı Bilgileri
+              🚚 C. Lojistik, Araç ve Sürücü Bilgileri
             </summary>
             <div className="card-field-grid" style={{ marginTop: 'var(--space-2)' }}>
             {(vehiclePlateActive || carrierTaxNumberActive) && (
@@ -523,6 +524,10 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <label className="field-checkbox"><input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat</label>
             </div>
           </details>
+        </FormSection>
+
+        <FormSection number="2" icon="🛍️" title="İrsaliye Kalemleri (Lot / Seri / SKT Takip Destekli)">
+          <div style={{ width: '100%', overflowX: 'auto' }}>
           <table className="items-table">
             <thead>
               <tr>
@@ -669,6 +674,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               })}
             </tbody>
           </table>
+          </div>
           {/* bkz. sınıf yorumu - master prompt bölüm 1: Salt Okunur modda satır ekleme/silme
            * aksiyonları TAMAMEN gizlenir, [Değişiklikleri Kaydet] yerine yalnızca
            * [Yazdır / e-Belge] ve [Kapat / Geri Dön] gösterilir. */}
@@ -679,6 +685,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </button>
             </div>
           )}
+        </FormSection>
+
+        <div className="card">
           <div className="card-actions">
             {isReadOnly ? (
               <>
@@ -700,8 +709,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </button>
             )}
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   )
 }

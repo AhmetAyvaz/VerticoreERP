@@ -1,11 +1,11 @@
-import { ClipboardList, Package, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { FormPageHeader } from '../../components/FormPageHeader'
-import { FormSectionCard } from '../../components/FormSectionCard'
+import { FormSection, FormSplit, FormSubSection, FormFullRow } from '../../components/DocumentFormLayout'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
@@ -273,86 +273,100 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           }
         />
         <div className="form-page-body">
-          {kind === 'SALES' && selectedParty && (
-            <div style={{ marginBottom: '0.5rem' }}>
-              <PartySummaryCard
-                name={selectedParty.companyName}
-                taxNumber={selectedParty.taxNumber}
-                balance={selectedParty.balance}
-                riskLimit={selectedParty.riskLimit}
+          <FormSection number="1" icon="⚙️" title="Sipariş Üst Bilgileri ve Teslimat Parametreleri">
+            <FormSplit
+              left={
+                <FormSubSection icon="🏢" title="A. Cari ve Müşteri Bilgileri">
+                  <label className="form-col-span-2">
+                    {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
+                    <SearchableSelect
+                      options={parties}
+                      getId={(p) => p.id!}
+                      getLabel={(p) => (p as any).companyName}
+                      value={partyId ? Number(partyId) : ''}
+                      onChange={(v) => setPartyId(String(v))}
+                      placeholder={`${partyLabel} ara...`}
+                      disabled={readOnly}
+                    />
+                  </label>
+                  {kind === 'SALES' && (
+                    <label>
+                      Plasiyer / Satış Temsilcisi
+                      <select value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} disabled={readOnly}>
+                        <option value="">- Seçiniz -</option>
+                        {salesReps.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            [{r.code}] {r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
+                    <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
+                  </label>
+                  <label>
+                    Ödeme Tipi
+                    <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
+                      <option value="">- Seçiniz -</option>
+                      <option value="CASH">Peşin</option>
+                      <option value="CREDIT">Vadeli</option>
+                    </select>
+                  </label>
+                  {kind === 'SALES' && selectedParty && (
+                    <div className="form-col-span-2" style={{ marginTop: '0.25rem' }}>
+                      <PartySummaryCard
+                        name={selectedParty.companyName}
+                        taxNumber={selectedParty.taxNumber}
+                        balance={selectedParty.balance}
+                        riskLimit={selectedParty.riskLimit}
+                      />
+                    </div>
+                  )}
+                </FormSubSection>
+              }
+              right={
+                <FormSubSection icon="📅" title="B. Sipariş ve Sevk Bilgileri">
+                  <label>
+                    Çıkış Deposu <span style={{ color: 'var(--color-danger)' }}> *</span>
+                    <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
+                      <option value="">- Seçiniz -</option>
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.warehouseName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Sipariş Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
+                    <DateField value={orderDate} onChange={(e) => setOrderDate(e.target.value)} disabled={readOnly} required />
+                  </label>
+                  <label>
+                    {kind === 'SALES' ? 'Vaat Edilen Teslim Tarihi' : 'Beklenen Teslim Tarihi'}
+                    <DateField value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} disabled={readOnly} />
+                  </label>
+                  <label>
+                    Para Birimi
+                    <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
+                  </label>
+                </FormSubSection>
+              }
+            />
+            <FormFullRow icon="📝" title={kind === 'SALES' ? 'C. Sipariş Genel Notları ve Uyarıları' : 'C. Genel Notlar'}>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                disabled={readOnly}
+                style={{ width: '100%' }}
+                placeholder="Siparişe ilişkin genel açıklama / uyarı…"
               />
-            </div>
-          )}
-          <FormSectionCard icon={ClipboardList} title="Sipariş Bilgileri">
-            <div className="form-grid-2">
-              <label>
-                {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
-                <SearchableSelect
-                  options={parties}
-                  getId={(p) => p.id!}
-                  getLabel={(p) => (p as any).companyName}
-                  value={partyId ? Number(partyId) : ''}
-                  onChange={(v) => setPartyId(String(v))}
-                  placeholder={`${partyLabel} ara...`}
-                  disabled={readOnly}
-                />
-              </label>
-              <label>
-                Depo <span style={{ color: 'var(--color-danger)' }}> *</span>
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
-                  <option value="">- Seçiniz -</option>
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.warehouseName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Sipariş Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
-                <DateField value={orderDate} onChange={(e) => setOrderDate(e.target.value)} disabled={readOnly} required />
-              </label>
-              <label>
-                {kind === 'SALES' ? 'Vaat Edilen Teslim Tarihi' : 'Beklenen Teslim Tarihi'}
-                <DateField value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} disabled={readOnly} />
-              </label>
-              <label>
-                {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
-                <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
-              </label>
-              {kind === 'SALES' && (
-                <label>
-                  Plasiyer / Satış Temsilcisi
-                  <select value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} disabled={readOnly}>
-                    <option value="">- Seçiniz -</option>
-                    {salesReps.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        [{r.code}] {r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                Para Birimi
-                <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
-              </label>
-              <label>
-                Ödeme Tipi
-                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
-                  <option value="">- Seçiniz -</option>
-                  <option value="CASH">Peşin</option>
-                  <option value="CREDIT">Vadeli</option>
-                </select>
-              </label>
-              <label className="form-col-span-2">
-                Notlar
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} disabled={readOnly} />
-              </label>
-            </div>
-          </FormSectionCard>
+            </FormFullRow>
+          </FormSection>
 
-          <FormSectionCard icon={Package} title="Kalemler">
+          <FormSection number="2" icon="🛍️" title="Sipariş Kalemleri">
             <div style={{ width: '100%', overflowX: 'auto' }}>
               <table className="items-table" style={{ minWidth: '1320px' }}>
                 <thead>
@@ -436,6 +450,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
+          </FormSection>
+
+          <FormSection number="3" icon="📊" title="Dip Toplam Özet Kartı">
             <DocumentTotalsCard
               currency={currency}
               gross={totals.gross}
@@ -447,7 +464,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               vat={totals.vat}
               grand={totals.grand}
             />
-          </FormSectionCard>
+          </FormSection>
         </div>
       </form>
       {belgeCagirOpen && (
