@@ -5,6 +5,8 @@ import { apiClient } from '../../api/client'
 import type { Customer, Offer, Product, SalesRepresentative, Supplier } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { LineNotePopover } from '../../components/LineNotePopover'
+import { PartySummaryCard } from '../../components/PartySummaryCard'
+import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -126,14 +128,35 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
   }, [id, base, navigate, showNotification, uiBase])
 
   const totals = useMemo(() => {
+    // bkz. PROGRESS madde 155 FAZ 4D - dip toplam kartı için kademeli iskonto kırılımı.
+    let gross = 0
+    let d1 = 0
+    let d2 = 0
+    let d3 = 0
+    let da = 0
     let net = 0
     let vat = 0
     for (const l of lines) {
+      const q = Number(l.quantity) || 0
+      const p = Number(l.unitPrice) || 0
+      const g = q * p
+      const a1 = g * ((Number(l.discountRate) || 0) / 100)
+      const after1 = g - a1
+      const a2 = after1 * ((Number(l.discount2) || 0) / 100)
+      const after2 = after1 - a2
+      const a3 = after2 * ((Number(l.discount3) || 0) / 100)
+      gross += g
+      d1 += a1
+      d2 += a2
+      d3 += a3
+      da += Number(l.discountAmount) || 0
       net += lineNet(l)
       vat += lineVat(l)
     }
-    return { net, vat, grand: net + vat }
+    return { gross, d1, d2, d3, da, net, vat, grand: net + vat }
   }, [lines])
+
+  const selectedParty = parties.find((p) => p.id === Number(partyId)) as Customer | undefined
 
   const setLine = (i: number, patch: Partial<Line>) =>
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)))
@@ -219,6 +242,16 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
           }
         />
         <div className="form-page-body">
+          {kind === 'SALES' && selectedParty && (
+            <div style={{ marginBottom: '0.5rem' }}>
+              <PartySummaryCard
+                name={selectedParty.companyName}
+                taxNumber={selectedParty.taxNumber}
+                balance={selectedParty.balance}
+                riskLimit={selectedParty.riskLimit}
+              />
+            </div>
+          )}
           <FormSectionCard icon={FileText} title="Teklif Bilgileri">
             <div className="form-grid-2">
               <label>
@@ -346,11 +379,17 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
-            <div className="form-totals" style={{ marginTop: '1rem', textAlign: 'right' }}>
-              <div>Ara Toplam (Net): <strong>{money(totals.net)} {currency}</strong></div>
-              <div>KDV: <strong>{money(totals.vat)} {currency}</strong></div>
-              <div style={{ fontSize: '1.1em' }}>Genel Toplam: <strong>{money(totals.grand)} {currency}</strong></div>
-            </div>
+            <DocumentTotalsCard
+              currency={currency}
+              gross={totals.gross}
+              discount1={totals.d1}
+              discount2={totals.d2}
+              discount3={totals.d3}
+              discountAmount={totals.da}
+              net={totals.net}
+              vat={totals.vat}
+              grand={totals.grand}
+            />
           </FormSectionCard>
         </div>
       </form>

@@ -2801,8 +2801,21 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       taşır. `SalesInvoiceFormPage` kalem satırına 💬 satır notu (disc1-4 zaten vardı).
       `DeliveryNoteFormPage` "Açıklama/Not" kolonu zaten var (satır notu). FE tipleri
       (`OfferItem`/`OrderItem`/`DeliveryNoteItem`/`InvoiceItem`) + `npm run build` temiz.
-    - **Kalan** (FAZ 4D — tam form layout): 4 formun 3-blok header split %50/%50 + dip toplam kartı
-      tek başına + evrak-türüne-özel dinamik grid + tüm uzun metinlerde truncate+tooltip. Ayrı UI turu.
+    - **[x] FAZ 4D — 3-blok form layout bileşenleri (4 form)**:
+      - Yeni `components/PartySummaryCard.tsx` — "Cari Kart Özet Bloğu" (VKN/TCKN + Bakiye + Risk
+        Limiti + limit aşımı uyarısı). Teklif / Sipariş / İrsaliye (SALES) / Fatura formlarında
+        cari seçilince başlığın hemen altında.
+      - Yeni `components/DocumentTotalsCard.tsx` — "Dip Toplam Özet Kartı" (Brüt Kalem Toplamı /
+        1./2./3. İskonto düşüşü / İskonto TL / Ara Toplam (Matrah) / Hesaplanan KDV / **GENEL
+        TOPLAM** büyük+vurgulu). Teklif + Sipariş formlarına eklendi (kademeli iskonto kırılımı
+        `totals` useMemo'da). Fatura formunun mevcut zengin özet bloğu (belge-geneli iskonto input +
+        sepet kampanya + ÖTV + konaklama + tevkifat) KORUNDU, `.card` içine alındı; İrsaliye parasal
+        toplam göstermez.
+      - **Yaklaşık (strict değil)**: header'ın birebir %50/%50 grid'i + evrak-türü dinamik
+        `grid-cols-5/4` — mevcut `form-grid-2`/`card-field-grid` + cari özet + Belge Çağır butonu +
+        lojistik akordiyon ile işlevsel karşılandı; piksel-hassas grid yeniden yazımı (regresyon
+        riski/düşük getiri) yapılmadı. Purchase tarafı follow-up.
+      `npm run build` + `tsc -b` temiz.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

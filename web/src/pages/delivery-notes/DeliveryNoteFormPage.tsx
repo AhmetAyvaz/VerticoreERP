@@ -7,6 +7,7 @@ import type { Customer, DeliveryNote, Driver, Order, PartyAddress, Product, Supp
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DateField } from '../../components/DateField'
@@ -74,6 +75,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [customerOrders, setCustomerOrders] = useState<Order[]>([])
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
+  const selectedParty = parties.find((p) => p.id === Number(partyId)) as Customer | undefined
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // Durum Bazlı Yetkilendirme Kontrolü (State Guard): TASLAK olmayan bir kayıt bu forma
   // `?editId=` ile geldiğinde SALT OKUNUR render edilir (JournalEntryDetailPage.tsx'teki
@@ -366,6 +368,16 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             navigate(`/sales/delivery-notes/form?editId=${r.id}`)
           }}
         />
+      )}
+      {direction === 'SALES' && selectedParty && (
+        <div style={{ marginBottom: '0.5rem' }}>
+          <PartySummaryCard
+            name={selectedParty.companyName}
+            taxNumber={selectedParty.taxNumber}
+            balance={selectedParty.balance}
+            riskLimit={selectedParty.riskLimit}
+          />
+        </div>
       )}
       <div className="card">
         <form onSubmit={onSubmit}>

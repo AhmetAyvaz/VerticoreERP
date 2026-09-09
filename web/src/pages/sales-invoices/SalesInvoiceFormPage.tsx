@@ -11,6 +11,7 @@ import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { LineNotePopover } from '../../components/LineNotePopover'
+import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -821,6 +822,16 @@ export function SalesInvoiceFormPage() {
           }}
         />
       )}
+      {selectedCustomer && (
+        <div style={{ marginBottom: '0.5rem' }}>
+          <PartySummaryCard
+            name={selectedCustomer.companyName}
+            taxNumber={selectedCustomer.taxNumber}
+            balance={selectedCustomer.balance}
+            riskLimit={selectedCustomer.riskLimit}
+          />
+        </div>
+      )}
       <div className="card">
         <form onSubmit={onSubmit}>
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
@@ -1281,8 +1292,9 @@ export function SalesInvoiceFormPage() {
             )}
           </div>
 
+          {/* bkz. PROGRESS madde 155 FAZ 4D - Dip Toplam Özet Kartı: en alt sağda tek başına. */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-            <div style={{ minWidth: '260px' }}>
+            <div className="card" style={{ minWidth: '320px', padding: '0.75rem 1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>Ara Toplam (Matrah)</span>
                 <span>{money(totals.net)}</span>
