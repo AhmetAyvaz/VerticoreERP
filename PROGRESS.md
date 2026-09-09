@@ -2911,18 +2911,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         kilitli (Sipariş Tarihi/Çıkış Deposu/PO No serbest) · kilitli satır motora gitmez ·
         Not/Açıklama sol kolon sonuna (kompakt).
       - **[x] Teklif formu**: "Revizyon No" kaldırıldı · Not/Açıklama sol kolon sonuna.
-      - **[x] İrsaliye formu (kısmi)**: "Sipariş Seçimi" çoklu dropdown KALDIRILDI → Belge Çağır ·
-        onImported (sourceOrderItemId + İSK 1/2/3 + KDV + lot/seri payload'da).
-      - **[x] Fatura formu (kısmi)**: onImported (ORDER/DELIVERY_NOTE → source kalem ref).
-      - **[ ] KALAN**: İrsaliye — üst bar (FormPageHeader/Kaydet üste) · lojistik akordiyon kaldır
-        + inline · "2. Şoför Ekle" toggle · Kap/Taşıma Şekli/Teslim Alan → "⚙️ e-Belge / Gelişmiş"
-        akordiyonu · kalem tablosuna Birim Fiyat + İSK 1/2/KDV/Net Tutar kolonları + Genel Toplam
-        kartı. Fatura — "İrsaliye Bilgisi Ekle" + e-Arşiv bloğu tek "⚙️ e-Belge" akordiyonuna ·
-        "Sipariş Seçimi" dropdown kaldır · Fatura Oluştur butonu üste · Not sol kolona · Fatura
-        Tarihi/Senaryosu import'ta korunur (doğrula). Tüm formlarda dikey padding sıkılaştır
-        (1080p scroll'suz özet). Canlı tarayıcı QA.
-      - Testler: 20/20 hedefli backend yeşil · `npm run build` + `tsc -b` temiz.
-      - Commit'ler: `ada2156` (backend link) · `350a298` (istemci import) · `d1ead79` (teklif).
+      - **[x] İrsaliye formu**: "Sipariş Seçimi" çoklu dropdown KALDIRILDI → Belge Çağır · Kaydet +
+        Belge Çağır ÜST aksiyon barına (`FormPageHeader`; alt card-actions kaldırıldı) · lojistik
+        akordiyonsuz inline · "+ 2. Şoför Ekle" toggle (varsayılan gizli) · Kap Adedi/Cinsi/Taşıma
+        Şekli/Teslim Alan/Dorse → "⚙️ e-Belge / Gelişmiş Bilgiler" akordiyonu · kalem tablosuna
+        **Birim Fiyat + İSK 1 % + İSK 2 % + KDV % + Net Tutar** kolonları + sağ altta **Genel
+        Toplam** kartı (istemci hesabı, yeni DB kolonu YOK) · Belge Çağır satırı kilitli (🔗 rozet).
+      - **[x] Fatura formu**: Fatura Oluştur + Belge Çağır ÜST aksiyon barına · "Sipariş Seçimi"
+        dropdown + state/applyOrderSelection KALDIRILDI · "İrsaliye Bilgisi Ekle" + İrsaliye No/Tarihi
+        → "⚙️ e-Belge / İrsaliye Bilgisi" akordiyonu · Not/Açıklama sol kolona · İADE Edilen Fatura
+        koşullu bottom slot'ta kaldı · Fatura Tarihi/Senaryosu import'ta EZİLMİYOR (yeni-taslağa-
+        yönlendir akışı kaldırıldı).
+      - **[ ] KALAN (küçük)**: tüm formlarda dikey padding sıkılaştır (1080p scroll'suz özet
+        hedefi — kısmen tamam) · e-Arşiv İnternet Satışı akordiyon summary'sini "⚙️ e-Belge" ile
+        birleştir · canlı tarayıcı QA (Section 5).
+      - Testler: hedefli backend yeşil · `npm run build` + `tsc -b` temiz.
+      - Commit'ler: `ada2156` (backend link) · `350a298` (istemci import) · `d1ead79` (teklif) ·
+        `3ccd124` (İrsaliye) · `abd8e85` (Fatura).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
