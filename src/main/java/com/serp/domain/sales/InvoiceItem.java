@@ -143,6 +143,12 @@ public class InvoiceItem {
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
 
+    /** bkz. PROGRESS madde 155 FAZ 1 - "Belge Çağır" ile hangi irsaliye kaleminden aktarıldığı
+     * (SourceNoteLineId). Fatura onayında irsaliye kaleminin {@code invoiced_quantity}'si bu FK
+     * ile geri güncellenir. */
+    @Column(name = "source_delivery_note_item_id")
+    private Long sourceDeliveryNoteItemId;
+
     // ── bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5) ──
     @Column(name = "base_unit_price", precision = 18, scale = 4)
     private BigDecimal baseUnitPrice;

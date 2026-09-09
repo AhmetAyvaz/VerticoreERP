@@ -103,6 +103,11 @@ public class SalesOrder {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** bkz. PROGRESS madde 155 FAZ 1 (Short-Close) - siparişin kalanı sevk/fatura edilmeyecek
+     * şekilde bilinçli kapatıldı (fiziksel/muhasebe etkisi YOK). */
+    @Column(name = "short_closed", nullable = false)
+    private boolean shortClosed = false;
+
     /** bkz. PROGRESS madde 129 BUG-5 - eşzamanlı dönüşüm/güncelleme yarış durumu koruması.
      * Hibernate her UPDATE'te arttırır; bayat sürümle kaydeden ikinci istek
      * {@code ObjectOptimisticLockingFailureException} alır → tüm tx rollback (409). */

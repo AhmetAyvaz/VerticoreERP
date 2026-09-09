@@ -62,8 +62,36 @@ public class SalesOrderItem {
     @Column(name = "invoiced_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal invoicedQuantity = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 155 FAZ 1 - "Belge Çağır" ile hangi teklif kaleminden aktarıldığı. */
+    @Column(name = "source_offer_item_id")
+    private Long sourceOfferItemId;
+
+    /** bkz. PROGRESS madde 155 FAZ 1 - kalanı sevk/fatura edilmeyecek: kalem kısa-kapatıldı. */
+    @Column(name = "short_closed", nullable = false)
+    private boolean shortClosed = false;
+
     /** bkz. PROGRESS madde 129 BUG-5 - satır seviyesinde eşzamanlı miktar güncellemesi koruması. */
     @Version
     @Column(nullable = false)
     private Long version;
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal max0(BigDecimal v) {
+        return v.signum() < 0 ? BigDecimal.ZERO : v;
+    }
+
+    /** Kalan sevk edilebilir miktar; kısa-kapatıldıysa 0. */
+    @Transient
+    public BigDecimal getRemainingDeliveryQuantity() {
+        return shortClosed ? BigDecimal.ZERO : max0(nz(quantity).subtract(nz(dispatchedQuantity)));
+    }
+
+    /** Kalan faturalanabilir miktar; kısa-kapatıldıysa 0. */
+    @Transient
+    public BigDecimal getRemainingInvoiceQuantity() {
+        return shortClosed ? BigDecimal.ZERO : max0(nz(quantity).subtract(nz(invoicedQuantity)));
+    }
 }

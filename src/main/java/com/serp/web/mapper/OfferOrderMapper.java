@@ -115,6 +115,8 @@ public class OfferOrderMapper {
         d.setGrandTotal(o.getGrandTotal());
         d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.SALES_OFFER, o.getId()));
         Map<Long, Product> products = productMap(o.getItems().stream().map(SalesOfferItem::getProductId).toList());
+        java.math.BigDecimal totQ = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal totO = java.math.BigDecimal.ZERO;
         for (SalesOfferItem it : o.getItems()) {
             OfferItemDto id = new OfferItemDto();
             id.setId(it.getId());
@@ -128,8 +130,15 @@ public class OfferOrderMapper {
             id.setDiscount2(it.getDiscount2());
             id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
+            id.setOrderedQuantity(it.getOrderedQuantity());
+            id.setRemainingOrderQuantity(it.getRemainingOrderQuantity());
+            id.setShortClosed(it.isShortClosed());
+            totQ = totQ.add(nz(it.getQuantity()));
+            totO = totO.add(it.isShortClosed() ? nz(it.getQuantity()) : nz(it.getOrderedQuantity()));
             d.getItems().add(id);
         }
+        d.setTotalQuantity(totQ);
+        d.setOrderedQuantityTotal(totO);
         return d;
     }
 
@@ -261,6 +270,18 @@ public class OfferOrderMapper {
         d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.SALES_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(salesOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(salesOrderInvoiceRepository.findByIdOrderId(o.getId()).size());
+        d.setShortClosed(o.isShortClosed());
+        java.math.BigDecimal totQ = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal totD = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal totI = java.math.BigDecimal.ZERO;
+        for (SalesOrderItem it : o.getItems()) {
+            totQ = totQ.add(nz(it.getQuantity()));
+            totD = totD.add(it.isShortClosed() ? nz(it.getQuantity()) : nz(it.getDispatchedQuantity()));
+            totI = totI.add(it.isShortClosed() ? nz(it.getQuantity()) : nz(it.getInvoicedQuantity()));
+        }
+        d.setTotalQuantity(totQ);
+        d.setDispatchedQuantityTotal(totD);
+        d.setInvoicedQuantityTotal(totI);
         Map<Long, Product> products = productMap(o.getItems().stream().map(SalesOrderItem::getProductId).toList());
         for (SalesOrderItem it : o.getItems()) {
             OrderItemDto id = new OrderItemDto();
@@ -279,7 +300,10 @@ public class OfferOrderMapper {
             id.setLineTotal(it.getLineTotal());
             id.setDispatchedQuantity(it.getDispatchedQuantity());
             id.setInvoicedQuantity(it.getInvoicedQuantity());
-            id.setRemainingQuantity(nz(it.getQuantity()).subtract(nz(it.getDispatchedQuantity())));
+            id.setRemainingQuantity(it.getRemainingDeliveryQuantity());
+            id.setRemainingInvoiceQuantity(it.getRemainingInvoiceQuantity());
+            id.setShortClosed(it.isShortClosed());
+            id.setSourceOfferItemId(it.getSourceOfferItemId());
             if (p != null) {
                 id.setCurrentStock(p.getCurrentStock());
                 id.setQtyReserved(p.getQtyReserved());

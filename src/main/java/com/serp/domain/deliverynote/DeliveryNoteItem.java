@@ -72,6 +72,15 @@ public class DeliveryNoteItem {
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
 
+    /** bkz. PROGRESS madde 155 FAZ 1 - bu irsaliye kaleminden faturalanan toplam miktar
+     * (İrsaliye → Fatura "Belge Çağır" akışında kalem-seviyesi izleme). */
+    @Column(name = "invoiced_quantity", precision = 18, scale = 3, nullable = false)
+    private BigDecimal invoicedQuantity = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 155 FAZ 1 - kalanı faturalanmayacak: kalem kısa-kapatıldı. */
+    @Column(name = "invoice_short_closed", nullable = false)
+    private boolean invoiceShortClosed = false;
+
     // ── bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT ──
     @Column(name = "lot_no", length = 60)
     private String lotNo;
@@ -79,4 +88,22 @@ public class DeliveryNoteItem {
     private String serialNo;
     @Column(name = "expiry_date")
     private java.time.LocalDate expiryDate;
+
+    /** Faturalanabilir taban miktar: kabul edilen (varsa) yoksa irsaliye miktarı. */
+    @Transient
+    public BigDecimal getInvoiceableQuantity() {
+        BigDecimal base = acceptedQuantity != null ? acceptedQuantity : quantity;
+        return base == null ? BigDecimal.ZERO : base;
+    }
+
+    /** Kalan faturalanabilir miktar; kısa-kapatıldıysa 0. */
+    @Transient
+    public BigDecimal getRemainingInvoiceQuantity() {
+        if (invoiceShortClosed) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal inv = invoicedQuantity == null ? BigDecimal.ZERO : invoicedQuantity;
+        BigDecimal r = getInvoiceableQuantity().subtract(inv);
+        return r.signum() < 0 ? BigDecimal.ZERO : r;
+    }
 }

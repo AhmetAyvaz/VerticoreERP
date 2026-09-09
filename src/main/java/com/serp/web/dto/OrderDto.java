@@ -52,4 +52,10 @@ public class OrderDto {
     private Integer linkedInvoiceCount;
     /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
     private List<RelatedDocumentDto> relatedDocuments = new ArrayList<>();
+
+    // bkz. PROGRESS madde 155 FAZ 1 - süreç izleme (SEVK / FATURA DURUMU) + Short-Close
+    private Boolean shortClosed;
+    private BigDecimal totalQuantity;
+    private BigDecimal dispatchedQuantityTotal;
+    private BigDecimal invoicedQuantityTotal;
 }

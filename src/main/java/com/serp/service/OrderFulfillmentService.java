@@ -11,6 +11,8 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
+import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
@@ -50,6 +52,8 @@ public class OrderFulfillmentService {
     private final StockReservationService stockReservationService;
     private final SalesOrderService salesOrderService;
     private final PurchaseOrderService purchaseOrderService;
+    private final DeliveryNoteRepository deliveryNoteRepository;
+    private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
 
     public OrderFulfillmentService(
             SalesOrderRepository salesOrderRepository,
@@ -60,7 +64,9 @@ public class OrderFulfillmentService {
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
             StockReservationService stockReservationService,
             SalesOrderService salesOrderService,
-            PurchaseOrderService purchaseOrderService) {
+            PurchaseOrderService purchaseOrderService,
+            DeliveryNoteRepository deliveryNoteRepository,
+            InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository) {
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
@@ -70,6 +76,8 @@ public class OrderFulfillmentService {
         this.stockReservationService = stockReservationService;
         this.salesOrderService = salesOrderService;
         this.purchaseOrderService = purchaseOrderService;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+        this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
     }
 
     /** bkz. bölüm 10/18 - İrsaliye {@link DeliveryNoteService#approve} ONAYLANDI'ya geçtikten SONRA. */
@@ -173,6 +181,7 @@ public class OrderFulfillmentService {
     }
 
     private void applySalesInvoiceEffect(Invoice invoice, boolean fromDeliveryNote, int sign) {
+        applyDeliveryNoteInvoiceTracking(invoice, sign);
         for (var link : salesOrderInvoiceRepository.findByIdInvoiceId(invoice.getId())) {
             salesOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
                 for (InvoiceItem inv : invoice.getItems()) {
@@ -242,6 +251,40 @@ public class OrderFulfillmentService {
 
     private static BigDecimal invBaseQty(BigDecimal qty, BigDecimal mult) {
         return nz(qty).multiply(mult == null ? BigDecimal.ONE : mult);
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 1 - Fatura kalemi {@code source_delivery_note_item_id} ile
+     * irsaliye kalemine bağlıysa, fatura onayında/geri-alınmasında irsaliye kaleminin
+     * {@code invoiced_quantity}'si güncellenir (İrsaliye → Fatura "Belge Çağır" kalem izleme). */
+    private void applyDeliveryNoteInvoiceTracking(Invoice invoice, int sign) {
+        boolean anyRef = invoice.getItems().stream().anyMatch(i -> i.getSourceDeliveryNoteItemId() != null);
+        if (!anyRef) {
+            return;
+        }
+        for (var link : invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId())) {
+            deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
+                boolean changed = false;
+                for (InvoiceItem inv : invoice.getItems()) {
+                    if (inv.getSourceDeliveryNoteItemId() == null) {
+                        continue;
+                    }
+                    DeliveryNoteItem dni = dn.getItems().stream()
+                            .filter(x -> x.getId().equals(inv.getSourceDeliveryNoteItemId()))
+                            .findFirst().orElse(null);
+                    if (dni == null) {
+                        continue;
+                    }
+                    BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
+                    dni.setInvoicedQuantity(sign > 0
+                            ? clamp(nz(dni.getInvoicedQuantity()).add(qty), dni.getInvoiceableQuantity())
+                            : max0(nz(dni.getInvoicedQuantity()).subtract(qty)));
+                    changed = true;
+                }
+                if (changed) {
+                    deliveryNoteRepository.save(dn);
+                }
+            });
+        }
     }
 
     private void applySalesOrder(SalesOrder order, List<DeliveryNoteItem> dnItems, int sign) {

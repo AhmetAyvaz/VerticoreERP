@@ -46,4 +46,8 @@ public class OfferDto {
     private List<OfferItemDto> items = new ArrayList<>();
     /** bkz. PROGRESS madde 118 - liste "BAĞLI BELGELER" rozeti (doğrudan bağlı belgeler). */
     private List<RelatedDocumentDto> relatedDocuments = new ArrayList<>();
+
+    // bkz. PROGRESS madde 155 FAZ 1 - SİPARİŞ DURUMU süreç izleme kolonu
+    private BigDecimal totalQuantity;
+    private BigDecimal orderedQuantityTotal;
 }

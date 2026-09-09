@@ -72,6 +72,12 @@ public class DeliveryNoteMapper {
             itemDto.setAcceptedQuantity(item.getAcceptedQuantity());
             itemDto.setRejectedQuantity(item.getRejectedQuantity());
             itemDto.setRejectionReason(item.getRejectionReason());
+            // bkz. PROGRESS madde 155 FAZ 1 - irsaliye→fatura kalem izleme
+            itemDto.setInvoicedQuantity(item.getInvoicedQuantity());
+            itemDto.setInvoiceableQuantity(item.getInvoiceableQuantity());
+            itemDto.setRemainingInvoiceQuantity(item.getRemainingInvoiceQuantity());
+            itemDto.setInvoiceShortClosed(item.isInvoiceShortClosed());
+            itemDto.setSourceOrderItemId(item.getSourceOrderItemId());
             items.add(itemDto);
         }
         dto.setItems(items);

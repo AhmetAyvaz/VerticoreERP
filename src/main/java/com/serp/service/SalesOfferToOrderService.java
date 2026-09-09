@@ -86,8 +86,11 @@ public class SalesOfferToOrderService {
             line.setDiscountRate(oi.getDiscountRate());
             line.setDiscount2(oi.getDiscount2());
             line.setDiscountAmount(oi.getDiscountAmount());
+            line.setSourceOfferItemId(oi.getId());
             line.setOrder(order);
             order.getItems().add(line);
+            // bkz. PROGRESS madde 155 FAZ 1 - teklif kalemi tam siparişe dönüştürüldü.
+            oi.setOrderedQuantity(oi.getQuantity());
         }
 
         SalesOrder saved = salesOrderService.create(companyId, userId, order);
@@ -149,10 +152,10 @@ public class SalesOfferToOrderService {
                 line.setDiscountRate(oi.getDiscountRate());
                 line.setDiscount2(oi.getDiscount2());
                 line.setDiscountAmount(oi.getDiscountAmount());
-            line.setDiscount2(oi.getDiscount2());
-            line.setDiscountAmount(oi.getDiscountAmount());
+                line.setSourceOfferItemId(oi.getId());
                 line.setOrder(order);
                 order.getItems().add(line);
+                oi.setOrderedQuantity(oi.getQuantity()); // madde 155 FAZ 1
             }
         }
 

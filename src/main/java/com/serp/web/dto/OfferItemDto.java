@@ -24,4 +24,8 @@ public class OfferItemDto {
     /** bkz. test.md GAP-02 - satır bazında TL sabit iskonto. */
     private BigDecimal discountAmount;
     private BigDecimal lineTotal;
+    // bkz. PROGRESS madde 155 FAZ 1 - teklif→sipariş izleme + Short-Close
+    private BigDecimal orderedQuantity;
+    private BigDecimal remainingOrderQuantity;
+    private Boolean shortClosed;
 }

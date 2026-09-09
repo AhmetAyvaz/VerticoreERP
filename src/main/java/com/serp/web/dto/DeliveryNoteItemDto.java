@@ -39,4 +39,10 @@ public class DeliveryNoteItemDto {
     private BigDecimal acceptedQuantity;
     private BigDecimal rejectedQuantity;
     private String rejectionReason;
+    // bkz. PROGRESS madde 155 FAZ 1 - irsaliye→fatura kalem izleme + Short-Close
+    private BigDecimal invoicedQuantity;
+    private BigDecimal invoiceableQuantity;
+    private BigDecimal remainingInvoiceQuantity;
+    private Boolean invoiceShortClosed;
+    private Long sourceOrderItemId;
 }

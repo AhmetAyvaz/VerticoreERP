@@ -33,6 +33,10 @@ public class OrderItemDto {
     private BigDecimal invoicedQuantity;
     /** Salt-okunur: quantity - (dispatched|received)Quantity. */
     private BigDecimal remainingQuantity;
+    // bkz. PROGRESS madde 155 FAZ 1 - Kaynak Belge İzleme + Short-Close
+    private BigDecimal remainingInvoiceQuantity;
+    private Boolean shortClosed;
+    private Long sourceOfferItemId;
     // Salt-okunur stok göstergeleri (yalnızca satış siparişi formunda anlamlı, bölüm 31).
     private BigDecimal currentStock;
     private BigDecimal qtyReserved;

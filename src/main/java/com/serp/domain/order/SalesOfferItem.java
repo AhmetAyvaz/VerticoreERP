@@ -50,4 +50,24 @@ public class SalesOfferItem {
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 155 FAZ 1 - bu teklif kaleminden siparişe dönüştürülen toplam miktar. */
+    @Column(name = "ordered_quantity", precision = 18, scale = 3, nullable = false)
+    private BigDecimal orderedQuantity = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 155 FAZ 1 - kalanı siparişe dönüştürülmeyecek: kalem kısa-kapatıldı. */
+    @Column(name = "short_closed", nullable = false)
+    private boolean shortClosed = false;
+
+    /** Kalan sipariş edilebilir miktar; kısa-kapatıldıysa 0. */
+    @Transient
+    public BigDecimal getRemainingOrderQuantity() {
+        if (shortClosed) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal q = quantity == null ? BigDecimal.ZERO : quantity;
+        BigDecimal o = orderedQuantity == null ? BigDecimal.ZERO : orderedQuantity;
+        BigDecimal r = q.subtract(o);
+        return r.signum() < 0 ? BigDecimal.ZERO : r;
+    }
 }

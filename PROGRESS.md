@@ -2708,6 +2708,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - **Statü etiketi**: DRAFT artık "KAYDEDİLDİ" değil **"TASLAK"** (liste + form + filtre).
     - `mvn -o test` yeşil, `npm run build` temiz. **2. canlı iterasyon bekleniyor.**
 
+- [~] 155. feat: **VERTICORE Satış / Sevkiyat / Faturalandırma Mimarisi & UI/UX Revizyonu**
+  (kullanıcı MASTER SPECIFICATION prompt'u). 4 modül (Satış Teklifi / Sipariş / İrsaliye / Fatura)
+  ortak tasarım diline + Kaynak Belge İzleme mimarisine kavuşturulur. Kullanıcı kararları:
+  **otonom tüm fazlar arka arkaya** · **"Fiyatlandır" butonu KALDIRILIR (onChange otomatik)** ·
+  **SERP'in mevcut tasarım sistemi** (Tailwind DEĞİL). Not: altyapının çoğu zaten var
+  (Sipariş→İrsaliye→Fatura zinciri, `dispatched_quantity`/`invoiced_quantity`, `OrderConvertModal`,
+  Pricing Engine + rozetler madde 133, bağlantı tabloları, `OrderFulfillmentService`).
+  - **[x] FAZ 1 — Kaynak Belge İzleme şema tamamlama + Short-Close** (`V155`):
+    `sales_offer_items.ordered_quantity` (+ `short_closed`), `sales_order_items.source_offer_item_id`
+    (+ `short_closed`), `delivery_note_items.invoiced_quantity` (+ `invoice_short_closed`),
+    `invoice_items.source_delivery_note_item_id`, `sales_orders.short_closed`. Geriye dönük backfill
+    (dönüşmüş teklif kalemleri tam sipariş, fatura↔irsaliye bağı olanlar tam faturalanmış sayılır).
+    Entity `@Transient` kalan-miktar getter'ları (`getRemainingOrderQuantity` / `RemainingDelivery` /
+    `RemainingInvoice` / `getInvoiceableQuantity`) — hepsi 0'a clamp'li + short-close farkında.
+    `OrderFulfillmentService.applyDeliveryNoteInvoiceTracking` — fatura onayı/geri-alması irsaliye
+    kaleminin `invoiced_quantity`'sini `source_delivery_note_item_id` FK ile günceller.
+    `SalesOfferToOrderService` teklif→sipariş dönüşümünde `ordered_quantity` + `source_offer_item_id`
+    işaretler. `SalesOrderService.recomputeFulfillmentStatus` short-close'u tam sevk sayar.
+    Yeni `ShortCloseService` + `ShortCloseController` (`/api/sales/short-close/...` — sipariş/kalem,
+    teklif kalemi, irsaliye kalemi; fiziksel/muhasebe etkisi YOK, geri alınabilir). DTO+mapper:
+    `OrderDto`/`OfferDto` süreç toplamları + `*ItemDto` kalan-miktar/short-close alanları.
+    Test: `SalesChainTrackingF1Test` (5), mevcut sipariş/irsaliye/fatura entegrasyon testleri 25/25.
+
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):

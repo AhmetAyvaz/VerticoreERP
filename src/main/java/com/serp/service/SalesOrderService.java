@@ -307,12 +307,19 @@ public class SalesOrderService {
         }
         BigDecimal totalQty = BigDecimal.ZERO;
         BigDecimal totalDispatched = BigDecimal.ZERO;
+        boolean anyDispatched = false;
         for (SalesOrderItem it : order.getItems()) {
             totalQty = totalQty.add(nz(it.getQuantity()));
-            totalDispatched = totalDispatched.add(nz(it.getDispatchedQuantity()));
+            if (nz(it.getDispatchedQuantity()).signum() > 0) {
+                anyDispatched = true;
+            }
+            // bkz. PROGRESS madde 155 FAZ 1 (Short-Close) - kısa-kapatılan kalem "kalanı sevk
+            // edilmeyecek" demektir → sipariş kapanması için tam sevk edilmiş sayılır.
+            totalDispatched = totalDispatched.add(
+                    it.isShortClosed() ? nz(it.getQuantity()) : nz(it.getDispatchedQuantity()));
         }
         SalesOrderStatus target;
-        if (totalDispatched.signum() <= 0) {
+        if (!anyDispatched && totalDispatched.signum() <= 0) {
             target = SalesOrderStatus.APPROVED;
         } else if (totalDispatched.compareTo(totalQty) < 0) {
             target = SalesOrderStatus.PARTIALLY_FULFILLED;
