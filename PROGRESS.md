@@ -2821,8 +2821,16 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         Toplam); İrsaliye lojistik "🚚 C." `<details>` (varsayılan açık); Fatura'nın zengin
         dip-toplam bloğu korundu. Strict A|B sub-split bu iki formda yapılmadı (field-definition
         gating riski) — görsel bölümleme + cari özet + dip toplam var.
-      `npm run build` + `tsc -b` temiz. **Vite yeni bileşenleri servis ediyor; kullanıcı tarayıcıda
-      HARD REFRESH yapmalı** (eski bundle cache).
+      `npm run build` + `tsc -b` temiz.
+    - **[x] FAZ 4D/2 — FRONTEND UI DIRECTIVE** (kullanıcı "kart başlıklarını EKLEME" + strict grid):
+      `DocumentFormLayout.tsx` yeniden yazıldı — `FormSection`/`FormSplit`/`FormSubSection`/
+      `FormFullRow` (numaralı/başlıklı) KALDIRILDI → **`FormCard`** (başlıksız temiz kart) +
+      **`HeaderGrid`** (sol dikey stack: Cari/Ödeme/Para · sağ 2-kolon grid: Tarih/Vade/Senaryo/Tip
+      · bottom tam-genişlik: Not/Açıklama) + `FooterSummary` + `SummaryRow`. 4 formda kart başlığı
+      YAZILMIYOR. Not/Açıklama sayfa sonundan üst kartın en altına taşındı. Cari Özet Kartı sol
+      kolonda. **Fatura kalem tablosu**: `% ▼ [d1]+[d2]+[d3]+[d4]` karmaşası silindi → **3 ayrı
+      bağımsız "İsk 1 % / İsk 2 % / İsk 3 %" kolonu** (plain input); `toggleDiscountMode` kaldırıldı.
+      `npm run build` + `tsc -b` temiz. **Kullanıcı tarayıcıda HARD REFRESH yapmalı.**
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
