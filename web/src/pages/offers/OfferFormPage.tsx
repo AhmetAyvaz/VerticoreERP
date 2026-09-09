@@ -88,7 +88,6 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
   const [partyId, setPartyId] = useState('')
   const [offerDate, setOfferDate] = useState(todayLocalDate())
   const [validUntilDate, setValidUntilDate] = useState('')
-  const [revisionNo, setRevisionNo] = useState('0')
   const [currency, setCurrency] = useState('TRY')
   const [paymentType, setPaymentType] = useState('')
   const [terms, setTerms] = useState('')
@@ -119,7 +118,6 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       setPartyId(String(o.customerId ?? o.supplierId ?? ''))
       setOfferDate(o.offerDate ?? todayLocalDate())
       setValidUntilDate(o.validUntilDate ?? '')
-      setRevisionNo(String(o.revisionNo ?? 0))
       setCurrency(o.currency ?? 'TRY')
       setPaymentType(o.paymentType ?? '')
       setSalesRepId(o.salesRepresentativeId ? String(o.salesRepresentativeId) : '')
@@ -262,7 +260,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       [kind === 'SALES' ? 'customerId' : 'supplierId']: Number(partyId),
       offerDate,
       validUntilDate: validUntilDate || undefined,
-      revisionNo: Number(revisionNo) || 0,
+      revisionNo: 0,
       currency,
       paymentType: paymentType || undefined,
       salesRepresentativeId: kind === 'SALES' && salesRepId ? Number(salesRepId) : undefined,
@@ -363,6 +361,17 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                       riskLimit={selectedParty.riskLimit}
                     />
                   )}
+                  <label style={{ display: 'block' }}>
+                    Not / Açıklama
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                      disabled={readOnly}
+                      style={{ width: '100%' }}
+                      placeholder="Teklife ilişkin genel açıklama / özel notlar…"
+                    />
+                  </label>
                 </>
               }
               right={
@@ -375,28 +384,12 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     Son Geçerlilik Tarihi
                     <DateField value={validUntilDate} onChange={(e) => setValidUntilDate(e.target.value)} disabled={readOnly} />
                   </label>
-                  <label>
-                    Revizyon No
-                    <input type="number" min={0} value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} disabled={readOnly} />
-                  </label>
+                  {/* bkz. PROGRESS madde 155 FAZ 9 — "Revizyon No" alanı formdan KALDIRILDI. */}
                   <label className="doc-col-2">
                     Teklif Koşulları / Teslimat / Garanti
                     <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} style={{ width: '100%' }} />
                   </label>
                 </>
-              }
-              bottom={
-                <label style={{ display: 'block' }}>
-                  Not / Açıklama
-                  <textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    rows={3}
-                    disabled={readOnly}
-                    style={{ width: '100%' }}
-                    placeholder="Teklife ilişkin genel açıklama / özel notlar…"
-                  />
-                </label>
               }
             />
           </FormCard>
