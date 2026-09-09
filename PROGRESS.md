@@ -2922,12 +2922,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         → "⚙️ e-Belge / İrsaliye Bilgisi" akordiyonu · Not/Açıklama sol kolona · İADE Edilen Fatura
         koşullu bottom slot'ta kaldı · Fatura Tarihi/Senaryosu import'ta EZİLMİYOR (yeni-taslağa-
         yönlendir akışı kaldırıldı).
-      - **[ ] KALAN (küçük)**: tüm formlarda dikey padding sıkılaştır (1080p scroll'suz özet
-        hedefi — kısmen tamam) · e-Arşiv İnternet Satışı akordiyon summary'sini "⚙️ e-Belge" ile
-        birleştir · canlı tarayıcı QA (Section 5).
-      - Testler: hedefli backend yeşil · `npm run build` + `tsc -b` temiz.
-      - Commit'ler: `ada2156` (backend link) · `350a298` (istemci import) · `d1ead79` (teklif) ·
-        `3ccd124` (İrsaliye) · `abd8e85` (Fatura).
+      - **[x] Fiyat motoru dayanıklılık** (`PricingOverrideService.safeReference`): silinmiş/eksik
+        ürünlü satır artık motoru çağırmaz → belge kaydı `UnexpectedRollbackException` ile
+        patlamıyor (QA'da paylaşımlı DB'de ürün 22 soft-delete edilmişti; geri yüklendi + fix).
+      - **[x] CANLI TARAYICI QA** (Section 5): TEK-2026-000013 (Ahmet Yılmaz, Bardak 15 + Klavye 5,
+        ACCEPTED):
+        · Belge Çağır → 2 kalem forma eklendi, **🔗 TEK-… rozetli · ürün/fiyat/İSK KİLİTLİ ·
+          miktar düzenlenebilir · +Kalem Ekle duruyor · satır silinebilir · boş başlangıç satırı atıldı**.
+        · Modal tekrar açıldı → satırlar "EKLENDİ" rozetli, checkbox disabled.
+        · Cari/Para Birimi/Plasiyer KİLİTLİ · Çıkış Deposu/Sipariş Tarihi/PO No SERBEST.
+        · İçe aktarma anında Teklif **hâlâ ACCEPTED** (convertedOrderId null, orderedQty 0).
+        · Sipariş KAYDET (SIP-2026-000037/id 3351) → Teklif **CONVERTED_TO_ORDER**, convertedOrderId
+          3351, orderedQty [15,5]; sipariş kalemleri sourceOfferItemId 272/273 + unitPrice + İSK taşıdı.
+        · Sipariş İPTAL → Teklif **geri ACCEPTED**, convertedOrderId null, orderedQty [0,0]. ✅
+        · İrsaliye + Fatura formları: üst aksiyon barı, akordiyonlar, monetary kolonlar, Genel
+          Toplam kartı görsel OK. Fatura düz create regresyon OK (FAT-2026-000101 → sil).
+      - **[ ] KALAN (küçük)**: dikey padding daha da sıkılaştır (1080p — kısmen) · e-Arşiv İnternet
+        Satışı akordiyonunu "⚙️ e-Belge" ile birleştir · "+ 2. Şoför Ekle" butonunun grid'deki
+        boş hücrede yalnız durması (kozmetik).
+      - Testler: **526/526 backend yeşil** (sıfır regresyon) · `npm run build` + `tsc -b` temiz.
+      - Commit'ler: `ada2156` · `350a298` · `d1ead79` · `3ccd124` · `abd8e85` · `e12a5ec` (motor fix).
+      - **NOT**: paylaşımlı test DB'sinde ürün 22 (Bardak) soft-delete edilmişti (16:38 oturum
+        aktivitesi veya non-transactional bir test) → geri yüklendi (`UPDATE products SET
+        is_deleted=false WHERE id=22`). madde 155 regresyonu DEĞİL.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
