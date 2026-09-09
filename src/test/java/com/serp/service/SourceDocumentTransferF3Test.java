@@ -125,6 +125,73 @@ class SourceDocumentTransferF3Test {
                 .isInstanceOf(BusinessRuleViolationException.class);
     }
 
+    @Test
+    void transferRejectsMixedSourceTypes() {
+        SourceDocumentTransferRequest req = new SourceDocumentTransferRequest();
+        req.setTargetType(SourceDocumentService.TargetType.INVOICE);
+        SourceDocumentTransferRequest.Selection s1 = new SourceDocumentTransferRequest.Selection();
+        s1.setSourceType("ORDER");
+        s1.setDocumentId(1L);
+        SourceDocumentTransferRequest.Line l1 = new SourceDocumentTransferRequest.Line();
+        l1.setSourceLineId(1L);
+        l1.setQuantity(new BigDecimal("1"));
+        s1.getLines().add(l1);
+        SourceDocumentTransferRequest.Selection s2 = new SourceDocumentTransferRequest.Selection();
+        s2.setSourceType("DELIVERY_NOTE");
+        s2.setDocumentId(2L);
+        SourceDocumentTransferRequest.Line l2 = new SourceDocumentTransferRequest.Line();
+        l2.setSourceLineId(2L);
+        l2.setQuantity(new BigDecimal("1"));
+        s2.getLines().add(l2);
+        req.getSelections().add(s1);
+        req.getSelections().add(s2);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> transferService.transfer(COMPANY, 1L, req))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("aynı türde");
+    }
+
+    @Test
+    void convertLinesRejectsDifferentCustomers() {
+        Customer c1 = customer("CX1");
+        Customer c2 = customer("CX2");
+        Product p = product("CXP");
+        SalesOfferItem i1 = offerLine(c1, p, "TEK-CX-1");
+        SalesOfferItem i2 = offerLine(c2, p, "TEK-CX-2");
+
+        java.util.Map<Long, BigDecimal> sel = new java.util.LinkedHashMap<>();
+        sel.put(i1.getId(), new BigDecimal("1"));
+        sel.put(i2.getId(), new BigDecimal("1"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> offerToOrderConvertLines(sel))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
+    @Autowired SalesOfferToOrderService salesOfferToOrderService;
+
+    private void offerToOrderConvertLines(java.util.Map<Long, BigDecimal> sel) {
+        salesOfferToOrderService.convertLines(COMPANY, 1L, sel, warehouse().getId());
+    }
+
+    private SalesOfferItem offerLine(Customer c, Product p, String number) {
+        SalesOffer offer = new SalesOffer();
+        offer.setCompanyId(COMPANY);
+        offer.setCustomerId(c.getId());
+        offer.setOfferDate(LocalDate.now());
+        offer.setCreatedAt(LocalDateTime.now());
+        offer.setUpdatedAt(LocalDateTime.now());
+        offer.setOfferNumber(number);
+        offer.setStatus(OfferStatus.ACCEPTED);
+        SalesOfferItem it = new SalesOfferItem();
+        it.setProductId(p.getId());
+        it.setQuantity(new BigDecimal("10"));
+        it.setUnitPrice(new BigDecimal("5"));
+        it.setOffer(offer);
+        offer.getItems().add(it);
+        return salesOfferRepository.saveAndFlush(offer).getItems().get(0);
+    }
+
     private Customer customer(String code) {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);

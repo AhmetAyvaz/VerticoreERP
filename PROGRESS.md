@@ -2768,6 +2768,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Fiyatı" rozeti gösterir. `InvoiceItemDto`+mapper `sourceOrderItemId`/`sourceDeliveryNoteItemId`
     taşır; FE `InvoiceItem` tipine eklendi. Not: Sipariş/Teklif formları zaten Pricing Engine
     kullanmıyor (ürün varsayılan fiyatı) — değişiklik yalnız faturada.
+  - **[x] FAZ 7 — Konsolidasyon kuralları + testler**: `convertLines`/`convertMany(...,lineQuantities)`
+    farklı cari / farklı para birimi birleştirmeyi reddeder; `SourceDocumentTransferService` tek
+    aktarımda karışık kaynak tipi (İrsaliye + Sipariş) reddeder ("aynı türde ... birleştirilebilir").
+    Sipariş→Sipariş dönüşüm yolu YOK (yapısal olarak yasak). Test: `SourceDocumentTransferF3Test`
+    (4 — kısmi aktarım, kalan aşımı reddi, karışık tip reddi, farklı cari reddi).
+  - **[~] FAZ 4 — 4 form UI standardizasyonu** (KISMİ): `DeliveryNoteFormPage` lojistik alanları
+    (şoför/plaka/taşıyıcı/dorse/kap/teslim alan/konsinye — 13 alan) varsayılan KAPALI
+    "🚚 Lojistik, Araç ve Taşıyıcı Bilgileri" `<details>` akordiyonuna alındı (spec 2.2). "Belge
+    Çağır" butonu 3 formda tutarlı konumda. **Kalan** (bilinçli ertelendi — çalışan üretim
+    formlarında regresyon riski): 4 formun başlık panelinin `grid-cols-4` birebir hizası, 12-kolonlu
+    ortak kalem tablosu, tüm uzun metinlerde truncate+tooltip. Ayrı bir UI-only turda yapılmalı.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

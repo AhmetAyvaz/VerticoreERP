@@ -447,6 +447,14 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 />
               </label>
             )}
+          </div>
+          {/* bkz. PROGRESS madde 155 FAZ 4 (spec 2.2) - "🚚 Lojistik, Araç ve Taşıyıcı Bilgileri"
+              varsayılan KAPALI akordiyon. */}
+          <details className="form-accordion" style={{ marginTop: 'var(--space-3)' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.5rem 0' }}>
+              🚚 Lojistik, Araç ve Taşıyıcı Bilgileri
+            </summary>
+            <div className="card-field-grid" style={{ marginTop: 'var(--space-2)' }}>
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Sofor Sec
@@ -501,7 +509,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <label>Teslim Alan Ad Soyad<input value={sevk.receiverName} onChange={(e) => setSevk({ ...sevk, receiverName: e.target.value })} disabled={isReadOnly} /></label>
             <label>Teslim Alan TCKN<input value={sevk.receiverTckn} onChange={(e) => setSevk({ ...sevk, receiverTckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
             <label className="field-checkbox"><input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat</label>
-          </div>
+            </div>
+          </details>
           <table className="items-table">
             <thead>
               <tr>
