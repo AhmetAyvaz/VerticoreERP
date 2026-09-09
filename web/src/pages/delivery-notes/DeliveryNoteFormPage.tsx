@@ -1,4 +1,4 @@
-import { ArrowLeft, Printer, Save } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -10,6 +10,7 @@ import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard } from '../../components/DocumentFormLayout'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DateField } from '../../components/DateField'
 
@@ -44,6 +45,23 @@ function emptyLine(): Line {
   return { productId: '', quantity: '1', unitPrice: '0', notes: '', unitMultiplier: 1, isSecondaryUnit: false }
 }
 
+// bkz. PROGRESS madde 155 FAZ 9 — İrsaliye kalem net tutarı (İSK 1 → İSK 2 → İSK 3 zinciri).
+// Yalnızca ekran özeti; İrsaliye kaydı tutarsız saklanır (Birim Fiyat + iskonto payload'da).
+function dnLineNet(l: Line): number {
+  const gross = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
+  return Math.max(
+    0,
+    gross *
+      (1 - (Number(l.discount1) || 0) / 100) *
+      (1 - (Number(l.discount2) || 0) / 100) *
+      (1 - (Number(l.discount3) || 0) / 100),
+  )
+}
+function dnLineVat(l: Line): number {
+  return (dnLineNet(l) * (Number(l.vatRate ?? 20) || 0)) / 100
+}
+const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 /** bkz. serp-spec.md SS1.7 (Satis) / SS2.6 (Satin Alma) - Irsaliye Olusturma, docs/ui-patterns.md SS5.
  * bkz. PROGRESS.md madde 39 - Fiili Sevk Tarihi/Saati (zorunlu, e-Irsaliye icin), Arac Plakasi,
  * Tasiyici VKN eklendi; kalem satirina Aciklama/Not eklendi. `?editId=` ile ayni form irsaliye
@@ -77,6 +95,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   // bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]) - e-İrsaliye eksik alanları + konsinye.
   const [sevk, setSevk] = useState({ driver2Name: '', driver2Tckn: '', trailerPlate: '', packageCount: '', packageType: '', transportMode: '', receiverName: '', receiverTckn: '' })
   const [isConsignment, setIsConsignment] = useState(false)
+  // bkz. PROGRESS madde 155 FAZ 9 — "2. Şoför" alanları varsayılan gizli, toggle ile açılır.
+  const [show2ndDriver, setShow2ndDriver] = useState(false)
   const [lines, setLines] = useState<Line[]>([emptyLine()])
   // bkz. PROGRESS madde 155 FAZ 8 - canlı fiyatlandırma satır rozetleri.
   const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
@@ -117,8 +137,6 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const productIdRequired = isFieldRequired(fields, 'product_id')
   const quantityActive = isFieldActive(fields, 'quantity')
   const quantityRequired = isFieldRequired(fields, 'quantity')
-  const unitPriceActive = isFieldActive(fields, 'unit_price')
-  const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const itemNotesActive = isFieldActive(fields, 'item_notes')
   const shippingAddressIdActive = direction === 'SALES' && isFieldActive(fields, 'shipping_address_id')
 
@@ -346,7 +364,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           .map((l) => ({
             productId: productIdActive ? Number(l.productId) : undefined,
             quantity: quantityActive ? Number(l.quantity) : undefined,
-            unitPrice: unitPriceActive && l.unitPrice ? Number(l.unitPrice) : undefined,
+            unitPrice: l.unitPrice ? Number(l.unitPrice) : undefined,
             notes: itemNotesActive ? l.notes || undefined : undefined,
             unitMultiplier: l.unitMultiplier,
             isSecondaryUnit: l.isSecondaryUnit,
@@ -386,28 +404,34 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   }
 
   return (
-    <div>
-      {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
-        <button
-          type="button"
-          className="form-page-back"
-          onClick={() => navigate(direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')}
-        >
-          <ArrowLeft size={16} /> Listeye Don
-        </button>
-        <h2 style={{ margin: 0 }}>{editId ? `${title} - ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : title}</h2>
-        {direction === 'SALES' && !editId && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => setBelgeCagirOpen(true)}
-          >
-            🔗 Belge Çağır (Açık Siparişler)
-          </button>
-        )}
-      </div>
+    <div className="form-page" style={{ maxWidth: 'none' }}>
+      {/* bkz. PROGRESS madde 155 FAZ 9 — üst aksiyon barı (Sipariş/Teklif formlarıyla simetrik):
+          Kaydet + Belge Çağır burada. */}
+      <FormPageHeader
+        backRoute={direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes'}
+        title={editId ? `${title} — ${isReadOnly ? 'İncele (Salt Okunur)' : 'Düzenle'}` : title}
+        formId="dn-form"
+        hideSave={isReadOnly}
+        savingLabel={editId ? 'Değişiklikleri Kaydet' : 'İrsaliyeyi Kaydet'}
+        extraActions={
+          <>
+            {direction === 'SALES' && !isReadOnly && (
+              <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
+                🔗 Belge Çağır
+              </button>
+            )}
+            {isReadOnly && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate(`${listRoute}?despatch_no=${encodeURIComponent(deliveryNoteNumber)}&open_ebelge=1`)}
+              >
+                <Printer size={14} /> Yazdır / e-Belge
+              </button>
+            )}
+          </>
+        }
+      />
       {belgeCagirOpen && (
         <BelgeCagirModal
           targetType="DELIVERY_NOTE"
@@ -455,7 +479,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           />
         </div>
       )}
-      <form onSubmit={onSubmit}>
+      <form id="dn-form" onSubmit={onSubmit} className="form-page-body">
         <FormCard>
           <div className="field-grid-4">
             {partyIdActive && (
@@ -520,48 +544,47 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </label>
             )}
           </div>
-          {/* bkz. PROGRESS madde 155 FAZ 4D (spec bölüm 3, İrsaliye mockup C) - Lojistik 5'li grid;
-              <details> ile daraltılabilir, mockup'a uygun varsayılan AÇIK. */}
-          <details className="form-accordion" style={{ marginTop: 'var(--space-3)' }} open>
-            <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.5rem 0' }}>
-              🚚 C. Lojistik, Araç ve Sürücü Bilgileri
-            </summary>
-            <div className="field-grid-4" style={{ marginTop: 'var(--space-2)' }}>
+          {/* bkz. PROGRESS madde 155 FAZ 9 — Lojistik bloğu artık akordiyonsuz inline; ikincil/e-Belge
+              alanları toggle + "Gelişmiş" akordiyonuna alındı. */}
+          <div style={{ marginTop: 'var(--space-3)', fontWeight: 600, marginBottom: 'var(--space-2)' }}>
+            🚚 Lojistik, Araç ve Sürücü Bilgileri
+          </div>
+          <div className="field-grid-4">
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
-                Sofor Sec
+                Şoför Seç
                 <select value={driverId} onChange={(e) => onDriverSelect(e.target.value)} disabled={isReadOnly}>
-                  <option value="">Manuel giris (sofor secilmedi)</option>
+                  <option value="">Manuel giriş (şoför seçilmedi)</option>
                   {drivers.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.driverFullName} ({d.defaultPlate})
                     </option>
                   ))}
                 </select>
-                <span className="form-hint">Sofor secildiginde asagidaki alanlar otomatik doldurulur, gerekirse elle degistirebilirsiniz.</span>
+                <span className="form-hint">Şoför seçilince aşağıdaki alanlar otomatik dolar; elle değiştirilebilir.</span>
               </label>
             )}
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
-                Sofor Adi Soyadi
+                Şoför Adı Soyadı
                 <input value={driverName} onChange={(e) => setDriverName(e.target.value)} disabled={isReadOnly} />
               </label>
             )}
             {vehiclePlateActive && (
               <label>
-                Arac Plakasi
+                Araç Plakası
                 <input value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder="34 ABC 123" disabled={isReadOnly} />
               </label>
             )}
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
-                Tasiyici Firma Ismi
+                Taşıyıcı Firma İsmi
                 <input value={carrierTitle} onChange={(e) => setCarrierTitle(e.target.value)} disabled={isReadOnly} />
               </label>
             )}
             {carrierTaxNumberActive && (
               <label>
-                Tasiyici VKN/TCKN
+                Taşıyıcı VKN/TCKN
                 <input
                   value={carrierTaxNumber}
                   onChange={(e) => setCarrierTaxNumber(e.target.value.replace(/\D/g, ''))}
@@ -571,16 +594,37 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 {vknGuardWarning && <span className="form-hint" style={{ color: 'var(--color-danger)' }}>{vknGuardWarning}</span>}
               </label>
             )}
-            {/* bkz. PROGRESS madde 135 ([TC-SEVK-001] / [TC-SAT-010]) - e-İrsaliye eksik alanları + konsinye. */}
-            <label>2. Şoför Ad Soyad<input value={sevk.driver2Name} onChange={(e) => setSevk({ ...sevk, driver2Name: e.target.value })} disabled={isReadOnly} /></label>
-            <label>2. Şoför TCKN<input value={sevk.driver2Tckn} onChange={(e) => setSevk({ ...sevk, driver2Tckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
-            <label>Dorse Plakası<input value={sevk.trailerPlate} onChange={(e) => setSevk({ ...sevk, trailerPlate: e.target.value })} disabled={isReadOnly} /></label>
-            <label>Kap Adedi<input type="number" value={sevk.packageCount} onChange={(e) => setSevk({ ...sevk, packageCount: e.target.value })} disabled={isReadOnly} /></label>
-            <label>Kap Cinsi<select value={sevk.packageType} onChange={(e) => setSevk({ ...sevk, packageType: e.target.value })} disabled={isReadOnly}><option value="">—</option><option>KOLI</option><option>PALET</option><option>CUVAL</option><option>KAFES</option><option>VARIL</option></select></label>
-            <label>Taşıma Şekli<select value={sevk.transportMode} onChange={(e) => setSevk({ ...sevk, transportMode: e.target.value })} disabled={isReadOnly}><option value="">—</option><option value="KENDI_ARACI">Kendi Aracı</option><option value="NAKLIYECI">Nakliyeci</option><option value="KARGO">Kargo</option></select></label>
-            <label>Teslim Alan Ad Soyad<input value={sevk.receiverName} onChange={(e) => setSevk({ ...sevk, receiverName: e.target.value })} disabled={isReadOnly} /></label>
-            <label>Teslim Alan TCKN<input value={sevk.receiverTckn} onChange={(e) => setSevk({ ...sevk, receiverTckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
-            <label className="field-checkbox"><input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat</label>
+            <label className="field-checkbox">
+              <input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat
+            </label>
+            {!isReadOnly && !show2ndDriver && (
+              <label style={{ alignSelf: 'end' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShow2ndDriver(true)}>
+                  + 2. Şoför Ekle
+                </button>
+              </label>
+            )}
+            {show2ndDriver && (
+              <>
+                <label>2. Şoför Ad Soyad<input value={sevk.driver2Name} onChange={(e) => setSevk({ ...sevk, driver2Name: e.target.value })} disabled={isReadOnly} /></label>
+                <label>2. Şoför TCKN<input value={sevk.driver2Tckn} onChange={(e) => setSevk({ ...sevk, driver2Tckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
+              </>
+            )}
+          </div>
+
+          {/* bkz. PROGRESS madde 155 FAZ 9 (kullanıcı direktifi) — e-İrsaliye XML'ini besleyen
+              alanlar ana formdan çıkarılıp buraya alındı (entity/payload/e-dönüşüm aynen çalışır). */}
+          <details className="form-accordion" style={{ marginTop: 'var(--space-3)' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.5rem 0' }}>
+              ⚙️ e-Belge / Gelişmiş Bilgiler (Kap, Taşıma, Teslim Alan)
+            </summary>
+            <div className="field-grid-4" style={{ marginTop: 'var(--space-2)' }}>
+              <label>Dorse Plakası<input value={sevk.trailerPlate} onChange={(e) => setSevk({ ...sevk, trailerPlate: e.target.value })} disabled={isReadOnly} /></label>
+              <label>Kap Adedi<input type="number" value={sevk.packageCount} onChange={(e) => setSevk({ ...sevk, packageCount: e.target.value })} disabled={isReadOnly} /></label>
+              <label>Kap Cinsi<select value={sevk.packageType} onChange={(e) => setSevk({ ...sevk, packageType: e.target.value })} disabled={isReadOnly}><option value="">—</option><option>KOLI</option><option>PALET</option><option>CUVAL</option><option>KAFES</option><option>VARIL</option></select></label>
+              <label>Taşıma Şekli<select value={sevk.transportMode} onChange={(e) => setSevk({ ...sevk, transportMode: e.target.value })} disabled={isReadOnly}><option value="">—</option><option value="KENDI_ARACI">Kendi Aracı</option><option value="NAKLIYECI">Nakliyeci</option><option value="KARGO">Kargo</option></select></label>
+              <label>Teslim Alan Ad Soyad<input value={sevk.receiverName} onChange={(e) => setSevk({ ...sevk, receiverName: e.target.value })} disabled={isReadOnly} /></label>
+              <label>Teslim Alan TCKN<input value={sevk.receiverTckn} onChange={(e) => setSevk({ ...sevk, receiverTckn: e.target.value.replace(/\D/g, '') })} maxLength={11} disabled={isReadOnly} /></label>
             </div>
           </details>
         </FormCard>
@@ -590,20 +634,26 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           <table className="items-table">
             <thead>
               <tr>
-                {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                {productIdActive && <th>Ürün{productIdRequired && ' *'}</th>}
                 <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 <th>Lot / Seri / SKT</th>
-                {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'} (Opsiyonel)</th>}
-                {itemNotesActive && <th>Aciklama / Not</th>}
+                <th>Birim Fiyat</th>
+                <th>İSK 1 %</th>
+                <th>İSK 2 %</th>
+                <th>KDV %</th>
+                <th style={{ textAlign: 'right' }}>Net Tutar</th>
+                {itemNotesActive && <th>Açıklama / Not</th>}
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {lines.map((line, index) => {
                 const lineProduct = products.find((p) => p.id === Number(line.productId))
+                // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" ile gelen satır: ürün/fiyat/iskonto kilitli.
+                const locked = !!line.sourceOrderItemId
                 return (
-                <tr key={index}>
+                <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                   {productIdActive && (
                     <td>
                       <SearchableSelect
@@ -615,10 +665,16 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         value={line.productId ? Number(line.productId) : ''}
                         onChange={(id) => onLineProductChange(index, id)}
                         required={productIdRequired}
-                        placeholder="Urun ara..."
+                        placeholder="Ürün ara..."
                         tableCell
-                        disabled={isReadOnly}
+                        disabled={isReadOnly || locked}
                       />
+                      {locked && (
+                        <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                          title="Bu satır bir siparişten çağrıldı; ürün/fiyat/iskonto kilitli.">
+                          🔗 {line.sourceDocLabel ?? 'Sipariş'}
+                        </span>
+                      )}
                       {priceBadges[index] && (
                         <span
                           className={`status-badge status-badge-${priceBadges[index].color}`}
@@ -669,6 +725,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         value={line.quantity}
                         onChange={(e) => updateLine(index, { quantity: e.target.value })}
                         disabled={isReadOnly}
+                        style={{ width: '90px' }}
                       />
                     </td>
                   )}
@@ -714,17 +771,31 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       />
                     )}
                   </td>
-                  {unitPriceActive && (
-                    <td>
-                      <input
-                        type="number"
-                        required={unitPriceRequired}
-                        value={line.unitPrice}
-                        onChange={(e) => updateLine(index, { unitPrice: e.target.value })}
-                        disabled={isReadOnly}
-                      />
-                    </td>
-                  )}
+                  <td>
+                    <input
+                      type="number" step="0.01"
+                      value={line.unitPrice}
+                      onChange={(e) => updateLine(index, { unitPrice: e.target.value })}
+                      disabled={isReadOnly || locked}
+                      style={{ width: '100px' }}
+                    />
+                  </td>
+                  <td>
+                    <input type="number" step="0.01" value={line.discount1 ?? '0'}
+                      onChange={(e) => updateLine(index, { discount1: e.target.value })}
+                      disabled={isReadOnly || locked} style={{ width: '58px' }} />
+                  </td>
+                  <td>
+                    <input type="number" step="0.01" value={line.discount2 ?? '0'}
+                      onChange={(e) => updateLine(index, { discount2: e.target.value })}
+                      disabled={isReadOnly || locked} style={{ width: '58px' }} />
+                  </td>
+                  <td>
+                    <input type="number" step="0.01" value={line.vatRate ?? '20'}
+                      onChange={(e) => updateLine(index, { vatRate: e.target.value })}
+                      disabled={isReadOnly || locked} style={{ width: '58px' }} />
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(dnLineNet(line))}</td>
                   {itemNotesActive && (
                     <td>
                       <input value={line.notes} onChange={(e) => updateLine(index, { notes: e.target.value })} disabled={isReadOnly} />
@@ -753,31 +824,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </button>
             </div>
           )}
+          {/* bkz. PROGRESS madde 155 FAZ 9 — Genel Toplam kartı (sağ alt, tek başına). İrsaliye
+              kaydı tutarsız saklanır; bu yalnızca ekran özeti. */}
+          <div className="doc-footer" style={{ marginTop: '1rem' }}>
+            <div className="doc-footer-card">
+              <div className="doc-footer-row muted"><span>Ara Toplam (Matrah)</span><span>{money(lines.reduce((s, l) => s + dnLineNet(l), 0))} TRY</span></div>
+              <div className="doc-footer-row muted"><span>Hesaplanan KDV</span><span>{money(lines.reduce((s, l) => s + dnLineVat(l), 0))} TRY</span></div>
+              <div className="doc-footer-row grand"><span>GENEL TOPLAM</span><span>{money(lines.reduce((s, l) => s + dnLineNet(l) + dnLineVat(l), 0))} TRY</span></div>
+            </div>
+          </div>
         </FormCard>
 
-        <div className="card">
-          <div className="card-actions">
-            {isReadOnly ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => navigate(`${listRoute}?despatch_no=${encodeURIComponent(deliveryNoteNumber)}&open_ebelge=1`)}
-                >
-                  <Printer size={14} /> Yazdır / e-Belge
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => navigate(listRoute)}>
-                  Kapat / Geri Dön
-                </button>
-              </>
-            ) : (
-              <button type="submit" className="btn btn-primary">
-                {/* bkz. PROGRESS madde 122 bölüm 2 - Kaydet ikonu (Fatura/Teklif kaydet butonlarıyla tutarlı). */}
-                <Save size={15} /> {editId ? 'Degisiklikleri Kaydet' : 'Irsaliyeyi Kaydet'}
-              </button>
-            )}
-          </div>
-        </div>
       </form>
     </div>
   )
