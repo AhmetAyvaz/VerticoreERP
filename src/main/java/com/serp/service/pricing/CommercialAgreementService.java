@@ -63,7 +63,7 @@ public class CommercialAgreementService {
     public AgreementDto create(Long companyId, AgreementDto dto) {
         CommercialAgreement a = new CommercialAgreement();
         a.setCompanyId(companyId);
-        a.setAgreementNo(requireNo(dto));
+        a.setAgreementNo(resolveNo(companyId, dto));
         a.setVersion(dto.getVersion() != null && dto.getVersion() > 0 ? dto.getVersion() : 1);
         applyHeader(a, dto);
         a.setStatus(AgreementStatus.DRAFT);
@@ -277,7 +277,10 @@ public class CommercialAgreementService {
         if (!exists) {
             throw new BusinessRuleViolationException("Seçilen cari bulunamadı: id=" + a.getPartyId());
         }
-        a.setPriceListId(dto.getPriceListId());
+        // bkz. PROGRESS madde 155 FAZ 8 (kullanıcı direktifi) — "Bağlı Fiyat Listesi" alanı
+        // kaldırıldı; Fiyat Listeleri ile Cari Anlaşmalar bağımsız iki katmandır. Alan artık
+        // formdan set EDİLMEZ (kolon geriye dönük uyum için şemada kalır, hep null).
+        a.setPriceListId(null);
         a.setCurrency(dto.getCurrency() == null || dto.getCurrency().isBlank() ? "TRY" : dto.getCurrency().trim().toUpperCase());
         a.setValidFrom(dto.getValidFrom() != null ? dto.getValidFrom() : LocalDateTime.now());
         a.setValidTo(dto.getValidTo() != null ? dto.getValidTo() : LocalDateTime.now().plusYears(1));
@@ -392,11 +395,24 @@ public class CommercialAgreementService {
         return to;
     }
 
-    private static String requireNo(AgreementDto dto) {
-        if (dto.getAgreementNo() == null || dto.getAgreementNo().isBlank()) {
-            throw new BusinessRuleViolationException("Sözleşme no zorunludur.");
+    /**
+     * bkz. PROGRESS madde 155 FAZ 8 (kullanıcı direktifi) — "Sözleşme No" elle girilmez; yeni
+     * kayıtta otomatik benzersiz kod üretilir ({@code AGR-{yıl}-{6 hane}}). İstemci yine de bir no
+     * gönderirse (versiyonlama / dış sistem) o korunur.
+     */
+    private String resolveNo(Long companyId, AgreementDto dto) {
+        if (dto.getAgreementNo() != null && !dto.getAgreementNo().isBlank()) {
+            return dto.getAgreementNo().trim();
         }
-        return dto.getAgreementNo().trim();
+        String prefix = "AGR-" + java.time.Year.now().getValue() + "-";
+        long base = agreementRepository.countByCompanyIdAndAgreementNoStartingWith(companyId, prefix);
+        for (int i = 1; i <= 100000; i++) {
+            String candidate = prefix + String.format("%06d", base + i);
+            if (!agreementRepository.existsByCompanyIdAndAgreementNoAndVersionAndIsDeletedFalse(companyId, candidate, 1)) {
+                return candidate;
+            }
+        }
+        throw new BusinessRuleViolationException("Sözleşme no üretilemedi.");
     }
 
     private static String req(String v, String field) {

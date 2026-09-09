@@ -227,11 +227,20 @@ public class PricingOverrideService {
         public final boolean resolved;
         /** bkz. PROGRESS madde 143 - CampaignEngine bu satıra bir kampanya uyguladıysa. */
         public final Long appliedCampaignId;
+        /** bkz. PROGRESS madde 155 FAZ 8 — anlaşma/liste YÜZDE iskontoları (İSK 1/2/3 %),
+         *  birim fiyata gömülmez. {@code baseUnitPrice} liste fiyatı olarak kalır. */
+        public final BigDecimal discountRate1;
+        public final BigDecimal discountRate2;
+        public final BigDecimal discountRate3;
+        /** TUTAR tipli anlaşma iskontosunun birim başına toplamı. */
+        public final BigDecimal discountAmountPerUnit;
 
         private LinePricing(BigDecimal finalUnitPrice, BigDecimal baseUnitPrice, String priceSourceType,
                 Long agreementId, Integer agreementVersion, Long priceRuleId, Long priceSourceId,
                 String pricingCurrency, BigDecimal exchangeRate, String pricingSnapshot,
-                boolean overridden, boolean resolved, Long appliedCampaignId) {
+                boolean overridden, boolean resolved, Long appliedCampaignId,
+                BigDecimal discountRate1, BigDecimal discountRate2, BigDecimal discountRate3,
+                BigDecimal discountAmountPerUnit) {
             this.finalUnitPrice = finalUnitPrice;
             this.baseUnitPrice = baseUnitPrice;
             this.priceSourceType = priceSourceType;
@@ -245,22 +254,35 @@ public class PricingOverrideService {
             this.overridden = overridden;
             this.resolved = resolved;
             this.appliedCampaignId = appliedCampaignId;
+            this.discountRate1 = discountRate1;
+            this.discountRate2 = discountRate2;
+            this.discountRate3 = discountRate3;
+            this.discountAmountPerUnit = discountAmountPerUnit;
+        }
+
+        /** Motor anlaşma/liste yüzde iskontosu çözdü mü (split-model uygulanmalı mı). */
+        public boolean hasEngineDiscounts() {
+            return discountRate1 != null || discountRate2 != null || discountRate3 != null
+                    || (discountAmountPerUnit != null && discountAmountPerUnit.signum() > 0);
         }
 
         static LinePricing passthrough(BigDecimal clientPrice) {
-            return new LinePricing(clientPrice, null, null, null, null, null, null, null, null, null, false, false, null);
+            return new LinePricing(clientPrice, null, null, null, null, null, null, null, null, null, false, false, null,
+                    null, null, null, null);
         }
 
         static LinePricing fromEngine(LineResult r, BigDecimal net, boolean overridden) {
             return new LinePricing(net, r.getBaseUnitPrice(), r.getPriceSourceType(),
                     r.getAgreementId(), r.getAgreementVersion(), r.getPriceRuleId(), r.getPriceSourceId(),
-                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), overridden, true, r.getAppliedCampaignId());
+                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), overridden, true, r.getAppliedCampaignId(),
+                    r.getDiscountRate1(), r.getDiscountRate2(), r.getDiscountRate3(), r.getDiscountAmountPerUnit());
         }
 
         static LinePricing overridden(LineResult r, BigDecimal entered) {
             return new LinePricing(entered, r.getBaseUnitPrice(), "MANUAL_OVERRIDE",
                     r.getAgreementId(), r.getAgreementVersion(), r.getPriceRuleId(), r.getPriceSourceId(),
-                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), true, true, r.getAppliedCampaignId());
+                    r.getCurrency(), r.getExchangeRate(), r.getPricingSnapshot(), true, true, r.getAppliedCampaignId(),
+                    null, null, null, null);
         }
     }
 

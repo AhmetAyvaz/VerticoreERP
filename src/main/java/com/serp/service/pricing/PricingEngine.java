@@ -273,6 +273,13 @@ public class PricingEngine {
                         .thenComparing(c -> c.rule.getId()))
                 .toList();
 
+        // bkz. PROGRESS madde 155 FAZ 8 — YÜZDE iskontoları öncelik sırasıyla ayrı alanlara çıkar
+        // (belge satırının İSK 1/2/3 % alanları); TUTAR iskontoları birim başına toplanır.
+        // İlk uygulanan anlaşma kuralı, taban ürün kartından gelse bile atıf kaynağıdır.
+        List<BigDecimal> pctRates = new ArrayList<>();
+        BigDecimal amtPerUnitTotal = BigDecimal.ZERO;
+        CandidateRule firstDiscountRule = discountRules.isEmpty() ? null : discountRules.get(0);
+
         int order = 1;
         for (CandidateRule c : discountRules) {
             CommercialAgreementRule rule = c.rule;
@@ -282,11 +289,13 @@ public class PricingEngine {
                         targetCurrency, docDate);
                 BigDecimal applied = running.min(amtPerBase); // net sıfırın altına düşmez
                 running = running.subtract(applied);
+                amtPerUnitTotal = amtPerUnitTotal.add(applied);
                 adjustments.add(new Adjustment("DISCOUNT_AMOUNT", null, applied.setScale(RAW_SCALE, RoundingMode.HALF_UP), order++));
             } else {
                 BigDecimal rate = rule.getValue();
                 BigDecimal amount = running.multiply(rate).divide(new BigDecimal("100"), RAW_SCALE, RoundingMode.HALF_UP);
                 running = running.subtract(amount);
+                pctRates.add(rate);
                 adjustments.add(new Adjustment(
                         rule.getRuleType() == PricingRuleType.QUANTITY_TIER ? "QUANTITY_TIER_DISCOUNT" : "AGREEMENT_DISCOUNT",
                         rate, amount, order++));
@@ -302,6 +311,29 @@ public class PricingEngine {
         fill(r, basePriceTarget.stripTrailingZeros(), rawUnitPrice, targetCurrency, exchangeRate,
                 sourceType, sourceId, ruleId, agreementId, agreementVersion, ruleSummary, adjustments);
         r.setNetUnitPrice(finalUnitPrice);
+
+        // ── Split iskonto + atıf düzeltmesi (madde 155 FAZ 8) ──────────────
+        if (firstDiscountRule != null && !"COMMERCIAL_AGREEMENT".equals(r.getPriceSourceType())) {
+            r.setPriceSourceType("COMMERCIAL_AGREEMENT");
+            r.setPriceSourceId(firstDiscountRule.agreement.getId());
+            r.setAgreementId(firstDiscountRule.agreement.getId());
+            r.setAgreementVersion(firstDiscountRule.agreement.getVersion());
+            if (r.getPriceRuleId() == null) {
+                r.setPriceRuleId(firstDiscountRule.rule.getId());
+            }
+        }
+        if (!pctRates.isEmpty()) {
+            r.setDiscountRate1(pctRates.get(0));
+            if (pctRates.size() > 1) {
+                r.setDiscountRate2(pctRates.get(1));
+            }
+            if (pctRates.size() > 2) {
+                r.setDiscountRate3(pctRates.get(2));
+            }
+        }
+        if (amtPerUnitTotal.signum() > 0) {
+            r.setDiscountAmountPerUnit(amtPerUnitTotal.setScale(RAW_SCALE, RoundingMode.HALF_UP));
+        }
 
         // ── (E) Validation (spec §6) ──────────────────────────────────────
         runValidation(companyId, r, product, priceType, finalUnitPrice, productCostIn(product, targetCurrency, docDate));

@@ -65,6 +65,14 @@ public final class PricingDtos {
         private BigDecimal rawUnitPrice;
         /** Parametrik yuvarlama uygulanmış net birim fiyat (spec §4.3 final_unit_price). */
         private BigDecimal netUnitPrice;
+        /** bkz. PROGRESS madde 155 FAZ 8 — anlaşma/liste YÜZDE iskontoları öncelik sırasıyla;
+         *  belge satırının İSK 1/2/3 % alanlarına yazılır (birim fiyata GÖMÜLMEZ, baseUnitPrice
+         *  liste fiyatı olarak kalır). İkinci/üçüncü boşsa null. */
+        private BigDecimal discountRate1;
+        private BigDecimal discountRate2;
+        private BigDecimal discountRate3;
+        /** TUTAR tipli anlaşma iskontolarının birim başına toplamı → belge satırı İSK TL alanı. */
+        private BigDecimal discountAmountPerUnit;
         private String currency;
         private BigDecimal exchangeRate;
         /** COMMERCIAL_AGREEMENT | PRICE_LIST | PRODUCT_CARD | MANUAL_OVERRIDE */

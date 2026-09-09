@@ -71,10 +71,35 @@ public class SalesOfferService {
                             .currency(offer.getCurrency())
                             .line(offer.getId(), it.getId(), it.getProductId(), it.getQuantity(), it.getUnit())
                             .client(it.getUnitPrice(), null, Boolean.FALSE));
-            if (lp.resolved && lp.finalUnitPrice != null) {
+            applySplitPricing(it, lp);
+        }
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 8 — split-iskonto modeli (bkz. SalesOrderService#applySplitPricing). */
+    static void applySplitPricing(SalesOfferItem it, LinePricing lp) {
+        if (lp.overridden) {
+            if (lp.finalUnitPrice != null) {
                 it.setUnitPrice(lp.finalUnitPrice.setScale(2, RoundingMode.HALF_UP));
             }
+            return;
         }
+        if (!lp.resolved || lp.baseUnitPrice == null) {
+            return;
+        }
+        it.setUnitPrice(lp.baseUnitPrice.setScale(2, RoundingMode.HALF_UP));
+        if (lp.hasEngineDiscounts()) {
+            it.setDiscountRate(nzd(lp.discountRate1));
+            it.setDiscount2(nzd(lp.discountRate2));
+            it.setDiscount3(nzd(lp.discountRate3));
+            if (lp.discountAmountPerUnit != null && lp.discountAmountPerUnit.signum() > 0) {
+                it.setDiscountAmount(lp.discountAmountPerUnit
+                        .multiply(nzd(it.getQuantity())).setScale(2, RoundingMode.HALF_UP));
+            }
+        }
+    }
+
+    private static BigDecimal nzd(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     public List<SalesOffer> list(Long companyId) {

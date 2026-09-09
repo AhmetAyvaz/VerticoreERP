@@ -34,4 +34,7 @@ public interface CommercialAgreementRepository extends JpaRepository<CommercialA
             Long companyId, String agreementNo);
 
     boolean existsByCompanyIdAndAgreementNoAndVersionAndIsDeletedFalse(Long companyId, String agreementNo, Integer version);
+
+    /** bkz. PROGRESS madde 155 FAZ 8 — otomatik "AGR-{yıl}-NNNNNN" no üretimi için sayaç. */
+    long countByCompanyIdAndAgreementNoStartingWith(Long companyId, String agreementNoPrefix);
 }

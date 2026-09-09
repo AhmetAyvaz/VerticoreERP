@@ -517,7 +517,14 @@ public class SalesInvoiceController {
                             .client(itemDto.getUnitPrice(), itemDto.getOverrideReason(),
                                     Boolean.TRUE.equals(itemDto.getIsPriceOverridden())));
             boolean serverPriced = !clientCarriedSnapshot && lp.resolved && lp.finalUnitPrice != null;
-            BigDecimal effectiveUnitPrice = serverPriced ? lp.finalUnitPrice : itemDto.getUnitPrice();
+            // bkz. PROGRESS madde 155 FAZ 8 — split-iskonto modeli: motor anlaşma YÜZDE iskontosu
+            // çözdüyse birim fiyat LİSTE fiyatı kalır, iskontolar İSK 1/2/3 %'ye yazılır (gömülmez).
+            boolean serverSplit = serverPriced && lp.hasEngineDiscounts();
+            BigDecimal effectiveUnitPrice = serverSplit ? lp.baseUnitPrice
+                    : (serverPriced ? lp.finalUnitPrice : itemDto.getUnitPrice());
+            BigDecimal effDiscount1 = serverSplit ? zeroIfNull(lp.discountRate1) : itemDto.getDiscount1();
+            BigDecimal effDiscount2 = serverSplit ? zeroIfNull(lp.discountRate2) : itemDto.getDiscount2();
+            BigDecimal effDiscount3 = serverSplit ? zeroIfNull(lp.discountRate3) : itemDto.getDiscount3();
 
             // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı (catch-weight) kalemde
             // satır tutarı FİİLİ AĞIRLIK × birim fiyat üzerinden hesaplanır (birim fiyat = kg fiyatı);
@@ -527,8 +534,8 @@ public class SalesInvoiceController {
             BigDecimal pricingMultiplier = catchWeightLine ? BigDecimal.ONE : unitMultiplier;
 
             LineTotals totals = PricingCalculator.computeLine(
-                    pricingQty, effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(),
-                    itemDto.getDiscount3(), itemDto.getDiscount4(),
+                    pricingQty, effectiveUnitPrice, effDiscount1, effDiscount2,
+                    effDiscount3, itemDto.getDiscount4(),
                     itemDto.getDiscountAmount(), itemDto.getVatRate(), pricingMultiplier);
 
             // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV: net üzerinden hesaplanır, KDV
@@ -582,9 +589,9 @@ public class SalesInvoiceController {
             item.setUnitCost(itemDto.getProductId() == null
                     ? null
                     : productRepository.findById(itemDto.getProductId()).map(com.serp.domain.inventory.Product::getPurchasePrice).orElse(null));
-            item.setDiscount1(itemDto.getDiscount1());
-            item.setDiscount2(itemDto.getDiscount2());
-            item.setDiscount3(itemDto.getDiscount3());
+            item.setDiscount1(effDiscount1);
+            item.setDiscount2(effDiscount2);
+            item.setDiscount3(effDiscount3);
             item.setDiscount4(itemDto.getDiscount4());
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
@@ -723,6 +730,10 @@ public class SalesInvoiceController {
 
     private static String blankNull(String s) {
         return s == null || s.isBlank() ? null : s;
+    }
+
+    private static java.math.BigDecimal zeroIfNull(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
     }
 
     /** bkz. GÖREV bölüm 11 (madde 63) - "Taslak" durumundaki bir faturayı "Onay Bekliyor"a

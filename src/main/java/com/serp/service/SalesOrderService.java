@@ -165,8 +165,34 @@ public class SalesOrderService {
                             .currency(order.getCurrency())
                             .line(order.getId(), it.getId(), it.getProductId(), it.getQuantity(), it.getUnit())
                             .client(it.getUnitPrice(), null, Boolean.FALSE));
-            if (lp.resolved && lp.finalUnitPrice != null) {
+            applySplitPricing(it, lp);
+        }
+    }
+
+    /**
+     * bkz. PROGRESS madde 155 FAZ 8 — split-iskonto modeli: anlaşma yüzde iskontosu birim fiyata
+     * GÖMÜLMEZ. Motor liste fiyatını {@code baseUnitPrice}'a, öncelikli iskontoları
+     * {@code discountRate1..3}'e koyar → belge satırının İSK 1/2/3 % alanlarına yazılır.
+     * Motor anlaşma iskontosu çözmediyse kullanıcının elle girdiği İSK'lar korunur.
+     */
+    static void applySplitPricing(SalesOrderItem it, LinePricing lp) {
+        if (lp.overridden) {
+            if (lp.finalUnitPrice != null) {
                 it.setUnitPrice(lp.finalUnitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+            }
+            return;
+        }
+        if (!lp.resolved || lp.baseUnitPrice == null) {
+            return;
+        }
+        it.setUnitPrice(lp.baseUnitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+        if (lp.hasEngineDiscounts()) {
+            it.setDiscountRate(nz(lp.discountRate1));
+            it.setDiscount2(nz(lp.discountRate2));
+            it.setDiscount3(nz(lp.discountRate3));
+            if (lp.discountAmountPerUnit != null && lp.discountAmountPerUnit.signum() > 0) {
+                it.setDiscountAmount(lp.discountAmountPerUnit
+                        .multiply(nz(it.getQuantity())).setScale(2, java.math.RoundingMode.HALF_UP));
             }
         }
     }
