@@ -2831,6 +2831,20 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       kolonda. **Fatura kalem tablosu**: `% ▼ [d1]+[d2]+[d3]+[d4]` karmaşası silindi → **3 ayrı
       bağımsız "İsk 1 % / İsk 2 % / İsk 3 %" kolonu** (plain input); `toggleDiscountMode` kaldırıldı.
       `npm run build` + `tsc -b` temiz. **Kullanıcı tarayıcıda HARD REFRESH yapmalı.**
+    - **[x] FAZ 4D/3 — SENIOR UI/UX canlı tarayıcı iterasyonu** (kullanıcı "Chrome üzerinden
+      kendin kontrol et, beğenene kadar iterasyona devam"): Chrome'da 4 form (`/sales/{offers,
+      orders,delivery-notes,invoices}/new`) tek tek screenshot + revize.
+      · `DocumentFormLayout` / `DocumentTotalsCard`: inline stil → `.doc-header*` / `.doc-footer*`
+        CSS sınıfları (`src/index.css`).
+      · Yeni **`.field-grid-4`** — İrsaliye üst bilgi + lojistik bloğu `card-field-grid` flex-wrap
+        düzensizliği yerine hizalı 4 kolonlu grid; checkbox `width:100%` taşması `:not([type=
+        checkbox])` ile; `SearchableSelect`/`MultiSelect` üst formda tam genişlik.
+      · **Fatura**: koşullu alanlar (İADE / İrsaliye Bilgisi / Sipariş Seçimi / Not) `HeaderGrid`
+        bottom slotuna; dar miktar(90)/fiyat(110)/KDV(120) girişleri; dip toplam `.doc-footer-card`
+        sağ altta tek başına (gri, gölgeli, GENEL TOPLAM vurgulu).
+      · 5 kural doğrulandı: yatay scroll YOK · simetrik 2-kolon üst form · İrsaliye lojistik
+        4-grid label çakışması yok · dar iskonto girişleri (52px) · dip toplam sağ alt tek kart.
+      Commit `f2372b4`. `npm run build` + `tsc -b` temiz. **HARD REFRESH gerekli.**
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
