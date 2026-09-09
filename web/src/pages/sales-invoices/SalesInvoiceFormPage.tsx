@@ -828,12 +828,48 @@ export function SalesInvoiceFormPage() {
           targetType="INVOICE"
           customerId={customerId || null}
           currency={currency}
-          documentDate={invoiceDate}
+          alreadyImportedLineIds={items
+            .map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId)
+            .filter((x): x is number => x != null)}
           onClose={() => setBelgeCagirOpen(false)}
-          onTransferred={(r) => {
+          onImported={(imported) => {
             setBelgeCagirOpen(false)
-            showNotification({ type: 'success', title: 'Aktarıldı', message: `${r.number} fatura taslağı oluşturuldu.` })
-            navigate(`/sales/invoices/form?editId=${r.id}`)
+            const orderIds = new Set<number>()
+            const dnIds = new Set<number>()
+            imported.forEach((im) => {
+              if (im.sourceType === 'ORDER') orderIds.add(im.documentId)
+              else if (im.sourceType === 'DELIVERY_NOTE') dnIds.add(im.documentId)
+            })
+            if (orderIds.size) setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...orderIds])))
+            if (dnIds.size) setSourceDeliveryNoteIds((prev) => Array.from(new Set([...(prev ?? []), ...dnIds])))
+            setItems((prev) => {
+              const base = prev.filter((it) => it.productId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
+              const existing = new Set(
+                base.map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId).filter(Boolean),
+              )
+              const rows: FormItem[] = imported
+                .filter((im) => !existing.has(im.sourceLineId))
+                .map((im) => ({
+                  ...emptyItem,
+                  productId: im.productId ?? 0,
+                  quantity: im.quantity,
+                  unitPrice: im.unitPrice ?? 0,
+                  vatRate: im.vatRate ?? 20,
+                  discountMode: 'percent' as const,
+                  discount1: im.discountRate ?? 0,
+                  discount2: im.discount2 ?? 0,
+                  discount3: im.discount3 ?? 0,
+                  lotNo: im.lotNo ?? undefined,
+                  serialNo: im.serialNo ?? undefined,
+                  expiryDate: im.expiryDate ?? undefined,
+                  lineNote: im.lineNote ?? undefined,
+                  ...(im.sourceType === 'ORDER'
+                    ? { sourceOrderItemId: im.sourceLineId }
+                    : { sourceDeliveryNoteItemId: im.sourceLineId, sourceDespatchId: im.documentId }),
+                }))
+              return [...base, ...rows]
+            })
+            showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi.` })
           }}
         />
       )}

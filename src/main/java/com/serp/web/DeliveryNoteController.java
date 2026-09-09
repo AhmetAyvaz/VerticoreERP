@@ -349,6 +349,9 @@ public class DeliveryNoteController {
             item.setDiscount3(itemDto.getDiscount3() == null ? java.math.BigDecimal.ZERO : itemDto.getDiscount3());
             item.setVatRate(itemDto.getVatRate());
             item.setPriceSource(itemDto.getPriceSource());
+            // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" istemci-taraflı içe aktarma: kaynak
+            // sipariş kalemi referansı payload'dan; sevk takibi onay anında OrderFulfillmentService.
+            item.setSourceOrderItemId(itemDto.getSourceOrderItemId());
             if (itemDto.getLineNote() != null && !itemDto.getLineNote().isBlank() && item.getNotes() == null) {
                 item.setNotes(itemDto.getLineNote().trim());
             }

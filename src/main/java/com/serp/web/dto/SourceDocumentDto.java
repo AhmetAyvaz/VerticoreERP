@@ -52,7 +52,13 @@ public class SourceDocumentDto {
         private BigDecimal vatRate;
         private BigDecimal discountRate;
         private BigDecimal discount2;
+        /** bkz. PROGRESS madde 155 FAZ 9 — istemci-taraflı içe aktarmada satır bütünlüğü (veri kaybı yok). */
+        private BigDecimal discount3;
         private BigDecimal discountAmount;
+        private String lotNo;
+        private String serialNo;
+        private LocalDate expiryDate;
+        private String lineNote;
         private BigDecimal documentQuantity;
         private BigDecimal consumedQuantity;
         private BigDecimal remainingQuantity;

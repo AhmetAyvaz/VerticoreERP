@@ -3,13 +3,38 @@ import { apiClient } from '../api/client'
 import { Modal } from './Modal'
 
 /**
- * bkz. PROGRESS madde 155 FAZ 3 — "Belge Çağır" (Source Reference Tracking).
- * Hedef belge (Sipariş / İrsaliye / Fatura) oluştururken açık kaynak belgelerin kalemlerini
- * seçili miktarlarla TEK bir hedef taslağına aktarır. Aktarım sonrası çağıran sayfa oluşan
- * taslağa yönlendirir (fiyatlar kaynak belgeden KİLİTLİ gelir).
+ * bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" (Source Reference Tracking), İSTEMCİ-TARAFLI.
+ * Artık backend'de belge OLUŞTURMAZ: `/api/sales/source-documents` ile açık kaynak belgeleri
+ * getirir, kullanıcının seçtiği kalemleri (seçili miktarlarla) `onImported(lines)` ile çağıran
+ * forma verir. Form bunları mevcut state'ine ekler (kaynak rozetli, alanları kilitli). Belge +
+ * kaynak stat değişimi ancak "Kaydet"te olur.
  */
 
 export type BelgeCagirTarget = 'ORDER' | 'DELIVERY_NOTE' | 'INVOICE'
+export type SourceKind = 'OFFER' | 'ORDER' | 'DELIVERY_NOTE'
+
+export type ImportedLine = {
+  sourceType: SourceKind
+  documentId: number
+  documentNumber: string
+  sourceLineId: number
+  productId: number | null
+  productName: string | null
+  stockCode: string | null
+  unit: string | null
+  unitPrice: number | null
+  vatRate: number | null
+  discountRate: number | null
+  discount2: number | null
+  discount3: number | null
+  discountAmount: number | null
+  lotNo: string | null
+  serialNo: string | null
+  expiryDate: string | null
+  lineNote: string | null
+  quantity: number
+  remainingQuantity: number
+}
 
 type Line = {
   sourceLineId: number
@@ -18,6 +43,15 @@ type Line = {
   stockCode: string | null
   unit: string | null
   unitPrice: number | null
+  vatRate: number | null
+  discountRate: number | null
+  discount2: number | null
+  discount3: number | null
+  discountAmount: number | null
+  lotNo: string | null
+  serialNo: string | null
+  expiryDate: string | null
+  lineNote: string | null
   documentQuantity: number
   consumedQuantity: number
   remainingQuantity: number
@@ -33,7 +67,6 @@ type Doc = {
   lines: Line[]
 }
 type Group = { sourceType: string; label: string; documents: Doc[] }
-type TransferResult = { targetType: string; id: number; number: string }
 
 const nf = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 })
 
@@ -41,27 +74,26 @@ export function BelgeCagirModal({
   targetType,
   customerId,
   currency,
-  warehouseId,
-  documentDate,
   onClose,
-  onTransferred,
+  onImported,
+  alreadyImportedLineIds,
 }: {
   targetType: BelgeCagirTarget
   customerId?: number | null
   currency?: string | null
-  warehouseId?: number | null
-  documentDate?: string | null
   onClose: () => void
-  onTransferred: (result: TransferResult) => void
+  onImported: (lines: ImportedLine[]) => void
+  /** Zaten forma alınmış kaynak kalem id'leri — modalda "eklendi" olarak işaretlenir. */
+  alreadyImportedLineIds?: number[]
 }) {
   const [groups, setGroups] = useState<Group[]>([])
   const [activeTab, setActiveTab] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  // seçili kalem miktarları: `${docId}:${lineId}` → miktar string
   const [amounts, setAmounts] = useState<Record<string, string>>({})
+
+  const importedSet = useMemo(() => new Set(alreadyImportedLineIds ?? []), [alreadyImportedLineIds])
 
   useEffect(() => {
     setLoading(true)
@@ -107,15 +139,12 @@ export function BelgeCagirModal({
     return { count, total }
   }, [amounts, groups])
 
-  const submit = async () => {
+  const doImport = () => {
     setError(null)
-    // seçili grubu (aktif sekme) baz al — karışık türde aktarım yok
     const g = group
     if (!g) return
-    const selections: { sourceType: string; documentId: number; lines: { sourceLineId: number; quantity: number }[] }[] =
-      []
+    const out: ImportedLine[] = []
     for (const d of g.documents) {
-      const lines: { sourceLineId: number; quantity: number }[] = []
       for (const l of d.lines) {
         const v = Number(amounts[key(d.id, l.sourceLineId)] ?? 0)
         if (v <= 0) continue
@@ -123,33 +152,39 @@ export function BelgeCagirModal({
           setError(`${l.productName ?? 'Kalem'}: aktarılacak miktar kalan (${nf(l.remainingQuantity)}) miktarını aşamaz.`)
           return
         }
-        lines.push({ sourceLineId: l.sourceLineId, quantity: v })
+        out.push({
+          sourceType: g.sourceType as SourceKind,
+          documentId: d.id,
+          documentNumber: d.number,
+          sourceLineId: l.sourceLineId,
+          productId: l.productId,
+          productName: l.productName,
+          stockCode: l.stockCode,
+          unit: l.unit,
+          unitPrice: l.unitPrice,
+          vatRate: l.vatRate,
+          discountRate: l.discountRate,
+          discount2: l.discount2,
+          discount3: l.discount3,
+          discountAmount: l.discountAmount,
+          lotNo: l.lotNo,
+          serialNo: l.serialNo,
+          expiryDate: l.expiryDate,
+          lineNote: l.lineNote,
+          quantity: v,
+          remainingQuantity: l.remainingQuantity,
+        })
       }
-      if (lines.length) selections.push({ sourceType: g.sourceType, documentId: d.id, lines })
     }
-    if (!selections.length) {
+    if (!out.length) {
       setError('En az bir kalem için miktar giriniz.')
       return
     }
-    setSubmitting(true)
-    try {
-      const { data } = await apiClient.post<TransferResult>('/api/sales/source-documents/transfer', {
-        targetType,
-        warehouseId: warehouseId ?? undefined,
-        documentDate: documentDate ?? undefined,
-        selections,
-      })
-      onTransferred(data)
-    } catch (e) {
-      const err = e as { response?: { data?: { message?: string } } }
-      setError(err.response?.data?.message ?? 'Aktarım başarısız oldu')
-    } finally {
-      setSubmitting(false)
-    }
+    onImported(out)
   }
 
   return (
-    <Modal title="🔗 Belge Çağır — Aktarılabilir Kaynak Belgeler" onClose={onClose} wide>
+    <Modal title="🔗 Belge Çağır — Kaynak Belge Kalemleri" onClose={onClose} wide>
       {loading ? (
         <p className="form-hint">Yükleniyor…</p>
       ) : (
@@ -222,18 +257,21 @@ export function BelgeCagirModal({
                           {doc.lines.map((l) => {
                             const k = key(doc.id, l.sourceLineId)
                             const checked = amounts[k] !== undefined
+                            const already = importedSet.has(l.sourceLineId)
                             return (
-                              <tr key={l.sourceLineId}>
+                              <tr key={l.sourceLineId} style={already ? { opacity: 0.5 } : undefined}>
                                 <td>
                                   <input
                                     type="checkbox"
                                     checked={checked}
+                                    disabled={already}
                                     onChange={(e) => toggleLine(doc, l, e.target.checked)}
                                   />
                                 </td>
                                 <td>
                                   {l.stockCode ? `${l.stockCode} · ` : ''}
                                   {l.productName ?? '-'}
+                                  {already && <span className="status-badge status-badge-gray" style={{ marginLeft: 6 }}>eklendi</span>}
                                 </td>
                                 <td style={{ textAlign: 'right' }}>
                                   {nf(l.documentQuantity)} {l.unit ?? ''}
@@ -248,9 +286,7 @@ export function BelgeCagirModal({
                                     max={l.remainingQuantity}
                                     disabled={!checked}
                                     value={amounts[k] ?? ''}
-                                    onChange={(e) =>
-                                      setAmounts((prev) => ({ ...prev, [k]: e.target.value }))
-                                    }
+                                    onChange={(e) => setAmounts((prev) => ({ ...prev, [k]: e.target.value }))}
                                     style={{ width: 100, textAlign: 'right' }}
                                   />
                                 </td>
@@ -281,16 +317,11 @@ export function BelgeCagirModal({
               {selected.total.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
             </span>
             <span style={{ display: 'flex', gap: '0.5rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-                İptal
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                Kapat
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={submit}
-                disabled={submitting || selected.count === 0}
-              >
-                {submitting ? 'Aktarılıyor…' : '📥 Seçilen Kalemleri Aktar'}
+              <button type="button" className="btn btn-primary" onClick={doImport} disabled={selected.count === 0}>
+                📥 Seçilenleri Forma Ekle
               </button>
             </span>
           </div>

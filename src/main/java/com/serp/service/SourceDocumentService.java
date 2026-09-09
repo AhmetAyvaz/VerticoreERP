@@ -100,9 +100,10 @@ public class SourceDocumentService {
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
             for (SalesOfferItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                d.getLines().add(integ(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
-                        i.getQuantity(), i.getOrderedQuantity(), i.getRemainingOrderQuantity()));
+                        i.getQuantity(), i.getOrderedQuantity(), i.getRemainingOrderQuantity()),
+                        i.getDiscount3(), i.getLotNo(), i.getSerialNo(), i.getExpiryDate(), i.getLineNote()));
             }
             for (SalesOfferItem i : o.getItems()) {
                 tot = tot.add(nz(i.getQuantity()));
@@ -130,9 +131,10 @@ public class SourceDocumentService {
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
             for (SalesOrderItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                d.getLines().add(integ(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
-                        i.getQuantity(), i.getDispatchedQuantity(), i.getRemainingDeliveryQuantity()));
+                        i.getQuantity(), i.getDispatchedQuantity(), i.getRemainingDeliveryQuantity()),
+                        i.getDiscount3(), i.getLotNo(), i.getSerialNo(), i.getExpiryDate(), i.getLineNote()));
             }
             for (SalesOrderItem i : o.getItems()) {
                 tot = tot.add(nz(i.getQuantity()));
@@ -160,9 +162,10 @@ public class SourceDocumentService {
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
             for (SalesOrderItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                d.getLines().add(integ(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
-                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()),
+                        i.getDiscount3(), i.getLotNo(), i.getSerialNo(), i.getExpiryDate(), i.getLineNote()));
             }
             for (SalesOrderItem i : o.getItems()) {
                 tot = tot.add(nz(i.getQuantity()));
@@ -199,9 +202,10 @@ public class SourceDocumentService {
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
             for (DeliveryNoteItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), null,
-                        i.getUnitPrice(), null, null, null, null,
-                        i.getInvoiceableQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+                d.getLines().add(integ(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), null,
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscount1(), i.getDiscount2(), null,
+                        i.getInvoiceableQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()),
+                        i.getDiscount3(), i.getLotNo(), i.getSerialNo(), i.getExpiryDate(), i.getNotes()));
             }
             for (DeliveryNoteItem i : dn.getItems()) {
                 tot = tot.add(nz(i.getInvoiceableQuantity()));
@@ -265,6 +269,18 @@ public class SourceDocumentService {
         l.setDocumentQuantity(docQty);
         l.setConsumedQuantity(consumed);
         l.setRemainingQuantity(remaining);
+        return l;
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 9 — satır bütünlüğü alanları (istemci-taraflı içe aktarmada
+     * kaynak belgeden faturaya kadar veri kaybı olmadan taşınır). */
+    private static SourceDocumentDto.Line integ(SourceDocumentDto.Line l, BigDecimal d3,
+            String lot, String serial, java.time.LocalDate exp, String note) {
+        l.setDiscount3(d3);
+        l.setLotNo(lot);
+        l.setSerialNo(serial);
+        l.setExpiryDate(exp);
+        l.setLineNote(note);
         return l;
     }
 
