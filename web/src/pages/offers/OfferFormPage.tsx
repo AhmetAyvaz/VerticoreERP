@@ -7,7 +7,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
-import { FormSection, FormSplit, FormSubSection, FormFullRow } from '../../components/DocumentFormLayout'
+import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
@@ -242,11 +242,11 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
           }
         />
         <div className="form-page-body">
-          <FormSection number="1" icon="⚙️" title="Evrak Genel Bilgileri ve Ticari Şartlar">
-            <FormSplit
+          <FormCard>
+            <HeaderGrid
               left={
-                <FormSubSection icon="🏢" title="A. Cari ve Müşteri Bilgileri">
-                  <label className="form-col-span-2">
+                <>
+                  <label>
                     {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
                     <SearchableSelect
                       options={parties}
@@ -257,6 +257,18 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                       placeholder={`${partyLabel} ara...`}
                       disabled={readOnly}
                     />
+                  </label>
+                  <label>
+                    Ödeme Tipi
+                    <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
+                      <option value="">- Seçiniz -</option>
+                      <option value="CASH">Peşin</option>
+                      <option value="CREDIT">Vadeli</option>
+                    </select>
+                  </label>
+                  <label>
+                    Para Birimi
+                    <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
                   </label>
                   {kind === 'SALES' && (
                     <label>
@@ -271,28 +283,18 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                       </select>
                     </label>
                   )}
-                  <label>
-                    Ödeme Tipi
-                    <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} disabled={readOnly}>
-                      <option value="">- Seçiniz -</option>
-                      <option value="CASH">Peşin</option>
-                      <option value="CREDIT">Vadeli</option>
-                    </select>
-                  </label>
                   {kind === 'SALES' && selectedParty && (
-                    <div className="form-col-span-2" style={{ marginTop: '0.25rem' }}>
-                      <PartySummaryCard
-                        name={selectedParty.companyName}
-                        taxNumber={selectedParty.taxNumber}
-                        balance={selectedParty.balance}
-                        riskLimit={selectedParty.riskLimit}
-                      />
-                    </div>
+                    <PartySummaryCard
+                      name={selectedParty.companyName}
+                      taxNumber={selectedParty.taxNumber}
+                      balance={selectedParty.balance}
+                      riskLimit={selectedParty.riskLimit}
+                    />
                   )}
-                </FormSubSection>
+                </>
               }
               right={
-                <FormSubSection icon="📅" title="B. Teklif Parametreleri">
+                <>
                   <label>
                     Teklif Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
                     <DateField value={offerDate} onChange={(e) => setOfferDate(e.target.value)} disabled={readOnly} required />
@@ -305,30 +307,29 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     Revizyon No
                     <input type="number" min={0} value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} disabled={readOnly} />
                   </label>
-                  <label>
-                    Para Birimi
-                    <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
-                  </label>
-                  <label className="form-col-span-2">
+                  <label style={{ gridColumn: '1 / -1' }}>
                     Teklif Koşulları / Teslimat / Garanti
-                    <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} />
+                    <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} style={{ width: '100%' }} />
                   </label>
-                </FormSubSection>
+                </>
+              }
+              bottom={
+                <label style={{ display: 'block' }}>
+                  Not / Açıklama
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                    disabled={readOnly}
+                    style={{ width: '100%' }}
+                    placeholder="Teklife ilişkin genel açıklama / özel notlar…"
+                  />
+                </label>
               }
             />
-            <FormFullRow icon="📝" title="C. Belge Genel Açıklaması ve Özel Notlar">
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                disabled={readOnly}
-                style={{ width: '100%' }}
-                placeholder="Teklife ilişkin genel açıklama / özel notlar…"
-              />
-            </FormFullRow>
-          </FormSection>
+          </FormCard>
 
-          <FormSection number="2" icon="🛍️" title="Belge Kalemleri ve Fiyatlandırma">
+          <FormCard>
             <div style={{ width: '100%', overflowX: 'auto' }}>
               <table className="items-table" style={{ minWidth: '1120px' }}>
                 <thead>
@@ -393,9 +394,9 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
-          </FormSection>
+          </FormCard>
 
-          <FormSection number="3" icon="📊" title="Dip Toplam Özet Kartı">
+          <FormCard>
             <DocumentTotalsCard
               currency={currency}
               gross={totals.gross}
@@ -407,7 +408,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
               vat={totals.vat}
               grand={totals.grand}
             />
-          </FormSection>
+          </FormCard>
         </div>
       </form>
     </div>

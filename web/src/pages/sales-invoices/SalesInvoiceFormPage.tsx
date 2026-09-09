@@ -12,7 +12,7 @@ import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
-import { FormSection } from '../../components/DocumentFormLayout'
+import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
@@ -485,13 +485,6 @@ export function SalesInvoiceFormPage() {
     })
   }
 
-  const toggleDiscountMode = (index: number, mode: 'percent' | 'amount') => {
-    if (mode === 'percent') {
-      updateItem(index, { discountMode: 'percent', discountAmount: 0 })
-    } else {
-      updateItem(index, { discountMode: 'amount', discount1: 0, discount2: 0 })
-    }
-  }
 
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
@@ -840,38 +833,73 @@ export function SalesInvoiceFormPage() {
            * (DeliveryNoteFormPage.tsx'te alan-alan `disabled={isReadOnly}` uygulanmıştı - bu
            * formda kalem satırı başına daha fazla alan olduğundan fieldset daha az riskli). */}
           <fieldset disabled={isReadOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
-          <FormSection number="1" icon="⚙️" title="Fatura Üst Bilgileri ve Resmi Parametreler">
-          <div className="card-field-grid">
-            {customerIdActive && (
-              <label>
-                Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select
-                  value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
-                  required={customerIdRequired}
-                >
-                  <option value="">Seciniz</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.companyName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {billingAddressIdActive && customerIdActive && customerId && (
-              <label>
-                Fatura Adresi
-                <select value={billingAddressId} onChange={(e) => setBillingAddressId(e.target.value ? Number(e.target.value) : '')}>
-                  <option value="">Seciniz</option>
-                  {billingAddresses.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.title || a.fullAddress} ({a.city ?? '-'})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+          <FormCard>
+          <HeaderGrid
+            left={
+              <>
+                {customerIdActive && (
+                  <label>
+                    Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                    <select
+                      value={customerId}
+                      onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
+                      required={customerIdRequired}
+                    >
+                      <option value="">Seciniz</option>
+                      {customers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.companyName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {billingAddressIdActive && customerIdActive && customerId && (
+                  <label>
+                    Fatura Adresi
+                    <select value={billingAddressId} onChange={(e) => setBillingAddressId(e.target.value ? Number(e.target.value) : '')}>
+                      <option value="">Seciniz</option>
+                      {billingAddresses.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.title || a.fullAddress} ({a.city ?? '-'})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {paymentTypeActive && (
+                  <label>
+                    Odeme Tipi
+                    <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'CREDIT')}>
+                      <option value="CREDIT">Vadeli</option>
+                      <option value="CASH">Pesin</option>
+                    </select>
+                  </label>
+                )}
+                {currencyActive && (
+                  <label>
+                    Para Birimi
+                    <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                      {withPreservedValue(currencyItems, currency).map((it) => (
+                        <option key={masterDataValue(it)} value={masterDataValue(it)}>
+                          {masterDataValue(it)} - {it.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {selectedCustomer && (
+                  <PartySummaryCard
+                    name={selectedCustomer.companyName}
+                    taxNumber={selectedCustomer.taxNumber}
+                    balance={selectedCustomer.balance}
+                    riskLimit={selectedCustomer.riskLimit}
+                  />
+                )}
+              </>
+            }
+            right={
+              <>
             <label>
               Fatura Tarihi
               <DateField value={invoiceDate}
@@ -935,18 +963,6 @@ export function SalesInvoiceFormPage() {
                         {i.invoiceNumber} — {i.invoiceDate} ({(i.grandTotal ?? 0).toLocaleString('tr-TR')} {i.currency ?? 'TRY'})
                       </option>
                     ))}
-                </select>
-              </label>
-            )}
-            {currencyActive && (
-              <label>
-                Para Birimi
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                  {withPreservedValue(currencyItems, currency).map((it) => (
-                    <option key={masterDataValue(it)} value={masterDataValue(it)}>
-                      {masterDataValue(it)} - {it.name}
-                    </option>
-                  ))}
                 </select>
               </label>
             )}
@@ -1038,19 +1054,20 @@ export function SalesInvoiceFormPage() {
                 )}
               </label>
             )}
-            {paymentTypeActive && (
-              <label>
-                Odeme Tipi
-                <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'CREDIT')}>
-                  <option value="CREDIT">Vadeli</option>
-                  <option value="CASH">Pesin</option>
-                </select>
-              </label>
-            )}
-          </div>
-          </FormSection>
+              </>
+            }
+            bottom={
+              notesActive ? (
+                <label style={{ display: 'block' }}>
+                  Not / Açıklama
+                  <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={{ width: '100%' }} />
+                </label>
+              ) : undefined
+            }
+          />
+          </FormCard>
 
-          <FormSection number="2" icon="🛍️" title="Fatura Kalemleri (3 İskonto Açık Kolonlu & Tam Nizam Tablo)">
+          <FormCard>
           <div style={{ width: '100%', overflowX: 'auto' }}>
           <table className="items-table">
             <thead>
@@ -1060,7 +1077,13 @@ export function SalesInvoiceFormPage() {
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
-                {(discount1Active || discount2Active) && <th>Iskonto</th>}
+                {(discount1Active || discount2Active) && (
+                  <>
+                    <th>İsk 1 %</th>
+                    <th>İsk 2 %</th>
+                    <th>İsk 3 %</th>
+                  </>
+                )}
                 {withholdingActive && <th>Tevkifat Kodu</th>}
                 <th>Lot / Seri</th>
                 <th>Fiyat Kaynağı</th>
@@ -1154,42 +1177,24 @@ export function SalesInvoiceFormPage() {
                       </td>
                     )}
                     {(discount1Active || discount2Active) && (
-                      <td>
-                        <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-                          <select value={item.discountMode} onChange={(e) => toggleDiscountMode(index, e.target.value as 'percent' | 'amount')}>
-                            <option value="percent">%</option>
-                            <option value="amount">TL</option>
-                          </select>
-                          {item.discountMode === 'percent' ? (
-                            <div style={{ display: 'flex', gap: '0.15rem', alignItems: 'center' }} title="Bileşik iskonto zinciri (%10+5+2+1)">
-                              <input
-                                type="number" step="0.01" min={discount1Constraints.min} max={discount1Constraints.max}
-                                required={discount1Required} value={item.discount1 ?? 0}
-                                onChange={(e) => updateItem(index, { discount1: Number(e.target.value) })}
-                                style={{ width: '44px' }}
-                              />
-                              <span>+</span>
-                              <input type="number" step="0.01" min={0} value={item.discount2 ?? 0}
-                                onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '40px' }} />
-                              <span>+</span>
-                              <input type="number" step="0.01" min={0} value={item.discount3 ?? 0}
-                                onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '40px' }} />
-                              <span>+</span>
-                              <input type="number" step="0.01" min={0} value={item.discount4 ?? 0}
-                                onChange={(e) => updateItem(index, { discount4: Number(e.target.value) })} style={{ width: '40px' }} />
-                            </div>
-                          ) : (
-                            <input
-                              type="number"
-                              step="0.01"
-                              min={0}
-                              value={item.discountAmount ?? 0}
-                              onChange={(e) => updateItem(index, { discountAmount: Number(e.target.value) })}
-                              style={{ width: '90px' }}
-                            />
-                          )}
-                        </div>
-                      </td>
+                      <>
+                        <td>
+                          <input
+                            type="number" step="0.01" min={discount1Constraints.min} max={discount1Constraints.max}
+                            required={discount1Required} value={item.discount1 ?? 0}
+                            onChange={(e) => updateItem(index, { discount1: Number(e.target.value), discountMode: 'percent' })}
+                            style={{ width: '64px' }}
+                          />
+                        </td>
+                        <td>
+                          <input type="number" step="0.01" min={0} value={item.discount2 ?? 0}
+                            onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '64px' }} />
+                        </td>
+                        <td>
+                          <input type="number" step="0.01" min={0} value={item.discount3 ?? 0}
+                            onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '64px' }} />
+                        </td>
+                      </>
                     )}
                     {withholdingActive && (
                       <td>
@@ -1296,9 +1301,9 @@ export function SalesInvoiceFormPage() {
             )}
           </div>
           </div>
-          </FormSection>
+          </FormCard>
 
-          <FormSection number="3" icon="📊" title="Dip Toplam Özet Kartı ve Ek Bilgiler">
+          <FormCard>
           {/* bkz. PROGRESS madde 155 FAZ 4D - Dip Toplam Özet Kartı: en alt sağda tek başına. */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
             <div className="card" style={{ minWidth: '320px', padding: '0.75rem 1rem' }}>
@@ -1418,13 +1423,7 @@ export function SalesInvoiceFormPage() {
             </details>
           )}
 
-          {notesActive && (
-            <label style={{ display: 'block', marginTop: '1rem' }}>
-              Not / Aciklama
-              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
-            </label>
-          )}
-          </FormSection>
+          </FormCard>
           </fieldset>
 
           <div className="card-actions">

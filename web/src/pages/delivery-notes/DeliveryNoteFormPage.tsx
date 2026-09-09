@@ -8,7 +8,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
-import { FormSection } from '../../components/DocumentFormLayout'
+import { FormCard } from '../../components/DocumentFormLayout'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { DateField } from '../../components/DateField'
@@ -381,7 +381,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         </div>
       )}
       <form onSubmit={onSubmit}>
-        <FormSection number="1" icon="⚙️" title="İrsaliye Üst Bilgileri ve Sevk Detayları">
+        <FormCard>
           <div className="card-field-grid">
             {partyIdActive && (
               <label>
@@ -524,9 +524,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <label className="field-checkbox"><input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat</label>
             </div>
           </details>
-        </FormSection>
+        </FormCard>
 
-        <FormSection number="2" icon="🛍️" title="İrsaliye Kalemleri (Lot / Seri / SKT Takip Destekli)">
+        <FormCard>
           <div style={{ width: '100%', overflowX: 'auto' }}>
           <table className="items-table">
             <thead>
@@ -685,7 +685,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </button>
             </div>
           )}
-        </FormSection>
+        </FormCard>
 
         <div className="card">
           <div className="card-actions">

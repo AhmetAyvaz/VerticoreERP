@@ -1,134 +1,109 @@
 import type { ReactNode } from 'react'
 
 /**
- * bkz. PROGRESS madde 155 FAZ 4D (MASTER ERP FORM SPEC) — 4 satış formunun (Teklif / Sipariş /
- * İrsaliye / Fatura) BİREBİR aynı 3-blok iskeleti:
- *
- *   1. EVRAK ÜST BİLGİLERİ  →  <FormSection number="1"> { <FormSplit left={A} right={B} /> + C } </FormSection>
- *   2. BELGE KALEMLERİ      →  <FormSection number="2"> {tablo} </FormSection>
- *   3. DİP TOPLAM ÖZET KARTI →  sağa hizalı tek kart (DocumentTotalsCard / form kendi bloğu)
- *
- * Alt bölümler "🏢 A. CARİ VE MÜŞTERİ BİLGİLERİ" / "📅 B. ... PARAMETRELERİ" başlıklıdır.
+ * bkz. PROGRESS madde 155 FAZ 4D (FRONTEND UI REFACTORING DIRECTIVE) — 4 satış formunun
+ * (Teklif / Sipariş / İrsaliye / Fatura) ortak yapısı. KART BAŞLIĞI / NUMARA YAZILMAZ;
+ * yalnızca temiz `.card` kutuları.
  */
 
-export function FormSection({
-  number,
-  icon,
-  title,
-  headerRight,
-  children,
-}: {
-  number: string | number
-  icon?: string
-  title: string
-  headerRight?: ReactNode
-  children: ReactNode
-}) {
+/** Temiz kart — başlık/numara YOK. */
+export function FormCard({ children, style }: { children: ReactNode; style?: React.CSSProperties }) {
   return (
-    <section className="card" style={{ marginBottom: '0.85rem', padding: 0, overflow: 'hidden' }}>
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          padding: '0.6rem 0.9rem',
-          background: 'var(--color-surface-alt, #F8FAFC)',
-          borderBottom: '1px solid var(--color-border, #E2E8F0)',
-          fontWeight: 600,
-        }}
-      >
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minWidth: 22,
-            height: 22,
-            borderRadius: 6,
-            background: 'var(--color-primary, #4F46E5)',
-            color: '#fff',
-            fontSize: '0.8em',
-          }}
-        >
-          {number}
-        </span>
-        {icon && <span>{icon}</span>}
-        <span style={{ flex: 1 }}>{title}</span>
-        {headerRight}
-      </header>
-      <div style={{ padding: '0.9rem' }}>{children}</div>
+    <section className="card" style={{ marginBottom: '1rem', padding: '1.25rem', ...style }}>
+      {children}
     </section>
   )
 }
 
-export function FormSplit({ left, right }: { left: ReactNode; right: ReactNode }) {
+/**
+ * Üst panel: 2 kolonlu simetrik grid.
+ *  - `left`  → dikey stack (Cari / Ödeme Tipi / Para Birimi)
+ *  - `right` → 2 kolonlu iç grid (Tarih / Vade / Senaryo / Tip / Depo / PO No)
+ *  - `bottom`→ tam genişlik (Not / Açıklama)
+ */
+export function HeaderGrid({
+  left,
+  right,
+  bottom,
+}: {
+  left: ReactNode
+  right: ReactNode
+  bottom?: ReactNode
+}) {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-        gap: '1.25rem',
-        alignItems: 'start',
-      }}
-    >
-      <div>{left}</div>
-      <div>{right}</div>
+    <div style={{ display: 'grid', gap: '1.25rem' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: '1.5rem',
+          alignItems: 'start',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>{left}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.9rem' }}>
+          {right}
+        </div>
+      </div>
+      {bottom && <div>{bottom}</div>}
     </div>
   )
 }
 
-export function FormSubSection({
-  icon,
-  title,
-  children,
-}: {
-  icon?: string
-  title: string
-  children: ReactNode
-}) {
+/**
+ * Dip toplam paneli: sol taraf (toggle'lar vb.) + sağ taraf (sağa dayalı, dar özet kutusu).
+ */
+export function FooterSummary({ leftSlot, children }: { leftSlot?: ReactNode; children: ReactNode }) {
   return (
-    <div>
+    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+      <div style={{ flex: 1, minWidth: 200 }}>{leftSlot}</div>
       <div
         style={{
-          fontSize: '0.78em',
-          fontWeight: 700,
-          letterSpacing: '0.03em',
-          color: 'var(--color-text-muted, #64748B)',
-          textTransform: 'uppercase',
-          margin: '0 0 0.5rem',
+          width: '100%',
+          maxWidth: '28rem',
+          marginLeft: 'auto',
+          padding: '1rem',
+          background: 'var(--color-surface-alt, #F8FAFC)',
+          border: '1px solid var(--color-border, #E2E8F0)',
+          borderRadius: 8,
           display: 'flex',
-          gap: '0.4rem',
-          alignItems: 'center',
+          flexDirection: 'column',
+          gap: '0.5rem',
         }}
       >
-        {icon && <span>{icon}</span>}
-        {title}
-      </div>
-      <div className="form-grid-2" style={{ gap: '0.6rem 1rem' }}>
         {children}
       </div>
     </div>
   )
 }
 
-/** Alt bölüm dışı, tam-genişlik alan (ör. "📝 C. BELGE GENEL AÇIKLAMASI"). */
-export function FormFullRow({ icon, title, children }: { icon?: string; title: string; children: ReactNode }) {
+/** Dip toplam satırı: etiket solda, tutar sağda. */
+export function SummaryRow({
+  label,
+  value,
+  strong,
+  muted,
+  neg,
+}: {
+  label: string
+  value: string
+  strong?: boolean
+  muted?: boolean
+  neg?: boolean
+}) {
   return (
-    <div style={{ marginTop: '1rem', borderTop: '1px dashed var(--color-border, #E2E8F0)', paddingTop: '0.85rem' }}>
-      <div
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <span style={{ color: muted ? 'var(--color-text-muted, #64748B)' : 'inherit' }}>{label}</span>
+      <span
         style={{
-          fontSize: '0.78em',
-          fontWeight: 700,
-          letterSpacing: '0.03em',
-          color: 'var(--color-text-muted, #64748B)',
-          textTransform: 'uppercase',
-          margin: '0 0 0.4rem',
+          fontVariantNumeric: 'tabular-nums',
+          fontWeight: strong ? 700 : 400,
+          fontSize: strong ? '1.125rem' : undefined,
+          color: strong ? 'var(--color-primary, #4F46E5)' : neg ? 'var(--color-danger, #dc2626)' : 'inherit',
         }}
       >
-        {icon && <span style={{ marginRight: '0.4rem' }}>{icon}</span>}
-        {title}
-      </div>
-      {children}
+        {value}
+      </span>
     </div>
   )
 }
