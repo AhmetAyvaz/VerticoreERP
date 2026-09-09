@@ -1,9 +1,9 @@
-import { ArrowLeft, Calculator, Printer } from 'lucide-react'
+import { Calculator, Printer } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
-import type { Customer, DeliveryNote, Invoice, InvoiceItem, Order, PartyAddress, PricingLineResult, Product } from '../../api/types'
+import type { Customer, DeliveryNote, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product } from '../../api/types'
 import { PricingBadges } from '../../components/pricing/PricingBadges'
 import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -13,7 +13,7 @@ import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
-import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
@@ -211,7 +211,6 @@ export function SalesInvoiceFormPage() {
   // bkz. PROGRESS madde 124 bölüm 1 (madde 122'nin evrimi) - "Sipariş Seçimi": müşteri seçilince
   // aktifleşen ÇOKLU SEÇİM dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
   // (tekli "Siparis No" text alanı KALDIRILDI).
-  const [customerOrders, setCustomerOrders] = useState<Order[]>([])
   const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
   // bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" (Pricing Engine) durumu + detay modalı.
   const [pricingBusy, setPricingBusy] = useState(false)
@@ -245,7 +244,6 @@ export function SalesInvoiceFormPage() {
     // bu parametreyi hic gondermez).
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'SALES' } }).then((res) => setOpenDeliveryNotes(res.data))
-    apiClient.get<Order[]>('/api/sales/orders').then((res) => setCustomerOrders(res.data)).catch(() => {})
     // bkz. PROGRESS madde 153 - İADE faturası için "iade edilen fatura" seçimi (onaylı, İADE olmayan).
     apiClient
       .get<Invoice[]>('/api/sales/invoices')
@@ -253,38 +251,8 @@ export function SalesInvoiceFormPage() {
       .catch(() => {})
   }, [])
 
-  // bkz. PROGRESS madde 122 bölüm 3 - seçili müşterinin, kalemleri faturalanabilir (Onaylı /
-  // Kısmen Sevk) siparişleri. Manuel eklenmiş satırlarla karışmasın diye kaynak-id ile işaretlenir.
-  const customerOpenOrders = customerOrders.filter(
-    (o) => customerId !== '' && o.customerId === customerId &&
-      ['APPROVED', 'PARTIALLY_FULFILLED', 'PARTIALLY_RECEIVED'].includes(o.status ?? ''),
-  )
-
-  // bkz. PROGRESS madde 124 bölüm 1 - seçim her değiştiğinde kalem tablosu sıfırdan hesaplanır:
-  // manuel eklenen (kaynak-sipariş id'si olmayan) satırlar korunur, sipariş kaynaklı satırlar
-  // seçili siparişlerden yeniden üretilir.
-  const applyOrderSelection = (ids: number[]) => {
-    setSelectedOrderIds(ids)
-    const chosen = customerOpenOrders.filter((o) => o.id != null && ids.includes(o.id))
-    const orderLines: FormItem[] = chosen.flatMap((o) =>
-      (o.items ?? []).map((it) => ({
-        ...emptyItem,
-        productId: it.productId ?? 0,
-        quantity: it.quantity ?? 1,
-        unitPrice: it.unitPrice ?? 0,
-        vatRate: it.vatRate ?? 20,
-        discountMode: 'percent' as const,
-        discount1: it.discountRate ?? 0,
-        sourceOrderId: o.id,
-      })),
-    )
-    setItems((prev) => {
-      const manual = prev.filter((it) => it.productId && !it.sourceOrderId)
-      const combined = [...manual, ...orderLines]
-      return combined.length ? combined : [{ ...emptyItem }]
-    })
-    setOrderNumber(chosen.map((o) => o.orderNumber ?? '').filter(Boolean).join(', '))
-  }
+  // bkz. PROGRESS madde 155 FAZ 9 — "Sipariş Seçimi" çoklu dropdown KALDIRILDI; kaynak sipariş /
+  // irsaliye kalemleri "Belge Çağır" modalından (istemci-taraflı) forma eklenir.
 
   // bkz. GÖREV bölüm 4.A - seçili müşterinin AÇIK irsaliyeleri (state.linkedInvoiceId'si olmayan,
   // status='OPEN' olanlar). `sourceDeliveryNoteIds` zaten doluysa (Faturalaştır akışı) bu listeye
@@ -805,24 +773,32 @@ export function SalesInvoiceFormPage() {
   }
 
   return (
-    <div>
-      {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/sales/invoices')}>
-          <ArrowLeft size={16} /> Listeye Don
-        </button>
-        <h2 style={{ margin: 0 }}>{editId ? `Satis Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satis Faturasi'}</h2>
-        {!editId && !isReadOnly && (
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => setBelgeCagirOpen(true)}
-          >
-            🔗 Belge Çağır (İrsaliyeler & Siparişler)
-          </button>
-        )}
-      </div>
+    <div className="form-page" style={{ maxWidth: 'none' }}>
+      {/* bkz. PROGRESS madde 155 FAZ 9 — üst aksiyon barı: Fatura Oluştur + Belge Çağır. */}
+      <FormPageHeader
+        backRoute="/sales/invoices"
+        title={editId ? `Satış Faturası — ${isReadOnly ? 'İncele (Salt Okunur)' : 'Düzenle'}` : 'Satış Faturası'}
+        formId="invoice-form"
+        hideSave={isReadOnly}
+        extraActions={
+          <>
+            {!isReadOnly && (
+              <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
+                🔗 Belge Çağır
+              </button>
+            )}
+            {isReadOnly && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate(`${listRoute}?invoice_no=${encodeURIComponent(invoiceNumber)}&open_print=1`)}
+              >
+                <Printer size={14} /> Yazdır / e-Belge
+              </button>
+            )}
+          </>
+        }
+      />
       {belgeCagirOpen && (
         <BelgeCagirModal
           targetType="INVOICE"
@@ -883,7 +859,7 @@ export function SalesInvoiceFormPage() {
           />
         </div>
       )}
-      <form onSubmit={onSubmit}>
+      <form id="invoice-form" onSubmit={onSubmit} className="form-page-body">
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
            * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK
            * bir noktadan devre dışı bırakmak için native `<fieldset disabled>` kullanılır
@@ -953,6 +929,12 @@ export function SalesInvoiceFormPage() {
                     riskLimit={selectedCustomer.riskLimit}
                   />
                 )}
+                {notesActive && (
+                  <label style={{ display: 'block' }}>
+                    Not / Açıklama
+                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
+                  </label>
+                )}
               </>
             }
             right={
@@ -1007,124 +989,84 @@ export function SalesInvoiceFormPage() {
               </>
             }
             bottom={
-              <div className="doc-bottom-grid">
-            {/* bkz. PROGRESS madde 153 - GİB Şematron: İADE faturası iade edilen orijinali referanslamalı. */}
-            {invoiceType === 'IADE' && (
-              <label>
-                İade Edilen Fatura<span style={{ color: 'var(--color-danger)' }}> *</span>
-                <select
-                  value={originalInvoiceId}
-                  onChange={(e) => setOriginalInvoiceId(e.target.value ? Number(e.target.value) : '')}
-                >
-                  <option value="">Seçiniz</option>
-                  {approvedInvoices
-                    .filter((i) => customerId === '' || i.customerId === customerId)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.invoiceNumber} — {i.invoiceDate} ({(i.grandTotal ?? 0).toLocaleString('tr-TR')} {i.currency ?? 'TRY'})
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            {waybillActive && (
-              <label className="field-checkbox doc-col-2">
-                <input
-                  type="checkbox"
-                  checked={showWaybillInfo}
-                  disabled={!!sourceDeliveryNoteIds?.length}
-                  onChange={(e) => setShowWaybillInfo(e.target.checked)}
-                />
-                İrsaliye Bilgisi Ekle
-                {!!sourceDeliveryNoteIds?.length && (
-                  <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>
-                    (Bu fatura bir İrsaliye'den Faturalaştırıldı -{' '}
-                    <a href="/sales/delivery-notes" onClick={(e) => { e.preventDefault(); navigate('/sales/delivery-notes') }}>
-                      İrsaliye Listesine Git
-                    </a>
-                    )
-                  </span>
-                )}
-              </label>
-            )}
-            {waybillActive && showWaybillInfo && (
-              <label>
-                İrsaliye No
-                {/* bkz. GÖREV bölüm 4.A - Faturalaştır akışından (prefill) gelindiyse alan zaten
-                    doldurulmuş/salt-okunurdur; aksi halde müşterinin AÇIK irsaliyelerinden bir
-                    dropdown ile seçim yapılır (serbest metin girişi KALDIRILDI). */}
-                {sourceDeliveryNoteIds?.length ? (
-                  <input value={waybillNumber} readOnly />
-                ) : (
-                  <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!customerId}>
-                    <option value="" disabled={customerOpenDeliveryNotes.length > 0}>
-                      {customerId
-                        ? customerOpenDeliveryNotes.length
-                          ? 'Seciniz'
-                          : 'Bağlanacak irsaliye yok'
-                        : 'Önce müşteri seçiniz'}
-                    </option>
-                    {customerOpenDeliveryNotes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.deliveryNoteNumber} ({n.deliveryDate})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </label>
-            )}
-            {waybillActive && showWaybillInfo && (
-              <label>
-                İrsaliye Tarihi
-                <DateField value={waybillDate} readOnly />
-                {!!sourceDeliveryNoteIds?.length && (
-                  <span className="form-hint">
-                    İrsaliye bağlantısını kaldırmak için{' '}
-                    <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>
-                      buraya tıklayın
-                    </a>
-                  </span>
-                )}
-              </label>
-            )}
-            {/* bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi": müşteri seçilince aktifleşen çoklu
-                seçim dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
-                (tekli "Siparis No" text alanı KALDIRILDI). */}
-            {orderNumberActive && (
-              <label className="doc-col-2">
-                Sipariş Seçimi (Sipariş No)
-                {!customerId ? (
-                  <p className="form-hint" style={{ margin: '0.25rem 0 0' }}>Önce müşteri seçiniz.</p>
-                ) : (
-                  <>
-                    <MultiSelectDropdown
-                      options={customerOpenOrders.map((o) => ({
-                        value: o.id!,
-                        label: `${o.orderNumber ?? ''} — ${o.orderDate} · ${(o.grandTotal ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ${o.currency ?? 'TRY'} · ${(o.items ?? []).length} kalem`,
-                      }))}
-                      value={selectedOrderIds}
-                      onChange={applyOrderSelection}
-                      placeholder={customerOpenOrders.length ? 'Sipariş seçiniz (çoklu)...' : 'Bu müşteriye ait açık sipariş yok'}
-                    />
-                    {selectedOrderIds.length > 0 && (
-                      <span className="form-hint" style={{ marginTop: '0.25rem' }}>
-                        Seçili siparişlerin kalemleri aşağıdaki tabloya eklendi.
-                      </span>
-                    )}
-                  </>
-                )}
-              </label>
-            )}
-            {notesActive && (
-              <label className="doc-col-2">
-                Not / Açıklama
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={{ width: '100%' }} />
-              </label>
-            )}
-              </div>
+              invoiceType === 'IADE' ? (
+                <div className="doc-bottom-grid">
+                  {/* bkz. PROGRESS madde 153 - GİB Şematron: İADE faturası iade edilen orijinali referanslamalı. */}
+                  <label>
+                    İade Edilen Fatura<span style={{ color: 'var(--color-danger)' }}> *</span>
+                    <select
+                      value={originalInvoiceId}
+                      onChange={(e) => setOriginalInvoiceId(e.target.value ? Number(e.target.value) : '')}
+                    >
+                      <option value="">Seçiniz</option>
+                      {approvedInvoices
+                        .filter((i) => customerId === '' || i.customerId === customerId)
+                        .map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.invoiceNumber} — {i.invoiceDate} ({(i.grandTotal ?? 0).toLocaleString('tr-TR')} {i.currency ?? 'TRY'})
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+              ) : undefined
             }
           />
           </FormCard>
+
+          {/* bkz. PROGRESS madde 155 FAZ 9 (kullanıcı direktifi) — "İrsaliye Bilgisi" + "e-Arşiv
+              İnternet Satışı" alanları ana formdan çıkarılıp tek "⚙️ e-Belge / Gelişmiş" akordiyonuna
+              alındı (entity/payload/e-Fatura & e-Arşiv XML aynen çalışır). "Sipariş Seçimi" çoklu
+              dropdown KALDIRILDI → "Belge Çağır". */}
+          {!isReadOnly && waybillActive && (
+            <FormCard>
+              <details className="form-accordion">
+                <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.25rem 0' }}>
+                  ⚙️ e-Belge / İrsaliye Bilgisi
+                </summary>
+                <div className="field-grid-4" style={{ marginTop: 'var(--space-2)' }}>
+                  <label className="field-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={showWaybillInfo}
+                      disabled={!!sourceDeliveryNoteIds?.length}
+                      onChange={(e) => setShowWaybillInfo(e.target.checked)}
+                    />
+                    İrsaliye Bilgisi Ekle
+                  </label>
+                  {showWaybillInfo && (
+                    <>
+                      <label>
+                        İrsaliye No
+                        {sourceDeliveryNoteIds?.length ? (
+                          <input value={waybillNumber} readOnly />
+                        ) : (
+                          <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!customerId}>
+                            <option value="" disabled={customerOpenDeliveryNotes.length > 0}>
+                              {customerId ? (customerOpenDeliveryNotes.length ? 'Seçiniz' : 'Bağlanacak irsaliye yok') : 'Önce müşteri seçiniz'}
+                            </option>
+                            {customerOpenDeliveryNotes.map((n) => (
+                              <option key={n.id} value={n.id}>{n.deliveryNoteNumber} ({n.deliveryDate})</option>
+                            ))}
+                          </select>
+                        )}
+                      </label>
+                      <label>
+                        İrsaliye Tarihi
+                        <DateField value={waybillDate} readOnly />
+                      </label>
+                    </>
+                  )}
+                  {!!sourceDeliveryNoteIds?.length && (
+                    <span className="form-hint doc-col-2">
+                      Bu fatura bir İrsaliye'den Faturalaştırıldı.{' '}
+                      <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>Bağlantıyı kaldır</a>
+                    </span>
+                  )}
+                </div>
+              </details>
+            </FormCard>
+          )}
 
           <FormCard>
           <div style={{ width: '100%', overflowX: 'auto' }}>
@@ -1487,26 +1429,6 @@ export function SalesInvoiceFormPage() {
           )}
           </fieldset>
 
-          <div className="card-actions">
-            {isReadOnly ? (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => navigate(`${listRoute}?invoice_no=${encodeURIComponent(invoiceNumber)}&open_print=1`)}
-                >
-                  <Printer size={14} /> Yazdır / e-Belge
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => navigate(listRoute)}>
-                  Kapat / Geri Dön
-                </button>
-              </>
-            ) : (
-              <button type="submit" className="btn btn-primary">
-                {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
-              </button>
-            )}
-          </div>
         </form>
 
       {pricingModalIndex !== null && items[pricingModalIndex]?.pricing && (
