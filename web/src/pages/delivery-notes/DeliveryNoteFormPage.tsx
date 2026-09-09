@@ -597,13 +597,6 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <label className="field-checkbox">
               <input type="checkbox" checked={isConsignment} onChange={(e) => setIsConsignment(e.target.checked)} disabled={isReadOnly} /> Konsinye Sevkiyat
             </label>
-            {!isReadOnly && !show2ndDriver && (
-              <label style={{ alignSelf: 'end' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShow2ndDriver(true)}>
-                  + 2. Şoför Ekle
-                </button>
-              </label>
-            )}
             {show2ndDriver && (
               <>
                 <label>2. Şoför Ad Soyad<input value={sevk.driver2Name} onChange={(e) => setSevk({ ...sevk, driver2Name: e.target.value })} disabled={isReadOnly} /></label>
@@ -611,6 +604,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               </>
             )}
           </div>
+          {!isReadOnly && !show2ndDriver && (
+            <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-2)' }} onClick={() => setShow2ndDriver(true)}>
+              + 2. Şoför Ekle
+            </button>
+          )}
 
           {/* bkz. PROGRESS madde 155 FAZ 9 (kullanıcı direktifi) — e-İrsaliye XML'ini besleyen
               alanlar ana formdan çıkarılıp buraya alındı (entity/payload/e-dönüşüm aynen çalışır). */}

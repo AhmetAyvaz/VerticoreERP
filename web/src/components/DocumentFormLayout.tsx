@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 /** Temiz kart — başlık/numara YOK. */
 export function FormCard({ children, style }: { children: ReactNode; style?: React.CSSProperties }) {
   return (
-    <section className="card" style={{ marginBottom: '1rem', padding: '1.25rem', ...style }}>
+    <section className="card" style={{ marginBottom: '0.75rem', padding: '1rem 1.25rem', ...style }}>
       {children}
     </section>
   )

@@ -1394,8 +1394,8 @@ export function SalesInvoiceFormPage() {
           )}
 
           {invoiceProfile === 'EARSIV' && (
-            <details style={{ marginTop: '0.25rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>e-Arşiv İnternet Satışı Bilgileri (opsiyonel)</summary>
+            <details className="form-accordion" style={{ marginTop: '0.25rem' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>⚙️ e-Arşiv İnternet Satışı Bilgileri (opsiyonel)</summary>
               <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
                 <label>Web Adresi
                   <input value={earsiv.siteUrl} onChange={(e) => setEarsiv({ ...earsiv, siteUrl: e.target.value })} disabled={isReadOnly} placeholder="https://..." />

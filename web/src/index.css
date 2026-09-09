@@ -4331,7 +4331,8 @@ tbody tr:last-child td {
 .doc-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  gap: 1.5rem 2rem;
+  /* bkz. PROGRESS madde 155 FAZ 9 — 1080p'de dip toplam scroll'suz sığsın: daha sıkı boşluk. */
+  gap: 0.75rem 2rem;
   align-items: start;
 }
 @media (max-width: 900px) {
@@ -4342,12 +4343,12 @@ tbody tr:last-child td {
 .doc-header-left {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.6rem;
 }
 .doc-header-right {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.9rem 1.25rem;
+  gap: 0.6rem 1.25rem;
   align-content: start;
 }
 .doc-header-right .doc-col-2 {
@@ -4466,9 +4467,9 @@ tbody tr:last-child td {
 .field-grid-4 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem 1.25rem;
+  gap: 0.6rem 1.25rem;
   align-items: start;
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 .field-grid-4 > label {
   display: flex;
