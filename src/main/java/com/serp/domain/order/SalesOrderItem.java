@@ -62,6 +62,20 @@ public class SalesOrderItem {
     @Column(name = "invoiced_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal invoicedQuantity = BigDecimal.ZERO;
 
+    // ── bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - dönüşümde taşınacak ortak kalem alanları ──
+    @Column(name = "discount3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+    @Column(name = "line_note", length = 500)
+    private String lineNote;
+    @Column(name = "price_source", length = 30)
+    private String priceSource;
+
     /** bkz. PROGRESS madde 155 FAZ 1 - "Belge Çağır" ile hangi teklif kaleminden aktarıldığı. */
     @Column(name = "source_offer_item_id")
     private Long sourceOfferItemId;

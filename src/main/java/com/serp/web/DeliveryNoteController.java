@@ -342,6 +342,16 @@ public class DeliveryNoteController {
             item.setSerialNo(itemDto.getSerialNo() == null || itemDto.getSerialNo().isBlank() ? null : itemDto.getSerialNo().trim());
             item.setExpiryDate(itemDto.getExpiryDate());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
+            // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - iskonto/KDV/fiyat kaynağı korunur
+            // (İrsaliye UI'da tutar gizli olsa da veri kaydedilir → İrsaliye→Fatura'da kayıp YOK).
+            item.setDiscount1(itemDto.getDiscount1() == null ? java.math.BigDecimal.ZERO : itemDto.getDiscount1());
+            item.setDiscount2(itemDto.getDiscount2() == null ? java.math.BigDecimal.ZERO : itemDto.getDiscount2());
+            item.setDiscount3(itemDto.getDiscount3() == null ? java.math.BigDecimal.ZERO : itemDto.getDiscount3());
+            item.setVatRate(itemDto.getVatRate());
+            item.setPriceSource(itemDto.getPriceSource());
+            if (itemDto.getLineNote() != null && !itemDto.getLineNote().isBlank() && item.getNotes() == null) {
+                item.setNotes(itemDto.getLineNote().trim());
+            }
             item.setDeliveryNote(deliveryNote);
             deliveryNote.getItems().add(item);
         }

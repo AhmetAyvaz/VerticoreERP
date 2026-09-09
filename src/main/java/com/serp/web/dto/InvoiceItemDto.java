@@ -66,6 +66,8 @@ public class InvoiceItemDto {
     /** bkz. PROGRESS madde 116/155 - kaynak sipariş/irsaliye KALEMİ (kilitli fiyat işareti). */
     private Long sourceOrderItemId;
     private Long sourceDeliveryNoteItemId;
+    /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - satır bazlı not. */
+    private String lineNote;
     private String sourceDespatchNumber;
 
     // bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5).

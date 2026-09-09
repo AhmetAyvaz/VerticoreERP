@@ -78,6 +78,13 @@ public class DeliveryNoteMapper {
             itemDto.setRemainingInvoiceQuantity(item.getRemainingInvoiceQuantity());
             itemDto.setInvoiceShortClosed(item.isInvoiceShortClosed());
             itemDto.setSourceOrderItemId(item.getSourceOrderItemId());
+            // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - iskonto/KDV/fiyat kaynağı/satır notu
+            itemDto.setDiscount1(item.getDiscount1());
+            itemDto.setDiscount2(item.getDiscount2());
+            itemDto.setDiscount3(item.getDiscount3());
+            itemDto.setVatRate(item.getVatRate());
+            itemDto.setPriceSource(item.getPriceSource());
+            itemDto.setLineNote(item.getNotes());
             items.add(itemDto);
         }
         dto.setItems(items);

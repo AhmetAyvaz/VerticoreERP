@@ -28,4 +28,12 @@ public class OfferItemDto {
     private BigDecimal orderedQuantity;
     private BigDecimal remainingOrderQuantity;
     private Boolean shortClosed;
+    // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - dönüşümde taşınan ortak kalem alanları
+    private java.math.BigDecimal discount3;
+    private String lotNo;
+    private String serialNo;
+    private java.time.LocalDate expiryDate;
+    private String lineNote;
+    private String priceSource;
+
 }

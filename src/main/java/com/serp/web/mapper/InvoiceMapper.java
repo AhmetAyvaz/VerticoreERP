@@ -111,6 +111,7 @@ public class InvoiceMapper {
             itemDto.setSourceDespatchId(item.getSourceDespatchId());
             itemDto.setSourceOrderItemId(item.getSourceOrderItemId());
             itemDto.setSourceDeliveryNoteItemId(item.getSourceDeliveryNoteItemId());
+            itemDto.setLineNote(item.getLineNote());
             // bkz. GÖREV bölüm 4 (madde 48) - kalıcı olarak saklanmayan KDV Tutarı, kayıt
             // anında kullanılan AYNI formülle (bkz. SalesInvoiceController.applyRequestToInvoice)
             // görüntüleme amaçlı yeniden hesaplanır.

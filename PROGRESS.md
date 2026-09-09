@@ -2779,12 +2779,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Bunun yerine `PricingEngineFaz3` + `PricingSpecConformanceFaz8` testlerinin `defaultList()`
     fixture'ı sağlamlaştırıldı: `@Transactional` içinde mevcut varsayılanı geçici düşürür
     (rollback ile geri gelir) — kalıcı veri DEĞİŞMEZ.
-  - **[~] FAZ 4 — 4 form UI standardizasyonu** (KISMİ): `DeliveryNoteFormPage` lojistik alanları
-    (şoför/plaka/taşıyıcı/dorse/kap/teslim alan/konsinye — 13 alan) varsayılan KAPALI
-    "🚚 Lojistik, Araç ve Taşıyıcı Bilgileri" `<details>` akordiyonuna alındı (spec 2.2). "Belge
-    Çağır" butonu 3 formda tutarlı konumda. **Kalan** (bilinçli ertelendi — çalışan üretim
-    formlarında regresyon riski): 4 formun başlık panelinin `grid-cols-4` birebir hizası, 12-kolonlu
-    ortak kalem tablosu, tüm uzun metinlerde truncate+tooltip. Ayrı bir UI-only turda yapılmalı.
+  - **[~] FAZ 4 — 4 form UI standardizasyonu + VERİ BÜTÜNLÜĞÜ** (kullanıcı 2. MASTER SPEC):
+    - **[x] FAZ 4A — Dönüşümde SIFIR VERİ KAYBI** (`V156`): `sales_offer_items` /
+      `sales_order_items` += `discount3` / `lot_no` / `serial_no` / `expiry_date` / `line_note` /
+      `price_source`; `delivery_note_items` += `discount1/2/3` / `vat_rate` / `price_source`
+      (lot/seri/SKT + `notes` zaten vardı); `invoice_items` += `line_note`. TÜM dönüşüm
+      servisleri (`SalesOfferToOrder` [convert/convertMany/convertLines], `SalesOrderToDeliveryNote`
+      [convert/convertMany], `SalesOrderToInvoice` [convert/convertMany], `DeliveryNoteToInvoice`)
+      bu alanları BİREBİR kopyalar (`copyIntegrity` yardımcıları). Dönüşümde matrah artık 3 kademe
+      iskontoyu yansıtır (`PricingCalculator.computeLine` 9-arg). DTO + mapper + controller
+      (`OfferItemDto`/`OrderItemDto`/`DeliveryNoteItemDto`/`InvoiceItemDto` + `OfferOrderMapper` /
+      `DeliveryNoteMapper` / `InvoiceMapper` + `DeliveryNoteController` / `SalesInvoiceController`
+      request→entity). Test: `SalesLineDataIntegrityF4Test` (Teklif→Sipariş→Fatura tam zincir,
+      837.90 matrah). Regresyon 40/40.
+    - **[x] FAZ 4B/kısmi — lojistik akordiyon**: `DeliveryNoteFormPage` 13 lojistik alanı varsayılan
+      KAPALI "🚚 Lojistik…" `<details>` akordiyonuna alındı.
+    - **Kalan** (FAZ 4C — FE form layout): 4 formun 3-blok hizası (header split %50/%50, dip toplam
+      kartı tek başına), ortak 12-kolon kalem tablosu (3 açık iskonto input + 💬 satır notu
+      popover + stok göstergesi), evrak-türüne-özel dinamik grid, truncate+tooltip. Ayrı UI turu.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

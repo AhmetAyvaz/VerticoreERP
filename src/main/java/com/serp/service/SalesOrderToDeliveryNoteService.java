@@ -112,6 +112,7 @@ public class SalesOrderToDeliveryNoteService {
             line.setUnitPrice(oi.getUnitPrice());
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setSourceOrderItemId(oi.getId());
+            copyIntegrity(oi, line);
             line.setDeliveryNote(dn);
             dn.getItems().add(line);
             anyLine = true;
@@ -199,6 +200,8 @@ public class SalesOrderToDeliveryNoteService {
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setSourceOrderItemId(oi.getId());
+                copyIntegrity(oi, line);
+            copyIntegrity(oi, line);
                 line.setDeliveryNote(dn);
                 dn.getItems().add(line);
                 anyLine = true;
@@ -225,6 +228,22 @@ public class SalesOrderToDeliveryNoteService {
             }
         }
         return map;
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - sipariş→irsaliye dönüşümünde iskonto
+     * (1/2/3) / KDV / lot / seri / SKT / satır notu / fiyat kaynağı BİREBİR taşınır. İrsaliye
+     * UI'da tutar gizli olsa da veri korunur → İrsaliye→Fatura zincirinde kayıp YOK. */
+    static void copyIntegrity(com.serp.domain.order.SalesOrderItem src,
+            com.serp.domain.deliverynote.DeliveryNoteItem dst) {
+        dst.setDiscount1(src.getDiscountRate());
+        dst.setDiscount2(src.getDiscount2());
+        dst.setDiscount3(src.getDiscount3());
+        dst.setVatRate(src.getVatRate());
+        dst.setPriceSource(src.getPriceSource());
+        dst.setLotNo(src.getLotNo());
+        dst.setSerialNo(src.getSerialNo());
+        dst.setExpiryDate(src.getExpiryDate());
+        dst.setNotes(src.getLineNote());
     }
 
     private static BigDecimal nz(BigDecimal v) {

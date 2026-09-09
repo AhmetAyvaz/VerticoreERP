@@ -149,6 +149,10 @@ public class InvoiceItem {
     @Column(name = "source_delivery_note_item_id")
     private Long sourceDeliveryNoteItemId;
 
+    /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - satır bazlı not/açıklama; dönüşümde taşınır. */
+    @Column(name = "line_note", length = 500)
+    private String lineNote;
+
     // ── bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5) ──
     @Column(name = "base_unit_price", precision = 18, scale = 4)
     private BigDecimal baseUnitPrice;

@@ -168,7 +168,8 @@ public class SalesOrderToInvoiceService {
                                 + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
             }
             LineTotals t = PricingCalculator.computeLine(
-                    qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
+                    qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscount3(), null,
+                    oi.getDiscountAmount(), oi.getVatRate(), BigDecimal.ONE);
             InvoiceItem line = new InvoiceItem();
             line.setProductId(oi.getProductId());
             line.setQuantity(qty);
@@ -183,6 +184,7 @@ public class SalesOrderToInvoiceService {
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setLineTotal(t.grand());
             line.setSourceOrderItemId(oi.getId());
+            copyIntegrity(oi, line);
             line.setInvoice(invoice);
             invoice.getItems().add(line);
             net = net.add(t.net());
@@ -291,7 +293,8 @@ public class SalesOrderToInvoiceService {
                             "Fatura miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
                 }
                 LineTotals t = PricingCalculator.computeLine(
-                        qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscountAmount(), oi.getVatRate());
+                        qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscount3(), null,
+                        oi.getDiscountAmount(), oi.getVatRate(), BigDecimal.ONE);
                 InvoiceItem line = new InvoiceItem();
                 line.setProductId(oi.getProductId());
                 line.setQuantity(qty);
@@ -306,6 +309,8 @@ public class SalesOrderToInvoiceService {
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setLineTotal(t.grand());
                 line.setSourceOrderItemId(oi.getId());
+                copyIntegrity(oi, line);
+            copyIntegrity(oi, line);
                 line.setInvoice(invoice);
                 invoice.getItems().add(line);
                 net = net.add(t.net());
@@ -362,6 +367,19 @@ public class SalesOrderToInvoiceService {
      * </ul>
      * Normal doğrudan akışta ikisi de 0 → kalan = {@code quantity} (eski davranışla aynı).
      */
+    /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - sipariş→fatura dönüşümünde iskonto3 /
+     * lot / seri / SKT / satır notu / fiyat kaynağı BİREBİR taşınır (disc1/2 zaten kopyalanıyordu). */
+    static void copyIntegrity(SalesOrderItem src, com.serp.domain.sales.InvoiceItem dst) {
+        dst.setDiscount3(src.getDiscount3());
+        dst.setLotNo(src.getLotNo());
+        dst.setSerialNo(src.getSerialNo());
+        dst.setExpiryDate(src.getExpiryDate());
+        dst.setLineNote(src.getLineNote());
+        if (dst.getPriceSourceType() == null) {
+            dst.setPriceSourceType(src.getPriceSource());
+        }
+    }
+
     static BigDecimal directInvoiceRemaining(SalesOrderItem oi) {
         // bkz. PROGRESS madde 155 FAZ 1 - kısa-kapatılan kalem doğrudan faturalanamaz.
         if (oi.isShortClosed()) {

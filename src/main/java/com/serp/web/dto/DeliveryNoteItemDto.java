@@ -45,4 +45,11 @@ public class DeliveryNoteItemDto {
     private BigDecimal remainingInvoiceQuantity;
     private Boolean invoiceShortClosed;
     private Long sourceOrderItemId;
+    // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY)
+    private java.math.BigDecimal discount1;
+    private java.math.BigDecimal discount2;
+    private java.math.BigDecimal discount3;
+    private java.math.BigDecimal vatRate;
+    private String priceSource;
+    private String lineNote;
 }

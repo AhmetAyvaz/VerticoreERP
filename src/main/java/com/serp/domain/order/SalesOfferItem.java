@@ -51,6 +51,22 @@ public class SalesOfferItem {
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal = BigDecimal.ZERO;
 
+    // ── bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - dönüşümde taşınacak ortak kalem alanları ──
+    /** 3. kademe yüzde iskonto (İsk1/İsk2'den SONRA, TL sabit iskontodan ÖNCE). */
+    @Column(name = "discount3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+    @Column(name = "line_note", length = 500)
+    private String lineNote;
+    /** Fiyat kaynağı: LIST / CONTRACT / SPECIAL / MANUAL / LOCKED. */
+    @Column(name = "price_source", length = 30)
+    private String priceSource;
+
     /** bkz. PROGRESS madde 155 FAZ 1 - bu teklif kaleminden siparişe dönüştürülen toplam miktar. */
     @Column(name = "ordered_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal orderedQuantity = BigDecimal.ZERO;

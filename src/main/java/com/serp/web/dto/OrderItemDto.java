@@ -37,6 +37,14 @@ public class OrderItemDto {
     private BigDecimal remainingInvoiceQuantity;
     private Boolean shortClosed;
     private Long sourceOfferItemId;
+    // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - dönüşümde taşınan ortak kalem alanları
+    private java.math.BigDecimal discount3;
+    private String lotNo;
+    private String serialNo;
+    private java.time.LocalDate expiryDate;
+    private String lineNote;
+    private String priceSource;
+
     // Salt-okunur stok göstergeleri (yalnızca satış siparişi formunda anlamlı, bölüm 31).
     private BigDecimal currentStock;
     private BigDecimal qtyReserved;

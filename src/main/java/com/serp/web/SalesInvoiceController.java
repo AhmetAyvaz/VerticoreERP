@@ -609,6 +609,7 @@ public class SalesInvoiceController {
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - çıkışta seçilen lot (boşsa onayda FEFO).
             item.setLotNo(blankNull(itemDto.getLotNo()));
             item.setSerialNo(blankNull(itemDto.getSerialNo()));
+            item.setLineNote(blankNull(itemDto.getLineNote())); // bkz. PROGRESS madde 155 FAZ 4
             item.setUnitMultiplier(unitMultiplier);
             item.setUnitCode(blankNull(itemDto.getUnitCode()));
             item.setCatchWeight(itemDto.getCatchWeight());

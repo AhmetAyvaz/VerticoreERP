@@ -81,6 +81,19 @@ public class DeliveryNoteItem {
     @Column(name = "invoice_short_closed", nullable = false)
     private boolean invoiceShortClosed = false;
 
+    // ── bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - iskonto/KDV/fiyat kaynağı dönüşümde taşınır
+    // (İrsaliye UI'da gizli olabilir ama veri korunur → Sipariş→İrsaliye→Fatura zincirinde kayıp yok).
+    @Column(name = "discount1", precision = 5, scale = 2)
+    private BigDecimal discount1 = BigDecimal.ZERO;
+    @Column(name = "discount2", precision = 5, scale = 2)
+    private BigDecimal discount2 = BigDecimal.ZERO;
+    @Column(name = "discount3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+    @Column(name = "vat_rate", precision = 5, scale = 2)
+    private BigDecimal vatRate;
+    @Column(name = "price_source", length = 30)
+    private String priceSource;
+
     // ── bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT ──
     @Column(name = "lot_no", length = 60)
     private String lotNo;

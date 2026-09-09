@@ -87,6 +87,7 @@ public class SalesOfferToOrderService {
             line.setDiscount2(oi.getDiscount2());
             line.setDiscountAmount(oi.getDiscountAmount());
             line.setSourceOfferItemId(oi.getId());
+            copyIntegrity(oi, line);
             line.setOrder(order);
             order.getItems().add(line);
             // bkz. PROGRESS madde 155 FAZ 1 - teklif kalemi tam siparişe dönüştürüldü.
@@ -153,6 +154,8 @@ public class SalesOfferToOrderService {
                 line.setDiscount2(oi.getDiscount2());
                 line.setDiscountAmount(oi.getDiscountAmount());
                 line.setSourceOfferItemId(oi.getId());
+                copyIntegrity(oi, line);
+            copyIntegrity(oi, line);
                 line.setOrder(order);
                 order.getItems().add(line);
                 oi.setOrderedQuantity(oi.getQuantity()); // madde 155 FAZ 1
@@ -244,6 +247,7 @@ public class SalesOfferToOrderService {
             line.setDiscount2(oi.getDiscount2());
             line.setDiscountAmount(oi.getDiscountAmount());
             line.setSourceOfferItemId(oi.getId());
+            copyIntegrity(oi, line);
             line.setOrder(order);
             order.getItems().add(line);
             oi.setOrderedQuantity(nz(oi.getOrderedQuantity()).add(qty));
@@ -269,6 +273,17 @@ public class SalesOfferToOrderService {
 
     private static java.math.BigDecimal nz(java.math.BigDecimal v) {
         return v == null ? java.math.BigDecimal.ZERO : v;
+    }
+
+    /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - teklif→sipariş dönüşümünde iskonto3 /
+     * lot / seri / SKT / satır notu / fiyat kaynağı BİREBİR taşınır (veri kaybı YOK). */
+    static void copyIntegrity(SalesOfferItem src, SalesOrderItem dst) {
+        dst.setDiscount3(src.getDiscount3());
+        dst.setLotNo(src.getLotNo());
+        dst.setSerialNo(src.getSerialNo());
+        dst.setExpiryDate(src.getExpiryDate());
+        dst.setLineNote(src.getLineNote());
+        dst.setPriceSource(src.getPriceSource());
     }
 
     private Long resolveWarehouse(Long companyId, Long requested) {

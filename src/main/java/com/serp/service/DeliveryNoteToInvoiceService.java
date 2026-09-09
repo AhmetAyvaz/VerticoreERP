@@ -206,7 +206,10 @@ public class DeliveryNoteToInvoiceService {
                                 "quantity", effectiveQuantity(dnItem) == null ? "" : effectiveQuantity(dnItem),
                                 "unit_price", unitPrice));
                 BigDecimal vatRate = resolveVatRate(product, true);
-                LineTotals totals = PricingCalculator.computeLine(qty, unitPrice, null, null, vatRate);
+                // bkz. PROGRESS madde 155 FAZ 4 - irsaliye kaleminde iskonto (sipariş zincirinden
+                // taşınmış) varsa fatura matrahı bunları YANSITIR (eskiden null/null geçiliyordu).
+                LineTotals totals = PricingCalculator.computeLine(qty, unitPrice,
+                        dnItem.getDiscount1(), dnItem.getDiscount2(), dnItem.getDiscount3(), null, null, vatRate, BigDecimal.ONE);
                 InvoiceItem invoiceItem = new InvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(qty);
@@ -227,6 +230,16 @@ public class DeliveryNoteToInvoiceService {
                 invoiceItem.setSourceOrderItemId(dnItem.getSourceOrderItemId());
                 // bkz. PROGRESS madde 155 FAZ 1 - kalem-seviyesi irsaliye→fatura izleme (SourceNoteLineId).
                 invoiceItem.setSourceDeliveryNoteItemId(dnItem.getId());
+                // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - iskonto (1/2/3) / lot / seri / SKT /
+                // satır notu / fiyat kaynağı irsaliyeden faturaya BİREBİR taşınır (veri kaybı YOK).
+                invoiceItem.setDiscount1(dnItem.getDiscount1());
+                invoiceItem.setDiscount2(dnItem.getDiscount2());
+                invoiceItem.setDiscount3(dnItem.getDiscount3());
+                invoiceItem.setLotNo(dnItem.getLotNo());
+                invoiceItem.setSerialNo(dnItem.getSerialNo());
+                invoiceItem.setExpiryDate(dnItem.getExpiryDate());
+                invoiceItem.setLineNote(dnItem.getNotes());
+                invoiceItem.setPriceSourceType(dnItem.getPriceSource());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());

@@ -133,6 +133,12 @@ public class OfferOrderMapper {
             id.setOrderedQuantity(it.getOrderedQuantity());
             id.setRemainingOrderQuantity(it.getRemainingOrderQuantity());
             id.setShortClosed(it.isShortClosed());
+            id.setDiscount3(it.getDiscount3());
+            id.setLotNo(it.getLotNo());
+            id.setSerialNo(it.getSerialNo());
+            id.setExpiryDate(it.getExpiryDate());
+            id.setLineNote(it.getLineNote());
+            id.setPriceSource(it.getPriceSource());
             totQ = totQ.add(nz(it.getQuantity()));
             totO = totO.add(it.isShortClosed() ? nz(it.getQuantity()) : nz(it.getOrderedQuantity()));
             d.getItems().add(id);
@@ -162,7 +168,13 @@ public class OfferOrderMapper {
             it.setVatRate(salesVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
             it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscount3(id.getDiscount3() == null ? BigDecimal.ZERO : id.getDiscount3());
             it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
+            it.setLotNo(id.getLotNo());
+            it.setSerialNo(id.getSerialNo());
+            it.setExpiryDate(id.getExpiryDate());
+            it.setLineNote(id.getLineNote());
+            it.setPriceSource(id.getPriceSource());
             it.setOffer(o);
             o.getItems().add(it);
         }
@@ -304,6 +316,12 @@ public class OfferOrderMapper {
             id.setRemainingInvoiceQuantity(it.getRemainingInvoiceQuantity());
             id.setShortClosed(it.isShortClosed());
             id.setSourceOfferItemId(it.getSourceOfferItemId());
+            id.setDiscount3(it.getDiscount3());
+            id.setLotNo(it.getLotNo());
+            id.setSerialNo(it.getSerialNo());
+            id.setExpiryDate(it.getExpiryDate());
+            id.setLineNote(it.getLineNote());
+            id.setPriceSource(it.getPriceSource());
             if (p != null) {
                 id.setCurrentStock(p.getCurrentStock());
                 id.setQtyReserved(p.getQtyReserved());
@@ -335,7 +353,13 @@ public class OfferOrderMapper {
             it.setVatRate(salesVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
             it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscount3(id.getDiscount3() == null ? BigDecimal.ZERO : id.getDiscount3());
             it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
+            it.setLotNo(id.getLotNo());
+            it.setSerialNo(id.getSerialNo());
+            it.setExpiryDate(id.getExpiryDate());
+            it.setLineNote(id.getLineNote());
+            it.setPriceSource(id.getPriceSource());
             it.setOrder(o);
             o.getItems().add(it);
         }
