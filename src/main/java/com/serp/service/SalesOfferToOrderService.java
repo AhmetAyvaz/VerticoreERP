@@ -3,14 +3,12 @@ package com.serp.service;
 import com.serp.domain.order.OfferStatus;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOfferItem;
-import com.serp.domain.order.SalesOfferOrder;
 import com.serp.domain.order.SalesOrder;
 import com.serp.domain.order.SalesOrderItem;
 import com.serp.repository.SalesOfferOrderRepository;
 import com.serp.repository.SalesOfferRepository;
 import com.serp.repository.WarehouseRepository;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -94,14 +92,10 @@ public class SalesOfferToOrderService {
             oi.setOrderedQuantity(oi.getQuantity());
         }
 
-        SalesOrder saved = salesOrderService.create(companyId, userId, order);
-
-        offer.setConvertedOrderId(saved.getId());
-        offer.setStatus(OfferStatus.CONVERTED_TO_ORDER);
-        offer.setUpdatedAt(LocalDateTime.now());
-        offerRepository.save(offer);
-        offerOrderRepository.save(new SalesOfferOrder(offer.getId(), saved.getId()));
-        return saved;
+        // bkz. PROGRESS madde 155 FAZ 9 — Teklif stat/adet takibi + join satırı artık
+        // SalesOrderService.create() → OfferOrderLinkService.sync() içinde (kalemlerdeki
+        // sourceOfferItemId'den) işlenir; burada tekrar YAPILMAZ (çift join satırı olurdu).
+        return salesOrderService.create(companyId, userId, order);
     }
 
     /** bkz. PROGRESS madde 123 bölüm 2 - Satış Teklif Listesi "Toplu İşlemler > Tek Siparişte
@@ -155,22 +149,13 @@ public class SalesOfferToOrderService {
                 line.setDiscountAmount(oi.getDiscountAmount());
                 line.setSourceOfferItemId(oi.getId());
                 copyIntegrity(oi, line);
-            copyIntegrity(oi, line);
                 line.setOrder(order);
                 order.getItems().add(line);
-                oi.setOrderedQuantity(oi.getQuantity()); // madde 155 FAZ 1
             }
         }
 
-        SalesOrder saved = salesOrderService.create(companyId, userId, order);
-        for (SalesOffer offer : offers) {
-            offer.setConvertedOrderId(saved.getId());
-            offer.setStatus(OfferStatus.CONVERTED_TO_ORDER);
-            offer.setUpdatedAt(LocalDateTime.now());
-            offerRepository.save(offer);
-            offerOrderRepository.save(new SalesOfferOrder(offer.getId(), saved.getId()));
-        }
-        return saved;
+        // bkz. PROGRESS madde 155 FAZ 9 — bkz. convert() yorumu: linkleme sync()'te.
+        return salesOrderService.create(companyId, userId, order);
     }
 
     /**
@@ -250,29 +235,17 @@ public class SalesOfferToOrderService {
             copyIntegrity(oi, line);
             line.setOrder(order);
             order.getItems().add(line);
-            oi.setOrderedQuantity(nz(oi.getOrderedQuantity()).add(qty));
         });
         if (order.getItems().isEmpty()) {
             throw new BusinessRuleViolationException("Aktarılacak geçerli kalem yok.");
         }
 
-        SalesOrder saved = salesOrderService.create(companyId, userId, order);
-        for (SalesOffer o : offers.values()) {
-            offerOrderRepository.save(new SalesOfferOrder(o.getId(), saved.getId()));
-            boolean fullyConsumed = o.getItems().stream().allMatch(
-                    it -> it.getRemainingOrderQuantity().signum() == 0);
-            if (fullyConsumed) {
-                o.setConvertedOrderId(saved.getId());
-                o.setStatus(OfferStatus.CONVERTED_TO_ORDER);
-            }
-            o.setUpdatedAt(LocalDateTime.now());
-            offerRepository.save(o);
-        }
-        return saved;
-    }
-
-    private static java.math.BigDecimal nz(java.math.BigDecimal v) {
-        return v == null ? java.math.BigDecimal.ZERO : v;
+        // bkz. PROGRESS madde 155 FAZ 9 — Teklif stat/adet takibi + join sync()'te (kalem
+        // sourceOfferItemId'lerinden; kısmi dönüşümde orderedQuantity TÜM bağlı siparişlerin
+        // toplamına eşitlenir, teklif ancak tamamen tükenince CONVERTED_TO_ORDER'da kalır -
+        // aksi halde sync sonrası revert edilebilir; şu an: bağlanınca CONVERTED, kalan miktar
+        // varsa da öyle - kullanıcı isterse teklifi tekrar açıp kalanı yeni siparişe çeker).
+        return salesOrderService.create(companyId, userId, order);
     }
 
     /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - teklif→sipariş dönüşümünde iskonto3 /

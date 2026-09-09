@@ -51,6 +51,7 @@ public class SalesOrderService {
     private final DocumentPricingService documentPricingService;
     private final ApprovalWorkflowService approvalWorkflowService;
     private final WorkflowEngine workflowEngine;
+    private final OfferOrderLinkService offerOrderLinkService;
 
     private static final String DOC_TYPE = "SALES_ORDER";
 
@@ -65,7 +66,9 @@ public class SalesOrderService {
             OrderReferenceValidator orderReferenceValidator,
             DocumentPricingService documentPricingService,
             ApprovalWorkflowService approvalWorkflowService,
-            WorkflowEngine workflowEngine) {
+            WorkflowEngine workflowEngine,
+            OfferOrderLinkService offerOrderLinkService) {
+        this.offerOrderLinkService = offerOrderLinkService;
         this.workflowEngine = workflowEngine;
         this.approvalWorkflowService = approvalWorkflowService;
         this.documentPricingService = documentPricingService;
@@ -109,7 +112,11 @@ public class SalesOrderService {
                 companyId, NumeratorObjectType.SALES_ORDER, null, "SIP", "SALES_ORDER"));
         applyEnginePricing(companyId, userId, draft);
         recalc(draft);
-        return orderRepository.save(draft);
+        SalesOrder saved = orderRepository.save(draft);
+        // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" istemci-taraflı içe aktarma: kalemlerdeki
+        // sourceOfferItemId'lerden kaynak teklifleri şimdi (kayıt anında) CONVERTED_TO_ORDER'a çeker.
+        offerOrderLinkService.sync(saved);
+        return saved;
     }
 
     @Transactional
@@ -138,7 +145,11 @@ public class SalesOrderService {
         existing.setUpdatedAt(LocalDateTime.now());
         applyEnginePricing(companyId, existing.getCreatedBy(), existing);
         recalc(existing);
-        return orderRepository.save(existing);
+        SalesOrder saved = orderRepository.save(existing);
+        // bkz. PROGRESS madde 155 FAZ 9 — güncellemede kaynak teklif bağı yeniden senkronize edilir
+        // (kullanıcı forma yeni teklif çağırmış veya bağlı teklif kalemini silmiş olabilir).
+        offerOrderLinkService.sync(saved);
+        return saved;
     }
 
     /**
@@ -302,6 +313,9 @@ public class SalesOrderService {
         }
         order.setStatus(SalesOrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
+        // bkz. PROGRESS madde 155 FAZ 9 — sipariş iptal → bağlı teklifler ACCEPTED'a döner
+        // (geçerlilik tarihi geçmişse EXPIRED).
+        offerOrderLinkService.revertAll(order);
         return orderRepository.save(order);
     }
 
@@ -312,6 +326,8 @@ public class SalesOrderService {
             throw new BusinessRuleViolationException(
                     "Yalnızca TASLAK veya İPTAL durumundaki sipariş silinebilir (mevcut: " + order.getStatus() + ").");
         }
+        // bkz. PROGRESS madde 155 FAZ 9 — taslak sipariş silinince de bağlı teklifler geri döner.
+        offerOrderLinkService.revertAll(order);
         if (!orderDeliveryNoteRepository.findByIdOrderId(id).isEmpty()
                 || !orderInvoiceRepository.findByIdOrderId(id).isEmpty()) {
             throw new BusinessRuleViolationException("Bağlı belge (İrsaliye/Fatura) olan sipariş silinemez.");

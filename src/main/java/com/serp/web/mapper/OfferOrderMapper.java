@@ -360,6 +360,10 @@ public class OfferOrderMapper {
             it.setExpiryDate(id.getExpiryDate());
             it.setLineNote(id.getLineNote());
             it.setPriceSource(id.getPriceSource());
+            // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" istemci-taraflı içe aktarma: kaynak
+            // Teklif kalemi referansı payload'dan gelir; kaydetme anında Teklif stat/adet takibi
+            // SalesOrderService içinde işlenir (mera seçimde DEĞİL).
+            it.setSourceOfferItemId(id.getSourceOfferItemId());
             it.setOrder(o);
             o.getItems().add(it);
         }
