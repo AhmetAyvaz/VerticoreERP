@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
-import type { Customer, DeliveryNote, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product } from '../../api/types'
+import type { Customer, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product } from '../../api/types'
 import { PricingBadges } from '../../components/pricing/PricingBadges'
 import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -32,6 +32,10 @@ interface FormItem extends InvoiceItem {
   /** bkz. PROGRESS madde 143 FAZ 4 - "Sonra Gönderilmek Üzere Rezerve Et" seçilen hediye satırı
    * (yalnızca UI göstergesi; kayıt payload'ına gitmez). */
   pendingFulfillment?: boolean
+  /** bkz. PROGRESS madde 155 FAZ 10 — "Belge Çağır" kaynak belge no rozeti (yalnızca UI). */
+  sourceDocLabel?: string
+  /** bkz. PROGRESS madde 155 FAZ 10 — kaynak kalem kalan miktarı (kilitli satırda miktar üst sınırı). */
+  sourceMaxQty?: number
 }
 
 const emptyItem: FormItem = {
@@ -197,7 +201,6 @@ export function SalesInvoiceFormPage() {
   // bkz. GÖREV bölüm 4 (madde 48) - "[ ] İrsaliye Bilgisi Ekle" toggle'ı: kapalıyken Irsaliye
   // No/Tarihi alanları gizlenir. Faturalaştır akışından geldiyse (bkz. sourceDeliveryNoteIds)
   // OTOMATİK açılır ve alanlar salt-okunur/geri-linkli gösterilir (bkz. render altında).
-  const [showWaybillInfo, setShowWaybillInfo] = useState(false)
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // Durum Bazlı Yetkilendirme Kontrolü: `status!=='DRAFT'` olan bir kayıt bu forma `?editId=`
   // ile geldiğinde SALT OKUNUR render edilir (DeliveryNoteFormPage.tsx'teki `isReadOnly`
@@ -207,7 +210,6 @@ export function SalesInvoiceFormPage() {
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
   // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A: "İrsaliye No" artık serbest metin değil,
   // seçili müşterinin AÇIK (status=OPEN) irsaliyelerinden seçilen bir dropdown'dır.
-  const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
   // bkz. PROGRESS madde 124 bölüm 1 (madde 122'nin evrimi) - "Sipariş Seçimi": müşteri seçilince
   // aktifleşen ÇOKLU SEÇİM dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
   // (tekli "Siparis No" text alanı KALDIRILDI).
@@ -227,7 +229,6 @@ export function SalesInvoiceFormPage() {
     setWaybillNumber(prefill.waybillNumber ?? '')
     setWaybillDate(prefill.waybillDate ?? '')
     setCurrency(prefill.currency ?? 'TRY')
-    setShowWaybillInfo(true)
     setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
     setItems(
       prefill.items.length
@@ -243,7 +244,6 @@ export function SalesInvoiceFormPage() {
     // ekranindaki secimden gizlenir (gecmis kayitlar etkilenmez, ProductListPage
     // bu parametreyi hic gondermez).
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
-    apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'SALES' } }).then((res) => setOpenDeliveryNotes(res.data))
     // bkz. PROGRESS madde 153 - İADE faturası için "iade edilen fatura" seçimi (onaylı, İADE olmayan).
     apiClient
       .get<Invoice[]>('/api/sales/invoices')
@@ -253,13 +253,6 @@ export function SalesInvoiceFormPage() {
 
   // bkz. PROGRESS madde 155 FAZ 9 — "Sipariş Seçimi" çoklu dropdown KALDIRILDI; kaynak sipariş /
   // irsaliye kalemleri "Belge Çağır" modalından (istemci-taraflı) forma eklenir.
-
-  // bkz. GÖREV bölüm 4.A - seçili müşterinin AÇIK irsaliyeleri (state.linkedInvoiceId'si olmayan,
-  // status='OPEN' olanlar). `sourceDeliveryNoteIds` zaten doluysa (Faturalaştır akışı) bu listeye
-  // ihtiyaç yoktur - o durumda alan zaten salt-okunur/geri-linkli gösterilir.
-  const customerOpenDeliveryNotes = openDeliveryNotes.filter(
-    (n) => n.status === 'OPEN' && customerId !== '' && n.partyId === customerId,
-  )
 
   useEffect(() => {
     if (!editId) return
@@ -275,7 +268,6 @@ export function SalesInvoiceFormPage() {
       setOriginalInvoiceId(inv.originalInvoiceId ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
       setWaybillDate(inv.waybillDate ?? '')
-      setShowWaybillInfo(!!inv.waybillNumber || !!inv.linkedDeliveryNoteId)
       if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
@@ -366,28 +358,10 @@ export function SalesInvoiceFormPage() {
   const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
   const invoiceTypeActive = isFieldActive(fields, 'invoice_type')
   const invoiceTypeRequired = isFieldRequired(fields, 'invoice_type')
-  const waybillActive = isFieldActive(fields, 'waybill_number')
   const orderNumberActive = isFieldActive(fields, 'order_number')
   const currencyActive = isFieldActive(fields, 'currency')
   const notesActive = isFieldActive(fields, 'notes')
 
-  // bkz. GÖREV bölüm 4.A/4.C - İrsaliye dropdown'undan seçim yapılınca İrsaliye No/Tarihi VE
-  // Fatura Tarihi irsaliyenin sevkiyat tarihinden otomatik doldurulur; "tarih seçimi kullanıcı
-  // inisiyatifine bırakılmaz" (bkz. render altında ilgili alanların readOnly hale gelmesi).
-  const onWaybillSelect = (id: string) => {
-    if (!id) {
-      setSourceDeliveryNoteIds(undefined)
-      setWaybillNumber('')
-      setWaybillDate('')
-      return
-    }
-    const note = customerOpenDeliveryNotes.find((n) => String(n.id) === id)
-    if (!note) return
-    setSourceDeliveryNoteIds([note.id!])
-    setWaybillNumber(note.deliveryNoteNumber ?? '')
-    setWaybillDate(note.deliveryDate)
-    setInvoiceDate(note.deliveryDate)
-  }
 
   const updateItem = (index: number, patch: Partial<FormItem>) => {
     setItems((prev) =>
@@ -715,8 +689,10 @@ export function SalesInvoiceFormPage() {
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
         // bkz. PROGRESS madde 153 - İADE faturasında iade edilen orijinal fatura id'si.
         originalInvoiceId: invoiceType === 'IADE' && originalInvoiceId !== '' ? originalInvoiceId : undefined,
-        waybillNumber: showWaybillInfo ? waybillNumber || undefined : undefined,
-        waybillDate: showWaybillInfo ? waybillDate || undefined : undefined,
+        // bkz. PROGRESS madde 155 FAZ 10 §2.B — irsaliye no/tarih artık UI'dan girilmez; yalnızca
+        // "Faturalaştır"/edit akışından gelen değer sessizce taşınır (e-Fatura DespatchDocumentReference).
+        waybillNumber: waybillNumber || undefined,
+        waybillDate: waybillDate || undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
@@ -738,7 +714,7 @@ export function SalesInvoiceFormPage() {
         sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
         items: items
           .filter((it) => it.productId)
-          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pendingFulfillment: _pendingFulfillment, pricing, ...rest }) => ({
+          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pendingFulfillment: _pendingFulfillment, sourceDocLabel: _sdl, sourceMaxQty: _smq, pricing, ...rest }) => ({
             ...rest,
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5, RULE-001) - "Fiyatlandır" çalıştırıldıysa
             // Pricing Engine snapshot alanları payload'a eklenir; backend bunları DRAFT
@@ -804,9 +780,11 @@ export function SalesInvoiceFormPage() {
           targetType="INVOICE"
           customerId={customerId || null}
           currency={currency}
-          alreadyImportedLineIds={items
-            .map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId)
-            .filter((x): x is number => x != null)}
+          importedQtyByLineId={items.reduce<Record<number, number>>((acc, it) => {
+            const sid = it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId
+            if (sid) acc[sid] = (acc[sid] ?? 0) + (Number(it.quantity) || 0)
+            return acc
+          }, {})}
           onClose={() => setBelgeCagirOpen(false)}
           onImported={(imported) => {
             setBelgeCagirOpen(false)
@@ -820,11 +798,17 @@ export function SalesInvoiceFormPage() {
             if (dnIds.size) setSourceDeliveryNoteIds((prev) => Array.from(new Set([...(prev ?? []), ...dnIds])))
             setItems((prev) => {
               const base = prev.filter((it) => it.productId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
-              const existing = new Set(
-                base.map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId).filter(Boolean),
+              // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem formdaysa MİKTARI ARTIR (birleştir).
+              const merged = base.map((it) => {
+                const sid = it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId
+                const im = sid ? imported.find((x) => x.sourceLineId === sid) : undefined
+                return im ? { ...it, quantity: (Number(it.quantity) || 0) + im.quantity } : it
+              })
+              const inForm = new Set(
+                merged.map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId).filter(Boolean),
               )
               const rows: FormItem[] = imported
-                .filter((im) => !existing.has(im.sourceLineId))
+                .filter((im) => !inForm.has(im.sourceLineId))
                 .map((im) => ({
                   ...emptyItem,
                   productId: im.productId ?? 0,
@@ -839,26 +823,20 @@ export function SalesInvoiceFormPage() {
                   serialNo: im.serialNo ?? undefined,
                   expiryDate: im.expiryDate ?? undefined,
                   lineNote: im.lineNote ?? undefined,
+                  sourceDocLabel: im.documentNumber,
+                  sourceMaxQty: im.remainingQuantity,
                   ...(im.sourceType === 'ORDER'
                     ? { sourceOrderItemId: im.sourceLineId }
                     : { sourceDeliveryNoteItemId: im.sourceLineId, sourceDespatchId: im.documentId }),
                 }))
-              return [...base, ...rows]
+              return [...merged, ...rows]
             })
             showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi.` })
           }}
         />
       )}
-      {selectedCustomer && (
-        <div style={{ marginBottom: '0.5rem' }}>
-          <PartySummaryCard
-            name={selectedCustomer.companyName}
-            taxNumber={selectedCustomer.taxNumber}
-            balance={selectedCustomer.balance}
-            riskLimit={selectedCustomer.riskLimit}
-          />
-        </div>
-      )}
+      {/* bkz. PROGRESS madde 155 FAZ 10 §2.C — çift cari bilgi barı: ÜST kopya kaldırıldı;
+          tek bar sol kolonda (Para Birimi altında) kalır. */}
       <form id="invoice-form" onSubmit={onSubmit} className="form-page-body">
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
            * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK
@@ -929,26 +907,18 @@ export function SalesInvoiceFormPage() {
                     riskLimit={selectedCustomer.riskLimit}
                   />
                 )}
-                {notesActive && (
-                  <label style={{ display: 'block' }}>
-                    Not / Açıklama
-                    <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
-                  </label>
-                )}
               </>
             }
             right={
               <>
             <label>
               Fatura Tarihi
+              {/* bkz. PROGRESS madde 155 FAZ 10 §2.B — Fatura Tarihi ile İrsaliye Tarihi BAĞIMSIZ
+                  iş tarihleridir; irsaliye bağlansa dahi zorla senkronlanmaz / salt-okunur olmaz. */}
               <DateField value={invoiceDate}
                 min={minInvoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
-                readOnly={!!sourceDeliveryNoteIds?.length}
                 required />
-              {!!sourceDeliveryNoteIds?.length && (
-                <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
-              )}
             </label>
             <label>
               Vade Tarihi
@@ -986,6 +956,12 @@ export function SalesInvoiceFormPage() {
                 </select>
               </label>
             )}
+            {notesActive && (
+              <label className="doc-col-2">
+                Not / Açıklama
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+              </label>
+            )}
               </>
             }
             bottom={
@@ -1014,59 +990,11 @@ export function SalesInvoiceFormPage() {
           />
           </FormCard>
 
-          {/* bkz. PROGRESS madde 155 FAZ 9 (kullanıcı direktifi) — "İrsaliye Bilgisi" + "e-Arşiv
-              İnternet Satışı" alanları ana formdan çıkarılıp tek "⚙️ e-Belge / Gelişmiş" akordiyonuna
-              alındı (entity/payload/e-Fatura & e-Arşiv XML aynen çalışır). "Sipariş Seçimi" çoklu
-              dropdown KALDIRILDI → "Belge Çağır". */}
-          {!isReadOnly && waybillActive && (
-            <FormCard>
-              <details className="form-accordion">
-                <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.25rem 0' }}>
-                  ⚙️ e-Belge / İrsaliye Bilgisi
-                </summary>
-                <div className="field-grid-4" style={{ marginTop: 'var(--space-2)' }}>
-                  <label className="field-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={showWaybillInfo}
-                      disabled={!!sourceDeliveryNoteIds?.length}
-                      onChange={(e) => setShowWaybillInfo(e.target.checked)}
-                    />
-                    İrsaliye Bilgisi Ekle
-                  </label>
-                  {showWaybillInfo && (
-                    <>
-                      <label>
-                        İrsaliye No
-                        {sourceDeliveryNoteIds?.length ? (
-                          <input value={waybillNumber} readOnly />
-                        ) : (
-                          <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!customerId}>
-                            <option value="" disabled={customerOpenDeliveryNotes.length > 0}>
-                              {customerId ? (customerOpenDeliveryNotes.length ? 'Seçiniz' : 'Bağlanacak irsaliye yok') : 'Önce müşteri seçiniz'}
-                            </option>
-                            {customerOpenDeliveryNotes.map((n) => (
-                              <option key={n.id} value={n.id}>{n.deliveryNoteNumber} ({n.deliveryDate})</option>
-                            ))}
-                          </select>
-                        )}
-                      </label>
-                      <label>
-                        İrsaliye Tarihi
-                        <DateField value={waybillDate} readOnly />
-                      </label>
-                    </>
-                  )}
-                  {!!sourceDeliveryNoteIds?.length && (
-                    <span className="form-hint doc-col-2">
-                      Bu fatura bir İrsaliye'den Faturalaştırıldı.{' '}
-                      <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>Bağlantıyı kaldır</a>
-                    </span>
-                  )}
-                </div>
-              </details>
-            </FormCard>
-          )}
+          {/* bkz. PROGRESS madde 155 FAZ 10 §2.B — "İrsaliye Bilgisi Ekle" checkbox + blok +
+              "⚙️ e-Belge / İrsaliye Bilgisi" akordiyonu TAMAMEN KALDIRILDI. İrsaliye no/tarih
+              artık YALNIZCA "Belge Çağır" (İrsaliye→Fatura) veya "Faturalaştır" akışından otomatik
+              gelir; waybillNumber/waybillDate payload'da sessizce taşınır (e-Fatura
+              DespatchDocumentReference). Kullanıcı manuel irsaliye referansı GİREMEZ. */}
 
           <FormCard>
           <div style={{ width: '100%', overflowX: 'auto' }}>
@@ -1087,7 +1015,6 @@ export function SalesInvoiceFormPage() {
                 )}
                 {withholdingActive && <th>Tevkifat Kodu</th>}
                 <th>Lot / Seri</th>
-                <th>Fiyat Kaynağı</th>
                 <th>Tutar</th>
                 <th></th>
               </tr>
@@ -1096,8 +1023,13 @@ export function SalesInvoiceFormPage() {
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
                 const lineTotals = computeLineTotals(item, whCodes, product)
+                // bkz. PROGRESS madde 155 FAZ 10 §2.A — "Belge Çağır" ile gelen satır: ürün/birim/
+                // MİKTAR/fiyat/iskonto/KDV KİLİTLİ (İrsaliye/Sipariş'ten birebir faturalanır).
+                const locked = isLockedLine(item)
                 return (
-                  <tr key={index} style={item.isPromotionalGift ? { background: 'var(--color-success-bg, #ecfdf5)' } : undefined}
+                  <tr key={index}
+                      style={item.isPromotionalGift ? { background: 'var(--color-success-bg, #ecfdf5)' }
+                        : locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}
                       title={item.isPromotionalGift ? (item.pendingFulfillment ? 'Kampanya hediyesi - sonra gönderilmek üzere rezerve' : 'Kampanya hediyesi (bedelsiz)') : undefined}>
                     {productIdActive && (
                       <td>
@@ -1110,7 +1042,33 @@ export function SalesInvoiceFormPage() {
                           required={productIdRequired}
                           placeholder="Urun ara..."
                           tableCell
+                          disabled={locked}
                         />
+                        {locked && (
+                          <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                            title="Bu kalem bir Sipariş/İrsaliyeden çağrıldı; alanları kilitli.">
+                            🔗 {item.sourceDocLabel ?? 'Kaynak belge'}
+                          </span>
+                        )}
+                        {!locked && item.pricing && (
+                          <div style={{ marginTop: '0.2rem' }}>
+                            <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
+                          </div>
+                        )}
+                        {item.isPriceOverridden && (
+                          <div style={{ marginTop: '0.25rem' }}>
+                            <span className="status-badge status-badge-amber" style={{ display: 'inline-block', marginBottom: '0.2rem' }}>
+                              Manuel Fiyat
+                            </span>
+                            <input
+                              type="text"
+                              placeholder="Override gerekçesi (zorunlu)"
+                              value={item.overrideReason ?? ''}
+                              onChange={(e) => updateItem(index, { overrideReason: e.target.value })}
+                              style={{ width: '100%', fontSize: '0.8rem' }}
+                            />
+                          </div>
+                        )}
                       </td>
                     )}
                     <td>
@@ -1120,6 +1078,7 @@ export function SalesInvoiceFormPage() {
                         <select
                           value={item.unitCode ?? product.unit ?? ''}
                           onChange={(e) => onUnitCodeChange(index, product, e.target.value)}
+                          disabled={locked}
                         >
                           {product.units.map((u) => (
                             <option key={u.unitCode} value={u.unitCode}>
@@ -1132,6 +1091,7 @@ export function SalesInvoiceFormPage() {
                         <select
                           value={item.isSecondaryUnit ? 'secondary' : 'primary'}
                           onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}
+                          disabled={locked}
                         >
                           <option value="primary">{product.unit}</option>
                           <option value="secondary">
@@ -1150,6 +1110,7 @@ export function SalesInvoiceFormPage() {
                           required={quantityRequired}
                           value={item.quantity}
                           onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                          disabled={locked}
                           style={{ width: '90px' }}
                         />
                       </td>
@@ -1161,7 +1122,7 @@ export function SalesInvoiceFormPage() {
                           step="0.01"
                           required={unitPriceRequired}
                           value={item.isPromotionalGift ? 0 : item.unitPrice}
-                          disabled={item.isPromotionalGift}
+                          disabled={item.isPromotionalGift || locked}
                           title={item.isPromotionalGift ? 'Kampanya hediyesi - fiyat 0,00 TL (kilitli)' : undefined}
                           onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
                           style={{ width: '110px' }}
@@ -1170,7 +1131,7 @@ export function SalesInvoiceFormPage() {
                     )}
                     {vatRateActive && (
                       <td>
-                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })} style={{ width: '120px' }}>
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })} disabled={locked} style={{ width: '120px' }}>
                           {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
                             <option key={masterDataValue(it)} value={masterDataValue(it)}>
                               {it.name}
@@ -1186,16 +1147,17 @@ export function SalesInvoiceFormPage() {
                             type="number" step="0.01" min={discount1Constraints.min} max={discount1Constraints.max}
                             required={discount1Required} value={item.discount1 ?? 0}
                             onChange={(e) => updateItem(index, { discount1: Number(e.target.value), discountMode: 'percent' })}
+                            disabled={locked}
                             style={{ width: '52px' }}
                           />
                         </td>
                         <td>
                           <input type="number" step="0.01" min={0} value={item.discount2 ?? 0}
-                            onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '52px' }} />
+                            onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} disabled={locked} style={{ width: '52px' }} />
                         </td>
                         <td>
                           <input type="number" step="0.01" min={0} value={item.discount3 ?? 0}
-                            onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '52px' }} />
+                            onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} disabled={locked} style={{ width: '52px' }} />
                         </td>
                       </>
                     )}
@@ -1249,29 +1211,9 @@ export function SalesInvoiceFormPage() {
                         />
                       )}
                     </td>
-                    <td>
-                      {isLockedLine(item) ? (
-                        <span className="status-badge status-badge-gray" title="Fiyat kaynak belgeden kilitli geldi">
-                          🔒 Kaynak Belge Fiyatı
-                        </span>
-                      ) : (
-                        <PricingBadges result={item.pricing} onOpenDetail={() => setPricingModalIndex(index)} />
-                      )}
-                      {item.isPriceOverridden && (
-                        <div style={{ marginTop: '0.25rem' }}>
-                          <span className="status-badge status-badge-amber" style={{ marginBottom: '0.2rem', display: 'inline-block' }}>
-                            Manuel Fiyat
-                          </span>
-                          <input
-                            type="text"
-                            placeholder="Override gerekçesi (zorunlu)"
-                            value={item.overrideReason ?? ''}
-                            onChange={(e) => updateItem(index, { overrideReason: e.target.value })}
-                            style={{ width: '100%', fontSize: '0.8rem' }}
-                          />
-                        </div>
-                      )}
-                    </td>
+                    {/* bkz. PROGRESS madde 155 FAZ 10 §2.A — "Fiyat Kaynağı" kolonu kaldırıldı;
+                        rozetler ürün adının altına (kaynak rozeti + Sözleşme/Liste rozeti + Manuel
+                        Fiyat override) taşındı. */}
                     <td>{money(lineTotals.grand)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {/* bkz. PROGRESS madde 155 FAZ 4 - satır bazlı not (💬 popover) */}
@@ -1304,10 +1246,8 @@ export function SalesInvoiceFormPage() {
             )}
           </div>
           </div>
-          </FormCard>
-
-          {/* bkz. PROGRESS madde 155 FAZ 4D - Dip Toplam Özet Kartı: en alt sağda tek başına. */}
-          <div className="doc-footer" style={{ marginBottom: '1rem' }}>
+          {/* bkz. PROGRESS madde 155 FAZ 10 §3.C - Dip Toplam Özet Kartı AYNI kalem kartı içinde, sağ altta. */}
+          <div className="doc-footer" style={{ marginTop: '1rem' }}>
             <div className="doc-footer-card">
               <div className="doc-footer-row muted">
                 <span>Ara Toplam (Matrah)</span>
@@ -1364,6 +1304,7 @@ export function SalesInvoiceFormPage() {
               )}
             </div>
           </div>
+          </FormCard>
 
           {(invoiceType === 'ISTISNA' || invoiceType === 'IHRACAT' || invoiceProfile === 'EARSIV') && (
           <FormCard>

@@ -445,6 +445,10 @@ public class SalesOrderService {
         BigDecimal grand = BigDecimal.ZERO;
         BigDecimal discount = BigDecimal.ZERO;
         for (SalesOrderItem it : order.getItems()) {
+            // bkz. PROGRESS madde 155 FAZ 10 — % tavan yok; tek kural: satır neti < 0 olamaz.
+            salesRuleValidationService.validateMaxDiscount(
+                    order.getCompanyId(), it.getDiscountRate(), it.getDiscount2(), it.getDiscount3(),
+                    it.getDiscountAmount(), it.getQuantity(), it.getUnitPrice(), null);
             LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getDiscount2(), it.getDiscountAmount(), it.getVatRate());
             it.setLineTotal(t.net());
             net = net.add(t.net());

@@ -35,8 +35,10 @@ interface Line {
   discount2?: string
   discount3?: string
   vatRate?: string
-  // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" ile çağrılan satır: kaynak sipariş kalemi + rozet.
+  // bkz. PROGRESS madde 155 FAZ 9/10 — "Belge Çağır" ile çağrılan satır: kaynak sipariş kalemi +
+  // rozet; ürün/fiyat/iskonto/birim KİLİTLİ, miktar ≤ sourceMaxQty.
   sourceOrderItemId?: number
+  sourceMaxQty?: number
   sourceDocId?: number
   sourceDocLabel?: string
 }
@@ -437,15 +439,23 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           targetType="DELIVERY_NOTE"
           customerId={partyId ? Number(partyId) : null}
           currency="TRY"
-          alreadyImportedLineIds={lines.map((l) => l.sourceOrderItemId).filter((x): x is number => x != null)}
+          importedQtyByLineId={lines.reduce<Record<number, number>>((acc, l) => {
+            if (l.sourceOrderItemId) acc[l.sourceOrderItemId] = (acc[l.sourceOrderItemId] ?? 0) + (Number(l.quantity) || 0)
+            return acc
+          }, {})}
           onClose={() => setBelgeCagirOpen(false)}
           onImported={(imported) => {
             setBelgeCagirOpen(false)
             setLines((prev) => {
               const base = prev.filter((l) => l.productId || l.sourceOrderItemId)
-              const existing = new Set(base.map((l) => l.sourceOrderItemId).filter(Boolean))
+              // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem formdaysa MİKTARI ARTIR (birleştir).
+              const merged = base.map((l) => {
+                const im = l.sourceOrderItemId ? imported.find((x) => x.sourceLineId === l.sourceOrderItemId) : undefined
+                return im ? { ...l, quantity: String((Number(l.quantity) || 0) + im.quantity) } : l
+              })
+              const inForm = new Set(merged.map((l) => l.sourceOrderItemId).filter(Boolean))
               const rows: Line[] = imported
-                .filter((im) => !existing.has(im.sourceLineId))
+                .filter((im) => !inForm.has(im.sourceLineId))
                 .map((im) => ({
                   ...emptyLine(),
                   productId: String(im.productId ?? ''),
@@ -460,10 +470,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   serialNo: im.serialNo ?? undefined,
                   expiryDate: im.expiryDate ?? undefined,
                   sourceOrderItemId: im.sourceLineId,
+                  sourceMaxQty: im.remainingQuantity,
                   sourceDocId: im.documentId,
                   sourceDocLabel: im.documentNumber,
                 }))
-              return [...base, ...rows]
+              return [...merged, ...rows]
             })
             showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi.` })
           }}
@@ -691,7 +702,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       <select
                         value={line.unitCode ?? lineProduct.unit ?? ''}
                         onChange={(e) => onLineUnitCodeChange(index, lineProduct, e.target.value)}
-                        disabled={isReadOnly}
+                        disabled={isReadOnly || locked}
                       >
                         {lineProduct.units.map((u) => (
                           <option key={u.unitCode} value={u.unitCode}>
@@ -704,7 +715,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       <select
                         value={line.isSecondaryUnit ? 'secondary' : 'primary'}
                         onChange={(e) => onLineUnitModeChange(index, lineProduct, e.target.value === 'secondary')}
-                        disabled={isReadOnly}
+                        disabled={isReadOnly || locked}
                       >
                         <option value="primary">{lineProduct.unit}</option>
                         <option value="secondary">
@@ -718,11 +729,18 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   {quantityActive && (
                     <td>
                       <input
-                        type="number"
+                        type="number" min={0}
+                        max={locked ? line.sourceMaxQty : undefined}
                         required={quantityRequired}
                         value={line.quantity}
-                        onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (locked && line.sourceMaxQty != null && Number(v) > line.sourceMaxQty) {
+                            updateLine(index, { quantity: String(line.sourceMaxQty) })
+                          } else updateLine(index, { quantity: v })
+                        }}
                         disabled={isReadOnly}
+                        title={locked ? `Kaynak belge kalan miktarı: ${line.sourceMaxQty}` : undefined}
                         style={{ width: '90px' }}
                       />
                     </td>

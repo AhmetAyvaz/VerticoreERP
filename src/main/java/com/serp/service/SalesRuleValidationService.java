@@ -89,56 +89,53 @@ public class SalesRuleValidationService {
         }
     }
 
-    /**
-     * SALES_INV_MAX_DISCOUNT_PERCENT tanimliysa iskonto toplaminin bunu
-     * asmadigini dogrular. [GUNCELLENDI - v7] Bu parametre field_definitions'a
-     * tasindi (bkz. serp-spec.md SS4.2, migration V8); kaynak artik
-     * field_definitions (screen_key=sales.invoices.form, field_key=iskonto_1,
-     * max_value) - eski system_parameters okumasi kaldirilirsa bu kontrol
-     * sessizce devre disi kalirdi, bu yuzden kaynak degistirildi, kontrolun
-     * kendisi (mantigi) aynen korundu.
-     */
+    /** bkz. PROGRESS madde 155 FAZ 10 — geriye dönük uyum sarmalayıcısı. */
     public void validateMaxDiscount(Long companyId, BigDecimal discount1, BigDecimal discount2) {
         validateMaxDiscount(companyId, discount1, discount2, null, null, null, null);
     }
 
-    /**
-     * bkz. PROGRESS madde 131 (test.md LOGIC-10) - artık TL sabit indirimi ({@code discountAmount})
-     * de EFEKTİF iskonto yüzdesine çevrilip toplama katılır; yüzde + TL indirimi birlikte
-     * kullanılarak {@code iskonto_1.max_value} sınırı aşılamaz.
-     */
+    /** bkz. PROGRESS madde 155 FAZ 10 — 3 kademe iskonto imzası. */
     public void validateMaxDiscount(
             Long companyId, BigDecimal discount1, BigDecimal discount2, BigDecimal discountAmount,
             BigDecimal quantity, BigDecimal unitPrice, BigDecimal unitMultiplier) {
-        BigDecimal maxDiscount = fieldDefinitionRepository
-                .findByCompanyIdAndScreenKeyAndFieldKeyAndIsDeletedFalse(companyId, "sales.invoices.form", "iskonto_1")
-                .map(f -> f.getMaxValue())
-                .orElse(null);
-        if (maxDiscount == null) {
+        validateMaxDiscount(companyId, discount1, discount2, null, discountAmount, quantity, unitPrice, unitMultiplier);
+    }
+
+    /**
+     * bkz. PROGRESS madde 155 FAZ 10 (kullanıcı direktifi) — SABİT % TAVAN KALDIRILDI
+     * (eski {@code field_definitions.iskonto_1.max_value} / {@code SALES_INV_MAX_DISCOUNT_PERCENT}).
+     * Artık TEK kural: 3 kademe yüzde iskonto zinciri ({@code d1→d2→d3}) + TL sabit indirim
+     * ({@code discountAmount}) uygulandıktan sonra satır NET tutarı SIFIRIN ALTINA düşemez.
+     * Zincirli iskonto matematiksel olarak %100'ü aşamaz; asıl engellenen: tek alanın &gt; 100
+     * olması veya TL indirimin brütü aşması.
+     */
+    public void validateMaxDiscount(
+            Long companyId, BigDecimal discount1, BigDecimal discount2, BigDecimal discount3,
+            BigDecimal discountAmount, BigDecimal quantity, BigDecimal unitPrice, BigDecimal unitMultiplier) {
+        if (quantity == null || unitPrice == null) {
             return;
         }
-        BigDecimal totalDiscount = nz(discount1).add(nz(discount2));
-        BigDecimal amount = nz(discountAmount);
-        if (amount.signum() > 0 && quantity != null && unitPrice != null) {
-            BigDecimal mult = unitMultiplier == null || unitMultiplier.signum() <= 0 ? BigDecimal.ONE : unitMultiplier;
-            BigDecimal gross = quantity.multiply(unitPrice).multiply(mult);
-            if (gross.signum() > 0) {
-                // yüzde indirimlerinden SONRAKİ tutar üzerinden TL indirimin efektif oranı
-                BigDecimal afterPct = gross.multiply(
-                        java.math.BigDecimal.valueOf(100).subtract(totalDiscount)).divide(
-                        java.math.BigDecimal.valueOf(100), 6, java.math.RoundingMode.HALF_UP);
-                BigDecimal amountPct = afterPct.signum() > 0
-                        ? amount.min(afterPct).multiply(java.math.BigDecimal.valueOf(100))
-                                .divide(gross, 4, java.math.RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO;
-                totalDiscount = totalDiscount.add(amountPct);
-            }
+        BigDecimal mult = unitMultiplier == null || unitMultiplier.signum() <= 0 ? BigDecimal.ONE : unitMultiplier;
+        BigDecimal gross = quantity.multiply(unitPrice).multiply(mult);
+        if (gross.signum() <= 0) {
+            return;
         }
-        if (totalDiscount.compareTo(maxDiscount) > 0) {
+        BigDecimal afterChain = chain(chain(chain(gross, discount1), discount2), discount3);
+        BigDecimal net = afterChain.subtract(nz(discountAmount));
+        if (net.signum() < 0) {
             throw new BusinessRuleViolationException(
-                    "Iskonto orani (yuzde + TL sabit indirim) izin verilen maksimumu asiyor: "
-                            + totalDiscount.stripTrailingZeros().toPlainString() + "% > " + maxDiscount + "%");
+                    "Toplam iskonto satır brüt tutarını aşıyor (net tutar sıfırın altına düşüyor). "
+                            + "İskonto oranlarını (%) veya TL sabit indirimi düşürün.");
         }
+    }
+
+    /** amount * (1 - pct/100); pct null/0 ise değişmez, pct>100 ise sonuç negatife düşer. */
+    private static BigDecimal chain(BigDecimal amount, BigDecimal pct) {
+        if (pct == null || pct.signum() == 0) {
+            return amount;
+        }
+        return amount.multiply(java.math.BigDecimal.valueOf(100).subtract(pct))
+                .divide(java.math.BigDecimal.valueOf(100), 6, java.math.RoundingMode.HALF_UP);
     }
 
     /**

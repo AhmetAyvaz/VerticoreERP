@@ -76,15 +76,16 @@ export function BelgeCagirModal({
   currency,
   onClose,
   onImported,
-  alreadyImportedLineIds,
+  importedQtyByLineId,
 }: {
   targetType: BelgeCagirTarget
   customerId?: number | null
   currency?: string | null
   onClose: () => void
   onImported: (lines: ImportedLine[]) => void
-  /** Zaten forma alınmış kaynak kalem id'leri — modalda "eklendi" olarak işaretlenir. */
-  alreadyImportedLineIds?: number[]
+  /** bkz. PROGRESS madde 155 FAZ 10 — kaynak kalem id → o an formdaki toplam miktar. Modal
+   *  "kalan"ı bu miktarı DÜŞEREK gösterir; kalan 0'a inince satır kilitlenir ("EKLENDİ"). */
+  importedQtyByLineId?: Record<number, number>
 }) {
   const [groups, setGroups] = useState<Group[]>([])
   const [activeTab, setActiveTab] = useState(0)
@@ -93,7 +94,9 @@ export function BelgeCagirModal({
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [amounts, setAmounts] = useState<Record<string, string>>({})
 
-  const importedSet = useMemo(() => new Set(alreadyImportedLineIds ?? []), [alreadyImportedLineIds])
+  const importedQty = useMemo(() => importedQtyByLineId ?? {}, [importedQtyByLineId])
+  /** Kaynak kalemin GERÇEK kalan miktarı: DTO kalanı − formda o kalem için mevcut miktar. */
+  const netRemaining = (l: Line) => Math.max(0, l.remainingQuantity - (importedQty[l.sourceLineId] ?? 0))
 
   useEffect(() => {
     setLoading(true)
@@ -116,7 +119,7 @@ export function BelgeCagirModal({
   const toggleLine = (doc: Doc, line: Line, on: boolean) => {
     setAmounts((prev) => {
       const next = { ...prev }
-      if (on) next[key(doc.id, line.sourceLineId)] = String(line.remainingQuantity)
+      if (on) next[key(doc.id, line.sourceLineId)] = String(netRemaining(line))
       else delete next[key(doc.id, line.sourceLineId)]
       return next
     })
@@ -148,8 +151,8 @@ export function BelgeCagirModal({
       for (const l of d.lines) {
         const v = Number(amounts[key(d.id, l.sourceLineId)] ?? 0)
         if (v <= 0) continue
-        if (v > l.remainingQuantity + 1e-9) {
-          setError(`${l.productName ?? 'Kalem'}: aktarılacak miktar kalan (${nf(l.remainingQuantity)}) miktarını aşamaz.`)
+        if (v > netRemaining(l) + 1e-9) {
+          setError(`${l.productName ?? 'Kalem'}: aktarılacak miktar kalan (${nf(netRemaining(l))}) miktarını aşamaz.`)
           return
         }
         out.push({
@@ -189,15 +192,16 @@ export function BelgeCagirModal({
         <p className="form-hint">Yükleniyor…</p>
       ) : (
         <>
-          <div className="tab-bar" style={{ marginBottom: '0.75rem' }}>
+          <div className="pill-tabs" style={{ marginBottom: '0.9rem' }}>
             {groups.map((g, i) => (
               <button
                 key={g.sourceType + i}
                 type="button"
-                className={`tab-btn${i === activeTab ? ' tab-btn-active' : ''}`}
+                className={`pill-tab${i === activeTab ? ' pill-tab-active' : ''}`}
                 onClick={() => setActiveTab(i)}
               >
-                {g.label} ({g.documents.length})
+                {g.label}
+                <span className="pill-tab-count">{g.documents.length}</span>
               </button>
             ))}
           </div>
@@ -257,33 +261,41 @@ export function BelgeCagirModal({
                           {doc.lines.map((l) => {
                             const k = key(doc.id, l.sourceLineId)
                             const checked = amounts[k] !== undefined
-                            const already = importedSet.has(l.sourceLineId)
+                            // bkz. PROGRESS madde 155 FAZ 10 — kalan = DTO kalanı − formdaki mevcut miktar.
+                            const rem = netRemaining(l)
+                            const inForm = importedQty[l.sourceLineId] ?? 0
+                            const done = rem <= 1e-9
                             return (
-                              <tr key={l.sourceLineId} style={already ? { opacity: 0.5 } : undefined}>
+                              <tr key={l.sourceLineId} style={done ? { opacity: 0.45 } : undefined}>
                                 <td>
                                   <input
                                     type="checkbox"
                                     checked={checked}
-                                    disabled={already}
+                                    disabled={done}
                                     onChange={(e) => toggleLine(doc, l, e.target.checked)}
                                   />
                                 </td>
                                 <td>
                                   {l.stockCode ? `${l.stockCode} · ` : ''}
                                   {l.productName ?? '-'}
-                                  {already && <span className="status-badge status-badge-gray" style={{ marginLeft: 6 }}>eklendi</span>}
+                                  {done && <span className="status-badge status-badge-gray" style={{ marginLeft: 6 }}>EKLENDİ</span>}
+                                  {!done && inForm > 0 && (
+                                    <span className="status-badge status-badge-blue" style={{ marginLeft: 6 }}>
+                                      formda {nf(inForm)}
+                                    </span>
+                                  )}
                                 </td>
                                 <td style={{ textAlign: 'right' }}>
                                   {nf(l.documentQuantity)} {l.unit ?? ''}
                                 </td>
-                                <td style={{ textAlign: 'right' }}>{nf(l.consumedQuantity)}</td>
-                                <td style={{ textAlign: 'right' }}>{nf(l.remainingQuantity)}</td>
+                                <td style={{ textAlign: 'right' }}>{nf(l.consumedQuantity + inForm)}</td>
+                                <td style={{ textAlign: 'right', fontWeight: 600 }}>{nf(rem)}</td>
                                 <td style={{ textAlign: 'right' }}>
                                   <input
                                     type="number"
                                     step="0.001"
                                     min={0}
-                                    max={l.remainingQuantity}
+                                    max={rem}
                                     disabled={!checked}
                                     value={amounts[k] ?? ''}
                                     onChange={(e) => setAmounts((prev) => ({ ...prev, [k]: e.target.value }))}

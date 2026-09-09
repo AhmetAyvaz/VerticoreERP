@@ -490,9 +490,9 @@ public class SalesInvoiceController {
                             "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
-            // bkz. PROGRESS madde 130 (test.md LOGIC-10) - max iskonto kontrolü TL sabit indirimi de kapsar.
+            // bkz. PROGRESS madde 155 FAZ 10 — % tavan kaldırıldı; tek kural: net tutar < 0 olamaz.
             salesRuleValidationService.validateMaxDiscount(
-                    companyId, itemDto.getDiscount1(), itemDto.getDiscount2(),
+                    companyId, itemDto.getDiscount1(), itemDto.getDiscount2(), itemDto.getDiscount3(),
                     itemDto.getDiscountAmount(), itemDto.getQuantity(), itemDto.getUnitPrice(),
                     itemDto.getUnitMultiplier());
             BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();

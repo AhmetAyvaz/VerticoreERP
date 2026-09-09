@@ -4354,12 +4354,11 @@ tbody tr:last-child td {
 .doc-header-right .doc-col-2 {
   grid-column: 1 / -1;
 }
-/* Ortak label + kontrol tipografisi (.card-field-grid label ile aynı) */
+/* bkz. PROGRESS madde 155 FAZ 10 — label BLOCK (flex-column DEĞİL): etiket metni + zorunlu (*)
+   yıldızı AYNI SATIRDA kalır (flex-column'da yıldız kendi flex item'ı olup alt satıra kayıyordu). */
 .doc-header label,
 .doc-header-bottom label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: block;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -4367,9 +4366,13 @@ tbody tr:last-child td {
 .doc-header label > select,
 .doc-header label > input:not([type='checkbox']):not([type='radio']),
 .doc-header label > textarea,
+.doc-header label > .searchable-select,
+.doc-header label > .multi-select-dropdown,
 .doc-header-bottom label > select,
 .doc-header-bottom label > input:not([type='checkbox']):not([type='radio']),
 .doc-header-bottom label > textarea {
+  display: block;
+  margin-top: 0.2rem;
   font-weight: 400;
   color: var(--color-text);
   width: 100%;
@@ -4385,10 +4388,15 @@ tbody tr:last-child td {
 }
 .doc-header label.field-checkbox,
 .doc-header-bottom label.field-checkbox {
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;
   font-weight: 500;
+}
+.doc-header label.field-checkbox > input,
+.doc-header-bottom label.field-checkbox > input {
+  margin-top: 0;
 }
 /* SearchableSelect / MultiSelectDropdown gibi özel bileşenler de tam genişlik */
 .doc-header label > .searchable-select,
@@ -4462,6 +4470,54 @@ tbody tr:last-child td {
   padding-right: 7px;
 }
 
+/* bkz. PROGRESS madde 155 FAZ 10 — "Belge Çağır" modalı modern pill sekme navigasyonu. */
+.pill-tabs {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.25rem;
+  background: var(--color-surface-alt, #f1f5f9);
+  border-radius: 10px;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.pill-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted, #64748b);
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.pill-tab:hover {
+  color: var(--color-text, #0f172a);
+}
+.pill-tab-active {
+  background: var(--color-surface, #fff);
+  color: var(--color-primary, #7c3aed);
+  border-color: var(--color-border, #e2e8f0);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.pill-tab-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: var(--color-surface-alt, #e2e8f0);
+  color: var(--color-text-muted, #64748b);
+}
+.pill-tab-active .pill-tab-count {
+  background: var(--color-primary, #7c3aed);
+  color: #fff;
+}
+
 /* bkz. PROGRESS madde 155 FAZ 4D — düzenli 4 kolonlu alan gridi (İrsaliye üst bilgi +
    lojistik bloğu). card-field-grid'in flex-wrap düzensizliği yerine hizalı grid. */
 .field-grid-4 {
@@ -4472,9 +4528,7 @@ tbody tr:last-child td {
   margin-bottom: var(--space-3);
 }
 .field-grid-4 > label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: block;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--color-text-muted);
@@ -4482,11 +4536,17 @@ tbody tr:last-child td {
 }
 .field-grid-4 > label > input:not([type='checkbox']):not([type='radio']),
 .field-grid-4 > label > select,
+.field-grid-4 > label > textarea,
 .field-grid-4 > label > .searchable-select,
 .field-grid-4 > label > .multi-select-dropdown {
+  display: block;
+  margin-top: 0.2rem;
   width: 100%;
+  font-weight: 400;
+  color: var(--color-text);
 }
 .field-grid-4 > label.field-checkbox {
+  display: flex;
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;

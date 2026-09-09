@@ -361,17 +361,6 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                       riskLimit={selectedParty.riskLimit}
                     />
                   )}
-                  <label style={{ display: 'block' }}>
-                    Not / Açıklama
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={2}
-                      disabled={readOnly}
-                      style={{ width: '100%' }}
-                      placeholder="Teklife ilişkin genel açıklama / özel notlar…"
-                    />
-                  </label>
                 </>
               }
               right={
@@ -387,7 +376,17 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                   {/* bkz. PROGRESS madde 155 FAZ 9 — "Revizyon No" alanı formdan KALDIRILDI. */}
                   <label className="doc-col-2">
                     Teklif Koşulları / Teslimat / Garanti
-                    <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} style={{ width: '100%' }} />
+                    <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} />
+                  </label>
+                  <label className="doc-col-2">
+                    Not / Açıklama
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                      disabled={readOnly}
+                      placeholder="Teklife ilişkin genel açıklama / özel notlar…"
+                    />
                   </label>
                 </>
               }
@@ -468,9 +467,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
-          </FormCard>
-
-          <FormCard>
+            {/* bkz. PROGRESS madde 155 FAZ 10 — Genel Toplam AYNI kalem kartı içinde, sağ altta. */}
             <DocumentTotalsCard
               currency={currency}
               gross={totals.gross}

@@ -33,9 +33,10 @@ interface Line {
   dispatchedQuantity?: number
   receivedQuantity?: number
   invoicedQuantity?: number
-  // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" ile çağrılan satır: kaynak teklif kalemi
-  // referansı + rozet etiketi; ürün/fiyat/iskonto alanları kilitli (miktar düzenlenebilir).
+  // bkz. PROGRESS madde 155 FAZ 9/10 — "Belge Çağır" ile çağrılan satır: kaynak teklif kalemi
+  // referansı + rozet etiketi; ürün/fiyat/iskonto/birim KİLİTLİ (miktar ≤ sourceMaxQty).
   sourceOfferItemId?: number
+  sourceMaxQty?: number
   sourceDocLabel?: string
 }
 
@@ -407,17 +408,6 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                       riskLimit={selectedParty.riskLimit}
                     />
                   )}
-                  <label style={{ display: 'block' }}>
-                    Not / Açıklama
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={2}
-                      disabled={readOnly}
-                      style={{ width: '100%' }}
-                      placeholder="Siparişe ilişkin genel açıklama / uyarı…"
-                    />
-                  </label>
                 </>
               }
               right={
@@ -444,6 +434,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                   <label>
                     {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
                     <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
+                  </label>
+                  <label className="doc-col-2">
+                    Not / Açıklama
+                    <textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                      disabled={readOnly}
+                      placeholder="Siparişe ilişkin genel açıklama / uyarı…"
+                    />
                   </label>
                 </>
               }
@@ -509,14 +509,29 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                             </span>
                           )}
                         </td>
-                        <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
+                        <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly || locked} style={{ width: '60px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyReserved) : '-'}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #7C3AED)' }}>
                           {p ? qty(available(p)) : '-'}
                         </td>
                         {kind === 'PURCHASE' && <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyOnWay) : '-'}</td>}
-                        <td><input type="number" step="0.001" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} disabled={readOnly} style={{ width: '90px' }} /></td>
+                        <td>
+                          <input
+                            type="number" step="0.001" min={0}
+                            max={locked ? l.sourceMaxQty : undefined}
+                            value={l.quantity}
+                            onChange={(e) => {
+                              const v = e.target.value
+                              if (locked && l.sourceMaxQty != null && Number(v) > l.sourceMaxQty) {
+                                setLine(i, { quantity: String(l.sourceMaxQty) })
+                              } else setLine(i, { quantity: v })
+                            }}
+                            disabled={readOnly}
+                            title={locked ? `Kaynak belge kalan miktarı: ${l.sourceMaxQty}` : undefined}
+                            style={{ width: '90px' }}
+                          />
+                        </td>
                         {id && (
                           <td style={{ textAlign: 'right' }}>
                             {kind === 'SALES' ? qty(l.dispatchedQuantity) : qty(l.receivedQuantity)}
@@ -552,9 +567,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
-          </FormCard>
-
-          <FormCard>
+            {/* bkz. PROGRESS madde 155 FAZ 10 — Genel Toplam AYNI kalem kartı içinde, sağ altta. */}
             <DocumentTotalsCard
               currency={currency}
               gross={totals.gross}
@@ -574,16 +587,24 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           targetType="ORDER"
           customerId={partyId ? Number(partyId) : null}
           currency={currency}
-          alreadyImportedLineIds={lines.map((l) => l.sourceOfferItemId).filter((x): x is number => x != null)}
+          importedQtyByLineId={lines.reduce<Record<number, number>>((acc, l) => {
+            if (l.sourceOfferItemId) acc[l.sourceOfferItemId] = (acc[l.sourceOfferItemId] ?? 0) + (Number(l.quantity) || 0)
+            return acc
+          }, {})}
           onClose={() => setBelgeCagirOpen(false)}
           onImported={(imported) => {
             setBelgeCagirOpen(false)
             setLines((prev) => {
               // boş başlangıç satırını at
               const base = prev.filter((l) => l.productId || l.sourceOfferItemId)
-              const existing = new Set(base.map((l) => l.sourceOfferItemId).filter(Boolean))
+              // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem zaten formdaysa MİKTARI ARTIR (birleştir).
+              const merged = base.map((l) => {
+                const im = l.sourceOfferItemId ? imported.find((x) => x.sourceLineId === l.sourceOfferItemId) : undefined
+                return im ? { ...l, quantity: String((Number(l.quantity) || 0) + im.quantity) } : l
+              })
+              const inForm = new Set(merged.map((l) => l.sourceOfferItemId).filter(Boolean))
               const rows: Line[] = imported
-                .filter((im) => !existing.has(im.sourceLineId))
+                .filter((im) => !inForm.has(im.sourceLineId))
                 .map((im) => ({
                   ...emptyLine(),
                   productId: String(im.productId ?? ''),
@@ -599,9 +620,10 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                   serialNo: im.serialNo ?? '',
                   lineNote: im.lineNote ?? '',
                   sourceOfferItemId: im.sourceLineId,
+                  sourceMaxQty: im.remainingQuantity,
                   sourceDocLabel: im.documentNumber,
                 }))
-              return [...base, ...rows]
+              return [...merged, ...rows]
             })
             showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi (kaynak: ${imported[0]?.documentNumber ?? '-'}).` })
           }}
