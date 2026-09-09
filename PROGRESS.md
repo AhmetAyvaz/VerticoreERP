@@ -2811,11 +2811,18 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `totals` useMemo'da). Fatura formunun mevcut zengin özet bloğu (belge-geneli iskonto input +
         sepet kampanya + ÖTV + konaklama + tevkifat) KORUNDU, `.card` içine alındı; İrsaliye parasal
         toplam göstermez.
-      - **Yaklaşık (strict değil)**: header'ın birebir %50/%50 grid'i + evrak-türü dinamik
-        `grid-cols-5/4` — mevcut `form-grid-2`/`card-field-grid` + cari özet + Belge Çağır butonu +
-        lojistik akordiyon ile işlevsel karşılandı; piksel-hassas grid yeniden yazımı (regresyon
-        riski/düşük getiri) yapılmadı. Purchase tarafı follow-up.
-      `npm run build` + `tsc -b` temiz.
+      - **[x] GERÇEK 3-blok layout** (kullanıcı mockup'ları — "yine aynı bırakmışsın" itirazı
+        üzerine): yeni `components/DocumentFormLayout.tsx` — `FormSection` (numaralı ⚙️/🛍️/📊
+        başlıklı kart) + `FormSplit` (%50/%50) + `FormSubSection` ("🏢 A. Cari…" / "📅 B. …
+        Parametreleri") + `FormFullRow` ("📝 C. Belge Genel Açıklaması").
+        · **Teklif + Sipariş**: TAM 3-blok — A|B split + C açıklama full-width + numaralı kalemler
+        bölümü + ayrı 3. dip toplam bölümü. Cari Özet Kartı A bölümü içinde.
+        · **İrsaliye + Fatura**: numaralı bölüm kartları (1. Üst Bilgiler / 2. Kalemler / 3. Dip
+        Toplam); İrsaliye lojistik "🚚 C." `<details>` (varsayılan açık); Fatura'nın zengin
+        dip-toplam bloğu korundu. Strict A|B sub-split bu iki formda yapılmadı (field-definition
+        gating riski) — görsel bölümleme + cari özet + dip toplam var.
+      `npm run build` + `tsc -b` temiz. **Vite yeni bileşenleri servis ediyor; kullanıcı tarayıcıda
+      HARD REFRESH yapmalı** (eski bundle cache).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
