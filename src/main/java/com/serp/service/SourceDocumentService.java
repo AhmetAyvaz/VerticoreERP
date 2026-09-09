@@ -1,0 +1,298 @@
+package com.serp.service;
+
+import com.serp.domain.common.Direction;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.deliverynote.DeliveryNoteState;
+import com.serp.domain.deliverynote.DeliveryNoteStatus;
+import com.serp.domain.inventory.Product;
+import com.serp.domain.order.OfferStatus;
+import com.serp.domain.order.SalesOffer;
+import com.serp.domain.order.SalesOfferItem;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.order.SalesOrderStatus;
+import com.serp.repository.DeliveryNoteRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.SalesOfferRepository;
+import com.serp.repository.SalesOrderRepository;
+import com.serp.web.dto.SourceDocumentDto;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. PROGRESS madde 155 (VERTICORE Satış/Sevkiyat/Faturalandırma Mimarisi) FAZ 2 —
+ * "Belge Çağır" modalının kaynak listesi. Hedef belge tipine göre aktarılabilir (kalan
+ * miktarı olan) kaynak belgeleri döner. SALT-OKUNUR; aktarım FAZ 3'te ayrı uçtan yapılır.
+ *
+ * <p>Hedef → kaynak eşlemesi (spec §3):
+ * <ul>
+ *   <li><b>ORDER</b> ← kabul edilmiş <b>OFFER</b> (tam siparişe dönüşmemiş)</li>
+ *   <li><b>DELIVERY_NOTE</b> ← onaylı <b>ORDER</b> (kalan sevk miktarı &gt; 0)</li>
+ *   <li><b>INVOICE</b> ← onaylı <b>DELIVERY_NOTE</b> (kalan fatura miktarı &gt; 0) VE
+ *       <b>ORDER</b> (irsaliyesiz faturalama — kalan fatura miktarı &gt; 0)</li>
+ * </ul>
+ */
+@Service
+public class SourceDocumentService {
+
+    /** Faturalanabilir irsaliye durumu (iş/GİB statüsü ne olursa olsun onaylandıysa faturalanabilir). */
+    private static final Set<DeliveryNoteState> INVOICEABLE_DN_STATES = EnumSet.of(
+            DeliveryNoteState.ONAYLANDI, DeliveryNoteState.HATA_ALINDI,
+            DeliveryNoteState.GIB_ONAYLANDI, DeliveryNoteState.KISMI_ONAYLANDI);
+
+    private final SalesOfferRepository salesOfferRepository;
+    private final SalesOrderRepository salesOrderRepository;
+    private final DeliveryNoteRepository deliveryNoteRepository;
+    private final ProductRepository productRepository;
+
+    public SourceDocumentService(SalesOfferRepository salesOfferRepository,
+            SalesOrderRepository salesOrderRepository,
+            DeliveryNoteRepository deliveryNoteRepository,
+            ProductRepository productRepository) {
+        this.salesOfferRepository = salesOfferRepository;
+        this.salesOrderRepository = salesOrderRepository;
+        this.deliveryNoteRepository = deliveryNoteRepository;
+        this.productRepository = productRepository;
+    }
+
+    public enum TargetType { ORDER, DELIVERY_NOTE, INVOICE }
+
+    @Transactional(readOnly = true)
+    public List<SourceDocumentDto.Group> available(Long companyId, TargetType target, Long customerId, String currency) {
+        return switch (target) {
+            case ORDER -> List.of(offersForOrder(companyId, customerId, currency));
+            case DELIVERY_NOTE -> List.of(ordersForDelivery(companyId, customerId, currency));
+            case INVOICE -> List.of(
+                    deliveryNotesForInvoice(companyId, customerId),
+                    ordersForInvoice(companyId, customerId, currency));
+        };
+    }
+
+    // ─────────────────────────── ORDER ← OFFER ───────────────────────────
+
+    private SourceDocumentDto.Group offersForOrder(Long companyId, Long customerId, String currency) {
+        SourceDocumentDto.Group g = group("OFFER", "Açık Teklifler (Kabul Edilmiş)");
+        for (SalesOffer o : salesOfferRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            if (o.getStatus() != OfferStatus.ACCEPTED) {
+                continue;
+            }
+            if (!matches(customerId, o.getCustomerId()) || !matchesCurrency(currency, o.getCurrency())) {
+                continue;
+            }
+            List<SalesOfferItem> open = o.getItems().stream()
+                    .filter(i -> i.getRemainingOrderQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(o.getId(), o.getOfferNumber(), o.getOfferDate(), o.getCurrency(),
+                    "KABUL EDİLDİ", o.getGrandTotal(), null);
+            Map<Long, Product> pm = products(open.stream().map(SalesOfferItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (SalesOfferItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
+                        i.getQuantity(), i.getOrderedQuantity(), i.getRemainingOrderQuantity()));
+            }
+            for (SalesOfferItem i : o.getItems()) {
+                tot = tot.add(nz(i.getQuantity()));
+                cons = cons.add(nz(i.getOrderedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── DELIVERY_NOTE ← ORDER ───────────────────────────
+
+    private SourceDocumentDto.Group ordersForDelivery(Long companyId, Long customerId, String currency) {
+        SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (Sevk Edilmemiş)");
+        for (SalesOrder o : openOrders(companyId, customerId, currency)) {
+            List<SalesOrderItem> open = o.getItems().stream()
+                    .filter(i -> i.getRemainingDeliveryQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(o.getId(), o.getOrderNumber(), o.getOrderDate(), o.getCurrency(),
+                    o.getStatus().name(), o.getGrandTotal(), null);
+            Map<Long, Product> pm = products(open.stream().map(SalesOrderItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (SalesOrderItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
+                        i.getQuantity(), i.getDispatchedQuantity(), i.getRemainingDeliveryQuantity()));
+            }
+            for (SalesOrderItem i : o.getItems()) {
+                tot = tot.add(nz(i.getQuantity()));
+                cons = cons.add(i.isShortClosed() ? nz(i.getQuantity()) : nz(i.getDispatchedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── INVOICE ← ORDER (irsaliyesiz) ───────────────────────────
+
+    private SourceDocumentDto.Group ordersForInvoice(Long companyId, Long customerId, String currency) {
+        SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (İrsaliyesiz Faturalama)");
+        for (SalesOrder o : openOrders(companyId, customerId, currency)) {
+            List<SalesOrderItem> open = o.getItems().stream()
+                    .filter(i -> i.getRemainingInvoiceQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(o.getId(), o.getOrderNumber(), o.getOrderDate(), o.getCurrency(),
+                    o.getStatus().name(), o.getGrandTotal(), null);
+            Map<Long, Product> pm = products(open.stream().map(SalesOrderItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (SalesOrderItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
+                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+            }
+            for (SalesOrderItem i : o.getItems()) {
+                tot = tot.add(nz(i.getQuantity()));
+                cons = cons.add(i.isShortClosed() ? nz(i.getQuantity()) : nz(i.getInvoicedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── INVOICE ← DELIVERY_NOTE ───────────────────────────
+
+    private SourceDocumentDto.Group deliveryNotesForInvoice(Long companyId, Long customerId) {
+        SourceDocumentDto.Group g = group("DELIVERY_NOTE", "Açık İrsaliyeler (Faturalanmamış)");
+        for (DeliveryNote dn : deliveryNoteRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            if (dn.getDirection() != Direction.SALES || dn.getStatus() == DeliveryNoteStatus.CANCELLED) {
+                continue;
+            }
+            if (dn.getState() == null || !INVOICEABLE_DN_STATES.contains(dn.getState())) {
+                continue;
+            }
+            if (!matches(customerId, dn.getPartyId())) {
+                continue;
+            }
+            List<DeliveryNoteItem> open = dn.getItems().stream()
+                    .filter(i -> i.getRemainingInvoiceQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(dn.getId(), dn.getDeliveryNoteNumber(), dn.getDeliveryDate(), "TRY",
+                    dn.getState().name(), null, null);
+            Map<Long, Product> pm = products(open.stream().map(DeliveryNoteItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (DeliveryNoteItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), null,
+                        i.getUnitPrice(), null, null, null, null,
+                        i.getInvoiceableQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+            }
+            for (DeliveryNoteItem i : dn.getItems()) {
+                tot = tot.add(nz(i.getInvoiceableQuantity()));
+                cons = cons.add(i.isInvoiceShortClosed() ? nz(i.getInvoiceableQuantity()) : nz(i.getInvoicedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── yardımcılar ───────────────────────────
+
+    private List<SalesOrder> openOrders(Long companyId, Long customerId, String currency) {
+        List<SalesOrder> out = new ArrayList<>();
+        for (SalesOrder o : salesOrderRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            if (o.getStatus() != SalesOrderStatus.APPROVED && o.getStatus() != SalesOrderStatus.PARTIALLY_FULFILLED) {
+                continue;
+            }
+            if (matches(customerId, o.getCustomerId()) && matchesCurrency(currency, o.getCurrency())) {
+                out.add(o);
+            }
+        }
+        return out;
+    }
+
+    private static SourceDocumentDto.Group group(String type, String label) {
+        SourceDocumentDto.Group g = new SourceDocumentDto.Group();
+        g.setSourceType(type);
+        g.setLabel(label);
+        return g;
+    }
+
+    private static SourceDocumentDto header(Long id, String number, java.time.LocalDate date, String currency,
+            String statusLabel, BigDecimal grandTotal, String addressLabel) {
+        SourceDocumentDto d = new SourceDocumentDto();
+        d.setId(id);
+        d.setNumber(number);
+        d.setDate(date);
+        d.setCurrency(currency == null ? "TRY" : currency);
+        d.setStatusLabel(statusLabel);
+        d.setGrandTotal(grandTotal);
+        d.setAddressLabel(addressLabel);
+        return d;
+    }
+
+    private static SourceDocumentDto.Line line(Long lineId, Long productId, Product p, String unit,
+            BigDecimal unitPrice, BigDecimal vatRate, BigDecimal discountRate, BigDecimal discount2,
+            BigDecimal discountAmount, BigDecimal docQty, BigDecimal consumed, BigDecimal remaining) {
+        SourceDocumentDto.Line l = new SourceDocumentDto.Line();
+        l.setSourceLineId(lineId);
+        l.setProductId(productId);
+        l.setProductName(p == null ? null : p.getProductName());
+        l.setStockCode(p == null ? null : p.getStockCode());
+        l.setUnit(unit != null ? unit : (p == null ? null : p.getUnit()));
+        l.setUnitPrice(unitPrice);
+        l.setVatRate(vatRate);
+        l.setDiscountRate(discountRate);
+        l.setDiscount2(discount2);
+        l.setDiscountAmount(discountAmount);
+        l.setDocumentQuantity(docQty);
+        l.setConsumedQuantity(consumed);
+        l.setRemainingQuantity(remaining);
+        return l;
+    }
+
+    private Map<Long, Product> products(List<Long> ids) {
+        List<Long> clean = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (clean.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(clean).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
+    }
+
+    private static boolean matches(Long wanted, Long actual) {
+        return wanted == null || wanted.equals(actual);
+    }
+
+    private static boolean matchesCurrency(String wanted, String actual) {
+        return wanted == null || wanted.isBlank() || wanted.equalsIgnoreCase(actual == null ? "TRY" : actual);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal pct(BigDecimal part, BigDecimal whole) {
+        if (whole == null || whole.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return nz(part).multiply(BigDecimal.valueOf(100)).divide(whole, 0, RoundingMode.HALF_UP);
+    }
+}

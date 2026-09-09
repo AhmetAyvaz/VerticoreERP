@@ -199,6 +199,8 @@ public class DeliveryNoteToInvoiceService {
                 // bkz. PROGRESS madde 116 bölüm 14/21 - irsaliye satırı bir Satış Siparişinden
                 // geliyorsa köken izi faturaya da taşınır (order invoiced_quantity takibi için).
                 invoiceItem.setSourceOrderItemId(dnItem.getSourceOrderItemId());
+                // bkz. PROGRESS madde 155 FAZ 1 - kalem-seviyesi irsaliye→fatura izleme (SourceNoteLineId).
+                invoiceItem.setSourceDeliveryNoteItemId(dnItem.getId());
                 invoice.getItems().add(invoiceItem);
                 net = net.add(totals.net());
                 vat = vat.add(totals.vat());

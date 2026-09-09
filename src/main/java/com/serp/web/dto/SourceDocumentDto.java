@@ -1,0 +1,60 @@
+package com.serp.web.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/**
+ * bkz. PROGRESS madde 155 (VERTICORE Satış/Sevkiyat/Faturalandırma Mimarisi) FAZ 2 —
+ * "Belge Çağır" (Source Reference Tracking) modalının veri sözleşmesi. Hedef belge tipine göre
+ * (SİPARİŞ / İRSALİYE / FATURA) aktarılabilir kaynak belgeleri kalan-miktarlı kalemleriyle döner.
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class SourceDocumentDto {
+
+    /** Sekme: aktarılabilir kaynak belge grubu (FATURA hedefinde 2 sekme: İrsaliyeler + Siparişler). */
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class Group {
+        private String sourceType; // OFFER | ORDER | DELIVERY_NOTE
+        private String label;
+        private List<SourceDocumentDto> documents = new ArrayList<>();
+    }
+
+    private Long id;
+    private String number;
+    private LocalDate date;
+    private String currency;
+    private String statusLabel;
+    private BigDecimal grandTotal;
+    private String addressLabel;
+    /** Bu hedef tipi için ilerleme yüzdesi (0..100): 0 = hiç, 100 = tamamı aktarılmış. */
+    private BigDecimal fulfilledPercent;
+    private List<Line> lines = new ArrayList<>();
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class Line {
+        private Long sourceLineId;
+        private Long productId;
+        private String productName;
+        private String stockCode;
+        private String unit;
+        private BigDecimal unitPrice;
+        private BigDecimal vatRate;
+        private BigDecimal discountRate;
+        private BigDecimal discount2;
+        private BigDecimal discountAmount;
+        private BigDecimal documentQuantity;
+        private BigDecimal consumedQuantity;
+        private BigDecimal remainingQuantity;
+    }
+}

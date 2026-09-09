@@ -93,7 +93,7 @@ public class SalesOrderToDeliveryNoteService {
 
         boolean anyLine = false;
         for (SalesOrderItem oi : order.getItems()) {
-            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+            BigDecimal remaining = oi.getRemainingDeliveryQuantity();
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -169,7 +169,7 @@ public class SalesOrderToDeliveryNoteService {
         boolean anyLine = false;
         for (SalesOrder order : orders) {
             for (SalesOrderItem oi : order.getItems()) {
-                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getDispatchedQuantity()));
+                BigDecimal remaining = oi.getRemainingDeliveryQuantity();
                 if (remaining.signum() <= 0) {
                     continue;
                 }

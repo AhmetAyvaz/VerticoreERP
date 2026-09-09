@@ -342,8 +342,13 @@ public class SalesOrderToInvoiceService {
      * Normal doğrudan akışta ikisi de 0 → kalan = {@code quantity} (eski davranışla aynı).
      */
     static BigDecimal directInvoiceRemaining(SalesOrderItem oi) {
+        // bkz. PROGRESS madde 155 FAZ 1 - kısa-kapatılan kalem doğrudan faturalanamaz.
+        if (oi.isShortClosed()) {
+            return BigDecimal.ZERO;
+        }
         BigDecimal consumed = nz(oi.getDispatchedQuantity()).max(nz(oi.getInvoicedQuantity()));
-        return nz(oi.getQuantity()).subtract(consumed);
+        BigDecimal r = nz(oi.getQuantity()).subtract(consumed);
+        return r.signum() < 0 ? BigDecimal.ZERO : r;
     }
 
     private static String strip(BigDecimal v) {

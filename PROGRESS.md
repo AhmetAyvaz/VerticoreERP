@@ -2730,6 +2730,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     teklif kalemi, irsaliye kalemi; fiziksel/muhasebe etkisi YOK, geri alınabilir). DTO+mapper:
     `OrderDto`/`OfferDto` süreç toplamları + `*ItemDto` kalan-miktar/short-close alanları.
     Test: `SalesChainTrackingF1Test` (5), mevcut sipariş/irsaliye/fatura entegrasyon testleri 25/25.
+  - **[x] FAZ 2 — "Belge Çağır" kaynak listesi (backend, salt-okunur)**:
+    `SourceDocumentService.available(companyId, targetType, customerId, currency)` +
+    `SourceDocumentController` `GET /api/sales/source-documents?targetType=ORDER|DELIVERY_NOTE|INVOICE`.
+    Hedef→kaynak eşlemesi: ORDER←kabul edilmiş OFFER; DELIVERY_NOTE←onaylı ORDER (kalan sevk);
+    INVOICE←onaylı DELIVERY_NOTE + ORDER (irsaliyesiz, 2 grup). Her belge kalan-miktarlı
+    kalemleriyle + ilerleme yüzdesiyle döner (`SourceDocumentDto.Group/Line`). Konsolidasyon
+    ön-filtresi: cari + para birimi eşleşmesi. Ayrıca: `DeliveryNoteToInvoiceService` +
+    `SalesOrderToInvoiceService.directInvoiceRemaining` + `SalesOrderToDeliveryNoteService`
+    short-close farkında yapıldı; DN→Fatura dönüşümü `source_delivery_note_item_id` işaretler.
+    Test: `SourceDocumentServiceF2Test` (3). Not: çoklu-kaynak + kalem-bazlı "Aktar" orkestrasyonu
+    FAZ 3'te (modal ile birlikte).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
