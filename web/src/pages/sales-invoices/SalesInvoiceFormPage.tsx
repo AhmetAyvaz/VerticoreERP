@@ -534,7 +534,28 @@ export function SalesInvoiceFormPage() {
         prev.map((it, index) => {
           const r = byRef.get(String(index))
           if (!r) return it
-          return { ...it, unitPrice: r.netUnitPrice ?? it.unitPrice, discount1: 0, discount2: 0, discountAmount: 0, discountMode: 'percent', pricing: r }
+          // bkz. PROGRESS madde 155 FAZ 8 — split-iskonto modeli: anlaşma YÜZDE iskontosu birim
+          // fiyata GÖMÜLMEZ. Birim Fiyat = liste (baseUnitPrice), İSK 1/2/3 % = öncelik sıralı
+          // anlaşma iskontosu. Motor anlaşma iskontosu çözmediyse mevcut iskontolar korunur.
+          const hasEngineDiscount =
+            r.discountRate1 != null || r.discountRate2 != null || r.discountRate3 != null ||
+            (r.discountAmountPerUnit != null && r.discountAmountPerUnit > 0)
+          const nextPrice = r.baseUnitPrice ?? r.netUnitPrice ?? it.unitPrice
+          if (!hasEngineDiscount) {
+            return { ...it, unitPrice: nextPrice, discountMode: 'percent', pricing: r }
+          }
+          return {
+            ...it,
+            unitPrice: nextPrice,
+            discount1: r.discountRate1 ?? 0,
+            discount2: r.discountRate2 ?? 0,
+            discount3: r.discountRate3 ?? 0,
+            discountAmount: r.discountAmountPerUnit != null && r.discountAmountPerUnit > 0
+              ? Number((r.discountAmountPerUnit * (Number(it.quantity) || 0)).toFixed(2))
+              : 0,
+            discountMode: 'percent',
+            pricing: r,
+          }
         }),
       )
       const giftsInStock = giftResults.filter((g) => !g.giftStockShort)

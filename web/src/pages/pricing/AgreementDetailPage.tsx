@@ -2,7 +2,7 @@ import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { AgreementRule, CommercialAgreement, Customer, PriceList, Supplier } from '../../api/types'
+import type { AgreementRule, Category, CommercialAgreement, Customer, Product, Supplier } from '../../api/types'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
@@ -25,6 +25,24 @@ const SCOPES: { v: AgreementRule['scopeType']; label: string }[] = [
   { v: 'PRODUCT', label: 'Ürün' },
 ]
 
+/** bkz. PROGRESS madde 155 FAZ 8 — KURAL TİPİ'ne göre DEĞER hücresinin birim eki + ipucu. */
+function valueHint(ruleType: AgreementRule['ruleType'], currency: string): { suffix: string; title: string } {
+  switch (ruleType) {
+    case 'FIXED_PRICE':
+      return { suffix: currency || 'TRY', title: 'Kapsamdaki ürün için sabit birim fiyat (liste fiyatını ezer).' }
+    case 'DISCOUNT_PERCENT':
+      return { suffix: '%', title: 'Yüzde iskonto (0–100). Belge satırının İSK % alanına yansır.' }
+    case 'QUANTITY_TIER':
+      return { suffix: '%', title: 'Min/Maks miktar aralığında ek yüzde iskonto.' }
+    case 'DISCOUNT_AMOUNT':
+      return { suffix: currency || 'TRY', title: 'Birim başına düşülecek sabit tutar.' }
+    case 'PROMOTIONAL_FREE':
+      return { suffix: '', title: 'Kapsamdaki satır bedelsiz (numune / promosyon). Değer alınmaz.' }
+    default:
+      return { suffix: '', title: '' }
+  }
+}
+
 export function AgreementDetailPage() {
   const { id: idParam } = useParams()
   const id = idParam && idParam !== 'new' ? Number(idParam) : undefined
@@ -33,14 +51,15 @@ export function AgreementDetailPage() {
 
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [priceLists, setPriceLists] = useState<PriceList[]>([])
+  // bkz. PROGRESS madde 155 FAZ 8 — dinamik Kapsam seçimi için ürün + kategori listeleri.
+  const [products, setProducts] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
 
   const [agreementNo, setAgreementNo] = useState('')
   const [version, setVersion] = useState(1)
   const [status, setStatus] = useState('DRAFT')
   const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>('CUSTOMER')
   const [partyId, setPartyId] = useState<number | ''>('')
-  const [priceListId, setPriceListId] = useState<number | ''>('')
   const [currency, setCurrency] = useState('TRY')
   const [priority, setPriority] = useState('100')
   const [validFrom, setValidFrom] = useState(todayLocalDate())
@@ -54,7 +73,8 @@ export function AgreementDetailPage() {
   useEffect(() => {
     apiClient.get<Customer[]>('/api/sales/customers').then((r) => setCustomers(r.data))
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data))
-    apiClient.get<PriceList[]>('/api/v1/pricing/price-lists').then((r) => setPriceLists(r.data))
+    apiClient.get<Product[]>('/api/inventory/products').then((r) => setProducts(r.data)).catch(() => {})
+    apiClient.get<Category[]>('/api/inventory/categories').then((r) => setCategories(r.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -66,7 +86,6 @@ export function AgreementDetailPage() {
       setStatus(a.status ?? 'DRAFT')
       setPartyType(a.partyType)
       setPartyId(a.partyId)
-      setPriceListId(a.priceListId ?? '')
       setCurrency(a.currency ?? 'TRY')
       setPriority(String(a.priority ?? 100))
       setValidFrom((a.validFrom ?? '').slice(0, 10) || todayLocalDate())
@@ -101,11 +120,12 @@ export function AgreementDetailPage() {
     setSaving(true)
     try {
       const payload = {
-        agreementNo: agreementNo.trim(),
+        // bkz. PROGRESS madde 155 FAZ 8 — yeni kayıtta Sözleşme No backend'de otomatik üretilir
+        // (AGR-{yıl}-NNNNNN); yalnızca mevcut kayıt güncellenirken gönderilir.
+        agreementNo: id ? agreementNo.trim() : undefined,
         version,
         partyType,
         partyId: Number(partyId),
-        priceListId: priceListId === '' ? null : Number(priceListId),
         currency,
         priority: Number(priority) || 100,
         validFrom: `${validFrom}T00:00:00`,
@@ -157,8 +177,13 @@ export function AgreementDetailPage() {
         <div className="card">
           <div className="form-grid-2">
             <label>
-              Sözleşme No <span style={{ color: 'var(--color-danger)' }}>*</span>
-              <input value={agreementNo} onChange={(e) => setAgreementNo(e.target.value)} required disabled={!!id} />
+              Sözleşme No
+              <input
+                value={id ? agreementNo : 'Otomatik atanacak (AGR-…)'}
+                readOnly
+                disabled
+                title="Sözleşme No kayıt sırasında otomatik üretilir."
+              />
             </label>
             <label>
               Cari Tipi
@@ -180,25 +205,14 @@ export function AgreementDetailPage() {
               />
             </label>
             <label>
-              Bağlı Fiyat Listesi
-              <select value={priceListId} onChange={(e) => setPriceListId(e.target.value === '' ? '' : Number(e.target.value))} disabled={readOnly}>
-                <option value="">- Yok -</option>
-                {priceLists.map((pl) => (
-                  <option key={pl.id} value={pl.id}>
-                    {pl.code} — {pl.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
               Para Birimi
               <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} disabled={readOnly} />
             </label>
             <label>
               Öncelik
               <input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} disabled={readOnly} />
+              <span className="form-hint">Yüksek öncelik → belgede İSK 1; düşük öncelik → İSK 2.</span>
             </label>
-            <label />
             <label>
               Geçerlilik Başlangıç
               <DateField value={validFrom} onChange={(e) => setValidFrom(e.target.value)} disabled={readOnly} />
@@ -221,7 +235,7 @@ export function AgreementDetailPage() {
               <thead>
                 <tr>
                   <th>Kapsam</th>
-                  <th>Kapsam ID</th>
+                  <th>Kapsam Hedefi</th>
                   <th>Kural Tipi</th>
                   <th>Değer</th>
                   <th>Min. Mik.</th>
@@ -242,15 +256,32 @@ export function AgreementDetailPage() {
                         ))}
                       </select>
                     </td>
-                    <td>
-                      <input
-                        type="number"
-                        value={r.scopeId ?? ''}
-                        onChange={(e) => setRow(r.key, { scopeId: e.target.value === '' ? null : Number(e.target.value) })}
-                        disabled={readOnly || r.scopeType === 'ALL_PRODUCTS'}
-                        placeholder={r.scopeType === 'PRODUCT' ? 'ürün id' : r.scopeType === 'ALL_PRODUCTS' ? '-' : 'kategori id'}
-                        style={{ width: '90px' }}
-                      />
+                    <td style={{ minWidth: '220px' }}>
+                      {r.scopeType === 'ALL_PRODUCTS' ? (
+                        <span className="form-hint">Tüm ürünler</span>
+                      ) : r.scopeType === 'PRODUCT' ? (
+                        <SearchableSelect
+                          options={products}
+                          getId={(p) => p.id!}
+                          getLabel={(p) => `${p.productName}${p.stockCode ? ` (${p.stockCode})` : ''}`}
+                          value={r.scopeId ?? ''}
+                          onChange={(v) => setRow(r.key, { scopeId: v ? Number(v) : null })}
+                          placeholder="Ürün ara..."
+                          tableCell
+                          disabled={readOnly}
+                        />
+                      ) : (
+                        <SearchableSelect
+                          options={categories}
+                          getId={(c) => c.id!}
+                          getLabel={(c) => c.pathLabel || c.name}
+                          value={r.scopeId ?? ''}
+                          onChange={(v) => setRow(r.key, { scopeId: v ? Number(v) : null })}
+                          placeholder={r.scopeType === 'PRODUCT_GROUP' ? 'Ana kategori ara (alt ağaç dahil)...' : 'Kategori ara...'}
+                          tableCell
+                          disabled={readOnly}
+                        />
+                      )}
                     </td>
                     <td>
                       <select value={r.ruleType} onChange={(e) => setRow(r.key, { ruleType: e.target.value as AgreementRule['ruleType'] })} disabled={readOnly}>
@@ -260,13 +291,43 @@ export function AgreementDetailPage() {
                       </select>
                     </td>
                     <td>
-                      <input type="number" step="0.0001" value={r.value ?? 0} onChange={(e) => setRow(r.key, { value: Number(e.target.value) })} disabled={readOnly || r.ruleType === 'PROMOTIONAL_FREE'} style={{ width: '100px' }} />
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <input
+                          type="number"
+                          step="0.0001"
+                          min={r.ruleType === 'DISCOUNT_PERCENT' || r.ruleType === 'QUANTITY_TIER' ? 0 : undefined}
+                          max={r.ruleType === 'DISCOUNT_PERCENT' || r.ruleType === 'QUANTITY_TIER' ? 100 : undefined}
+                          value={r.value ?? 0}
+                          onChange={(e) => setRow(r.key, { value: Number(e.target.value) })}
+                          disabled={readOnly || r.ruleType === 'PROMOTIONAL_FREE'}
+                          title={valueHint(r.ruleType, currency).title}
+                          style={{ width: '92px' }}
+                        />
+                        <span className="form-hint" style={{ whiteSpace: 'nowrap' }}>{valueHint(r.ruleType, currency).suffix}</span>
+                      </span>
                     </td>
                     <td>
-                      <input type="number" step="0.0001" value={r.minimumQuantity ?? 0} onChange={(e) => setRow(r.key, { minimumQuantity: Number(e.target.value) })} disabled={readOnly} style={{ width: '80px' }} />
+                      <input
+                        type="number"
+                        step="0.0001"
+                        value={r.minimumQuantity ?? 0}
+                        onChange={(e) => setRow(r.key, { minimumQuantity: Number(e.target.value) })}
+                        disabled={readOnly}
+                        required={r.ruleType === 'QUANTITY_TIER'}
+                        style={{ width: '80px' }}
+                      />
                     </td>
                     <td>
-                      <input type="number" step="0.0001" value={r.maximumQuantity ?? ''} onChange={(e) => setRow(r.key, { maximumQuantity: e.target.value === '' ? null : Number(e.target.value) })} disabled={readOnly} placeholder="∞" style={{ width: '80px' }} />
+                      <input
+                        type="number"
+                        step="0.0001"
+                        value={r.maximumQuantity ?? ''}
+                        onChange={(e) => setRow(r.key, { maximumQuantity: e.target.value === '' ? null : Number(e.target.value) })}
+                        disabled={readOnly}
+                        required={r.ruleType === 'QUANTITY_TIER'}
+                        placeholder="∞"
+                        style={{ width: '80px' }}
+                      />
                     </td>
                     <td>
                       <select value={r.tierEvaluationScope ?? 'LINE_LEVEL'} onChange={(e) => setRow(r.key, { tierEvaluationScope: e.target.value as AgreementRule['tierEvaluationScope'] })} disabled={readOnly || r.ruleType !== 'QUANTITY_TIER'}>

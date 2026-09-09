@@ -2613,6 +2613,12 @@ export interface PricingLineResult {
   baseUnitPrice?: number
   rawUnitPrice?: number
   netUnitPrice?: number
+  /** bkz. PROGRESS madde 155 FAZ 8 — anlaşma/liste YÜZDE iskontoları (İSK 1/2/3 %),
+   *  birim fiyata gömülmez. baseUnitPrice liste fiyatı olarak kalır. */
+  discountRate1?: number
+  discountRate2?: number
+  discountRate3?: number
+  discountAmountPerUnit?: number
   currency?: string
   exchangeRate?: number
   priceSourceType?: string

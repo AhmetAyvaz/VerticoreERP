@@ -2,7 +2,8 @@ import { Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Customer, Order, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
+import { calculatePricingBatch } from '../../api/pricing'
+import type { Customer, Order, PricingLineResult, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
@@ -44,6 +45,27 @@ const lineNet = (l: Line) => {
 }
 const lineVat = (l: Line) => (lineNet(l) * (Number(l.vatRate) || 0)) / 100
 
+// bkz. PROGRESS madde 155 FAZ 8 — Fiyat Motoru sonucunu satıra uygular. Anlaşma YÜZDE iskontosu
+// birim fiyata GÖMÜLMEZ: Birim Fiyat = liste fiyatı, İSK 1/2/3 % = öncelik sıralı anlaşma iskontosu.
+// Motor anlaşma iskontosu çözmediyse kullanıcının elle girdiği iskontolar KORUNUR.
+const applyPricingResult = (l: Line, r: PricingLineResult): Line => {
+  const hasEngineDiscount =
+    r.discountRate1 != null || r.discountRate2 != null || r.discountRate3 != null ||
+    (r.discountAmountPerUnit != null && r.discountAmountPerUnit > 0)
+  const next: Line = { ...l }
+  if (r.baseUnitPrice != null) next.unitPrice = String(r.baseUnitPrice)
+  else if (r.netUnitPrice != null) next.unitPrice = String(r.netUnitPrice)
+  if (hasEngineDiscount) {
+    next.discountRate = String(r.discountRate1 ?? 0)
+    next.discount2 = String(r.discountRate2 ?? 0)
+    next.discount3 = String(r.discountRate3 ?? 0)
+    if (r.discountAmountPerUnit != null && r.discountAmountPerUnit > 0) {
+      next.discountAmount = (r.discountAmountPerUnit * (Number(l.quantity) || 0)).toFixed(2)
+    }
+  }
+  return next
+}
+
 /** bkz. PROGRESS madde 116 bölüm 30/31 - Satış/Satın Alma Siparişi Formu (ortak bileşen). */
 export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const { id: idParam } = useParams()
@@ -83,6 +105,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [loaded, setLoaded] = useState(!id)
   const [saving, setSaving] = useState(false)
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
+  // bkz. PROGRESS madde 155 FAZ 8 — canlı fiyatlandırma: satır rozetleri (index → {text, tooltip}).
+  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
 
   const readOnly = !!id && !editMode
 
@@ -190,6 +214,56 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       discountRate: p && kind === 'SALES' ? String(p.defaultDiscountRate ?? 0) : '0',
     })
   }
+
+  // bkz. PROGRESS madde 155 FAZ 8 — CANLI otomatik fiyatlandırma. Müşteri / ürün / miktar / birim /
+  // tarih değişince arka planda /api/v1/pricing/calculate-batch çağrılır; geçerli bir Cari Anlaşma
+  // veya Fiyat Listesi kuralı varsa Birim Fiyat + İSK 1/2/3 % + rozet OTOMATİK dolar. İmza fiyat/
+  // iskonto alanlarını içermez → kendini tetiklemez. Yalnızca SATIŞ (anlaşmalar cari bazlı).
+  const pricingSignature = JSON.stringify([
+    kind, partyId, orderDate, currency,
+    lines.map((l) => [l.productId, l.quantity, l.unit]),
+  ])
+  useEffect(() => {
+    if (readOnly || kind !== 'SALES' || !partyId) return
+    const targets = lines
+      .map((l, index) => ({ l, index }))
+      .filter(({ l }) => l.productId && Number(l.quantity) > 0)
+    if (targets.length === 0) return
+    const handle = setTimeout(async () => {
+      try {
+        const results = await calculatePricingBatch(
+          targets.map(({ l, index }) => ({
+            lineRef: String(index),
+            productId: Number(l.productId),
+            quantity: Number(l.quantity),
+            unit: l.unit || null,
+            partyType: 'CUSTOMER' as const,
+            partyId: Number(partyId),
+            priceType: 'SALES' as const,
+            documentDate: orderDate || undefined,
+            targetCurrency: currency || undefined,
+          })),
+        )
+        const byRef = new Map(results.filter((r) => !r.isPromotionalGift).map((r) => [r.lineRef, r]))
+        setLines((prev) => prev.map((l, index) => {
+          const r = byRef.get(String(index))
+          return r ? applyPricingResult(l, r) : l
+        }))
+        setPriceBadges(() => {
+          const next: Record<number, { text: string; color: string; tooltip: string }> = {}
+          results.forEach((r) => {
+            const b = (r.badges ?? [])[0]
+            if (b && r.lineRef != null) next[Number(r.lineRef)] = b
+          })
+          return next
+        })
+      } catch {
+        /* sessiz — fiyatlandırma başarısızsa kullanıcı elle girer */
+      }
+    }, 500)
+    return () => clearTimeout(handle)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricingSignature])
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -407,6 +481,15 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                             tableCell
                             disabled={readOnly}
                           />
+                          {priceBadges[i] && (
+                            <span
+                              className={`status-badge status-badge-${priceBadges[i].color}`}
+                              title={priceBadges[i].tooltip}
+                              style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                            >
+                              {priceBadges[i].text}
+                            </span>
+                          )}
                         </td>
                         <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly} style={{ width: '60px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>

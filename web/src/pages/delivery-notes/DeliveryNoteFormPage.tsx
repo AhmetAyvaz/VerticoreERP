@@ -2,6 +2,7 @@ import { ArrowLeft, Printer, Save } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
+import { calculatePricingBatch } from '../../api/pricing'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Driver, Order, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -31,6 +32,11 @@ interface Line {
   catchWeight?: string
   /** bkz. PROGRESS madde 124 bölüm 1 - hangi siparişten geldiği (çoklu-sipariş seçimi). */
   sourceOrderId?: number
+  /** bkz. PROGRESS madde 155 FAZ 8 - Fiyat Motoru'nun çözdüğü anlaşma iskontoları (İSK 1/2/3 %);
+   *  irsaliye UI'da gösterilmez ama payload'da taşınır → fatura matrahına yansır. */
+  discount1?: string
+  discount2?: string
+  discount3?: string
 }
 
 function emptyLine(): Line {
@@ -71,6 +77,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [sevk, setSevk] = useState({ driver2Name: '', driver2Tckn: '', trailerPlate: '', packageCount: '', packageType: '', transportMode: '', receiverName: '', receiverTckn: '' })
   const [isConsignment, setIsConsignment] = useState(false)
   const [lines, setLines] = useState<Line[]>([emptyLine()])
+  // bkz. PROGRESS madde 155 FAZ 8 - canlı fiyatlandırma satır rozetleri.
+  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
   // bkz. PROGRESS madde 124 bölüm 1 - "Sipariş Seçimi": seçilen müşterinin açık siparişlerinden
   // bir/birden fazlasını seçip kalemlerini irsaliyeye aktarır (Fatura formundaki desenle simetrik).
   const [customerOrders, setCustomerOrders] = useState<Order[]>([])
@@ -254,8 +262,76 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index))
   const onLineProductChange = (index: number, productId: number) => {
     // bkz. GÖREV bölüm 4 (madde 46) - urun degisince birim secimi Ana Birim'e sifirlanir.
-    updateLine(index, { productId: String(productId), unitMultiplier: 1, isSecondaryUnit: false })
+    const p = products.find((x) => x.id === productId)
+    updateLine(index, {
+      productId: String(productId),
+      unitMultiplier: 1,
+      isSecondaryUnit: false,
+      unitPrice: p ? String(p.salesPrice ?? '0') : '0',
+    })
   }
+
+  // bkz. PROGRESS madde 155 FAZ 8 — CANLI otomatik fiyatlandırma (Teklif/Sipariş/Fatura ile
+  // simetrik). Müşteri + ürün + miktar değişince Fiyat Motoru arka planda çağrılır; anlaşma/liste
+  // kuralı varsa satırın birim fiyatı ve İSK 1/2/3 % değerleri (UI'da gizli, payload'da taşınır)
+  // çözülür + rozet gösterilir. Yalnızca SATIŞ (anlaşmalar cari bazlı).
+  const dnPricingSignature = JSON.stringify([
+    direction, partyId, deliveryDate,
+    lines.map((l) => [l.productId, l.quantity, l.isSecondaryUnit, l.unitCode]),
+  ])
+  useEffect(() => {
+    if (isReadOnly || direction !== 'SALES' || !partyId) return
+    const targets = lines
+      .map((l, index) => ({ l, index }))
+      .filter(({ l }) => l.productId && Number(l.quantity) > 0)
+    if (targets.length === 0) return
+    const handle = setTimeout(async () => {
+      try {
+        const results = await calculatePricingBatch(
+          targets.map(({ l, index }) => {
+            const product = products.find((p) => p.id === Number(l.productId))
+            return {
+              lineRef: String(index),
+              productId: Number(l.productId),
+              quantity: Number(l.quantity),
+              unit: l.isSecondaryUnit ? product?.secondaryUnit ?? null : null,
+              partyType: 'CUSTOMER' as const,
+              partyId: Number(partyId),
+              priceType: 'SALES' as const,
+              documentDate: deliveryDate || undefined,
+            }
+          }),
+        )
+        const byRef = new Map(results.filter((r) => !r.isPromotionalGift).map((r) => [r.lineRef, r]))
+        setLines((prev) => prev.map((l, index) => {
+          const r = byRef.get(String(index))
+          if (!r) return l
+          const hasEngineDiscount =
+            r.discountRate1 != null || r.discountRate2 != null || r.discountRate3 != null
+          const next: Line = { ...l }
+          if (r.baseUnitPrice != null) next.unitPrice = String(r.baseUnitPrice)
+          if (hasEngineDiscount) {
+            next.discount1 = String(r.discountRate1 ?? 0)
+            next.discount2 = String(r.discountRate2 ?? 0)
+            next.discount3 = String(r.discountRate3 ?? 0)
+          }
+          return next
+        }))
+        setPriceBadges(() => {
+          const next: Record<number, { text: string; color: string; tooltip: string }> = {}
+          results.forEach((r) => {
+            const b = (r.badges ?? [])[0]
+            if (b && r.lineRef != null) next[Number(r.lineRef)] = b
+          })
+          return next
+        })
+      } catch {
+        /* sessiz */
+      }
+    }, 500)
+    return () => clearTimeout(handle)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dnPricingSignature])
   const onLineUnitModeChange = (index: number, product: Product | undefined, useSecondary: boolean) => {
     updateLine(index, {
       isSecondaryUnit: useSecondary,
@@ -313,6 +389,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             serialNo: l.serialNo,
             expiryDate: l.expiryDate,
             catchWeight: l.catchWeight ? Number(l.catchWeight) : undefined,
+            // bkz. PROGRESS madde 155 FAZ 8 - Fiyat Motoru'nun çözdüğü anlaşma iskontoları
+            // (UI'da gizli; fatura dönüşümünde matraha yansır).
+            discount1: l.discount1 ? Number(l.discount1) : undefined,
+            discount2: l.discount2 ? Number(l.discount2) : undefined,
+            discount3: l.discount3 ? Number(l.discount3) : undefined,
           })),
         // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
         // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
@@ -560,6 +641,15 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         tableCell
                         disabled={isReadOnly}
                       />
+                      {priceBadges[index] && (
+                        <span
+                          className={`status-badge status-badge-${priceBadges[index].color}`}
+                          title={priceBadges[index].tooltip}
+                          style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                        >
+                          {priceBadges[index].text}
+                        </span>
+                      )}
                     </td>
                   )}
                   <td>
