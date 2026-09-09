@@ -382,7 +382,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       )}
       <form onSubmit={onSubmit}>
         <FormCard>
-          <div className="card-field-grid">
+          <div className="field-grid-4">
             {partyIdActive && (
               <label>
                 {partyLabel}
@@ -467,7 +467,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '0.5rem 0' }}>
               🚚 C. Lojistik, Araç ve Sürücü Bilgileri
             </summary>
-            <div className="card-field-grid" style={{ marginTop: 'var(--space-2)' }}>
+            <div className="field-grid-4" style={{ marginTop: 'var(--space-2)' }}>
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Sofor Sec

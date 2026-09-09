@@ -947,6 +947,10 @@ export function SalesInvoiceFormPage() {
                 </select>
               </label>
             )}
+              </>
+            }
+            bottom={
+              <div className="doc-bottom-grid">
             {/* bkz. PROGRESS madde 153 - GİB Şematron: İADE faturası iade edilen orijinali referanslamalı. */}
             {invoiceType === 'IADE' && (
               <label>
@@ -967,7 +971,7 @@ export function SalesInvoiceFormPage() {
               </label>
             )}
             {waybillActive && (
-              <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
+              <label className="field-checkbox doc-col-2">
                 <input
                   type="checkbox"
                   checked={showWaybillInfo}
@@ -1030,7 +1034,7 @@ export function SalesInvoiceFormPage() {
                 seçim dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
                 (tekli "Siparis No" text alanı KALDIRILDI). */}
             {orderNumberActive && (
-              <label style={{ gridColumn: '1 / -1' }}>
+              <label className="doc-col-2">
                 Sipariş Seçimi (Sipariş No)
                 {!customerId ? (
                   <p className="form-hint" style={{ margin: '0.25rem 0 0' }}>Önce müşteri seçiniz.</p>
@@ -1054,15 +1058,13 @@ export function SalesInvoiceFormPage() {
                 )}
               </label>
             )}
-              </>
-            }
-            bottom={
-              notesActive ? (
-                <label style={{ display: 'block' }}>
-                  Not / Açıklama
-                  <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={{ width: '100%' }} />
-                </label>
-              ) : undefined
+            {notesActive && (
+              <label className="doc-col-2">
+                Not / Açıklama
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} style={{ width: '100%' }} />
+              </label>
+            )}
+              </div>
             }
           />
           </FormCard>
@@ -1149,6 +1151,7 @@ export function SalesInvoiceFormPage() {
                           required={quantityRequired}
                           value={item.quantity}
                           onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                          style={{ width: '90px' }}
                         />
                       </td>
                     )}
@@ -1162,12 +1165,13 @@ export function SalesInvoiceFormPage() {
                           disabled={item.isPromotionalGift}
                           title={item.isPromotionalGift ? 'Kampanya hediyesi - fiyat 0,00 TL (kilitli)' : undefined}
                           onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                          style={{ width: '110px' }}
                         />
                       </td>
                     )}
                     {vatRateActive && (
                       <td>
-                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })} style={{ width: '120px' }}>
                           {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
                             <option key={masterDataValue(it)} value={masterDataValue(it)}>
                               {it.name}
@@ -1183,16 +1187,16 @@ export function SalesInvoiceFormPage() {
                             type="number" step="0.01" min={discount1Constraints.min} max={discount1Constraints.max}
                             required={discount1Required} value={item.discount1 ?? 0}
                             onChange={(e) => updateItem(index, { discount1: Number(e.target.value), discountMode: 'percent' })}
-                            style={{ width: '64px' }}
+                            style={{ width: '52px' }}
                           />
                         </td>
                         <td>
                           <input type="number" step="0.01" min={0} value={item.discount2 ?? 0}
-                            onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '64px' }} />
+                            onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} style={{ width: '52px' }} />
                         </td>
                         <td>
                           <input type="number" step="0.01" min={0} value={item.discount3 ?? 0}
-                            onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '64px' }} />
+                            onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} style={{ width: '52px' }} />
                         </td>
                       </>
                     )}
@@ -1303,60 +1307,57 @@ export function SalesInvoiceFormPage() {
           </div>
           </FormCard>
 
-          <FormCard>
           {/* bkz. PROGRESS madde 155 FAZ 4D - Dip Toplam Özet Kartı: en alt sağda tek başına. */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-            <div className="card" style={{ minWidth: '320px', padding: '0.75rem 1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <div className="doc-footer" style={{ marginBottom: '1rem' }}>
+            <div className="doc-footer-card">
+              <div className="doc-footer-row muted">
                 <span>Ara Toplam (Matrah)</span>
                 <span>{money(totals.net)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Toplam Iskonto</span>
+              <div className="doc-footer-row muted">
+                <span>Toplam İskonto</span>
                 <span>{money(totals.gross - totals.net)}</span>
               </div>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <label className="doc-footer-row muted" style={{ gap: '0.5rem' }}>
                 <span>Belge Geneli İskonto (TL)</span>
                 <input type="number" step="0.01" min={0} value={headerDiscountAmount}
                   onChange={(e) => setHeaderDiscountAmount(Math.max(0, Number(e.target.value)))}
-                  disabled={isReadOnly} style={{ width: '110px', textAlign: 'right' }} />
+                  disabled={isReadOnly} style={{ width: '100px', textAlign: 'right' }} />
               </label>
               {basketCampaignDiscount > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-primary, #7c3aed)' }}>
+                <div className="doc-footer-row" style={{ color: 'var(--color-primary, #7c3aed)' }}>
                   <span>🎁 Sepet Kampanya İndirimi (−)</span>
                   <span>{money(basketCampaignDiscount)}</span>
                 </div>
               )}
               {totals.specialTax > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div className="doc-footer-row muted">
                   <span>ÖTV (matraha dahil)</span>
                   <span>{money(totals.specialTax)}</span>
                 </div>
               )}
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+              <label className="doc-footer-row muted" style={{ gap: '0.5rem' }}>
                 <span>
                   <input type="checkbox" checked={applyAccommodationTax}
                     onChange={(e) => setApplyAccommodationTax(e.target.checked)} disabled={isReadOnly} /> Konaklama Vergisi (%2)
                 </span>
                 <span>{money(totals.accAmount ?? 0)}</span>
               </label>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div className="doc-footer-row">
                 <span>Hesaplanan KDV</span>
                 <span>{money(totals.vat)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1.05rem' }}>
-                <span>Genel Toplam</span>
-                <span>
-                  {money(totals.grand)} {currency}
-                </span>
+              <div className="doc-footer-row grand">
+                <span>GENEL TOPLAM</span>
+                <span>{money(totals.grand)} {currency}</span>
               </div>
               {totals.withheld > 0 && (
                 <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-danger, #b91c1c)' }}>
+                  <div className="doc-footer-row" style={{ color: 'var(--color-danger, #b91c1c)' }}>
                     <span>Tevkif Edilen KDV (−)</span>
                     <span>{money(totals.withheld)}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                  <div className="doc-footer-row" style={{ fontWeight: 700 }}>
                     <span>Ödenecek Tutar</span>
                     <span>{money(totals.grand - totals.withheld)} {currency}</span>
                   </div>
@@ -1365,9 +1366,11 @@ export function SalesInvoiceFormPage() {
             </div>
           </div>
 
+          {(invoiceType === 'ISTISNA' || invoiceType === 'IHRACAT' || invoiceProfile === 'EARSIV') && (
+          <FormCard>
           {(invoiceType === 'ISTISNA' || invoiceType === 'IHRACAT') && (
-            <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-              <h4>İstisna / Özel Matrah Bilgisi (GİB)</h4>
+            <div style={{ marginBottom: '0.75rem' }}>
+              <h4 style={{ margin: '0 0 0.5rem' }}>İstisna / Özel Matrah Bilgisi (GİB)</h4>
               <label>
                 İstisna Gerekçe Kodu *
                 <select value={taxExemptionReasonCode} onChange={(e) => setTaxExemptionReasonCode(e.target.value)} disabled={isReadOnly} required>
@@ -1392,7 +1395,7 @@ export function SalesInvoiceFormPage() {
           )}
 
           {invoiceProfile === 'EARSIV' && (
-            <details className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
+            <details style={{ marginTop: '0.25rem' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 600 }}>e-Arşiv İnternet Satışı Bilgileri (opsiyonel)</summary>
               <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
                 <label>Web Adresi
@@ -1424,6 +1427,7 @@ export function SalesInvoiceFormPage() {
           )}
 
           </FormCard>
+          )}
           </fieldset>
 
           <div className="card-actions">

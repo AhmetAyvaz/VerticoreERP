@@ -307,7 +307,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     Revizyon No
                     <input type="number" min={0} value={revisionNo} onChange={(e) => setRevisionNo(e.target.value)} disabled={readOnly} />
                   </label>
-                  <label style={{ gridColumn: '1 / -1' }}>
+                  <label className="doc-col-2">
                     Teklif Koşulları / Teslimat / Garanti
                     <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={2} disabled={readOnly} style={{ width: '100%' }} />
                   </label>

@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 
 /**
  * bkz. PROGRESS madde 155 FAZ 4D (FRONTEND UI REFACTORING DIRECTIVE) — 4 satış formunun
- * (Teklif / Sipariş / İrsaliye / Fatura) ortak yapısı. KART BAŞLIĞI / NUMARA YAZILMAZ;
- * yalnızca temiz `.card` kutuları.
+ * (Teklif / Sipariş / İrsaliye / Fatura) ortak yapısı. KART BAŞLIĞI / NUMARA YAZILMAZ.
+ * Stiller `src/index.css` içinde `.doc-header*` / `.doc-footer*` altında.
  */
 
 /** Temiz kart — başlık/numara YOK. */
@@ -16,10 +16,9 @@ export function FormCard({ children, style }: { children: ReactNode; style?: Rea
 }
 
 /**
- * Üst panel: 2 kolonlu simetrik grid.
- *  - `left`  → dikey stack (Cari / Ödeme Tipi / Para Birimi)
- *  - `right` → 2 kolonlu iç grid (Tarih / Vade / Senaryo / Tip / Depo / PO No)
- *  - `bottom`→ tam genişlik (Not / Açıklama)
+ * Üst panel: sol dikey stack (Cari / Ödeme / Para Birimi) + sağ 2-kolonlu grid
+ * (Tarih / Vade / Senaryo / Tip …). `bottom` tam genişlik (Not / Açıklama).
+ * Tam genişlik kaplaması gereken sağ alanlar için `<label className="doc-col-2">`.
  */
 export function HeaderGrid({
   left,
@@ -31,79 +30,41 @@ export function HeaderGrid({
   bottom?: ReactNode
 }) {
   return (
-    <div style={{ display: 'grid', gap: '1.25rem' }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '1.5rem',
-          alignItems: 'start',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>{left}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.9rem' }}>
-          {right}
-        </div>
+    <>
+      <div className="doc-header">
+        <div className="doc-header-left">{left}</div>
+        <div className="doc-header-right">{right}</div>
       </div>
-      {bottom && <div>{bottom}</div>}
-    </div>
+      {bottom && <div className="doc-header-bottom">{bottom}</div>}
+    </>
   )
 }
 
-/**
- * Dip toplam paneli: sol taraf (toggle'lar vb.) + sağ taraf (sağa dayalı, dar özet kutusu).
- */
-export function FooterSummary({ leftSlot, children }: { leftSlot?: ReactNode; children: ReactNode }) {
+/** Dip toplam paneli: sağ alt, tek başına dar kart. */
+export function FooterSummary({ children }: { children: ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-      <div style={{ flex: 1, minWidth: 200 }}>{leftSlot}</div>
-      <div
-        style={{
-          width: '100%',
-          maxWidth: '28rem',
-          marginLeft: 'auto',
-          padding: '1rem',
-          background: 'var(--color-surface-alt, #F8FAFC)',
-          border: '1px solid var(--color-border, #E2E8F0)',
-          borderRadius: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.5rem',
-        }}
-      >
-        {children}
-      </div>
+    <div className="doc-footer">
+      <div className="doc-footer-card">{children}</div>
     </div>
   )
 }
 
-/** Dip toplam satırı: etiket solda, tutar sağda. */
+/** Dip toplam satırı. */
 export function SummaryRow({
   label,
   value,
-  strong,
+  grand,
   muted,
-  neg,
 }: {
   label: string
   value: string
-  strong?: boolean
+  grand?: boolean
   muted?: boolean
-  neg?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span style={{ color: muted ? 'var(--color-text-muted, #64748B)' : 'inherit' }}>{label}</span>
-      <span
-        style={{
-          fontVariantNumeric: 'tabular-nums',
-          fontWeight: strong ? 700 : 400,
-          fontSize: strong ? '1.125rem' : undefined,
-          color: strong ? 'var(--color-primary, #4F46E5)' : neg ? 'var(--color-danger, #dc2626)' : 'inherit',
-        }}
-      >
-        {value}
-      </span>
+    <div className={`doc-footer-row${grand ? ' grand' : muted ? ' muted' : ''}`}>
+      <span>{label}</span>
+      <span>{value}</span>
     </div>
   )
 }
