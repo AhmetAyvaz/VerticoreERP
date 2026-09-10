@@ -2943,7 +2943,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       - Testler: **526/526 backend yeşil** (sıfır regresyon) · `npm run build` + `tsc -b` temiz.
       - Commit'ler: `ada2156` · `350a298` · `d1ead79` · `3ccd124` · `abd8e85` · `e12a5ec` (motor fix)
         · `826fe34` (polish). **FAZ 9 KAPANDI.**
-    - **[~] FAZ 10 — ALAN KİLİTLEME, KISMİ IMPORT, İSKONTO KURALI, FATURA TEMİZLİĞİ**
+    - **[x] FAZ 10 — ALAN KİLİTLEME, KISMİ IMPORT, İSKONTO KURALI, FATURA TEMİZLİĞİ**
       (kullanıcı 2. "CRITICAL REFACTORING DIRECTIVE"; 6 clarification → hepsi önerilen seçenek)
       commit `601383f`:
       - **§1.B kısmi import** (`BelgeCagirModal`): `alreadyImportedLineIds` → `importedQtyByLineId`
@@ -2973,10 +2973,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       - **§4.B**: değişiklik yok — invoiced/dispatched_quantity zaten yalnız ONAY'da artıyor;
         Teklif→Sipariş FAZ 9'daki gibi Save'de kalıyor.
       - EK: Fatura'da İrsaliye/Sipariş kaleminin altına `🔗 SIP-…/IRS-…` kaynak rozeti (kullanıcı ek isteği).
-      - `npm run build` + `tsc -b` temiz. Backend derleme OK. Tam suite + canlı QA: BEKLİYOR.
-      - **NOT**: paylaşımlı test DB'sinde ürün 22 (Bardak) soft-delete edilmişti (16:38 oturum
-        aktivitesi veya non-transactional bir test) → geri yüklendi (`UPDATE products SET
-        is_deleted=false WHERE id=22`). madde 155 regresyonu DEĞİL.
+      - `npm run build` + `tsc -b` temiz, tam suite **529/529**.
+      - **CANLI TARAYICI QA (2026-09-10, `/sales/orders/new` + `/sales/invoices/form`):**
+        - §1.B kısmi import: teklif (2×10) → Sipariş'e 4 aktar → modal tekrar açıldığında
+          KALAN=6 + "FORMDA 4" rozeti, 2. kalem KALAN=10 (değişmedi) ✅
+        - §1.B birleştirme: aynı kalemden 3 daha aktar → TEK satır, miktar 4→**7** (2. satır YOK) ✅
+        - §1.A kilitleme (Sipariş): ürün+birim+fiyat+KDV+İSK1/2/3+İSK TL `disabled`; miktar
+          `enabled` + `max=10` (=sourceMaxQty); Lot/Seri açık ✅
+        - §2.A (Fatura): İrsaliye'den aktarılan satırda **miktar DAHİL** her şey `disabled`;
+          "🔗 IRS-2026-000054" kaynak rozeti ürün adının altında ✅
+        - §2.C: Fatura'da çift cari bar YOK (yalnız kolon-içi PartySummaryCard) ✅
+        - §2.B: "İrsaliye Bilgisi Ekle" checkbox/blok/akordiyon YOK; Fatura Tarihi editable ✅
+        - §2.A: "Fiyat Kaynağı" kolonu YOK ✅
+        - §3.A: zorunlu (*) etiketle aynı satırda ✅
+        - §3.C: Genel Toplam kalem kartının içinde ✅
+        - §3.D: Belge Çağır modalı pill sekmeli ✅
+      - **NOT**: paylaşımlı test DB'sinde ürün 22 (Bardak) soft-delete edilmişti → geri
+        yüklendi. madde 155 regresyonu DEĞİL. **FAZ 10 KAPANDI.**
 
 - [~] **madde 156 — GELEN e-BELGE ÇEKME MOTORU + FATURA/İRSALİYE LİSTELERİ "GİDEN/GELEN"**
   (kullanıcı: "gelen e-Fatura çekme özelliğini planla" + rename; 4 clarification →
@@ -3030,10 +3043,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Commit `8450823` (motor) + test/doc commit.
   - **Canlı tarayıcı QA (yapıldı):** sidebar "Giden Faturalar/İrsaliyeler" (SATIŞ) + "Gelen
     Faturalar/e-Belgeler/İrsaliyeler" (SATIN ALMA) doğru; "Gelen e-Belgeler" sayfası + boş-durum +
-    "0 bekleyen" rozeti render; `/api/purchases/inbound-edocuments` 200, `pending-count` {0}.
-    "Gelen Kutusunu Çek" gerçek Uyumsoft test endpoint'ine gidiyor → bu ortamdan timeout (WARN,
-    graceful, 500 DEĞİL). **Uyumsoft gelen-kutusu WSDL operasyon adları canlı bağlantıda
-    doğrulanmalı** (`inboxListOperation`/`inboxGetOperation`/... config'leriyle override edilir).
+    "0 bekleyen" rozeti render; `/api/purchases/inbound-edocuments` 200, `pending-count` {0};
+    "Gelen Faturalar" başlık/breadcrumb doğru. Servis iş mantığı `InboundEDocumentServiceIntegrationTest`
+    ile uçtan uca doğrulandı (staging→eşleme→otomatik TASLAK DRAFT fatura). Tam suite **533/533**.
+  - **[ ] AÇIK MADDE (ortam kısıtı — sonraya):** "Gelen Kutusunu Çek" gerçek Uyumsoft test
+    endpoint'ine gidiyor, bu geliştirme ortamından erişilemiyor → timeout (WARN, graceful, 500
+    DEĞİL). Uyumsoft **gelen-kutusu WSDL operasyon adları** (`GetInboxInvoiceList` /
+    `GetInboxInvoice` / `SetInvoiceTransferred` + e-İrsaliye karşılıkları) canlı bağlantıda
+    doğrulanıp gerekirse `inboxListOperation` / `inboxGetOperation` / `inboxMarkOperation` +
+    `inboxDespatch*` config değerleriyle düzeltilecek. Gerçek gelen belge çekme+ayrıştırma+import
+    akışı canlı entegratörle bir kez test edilecek. Konu tekrar açıldığında bu madde işlenip
+    işaretlenecek.
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
