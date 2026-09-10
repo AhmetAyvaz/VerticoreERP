@@ -3126,7 +3126,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **FAZ 4:** `Madde157PurchaseModuleTest` (3): kısmi→tam dönüşüm + iptal-revert, recalc
     (İsk3 + dip indirim: brüt 1000→satır net 810→dip 100→matrah 710→KDV 142→genel 852),
     non-financial DTO. `Madde135BolumBTest` non-financial akışa dönüştü. **Tam suite 535/535**,
-    `tsc -b` + `npm run build` temiz. Canlı tarayıcı QA: BEKLİYOR.
+    `tsc -b` + `npm run build` temiz.
+  - **CANLI TARAYICI QA (2026-09-10, commit `12cf87b` deploy):**
+    - "Yeni Satınalma Talebi" formu: Talep Eden = "admin" readonly-otomatik; Cari/Fiyat/KDV/İskonto/
+      Tutar/dip toplam **YOK**; grid = ürün+birim(ro)+fiili/kullanılabilir stok(ro)+talep miktarı+
+      açıklama. Kaydet → **STL-2026-000001** (temiz numaratör; eski data "STL-TAH-..." çift önekli).
+    - Akış: Taslak → Onaya Gönder (Onaya Gönderildi) → Onayla (Onaylandı) → "Siparişe Dönüştür".
+    - PO formu `?fromRequisition=`: Giriş Deposu prefill, "🔗 STL-2026-000001" rozeti; satır
+      ürün+birim `disabled`, miktar `max=8`, **Birim Fiyat editable**. İsk 1=10 + İsk 3=10 →
+      Brüt 800 → 1.İsk −80 → 3.İsk −72 → Matrah 648. Dip İndirim 48 → **KDV 120** (600×20%,
+      KDV'den önce) → **GENEL TOPLAM 720**. Kaydet → **SAS-2026-000009 720,00** (backend recalc
+      birebir); talep → **CONVERTED_TO_ORDER** (`converted_order_id`); item `ordered_quantity=8`.
+    - PO iptal → talep geri **APPROVED**, `remainingOrderQuantity=8` ✅.
+    - "Belge Çağır (Onaylı Talepler)" modal: 3 onaylı talep; kalem 3 aktar → satır kilitli
+      (fiyat serbest); modal tekrar → **"FORMDA 3" + KALAN 5** ✅.
+    - Ek dosya: `POST /api/purchases/orders/{id}/attachments` (multipart) → 200, liste doğrulandı.
+    - Menü SATIN ALMA: "Satınalma Talepleri" var; "Satınalma Teklif Listesi"/"Tedarikçi Teklifleri"/
+      "Kıyaslama Matrisi" YOK. **madde 157 KAPANDI.**
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
