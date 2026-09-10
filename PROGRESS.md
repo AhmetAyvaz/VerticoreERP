@@ -3212,6 +3212,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     → "FIXED_PRICE KDV dahil" checkbox (F4). Kampanya **"🧪 Canlı Simülatör"** kutusu madde 143
     FAZ 3'te zaten mevcut ve çalışıyor (`/api/v1/pricing/campaigns/simulate`) — doğrulandı.
     `api/types.ts` (`fixedExchangeRate`/`vatIncluded`/`isFoc`). `tsc` + `vite build` temiz.
+  - **CANLI TARAYICI QA (2026-09-10, admin, deploy sonrası):** **F6** — kademeye 0 fiyat +
+    Bedelsiz işaretsiz → kayıt reddi ("Ürün X için 0,00 fiyat girildi… 'Bedelsiz' kutusunu
+    işaretleyin"); Bedelsiz işaretli → kaydedildi; DTO `isFoc:true` round-trip. **F4** — liste
+    `vat_included=true`, KDV %20 ürün: qty 3 (liste 90) → net **75** = 90/1,20; qty 8 (liste 80)
+    → **66,67**. **F2** — kademeler 1-5/6-10/11-15, qty 20 → **"Kademe Boşluğu" rozeti** +
+    "en yakın alt kademe fiyatı uygulandı" mesajı, net 58,33 (75/1,20); qty 13 (kademe içi) →
+    rozet YOK. **F5** — `valid_to`'yu bugün 2 saat öncesine çekince qty 8 → `PRODUCT_CARD`
+    (net 100), liste UYGULANMADI (gün-bazlı mantık 23:59'a kadar geçerli sayardı). **F1** —
+    2 non-stackable kampanya: priority 1 + %5 vs priority 9 + %25 → **%25'lik (düşük priority)
+    kazandı** (`appliedCampaignId` = yüksek indirimli), net 100→75. **F8** — liste ekranında
+    yeşil "AKTİF" + amber "⚠️ BİTİŞE 5 GÜN VAR" rozeti; Sözleşme formunda "FIXED_PRICE KDV
+    dahil" checkbox; Kampanya formunda "🧪 Canlı Simülatör" paneli. Konsol hatasız. Test
+    verileri temizlendi. **madde 158 KAPANDI (8/8 faz).**
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
