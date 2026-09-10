@@ -129,14 +129,27 @@ public class CampaignEngine {
                 continue;
             }
 
-            // bkz. sınıf yorumu - non-stackable (exclusive) varsa YALNIZCA en yüksek öncelikli
-            // (küçük sayı) exclusive uygulanır; hiç exclusive yoksa TÜM stackable'lar sırayla
-            // (bileşik) uygulanır.
-            List<Campaign> exclusive = matching.stream().filter(c -> !Boolean.TRUE.equals(c.getIsStackable()))
-                    .sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
-            List<Campaign> toApply = !exclusive.isEmpty()
-                    ? List.of(exclusive.get(0))
-                    : matching.stream().sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
+            // bkz. PROGRESS madde 158 F1 (spec §2) - non-stackable (exclusive) varsa YALNIZCA
+            // MÜŞTERİYE EN YÜKSEK TOPLAM İNDİRİMİ sağlayan exclusive uygulanır (priority yalnızca
+            // eşitlik bozucu: küçük sayı öncelikli); hiç exclusive yoksa TÜM stackable'lar
+            // priority sırasıyla (bileşik) uygulanır.
+            List<Campaign> nonStackable = matching.stream()
+                    .filter(c -> !Boolean.TRUE.equals(c.getIsStackable())).toList();
+            List<Campaign> toApply;
+            if (!nonStackable.isEmpty()) {
+                BigDecimal before = r.getNetUnitPrice();
+                Campaign winner = nonStackable.stream()
+                        .max(Comparator
+                                .comparing((Campaign c) -> campaignLineDiscountValue(
+                                        rewardsByCampaign.getOrDefault(c.getId(), List.of()), before, qty))
+                                .thenComparing(c -> -c.getPriority())
+                                .thenComparing(Campaign::getId))
+                        .orElseThrow();
+                toApply = List.of(winner);
+            } else {
+                toApply = matching.stream()
+                        .sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
+            }
 
             boolean changed = false;
             for (Campaign c : toApply) {
@@ -286,11 +299,24 @@ public class CampaignEngine {
             return Optional.empty();
         }
 
-        List<Campaign> exclusive = matching.stream().filter(c -> !Boolean.TRUE.equals(c.getIsStackable()))
-                .sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
-        List<Campaign> toApply = !exclusive.isEmpty()
-                ? List.of(exclusive.get(0))
-                : matching.stream().sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
+        // bkz. PROGRESS madde 158 F1 (spec §2) - non-stackable sepet kampanyasında da MÜŞTERİYE
+        // EN YÜKSEK TOPLAM İNDİRİMİ sağlayan kazanır (priority eşitlik bozucu).
+        List<Campaign> nonStackable = matching.stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getIsStackable())).toList();
+        List<Campaign> toApply;
+        if (!nonStackable.isEmpty()) {
+            Campaign winner = nonStackable.stream()
+                    .max(Comparator
+                            .comparing((Campaign c) -> basketCampaignDiscount(
+                                    rewardsByCampaign.getOrDefault(c.getId(), List.of()), docNet))
+                            .thenComparing(c -> -c.getPriority())
+                            .thenComparing(Campaign::getId))
+                    .orElseThrow();
+            toApply = List.of(winner);
+        } else {
+            toApply = matching.stream()
+                    .sorted(Comparator.comparingInt(Campaign::getPriority).thenComparing(Campaign::getId)).toList();
+        }
 
         BigDecimal totalDiscount = BigDecimal.ZERO;
         BigDecimal remaining = docNet;
@@ -360,6 +386,53 @@ public class CampaignEngine {
             }
         }
         return !hasThreshold || thresholdMet;
+    }
+
+    /**
+     * bkz. PROGRESS madde 158 F1 (spec §2) - bir kampanyanın bu satırda müşteriye sağlayacağı
+     * TAHMİNİ toplam indirim DEĞERİ (para birimi cinsinden): birim başına yüzde/tutar indirimleri
+     * sırayla uygulanıp {@code qty} ile çarpılır; hediye ürün ödülü {@code salesPrice × giftQty}
+     * olarak eklenir. Yalnızca non-stackable kazananı seçmek için kullanılır (fiyat hesabına
+     * girmez - gerçek uygulama ana döngüde yapılır).
+     */
+    private BigDecimal campaignLineDiscountValue(List<CampaignReward> rewards, BigDecimal beforeUnitPrice, BigDecimal qty) {
+        BigDecimal running = beforeUnitPrice == null ? BigDecimal.ZERO : beforeUnitPrice;
+        BigDecimal perUnitDiscount = BigDecimal.ZERO;
+        BigDecimal giftValue = BigDecimal.ZERO;
+        for (CampaignReward rw : rewards) {
+            if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
+                BigDecimal d = running.multiply(rw.getDiscountRate()).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+                perUnitDiscount = perUnitDiscount.add(d);
+                running = running.subtract(d);
+            } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
+                BigDecimal d = running.min(rw.getDiscountAmount());
+                perUnitDiscount = perUnitDiscount.add(d);
+                running = running.subtract(d);
+            } else if (rw.getGiftProductId() != null) {
+                Product gp = productRepository.findById(rw.getGiftProductId()).orElse(null);
+                BigDecimal gq = rw.getGiftQuantity() != null && rw.getGiftQuantity().signum() > 0
+                        ? rw.getGiftQuantity() : BigDecimal.ONE;
+                if (gp != null && gp.getSalesPrice() != null) {
+                    giftValue = giftValue.add(gp.getSalesPrice().multiply(gq));
+                }
+            }
+        }
+        BigDecimal q = (qty == null || qty.signum() <= 0) ? BigDecimal.ONE : qty;
+        return perUnitDiscount.multiply(q).add(giftValue);
+    }
+
+    /** bkz. PROGRESS madde 158 F1 - bir sepet kampanyasının {@code base} matrah üzerinde
+     * üreteceği toplam indirim (yüzde + tutar ödülleri toplanır, matrahla sınırlanır). */
+    private BigDecimal basketCampaignDiscount(List<CampaignReward> rewards, BigDecimal base) {
+        BigDecimal disc = BigDecimal.ZERO;
+        for (CampaignReward rw : rewards) {
+            if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
+                disc = disc.add(base.multiply(rw.getDiscountRate()).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+            } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
+                disc = disc.add(rw.getDiscountAmount().min(base));
+            }
+        }
+        return disc.min(base);
     }
 
     /** bkz. test.md CRITICAL-1 - kampanyanın satır fiyatına gerçekten bir etki üreten en az bir

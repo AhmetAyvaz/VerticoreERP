@@ -3,6 +3,7 @@ package com.serp.domain.pricing;
 import com.serp.domain.pricing.PricingEnums.PriceListStatus;
 import com.serp.domain.pricing.PricingEnums.PriceType;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -56,6 +57,22 @@ public class PriceList {
 
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
+
+    /**
+     * bkz. PROGRESS madde 158 F3 (spec §3 S3) - sabit kur kilidi. {@code NULL} ise Pricing Engine
+     * günlük TCMB kurunu kullanır; doluysa liste para birimi → belge para birimi çevriminde bu
+     * kilitli kur uygulanır ({@code liste_fiyatı × fixed_exchange_rate}).
+     */
+    @Column(name = "fixed_exchange_rate", precision = 18, scale = 6)
+    private BigDecimal fixedExchangeRate;
+
+    /**
+     * bkz. PROGRESS madde 158 F4 (spec §3 S6) - {@code true} ise liste birim fiyatları KDV DAHİL
+     * girilmiştir; Pricing Engine hesaba almadan önce {@code fiyat / (1 + kdvOranı/100)} ile
+     * KDV HARİÇ'e normalize eder.
+     */
+    @Column(name = "vat_included", nullable = false)
+    private Boolean vatIncluded = false;
 
     /** bkz. PROGRESS madde 135 ([TC-FIYAT-003/004]) - kapsam: ALL | CUSTOMER_GROUP | REGION | SALES_CHANNEL. */
     @Column(name = "scope_type", nullable = false, length = 20)

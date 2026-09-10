@@ -60,6 +60,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PricingEngine {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PricingEngine.class);
+
     private static final int RAW_SCALE = 6;
 
     private final CommercialAgreementRepository agreementRepository;
@@ -220,6 +222,10 @@ public class PricingEngine {
         Long agreementId;
         Integer agreementVersion;
         String ruleSummary;
+        boolean tierGapWarning = false; // bkz. madde 158 F2
+        BigDecimal priceListFixedRate = null; // bkz. madde 158 F3 - fiyat listesi sabit kur kilidi
+        boolean priceListVatIncluded = false; // bkz. madde 158 F4
+        boolean priceListFocItem = false; // bkz. madde 158 F6
 
         if (fixedPrice != null) {
             baseCurrency = nz(fixedPrice.rule.getCurrency(), nz(fixedPrice.agreement.getCurrency(), targetCurrency)).toUpperCase();
@@ -230,6 +236,7 @@ public class PricingEngine {
             agreementId = fixedPrice.agreement.getId();
             agreementVersion = fixedPrice.agreement.getVersion();
             ruleSummary = summary(fixedPrice);
+            priceListVatIncluded = Boolean.TRUE.equals(fixedPrice.agreement.getVatIncluded());
         } else {
             PriceHit hit = resolvePriceList(companyId, priceType, product, lineBaseQty, docDate,
                     activeAgreements(companyId, priceType, in.getPartyType(), in.getPartyId(), docDate),
@@ -244,6 +251,14 @@ public class PricingEngine {
                 agreementVersion = null;
                 ruleSummary = hit.list.getName() + (hit.item.getMinimumQuantity() != null
                         ? " / kademe: " + strip(hit.item.getMinimumQuantity()) + "+" : "");
+                tierGapWarning = hit.tierGap;
+                priceListFixedRate = hit.list.getFixedExchangeRate();
+                priceListVatIncluded = Boolean.TRUE.equals(hit.list.getVatIncluded());
+                if (hit.tierGap) {
+                    log.warn("Kademe boşluğu: '{}' fiyat listesinde ürün #{} için {} miktarı hiçbir kademe "
+                            + "[min,max] aralığına düşmedi; en yakın alt kademe ({}+ birim) fiyatı uygulandı.",
+                            hit.list.getName(), product.getId(), strip(lineBaseQty), strip(hit.item.getMinimumQuantity()));
+                }
             } else {
                 basePriceBaseUnit = priceType == PriceType.SALES ? nz(product.getSalesPrice()) : nz(product.getPurchasePrice());
                 baseCurrency = "TRY";
@@ -256,9 +271,30 @@ public class PricingEngine {
             }
         }
 
-        BigDecimal exchangeRate = currencyService.rate(baseCurrency, targetCurrency, docDate);
-        BigDecimal basePriceTarget = currencyService.convert(basePriceBaseUnit, baseCurrency, targetCurrency, docDate)
-                .setScale(RAW_SCALE, RoundingMode.HALF_UP);
+        // ── (C.1) KDV Dahil → KDV Hariç normalizasyonu (spec §3 S6, madde 158 F4) ──
+        if (priceListVatIncluded) {
+            BigDecimal vatRate = priceType == PriceType.SALES
+                    ? nz(product.getSalesVatRate()) : nz(product.getPurchaseVatRate());
+            if (vatRate.signum() > 0) {
+                BigDecimal divisor = BigDecimal.ONE.add(
+                        vatRate.divide(new BigDecimal("100"), 10, RoundingMode.HALF_UP));
+                basePriceBaseUnit = basePriceBaseUnit.divide(divisor, RAW_SCALE + 2, RoundingMode.HALF_UP);
+            }
+        }
+
+        BigDecimal exchangeRate;
+        BigDecimal basePriceTarget;
+        if (priceListFixedRate != null && priceListFixedRate.signum() > 0
+                && !baseCurrency.equalsIgnoreCase(targetCurrency)) {
+            // bkz. PROGRESS madde 158 F3 (spec §3 S3) - fiyat listesi sabit kur kilidi: liste para
+            // birimi → belge para birimi çevrimi günlük TCMB kuru yerine listedeki kilitli kurla.
+            exchangeRate = priceListFixedRate;
+            basePriceTarget = basePriceBaseUnit.multiply(priceListFixedRate).setScale(RAW_SCALE, RoundingMode.HALF_UP);
+        } else {
+            exchangeRate = currencyService.rate(baseCurrency, targetCurrency, docDate);
+            basePriceTarget = currencyService.convert(basePriceBaseUnit, baseCurrency, targetCurrency, docDate)
+                    .setScale(RAW_SCALE, RoundingMode.HALF_UP);
+        }
 
         // ── (D) Discount chain (spec §4.3, RULE-005 sınırsız adım) ─────────
         List<Adjustment> adjustments = new ArrayList<>();
@@ -340,6 +376,12 @@ public class PricingEngine {
 
         // ── (F) Rozetler (spec §2) ────────────────────────────────────────
         buildBadges(r, fixedPrice, candidateRules, sourceType, ruleSummary, basePriceTarget, finalUnitPrice, targetCurrency);
+        if (tierGapWarning) {
+            // bkz. madde 158 F2 (spec §3 S1) - kademe boşluğunda alt kademeye düşüldü; kullanıcıya uyarı.
+            r.getBadges().add(new Badge("Kademe Boşluğu", "amber",
+                    "Girilen miktar tanımlı bir fiyat kademesine düşmedi; en yakın alt kademe fiyatı uygulandı."));
+            r.getValidationMessages().add("Kademe boşluğu: en yakın alt kademe fiyatı uygulandı.");
+        }
         return finish(r);
     }
 
@@ -495,11 +537,11 @@ public class PricingEngine {
             if (agr.getPriceListId() == null) {
                 continue;
             }
-            PriceListItem item = matchItem(agr.getPriceListId(), product, lineBaseQty, priceType, now);
-            if (item != null) {
+            TierMatch tm = matchItem(agr.getPriceListId(), product, lineBaseQty, priceType, now);
+            if (tm != null) {
                 PriceList pl = priceListRepository.findById(agr.getPriceListId()).orElse(null);
                 if (pl != null) {
-                    return new PriceHit(pl, item, agr.getId());
+                    return new PriceHit(pl, tm.item(), agr.getId(), tm.gap());
                 }
             }
         }
@@ -510,10 +552,10 @@ public class PricingEngine {
             if (custOpt.isPresent()) {
                 var cust = custOpt.get();
                 if (cust.getDefaultPriceListId() != null) {
-                    PriceListItem it = matchItem(cust.getDefaultPriceListId(), product, lineBaseQty, priceType, now);
-                    PriceList pl = it == null ? null : priceListRepository.findById(cust.getDefaultPriceListId()).orElse(null);
+                    TierMatch tm = matchItem(cust.getDefaultPriceListId(), product, lineBaseQty, priceType, now);
+                    PriceList pl = tm == null ? null : priceListRepository.findById(cust.getDefaultPriceListId()).orElse(null);
                     if (pl != null && PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
-                        return new PriceHit(pl, it, null);
+                        return new PriceHit(pl, tm.item(), null, tm.gap());
                     }
                 }
                 String[][] scopes = {
@@ -530,9 +572,9 @@ public class PricingEngine {
                         if (!PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
                             continue;
                         }
-                        PriceListItem it = matchItem(pl.getId(), product, lineBaseQty, priceType, now);
-                        if (it != null) {
-                            return new PriceHit(pl, it, null);
+                        TierMatch tm = matchItem(pl.getId(), product, lineBaseQty, priceType, now);
+                        if (tm != null) {
+                            return new PriceHit(pl, tm.item(), null, tm.gap());
                         }
                     }
                 }
@@ -543,26 +585,52 @@ public class PricingEngine {
                 companyId, priceType, PriceListStatus.ACTIVE)) {
             // bkz. test.md CODE-09 - sözleşme filtresiyle AYNI gün-bazlı geçerlilik semantiği.
             if (PricingValidityWindow.isActiveOn(def.getValidFrom(), def.getValidTo(), docDate)) {
-                PriceListItem item = matchItem(def.getId(), product, lineBaseQty, priceType, now);
-                if (item != null) {
-                    return new PriceHit(def, item, null);
+                TierMatch tm = matchItem(def.getId(), product, lineBaseQty, priceType, now);
+                if (tm != null) {
+                    return new PriceHit(def, tm.item(), null, tm.gap());
                 }
             }
         }
         return null;
     }
 
-    /** Fiyat listesindeki bu ürünün, temel-birim miktarına uyan kademe satırı (en dar kademe kazanır). */
-    private PriceListItem matchItem(Long priceListId, Product product, BigDecimal lineBaseQty, PriceType priceType, LocalDateTime now) {
-        return priceListItemRepository.findByPriceListIdInAndProductId(List.of(priceListId), product.getId()).stream()
+    /**
+     * Fiyat listesindeki bu ürünün, temel-birim miktarına uyan kademe satırı (en dar kademe kazanır).
+     *
+     * <p>bkz. PROGRESS madde 158 F2 (spec §3 S1 - "Tier Gap"): {@code lineBaseQty} hiçbir kademenin
+     * [min, max] aralığına düşmüyorsa (kademe boşluğu ya da tüm kademelerin üstünde) fiyat listesi
+     * ATLANMAZ - {@code min <= qty} olan en yüksek min'li kademeye düşülür ve {@code TierMatch.gap()}
+     * {@code true} işaretlenir (çağıran {@code log.warn} + uyarı rozeti üretir). Ürünün bu listede
+     * hiç kademesi yoksa {@code null} döner (cascade bir sonraki kaynağa geçer).
+     */
+    private TierMatch matchItem(Long priceListId, Product product, BigDecimal lineBaseQty, PriceType priceType, LocalDateTime now) {
+        List<PriceListItem> all = priceListItemRepository
+                .findByPriceListIdInAndProductId(List.of(priceListId), product.getId());
+        if (all.isEmpty()) {
+            return null;
+        }
+        Comparator<PriceListItem> byMinBase = Comparator
+                .comparing(it -> unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit()));
+
+        PriceListItem exact = all.stream()
                 .filter(it -> {
                     BigDecimal minBase = unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit());
                     BigDecimal maxBase = it.getMaximumQuantity() == null ? null
                             : unitConversion.toBaseQuantity(product, it.getMaximumQuantity(), it.getUnit());
                     return lineBaseQty.compareTo(minBase) >= 0 && (maxBase == null || lineBaseQty.compareTo(maxBase) <= 0);
                 })
-                .max(Comparator.comparing(it -> unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit())))
+                .max(byMinBase)
                 .orElse(null);
+        if (exact != null) {
+            return new TierMatch(exact, false);
+        }
+        // Kademe boşluğu / üst taşma: qty'den KÜÇÜK ya da eşit min'e sahip en yüksek min'li kademeye düş.
+        PriceListItem lower = all.stream()
+                .filter(it -> lineBaseQty.compareTo(
+                        unitConversion.toBaseQuantity(product, nz(it.getMinimumQuantity()), it.getUnit())) >= 0)
+                .max(byMinBase)
+                .orElse(null);
+        return lower == null ? null : new TierMatch(lower, true);
     }
 
     // ── Validation / rounding / badges ──────────────────────────────────────
@@ -668,11 +736,17 @@ public class PricingEngine {
         final PriceList list;
         final PriceListItem item;
         final Long viaAgreementId;
+        /** bkz. madde 158 F2 - kademe boşluğu nedeniyle alt kademeye düşüldü. */
+        final boolean tierGap;
 
-        PriceHit(PriceList list, PriceListItem item, Long viaAgreementId) {
+        PriceHit(PriceList list, PriceListItem item, Long viaAgreementId, boolean tierGap) {
             this.list = list;
             this.item = item;
             this.viaAgreementId = viaAgreementId;
+            this.tierGap = tierGap;
         }
     }
+
+    /** bkz. madde 158 F2 - {@link #matchItem} sonucu: bulunan kademe + boşluk (gap) bayrağı. */
+    private record TierMatch(PriceListItem item, boolean gap) {}
 }

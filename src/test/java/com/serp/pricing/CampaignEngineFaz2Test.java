@@ -174,7 +174,7 @@ class CampaignEngineFaz2Test {
     }
 
     @Test
-    void twoNonStackableCampaigns_onlyHighestPriorityWins() {
+    void twoNonStackableCampaigns_highestTotalDiscountWins() {
         Product p = product("100.00", null);
         CampaignDto a = campaign("PERCENTAGE", 5, false);
         CampaignRewardDto ra = new CampaignRewardDto();
@@ -182,15 +182,61 @@ class CampaignEngineFaz2Test {
         a.setRewards(List.of(ra));
         campaignService.create(COMPANY, a);
 
-        CampaignDto b = campaign("PERCENTAGE", 1, false); // daha küçük = daha öncelikli
+        CampaignDto b = campaign("PERCENTAGE", 1, false); // daha küçük priority ama daha çok indirim de var
         CampaignRewardDto rb = new CampaignRewardDto();
         rb.setDiscountRate(new BigDecimal("30"));
         b.setRewards(List.of(rb));
         CampaignDto createdB = campaignService.create(COMPANY, b);
 
         LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null));
-        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("70.00"); // yalnızca %30 (b) uygulandı
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("70.00"); // %30 (b) - en yüksek toplam indirim
         assertThat(r.getAppliedCampaignId()).isEqualTo(createdB.getId());
+    }
+
+    /** bkz. PROGRESS madde 158 F1 (spec §2) - non-stackable çakışmasında priority DEĞİL, müşteriye
+     * en yüksek TOPLAM İNDİRİMİ sağlayan kampanya kazanır. Yüksek öncelikli (priority=1) kampanya
+     * daha AZ indirim veriyorsa, düşük öncelikli (priority=9) ama daha yüksek indirimli kazanır. */
+    @Test
+    void twoNonStackableCampaigns_lowerPriorityButBiggerDiscountWins() {
+        Product p = product("1000.00", null);
+
+        CampaignDto highPriorityLowDiscount = campaign("PERCENTAGE", 1, false); // öncelikli ama %5
+        CampaignRewardDto r1 = new CampaignRewardDto();
+        r1.setDiscountRate(new BigDecimal("5"));
+        highPriorityLowDiscount.setRewards(List.of(r1));
+        campaignService.create(COMPANY, highPriorityLowDiscount);
+
+        CampaignDto lowPriorityHighDiscount = campaign("PERCENTAGE", 9, false); // az öncelikli ama %25
+        CampaignRewardDto r2 = new CampaignRewardDto();
+        r2.setDiscountRate(new BigDecimal("25"));
+        lowPriorityHighDiscount.setRewards(List.of(r2));
+        CampaignDto winner = campaignService.create(COMPANY, lowPriorityHighDiscount);
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null));
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("750.00"); // %25 uygulandı (priority DEĞİL)
+        assertThat(r.getAppliedCampaignId()).isEqualTo(winner.getId());
+    }
+
+    /** İki non-stackable kampanya AYNI indirimi veriyorsa priority (küçük sayı) eşitliği bozar. */
+    @Test
+    void twoNonStackableCampaigns_equalDiscount_priorityBreaksTie() {
+        Product p = product("200.00", null);
+
+        CampaignDto lowPrio = campaign("PERCENTAGE", 8, false);
+        CampaignRewardDto rl = new CampaignRewardDto();
+        rl.setDiscountRate(new BigDecimal("10"));
+        lowPrio.setRewards(List.of(rl));
+        campaignService.create(COMPANY, lowPrio);
+
+        CampaignDto highPrio = campaign("PERCENTAGE", 2, false);
+        CampaignRewardDto rh = new CampaignRewardDto();
+        rh.setDiscountRate(new BigDecimal("10"));
+        highPrio.setRewards(List.of(rh));
+        CampaignDto winner = campaignService.create(COMPANY, highPrio);
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null));
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("180.00");
+        assertThat(r.getAppliedCampaignId()).isEqualTo(winner.getId());
     }
 
     /** bkz. test.md CRITICAL-1 - etkin ödülü olmayan (eski bozuk veri: negatif oran) non-stackable

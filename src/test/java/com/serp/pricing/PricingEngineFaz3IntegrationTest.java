@@ -101,6 +101,49 @@ class PricingEngineFaz3IntegrationTest {
         assertThat(r.getPriceSourceId()).isEqualTo(pl.getId());
     }
 
+    /** bkz. PROGRESS madde 158 F2 (spec §3 S1 - Tier Gap): kademe boşluğunda fiyat listesi
+     * ATLANMAZ; qty'den küçük en yüksek min'li kademeye düşülür + "Kademe Boşluğu" uyarı rozeti.
+     * Tüm kademelerin ÜSTÜNDE kalan miktar da aynı şekilde son (bounded) kademeye düşer. */
+    @Test
+    void tierGap_fallsBackToNearestLowerTier_withWarningBadge() {
+        Product p = product("5000.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        item(pl.getId(), p.getId(), null, "1", "10", "100.0000");   // Kademe 1
+        item(pl.getId(), p.getId(), null, "20", "50", "80.0000");   // Kademe 2 (1 ile 2 arası BOŞLUK: 11..19)
+        flush();
+
+        // qty 15 -> boşlukta -> Kademe 1'e (1..10, 100 TL) düşer + uyarı
+        LineResult gap = engine.calculate(COMPANY, line(p.getId(), "15", null, "SALES", "CUSTOMER", 1L));
+        assertThat(gap.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(gap.getNetUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(gap.getBadges()).anySatisfy(b -> assertThat(b.getText()).isEqualTo("Kademe Boşluğu"));
+        assertThat(gap.getValidationMessages()).anyMatch(m -> m.contains("Kademe boşluğu"));
+
+        // qty 999 -> tüm kademelerin üstünde -> en yüksek min'li kademe (20..50, 80 TL) + uyarı
+        LineResult over = engine.calculate(COMPANY, line(p.getId(), "999", null, "SALES", "CUSTOMER", 1L));
+        assertThat(over.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(over.getNetUnitPrice()).isEqualByComparingTo("80.00");
+        assertThat(over.getBadges()).anySatisfy(b -> assertThat(b.getText()).isEqualTo("Kademe Boşluğu"));
+
+        // qty 5 -> Kademe 1 içinde -> uyarı YOK
+        LineResult exact = engine.calculate(COMPANY, line(p.getId(), "5", null, "SALES", "CUSTOMER", 1L));
+        assertThat(exact.getNetUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(exact.getBadges()).noneSatisfy(b -> assertThat(b.getText()).isEqualTo("Kademe Boşluğu"));
+    }
+
+    /** Miktar EN DÜŞÜK kademenin bile altındaysa (hiç kademe min &le; qty değil) fiyat listesi
+     * gerçekten atlanır - cascade ürün kartına düşer (mevcut davranış korunur). */
+    @Test
+    void belowLowestTier_stillFallsThroughToProductCard() {
+        Product p = product("5000.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        item(pl.getId(), p.getId(), null, "10", "50", "80.0000");
+        flush();
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "3", null, "SALES", "CUSTOMER", 1L));
+        assertThat(r.getPriceSourceType()).isEqualTo("PRODUCT_CARD");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("5000.00");
+    }
+
     @Test
     void priceListItem_inSecondaryUnit_normalizedToBase_andTierConvertedToBase() {
         // ürün: ana ADET, ikincil KOLI = 12 ADET. Liste satırı KOLİ biriminde fiyatlı.
@@ -426,6 +469,98 @@ class PricingEngineFaz3IntegrationTest {
         assertThat(r.getCurrency()).isEqualTo("TRY");
         assertThat(r.getExchangeRate()).isEqualByComparingTo("40");
         assertThat(r.getNetUnitPrice()).isEqualByComparingTo("1000.00"); // 25 USD * 40
+    }
+
+    /** bkz. PROGRESS madde 158 F3 (spec §3 S3) - fiyat listesi sabit kur kilidi: EUR liste, TRY
+     * belge. {@code fixed_exchange_rate} doluysa günlük TCMB kuru YERİNE kilitli kur uygulanır. */
+    @Test
+    void priceList_fixedExchangeRateLock_overridesDailyRate() {
+        seedRate("EUR", DATE, "35.00"); // günlük kur 35
+        Product p = product("9999.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        pl.setCurrency("EUR");
+        pl.setFixedExchangeRate(new BigDecimal("45.000000")); // KİLİTLİ kur 45
+        priceListRepository.save(pl);
+        PriceListItem it = item(pl.getId(), p.getId(), null, "1", null, "25.0000");
+        it.setCurrency("EUR");
+        priceListItemRepository.save(it);
+        flush();
+
+        LineInput in = line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L);
+        in.setTargetCurrency("TRY");
+        LineResult r = engine.calculate(COMPANY, in);
+        assertThat(r.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(r.getExchangeRate()).isEqualByComparingTo("45");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("1125.00"); // 25 EUR × 45 (kilitli)
+    }
+
+    /** Sabit kur YOKSA günlük TCMB kuru kullanılır (mevcut davranış korunur). */
+    @Test
+    void priceList_noFixedRate_usesDailyRate() {
+        seedRate("EUR", DATE, "35.00");
+        Product p = product("9999.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        pl.setCurrency("EUR");
+        priceListRepository.save(pl);
+        PriceListItem it = item(pl.getId(), p.getId(), null, "1", null, "25.0000");
+        it.setCurrency("EUR");
+        priceListItemRepository.save(it);
+        flush();
+
+        LineInput in = line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L);
+        in.setTargetCurrency("TRY");
+        LineResult r = engine.calculate(COMPANY, in);
+        assertThat(r.getExchangeRate()).isEqualByComparingTo("35");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("875.00"); // 25 EUR × 35 (günlük)
+    }
+
+    /** bkz. PROGRESS madde 158 F4 (spec §3 S6) - KDV DAHİL fiyat listesi: engine iç hesaba
+     * girmeden önce {@code fiyat / (1 + kdvOranı/100)} ile KDV HARİÇ'e normalize eder. */
+    @Test
+    void priceList_vatIncluded_normalizedToVatExcluded() {
+        Product p = product("9999.00", null);
+        p.setSalesVatRate(new BigDecimal("20"));
+        productRepository.save(p);
+        PriceList pl = defaultList(PriceType.SALES);
+        pl.setVatIncluded(true);
+        priceListRepository.save(pl);
+        item(pl.getId(), p.getId(), null, "1", null, "120.0000"); // KDV DAHİL 120
+        flush();
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L));
+        assertThat(r.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("100.00"); // 120 / 1.20
+    }
+
+    /** KDV DAHİL sözleşme FIXED_PRICE değeri de normalize edilir; iskonto yüzdeleri değişmez. */
+    @Test
+    void agreement_vatIncludedFixedPrice_normalized_thenDiscountApplied() {
+        Product p = product("9999.00", null);
+        p.setSalesVatRate(new BigDecimal("10"));
+        productRepository.save(p);
+        CommercialAgreement a = agreement("AGR-F4-VATINC", AgreementPartyType.CUSTOMER, 540L, 100);
+        a.setVatIncluded(true);
+        a.addRule(rule(RuleScopeType.PRODUCT, p.getId(), PricingRuleType.FIXED_PRICE, "110.0000", 1)); // KDV DAHİL
+        a.addRule(rule(RuleScopeType.PRODUCT, p.getId(), PricingRuleType.DISCOUNT_PERCENT, "10", 2));
+        agreementRepository.save(a);
+        flush();
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null, "SALES", "CUSTOMER", 540L));
+        // 110 / 1.10 = 100 (KDV hariç) -> %10 iskonto -> 90
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("90.00");
+    }
+
+    /** Varsayılan (vat_included = false) davranış: normalizasyon YOK (mevcut testler korunur). */
+    @Test
+    void priceList_vatExcludedDefault_noNormalization() {
+        Product p = product("9999.00", null);
+        p.setSalesVatRate(new BigDecimal("20"));
+        productRepository.save(p);
+        PriceList pl = defaultList(PriceType.SALES);
+        priceListRepository.save(pl);
+        item(pl.getId(), p.getId(), null, "1", null, "120.0000");
+        flush();
+        assertThat(net(p, "1")).isEqualByComparingTo("120.00");
     }
 
     // ── validation actions (parametric) ────────────────────────────────────

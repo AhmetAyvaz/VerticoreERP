@@ -27,6 +27,10 @@ public final class PricingAdminDtos {
         private String status;      // DRAFT | ACTIVE | PASSIVE | EXPIRED
         private Integer priority;
         private Boolean isDefault;
+        /** bkz. PROGRESS madde 158 F3 (spec §3 S3) - sabit kur kilidi (NULL = günlük kur). */
+        private BigDecimal fixedExchangeRate;
+        /** bkz. PROGRESS madde 158 F4 (spec §3 S6) - liste fiyatları KDV dahil mi? */
+        private Boolean vatIncluded;
         private Integer itemCount;  // salt-okunur
         private List<PriceListItemDto> items = new ArrayList<>();
     }
@@ -44,6 +48,8 @@ public final class PricingAdminDtos {
         private BigDecimal maximumQuantity;
         private BigDecimal unitPrice;
         private String currency;
+        /** bkz. PROGRESS madde 158 F6 (spec §3 S9) - açık 0 fiyat = bedelsiz/FOC (uyarı by-pass). */
+        private Boolean isFoc;
     }
 
     @Getter
@@ -64,6 +70,8 @@ public final class PricingAdminDtos {
         private Integer priority;
         private String status;
         private String notes;
+        /** bkz. PROGRESS madde 158 F4 (spec §3 S6) - FIXED_PRICE kural değerleri KDV dahil mi? */
+        private Boolean vatIncluded;
         private Long approvedBy;
         private LocalDateTime approvedAt;
         private List<AgreementRuleDto> rules = new ArrayList<>();

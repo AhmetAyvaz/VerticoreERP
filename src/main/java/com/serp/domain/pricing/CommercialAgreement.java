@@ -51,6 +51,14 @@ public class CommercialAgreement {
     @Column(nullable = false, length = 3)
     private String currency = "TRY";
 
+    /**
+     * bkz. PROGRESS madde 158 F4 (spec §3 S6) - {@code true} ise sözleşmenin FIXED_PRICE kural
+     * değerleri KDV DAHİL'dir; Pricing Engine {@code değer / (1 + kdvOranı/100)} ile KDV
+     * HARİÇ'e normalize eder (iskonto yüzdeleri KDV'den bağımsızdır - etkilenmez).
+     */
+    @Column(name = "vat_included", nullable = false)
+    private Boolean vatIncluded = false;
+
     @Column(name = "valid_from", nullable = false)
     private LocalDateTime validFrom;
 

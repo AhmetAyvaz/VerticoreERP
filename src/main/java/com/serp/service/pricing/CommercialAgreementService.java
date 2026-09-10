@@ -155,6 +155,7 @@ public class CommercialAgreementService {
         copy.setValidTo(src.getValidTo());
         copy.setPriority(src.getPriority());
         copy.setNotes(src.getNotes());
+        copy.setVatIncluded(src.getVatIncluded()); // bkz. madde 158 F4
         copy.setStatus(AgreementStatus.DRAFT);
         copy.setCreatedAt(LocalDateTime.now());
         copy.setUpdatedAt(LocalDateTime.now());
@@ -293,6 +294,9 @@ public class CommercialAgreementService {
         if (dto.getNotes() != null) {
             a.setNotes(dto.getNotes());
         }
+        if (dto.getVatIncluded() != null) {
+            a.setVatIncluded(dto.getVatIncluded()); // bkz. madde 158 F4
+        }
     }
 
     private void replaceRules(CommercialAgreement a, List<AgreementRuleDto> rules) {
@@ -350,6 +354,7 @@ public class CommercialAgreementService {
         d.setPriority(a.getPriority());
         d.setStatus(effectiveStatus(a).name());
         d.setNotes(a.getNotes());
+        d.setVatIncluded(a.getVatIncluded());
         d.setApprovedBy(a.getApprovedBy());
         d.setApprovedAt(a.getApprovedAt());
         if (withRules) {

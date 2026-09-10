@@ -241,6 +241,14 @@ public class PriceListService {
         if (dto.getIsDefault() != null) {
             pl.setIsDefault(dto.getIsDefault());
         }
+        // bkz. PROGRESS madde 158 F3 - sabit kur kilidi (null = temizle / günlük kur).
+        if (dto.getFixedExchangeRate() != null && dto.getFixedExchangeRate().signum() <= 0) {
+            throw new BusinessRuleViolationException("Sabit kur pozitif olmalıdır (boş bırakılırsa günlük kur kullanılır).");
+        }
+        pl.setFixedExchangeRate(dto.getFixedExchangeRate());
+        if (dto.getVatIncluded() != null) {
+            pl.setVatIncluded(dto.getVatIncluded());
+        }
     }
 
     private PriceListDto toDto(PriceList pl, boolean withItems) {
@@ -255,6 +263,8 @@ public class PriceListService {
         d.setStatus(effectiveStatus(pl).name());
         d.setPriority(pl.getPriority());
         d.setIsDefault(pl.getIsDefault());
+        d.setFixedExchangeRate(pl.getFixedExchangeRate());
+        d.setVatIncluded(pl.getVatIncluded());
         d.setItemCount((int) itemRepository.countByPriceListId(pl.getId()));
         if (withItems) {
             List<PriceListItem> items = itemRepository.findByPriceListIdOrderByProductIdAscMinimumQuantityAsc(pl.getId());

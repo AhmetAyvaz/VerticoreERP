@@ -3162,6 +3162,37 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - Menü SATIN ALMA: "Satınalma Talepleri" var; "Satınalma Teklif Listesi"/"Tedarikçi Teklifleri"/
       "Kıyaslama Matrisi" YOK. **madde 157 KAPANDI.**
 
+- [~] **madde 158 — PRICING & CAMPAIGN ENGINE: SPEC-UYUM BOŞLUK KAPATMA** (kullanıcı: "Advanced
+  Pricing, Contracts, and Campaigns Engine" spec'i; mevcut madde 126/131/143 motoruyla fark
+  analizi → yalnızca 8 gerçek boşluk sırayla refactor edilir, mevcut 110+ pricing testi KORUNUR,
+  her düzeltmeden sonra tam suite yeşil doğrulanır). Fazlar arka arkaya (per-faz onay yok).
+  - **[x] F1 — Non-stackable kampanya seçimi:** "en yüksek öncelik (küçük priority)" → **"müşteriye
+    en yüksek toplam indirim sağlayan"** kampanya kazanır (priority yalnızca eşitlik bozucu).
+    `CampaignEngine.applyCampaigns` (satır) + `resolveBasketCampaign` (sepet); yeni helper
+    `campaignLineDiscountValue` / `basketCampaignDiscount`. `CampaignEngineFaz2Test` +2
+    (düşük-priority-yüksek-indirim kazanır; eşit indirimde priority bozar). Suite 539/539.
+  - **[x] F2 — Kademe boşluğu (Tier Gap):** `PricingEngine.matchItem` → `TierMatch(item, gap)`;
+    boşlukta / tüm kademelerin üstünde qty'den ≤ olan en yüksek min'li kademeye düşer,
+    `log.warn` + "Kademe Boşluğu" amber rozeti + validationMessage. EN DÜŞÜK kademenin de
+    altındaysa yine cascade devam eder (ürün kartı). `PricingEngineFaz3IntegrationTest` +2.
+    Suite 541/541 (bir false-alarm: eşzamanlı `mvn compile` sırasında Faz5 `NoClassDefFound`).
+  - **[x] F3 — Fiyat listesi sabit kur kilidi:** `price_lists.fixed_exchange_rate` (V159, nullable);
+    `PriceList.fixedExchangeRate`; `PricingEngine` PRICE_LIST kaynağında + baseCurrency≠target
+    ise günlük TCMB yerine kilitli kur (`fiyat × fixed_rate`). `PriceListDto` + `PriceListService`
+    (pozitif kontrol). `PricingEngineFaz3IntegrationTest` +2.
+  - **[x] F4 — KDV Dahil/Hariç normalizasyonu:** `price_lists.vat_included` + `commercial_agreements.vat_included`
+    (V160, default false → sıfır davranış değişikliği); `PricingEngine` (C.1) kaynak KDV dahilse
+    `fiyat / (1 + kdvOranı/100)` ile normalize (ürün `salesVatRate`/`purchaseVatRate`). DTO +
+    her iki servis + `createNewVersion` klonu. `PricingEngineFaz3IntegrationTest` +3.
+    **F1-F4 birleşik tam suite 544/544, BUILD SUCCESS.**
+  - **F5 — `TIMESTAMPTZ` (UTC) geçerlilik kıyası:** gün-bazlı → UTC zaman-damgalı.
+  - **F6 — 0 fiyat / Bedelsiz (FOC) güvenlik uyarısı (`is_foc`):** 0 fiyat + `is_foc=false` →
+    kayıt reddi; `is_foc=true` → bedelsiz kalem (min-fiyat by-pass).
+  - **F7 — Kısmi iade kampanya recalc:** iade eşiği altına düşünce hediye ürünü kaldıran/
+    ücretlendiren parametrik mantık (mevcut "tespit + audit, oto-borç YOK" davranışı default).
+  - **F8 — UI:** Fiyat Listesi "⚠️ Bitişe X Gün Var" rozeti + Kampanya "Canlı Simülatör" kutusu
+    kontrol/tamamlama.
+
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
   Uyumsoft belge-id plumbing ✅, istek/yanıt XML loglama ✅, PKZip ✅, V150/V151 migration ✅,
