@@ -75,6 +75,8 @@ public class PricingEngine {
     private final PricingValidationService validationService;
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.CustomerRepository customerRepository;
+    // bkz. PROGRESS madde 158 - Grup Bazlı Anlaşma: doğrudan anlaşma yoksa tedarikçinin grubuna düşülür.
+    private final com.serp.repository.SupplierRepository supplierRepository;
     // bkz. PROGRESS madde 143 - Kampanya katmanı, calculateBatch() sonunda additive olarak
     // çağrılır (bkz. CampaignEngine sınıf yorumu - bu sınıfın iç zincirine HİÇ dokunmaz).
     private final CampaignEngine campaignEngine;
@@ -95,8 +97,10 @@ public class PricingEngine {
             PricingValidationService validationService,
             SystemParameterService systemParameterService,
             com.serp.repository.CustomerRepository customerRepository,
+            com.serp.repository.SupplierRepository supplierRepository,
             CampaignEngine campaignEngine) {
         this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
         this.campaignEngine = campaignEngine;
         this.agreementRepository = agreementRepository;
         this.ruleRepository = ruleRepository;
@@ -449,6 +453,28 @@ public class PricingEngine {
                 || (priceType == PriceType.PURCHASE && pt != AgreementPartyType.SUPPLIER)) {
             return List.of();
         }
+
+        // 1) Cariye DOĞRUDAN bağlı anlaşma
+        List<CommercialAgreement> direct = fetchActiveAgreements(companyId, pt, partyId, docDate);
+        if (!direct.isEmpty()) {
+            return direct;
+        }
+
+        // 2) bkz. PROGRESS madde 158 (Grup Bazlı Anlaşma) - doğrudan anlaşma yoksa carinin bağlı
+        // olduğu grubun grup anlaşmasına düşülür (spec §1 STAGE 1 -> grup kademesi).
+        AgreementPartyType groupPt = priceType == PriceType.SALES
+                ? AgreementPartyType.CUSTOMER_GROUP : AgreementPartyType.SUPPLIER_GROUP;
+        Long groupId = priceType == PriceType.SALES
+                ? customerRepository.findById(partyId).map(c -> c.getCustomerGroupId()).orElse(null)
+                : supplierRepository.findById(partyId).map(s -> s.getSupplierGroupId()).orElse(null);
+        if (groupId == null) {
+            return List.of();
+        }
+        return fetchActiveAgreements(companyId, groupPt, groupId, docDate);
+    }
+
+    private List<CommercialAgreement> fetchActiveAgreements(
+            Long companyId, AgreementPartyType pt, Long partyId, LocalDate docDate) {
         return agreementRepository
                 .findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(companyId, pt, partyId, AgreementStatus.ACTIVE)
                 .stream()

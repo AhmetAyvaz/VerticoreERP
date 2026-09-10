@@ -3250,6 +3250,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       3-kolon grid + tam-genişlik input, boş-durum→tablo geçişi, `FormPageHeader` Kaydet →
       submit + bildirim + liste dönüşü, kırpılmayan liste başlıkları doğrulandı. Konsol hatasız.
       `tsc` + `vite build` temiz. Test verileri temizlendi.
+  - **[x] UX + İŞ MANTIĞI DÜZELTMELERİ (2026-09-10, kullanıcı direktifi):**
+    - **Otomatik kod:** Fiyat Listesi `Kod` → salt-okunur, boşsa backend `PRC-{yıl}-NNNNNN` üretir
+      (`PriceListService.resolveCode` + `countByCompanyIdAndCodeStartingWithIgnoreCase`); Kampanya
+      `Kampanya Kodu` → salt-okunur, boşsa `KMP-{yıl}-NNNNNN` (`CampaignService.resolveCode`).
+      FE: alan `disabled` + placeholder "Otomatik atanacak (…)", payload'da yeni kayıtta `code: undefined`.
+    - **Helper text'ler:** Öncelik (küçük sayı = yüksek öncelik), Kademeli Fiyat (varsayılan 1–∞
+      tüm miktarlar; aralık değiştir), Kademe Bazı (satır mı belge toplam mı) — 3 forma eklendi.
+    - **KAPSAM etiket netleştirme:** "Ürün Grubu" KALDIRILMADI (Kategori ile aynı değil) — dropdown
+      "Kategori (Tam Eşleşme)" + "Kategori + Alt Kategoriler" olarak yeniden adlandırıldı,
+      dinamik placeholder + option-title hint. "Marka" kapsamı: kullanıcı isteğiyle ATLANDI.
+    - **Grup Bazlı Anlaşma (yeni modül):** `AgreementPartyType` + `CUSTOMER_GROUP`/`SUPPLIER_GROUP`;
+      `commercial_agreements.party_type` `varchar(10)→(20)` (V164). `CommercialAgreementService`
+      grup taraf tipini doğrular (`PartyGroupRepository`), grup adını çözer; `list(companyId, scope)`
+      PARTY/GROUP filtresi. **`PricingEngine.activeAgreements`:** cariye DOĞRUDAN anlaşma yoksa
+      carinin/tedarikçinin bağlı olduğu grubun (`customer.customerGroupId` / `supplier.supplierGroupId`)
+      grup anlaşmasına düşer (doğrudan anlaşma her zaman gölgeler — çakışma/ambiguity yok).
+      FE: `AgreementDetailPage`/`AgreementsPage` `group` prop'lu (Grup Tipi = Müşteri/Tedarikçi
+      Grubu; grup listesi `/api/customer-groups`|`/api/supplier-groups`); rota `/pricing/group-agreements`
+      (+`/new`+`/:id`); menü "Grup Bazlı Anlaşmalar". `Madde158GroupAgreementTest` (5): grup
+      fallback, doğrudan-gölgeler, grupsuz cari, geçersiz grup id reddi, servis kabul+list filtresi.
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,

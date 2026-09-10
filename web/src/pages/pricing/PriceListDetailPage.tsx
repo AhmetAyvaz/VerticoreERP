@@ -73,7 +73,8 @@ export function PriceListDetailPage() {
     setSaving(true)
     try {
       const payload = {
-        code: code.trim(),
+        // bkz. PROGRESS madde 158 — "Kod" elle girilmez; yeni kayıtta backend PRC-{yıl}-NNNNNN üretir.
+        code: id ? code.trim() : undefined,
         name: name.trim(),
         priceType,
         currency,
@@ -132,8 +133,13 @@ export function PriceListDetailPage() {
           <FormSectionCard icon={Tag} title="Liste Bilgileri">
             <div className="form-grid-3">
               <label>
-                Kod <span style={{ color: 'var(--color-danger)' }}>*</span>
-                <input value={code} onChange={(e) => setCode(e.target.value)} required disabled={!!id} />
+                Kod
+                <input
+                  value={id ? code : ''}
+                  disabled
+                  placeholder="Otomatik atanacak (PRC-...)"
+                  title="Kod kayıt sırasında otomatik üretilir."
+                />
               </label>
               <label>
                 Ad <span style={{ color: 'var(--color-danger)' }}>*</span>
@@ -153,6 +159,10 @@ export function PriceListDetailPage() {
               <label>
                 Öncelik
                 <input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
+                <span className="form-hint">
+                  Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Aynı ürün için birden fazla
+                  aktif liste varsa önceliği yüksek olan kullanılır.
+                </span>
               </label>
               <label>
                 Durum
@@ -192,7 +202,11 @@ export function PriceListDetailPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={ListTree} title={`Kademeli Fiyat Satırları (${rows.length})`}>
+          <FormSectionCard
+            icon={ListTree}
+            title={`Kademeli Fiyat Satırları (${rows.length})`}
+            description="Varsayılan kademe (Min 1 – Maks ∞) tüm miktarlar için geçerlidir. Miktara göre farklı fiyat vermek için Min./Maks. Miktar aralıklarını değiştirin (örn. 1–9, 10–49, 50+)."
+          >
             {rows.length === 0 ? (
               <div className="matrix-empty">
                 <p>Henüz fiyat kademesi eklenmedi. Başlamak için "+ Kademe Ekle" butonuna basın.</p>

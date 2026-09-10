@@ -29,6 +29,9 @@ public interface PriceListRepository extends JpaRepository<PriceList, Long> {
 
     boolean existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(Long companyId, String code);
 
+    /** bkz. PROGRESS madde 158 — otomatik kod üretimi (PRC-{yıl}-NNNNNN). */
+    long countByCompanyIdAndCodeStartingWithIgnoreCase(Long companyId, String codePrefix);
+
     List<PriceList> findByCompanyIdAndPriceTypeAndStatusAndIsDeletedFalse(
             Long companyId, PriceType priceType, PriceListStatus status);
 

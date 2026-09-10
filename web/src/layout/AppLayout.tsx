@@ -156,6 +156,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
   '/pricing/price-lists': ListTree,
   '/pricing/agreements': FileSignature,
+  '/pricing/group-agreements': FileSignature,
   '/pricing/rules': SlidersHorizontal,
   '/pricing/history': History,
   // bkz. PROGRESS madde 143 - Kampanya (additive katman).
@@ -376,6 +377,7 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4/6).
   '/pricing/price-lists',
   '/pricing/agreements',
+  '/pricing/group-agreements',
   '/pricing/history',
   '/pricing/campaigns',
   // bkz. PROGRESS madde 128 - e-Defter Listesi (Muhasebe > İşlemler).

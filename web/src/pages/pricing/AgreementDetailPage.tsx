@@ -2,7 +2,16 @@ import { FileSignature, Plus, Table2, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { AgreementRule, Category, CommercialAgreement, Customer, Product, Supplier } from '../../api/types'
+import type {
+  AgreementPartyType,
+  AgreementRule,
+  Category,
+  CommercialAgreement,
+  Customer,
+  PartyGroup,
+  Product,
+  Supplier,
+} from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -20,11 +29,13 @@ const RULE_TYPES: { v: AgreementRule['ruleType']; label: string }[] = [
   { v: 'QUANTITY_TIER', label: 'Miktar Kademesi (%)' },
   { v: 'PROMOTIONAL_FREE', label: 'Bedelsiz (FOC)' },
 ]
-const SCOPES: { v: AgreementRule['scopeType']; label: string }[] = [
-  { v: 'ALL_PRODUCTS', label: 'Tüm Ürünler' },
-  { v: 'CATEGORY', label: 'Kategori' },
-  { v: 'PRODUCT_GROUP', label: 'Ürün Grubu (Kategori Alt Ağacı)' },
-  { v: 'PRODUCT', label: 'Ürün' },
+/** bkz. PROGRESS madde 158 — CATEGORY = seçilen kategoriye TAM eşleşen ürünler; PRODUCT_GROUP =
+ * seçilen kategori + TÜM alt kategorilerindeki ürünler (daha geniş, daha yüksek spesiflik). */
+const SCOPES: { v: AgreementRule['scopeType']; label: string; hint: string }[] = [
+  { v: 'ALL_PRODUCTS', label: 'Tüm Ürünler', hint: 'Kural katalogdaki tüm ürünlere uygulanır.' },
+  { v: 'PRODUCT', label: 'Ürün', hint: 'Kural yalnızca seçilen tek ürüne uygulanır (en spesifik).' },
+  { v: 'CATEGORY', label: 'Kategori (Tam Eşleşme)', hint: 'Kural yalnızca kategorisi TAM olarak seçilen kategori olan ürünlere uygulanır.' },
+  { v: 'PRODUCT_GROUP', label: 'Kategori + Alt Kategoriler', hint: 'Kural seçilen kategori VE tüm alt kategorilerindeki ürünlere uygulanır.' },
 ]
 
 /** bkz. PROGRESS madde 155 FAZ 8 — KURAL TİPİ'ne göre DEĞER hücresinin birim eki + ipucu. */
@@ -45,14 +56,24 @@ function valueHint(ruleType: AgreementRule['ruleType'], currency: string): { suf
   }
 }
 
-export function AgreementDetailPage() {
+/**
+ * bkz. PROGRESS madde 126 FAZ 4 + madde 158 — Cari Anlaşma / Grup Bazlı Anlaşma formu.
+ * {@code group=true} iken taraf = müşteri/tedarikçi GRUBU (party_groups); Pricing Engine cariye
+ * doğrudan anlaşma yoksa grup anlaşmasına düşer.
+ */
+export function AgreementDetailPage({ group = false }: { group?: boolean } = {}) {
   const { id: idParam } = useParams()
   const id = idParam && idParam !== 'new' ? Number(idParam) : undefined
   const navigate = useNavigate()
   const { showNotification } = useNotification()
 
+  const uiBase = group ? '/pricing/group-agreements' : '/pricing/agreements'
+  const backLabel = group ? 'Grup Bazlı Anlaşmalar' : 'Cari Anlaşmalar'
+
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [customerGroups, setCustomerGroups] = useState<PartyGroup[]>([])
+  const [supplierGroups, setSupplierGroups] = useState<PartyGroup[]>([])
   // bkz. PROGRESS madde 155 FAZ 8 — dinamik Kapsam seçimi için ürün + kategori listeleri.
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -60,8 +81,12 @@ export function AgreementDetailPage() {
   const [agreementNo, setAgreementNo] = useState('')
   const [version, setVersion] = useState(1)
   const [status, setStatus] = useState('DRAFT')
-  const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>('CUSTOMER')
+  const [partyType, setPartyType] = useState<AgreementPartyType>(group ? 'CUSTOMER_GROUP' : 'CUSTOMER')
   const [partyId, setPartyId] = useState<number | ''>('')
+  const isCustomerSide = partyType === 'CUSTOMER' || partyType === 'CUSTOMER_GROUP'
+  const partyOptions: { id?: number; companyName: string }[] = group
+    ? (isCustomerSide ? customerGroups : supplierGroups).map((g) => ({ id: g.id, companyName: g.name }))
+    : (isCustomerSide ? customers : suppliers)
   const [currency, setCurrency] = useState('TRY')
   const [priority, setPriority] = useState('100')
   const [validFrom, setValidFrom] = useState(todayLocalDate())
@@ -74,11 +99,16 @@ export function AgreementDetailPage() {
   const readOnly = !!id && status !== 'DRAFT' && status !== 'PENDING_APPROVAL'
 
   useEffect(() => {
-    apiClient.get<Customer[]>('/api/sales/customers').then((r) => setCustomers(r.data))
-    apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data))
     apiClient.get<Product[]>('/api/inventory/products').then((r) => setProducts(r.data)).catch(() => {})
     apiClient.get<Category[]>('/api/inventory/categories').then((r) => setCategories(r.data)).catch(() => {})
-  }, [])
+    if (group) {
+      apiClient.get<PartyGroup[]>('/api/customer-groups').then((r) => setCustomerGroups(r.data)).catch(() => {})
+      apiClient.get<PartyGroup[]>('/api/supplier-groups').then((r) => setSupplierGroups(r.data)).catch(() => {})
+    } else {
+      apiClient.get<Customer[]>('/api/sales/customers').then((r) => setCustomers(r.data)).catch(() => {})
+      apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data)).catch(() => {})
+    }
+  }, [group])
 
   useEffect(() => {
     if (!id) return
@@ -153,7 +183,7 @@ export function AgreementDetailPage() {
         ? await apiClient.put<CommercialAgreement>(`/api/v1/pricing/agreements/${id}`, payload)
         : await apiClient.post<CommercialAgreement>('/api/v1/pricing/agreements', payload)
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.agreementNo} kaydedildi.` })
-      navigate('/pricing/agreements')
+      navigate(uiBase)
     } catch (err: any) {
       const d = err.response?.data
       showNotification({
@@ -170,9 +200,9 @@ export function AgreementDetailPage() {
     <div className="form-page" style={{ maxWidth: 'none' }}>
       <form id="agreement-form" onSubmit={onSubmit}>
         <FormPageHeader
-          backRoute="/pricing/agreements"
-          backLabel="Cari Anlaşmalar"
-          title={id ? `Anlaşma: ${agreementNo} v${version}` : 'Yeni Cari Anlaşma'}
+          backRoute={uiBase}
+          backLabel={backLabel}
+          title={id ? `Anlaşma: ${agreementNo} v${version}` : group ? 'Yeni Grup Bazlı Anlaşma' : 'Yeni Cari Anlaşma'}
           formId="agreement-form"
           saving={saving}
           hideSave={readOnly}
@@ -196,21 +226,35 @@ export function AgreementDetailPage() {
               />
             </label>
             <label>
-              Cari Tipi
-              <select value={partyType} onChange={(e) => { setPartyType(e.target.value as 'CUSTOMER' | 'SUPPLIER'); setPartyId('') }} disabled={!!id || readOnly}>
-                <option value="CUSTOMER">Müşteri</option>
-                <option value="SUPPLIER">Tedarikçi</option>
+              {group ? 'Grup Tipi' : 'Cari Tipi'}
+              <select
+                value={partyType}
+                onChange={(e) => { setPartyType(e.target.value as AgreementPartyType); setPartyId('') }}
+                disabled={!!id || readOnly}
+              >
+                {group ? (
+                  <>
+                    <option value="CUSTOMER_GROUP">Müşteri Grubu</option>
+                    <option value="SUPPLIER_GROUP">Tedarikçi Grubu</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="CUSTOMER">Müşteri</option>
+                    <option value="SUPPLIER">Tedarikçi</option>
+                  </>
+                )}
               </select>
             </label>
             <label className="form-col-span-3">
-              Cari <span style={{ color: 'var(--color-danger)' }}>*</span>
+              {group ? (isCustomerSide ? 'Müşteri Grubu' : 'Tedarikçi Grubu') : 'Cari'}{' '}
+              <span style={{ color: 'var(--color-danger)' }}>*</span>
               <SearchableSelect
-                options={partyType === 'CUSTOMER' ? customers : suppliers}
-                getId={(p: any) => p.id}
-                getLabel={(p: any) => p.companyName}
+                options={partyOptions}
+                getId={(p: { id?: number }) => p.id!}
+                getLabel={(p: { companyName: string }) => p.companyName}
                 value={partyId}
                 onChange={(v) => setPartyId(v)}
-                placeholder="Cari ara..."
+                placeholder={group ? (isCustomerSide ? 'Müşteri grubu seçin...' : 'Tedarikçi grubu seçin...') : 'Cari ara...'}
                 disabled={readOnly}
               />
             </label>
@@ -221,7 +265,10 @@ export function AgreementDetailPage() {
             <label>
               Öncelik
               <input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} disabled={readOnly} />
-              <span className="form-hint">Yüksek öncelik → belgede İSK 1; düşük öncelik → İSK 2.</span>
+              <span className="form-hint">
+                Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Aynı ürün/kapsam için birden
+                fazla anlaşma kuralı eşleşirse önceliği yüksek olan uygulanır.
+              </span>
             </label>
             <label>
               Geçerlilik Başlangıç
@@ -247,7 +294,11 @@ export function AgreementDetailPage() {
           </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Table2} title={`İskonto / Fiyat Matrisi (${rows.length})`}>
+          <FormSectionCard
+            icon={Table2}
+            title={`İskonto / Fiyat Matrisi (${rows.length})`}
+            description="Her satır bir fiyat/iskonto kuralıdır. KAPSAM ile kuralın hangi ürünlere uygulanacağını, KURAL TİPİ ile de nasıl bir fiyat etkisi olacağını belirlersiniz. Boş bırakırsanız kural TÜM ürünlere uygulanır."
+          >
           {rows.length === 0 ? (
             <div className="matrix-empty">
               <p>Henüz kural eklenmedi. Başlamak için "+ Kural Ekle" butonuna basın.</p>
@@ -269,7 +320,9 @@ export function AgreementDetailPage() {
                   <th className="num" style={{ minWidth: '130px' }}>Değer</th>
                   <th className="num" style={{ minWidth: '90px' }}>Min. Mik.</th>
                   <th className="num" style={{ minWidth: '90px' }}>Maks. Mik.</th>
-                  <th style={{ minWidth: '110px' }}>Kademe Bazı</th>
+                  <th style={{ minWidth: '110px' }} title="Miktar kontrolünün 'Satır Miktarı'na mı yoksa belgedeki aynı ürünün 'Toplam Miktarı'na mı bakacağını belirler.">
+                    Kademe Bazı
+                  </th>
                   <th className="num" style={{ minWidth: '70px' }}>Sıra</th>
                   <th className="center" style={{ minWidth: '60px' }}>Aktif</th>
                   <th style={{ width: '48px' }} />
@@ -279,15 +332,20 @@ export function AgreementDetailPage() {
                 {rows.map((r) => (
                   <tr key={r.key}>
                     <td>
-                      <select value={r.scopeType} onChange={(e) => setRow(r.key, { scopeType: e.target.value as AgreementRule['scopeType'] })} disabled={readOnly}>
+                      <select
+                        value={r.scopeType}
+                        onChange={(e) => setRow(r.key, { scopeType: e.target.value as AgreementRule['scopeType'], scopeId: null })}
+                        disabled={readOnly}
+                        title={SCOPES.find((s) => s.v === r.scopeType)?.hint}
+                      >
                         {SCOPES.map((s) => (
-                          <option key={s.v} value={s.v}>{s.label}</option>
+                          <option key={s.v} value={s.v} title={s.hint}>{s.label}</option>
                         ))}
                       </select>
                     </td>
                     <td style={{ minWidth: '220px' }}>
                       {r.scopeType === 'ALL_PRODUCTS' ? (
-                        <span className="form-hint">Tüm ürünler</span>
+                        <span className="form-hint">Tüm ürünler kapsama dahil</span>
                       ) : r.scopeType === 'PRODUCT' ? (
                         <SearchableSelect
                           options={products}
@@ -306,7 +364,7 @@ export function AgreementDetailPage() {
                           getLabel={(c) => c.pathLabel || c.name}
                           value={r.scopeId ?? ''}
                           onChange={(v) => setRow(r.key, { scopeId: v ? Number(v) : null })}
-                          placeholder={r.scopeType === 'PRODUCT_GROUP' ? 'Ana kategori ara (alt ağaç dahil)...' : 'Kategori ara...'}
+                          placeholder={r.scopeType === 'PRODUCT_GROUP' ? 'Kategori ara (alt kategoriler dahil)...' : 'Kategori ara (tam eşleşme)...'}
                           tableCell
                           disabled={readOnly}
                         />
@@ -359,9 +417,14 @@ export function AgreementDetailPage() {
                       />
                     </td>
                     <td>
-                      <select value={r.tierEvaluationScope ?? 'LINE_LEVEL'} onChange={(e) => setRow(r.key, { tierEvaluationScope: e.target.value as AgreementRule['tierEvaluationScope'] })} disabled={readOnly || r.ruleType !== 'QUANTITY_TIER'}>
-                        <option value="LINE_LEVEL">Satır</option>
-                        <option value="DOCUMENT_LEVEL">Belge</option>
+                      <select
+                        value={r.tierEvaluationScope ?? 'LINE_LEVEL'}
+                        onChange={(e) => setRow(r.key, { tierEvaluationScope: e.target.value as AgreementRule['tierEvaluationScope'] })}
+                        disabled={readOnly || r.ruleType !== 'QUANTITY_TIER'}
+                        title="Satır: yalnızca bu satırın miktarına bakılır. Belge: belgedeki aynı ürünün toplam miktarına bakılır."
+                      >
+                        <option value="LINE_LEVEL">Satır Miktarı</option>
+                        <option value="DOCUMENT_LEVEL">Belge Toplam Miktarı</option>
                       </select>
                     </td>
                     <td className="num">

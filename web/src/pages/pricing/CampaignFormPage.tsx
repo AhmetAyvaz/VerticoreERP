@@ -99,7 +99,8 @@ export function CampaignFormPage() {
   const removeReward = (key: number) => setRewards((prev) => prev.filter((r) => r.key !== key))
 
   const buildPayload = (): Campaign => ({
-    code: code.trim(),
+    // bkz. PROGRESS madde 158 — "Kampanya Kodu" elle girilmez; yeni kayıtta backend KMP-{yıl}-NNNNNN üretir.
+    code: id ? code.trim() : (undefined as unknown as string),
     name: name.trim(),
     campaignType: campaignType!,
     startDate: `${startDate}T00:00:00`,
@@ -181,8 +182,13 @@ export function CampaignFormPage() {
             {tab === 'basic' && (
               <div className="form-grid-3">
                 <label>
-                  Kampanya Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="KMP-2026-001" required />
+                  Kampanya Kodu
+                  <input
+                    value={id ? code : ''}
+                    disabled
+                    placeholder="Otomatik atanacak (KMP-...)"
+                    title="Kampanya kodu kayıt sırasında otomatik üretilir."
+                  />
                 </label>
                 <label>
                   Kampanya Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
@@ -199,8 +205,13 @@ export function CampaignFormPage() {
                   </select>
                 </label>
                 <label>
-                  Öncelik <span className="form-hint">(küçük sayı önceliklidir)</span>
+                  Öncelik
                   <input type="number" min={1} value={priority} onChange={(e) => setPriority(e.target.value)} />
+                  <span className="form-hint">
+                    Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Birleşmeyen (non-stackable)
+                    kampanyalardan biri seçilirken önce müşteriye en yüksek indirimi sağlayan, eşitlikte
+                    önceliği yüksek olan uygulanır.
+                  </span>
                 </label>
                 <label>
                   Başlangıç Tarihi <span style={{ color: 'var(--color-danger)' }}>*</span>

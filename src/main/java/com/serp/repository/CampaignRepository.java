@@ -17,6 +17,9 @@ public interface CampaignRepository extends JpaRepository<Campaign, Long> {
 
     boolean existsByCompanyIdAndCodeAndIsDeletedFalse(Long companyId, String code);
 
+    /** bkz. PROGRESS madde 158 — otomatik kod üretimi (KMP-{yıl}-NNNNNN). */
+    long countByCompanyIdAndCodeStartingWith(Long companyId, String codePrefix);
+
     /** bkz. PROGRESS madde 143 - CampaignEngine'in aktif/tarih-aralığındaki adayları çekmesi için;
      * çağıran her iki parametreye de AYNI "şu an" değerini geçer (start &lt;= now &lt;= end). */
     List<Campaign> findByCompanyIdAndIsActiveTrueAndIsDeletedFalseAndStartDateLessThanEqualAndEndDateGreaterThanEqual(

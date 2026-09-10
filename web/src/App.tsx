@@ -381,6 +381,10 @@ function App() {
           <Route path="pricing/agreements" element={<AgreementsPage />} />
           <Route path="pricing/agreements/new" element={<AgreementDetailPage />} />
           <Route path="pricing/agreements/:id" element={<AgreementDetailPage />} />
+          {/* bkz. PROGRESS madde 158 - Grup Bazlı Anlaşma (müşteri/tedarikçi grubu bazlı). */}
+          <Route path="pricing/group-agreements" element={<AgreementsPage group />} />
+          <Route path="pricing/group-agreements/new" element={<AgreementDetailPage group />} />
+          <Route path="pricing/group-agreements/:id" element={<AgreementDetailPage group />} />
           {/* bkz. PROGRESS madde 143 - Kampanya (additive "Fiyat ve İndirimler" katmanı). */}
           <Route path="pricing/campaigns" element={<CampaignsPage />} />
           <Route path="pricing/campaigns/new" element={<CampaignFormPage />} />

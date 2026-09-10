@@ -61,7 +61,7 @@ public class PriceListService {
 
     @Transactional
     public PriceListDto create(Long companyId, PriceListDto dto) {
-        String code = requireCode(dto);
+        String code = resolveCode(companyId, dto);
         if (priceListRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, code)) {
             throw new BusinessRuleViolationException("Bu kod ile bir fiyat listesi zaten var: " + code);
         }
@@ -313,11 +313,24 @@ public class PriceListService {
         return pl.getStatus();
     }
 
-    private static String requireCode(PriceListDto dto) {
-        if (dto.getCode() == null || dto.getCode().isBlank()) {
-            throw new BusinessRuleViolationException("Fiyat listesi kodu zorunludur.");
+    /**
+     * bkz. PROGRESS madde 158 (kullanıcı direktifi) — "Kod" elle girilmez; yeni kayıtta otomatik
+     * benzersiz kod üretilir ({@code PRC-{yıl}-{6 hane}}). İstemci yine de bir kod gönderirse
+     * (dış sistem / içe aktarma) o korunur.
+     */
+    private String resolveCode(Long companyId, PriceListDto dto) {
+        if (dto.getCode() != null && !dto.getCode().isBlank()) {
+            return dto.getCode().trim();
         }
-        return dto.getCode().trim();
+        String prefix = "PRC-" + java.time.Year.now().getValue() + "-";
+        long base = priceListRepository.countByCompanyIdAndCodeStartingWithIgnoreCase(companyId, prefix);
+        for (int i = 1; i <= 100000; i++) {
+            String candidate = prefix + String.format("%06d", base + i);
+            if (!priceListRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new BusinessRuleViolationException("Fiyat listesi kodu üretilemedi.");
     }
 
     private static BigDecimal scale(BigDecimal v) {

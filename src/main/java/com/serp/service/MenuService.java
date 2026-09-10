@@ -184,6 +184,8 @@ public class MenuService {
             // Rota "/settings"/"/reports" içermediğinden AppLayout.tsx categorize() düz listeler.
             MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),
             MenuEntryDefinition.always("/pricing/agreements", "Cari Anlaşmalar", "PRICING"),
+            // bkz. PROGRESS madde 158 - Grup Bazlı Anlaşma: müşteri/tedarikçi grubuna anlaşma.
+            MenuEntryDefinition.always("/pricing/group-agreements", "Grup Bazlı Anlaşmalar", "PRICING"),
             MenuEntryDefinition.always("/pricing/history", "Fiyat Override Geçmişi", "PRICING"),
             // bkz. PROGRESS madde 143 - Kampanya (kod-tabanlı/sepet-eşikli/hediye-ürünlü promosyon)
             // katmanı, mevcut Cari Anlaşma/Fiyat Listesi motoruna additive olarak eklendi.

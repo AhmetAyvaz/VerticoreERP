@@ -7,9 +7,11 @@ import com.serp.domain.pricing.PricingEnums.AgreementStatus;
 import com.serp.domain.pricing.PricingEnums.PricingRuleType;
 import com.serp.domain.pricing.PricingEnums.RuleScopeType;
 import com.serp.domain.pricing.PricingEnums.TierEvaluationScope;
+import com.serp.domain.common.PartyType;
 import com.serp.repository.CommercialAgreementRepository;
 import com.serp.repository.CommercialAgreementRuleRepository;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.PartyGroupRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.pricing.PricingResolutionException.Code;
@@ -35,23 +37,51 @@ public class CommercialAgreementService {
     private final CommercialAgreementRuleRepository ruleRepository;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
+    private final PartyGroupRepository partyGroupRepository;
 
     public CommercialAgreementService(
             CommercialAgreementRepository agreementRepository,
             CommercialAgreementRuleRepository ruleRepository,
             CustomerRepository customerRepository,
-            SupplierRepository supplierRepository) {
+            SupplierRepository supplierRepository,
+            PartyGroupRepository partyGroupRepository) {
         this.agreementRepository = agreementRepository;
         this.ruleRepository = ruleRepository;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
+        this.partyGroupRepository = partyGroupRepository;
+    }
+
+    /** bkz. madde 158 — CUSTOMER_GROUP / SUPPLIER_GROUP taraf tipi grup anlaşması mıdır? */
+    private static boolean isGroup(AgreementPartyType pt) {
+        return pt == AgreementPartyType.CUSTOMER_GROUP || pt == AgreementPartyType.SUPPLIER_GROUP;
+    }
+
+    /**
+     * @param scope {@code null}/boş → tümü; {@code "PARTY"} → yalnız tek-cari anlaşmaları;
+     *              {@code "GROUP"} → yalnız Grup Bazlı Anlaşmalar.
+     */
+    @Transactional(readOnly = true)
+    public List<AgreementDto> list(Long companyId, String scope) {
+        boolean groupOnly = "GROUP".equalsIgnoreCase(scope);
+        boolean partyOnly = "PARTY".equalsIgnoreCase(scope);
+        return agreementRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
+                .filter(a -> {
+                    if (groupOnly) {
+                        return isGroup(a.getPartyType());
+                    }
+                    if (partyOnly) {
+                        return !isGroup(a.getPartyType());
+                    }
+                    return true;
+                })
+                .map(a -> toDto(a, false))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<AgreementDto> list(Long companyId) {
-        return agreementRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId).stream()
-                .map(a -> toDto(a, false))
-                .toList();
+        return list(companyId, null);
     }
 
     @Transactional(readOnly = true)
@@ -271,12 +301,20 @@ public class CommercialAgreementService {
         if (a.getPartyType() == null || a.getPartyId() == null) {
             throw new BusinessRuleViolationException("Cari tipi ve cari zorunludur.");
         }
-        // cari gerçekten var mı?
-        boolean exists = a.getPartyType() == AgreementPartyType.CUSTOMER
-                ? customerRepository.findById(a.getPartyId()).filter(c -> a.getCompanyId().equals(c.getCompanyId())).isPresent()
-                : supplierRepository.findById(a.getPartyId()).filter(s -> a.getCompanyId().equals(s.getCompanyId())).isPresent();
+        // taraf (cari veya grup) gerçekten var mı?
+        boolean exists = switch (a.getPartyType()) {
+            case CUSTOMER -> customerRepository.findById(a.getPartyId())
+                    .filter(c -> a.getCompanyId().equals(c.getCompanyId())).isPresent();
+            case SUPPLIER -> supplierRepository.findById(a.getPartyId())
+                    .filter(s -> a.getCompanyId().equals(s.getCompanyId())).isPresent();
+            case CUSTOMER_GROUP -> partyGroupRepository
+                    .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(a.getPartyId(), a.getCompanyId(), PartyType.CUSTOMER).isPresent();
+            case SUPPLIER_GROUP -> partyGroupRepository
+                    .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(a.getPartyId(), a.getCompanyId(), PartyType.SUPPLIER).isPresent();
+        };
         if (!exists) {
-            throw new BusinessRuleViolationException("Seçilen cari bulunamadı: id=" + a.getPartyId());
+            throw new BusinessRuleViolationException(
+                    (isGroup(a.getPartyType()) ? "Seçilen grup bulunamadı: id=" : "Seçilen cari bulunamadı: id=") + a.getPartyId());
         }
         // bkz. PROGRESS madde 155 FAZ 8 (kullanıcı direktifi) — "Bağlı Fiyat Listesi" alanı
         // kaldırıldı; Fiyat Listeleri ile Cari Anlaşmalar bağımsız iki katmandır. Alan artık
@@ -387,9 +425,12 @@ public class CommercialAgreementService {
     }
 
     private String resolvePartyName(CommercialAgreement a) {
-        return a.getPartyType() == AgreementPartyType.CUSTOMER
-                ? customerRepository.findById(a.getPartyId()).map(c -> c.getCompanyName()).orElse(null)
-                : supplierRepository.findById(a.getPartyId()).map(s -> s.getCompanyName()).orElse(null);
+        return switch (a.getPartyType()) {
+            case CUSTOMER -> customerRepository.findById(a.getPartyId()).map(c -> c.getCompanyName()).orElse(null);
+            case SUPPLIER -> supplierRepository.findById(a.getPartyId()).map(s -> s.getCompanyName()).orElse(null);
+            case CUSTOMER_GROUP, SUPPLIER_GROUP ->
+                    partyGroupRepository.findById(a.getPartyId()).map(g -> g.getName()).orElse(null);
+        };
     }
 
     private static AgreementStatus require(AgreementStatus from, AgreementStatus expected, AgreementStatus to) {

@@ -120,8 +120,10 @@ public class PricingAdminController {
     // ── Cari Anlaşmalar ────────────────────────────────────────────────────
 
     @GetMapping("/agreements")
-    public List<AgreementDto> agreements() {
-        return agreementService.list(CurrentUser.get().companyId());
+    public List<AgreementDto> agreements(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String scope) {
+        // bkz. madde 158 — scope=PARTY (tek cari) | GROUP (Grup Bazlı Anlaşma) | null (tümü)
+        return agreementService.list(CurrentUser.get().companyId(), scope);
     }
 
     @GetMapping("/agreements/{id}")

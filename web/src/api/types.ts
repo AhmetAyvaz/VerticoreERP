@@ -2584,11 +2584,14 @@ export interface AgreementRule {
   isActive?: boolean
 }
 
+/** bkz. PROGRESS madde 158 — CUSTOMER/SUPPLIER = tek cari anlaşması; *_GROUP = Grup Bazlı Anlaşma (partyId bir party group id'sidir). */
+export type AgreementPartyType = 'CUSTOMER' | 'SUPPLIER' | 'CUSTOMER_GROUP' | 'SUPPLIER_GROUP'
+
 export interface CommercialAgreement {
   id?: number
   agreementNo: string
   version?: number
-  partyType: 'CUSTOMER' | 'SUPPLIER'
+  partyType: AgreementPartyType
   partyId: number
   partyName?: string
   priceListId?: number | null

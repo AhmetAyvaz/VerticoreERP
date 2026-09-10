@@ -26,14 +26,20 @@ const STATUS_CLASS: Record<string, string> = {
   CANCELLED: 'status-badge-red',
 }
 
-export function AgreementsPage() {
+/** bkz. PROGRESS madde 158 — {@code group=true} iken Grup Bazlı Anlaşmalar listelenir. */
+export function AgreementsPage({ group = false }: { group?: boolean } = {}) {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<CommercialAgreement[]>([])
 
+  const uiBase = group ? '/pricing/group-agreements' : '/pricing/agreements'
+  const listTitle = group ? 'Grup Bazlı Anlaşmalar' : 'Cari Anlaşmalar'
+
   const load = useCallback(() => {
-    apiClient.get<CommercialAgreement[]>('/api/v1/pricing/agreements').then((res) => setRows(res.data))
-  }, [])
+    apiClient
+      .get<CommercialAgreement[]>('/api/v1/pricing/agreements', { params: { scope: group ? 'GROUP' : 'PARTY' } })
+      .then((res) => setRows(res.data))
+  }, [group])
   useEffect(load, [load])
 
   const act = async (a: CommercialAgreement, action: string) => {
@@ -54,6 +60,12 @@ export function AgreementsPage() {
     if (ok) load()
   }
 
+  const partyTypeLabel = (t: CommercialAgreement['partyType']) =>
+    t === 'CUSTOMER' ? 'Müşteri'
+      : t === 'SUPPLIER' ? 'Tedarikçi'
+        : t === 'CUSTOMER_GROUP' ? 'Müşteri Grubu'
+          : 'Tedarikçi Grubu'
+
   const columns: ColumnDef<CommercialAgreement>[] = [
     {
       key: 'agreementNo',
@@ -62,20 +74,20 @@ export function AgreementsPage() {
       filterType: 'text',
       width: '180px',
       render: (a) => (
-        <button type="button" className="doc-number-badge" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`${uiBase}/${a.id}`)}>
           {a.agreementNo} <span style={{ opacity: 0.6 }}>v{a.version}</span>
         </button>
       ),
     },
     {
       key: 'partyType',
-      header: 'Cari Tipi',
-      accessor: (a) => (a.partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi'),
+      header: group ? 'Grup Tipi' : 'Cari Tipi',
+      accessor: (a) => partyTypeLabel(a.partyType),
       filterType: 'enum',
-      enumOptions: ['Müşteri', 'Tedarikçi'],
-      width: '140px',
+      enumOptions: group ? ['Müşteri Grubu', 'Tedarikçi Grubu'] : ['Müşteri', 'Tedarikçi'],
+      width: '150px',
     },
-    { key: 'partyName', header: 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
+    { key: 'partyName', header: group ? 'Grup' : 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
     { key: 'currency', header: 'Para Br.', accessor: (a) => a.currency ?? 'TRY', width: '120px' },
     { key: 'priority', header: 'Öncelik', accessor: (a) => a.priority ?? 100, filterType: 'numberRange', width: '130px' },
     { key: 'validFrom', header: 'Başlangıç', accessor: (a) => (a.validFrom ?? '').slice(0, 10), width: '140px' },
@@ -104,12 +116,12 @@ export function AgreementsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Fiyat ve İndirimler', 'Cari Anlaşmalar']}
-        title="Cari Anlaşmalar"
+        breadcrumb={['Fiyat ve İndirimler', listTitle]}
+        title={listTitle}
         badge={{ icon: FileSignature, text: `Toplam: ${rows.length}` }}
         actions={
           <PermissionGuard permission="PRICING">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/pricing/agreements/new')}>
+            <button type="button" className="btn btn-primary" onClick={() => navigate(`${uiBase}/new`)}>
               + Yeni Anlaşma
             </button>
           </PermissionGuard>
@@ -120,12 +132,12 @@ export function AgreementsPage() {
         columns={columns}
         getRowId={(a) => a.id!}
         searchPlaceholder="Anlaşma ara..."
-        storageKey="table_agreements_v1"
+        storageKey={group ? 'table_group_agreements_v1' : 'table_agreements_v1'}
         actionsWidth="150px"
         renderRowActions={(a) => (
           <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             {/* bkz. yönerge madde 1.4 / E - metin butonları ikon-only + tooltip. */}
-            <button type="button" className="icon-btn" title="Düzenle" onClick={() => navigate(`/pricing/agreements/${a.id}`)}>
+            <button type="button" className="icon-btn" title="Düzenle" onClick={() => navigate(`${uiBase}/${a.id}`)}>
               <Pencil size={16} />
             </button>
             {a.status === 'DRAFT' && (

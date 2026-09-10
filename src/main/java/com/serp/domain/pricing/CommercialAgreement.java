@@ -38,10 +38,10 @@ public class CommercialAgreement {
     private Long rowVersion;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "party_type", nullable = false, length = 10)
+    @Column(name = "party_type", nullable = false, length = 20)
     private AgreementPartyType partyType;
 
-    /** Polimorfik: partyType'a göre customers.id veya suppliers.id. */
+    /** Polimorfik: partyType'a göre customers.id / suppliers.id / party_groups.id (bkz. madde 158 Grup Bazlı Anlaşma). */
     @Column(name = "party_id", nullable = false)
     private Long partyId;
 

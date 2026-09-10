@@ -80,7 +80,7 @@ public class CampaignService {
     @Transactional
     public CampaignDto update(Long companyId, Long id, CampaignDto dto) {
         Campaign c = load(companyId, id);
-        String newCode = requireCode(dto);
+        String newCode = resolveCode(companyId, dto, c.getCode());
         if (!newCode.equals(c.getCode())
                 && campaignRepository.existsByCompanyIdAndCodeAndIsDeletedFalse(companyId, newCode)) {
             throw new BusinessRuleViolationException("Bu kampanya kodu zaten mevcut: " + newCode);
@@ -242,7 +242,7 @@ public class CampaignService {
     }
 
     private void applyHeader(Campaign c, CampaignDto dto, Long companyId) {
-        c.setCode(requireCode(dto));
+        c.setCode(resolveCode(companyId, dto, c.getCode()));
         c.setName(req(dto.getName(), "name"));
         c.setCampaignType(CampaignType.valueOf(req(dto.getCampaignType(), "campaignType").toUpperCase()));
         c.setStartDate(dto.getStartDate() != null ? dto.getStartDate() : LocalDateTime.now());
@@ -375,11 +375,27 @@ public class CampaignService {
         return d;
     }
 
-    private static String requireCode(CampaignDto dto) {
-        if (dto.getCode() == null || dto.getCode().isBlank()) {
-            throw new BusinessRuleViolationException("Kampanya kodu zorunludur.");
+    /**
+     * bkz. PROGRESS madde 158 (kullanıcı direktifi) — "Kampanya Kodu" elle girilmez; yeni kayıtta
+     * otomatik benzersiz kod üretilir ({@code KMP-{yıl}-{6 hane}}). İstemci bir kod gönderirse
+     * (dış sistem / içe aktarma) o korunur; güncellemede mevcut kod korunur.
+     */
+    private String resolveCode(Long companyId, CampaignDto dto, String existing) {
+        if (dto.getCode() != null && !dto.getCode().isBlank()) {
+            return dto.getCode().trim().toUpperCase();
         }
-        return dto.getCode().trim().toUpperCase();
+        if (existing != null && !existing.isBlank()) {
+            return existing;
+        }
+        String prefix = "KMP-" + java.time.Year.now().getValue() + "-";
+        long base = campaignRepository.countByCompanyIdAndCodeStartingWith(companyId, prefix);
+        for (int i = 1; i <= 100000; i++) {
+            String candidate = prefix + String.format("%06d", base + i);
+            if (!campaignRepository.existsByCompanyIdAndCodeAndIsDeletedFalse(companyId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new BusinessRuleViolationException("Kampanya kodu üretilemedi.");
     }
 
     private static String req(String v, String field) {

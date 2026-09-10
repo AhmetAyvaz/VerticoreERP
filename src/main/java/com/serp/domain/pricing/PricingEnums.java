@@ -22,10 +22,19 @@ public final class PricingEnums {
         EXPIRED
     }
 
-    /** spec §3.3 commercial_agreements.party_type */
+    /**
+     * spec §3.3 commercial_agreements.party_type.
+     *
+     * <p>bkz. PROGRESS madde 158 (kullanıcı direktifi) — {@code CUSTOMER}/{@code SUPPLIER} tek bir
+     * cariye bağlı klasik anlaşma; {@code CUSTOMER_GROUP}/{@code SUPPLIER_GROUP} ise "Grup Bazlı
+     * Anlaşma" — {@code party_id} bir {@code party_groups.id}'dir. Pricing Engine: cariye ait
+     * DOĞRUDAN anlaşma yoksa, cari/tedarikçinin bağlı olduğu grubun grup anlaşmasına düşer.
+     */
     public enum AgreementPartyType {
         CUSTOMER,
-        SUPPLIER
+        SUPPLIER,
+        CUSTOMER_GROUP,
+        SUPPLIER_GROUP
     }
 
     /**
