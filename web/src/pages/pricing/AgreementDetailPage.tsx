@@ -65,6 +65,7 @@ export function AgreementDetailPage() {
   const [validFrom, setValidFrom] = useState(todayLocalDate())
   const [validTo, setValidTo] = useState('')
   const [notes, setNotes] = useState('')
+  const [vatIncluded, setVatIncluded] = useState(false) // bkz. madde 158 F4
   const [rows, setRows] = useState<Row[]>([])
   const [saving, setSaving] = useState(false)
   const keyRef = useMemo(() => ({ n: 1 }), [])
@@ -91,6 +92,7 @@ export function AgreementDetailPage() {
       setValidFrom((a.validFrom ?? '').slice(0, 10) || todayLocalDate())
       setValidTo((a.validTo ?? '').slice(0, 10))
       setNotes(a.notes ?? '')
+      setVatIncluded(!!a.vatIncluded)
       setRows((a.rules ?? []).map((r) => ({ ...r, key: keyRef.n++ })))
     })
   }, [id, keyRef])
@@ -131,6 +133,7 @@ export function AgreementDetailPage() {
         validFrom: `${validFrom}T00:00:00`,
         validTo: validTo ? `${validTo}T00:00:00` : `${todayLocalDate()}T00:00:00`,
         notes: notes || undefined,
+        vatIncluded,
         rules: rows.map((r) => ({
           scopeType: r.scopeType,
           scopeId: r.scopeType === 'ALL_PRODUCTS' ? null : r.scopeId ?? null,
@@ -220,6 +223,15 @@ export function AgreementDetailPage() {
             <label>
               Geçerlilik Bitiş
               <DateField value={validTo} onChange={(e) => setValidTo(e.target.value)} disabled={readOnly} />
+            </label>
+            <label className="field-checkbox form-col-span-2">
+              <input
+                type="checkbox"
+                checked={vatIncluded}
+                onChange={(e) => setVatIncluded(e.target.checked)}
+                disabled={readOnly}
+              />
+              Sabit fiyat (FIXED_PRICE) değerleri KDV dahil — motor KDV hariç'e çevirir
             </label>
             <label className="form-col-span-2">
               Notlar

@@ -2546,6 +2546,8 @@ export interface PriceListItem {
   maximumQuantity?: number | null
   unitPrice: number
   currency?: string
+  /** bkz. PROGRESS madde 158 F6 - açık 0 fiyat = bedelsiz/FOC kalem. */
+  isFoc?: boolean
 }
 
 export interface PriceList {
@@ -2559,6 +2561,10 @@ export interface PriceList {
   status?: 'DRAFT' | 'ACTIVE' | 'PASSIVE' | 'EXPIRED'
   priority?: number
   isDefault?: boolean
+  /** bkz. PROGRESS madde 158 F3 - sabit kur kilidi (boş = günlük TCMB kuru). */
+  fixedExchangeRate?: number | null
+  /** bkz. PROGRESS madde 158 F4 - liste birim fiyatları KDV dahil mi? */
+  vatIncluded?: boolean
   itemCount?: number
   items?: PriceListItem[]
 }
@@ -2593,6 +2599,8 @@ export interface CommercialAgreement {
   priority?: number
   status?: 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'CANCELLED'
   notes?: string
+  /** bkz. PROGRESS madde 158 F4 - FIXED_PRICE kural değerleri KDV dahil mi? */
+  vatIncluded?: boolean
   approvedBy?: number
   approvedAt?: string
   rules?: AgreementRule[]

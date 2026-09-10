@@ -12,10 +12,30 @@ import java.time.LocalDateTime;
  *
  * <p>Kural: pencere GÜN çözünürlüğünde ve HER İKİ UÇ DAHİL. "31.12.2026'ya kadar geçerli" bir
  * sözleşme, 31.12.2026 günü boyunca (23:59 dahil) aktiftir.
+ *
+ * <p>bkz. PROGRESS madde 158 F5 (spec §3 S7) - {@code valid_from}/{@code valid_to} sütunları artık
+ * {@code TIMESTAMPTZ} (V161). "Bugün" tarihli belgeler için {@link #isActiveAtInstant} ile GERÇEK
+ * zaman-damgalı (an) kıyas yapılır - gece yarısı sınırında bir fiyat listesinin fazladan 24 saat
+ * geçerli görünmesi (gün-bazlı üst sınır) engellenir. Geçmiş/gelecek tarihli belgelerde alt-gün
+ * hassasiyeti anlamsız olduğundan {@link #isActiveOn} (gün-bazlı) kullanılmaya devam eder.
  */
 public final class PricingValidityWindow {
 
     private PricingValidityWindow() {}
+
+    /**
+     * bkz. madde 158 F5 - {@code at} anında (gerçek zaman damgası, gün'e yuvarlanmadan) pencere
+     * aktif mi. {@code validFrom} null ise "her zaman başlamış", {@code validTo} null ise
+     * "süresiz". Karşılaştırma zaman dilimi tutarlıdır (kolonlar TIMESTAMPTZ, JDBC her iki yönde
+     * aynı zonu uygular).
+     */
+    public static boolean isActiveAtInstant(LocalDateTime validFrom, LocalDateTime validTo, LocalDateTime at) {
+        LocalDateTime t = at == null ? LocalDateTime.now() : at;
+        if (validFrom != null && validFrom.isAfter(t)) {
+            return false;
+        }
+        return validTo == null || !validTo.isBefore(t);
+    }
 
     /** {@code docDate} penceredeyse true. {@code validFrom} null ise "her zaman başlamış",
      * {@code validTo} null ise "süresiz" sayılır. */

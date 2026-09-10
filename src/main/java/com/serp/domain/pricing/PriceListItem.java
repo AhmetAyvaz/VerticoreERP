@@ -44,4 +44,12 @@ public class PriceListItem {
 
     @Column(nullable = false, length = 3)
     private String currency = "TRY";
+
+    /**
+     * bkz. PROGRESS madde 158 F6 (spec §3 S9) - {@code true} ise 0.00 birim fiyat KASITLIDIR
+     * (bedelsiz/FOC kalem). {@code false} iken 0 fiyat kaydı reddedilir. FOC kalemler Pricing
+     * Engine'de min-fiyat/marj doğrulamasını by-pass eder.
+     */
+    @Column(name = "is_foc", nullable = false)
+    private Boolean isFoc = false;
 }

@@ -113,6 +113,23 @@ class Madde131PricingIntegrationTest {
         assertThat(PricingValidityWindow.isExpiredAsOf(to, LocalDate.of(2026, 7, 1))).isTrue();
     }
 
+    /** bkz. PROGRESS madde 158 F5 (spec §3 S7) - {@code isActiveAtInstant}: gerçek zaman-damgalı
+     * (an) kıyas, gün'e yuvarlamadan. Gece yarısı sınırında fazladan 24 saat geçerlilik OLMAZ. */
+    @Test
+    void pricingValidityWindow_isActiveAtInstant_isTimestampPrecise() {
+        LocalDateTime from = LocalDate.of(2026, 6, 1).atStartOfDay();
+        LocalDateTime to = LocalDate.of(2026, 6, 30).atTime(17, 0); // 30 Haziran 17:00'de biter
+
+        assertThat(PricingValidityWindow.isActiveAtInstant(from, to, LocalDate.of(2026, 6, 30).atTime(16, 59))).isTrue();
+        assertThat(PricingValidityWindow.isActiveAtInstant(from, to, LocalDate.of(2026, 6, 30).atTime(17, 1))).isFalse();
+        // gün-bazlı kıyas 30 Haziran 23:59'u hâlâ geçerli sayardı - instant kıyas saymıyor:
+        assertThat(PricingValidityWindow.isActiveOn(from, to, LocalDate.of(2026, 6, 30))).isTrue();
+        assertThat(PricingValidityWindow.isActiveAtInstant(from, to, LocalDate.of(2026, 6, 30).atTime(23, 59))).isFalse();
+        // açık uçlar
+        assertThat(PricingValidityWindow.isActiveAtInstant(from, null, LocalDate.of(2099, 1, 1).atStartOfDay())).isTrue();
+        assertThat(PricingValidityWindow.isActiveAtInstant(null, to, LocalDate.of(2020, 1, 1).atStartOfDay())).isTrue();
+    }
+
     @Test
     void priceListTierOverlap_isRejected() {
         // Kademe aralıkları çakışan bir fiyat listesi reddedilmeli (GAP-11).

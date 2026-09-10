@@ -20,6 +20,7 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.SupplierRepository;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,9 +60,12 @@ public class ReturnService {
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
     // bkz. PROGRESS madde 143 FAZ 5 - kısmi iade sonrası sepet kampanyası eşik-altı tespiti.
+    // bkz. PROGRESS madde 158 F7 - BUY_X_GET_Y hediye satırı eşik-altı tespiti + parametrik clawback.
     private final com.serp.repository.CampaignRepository campaignRepository;
     private final com.serp.repository.CampaignConditionRepository campaignConditionRepository;
+    private final com.serp.repository.CampaignRewardRepository campaignRewardRepository;
     private final com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository;
+    private final SystemParameterService systemParameterService;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
@@ -74,7 +78,9 @@ public class ReturnService {
             ProductRepository productRepository,
             com.serp.repository.CampaignRepository campaignRepository,
             com.serp.repository.CampaignConditionRepository campaignConditionRepository,
-            com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository) {
+            com.serp.repository.CampaignRewardRepository campaignRewardRepository,
+            com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository,
+            SystemParameterService systemParameterService) {
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
@@ -85,7 +91,9 @@ public class ReturnService {
         this.productRepository = productRepository;
         this.campaignRepository = campaignRepository;
         this.campaignConditionRepository = campaignConditionRepository;
+        this.campaignRewardRepository = campaignRewardRepository;
         this.pricingAuditLogRepository = pricingAuditLogRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     @Transactional
@@ -147,6 +155,8 @@ public class ReturnService {
         // cari borçlandırma YAPILMAZ (gerçek para etkisi olan otomasyon, iş akışı netleşmeden
         // tetiklenmez - bkz. onaylı plan risk kararı #7).
         detectBasketCampaignThresholdBreach(creditNote, approvedByUserId);
+        // bkz. PROGRESS madde 158 F7 (spec §3 S10) - BUY_X_GET_Y hediye satırı eşik-altı.
+        detectGiftLineCampaignBreach(creditNote, approvedByUserId);
 
         PostingEventType eventType = creditNote.getDirection() == Direction.SALES
                 ? PostingEventType.SALES_RETURN_APPROVED
@@ -239,6 +249,111 @@ public class ReturnService {
                     + " borç yazılması gerekebilir (otomatik yapılmadı).");
             log.setCreatedAt(java.time.LocalDateTime.now());
             pricingAuditLogRepository.save(log);
+        } catch (RuntimeException e) {
+            // best-effort - iade akışını bloklamaz.
+        }
+    }
+
+    /**
+     * bkz. PROGRESS madde 158 F7 (spec §3 S10) - kısmi bir satış iadesi, orijinal faturaya
+     * eklenmiş bir BUY_X_GET_Y ("N adet al, 1 hediye") kampanyasının ALIM EŞİĞİNİN altına
+     * düşürüyorsa: hediye ürünün güncel satış değeri hesaplanır ve
+     * <ul>
+     *   <li>her zaman {@link com.serp.domain.pricing.PricingAuditLog}'a bir uyarı düşer;</li>
+     *   <li>{@code CAMPAIGN_RETURN_GIFT_CLAWBACK = true} ise ek olarak bu tutar cariye borç
+     *       yazılır (hediye ücretlendirilir).</li>
+     * </ul>
+     * Best-effort - iade akışını bloklamaz.
+     */
+    private void detectGiftLineCampaignBreach(CreditNote creditNote, Long userId) {
+        try {
+            if (creditNote.getDirection() != Direction.SALES || creditNote.getOriginalInvoiceId() == null) {
+                return;
+            }
+            var orig = invoiceRepository.findById(creditNote.getOriginalInvoiceId()).orElse(null);
+            if (orig == null || orig.getItems() == null || orig.getItems().isEmpty()) {
+                return;
+            }
+            List<InvoiceItem> giftLines = orig.getItems().stream()
+                    .filter(i -> Boolean.TRUE.equals(i.getIsPromotionalGift()) && i.getAppliedCampaignId() != null)
+                    .toList();
+            if (giftLines.isEmpty()) {
+                return;
+            }
+            boolean autoCharge = systemParameterService.getBoolean(
+                    creditNote.getCompanyId(), "CAMPAIGN_RETURN_GIFT_CLAWBACK", false);
+
+            for (InvoiceItem gift : giftLines) {
+                var campaign = campaignRepository.findById(gift.getAppliedCampaignId()).orElse(null);
+                if (campaign == null) {
+                    continue;
+                }
+                // Kampanyanın "alım" koşulu: minQuantity dolu bir koşul (varsa hedef ürün + eşik).
+                var buyCond = campaignConditionRepository.findByCampaignIdIn(List.of(campaign.getId())).stream()
+                        .filter(c -> c.getMinQuantity() != null && c.getMinQuantity().signum() > 0)
+                        .findFirst().orElse(null);
+                if (buyCond == null) {
+                    continue;
+                }
+                BigDecimal buyThreshold = buyCond.getMinQuantity();
+                Long buyProductId = buyCond.getTargetProductId();
+
+                // Orijinal faturadaki alım miktarı (hediye satırları hariç; hedef ürün varsa ona göre).
+                BigDecimal origBuyQty = orig.getItems().stream()
+                        .filter(i -> !Boolean.TRUE.equals(i.getIsPromotionalGift()))
+                        .filter(i -> buyProductId == null || buyProductId.equals(i.getProductId()))
+                        .map(i -> nz(i.getQuantity()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                // Bu invoice'a kesilmiş TÜM onaylı iadelerdeki (bu iade dahil) alım miktarı.
+                BigDecimal returnedBuyQty = creditNoteRepository
+                        .findByCompanyIdAndOriginalInvoiceIdAndIsDeletedFalse(creditNote.getCompanyId(), orig.getId())
+                        .stream()
+                        .filter(cn -> cn.getStatus() == DocumentStatus.APPROVED)
+                        .flatMap(cn -> cn.getItems().stream())
+                        .filter(ci -> buyProductId == null || buyProductId.equals(ci.getProductId()))
+                        .map(ci -> nz(ci.getQuantity()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                BigDecimal remainingBuyQty = origBuyQty.subtract(returnedBuyQty);
+                if (remainingBuyQty.compareTo(buyThreshold) >= 0) {
+                    continue; // hâlâ eşik üstünde
+                }
+
+                // Hediye ürünün GÜNCEL satış değeri (hediye satırının birim fiyatı 0'dır).
+                BigDecimal giftQty = nz(gift.getQuantity()).signum() > 0 ? nz(gift.getQuantity()) : BigDecimal.ONE;
+                BigDecimal giftUnitValue = productRepository.findById(gift.getProductId())
+                        .map(Product::getSalesPrice).map(ReturnService::nz).orElse(BigDecimal.ZERO);
+                BigDecimal clawback = giftUnitValue.multiply(giftQty);
+                if (clawback.signum() <= 0) {
+                    continue;
+                }
+
+                var log = new com.serp.domain.pricing.PricingAuditLog();
+                log.setCompanyId(creditNote.getCompanyId());
+                log.setDocumentType("CREDIT_NOTE");
+                log.setDocumentId(creditNote.getId());
+                log.setUserId(userId);
+                log.setOriginalPrice(BigDecimal.ZERO);
+                log.setOverriddenPrice(clawback);
+                log.setReason("Kısmi iade (" + creditNote.getCreditNoteNumber() + "), " + orig.getInvoiceNumber()
+                        + " faturasındaki '" + campaign.getCode() + "' hediye kampanyasının alım eşiğinin ("
+                        + buyThreshold.toPlainString() + " adet) altına düşürüyor (kalan alım: "
+                        + remainingBuyQty.toPlainString() + " adet). Hediye ürün güncel değeri: "
+                        + clawback.toPlainString() + " TL"
+                        + (autoCharge ? " - CARİYE OTOMATİK BORÇ YAZILDI." : " - gözden geçirilmeli (otomatik yapılmadı)."));
+                log.setCreatedAt(java.time.LocalDateTime.now());
+                pricingAuditLogRepository.save(log);
+
+                if (autoCharge && creditNote.getPartyId() != null) {
+                    Customer customer = customerRepository.findById(creditNote.getPartyId()).orElse(null);
+                    if (customer != null) {
+                        // hediye ücretlendirmesi = cariye BORÇ (bakiyeyi artırır - iadenin AKSİ yönünde).
+                        customer.setBalance(nz(customer.getBalance()).add(clawback));
+                        customerRepository.save(customer);
+                    }
+                }
+            }
         } catch (RuntimeException e) {
             // best-effort - iade akışını bloklamaz.
         }

@@ -169,6 +169,16 @@ public class PriceListService {
             if (d.getMaximumQuantity() != null && d.getMaximumQuantity().compareTo(min) < 0) {
                 throw new BusinessRuleViolationException("Maksimum miktar minimumdan küçük olamaz (ürün " + d.getProductId() + ").");
             }
+            // bkz. PROGRESS madde 158 F6 (spec §3 S9) - açık 0.00 fiyat ancak "Bedelsiz (FOC)"
+            // işaretliyken kabul edilir; aksi halde yanlışlıkla girilmiş sayılıp reddedilir.
+            boolean foc = Boolean.TRUE.equals(d.getIsFoc());
+            if (d.getUnitPrice().signum() < 0) {
+                throw new BusinessRuleViolationException("Fiyat negatif olamaz (ürün " + d.getProductId() + ").");
+            }
+            if (d.getUnitPrice().signum() == 0 && !foc) {
+                throw new BusinessRuleViolationException("Ürün " + d.getProductId() + " için 0,00 fiyat girildi. "
+                        + "Bedelsiz (FOC) kalem ise 'Bedelsiz' kutusunu işaretleyin; değilse geçerli bir fiyat girin.");
+            }
             PriceListItem it = new PriceListItem();
             it.setPriceListId(priceListId);
             it.setProductId(d.getProductId());
@@ -177,6 +187,7 @@ public class PriceListService {
             it.setMaximumQuantity(d.getMaximumQuantity());
             it.setUnitPrice(d.getUnitPrice());
             it.setCurrency(d.getCurrency() == null || d.getCurrency().isBlank() ? "TRY" : d.getCurrency().trim().toUpperCase());
+            it.setIsFoc(foc);
             built.add(it);
         }
         validateNoTierOverlap(built);
@@ -283,6 +294,7 @@ public class PriceListService {
                 x.setMaximumQuantity(it.getMaximumQuantity());
                 x.setUnitPrice(it.getUnitPrice());
                 x.setCurrency(it.getCurrency());
+                x.setIsFoc(it.getIsFoc());
                 return x;
             }).collect(Collectors.toCollection(java.util.ArrayList::new)));
         }

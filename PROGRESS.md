@@ -3185,13 +3185,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `fiyat / (1 + kdvOranı/100)` ile normalize (ürün `salesVatRate`/`purchaseVatRate`). DTO +
     her iki servis + `createNewVersion` klonu. `PricingEngineFaz3IntegrationTest` +3.
     **F1-F4 birleşik tam suite 544/544, BUILD SUCCESS.**
-  - **F5 — `TIMESTAMPTZ` (UTC) geçerlilik kıyası:** gün-bazlı → UTC zaman-damgalı.
-  - **F6 — 0 fiyat / Bedelsiz (FOC) güvenlik uyarısı (`is_foc`):** 0 fiyat + `is_foc=false` →
-    kayıt reddi; `is_foc=true` → bedelsiz kalem (min-fiyat by-pass).
-  - **F7 — Kısmi iade kampanya recalc:** iade eşiği altına düşünce hediye ürünü kaldıran/
-    ücretlendiren parametrik mantık (mevcut "tespit + audit, oto-borç YOK" davranışı default).
-  - **F8 — UI:** Fiyat Listesi "⚠️ Bitişe X Gün Var" rozeti + Kampanya "Canlı Simülatör" kutusu
-    kontrol/tamamlama.
+  - **[x] F5 — `TIMESTAMPTZ` (UTC) geçerlilik kıyası:** `price_lists` + `commercial_agreements`
+    `valid_from/valid_to` → `timestamptz` (V161, naive değerler `AT TIME ZONE 'Europe/Istanbul'`
+    ile sabitlendi; entity `LocalDateTime` kalır — Hibernate `validate` temiz). Yeni
+    `PricingValidityWindow.isActiveAtInstant` (gün'e yuvarlamadan an-kıyas); `PricingEngine`
+    yeni `windowActive` helper: **BUGÜN tarihli belgede gerçek zaman-damgalı** kıyas (gece
+    yarısı sınırında +24 saat geçerlilik olmaz), geçmiş/gelecek tarihte gün-bazlı korunur.
+    `Madde131PricingIntegrationTest` +1, `PricingEngineFaz3IntegrationTest` +2. Suite 547/547.
+  - **[x] F6 — 0 fiyat / Bedelsiz (FOC) güvenlik uyarısı:** `price_list_items.is_foc` (V162,
+    default false); `PriceListItem.isFoc`; `PriceListService` — 0 fiyat + `is_foc=false` →
+    `BusinessRuleViolationException` ("Bedelsiz kutusunu işaretleyin"); negatif fiyat da reddedilir.
+    `PricingEngine` (C.0) FOC kalemi → net 0 + "Bedelsiz" rozeti + min-fiyat/marj by-pass.
+    DTO + toDto. `PricingAdminFaz4IntegrationTest` +1, `PricingEngineFaz3IntegrationTest` +1.
+    Suite 549/549.
+  - **[x] F7 — Kısmi iade kampanya recalc (hediye satırı):** `ReturnService` — mevcut BASKET
+    eşik-altı tespitinin YANINA `detectGiftLineCampaignBreach`: orijinal faturadaki
+    `isPromotionalGift` satırlar + PROMOTION kampanyası; alım ürününün kalan miktarı kampanya
+    `minQuantity` eşiğinin altına düşerse → hediye ürünün GÜNCEL satış değeri hesaplanır,
+    `PricingAuditLog`'a uyarı düşer. Yeni parametre `CAMPAIGN_RETURN_GIFT_CLAWBACK` (V163 seed
+    + `SalesParameters` kataloğu, default **false** = mevcut "tespit + audit, oto-borç YOK"
+    korunur); `true` → hediye değeri cariye BORÇ yazılır (ücretlendirme). `CampaignReturnThresholdFaz5Test`
+    +2. Suite 551/551.
+  - **[x] F8 — UI:** Fiyat Listesi liste ekranı → ACTIVE + `valid_to` ≤ 7 gün ise **"⚠️ Bitişe
+    X Gün Var"** amber rozeti (`daysUntilExpiry`). `PriceListDetailPage` → Sabit Kur input (F3),
+    "KDV dahil" checkbox (F4), kalem tablosunda "Bedelsiz" checkbox (F6). `AgreementDetailPage`
+    → "FIXED_PRICE KDV dahil" checkbox (F4). Kampanya **"🧪 Canlı Simülatör"** kutusu madde 143
+    FAZ 3'te zaten mevcut ve çalışıyor (`/api/v1/pricing/campaigns/simulate`) — doğrulandı.
+    `api/types.ts` (`fixedExchangeRate`/`vatIncluded`/`isFoc`). `tsc` + `vite build` temiz.
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,

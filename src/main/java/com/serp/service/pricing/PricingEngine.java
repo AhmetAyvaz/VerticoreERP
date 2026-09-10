@@ -254,6 +254,7 @@ public class PricingEngine {
                 tierGapWarning = hit.tierGap;
                 priceListFixedRate = hit.list.getFixedExchangeRate();
                 priceListVatIncluded = Boolean.TRUE.equals(hit.list.getVatIncluded());
+                priceListFocItem = Boolean.TRUE.equals(hit.item.getIsFoc());
                 if (hit.tierGap) {
                     log.warn("Kademe boşluğu: '{}' fiyat listesinde ürün #{} için {} miktarı hiçbir kademe "
                             + "[min,max] aralığına düşmedi; en yakın alt kademe ({}+ birim) fiyatı uygulandı.",
@@ -269,6 +270,17 @@ public class PricingEngine {
                 agreementVersion = null;
                 ruleSummary = "Ürün kartı " + (priceType == PriceType.SALES ? "satış" : "alış") + " fiyatı";
             }
+        }
+
+        // ── (C.0) Fiyat listesi FOC kalemi (spec §3 S9, madde 158 F6) - bedelsiz + doğrulama by-pass ──
+        if (priceListFocItem) {
+            fill(r, BigDecimal.ZERO, BigDecimal.ZERO, targetCurrency, BigDecimal.ONE,
+                    "PRICE_LIST", sourceId, null, null, null,
+                    ruleSummary + " (bedelsiz / FOC)", List.of());
+            r.setValidationAction(ValidationAction.ALLOWED.name());
+            r.getBadges().add(new Badge("Bedelsiz", "green",
+                    "Fiyat listesinde bedelsiz (FOC) kalem olarak tanımlı - min fiyat/marj doğrulaması atlanır"));
+            return finish(r);
         }
 
         // ── (C.1) KDV Dahil → KDV Hariç normalizasyonu (spec §3 S6, madde 158 F4) ──
@@ -407,6 +419,18 @@ public class PricingEngine {
         return r;
     }
 
+    /**
+     * bkz. PROGRESS madde 158 F5 (spec §3 S7) - geçerlilik penceresi kontrolü. "Bugün" tarihli
+     * belgelerde gerçek zaman-damgalı (an) kıyas ({@code TIMESTAMPTZ} sütunlar, V161); geçmiş/
+     * gelecek tarihli belgelerde gün-bazlı (alt-gün hassasiyeti anlamsız).
+     */
+    private static boolean windowActive(LocalDateTime validFrom, LocalDateTime validTo, LocalDate docDate) {
+        if (docDate != null && docDate.isEqual(LocalDate.now())) {
+            return PricingValidityWindow.isActiveAtInstant(validFrom, validTo, LocalDateTime.now());
+        }
+        return PricingValidityWindow.isActiveOn(validFrom, validTo, docDate);
+    }
+
     // ── Resolution ──────────────────────────────────────────────────────────
 
     private List<CommercialAgreement> activeAgreements(
@@ -429,7 +453,7 @@ public class PricingEngine {
                 .findByCompanyIdAndPartyTypeAndPartyIdAndStatusAndIsDeletedFalse(companyId, pt, partyId, AgreementStatus.ACTIVE)
                 .stream()
                 // bkz. test.md CODE-09 - gün-bazlı, her iki uç dahil geçerlilik penceresi (tek kaynak).
-                .filter(a -> PricingValidityWindow.isActiveOn(a.getValidFrom(), a.getValidTo(), docDate))
+                .filter(a -> windowActive(a.getValidFrom(), a.getValidTo(), docDate))
                 .sorted(Comparator.comparingInt(CommercialAgreement::getPriority).reversed()
                         .thenComparing(CommercialAgreement::getId))
                 .toList();
@@ -554,7 +578,7 @@ public class PricingEngine {
                 if (cust.getDefaultPriceListId() != null) {
                     TierMatch tm = matchItem(cust.getDefaultPriceListId(), product, lineBaseQty, priceType, now);
                     PriceList pl = tm == null ? null : priceListRepository.findById(cust.getDefaultPriceListId()).orElse(null);
-                    if (pl != null && PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
+                    if (pl != null && windowActive(pl.getValidFrom(), pl.getValidTo(), docDate)) {
                         return new PriceHit(pl, tm.item(), null, tm.gap());
                     }
                 }
@@ -569,7 +593,7 @@ public class PricingEngine {
                     }
                     for (PriceList pl : priceListRepository.findByCompanyIdAndPriceTypeAndStatusAndScopeTypeAndScopeValueAndIsDeletedFalse(
                             companyId, priceType, PriceListStatus.ACTIVE, sc[0], sc[1])) {
-                        if (!PricingValidityWindow.isActiveOn(pl.getValidFrom(), pl.getValidTo(), docDate)) {
+                        if (!windowActive(pl.getValidFrom(), pl.getValidTo(), docDate)) {
                             continue;
                         }
                         TierMatch tm = matchItem(pl.getId(), product, lineBaseQty, priceType, now);
@@ -584,7 +608,7 @@ public class PricingEngine {
         for (PriceList def : priceListRepository.findByCompanyIdAndPriceTypeAndIsDefaultTrueAndStatusAndIsDeletedFalse(
                 companyId, priceType, PriceListStatus.ACTIVE)) {
             // bkz. test.md CODE-09 - sözleşme filtresiyle AYNI gün-bazlı geçerlilik semantiği.
-            if (PricingValidityWindow.isActiveOn(def.getValidFrom(), def.getValidTo(), docDate)) {
+            if (windowActive(def.getValidFrom(), def.getValidTo(), docDate)) {
                 TierMatch tm = matchItem(def.getId(), product, lineBaseQty, priceType, now);
                 if (tm != null) {
                     return new PriceHit(def, tm.item(), null, tm.gap());

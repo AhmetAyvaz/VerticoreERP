@@ -26,6 +26,8 @@ export function PriceListDetailPage() {
   const [status, setStatus] = useState('DRAFT')
   const [priority, setPriority] = useState('10')
   const [isDefault, setIsDefault] = useState(false)
+  const [fixedExchangeRate, setFixedExchangeRate] = useState('') // bkz. madde 158 F3
+  const [vatIncluded, setVatIncluded] = useState(false) // bkz. madde 158 F4
   const [validFrom, setValidFrom] = useState(todayLocalDate())
   const [validTo, setValidTo] = useState('')
   const [rows, setRows] = useState<Row[]>([])
@@ -48,6 +50,8 @@ export function PriceListDetailPage() {
       setStatus(pl.status ?? 'DRAFT')
       setPriority(String(pl.priority ?? 10))
       setIsDefault(!!pl.isDefault)
+      setFixedExchangeRate(pl.fixedExchangeRate != null ? String(pl.fixedExchangeRate) : '')
+      setVatIncluded(!!pl.vatIncluded)
       setValidFrom((pl.validFrom ?? '').slice(0, 10) || todayLocalDate())
       setValidTo((pl.validTo ?? '')?.slice(0, 10) ?? '')
       setRows((pl.items ?? []).map((it) => ({ ...it, key: keyRef.n++ })))
@@ -74,6 +78,8 @@ export function PriceListDetailPage() {
         status,
         priority: Number(priority) || 10,
         isDefault,
+        fixedExchangeRate: fixedExchangeRate.trim() ? Number(fixedExchangeRate) : null,
+        vatIncluded,
         validFrom: `${validFrom}T00:00:00`,
         validTo: validTo ? `${validTo}T00:00:00` : null,
         items: rows
@@ -85,6 +91,7 @@ export function PriceListDetailPage() {
             maximumQuantity: r.maximumQuantity === null || r.maximumQuantity === undefined ? null : Number(r.maximumQuantity),
             unitPrice: Number(r.unitPrice) || 0,
             currency: r.currency || currency,
+            isFoc: !!r.isFoc,
           })),
       }
       const res = id
@@ -150,6 +157,21 @@ export function PriceListDetailPage() {
               Geçerlilik Bitiş
               <DateField value={validTo} onChange={(e) => setValidTo(e.target.value)} />
             </label>
+            <label>
+              Sabit Kur <span className="form-hint">(boş = günlük TCMB kuru)</span>
+              <input
+                type="number"
+                step="0.000001"
+                min="0"
+                value={fixedExchangeRate}
+                onChange={(e) => setFixedExchangeRate(e.target.value)}
+                placeholder="örn. 45,00"
+              />
+            </label>
+            <label className="field-checkbox">
+              <input type="checkbox" checked={vatIncluded} onChange={(e) => setVatIncluded(e.target.checked)} />
+              Birim fiyatlar KDV dahil (motor KDV hariç'e çevirir)
+            </label>
             <label className="field-checkbox form-col-span-2">
               <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
               Varsayılan liste (cari sözleşmesi yoksa bu kullanılır)
@@ -176,6 +198,7 @@ export function PriceListDetailPage() {
                   <th>Maks. Miktar</th>
                   <th>Birim Fiyat *</th>
                   <th>Para Br.</th>
+                  <th title="Açık 0,00 fiyat = bilinçli bedelsiz kalem">Bedelsiz</th>
                   <th />
                 </tr>
               </thead>
@@ -235,6 +258,14 @@ export function PriceListDetailPage() {
                         onChange={(e) => setRow(r.key, { currency: e.target.value.toUpperCase() })}
                         maxLength={3}
                         style={{ width: '55px' }}
+                      />
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!r.isFoc}
+                        onChange={(e) => setRow(r.key, { isFoc: e.target.checked })}
+                        title="Bedelsiz (FOC) kalem - 0,00 fiyat kasıtlı"
                       />
                     </td>
                     <td>

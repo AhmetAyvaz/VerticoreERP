@@ -24,6 +24,16 @@ const STATUS_CLASS: Record<string, string> = {
   EXPIRED: 'status-badge-red',
 }
 
+/** bkz. PROGRESS madde 158 F8 (spec §4.1) - ACTIVE listede valid_to 7 gün içindeyse "Bitişe X Gün Var".
+ * Döner: kalan gün sayısı (0..7) veya null (rozet gösterilmez). */
+function daysUntilExpiry(pl: PriceList): number | null {
+  if (pl.status !== 'ACTIVE' || !pl.validTo) return null
+  const end = new Date(pl.validTo).getTime()
+  if (Number.isNaN(end)) return null
+  const days = Math.ceil((end - Date.now()) / 86_400_000)
+  return days >= 0 && days <= 7 ? days : null
+}
+
 export function PriceListsPage() {
   const navigate = useNavigate()
   const [rows, setRows] = useState<PriceList[]>([])
@@ -88,12 +98,22 @@ export function PriceListsPage() {
       accessor: (r) => STATUS_LABEL[r.status ?? ''] ?? r.status,
       filterType: 'enum',
       enumOptions: Object.values(STATUS_LABEL),
-      width: '130px',
-      render: (r) => (
-        <span className={`status-badge ${STATUS_CLASS[r.status ?? ''] ?? 'status-badge-gray'}`}>
-          {STATUS_LABEL[r.status ?? ''] ?? r.status}
-        </span>
-      ),
+      width: '170px',
+      render: (r) => {
+        const d = daysUntilExpiry(r)
+        return (
+          <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+            <span className={`status-badge ${STATUS_CLASS[r.status ?? ''] ?? 'status-badge-gray'}`}>
+              {STATUS_LABEL[r.status ?? ''] ?? r.status}
+            </span>
+            {d !== null && (
+              <span className="status-badge status-badge-amber" title={`Geçerlilik bitiş: ${r.validTo?.slice(0, 10)}`}>
+                ⚠️ Bitişe {d === 0 ? 'bugün' : `${d} gün`} var
+              </span>
+            )}
+          </span>
+        )
+      },
     },
   ]
 

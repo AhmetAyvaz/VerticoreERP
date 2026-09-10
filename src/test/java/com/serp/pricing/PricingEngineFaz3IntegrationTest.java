@@ -563,6 +563,64 @@ class PricingEngineFaz3IntegrationTest {
         assertThat(net(p, "1")).isEqualByComparingTo("120.00");
     }
 
+    /** bkz. PROGRESS madde 158 F5 (spec §3 S7) - BUGÜN tarihli belgede geçerlilik penceresi
+     * GERÇEK zaman damgasıyla kıyaslanır: gün içinde 2 saat önce dolan liste UYGULANMAZ. */
+    @Test
+    void priceList_expiredEarlierToday_notAppliedForTodayDocument() {
+        Product p = product("777.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        pl.setValidFrom(LocalDate.now().minusDays(5).atStartOfDay());
+        pl.setValidTo(LocalDateTime.now().minusHours(2)); // bugün, 2 saat önce doldu
+        priceListRepository.save(pl);
+        item(pl.getId(), p.getId(), null, "1", null, "50.0000");
+        flush();
+
+        LineInput in = line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L);
+        in.setDocumentDate(LocalDate.now());
+        LineResult r = engine.calculate(COMPANY, in);
+        assertThat(r.getPriceSourceType()).isEqualTo("PRODUCT_CARD");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("777.00");
+    }
+
+    /** Aynı gün ama daha SONRA dolacak liste bugünkü belgeye hâlâ uygulanır. */
+    @Test
+    void priceList_expiresLaterToday_stillAppliedForTodayDocument() {
+        Product p = product("777.00", null);
+        PriceList pl = defaultList(PriceType.SALES);
+        pl.setValidFrom(LocalDate.now().minusDays(5).atStartOfDay());
+        pl.setValidTo(LocalDateTime.now().plusHours(2));
+        priceListRepository.save(pl);
+        item(pl.getId(), p.getId(), null, "1", null, "50.0000");
+        flush();
+
+        LineInput in = line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L);
+        in.setDocumentDate(LocalDate.now());
+        LineResult r = engine.calculate(COMPANY, in);
+        assertThat(r.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("50.00");
+    }
+
+    /** bkz. PROGRESS madde 158 F6 (spec §3 S9) - fiyat listesi FOC kalemi: net 0 + "Bedelsiz"
+     * rozeti + min-fiyat/marj doğrulaması by-pass. */
+    @Test
+    void priceList_focItem_isFreeAndBypassesValidation() {
+        Product p = product("1000.00", null);
+        p.setMinimumSalePrice(new BigDecimal("900.0000"));
+        productRepository.save(p);
+        PriceList pl = defaultList(PriceType.SALES);
+        priceListRepository.save(pl);
+        PriceListItem it = item(pl.getId(), p.getId(), null, "1", null, "0.0000");
+        it.setIsFoc(true);
+        priceListItemRepository.save(it);
+        flush();
+
+        LineResult r = engine.calculate(COMPANY, line(p.getId(), "1", null, "SALES", "CUSTOMER", 1L));
+        assertThat(r.getPriceSourceType()).isEqualTo("PRICE_LIST");
+        assertThat(r.getNetUnitPrice()).isEqualByComparingTo("0");
+        assertThat(r.getValidationAction()).isEqualTo("ALLOWED");
+        assertThat(r.getBadges()).anySatisfy(b -> assertThat(b.getText()).isEqualTo("Bedelsiz"));
+    }
+
     // ── validation actions (parametric) ────────────────────────────────────
 
     @Test

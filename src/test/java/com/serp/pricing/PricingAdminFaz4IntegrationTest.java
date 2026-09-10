@@ -83,6 +83,34 @@ class PricingAdminFaz4IntegrationTest {
         assertThat(priceListService.setStatus(COMPANY, c.getId(), "PASSIVE").getStatus()).isEqualTo("PASSIVE");
     }
 
+    /** bkz. PROGRESS madde 158 F6 (spec §3 S9) - 0,00 fiyat yalnızca "Bedelsiz (FOC)" işaretliyken
+     * kabul edilir; işaretsiz 0 fiyat kayıt sırasında güvenlik uyarısıyla reddedilir. */
+    @Test
+    void priceListItem_zeroPriceWithoutFoc_rejected_withFoc_accepted() {
+        Product p = product("100.00");
+        PriceListDto bad = listDto("SALES");
+        bad.setItems(List.of(itemDto(p.getId(), null, "1", null, "0.0000")));
+        assertThatThrownBy(() -> priceListService.create(COMPANY, bad))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Bedelsiz");
+
+        PriceListDto ok = listDto("SALES");
+        PriceListItemDto foc = itemDto(p.getId(), null, "1", null, "0.0000");
+        foc.setIsFoc(true);
+        ok.setItems(List.of(foc));
+        PriceListDto created = priceListService.create(COMPANY, ok);
+        assertThat(created.getItems()).singleElement()
+                .satisfies(i -> {
+                    assertThat(i.getIsFoc()).isTrue();
+                    assertThat(i.getUnitPrice()).isEqualByComparingTo("0");
+                });
+
+        PriceListDto neg = listDto("SALES");
+        neg.setItems(List.of(itemDto(p.getId(), null, "1", null, "-5.0000")));
+        assertThatThrownBy(() -> priceListService.create(COMPANY, neg))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
     @Test
     void priceList_maxLessThanMin_rejected() {
         Product p = product("100");

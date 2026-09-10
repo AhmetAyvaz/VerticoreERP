@@ -147,6 +147,14 @@ final class SalesParameters {
             .desc("Satış iadeleri ayrı bir İade Faturası (Credit Note) mı, negatif tutarlı bir fatura mı? (Henüz iş mantığına bağlı değil - her zaman CreditNote.)")
             .consumedBy().build(),
 
+        // bkz. PROGRESS madde 158 F7 (spec §3 S10)
+        of("CAMPAIGN_RETURN_GIFT_CLAWBACK", SALES, BOOLEAN, "false")
+            .title("İadede Kampanya Hediyesi Otomatik Ücretlendirilsin mi?")
+            .desc("Kısmi iade bir BUY_X_GET_Y kampanyasının alım eşiğinin altına düşürüyorsa, "
+                + "hediye ürünün güncel satış değeri otomatik olarak cariye borç yazılsın mı? "
+                + "false = yalnızca Fiyat İz Kayıtları'na uyarı düşülür (varsayılan, güvenli).")
+            .consumedBy("service.ReturnService").build(),
+
         of("SALES_RISK_INCLUDE_OPEN_ORDERS", SALES, BOOLEAN, "false").title("Risk Kontrolüne Açık Siparişleri Dahil Et")
             .desc("Müşteri risk limiti kontrolünde açık (onaylı, karşılanmamış) siparişlerin tutarı da projeksiyona eklensin mi?")
             .consumedBy("service.SalesRuleValidationService").build(),
