@@ -3225,6 +3225,31 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     yeşil "AKTİF" + amber "⚠️ BİTİŞE 5 GÜN VAR" rozeti; Sözleşme formunda "FIXED_PRICE KDV
     dahil" checkbox; Kampanya formunda "🧪 Canlı Simülatör" paneli. Konsol hatasız. Test
     verileri temizlendi. **madde 158 KAPANDI (8/8 faz).**
+  - **[x] GÖRSEL UI REFACTOR (2026-09-10, tarayıcı-güdümlü loop):** kullanıcı "Visual-Driven UI
+    Refactoring" promptu — Fiyat/Anlaşma/Kampanya form + liste ekranları modern VertiCore
+    standardına çekildi. **Tailwind YOK** (proje custom-CSS); blueprint niyeti mevcut tasarım
+    sistemine çevrildi:
+    - 3 form (`PriceListDetailPage`/`AgreementDetailPage`/`CampaignFormPage`): ad-hoc `<div>` +
+      `form-grid-2` + dipte yalnız "Kaydet" → **`FormPageHeader`** (sabit üst bar: Vazgeç +
+      Kaydet sağda, `form=` ile submit) + **`FormSectionCard`** (ikon + başlık + alt kenarlık) +
+      **`form-grid-3`** (simetrik 3-kolon, tam-genişlik kontroller). Kampanya sekmeleri
+      `btn-primary/secondary` → `.pill-tab`. Simülatör kartı `FormSectionCard`'a taşındı.
+    - **Boş-durum:** matris tabloları (kademe/kural/koşul/ödül) satır=0 iken artık boş beyaz
+      alanın üstünde asılı başlıklar YOK → `.matrix-empty` merkezî kutu ("Henüz … eklenmedi …
+      butonuna basın" + tek CTA).
+    - **Tablo yoğunluk/hizalama:** `<th/td className="num">` sağa, `"center"` ortala; matris
+      `<th minWidth>` ile başlık kırpması giderildi; hücre kontrolleri (`SearchableSelect`/input)
+      hücreyi doldurur.
+    - **`index.css`:** `.form-section-card .form-grid-2/3 > label` (blok, üstte etiket + zorunlu
+      yıldızı satır içi, tam-genişlik kontrol; `:has(> input)` ile DateField sarmalayıcısı);
+      `.matrix-empty`; `.items-table td.num/.center`.
+    - **Liste ekranları:** `PriceListsPage`/`AgreementsPage`/`CampaignsPage` sütun `width`'leri
+      artırıldı (PARA BİRİMİ / ÖNCELİK / BAŞLANGIÇ / VARSAYILAN / BİRLEŞİR Mİ? başlık kırpması
+      giderildi); `AD/CARİ/KAMPANYA ADI` `minmax(200px,1.4fr)`.
+    - **Canlı QA:** 6 rota tek tek tarayıcıda screenshot + reload loop; 0-fiyat FOC reddi/kabulü,
+      3-kolon grid + tam-genişlik input, boş-durum→tablo geçişi, `FormPageHeader` Kaydet →
+      submit + bildirim + liste dönüşü, kırpılmayan liste başlıkları doğrulandı. Konsol hatasız.
+      `tsc` + `vite build` temiz. Test verileri temizlendi.
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,

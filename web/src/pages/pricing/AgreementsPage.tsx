@@ -73,18 +73,18 @@ export function AgreementsPage() {
       accessor: (a) => (a.partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi'),
       filterType: 'enum',
       enumOptions: ['Müşteri', 'Tedarikçi'],
-      width: '110px',
+      width: '140px',
     },
-    { key: 'partyName', header: 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text' },
-    { key: 'currency', header: 'Para Br.', accessor: (a) => a.currency ?? 'TRY', width: '90px' },
-    { key: 'priority', header: 'Öncelik', accessor: (a) => a.priority ?? 100, filterType: 'numberRange', width: '100px' },
-    { key: 'validFrom', header: 'Başlangıç', accessor: (a) => (a.validFrom ?? '').slice(0, 10), width: '120px' },
-    { key: 'validTo', header: 'Bitiş', accessor: (a) => (a.validTo ?? '').slice(0, 10), width: '120px' },
+    { key: 'partyName', header: 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
+    { key: 'currency', header: 'Para Br.', accessor: (a) => a.currency ?? 'TRY', width: '120px' },
+    { key: 'priority', header: 'Öncelik', accessor: (a) => a.priority ?? 100, filterType: 'numberRange', width: '130px' },
+    { key: 'validFrom', header: 'Başlangıç', accessor: (a) => (a.validFrom ?? '').slice(0, 10), width: '140px' },
+    { key: 'validTo', header: 'Bitiş', accessor: (a) => (a.validTo ?? '').slice(0, 10), width: '130px' },
     {
       key: 'ruleCount',
       header: 'Kural',
       accessor: (a) => (a.rules ?? []).length,
-      width: '90px',
+      width: '110px',
     },
     {
       key: 'status',
@@ -92,7 +92,7 @@ export function AgreementsPage() {
       accessor: (a) => STATUS_LABEL[a.status ?? ''] ?? a.status,
       filterType: 'enum',
       enumOptions: Object.values(STATUS_LABEL),
-      width: '140px',
+      width: '160px',
       render: (a) => (
         <span className={`status-badge ${STATUS_CLASS[a.status ?? ''] ?? 'status-badge-gray'}`}>
           {STATUS_LABEL[a.status ?? ''] ?? a.status}

@@ -2179,6 +2179,68 @@ tbody tr:last-child td {
   }
 }
 
+/* bkz. PROGRESS madde 158 — modern kart (FormSectionCard) içindeki form-grid-2/3 alanları:
+ * label üstte (satır içi metin + zorunlu yıldızı), kontrol hücrenin TAM genişliğini
+ * doldurur (field-grid-4 deseniyle AYNI). */
+.form-section-card .form-grid-2 > label,
+.form-section-card .form-grid-3 > label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  min-width: 0;
+}
+.form-section-card .form-grid-2 > label > input:not([type='checkbox']):not([type='radio']),
+.form-section-card .form-grid-2 > label > select,
+.form-section-card .form-grid-2 > label > textarea,
+.form-section-card .form-grid-2 > label > .searchable-select,
+.form-section-card .form-grid-3 > label > input:not([type='checkbox']):not([type='radio']),
+.form-section-card .form-grid-3 > label > select,
+.form-section-card .form-grid-3 > label > textarea,
+.form-section-card .form-grid-3 > label > .searchable-select {
+  display: block;
+  margin-top: 0.25rem;
+  width: 100%;
+  font-weight: 400;
+  color: var(--color-text);
+}
+/* DateField sarmalayıcı span'i (doğrudan input çocuğu olan span) tam genişlik;
+ * zorunlu-yıldızı span'i (input'suz) etkilenmez. */
+.form-section-card .form-grid-2 > label > span:has(> input),
+.form-section-card .form-grid-3 > label > span:has(> input) {
+  display: flex;
+  margin-top: 0.25rem;
+  width: 100%;
+}
+/* SearchableSelect / DateField iç input'u sarmalayıcının tamamını doldurur. */
+.form-section-card .form-grid-2 > label > .searchable-select > input,
+.form-section-card .form-grid-3 > label > .searchable-select > input,
+.form-section-card .form-grid-2 > label > span:has(> input) > input,
+.form-section-card .form-grid-3 > label > span:has(> input) > input {
+  width: 100%;
+}
+.form-section-card .form-grid-2 > label.field-checkbox,
+.form-section-card .form-grid-3 > label.field-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: end;
+  padding-top: 0.4rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+.form-section-card .form-grid-2 > label.field-checkbox > input,
+.form-section-card .form-grid-3 > label.field-checkbox > input {
+  width: auto;
+  margin-top: 0;
+}
+.form-section-card .form-grid-2 .form-hint,
+.form-section-card .form-grid-3 .form-hint {
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
 /* Coklu adres yonetimi (bkz. PartyAddressManager.tsx, PROGRESS.md madde 34). */
 .address-card {
   border: 1px solid var(--color-border);
@@ -4468,6 +4530,47 @@ tbody tr:last-child td {
 .items-table td {
   padding-left: 7px;
   padding-right: 7px;
+}
+
+/* bkz. PROGRESS madde 158 — Fiyat/Anlaşma/Kampanya form matrisleri: satır sayısı 0 iken
+ * boş beyaz alanın üstünde asılı kalan tablo başlıkları yerine merkezî boş-durum kutusu. */
+.matrix-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  color: var(--color-text-muted);
+  background: var(--color-bg, #f8fafc);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+}
+.matrix-empty p {
+  margin: 0;
+  font-size: 0.9rem;
+  max-width: 40ch;
+}
+/* Matris tablosunda sayısal hücreleri sağa, rozet/aksiyon hücrelerini ortala. */
+.items-table td.num,
+.items-table th.num {
+  text-align: right;
+}
+.items-table td.center,
+.items-table th.center {
+  text-align: center;
+}
+/* Hücre içi kontroller (SearchableSelect + düz input/select) hücreyi doldurur -
+ * dar kontroller + geniş sütun arasında boşluk kalmaz (bkz. madde 158 matris tabloları). */
+.form-section-card .items-table td > input:not([type='checkbox']):not([type='radio']),
+.form-section-card .items-table td > select,
+.form-section-card .items-table td > .searchable-select,
+.form-section-card .items-table td > .searchable-select > input {
+  width: 100%;
+}
+.form-section-card .items-table td.num > input {
+  text-align: right;
 }
 
 /* bkz. PROGRESS madde 155 FAZ 10 — "Belge Çağır" modalı modern pill sekme navigasyonu. */

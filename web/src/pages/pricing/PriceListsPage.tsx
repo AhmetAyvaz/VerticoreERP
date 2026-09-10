@@ -66,30 +66,30 @@ export function PriceListsPage() {
         </button>
       ),
     },
-    { key: 'name', header: 'Ad', accessor: (r) => r.name, filterType: 'text' },
+    { key: 'name', header: 'Ad', accessor: (r) => r.name, filterType: 'text', width: 'minmax(200px, 1.4fr)' },
     {
       key: 'priceType',
       header: 'Tip',
       accessor: (r) => (r.priceType === 'SALES' ? 'Satış' : 'Satın Alma'),
       filterType: 'enum',
       enumOptions: ['Satış', 'Satın Alma'],
-      width: '120px',
+      width: '150px',
       render: (r) => (
         <span className={`status-badge ${r.priceType === 'SALES' ? 'status-badge-blue' : 'status-badge-purple'}`}>
           {r.priceType === 'SALES' ? 'Satış' : 'Satın Alma'}
         </span>
       ),
     },
-    { key: 'currency', header: 'Para Birimi', accessor: (r) => r.currency ?? 'TRY', width: '110px' },
-    { key: 'priority', header: 'Öncelik', accessor: (r) => r.priority ?? 10, filterType: 'numberRange', width: '100px' },
-    { key: 'itemCount', header: 'Satır', accessor: (r) => r.itemCount ?? 0, filterType: 'numberRange', width: '90px' },
+    { key: 'currency', header: 'Para Birimi', accessor: (r) => r.currency ?? 'TRY', width: '150px' },
+    { key: 'priority', header: 'Öncelik', accessor: (r) => r.priority ?? 10, filterType: 'numberRange', width: '130px' },
+    { key: 'itemCount', header: 'Satır', accessor: (r) => r.itemCount ?? 0, filterType: 'numberRange', width: '110px' },
     {
       key: 'isDefault',
       header: 'Varsayılan',
       accessor: (r) => (r.isDefault ? 'Evet' : 'Hayır'),
       filterType: 'enum',
       enumOptions: ['Evet', 'Hayır'],
-      width: '110px',
+      width: '150px',
       render: (r) => (r.isDefault ? <span className="status-badge status-badge-green">Varsayılan</span> : '-'),
     },
     {
@@ -98,7 +98,7 @@ export function PriceListsPage() {
       accessor: (r) => STATUS_LABEL[r.status ?? ''] ?? r.status,
       filterType: 'enum',
       enumOptions: Object.values(STATUS_LABEL),
-      width: '170px',
+      width: '210px',
       render: (r) => {
         const d = daysUntilExpiry(r)
         return (

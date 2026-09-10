@@ -1,8 +1,10 @@
-import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
+import { FlaskConical, Megaphone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Campaign, CampaignCondition, CampaignReward, Category, Customer, PartyGroup, Product } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
@@ -153,29 +155,31 @@ export function CampaignFormPage() {
 
   return (
     <div className="form-page" style={{ maxWidth: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/pricing/campaigns')}>
-          <ArrowLeft size={16} /> Kampanyalar
-        </button>
-        <h2 style={{ margin: 0 }}>{id ? `Kampanya: ${code}` : 'Yeni Kampanya'}</h2>
-      </div>
-
       <form id="campaign-form" onSubmit={onSubmit}>
-          <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--color-border)', paddingBottom: '0.5rem' }}>
-              <button type="button" className={`btn btn-sm ${tab === 'basic' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('basic')}>
+        <FormPageHeader
+          backRoute="/pricing/campaigns"
+          backLabel="Kampanyalar"
+          title={id ? `Kampanya: ${code}` : 'Yeni Kampanya'}
+          formId="campaign-form"
+          saving={saving}
+        />
+
+        <div className="form-page-body">
+          <FormSectionCard icon={Megaphone} title="Kampanya Tanımı">
+            <div className="pill-tabs" style={{ marginBottom: 'var(--space-4)' }}>
+              <button type="button" className={`pill-tab${tab === 'basic' ? ' pill-tab-active' : ''}`} onClick={() => setTab('basic')}>
                 1. Temel Bilgiler
               </button>
-              <button type="button" className={`btn btn-sm ${tab === 'conditions' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('conditions')}>
+              <button type="button" className={`pill-tab${tab === 'conditions' ? ' pill-tab-active' : ''}`} onClick={() => setTab('conditions')}>
                 2. Koşullar
               </button>
-              <button type="button" className={`btn btn-sm ${tab === 'rewards' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('rewards')}>
+              <button type="button" className={`pill-tab${tab === 'rewards' ? ' pill-tab-active' : ''}`} onClick={() => setTab('rewards')}>
                 3. İndirim ve Hediye
               </button>
             </div>
 
             {tab === 'basic' && (
-              <div className="form-grid-2" style={{ marginTop: 'var(--space-3)' }}>
+              <div className="form-grid-3">
                 <label>
                   Kampanya Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
                   <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="KMP-2026-001" required />
@@ -228,38 +232,50 @@ export function CampaignFormPage() {
             )}
 
             {tab === 'conditions' && (
-              <div style={{ marginTop: 'var(--space-3)' }}>
-                <p className="form-hint">
+              <div>
+                <p className="form-hint" style={{ marginTop: 0 }}>
                   {campaignType === 'BASKET'
                     ? 'Sepet kampanyası: en az bir koşulda Min. Sepet Tutarı doldurulmalıdır.'
                     : 'Ürün/kategori/müşteri grubu kapsamı - hiçbiri seçilmezse kampanya TÜM ürünlere uygulanır.'}
                 </p>
-                <table className="items-table">
+                {conditions.length === 0 ? (
+                  <div className="matrix-empty">
+                    <p>Henüz koşul eklenmedi. Kapsam belirlemek için "+ Koşul Ekle" butonuna basın (koşulsuz kampanya tüm ürünlere uygulanır).</p>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={addCondition}>
+                      <Plus size={13} /> Koşul Ekle
+                    </button>
+                  </div>
+                ) : (
+                <>
+                <div style={{ overflowX: 'auto' }}>
+                <table className="items-table" style={{ minWidth: '860px', marginTop: 0 }}>
                   <thead>
                     <tr>
-                      <th>Min. Sepet Tutarı</th>
-                      <th>Min. Miktar</th>
-                      <th>Müşteri Grubu</th>
-                      <th>Kategori</th>
-                      <th>Ürün</th>
-                      <th style={{ width: '50px' }} />
+                      <th className="num" style={{ minWidth: '130px' }}>Min. Sepet Tutarı</th>
+                      <th className="num" style={{ minWidth: '110px' }}>Min. Miktar</th>
+                      <th style={{ minWidth: '160px' }}>Müşteri Grubu</th>
+                      <th style={{ minWidth: '160px' }}>Kategori</th>
+                      <th style={{ minWidth: '200px' }}>Ürün</th>
+                      <th style={{ width: '48px' }} />
                     </tr>
                   </thead>
                   <tbody>
                     {conditions.map((row) => (
                       <tr key={row.key}>
-                        <td>
+                        <td className="num">
                           <input
                             type="number"
                             step="0.01"
+                            style={{ textAlign: 'right' }}
                             value={row.minAmount ?? ''}
                             onChange={(e) => setCondition(row.key, { minAmount: e.target.value ? Number(e.target.value) : null })}
                           />
                         </td>
-                        <td>
+                        <td className="num">
                           <input
                             type="number"
                             step="0.001"
+                            style={{ textAlign: 'right' }}
                             value={row.minQuantity ?? ''}
                             onChange={(e) => setCondition(row.key, { minQuantity: e.target.value ? Number(e.target.value) : null })}
                           />
@@ -297,53 +313,68 @@ export function CampaignFormPage() {
                             tableCell
                           />
                         </td>
-                        <td>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => removeCondition(row.key)}>
-                            <Trash2 size={13} />
+                        <td className="center">
+                          <button type="button" className="btn-icon" onClick={() => removeCondition(row.key)}>
+                            <Trash2 size={14} />
                           </button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-2)' }} onClick={addCondition}>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addCondition}>
                   <Plus size={13} /> Koşul Ekle
                 </button>
+                </>
+                )}
               </div>
             )}
 
             {tab === 'rewards' && (
-              <div style={{ marginTop: 'var(--space-3)' }}>
-                <p className="form-hint">
+              <div>
+                <p className="form-hint" style={{ marginTop: 0 }}>
                   {campaignType === 'PROMOTION'
                     ? 'Hediye ürün kampanyası: en az bir ödülde Hediye Ürün + Miktar doldurulmalıdır.'
                     : 'İndirim oranı (%) veya sabit tutar (TL) - kampanya türüne göre yorumlanır.'}
                 </p>
-                <table className="items-table">
+                {rewards.length === 0 ? (
+                  <div className="matrix-empty">
+                    <p>Henüz ödül eklenmedi. İndirim veya hediye tanımlamak için "+ Ödül Ekle" butonuna basın.</p>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={addReward}>
+                      <Plus size={13} /> Ödül Ekle
+                    </button>
+                  </div>
+                ) : (
+                <>
+                <div style={{ overflowX: 'auto' }}>
+                <table className="items-table" style={{ minWidth: '760px', marginTop: 0 }}>
                   <thead>
                     <tr>
-                      <th>İndirim Oranı (%)</th>
-                      <th>İndirim Tutarı (TL)</th>
-                      <th>Hediye Ürün</th>
-                      <th>Hediye Miktarı</th>
-                      <th style={{ width: '50px' }} />
+                      <th className="num" style={{ minWidth: '130px' }}>İndirim Oranı (%)</th>
+                      <th className="num" style={{ minWidth: '140px' }}>İndirim Tutarı (₺)</th>
+                      <th style={{ minWidth: '220px' }}>Hediye Ürün</th>
+                      <th className="num" style={{ minWidth: '110px' }}>Hediye Miktarı</th>
+                      <th style={{ width: '48px' }} />
                     </tr>
                   </thead>
                   <tbody>
                     {rewards.map((row) => (
                       <tr key={row.key}>
-                        <td>
+                        <td className="num">
                           <input
                             type="number"
                             step="0.01"
+                            style={{ textAlign: 'right' }}
                             value={row.discountRate ?? ''}
                             onChange={(e) => setReward(row.key, { discountRate: e.target.value ? Number(e.target.value) : null })}
                           />
                         </td>
-                        <td>
+                        <td className="num">
                           <input
                             type="number"
                             step="0.01"
+                            style={{ textAlign: 'right' }}
                             value={row.discountAmount ?? ''}
                             onChange={(e) => setReward(row.key, { discountAmount: e.target.value ? Number(e.target.value) : null })}
                           />
@@ -359,39 +390,39 @@ export function CampaignFormPage() {
                             tableCell
                           />
                         </td>
-                        <td>
+                        <td className="num">
                           <input
                             type="number"
                             step="0.001"
+                            style={{ textAlign: 'right' }}
                             value={row.giftQuantity ?? ''}
                             onChange={(e) => setReward(row.key, { giftQuantity: e.target.value ? Number(e.target.value) : null })}
                           />
                         </td>
-                        <td>
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => removeReward(row.key)}>
-                            <Trash2 size={13} />
+                        <td className="center">
+                          <button type="button" className="btn-icon" onClick={() => removeReward(row.key)}>
+                            <Trash2 size={14} />
                           </button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-2)' }} onClick={addReward}>
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addReward}>
                   <Plus size={13} /> Ödül Ekle
                 </button>
+                </>
+                )}
               </div>
             )}
-          </div>
+          </FormSectionCard>
 
-      </form>
-
-      {/* bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör Panel: kaydetmeden test et.
-          bkz. test.md MINOR-06 - Kaydet düğmesi simülatörün ÜSTÜNDE kalmasın; simülatör form ile
-          kaydet aksiyonu arasına girmesin diye aksiyonlar en alta alındı (button form="campaign-form"). */}
-      <div className="card" style={{ marginTop: 'var(--space-4)' }}>
-        <h3 style={{ marginTop: 0 }}>🧪 Canlı Simülatör</h3>
-        <p className="form-hint">Bu kampanya taslağını kaydetmeden bir Cari + Ürün üzerinde test edin.</p>
-        <div className="form-grid-2">
+          {/* bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör: kampanya taslağını kaydetmeden test et. */}
+          <FormSectionCard icon={FlaskConical} title="Canlı Simülatör">
+        <div style={{ marginTop: 'calc(-1 * var(--space-2))' }}>
+        <p className="form-hint" style={{ marginTop: 0 }}>Bu kampanya taslağını kaydetmeden bir Cari + Ürün üzerinde test edin.</p>
+        <div className="form-grid-3">
           <label>
             Cari <span className="form-hint">(opsiyonel)</span>
             <SearchableSelect
@@ -452,16 +483,10 @@ export function CampaignFormPage() {
             )}
           </div>
         )}
-      </div>
-
-      <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
-        <button type="button" className="btn btn-secondary" onClick={() => navigate('/pricing/campaigns')}>
-          Vazgeç
-        </button>
-        <button type="submit" form="campaign-form" className="btn btn-primary" disabled={saving}>
-          <Save size={14} /> {saving ? 'Kaydediliyor…' : 'Kaydet'}
-        </button>
-      </div>
+        </div>
+          </FormSectionCard>
+        </div>
+      </form>
     </div>
   )
 }

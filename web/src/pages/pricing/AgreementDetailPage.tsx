@@ -1,8 +1,10 @@
-import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react'
+import { FileSignature, Plus, Table2, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { AgreementRule, Category, CommercialAgreement, Customer, Product, Supplier } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
@@ -166,19 +168,24 @@ export function AgreementDetailPage() {
 
   return (
     <div className="form-page" style={{ maxWidth: 'none' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/pricing/agreements')}>
-          <ArrowLeft size={16} /> Cari Anlaşmalar
-        </button>
-        <h2 style={{ margin: 0 }}>
-          {id ? `Anlaşma: ${agreementNo} v${version}` : 'Yeni Cari Anlaşma'}
-          {readOnly && <span className="status-badge status-badge-amber" style={{ marginLeft: '0.5rem' }}>Salt Okunur ({status})</span>}
-        </h2>
-      </div>
+      <form id="agreement-form" onSubmit={onSubmit}>
+        <FormPageHeader
+          backRoute="/pricing/agreements"
+          backLabel="Cari Anlaşmalar"
+          title={id ? `Anlaşma: ${agreementNo} v${version}` : 'Yeni Cari Anlaşma'}
+          formId="agreement-form"
+          saving={saving}
+          hideSave={readOnly}
+          extraActions={
+            readOnly ? (
+              <span className="status-badge status-badge-amber">Salt Okunur ({status})</span>
+            ) : undefined
+          }
+        />
 
-      <form onSubmit={onSubmit}>
-        <div className="card">
-          <div className="form-grid-2">
+        <div className="form-page-body">
+          <FormSectionCard icon={FileSignature} title="Anlaşma Bilgileri">
+          <div className="form-grid-3">
             <label>
               Sözleşme No
               <input
@@ -195,7 +202,7 @@ export function AgreementDetailPage() {
                 <option value="SUPPLIER">Tedarikçi</option>
               </select>
             </label>
-            <label className="form-col-span-2">
+            <label className="form-col-span-3">
               Cari <span style={{ color: 'var(--color-danger)' }}>*</span>
               <SearchableSelect
                 options={partyType === 'CUSTOMER' ? customers : suppliers}
@@ -224,7 +231,7 @@ export function AgreementDetailPage() {
               Geçerlilik Bitiş
               <DateField value={validTo} onChange={(e) => setValidTo(e.target.value)} disabled={readOnly} />
             </label>
-            <label className="field-checkbox form-col-span-2">
+            <label className="field-checkbox form-col-span-3">
               <input
                 type="checkbox"
                 checked={vatIncluded}
@@ -233,29 +240,39 @@ export function AgreementDetailPage() {
               />
               Sabit fiyat (FIXED_PRICE) değerleri KDV dahil — motor KDV hariç'e çevirir
             </label>
-            <label className="form-col-span-2">
+            <label className="form-col-span-3">
               Notlar
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} disabled={readOnly} />
             </label>
           </div>
-        </div>
+          </FormSectionCard>
 
-        <div className="card" style={{ marginTop: '1rem' }}>
-          <h3 style={{ marginTop: 0 }}>İskonto / Fiyat Matrisi ({rows.length})</h3>
+          <FormSectionCard icon={Table2} title={`İskonto / Fiyat Matrisi (${rows.length})`}>
+          {rows.length === 0 ? (
+            <div className="matrix-empty">
+              <p>Henüz kural eklenmedi. Başlamak için "+ Kural Ekle" butonuna basın.</p>
+              {!readOnly && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={addRow}>
+                  <Plus size={14} /> Kural Ekle
+                </button>
+              )}
+            </div>
+          ) : (
+          <>
           <div style={{ overflowX: 'auto' }}>
-            <table className="items-table" style={{ minWidth: '1080px' }}>
+            <table className="items-table" style={{ minWidth: '1080px', marginTop: 0 }}>
               <thead>
                 <tr>
-                  <th>Kapsam</th>
-                  <th>Kapsam Hedefi</th>
-                  <th>Kural Tipi</th>
-                  <th>Değer</th>
-                  <th>Min. Mik.</th>
-                  <th>Maks. Mik.</th>
-                  <th>Kademe Bazı</th>
-                  <th>Sıra</th>
-                  <th>Aktif</th>
-                  <th />
+                  <th style={{ minWidth: '150px' }}>Kapsam</th>
+                  <th style={{ minWidth: '220px' }}>Kapsam Hedefi</th>
+                  <th style={{ minWidth: '140px' }}>Kural Tipi</th>
+                  <th className="num" style={{ minWidth: '130px' }}>Değer</th>
+                  <th className="num" style={{ minWidth: '90px' }}>Min. Mik.</th>
+                  <th className="num" style={{ minWidth: '90px' }}>Maks. Mik.</th>
+                  <th style={{ minWidth: '110px' }}>Kademe Bazı</th>
+                  <th className="num" style={{ minWidth: '70px' }}>Sıra</th>
+                  <th className="center" style={{ minWidth: '60px' }}>Aktif</th>
+                  <th style={{ width: '48px' }} />
                 </tr>
               </thead>
               <tbody>
@@ -302,8 +319,8 @@ export function AgreementDetailPage() {
                         ))}
                       </select>
                     </td>
-                    <td>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <td className="num">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end' }}>
                         <input
                           type="number"
                           step="0.0001"
@@ -313,12 +330,12 @@ export function AgreementDetailPage() {
                           onChange={(e) => setRow(r.key, { value: Number(e.target.value) })}
                           disabled={readOnly || r.ruleType === 'PROMOTIONAL_FREE'}
                           title={valueHint(r.ruleType, currency).title}
-                          style={{ width: '92px' }}
+                          style={{ width: '92px', textAlign: 'right' }}
                         />
                         <span className="form-hint" style={{ whiteSpace: 'nowrap' }}>{valueHint(r.ruleType, currency).suffix}</span>
                       </span>
                     </td>
-                    <td>
+                    <td className="num">
                       <input
                         type="number"
                         step="0.0001"
@@ -326,10 +343,10 @@ export function AgreementDetailPage() {
                         onChange={(e) => setRow(r.key, { minimumQuantity: Number(e.target.value) })}
                         disabled={readOnly}
                         required={r.ruleType === 'QUANTITY_TIER'}
-                        style={{ width: '80px' }}
+                        style={{ width: '80px', textAlign: 'right' }}
                       />
                     </td>
-                    <td>
+                    <td className="num">
                       <input
                         type="number"
                         step="0.0001"
@@ -338,7 +355,7 @@ export function AgreementDetailPage() {
                         disabled={readOnly}
                         required={r.ruleType === 'QUANTITY_TIER'}
                         placeholder="∞"
-                        style={{ width: '80px' }}
+                        style={{ width: '80px', textAlign: 'right' }}
                       />
                     </td>
                     <td>
@@ -347,10 +364,10 @@ export function AgreementDetailPage() {
                         <option value="DOCUMENT_LEVEL">Belge</option>
                       </select>
                     </td>
-                    <td>
-                      <input type="number" value={r.calculationOrder ?? 1} onChange={(e) => setRow(r.key, { calculationOrder: Number(e.target.value) })} disabled={readOnly} style={{ width: '55px' }} />
+                    <td className="num">
+                      <input type="number" value={r.calculationOrder ?? 1} onChange={(e) => setRow(r.key, { calculationOrder: Number(e.target.value) })} disabled={readOnly} style={{ width: '55px', textAlign: 'right' }} />
                     </td>
-                    <td style={{ textAlign: 'center' }}>
+                    <td className="center">
                       <input type="checkbox" checked={r.isActive ?? true} onChange={(e) => setRow(r.key, { isActive: e.target.checked })} disabled={readOnly} />
                     </td>
                     <td>
@@ -366,19 +383,14 @@ export function AgreementDetailPage() {
             </table>
           </div>
           {!readOnly && (
-            <button type="button" className="btn btn-secondary" style={{ marginTop: '0.5rem' }} onClick={addRow}>
+            <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: '0.75rem' }} onClick={addRow}>
               <Plus size={14} /> Kural Ekle
             </button>
           )}
+          </>
+          )}
+          </FormSectionCard>
         </div>
-
-        {!readOnly && (
-          <div className="card-actions" style={{ marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Save size={15} /> {saving ? 'Kaydediliyor...' : 'Kaydet'}
-            </button>
-          </div>
-        )}
       </form>
     </div>
   )
