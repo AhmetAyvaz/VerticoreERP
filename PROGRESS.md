@@ -3023,10 +3023,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - FE: `pages/purchases/InboundEDocumentsPage.tsx` (PageHeader + DataTable + "Gelen Kutusunu Çek"
       + İçe Aktar modalı: tedarikçi/depo/vade + satır→ürün eşleme + ham UBL görüntüleme).
       `App.tsx` rota + `MenuService` "Gelen e-Belgeler" (SATIN ALMA).
-  - `UblInboundParserTest` yeşil, `tsc -b` + `npm run build` temiz, **tam suite 529/529** (yeni
-    3 SystemParameter `PurchaseParameters` kataloğuna da eklendi — `ParameterCatalogConsistencyTest`).
-    Migration V-numarası 157 (mevcut en yüksek V156). Canlı tarayıcı QA: BEKLİYOR (aktif Uyumsoft
-    gelen-kutusu WSDL operasyon adları gerçek entegrasyonda doğrulanmalı). Commit: (bkz. git).
+  - `UblInboundParserTest` + `InboundEDocumentServiceIntegrationTest` (4 senaryo: staging→VKN
+    eşleme→ürün eşleme→otomatik TASLAK DRAFT fatura + idempotency + kısmi eşleşme MATCHED kalır +
+    manuel import ürün override'ı) yeşil. `tsc -b` + `npm run build` temiz, **tam suite 529/529**
+    (yeni 3 SystemParameter `PurchaseParameters` kataloğuna da eklendi). Migration V157.
+    Commit `8450823` (motor) + test/doc commit.
+  - **Canlı tarayıcı QA (yapıldı):** sidebar "Giden Faturalar/İrsaliyeler" (SATIŞ) + "Gelen
+    Faturalar/e-Belgeler/İrsaliyeler" (SATIN ALMA) doğru; "Gelen e-Belgeler" sayfası + boş-durum +
+    "0 bekleyen" rozeti render; `/api/purchases/inbound-edocuments` 200, `pending-count` {0}.
+    "Gelen Kutusunu Çek" gerçek Uyumsoft test endpoint'ine gidiyor → bu ortamdan timeout (WARN,
+    graceful, 500 DEĞİL). **Uyumsoft gelen-kutusu WSDL operasyon adları canlı bağlantıda
+    doğrulanmalı** (`inboxListOperation`/`inboxGetOperation`/... config'leriyle override edilir).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
