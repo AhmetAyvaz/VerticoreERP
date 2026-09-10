@@ -468,9 +468,21 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         breadcrumb={
           mode === 'sent'
             ? ['E-Dönüşüm', 'e-İrsaliye', direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler']
-            : [direction === 'SALES' ? 'Satış Yönetimi' : 'Satın Alma Yönetimi', 'İşlemler', 'İrsaliye Listesi']
+            : [
+                direction === 'SALES' ? 'Satış Yönetimi' : 'Satın Alma Yönetimi',
+                'İşlemler',
+                direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler',
+              ]
         }
-        title={mode === 'sent' ? (direction === 'SALES' ? 'Giden İrsaliyeler' : 'Gelen İrsaliyeler') : `Irsaliye Listesi ${direction === 'SALES' ? '(Satis)' : '(Satin Alma)'}`}
+        title={
+          mode === 'sent'
+            ? direction === 'SALES'
+              ? 'Giden İrsaliyeler'
+              : 'Gelen İrsaliyeler'
+            : direction === 'SALES'
+              ? 'Giden İrsaliyeler'
+              : 'Gelen İrsaliyeler'
+        }
         badge={
           mode === 'sent'
             ? {

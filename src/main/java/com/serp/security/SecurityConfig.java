@@ -55,7 +55,8 @@ public class SecurityConfig {
                 // kimlik dogrulamasini X-Signature/Bearer + E_INTEGRATION_WEBHOOK_SECRET ile
                 // yapar (bkz. EInvoiceWebhookSecurityService/EInvoiceWebhookController).
                 .authorizeHttpRequests(auth -> auth.requestMatchers(
-                                "/api/auth/**", "/graphql", "/error", "/api/v1/efatura/webhook", "/api/v1/eirsaliye/webhook")
+                                "/api/auth/**", "/graphql", "/error", "/api/v1/efatura/webhook", "/api/v1/eirsaliye/webhook",
+                                "/api/v1/edocument/inbound")
                         .permitAll()
                         .anyRequest()
                         .authenticated())

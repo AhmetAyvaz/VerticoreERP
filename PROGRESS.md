@@ -2943,9 +2943,90 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       - Testler: **526/526 backend yeşil** (sıfır regresyon) · `npm run build` + `tsc -b` temiz.
       - Commit'ler: `ada2156` · `350a298` · `d1ead79` · `3ccd124` · `abd8e85` · `e12a5ec` (motor fix)
         · `826fe34` (polish). **FAZ 9 KAPANDI.**
+    - **[~] FAZ 10 — ALAN KİLİTLEME, KISMİ IMPORT, İSKONTO KURALI, FATURA TEMİZLİĞİ**
+      (kullanıcı 2. "CRITICAL REFACTORING DIRECTIVE"; 6 clarification → hepsi önerilen seçenek)
+      commit `601383f`:
+      - **§1.B kısmi import** (`BelgeCagirModal`): `alreadyImportedLineIds` → `importedQtyByLineId`
+        (kaynak kalem → formdaki toplam miktar). "Kalan" = DTO kalanı − formdaki miktar; satır
+        YALNIZCA kalan 0'a inince kilitlenir ("EKLENDİ"). Kısmen formda → "formda N" rozeti +
+        kalan tekrar seçilebilir. Modern **pill** sekme stili (`.pill-tabs`).
+      - **§1.B birleştirme**: `onImported` (3 form) — aynı kaynak kalem zaten formdaysa MİKTARI
+        ARTIR (2. satır oluşturmaz). `sourceMaxQty` ile miktar üst sınırı (aşınca clamp).
+      - **§1.A kilitleme**: Sipariş/İrsaliye kilitli satırda **Birim de kilitli**, miktar
+        ≤ `sourceMaxQty`. Fatura'da (**§2.A**) miktar DAHİL her şey kilitli.
+      - **§2.A Fatura**: "Fiyat Kaynağı" kolonu KALDIRILDI → rozetler (🔗 kaynak belge no +
+        Sözleşme/Liste + Manuel Fiyat override) ürün adının altına.
+      - **§2.B**: "İrsaliye Bilgisi Ekle" checkbox + blok + "⚙️ e-Belge/İrsaliye Bilgisi"
+        akordiyonu + `onWaybillSelect`/`showWaybillInfo`/`customerOpenDeliveryNotes`/`openDeliveryNotes`
+        TAMAMEN KALDIRILDI. `waybillNumber/Date` payload'da sessizce taşınır. Fatura Tarihi artık
+        İrsaliye Tarihi'nden ZORLA senkron değil, salt-okunur değil; notice kaldırıldı.
+        e-Arşiv İnternet Satışı akordiyonu KALDI (ayrı GİB gerekliliği).
+      - **§2.C**: çift cari bilgi barı → ÜST kopya kaldırıldı.
+      - **§3.A**: zorunlu (*) yıldızı etiket metniyle AYNI SATIRDA (`.doc-header`/`.field-grid-4`
+        label → `display: block`; flex-column'da yıldız kendi flex item'ı olup alt satıra kayıyordu).
+      - **§3.B**: Not/Açıklama sağ kolonun en altına (`doc-col-2`) — 4 formda (FAZ 9'da sol
+        kolondaydı, kullanıcı geri döndürdü).
+      - **§3.C**: Genel Toplam AYNI kalem kartı içinde (Sipariş/Teklif/Fatura; İrsaliye zaten öyleydi).
+      - **§4.A** (`SalesRuleValidationService.validateMaxDiscount`): `field_definitions.iskonto_1
+        .max_value` TAVAN KALDIRILDI. Tek kural: İSK 1→2→3 zinciri + İSK TL sonrası satır NET
+        tutarı < 0 olamaz. `discount3` imzaya eklendi. `SalesOrderService.recalc` satır bazında da.
+      - **§4.B**: değişiklik yok — invoiced/dispatched_quantity zaten yalnız ONAY'da artıyor;
+        Teklif→Sipariş FAZ 9'daki gibi Save'de kalıyor.
+      - EK: Fatura'da İrsaliye/Sipariş kaleminin altına `🔗 SIP-…/IRS-…` kaynak rozeti (kullanıcı ek isteği).
+      - `npm run build` + `tsc -b` temiz. Backend derleme OK. Tam suite + canlı QA: BEKLİYOR.
       - **NOT**: paylaşımlı test DB'sinde ürün 22 (Bardak) soft-delete edilmişti (16:38 oturum
         aktivitesi veya non-transactional bir test) → geri yüklendi (`UPDATE products SET
         is_deleted=false WHERE id=22`). madde 155 regresyonu DEĞİL.
+
+- [~] **madde 156 — GELEN e-BELGE ÇEKME MOTORU + FATURA/İRSALİYE LİSTELERİ "GİDEN/GELEN"**
+  (kullanıcı: "gelen e-Fatura çekme özelliğini planla" + rename; 4 clarification →
+  tek staging ekranı / tam eşleşmede otomatik TASLAK / kapsam=e-Fatura+e-Arşiv+e-İrsaliye+GENERIC /
+  KISIM 1+2 tek seferde)
+  - **KISIM 1 — yeniden adlandırma:** `MenuService.java`: `/sales/invoices`→"Giden Faturalar",
+    `/purchases/invoices`→"Gelen Faturalar", `/sales/delivery-notes`→"Giden İrsaliyeler",
+    `/purchases/delivery-notes`→"Gelen İrsaliyeler". FE başlık+breadcrumb: `InvoiceListPage`,
+    `PurchaseInvoiceListPage`, `DeliveryNoteListPage` (yön'e göre; eski `mode='sent'` dalı zaten
+    aynı isimleri veriyordu). Eski bağımsız "E-Dönüşüm" modülü zaten kaldırılmıştı (çakışma yok).
+  - **KISIM 2 — gelen e-Belge motoru:**
+    - `V157__inbound_edocuments.sql` — staging tablosu (`integrator_uuid` UNIQUE(company_id,uuid)
+      = idempotency; status NEW|MATCHED|AUTO_DRAFTED|IMPORTED|REJECTED|IGNORED|ERROR; `raw_ubl_xml`
+      + `parsed_json` JSONB; `all_lines_matched`; `created_purchase_invoice_id`/`created_delivery_note_id`).
+      + SystemParameter: `EDOC_INBOX_POLL_CRON` (boş=kapalı), `EDOC_INBOX_AUTO_DRAFT` (default true),
+      `EDOC_INBOX_MARK_READ` (default false).
+    - Domain `com.serp.domain.edocument`: `InboundEDocument` (@Version null default — bkz.
+      version-field-merge-trap), `InboundEDocumentKind` (INVOICE|DESPATCH), `InboundEDocumentStatus`.
+      `InboundEDocumentRepository`.
+    - `UblInboundParser` (yeni, `service.einvoice.inbound`) — namespace-agnostik DOM (XXE kapalı),
+      UBL-TR `Invoice` + `DespatchAdvice` → `ParsedEDocument` (taraf VKN/unvan/VD, kalem
+      GTIN/SellersItemIdentification/BuyersItemIdentification, miktar/fiyat/KDV/AllowanceCharge iskonto,
+      LegalMonetaryTotal, WithholdingTaxTotal). `UblXmlBuilder`'ın TERS yönü. Round-trip testi
+      (`UblInboundParserTest`, ağ/Spring YOK).
+    - `UyumsoftEInvoiceClient` — `listInboxUuids` (`GetInboxInvoiceList`/`GetInboxDespatchAdviceList`),
+      `getInboxDocumentXml` (`GetInboxInvoice`/`GetInboxDespatchAdvice`, Base64+PKZip çözer),
+      `markInboxProcessed` (`SetInvoiceTransferred`/...). Operasyon adları `inboxListOperation` vb.
+      config'leriyle override edilebilir (gerçek WSDL'e göre ayarlanmalı).
+    - `EInvoiceIntegratorClient` — `fetchInboxUuids` / `fetchInboxXml` / `markInboxProcessed`
+      (UYUMSOFT delege + GENERIC REST `GET {base}/invoices/inbox?since=` yolu).
+    - `InboundEDocumentService` — `pollInbox` (since = son fetch − 3 gün emniyet payı; idempotency;
+      per-uuid ayrı @Transactional `stageDocument`), tedarikçi eşleme (gönderen VKN → tek eşleşme),
+      ürün eşleme (GTIN/kod → `product_barcodes`/`stock_code`). **Tam eşleşmede** (tedarikçi + tüm
+      kalemler) `EDOC_INBOX_AUTO_DRAFT` açıksa otomatik **TASLAK Alış Faturası** (gönderenin
+      tutarları taşınır — kendi fiyat motorumuz issued belgeler için, gelen belgede ÇALIŞMAZ; TASLAK
+      olduğundan onaylanmadan muhasebeleşmez). `importDocument` (kullanıcı override'larıyla),
+      `reject`/`ignore`. Gelen e-İrsaliye → TASLAK alış `DeliveryNote` (Direction.PURCHASE, GIRS).
+    - `InboundEDocumentScheduledJob` (@Scheduled 15dk + @Async; `PricingExpiryScheduledJob` deseni;
+      `EDOC_INBOX_POLL_CRON` boşsa o şirket atlanır).
+    - `InboundEDocumentController` `/api/purchases/inbound-edocuments` (GET liste/detay/xml,
+      POST import/reject/ignore/poll, GET pending-count). `RbacGuardInterceptor` PURCHASE çözer.
+    - `EInvoiceWebhookController` + `POST /api/v1/edocument/inbound` (permitAll, imza doğrulama;
+      şirket alıcı-VKN'den / tek-şirket kurulumda tek şirket) → `stageByUuid`.
+    - FE: `pages/purchases/InboundEDocumentsPage.tsx` (PageHeader + DataTable + "Gelen Kutusunu Çek"
+      + İçe Aktar modalı: tedarikçi/depo/vade + satır→ürün eşleme + ham UBL görüntüleme).
+      `App.tsx` rota + `MenuService` "Gelen e-Belgeler" (SATIN ALMA).
+  - `UblInboundParserTest` yeşil, `tsc -b` + `npm run build` temiz, **tam suite 529/529** (yeni
+    3 SystemParameter `PurchaseParameters` kataloğuna da eklendi — `ParameterCatalogConsistencyTest`).
+    Migration V-numarası 157 (mevcut en yüksek V156). Canlı tarayıcı QA: BEKLİYOR (aktif Uyumsoft
+    gelen-kutusu WSDL operasyon adları gerçek entegrasyonda doğrulanmalı). Commit: (bkz. git).
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 

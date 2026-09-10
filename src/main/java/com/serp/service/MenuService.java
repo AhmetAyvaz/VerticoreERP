@@ -32,7 +32,9 @@ public class MenuService {
             // olarak "İşlemler" alt kategorisine yerleştirir.
             MenuEntryDefinition.always("/sales/offers", "Teklif Listesi", "SALES"),
             MenuEntryDefinition.always("/sales/orders", "Sipariş Listesi", "SALES"),
-            MenuEntryDefinition.always("/sales/invoices", "Fatura Listesi", "SALES"),
+            // bkz. PROGRESS madde 156 - Satış = "Giden", Satın Alma = "Gelen" (e-Dönüşüm yön
+            // terminolojisiyle hizalandı; gelen e-Belge çekme motoruyla birlikte).
+            MenuEntryDefinition.always("/sales/invoices", "Giden Faturalar", "SALES"),
             // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
             // prompt bölüm 1 - eski tekil "Hızlı Satış (POS)" (/sales/pos) kaydı bu iki kayıtla
             // DEĞİŞTİRİLDİ. bkz. "POS MENÜ ELEMANLARININ SIDEBAR'DA GÖRÜNMESİ VE FEATURE TOGGLE
@@ -57,7 +59,7 @@ public class MenuService {
             // sayfa, in-memory findAll() bazli) TAMAMEN kaldirildi; yerine asagidaki bagimsiz
             // "REPORTS" modulu geldi.
             MenuEntryDefinition.booleanGated(
-                    "/sales/delivery-notes", "İrsaliye Listesi", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
+                    "/sales/delivery-notes", "Giden İrsaliyeler", "SALES", "SALES_OPEN_DELIVERY_NOTE_ENABLED"),
             // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY
             // VE İADE EKRANLARI TEMİZLİĞİ" master prompt bölüm 4 (madde 77) - madde 76'da eklenen
             // bağımsız "İadeler" LİSTESİ menü kalemi TEKRAR kaldırıldı: iadeler artık ayrı bir
@@ -101,7 +103,9 @@ public class MenuService {
             // teklif akışı artık yalnızca "Satın Alma Talep & Teklif Yönetimi" konsolundan
             // yönetilir (route "/purchases/offers" deep-link/form erişimi için korunur).
             MenuEntryDefinition.always("/purchases/orders", "Satın Alma Siparişleri", "PURCHASE"),
-            MenuEntryDefinition.always("/purchases/invoices", "Fatura Listesi", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/invoices", "Gelen Faturalar", "PURCHASE"),
+            // bkz. PROGRESS madde 156 - gelen e-Fatura/e-Arşiv/e-İrsaliye çekme (staging) ekranı.
+            MenuEntryDefinition.always("/purchases/inbound-edocuments", "Gelen e-Belgeler", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports/movements", "Satın Alma Hareketleri", "PURCHASE"),
             // bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
             // master prompt bölüm 2 - eski, bağımsız "Satın Alma Raporları" (/purchases/
@@ -115,7 +119,7 @@ public class MenuService {
             MenuEntryDefinition.always(
                     "/purchases/reports/supplier-purchase-analysis", "Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu", "PURCHASE"),
             MenuEntryDefinition.booleanGated(
-                    "/purchases/delivery-notes", "İrsaliye Listesi", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
+                    "/purchases/delivery-notes", "Gelen İrsaliyeler", "PURCHASE", "PURCH_OPEN_DELIVERY_NOTE_ENABLED"),
             // bkz. madde 77 - Satış tarafındaki "İadeler" liste kaldırmasıyla SİMETRİK (yukarıdaki
             // açıklamaya bakınız).
             MenuEntryDefinition.adminManagerOnly("/purchases/settings/supplier-groups", "Tedarikçi Grup Listesi", "PURCHASE"),

@@ -3,6 +3,7 @@ package com.serp.domain.parameter.catalog;
 import static com.serp.domain.parameter.ParameterDataType.BOOLEAN;
 import static com.serp.domain.parameter.ParameterDataType.ENUM;
 import static com.serp.domain.parameter.ParameterDataType.INTEGER;
+import static com.serp.domain.parameter.ParameterDataType.STRING;
 import static com.serp.domain.parameter.catalog.ParameterDefinition.of;
 import static com.serp.domain.parameter.catalog.ParameterModule.PURCHASE;
 
@@ -56,6 +57,19 @@ final class PurchaseParameters {
         of("PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", PURCHASE, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
             .title("Bakiyeli Tedarikçi Silinmek İstendiğinde")
             .desc("Bakiyesi veya faturası olan bir tedarikçi silinmek istendiğinde davranış.")
-            .consumedBy("web.SupplierController").build()
+            .consumedBy("web.SupplierController").build(),
+
+        // bkz. PROGRESS madde 156 - gelen e-Belge (e-Fatura/e-Arşiv/e-İrsaliye) çekme motoru.
+        of("EDOC_INBOX_POLL_CRON", PURCHASE, STRING, "0 0/30 * * * *").title("Gelen e-Belge Çekme Sıklığı (cron)")
+            .desc("Entegratör gelen kutusunun otomatik çekilme sıklığı (Spring cron; boş = otomatik çekme kapalı).")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentScheduledJob").build(),
+
+        of("EDOC_INBOX_AUTO_DRAFT", PURCHASE, BOOLEAN, "true").title("Tam Eşleşmede Otomatik Taslak Fatura")
+            .desc("Tedarikçi (VKN) ve tüm kalemler (ürün) otomatik eşleştiğinde gelen e-Fatura'dan otomatik TASLAK Alış Faturası oluşturulsun mu?")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build(),
+
+        of("EDOC_INBOX_MARK_READ", PURCHASE, BOOLEAN, "false").title("Entegratörde Okundu İşaretle")
+            .desc("Gelen belge çekilip ayrıştırıldıktan sonra entegratör gelen kutusunda 'alındı/işlendi' olarak işaretlensin mi?")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build()
     );
 }

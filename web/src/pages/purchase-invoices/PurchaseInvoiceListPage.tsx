@@ -420,8 +420,8 @@ export function PurchaseInvoiceListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Fatura Listesi']}
-        title="Fatura Listesi (Satin Alma)"
+        breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Gelen Faturalar']}
+        title="Gelen Faturalar"
         badge={{
           icon: FileText,
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,

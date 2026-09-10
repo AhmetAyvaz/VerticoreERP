@@ -252,6 +252,155 @@ public class EInvoiceIntegratorClient {
         return OfficialOutput.unavailable("Bu sağlayıcı (GENERIC) resmi XSLT çıktısı sağlamaz - yerel şablon kullanılır.");
     }
 
+    // ─────────────────────────────── GELEN KUTUSU (PROGRESS madde 156) ───────────────────────────────
+
+    /**
+     * bkz. PROGRESS madde 156 - entegratör gelen kutusundaki (bize gelen) belge kimlikleri.
+     * {@code kind}: {@link DocumentKind#PURCHASE_INVOICE} (e-Fatura/e-Arşiv) veya
+     * {@link DocumentKind#DESPATCH_ADVICE} (e-İrsaliye). Yapılandırma yoksa boş liste.
+     */
+    public java.util.List<String> fetchInboxUuids(Long companyId, DocumentKind kind, java.time.LocalDate since) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return java.util.List.of();
+        }
+        DocumentKind normalized = kind == DocumentKind.DESPATCH_ADVICE
+                ? DocumentKind.DESPATCH_ADVICE
+                : DocumentKind.SALES_INVOICE;
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return uyumsoftClient.listInboxUuids(ctx, normalized, since);
+        }
+        Config config = readConfig(ctx);
+        if (config.baseUrl() == null || config.baseUrl().isBlank()) {
+            return java.util.List.of();
+        }
+        String suffix = kind == DocumentKind.DESPATCH_ADVICE ? "/despatch-advices/inbox" : "/invoices/inbox";
+        String url = joinUrl(config.baseUrl(), suffix)
+                + (since != null ? "?since=" + since : "");
+        try {
+            HttpResponse<String> resp = genericGet(url, config);
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                log.warn("GENERIC gelen kutusu HTTP {}: {}", resp.statusCode(), trim(resp.body()));
+                return java.util.List.of();
+            }
+            JsonNode root = objectMapper.readTree(resp.body());
+            JsonNode arr = root.isArray() ? root : root.path("items");
+            java.util.List<String> out = new java.util.ArrayList<>();
+            for (JsonNode n : arr) {
+                String uuid = n.isTextual() ? n.asText()
+                        : firstNonBlank(n.path("uuid").asText(null), n.path("ettn").asText(null),
+                                n.path("id").asText(null));
+                if (uuid != null && !uuid.isBlank()) {
+                    out.add(uuid.trim());
+                }
+            }
+            return out;
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("GENERIC gelen kutusu listesi alınamadı: {}", detail(e));
+            return java.util.List.of();
+        }
+    }
+
+    /** bkz. PROGRESS madde 156 - tek bir gelen belgenin imzalı UBL XML'i. */
+    public String fetchInboxXml(Long companyId, DocumentKind kind, String uuid) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            throw new com.serp.service.BusinessRuleViolationException(NOT_CONFIGURED_MSG);
+        }
+        DocumentKind normalized = kind == DocumentKind.DESPATCH_ADVICE
+                ? DocumentKind.DESPATCH_ADVICE
+                : DocumentKind.SALES_INVOICE;
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return uyumsoftClient.getInboxDocumentXml(ctx, normalized, uuid);
+        }
+        Config config = readConfig(ctx);
+        String suffix = kind == DocumentKind.DESPATCH_ADVICE ? "/despatch-advices/inbox/" : "/invoices/inbox/";
+        String url = joinUrl(config.baseUrl(), suffix) + uuid;
+        try {
+            HttpResponse<String> resp = genericGet(url, config);
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Entegratör gelen belge (" + uuid + ") HTTP " + resp.statusCode());
+            }
+            String body = resp.body();
+            if (body != null && body.trim().startsWith("<")) {
+                return body;
+            }
+            JsonNode node = objectMapper.readTree(body);
+            String xml = firstNonBlank(node.path("ublXml").asText(null), node.path("xml").asText(null),
+                    node.path("content").asText(null));
+            if (xml == null || xml.isBlank()) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Entegratör yanıtında UBL XML bulunamadı: " + uuid);
+            }
+            return xml;
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Entegratöre erişilemedi: " + detail(e));
+        }
+    }
+
+    /** bkz. PROGRESS madde 156 - gelen belgeyi entegratörde "alındı/işlendi" işaretle (best-effort). */
+    public void markInboxProcessed(Long companyId, DocumentKind kind, String uuid) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return;
+        }
+        DocumentKind normalized = kind == DocumentKind.DESPATCH_ADVICE
+                ? DocumentKind.DESPATCH_ADVICE
+                : DocumentKind.SALES_INVOICE;
+        if (UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            uyumsoftClient.markInboxProcessed(ctx, normalized, uuid);
+            return;
+        }
+        Config config = readConfig(ctx);
+        if (config.baseUrl() == null || config.baseUrl().isBlank()) {
+            return;
+        }
+        String suffix = kind == DocumentKind.DESPATCH_ADVICE
+                ? "/despatch-advices/inbox/" : "/invoices/inbox/";
+        String url = joinUrl(config.baseUrl(), suffix) + uuid + "/mark-processed";
+        try {
+            HttpClient client =
+                    HttpClient.newBuilder().connectTimeout(Duration.ofMillis(config.timeoutMs())).build();
+            HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(url))
+                    .timeout(Duration.ofMillis(config.timeoutMs()))
+                    .POST(HttpRequest.BodyPublishers.noBody());
+            authorize(rb, config);
+            client.send(rb.build(), HttpResponse.BodyHandlers.discarding());
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("GENERIC gelen kutusu 'işlendi' işaretleme hatası ({}): {}", uuid, detail(e));
+        }
+    }
+
+    private HttpResponse<String> genericGet(String url, Config config) throws IOException, InterruptedException {
+        HttpClient client =
+                HttpClient.newBuilder().connectTimeout(Duration.ofMillis(config.timeoutMs())).build();
+        HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(url))
+                .timeout(Duration.ofMillis(config.timeoutMs()))
+                .header("Accept", "application/json, application/xml, text/xml").GET();
+        authorize(rb, config);
+        return client.send(rb.build(), HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static String firstNonBlank(String... vals) {
+        for (String v : vals) {
+            if (v != null && !v.isBlank() && !"null".equals(v)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
     private static void authorize(HttpRequest.Builder requestBuilder, Config config) {
         if (config.apiKey() != null && !config.apiKey().isBlank()) {
             requestBuilder.header("Authorization", "Bearer " + config.apiKey());

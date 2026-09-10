@@ -101,6 +101,7 @@ import { ReturnFormPage } from './pages/returns/ReturnFormPage'
 import { InvoiceListPage } from './pages/sales-invoices/InvoiceListPage'
 import { SalesInvoiceFormPage } from './pages/sales-invoices/SalesInvoiceFormPage'
 import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoiceListPage'
+import { InboundEDocumentsPage } from './pages/purchases/InboundEDocumentsPage'
 import { CategoryTreePage } from './pages/settings/CategoryTreePage'
 import { ProductTypeListPage } from './pages/settings/ProductTypeListPage'
 import { PriceListsPage } from './pages/pricing/PriceListsPage'
@@ -202,6 +203,8 @@ function App() {
           <Route path="purchases/invoices/form" element={<PurchaseInvoiceFormPage />} />
           <Route path="purchases/invoices/new" element={<Navigate to="/purchases/invoices/form" replace />} />
           <Route path="purchases/invoices" element={<PurchaseInvoiceListPage />} />
+          {/* bkz. PROGRESS madde 156 - gelen e-Fatura/e-Arşiv/e-İrsaliye staging ekranı */}
+          <Route path="purchases/inbound-edocuments" element={<InboundEDocumentsPage />} />
           <Route path="finance/accounts" element={<CashBankAccountListPage />} />
           <Route path="finance/accounts/form" element={<CashBankAccountFormPage />} />
           <Route path="finance/transactions/form" element={<PaymentFormPage />} />

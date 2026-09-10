@@ -566,6 +566,151 @@ public class UyumsoftEInvoiceClient {
         return new OfficialOutput(true, signed, html, null);
     }
 
+    // ─────────────────────────────── GELEN KUTUSU (PROGRESS madde 156) ───────────────────────────────
+
+    private static final Pattern INBOX_ETTN =
+            Pattern.compile("(?is)<(?:Ettn|UUID|DocumentUuid|Id)>\\s*([0-9a-f-]{20,})\\s*</");
+    private static final Pattern INBOX_ATTR_ETTN =
+            Pattern.compile("(?i)\\b(?:Ettn|Uuid|DocumentUuid)=\"([0-9a-f-]{20,})\"");
+    private static final Pattern INBOX_DOC_XML =
+            Pattern.compile("(?is)<(?:Document|InvoiceData|DespatchData|Xml|Content|Data|Base64Data)>(.*?)</");
+
+    /**
+     * bkz. PROGRESS madde 156 - entegratör gelen kutusundaki belge kimliklerini (ETTN) çeker.
+     * Uyumsoft {@code GetInboxInvoiceList} / {@code GetInboxDespatchAdviceList} - operasyon adları
+     * kurulum WSDL'inize göre {@code inboxListOperation} / {@code inboxDespatchListOperation}
+     * config'leriyle override edilebilir. Yanıttan ETTN listesi regex ile çıkarılır (şema
+     * entegratöre göre değişebildiğinden namespace-agnostik).
+     */
+    public java.util.List<String> listInboxUuids(IntegrationContext ctx, DocumentKind kind, java.time.LocalDate since) {
+        long t0 = System.nanoTime();
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        String op = despatch
+                ? ctx.get("inboxDespatchListOperation", "GetInboxDespatchAdviceList")
+                : ctx.get("inboxListOperation", "GetInboxInvoiceList");
+        java.time.LocalDate from = since != null ? since : java.time.LocalDate.now().minusDays(30);
+        java.time.LocalDate to = java.time.LocalDate.now().plusDays(1);
+        String body = """
+                <tem:%s>
+                  <tem:request>
+                    <tem:StartDate>%sT00:00:00</tem:StartDate>
+                    <tem:EndDate>%sT00:00:00</tem:EndDate>
+                    <tem:IsQueryUnTransferredDocuments>true</tem:IsQueryUnTransferredDocuments>
+                  </tem:request>
+                </tem:%s>
+                """.formatted(op, from, to, op);
+        Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
+                .withOperation(op);
+        HttpCall resp = call(ctx, route, body);
+        java.util.LinkedHashSet<String> uuids = new java.util.LinkedHashSet<>();
+        if (resp.body() != null) {
+            Matcher m = INBOX_ATTR_ETTN.matcher(resp.body());
+            while (m.find()) {
+                uuids.add(m.group(1).toLowerCase(java.util.Locale.ROOT));
+            }
+            Matcher m2 = INBOX_ETTN.matcher(resp.body());
+            while (m2.find()) {
+                uuids.add(m2.group(1).toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        String fault = faultOf(resp.body());
+        logExchange(ctx, "INBOX_LIST_" + kind.name(), route, body, resp,
+                fault == null && resp.status() != null, fault, t0);
+        if (fault != null) {
+            log.warn("Uyumsoft gelen kutusu listesi hatası ({}): {}", op, fault);
+        }
+        return new java.util.ArrayList<>(uuids);
+    }
+
+    /**
+     * bkz. PROGRESS madde 156 - tek bir gelen belgenin (ETTN) imzalı UBL XML'ini çeker.
+     * {@code GetInboxInvoice} / {@code GetInboxDespatchAdvice}. Yanıt Base64/ZIP olabilir.
+     */
+    public String getInboxDocumentXml(IntegrationContext ctx, DocumentKind kind, String uuid) {
+        long t0 = System.nanoTime();
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        String op = despatch
+                ? ctx.get("inboxDespatchGetOperation", "GetInboxDespatchAdvice")
+                : ctx.get("inboxGetOperation", "GetInboxInvoice");
+        String idParam = despatch ? "despatchUuid" : "invoiceUuid";
+        String body = """
+                <tem:%s>
+                  <tem:%s>%s</tem:%s>
+                </tem:%s>
+                """.formatted(op, idParam, xmlEscape(uuid), idParam, op);
+        Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
+                .withOperation(op);
+        HttpCall resp = call(ctx, route, body);
+        String fault = faultOf(resp.body());
+        String xml = null;
+        if (resp.body() != null) {
+            String raw = firstGroup(INBOX_DOC_XML, resp.body());
+            if (raw == null) {
+                raw = firstGroup(SIGNED_XML, resp.body());
+            }
+            xml = decodeMaybeZipBase64(raw);
+        }
+        logExchange(ctx, "INBOX_GET_" + kind.name(), route, body, resp, xml != null, fault, t0);
+        if (xml == null) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Uyumsoft gelen belge (" + uuid + ") indirilemedi: "
+                            + (fault != null ? fault : "yanıtta belge içeriği yok"));
+        }
+        return xml;
+    }
+
+    /**
+     * bkz. PROGRESS madde 156 - belgeyi entegratör gelen kutusunda "alındı/işlendi" işaretle
+     * ({@code SetInvoiceTransferred} / {@code SetDespatchAdviceTransferred}). Hata yutulur.
+     */
+    public void markInboxProcessed(IntegrationContext ctx, DocumentKind kind, String uuid) {
+        boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
+        String op = despatch
+                ? ctx.get("inboxDespatchMarkOperation", "SetDespatchAdviceTransferred")
+                : ctx.get("inboxMarkOperation", "SetInvoiceTransferred");
+        String idParam = despatch ? "despatchUuid" : "invoiceUuid";
+        String body = """
+                <tem:%s>
+                  <tem:%s>%s</tem:%s>
+                </tem:%s>
+                """.formatted(op, idParam, xmlEscape(uuid), idParam, op);
+        Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
+                .withOperation(op);
+        try {
+            call(ctx, route, body);
+        } catch (RuntimeException e) {
+            log.warn("Uyumsoft gelen kutusu 'işlendi' işaretleme hatası ({}): {}", uuid, e.toString());
+        }
+    }
+
+    /** Base64 + (opsiyonel) PKZip çözer; düz XML ise olduğu gibi döner. */
+    private static String decodeMaybeZipBase64(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        String t = xmlUnescape(s.trim());
+        if (t.startsWith("<")) {
+            return t;
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getMimeDecoder().decode(t.replaceAll("\\s", ""));
+        } catch (IllegalArgumentException e) {
+            return t;
+        }
+        if (bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
+            try (java.util.zip.ZipInputStream zip =
+                    new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                if (zip.getNextEntry() != null) {
+                    return new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                }
+            } catch (Exception e) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
     /**
      * bkz. "Uyumsoft Health Check & Connection Fix" - WCF {@code .svc} servisleri ham HTTP GET/ping'e
      * yanıt vermez (UNREACHABLE'a yol açar). Sıra: (1) {@code {url}?wsdl} GET → HTTP 200 = ERİŞİLEBİLİR;

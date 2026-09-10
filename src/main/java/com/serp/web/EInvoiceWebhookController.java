@@ -57,6 +57,8 @@ public class EInvoiceWebhookController {
     private final DeliveryNoteService deliveryNoteService;
     private final EInvoiceWebhookSecurityService webhookSecurityService;
     private final ObjectMapper objectMapper;
+    private final com.serp.repository.CompanyRepository companyRepository;
+    private final com.serp.service.einvoice.inbound.InboundEDocumentService inboundEDocumentService;
 
     public EInvoiceWebhookController(
             InvoiceRepository invoiceRepository,
@@ -66,7 +68,9 @@ public class EInvoiceWebhookController {
             PurchaseInvoiceService purchaseInvoiceService,
             DeliveryNoteService deliveryNoteService,
             EInvoiceWebhookSecurityService webhookSecurityService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            com.serp.repository.CompanyRepository companyRepository,
+            com.serp.service.einvoice.inbound.InboundEDocumentService inboundEDocumentService) {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -75,6 +79,55 @@ public class EInvoiceWebhookController {
         this.deliveryNoteService = deliveryNoteService;
         this.webhookSecurityService = webhookSecurityService;
         this.objectMapper = objectMapper;
+        this.companyRepository = companyRepository;
+        this.inboundEDocumentService = inboundEDocumentService;
+    }
+
+    /**
+     * bkz. PROGRESS madde 156 - entegratör BİZE yeni bir gelen belge (e-Fatura / e-Arşiv /
+     * e-İrsaliye) düştüğünü PUSH eder. Gövde: {@code {"uuid":"...", "kind":"INVOICE"|"DESPATCH",
+     * "receiverVkn":"..."}}. Şirket alıcı VKN'den çözülür (tek şirketli kurulumda tek şirket).
+     * İmza doğrulandıktan sonra belge entegratörden çekilip staging'e yazılır (idempotent).
+     */
+    @PostMapping("/edocument/inbound")
+    public Map<String, Object> inboundEDocument(
+            @RequestBody String rawBody,
+            @RequestHeader(name = "X-Signature", required = false) String signature,
+            @RequestHeader(name = "Authorization", required = false) String authorization) {
+        JsonNode node = parse(rawBody);
+        String uuid = text(node, "uuid");
+        String kindRaw = text(node, "kind");
+        String receiverVkn = text(node, "receiverVkn");
+        if (uuid == null) {
+            throw new BusinessRuleViolationException("Webhook gövdesinde 'uuid' zorunludur.");
+        }
+        com.serp.domain.edocument.InboundEDocumentKind kind =
+                "DESPATCH".equalsIgnoreCase(kindRaw) || "IRSALIYE".equalsIgnoreCase(kindRaw)
+                        ? com.serp.domain.edocument.InboundEDocumentKind.DESPATCH
+                        : com.serp.domain.edocument.InboundEDocumentKind.INVOICE;
+
+        Long companyId = resolveCompanyId(receiverVkn);
+        webhookSecurityService.verify(companyId, rawBody, signature, authorization);
+
+        var doc = inboundEDocumentService.stageByUuid(companyId, kind, uuid);
+        return Map.of("result", "OK", "id", doc.getId(), "status", doc.getStatus().name());
+    }
+
+    private Long resolveCompanyId(String receiverVkn) {
+        var companies = companyRepository.findAll();
+        if (companies.size() == 1) {
+            return companies.get(0).getId();
+        }
+        if (receiverVkn != null && !receiverVkn.isBlank()) {
+            return companies.stream()
+                    .filter(c -> receiverVkn.replaceAll("\\D", "").equals(
+                            c.getTaxNumber() == null ? "" : c.getTaxNumber().replaceAll("\\D", "")))
+                    .findFirst()
+                    .map(com.serp.domain.company.Company::getId)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "receiverVkn ile eşleşen şirket bulunamadı: " + receiverVkn));
+        }
+        throw new IllegalArgumentException("Çok şirketli kurulumda 'receiverVkn' zorunludur.");
     }
 
     /** bkz. sınıf yorumu - beklenen gövde: {@code {"uuid": "...", "status": "ACCEPTED"|
