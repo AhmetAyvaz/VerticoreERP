@@ -44,9 +44,9 @@ public class InboundEDocumentScheduledJob {
             }
             try {
                 InboundEDocumentService.PollResult r = service.pollInbox(c.getId());
-                if (r.fetched() > 0 || r.errors() > 0) {
+                if (r.scanned() > 0 || r.errors() > 0) {
                     log.info("Gelen e-Belge çekme (companyId={}): {} bulundu / {} yeni / {} otomatik-taslak / {} hata",
-                            c.getId(), r.fetched(), r.staged(), r.autoDrafted(), r.errors());
+                            c.getId(), r.scanned(), r.staged(), r.autoDrafted(), r.errors());
                 }
             } catch (RuntimeException e) {
                 // aktif entegratörü olmayan şirketlerde beklenen - sessiz geç

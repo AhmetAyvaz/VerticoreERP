@@ -3073,6 +3073,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     - Kalan minör: başlık düzeyi iskonto (`AllowanceCharge`) parser'da toplanmıyor → satır
       `line_total` net+KDV, `grand_total` doğru (`payableAmount`'tan). TASLAK gözden geçirme için
       kabul edilebilir. **madde 156 KAPANDI.**
+  - **[x] POLL DAVRANIŞ + UX NETLEŞTİRME (2026-09-10):** Kullanıcı "Yenile'de 32 belge
+    bulundu diyor ama liste 41'de kaldı, doğru mu / gerçekten Uyumsoft'tan mı çekiyor?"
+    diye sordu. **İnceleme sonucu: sistem DOĞRU çalışıyor ve GERÇEKTEN canlı Uyumsoft'tan
+    çekiyor** — `integration_execution_logs`'ta `efatura-test.uyumsoft.com.tr/Services/Integration`
+    ve `/DespatchIntegration` uçlarına SUCCESS SOAP çağrıları; yanıt gövdesinde sunucu üretimi
+    WS-Security `<u:Created>` zaman damgası + gerçek GUID'ler; `GetInboxInvoiceListResult
+    IsSucceded="true" TotalCount="15"` (fatura) + despatch `TotalCount="17"` = **32 = "32 belge
+    bulundu"**. "41 toplam" = önceki tüm çekmelerden BİRİKMİŞ staging satırı; "0 yeni" =
+    hepsi idempotency ile atlandı (aynı `integrator_uuid` zaten kayıtlı). `raw_ubl_xml`
+    içinde gerçek RSA-SHA256 XML imzası (`Signature`/`DigestValue`), gerçek Türk firma
+    unvanları (CRS SOFT, Checklas Otomotiv). Silme→yeniden çek testinde `staged` doğru
+    artıyor (yeni GUID'ler indiriliyor).
+    - **UX düzeltmeleri:** `PollResult.fetched` → `scanned` (yanıltıcı isim), `+long pending`
+      (çekme sonrası NEW/MATCHED toplamı — liste rozetiyle birebir). Manuel "Gelen Kutusunu
+      Çek" artık **tam pencere** taraması (`pollInbox(companyId, true)`); zamanlanmış iş
+      artımlı kalır (`pollInbox(companyId, false)` = son çekme − 3 gün). `EDOC_INBOX_FIRST_RUN_DAYS`
+      7 → 30. FE bildirimi: "Entegratörde X belge tarandı · Y yeni eklendi · Z belge işlem
+      bekliyor". Tam suite **535/535**, tsc + build temiz.
 
 - [~] **madde 157 — SATIN ALMA MODÜLÜ REFACTOR** (kullanıcı: "İç Talepler & Satın Alma Siparişleri
   refactor"; 8 clarification → tüm fazlara baştan onay). Migration `V158`.

@@ -101,7 +101,15 @@ public class InboundEDocumentService {
         this.objectMapper = objectMapper;
     }
 
-    public record PollResult(int fetched, int staged, int autoDrafted, int errors, List<String> messages) {}
+    /**
+     * @param scanned    entegratör gelen kutusunda taranan belge sayısı (tarih penceresi içinde)
+     * @param staged     bu çekmede İLK KEZ görülüp kaydedilen (yeni) belge sayısı
+     * @param autoDrafted otomatik TASLAK Alış Faturası'na dönüşen belge sayısı
+     * @param errors     ayrıştırma / indirme hatası
+     * @param pending    şu an işlem bekleyen (NEW/MATCHED) toplam staging belge sayısı
+     */
+    public record PollResult(int scanned, int staged, int autoDrafted, int errors, long pending,
+            List<String> messages) {}
 
     /** Kullanıcının seçtiği tedarikçi + depo + (satır → ürün) eşlemeleri. */
     public record ImportOverrides(Long supplierId, Long warehouseId, LocalDate dueDate,
@@ -109,12 +117,12 @@ public class InboundEDocumentService {
 
     // ─────────────────────────────── POLL ───────────────────────────────
 
-    /** Tüm şirketler (aktif E_TRANSFORMATION config'i olanlar) için gelen kutusunu çeker. */
+    /** Tüm şirketler (aktif E_TRANSFORMATION config'i olanlar) için gelen kutusunu çeker (artımlı). */
     public void pollAllCompanies() {
         companyRepository.findAll().forEach(c -> {
             try {
                 if (integrationConfigService.resolveActive(c.getId(), IntegrationCategory.E_TRANSFORMATION).isPresent()) {
-                    pollInbox(c.getId());
+                    pollInbox(c.getId(), false);
                 }
             } catch (RuntimeException e) {
                 log.error("Gelen e-Belge çekme hatası (companyId={})", c.getId(), e);
@@ -122,14 +130,22 @@ public class InboundEDocumentService {
         });
     }
 
-    /** Tek şirket için: e-Fatura + e-İrsaliye gelen kutularını çeker, staging'e yazar. */
+    /** Kullanıcı "Gelen Kutusunu Çek" düğmesi - tam tarih penceresiyle tarar. */
     public PollResult pollInbox(Long companyId) {
+        return pollInbox(companyId, true);
+    }
+
+    /**
+     * @param fullWindow true → tarih penceresi {@code EDOC_INBOX_FIRST_RUN_DAYS} (manuel, kapsamlı
+     *                   tarama); false → artımlı ({@code son çekme − 3 gün}, zamanlanmış iş).
+     */
+    public PollResult pollInbox(Long companyId, boolean fullWindow) {
         IntegrationContext ctx = integrationConfigService
                 .resolveActive(companyId, IntegrationCategory.E_TRANSFORMATION)
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "Aktif bir e-Dönüşüm entegratörü tanımlı değil - Sistem > Entegrasyonlar."));
 
-        int fetched = 0;
+        int scanned = 0;
         int staged = 0;
         int autoDrafted = 0;
         int errors = 0;
@@ -137,15 +153,19 @@ public class InboundEDocumentService {
 
         // İlk çekmede tarih penceresi (gün) + tek çekmede işlenecek azami yeni belge sayısı
         // (kalanı bir sonraki çekmede alınır - senkron SOAP GetInbox* çağrıları uzun sürebilir).
-        int firstRunDays = systemParameterService.getInteger(companyId, "EDOC_INBOX_FIRST_RUN_DAYS", 7);
+        // Not: entegratör gelen kutusunu her çekmede tarih penceresi içinde tarar; DAHA ÖNCE
+        // kaydedilmiş belgeler idempotency ile atlanır (staged'e sayılmaz) - "taranan" ≠ "yeni".
+        int firstRunDays = systemParameterService.getInteger(companyId, "EDOC_INBOX_FIRST_RUN_DAYS", 30);
         int maxPerPoll = systemParameterService.getInteger(companyId, "EDOC_INBOX_MAX_PER_POLL", 60);
 
         for (InboundEDocumentKind kind : InboundEDocumentKind.values()) {
             DocumentKind dk = kind == InboundEDocumentKind.DESPATCH
                     ? DocumentKind.DESPATCH_ADVICE : DocumentKind.PURCHASE_INVOICE;
-            LocalDate since = inboundRepository.findLastFetchedAt(companyId, kind)
-                    .map(t -> t.toLocalDate().minusDays(3))
-                    .orElse(LocalDate.now().minusDays(firstRunDays));
+            LocalDate since = fullWindow
+                    ? LocalDate.now().minusDays(firstRunDays)
+                    : inboundRepository.findLastFetchedAt(companyId, kind)
+                            .map(t -> t.toLocalDate().minusDays(3))
+                            .orElse(LocalDate.now().minusDays(firstRunDays));
 
             List<String> uuids;
             try {
@@ -157,7 +177,7 @@ public class InboundEDocumentService {
             }
 
             for (String uuid : uuids) {
-                fetched++;
+                scanned++;
                 if (inboundRepository.existsByCompanyIdAndIntegratorUuid(companyId, uuid)) {
                     continue; // idempotency
                 }
@@ -183,7 +203,7 @@ public class InboundEDocumentService {
                 }
             }
         }
-        return new PollResult(fetched, staged, autoDrafted, errors, messages);
+        return new PollResult(scanned, staged, autoDrafted, errors, pendingCount(companyId), messages);
     }
 
     /** Webhook / manuel: tek uuid'i çek + staging'e yaz (entegratör + zaten-var kontrolüyle). */

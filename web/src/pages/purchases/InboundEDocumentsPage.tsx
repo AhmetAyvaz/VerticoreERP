@@ -122,13 +122,18 @@ export function InboundEDocumentsPage() {
   const doPoll = async () => {
     setPolling(true)
     try {
-      const res = await apiClient.post<{ fetched: number; staged: number; autoDrafted: number; errors: number }>(
+      const res = await apiClient.post<{ scanned: number; staged: number; autoDrafted: number; errors: number; pending: number }>(
         '/api/purchases/inbound-edocuments/poll',
       )
+      const d = res.data
       showNotification({
-        type: res.data.errors > 0 ? 'warning' : 'success',
-        title: 'Gelen kutusu çekildi',
-        message: `${res.data.fetched} belge bulundu · ${res.data.staged} yeni · ${res.data.autoDrafted} otomatik taslak · ${res.data.errors} hata`,
+        type: d.errors > 0 ? 'warning' : 'success',
+        title: 'Gelen kutusu tarandı',
+        message:
+          `Entegratörde ${d.scanned} belge tarandı · ${d.staged} yeni eklendi` +
+          (d.autoDrafted > 0 ? ` (${d.autoDrafted} otomatik taslak)` : '') +
+          (d.errors > 0 ? ` · ${d.errors} hata` : '') +
+          ` · ${d.pending} belge işlem bekliyor`,
       })
       load()
     } catch (e) {
