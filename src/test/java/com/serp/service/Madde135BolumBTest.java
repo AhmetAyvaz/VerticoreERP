@@ -3,11 +3,12 @@ package com.serp.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.serp.domain.approval.ApprovalRule;
-import com.serp.domain.purchase.PurchaseRequisition;
-import com.serp.domain.purchase.PurchaseRequisitionItem;
-import com.serp.domain.purchase.RfqQuote;
+import com.serp.domain.purchase.PurchaseRequisitionStatus;
 import com.serp.repository.ApprovalRuleRepository;
+import com.serp.repository.WarehouseRepository;
+import com.serp.web.dto.PurchaseRequisitionDto;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,34 +100,35 @@ class Madde135BolumBTest {
                 .isInstanceOf(BusinessRuleViolationException.class);
     }
 
+    @Autowired WarehouseRepository warehouseRepository;
+
     @Test
-    void purchaseRequisition_flow_estimateAndQuoteSelection() {
-        PurchaseRequisition r = new PurchaseRequisition();
-        r.setRequesterDept("BT");
-        PurchaseRequisitionItem it = new PurchaseRequisitionItem();
-        it.setDescription("Dizüstü bilgisayar");
-        it.setQuantity(new BigDecimal("3"));
-        it.setEstimatedUnitPrice(new BigDecimal("25000"));
-        PurchaseRequisition saved = requisitionService.create(COMPANY, r, List.of(it), 1L);
-        assertThat(saved.getTotalEstimate()).isEqualByComparingTo("75000.00");
+    void purchaseRequisition_flow_nonFinancial_submitApprove() {
+        // bkz. PROGRESS madde 157 - İç Talep MALİ VERİSİZ; tek adımlı onay.
+        Long warehouseId = warehouseRepository.findByCompanyIdAndIsDeletedFalse(COMPANY).stream()
+                .findFirst().orElseThrow().getId();
+
+        PurchaseRequisitionDto dto = new PurchaseRequisitionDto();
+        dto.setRequesterDept("BT");
+        dto.setWarehouseId(warehouseId);
+        dto.setNeededByDate(LocalDate.now().plusDays(7));
+        dto.setPriority("ACIL");
+        var line = new PurchaseRequisitionDto.Line();
+        line.setDescription("Dizüstü bilgisayar");
+        line.setQuantity(new BigDecimal("3"));
+        line.setUnit("Adet");
+        dto.getItems().add(line);
+
+        PurchaseRequisitionDto saved = requisitionService.create(COMPANY, dto, 1L);
         assertThat(saved.getRequisitionNo()).isNotBlank();
+        assertThat(saved.getStatus()).isEqualTo("DRAFT");
+        assertThat(saved.getItems()).hasSize(1);
 
-        RfqQuote q1 = new RfqQuote();
-        q1.setRequisitionId(saved.getId());
-        q1.setSupplierId(1L);
-        q1.setTotalAmount(new BigDecimal("74000"));
-        requisitionService.addQuote(COMPANY, q1);
-        RfqQuote q2 = new RfqQuote();
-        q2.setRequisitionId(saved.getId());
-        q2.setSupplierId(2L);
-        q2.setTotalAmount(new BigDecimal("71000"));
-        RfqQuote q2s = requisitionService.addQuote(COMPANY, q2);
+        PurchaseRequisitionDto submitted = requisitionService.submit(COMPANY, saved.getId());
+        assertThat(submitted.getStatus()).isEqualTo("PENDING_APPROVAL");
 
-        var quotes = requisitionService.quotes(COMPANY, saved.getId());
-        assertThat(quotes.get(0).getTotalAmount()).isEqualByComparingTo("71000"); // en düşük başta
-
-        requisitionService.selectQuote(COMPANY, q2s.getId());
-        assertThat(requisitionService.quotes(COMPANY, saved.getId()).stream()
-                .filter(q -> Boolean.TRUE.equals(q.getIsSelected())).count()).isEqualTo(1);
+        PurchaseRequisitionDto approved = requisitionService.approve(COMPANY, saved.getId());
+        assertThat(approved.getStatus()).isEqualTo(PurchaseRequisitionStatus.APPROVED.name());
+        assertThat(approved.getItems().get(0).getRemainingOrderQuantity()).isEqualByComparingTo("3");
     }
 }

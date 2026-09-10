@@ -1,89 +1,86 @@
 package com.serp.web;
 
-import com.serp.domain.purchase.PurchaseRequisition;
-import com.serp.domain.purchase.PurchaseRequisitionItem;
-import com.serp.domain.purchase.RfqQuote;
 import com.serp.security.CurrentUser;
+import com.serp.service.PermissionService;
 import com.serp.service.PurchaseRequisitionService;
+import com.serp.web.dto.PurchaseRequisitionDto;
 import java.util.List;
 import java.util.Map;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-/** bkz. PROGRESS madde 135 ([TC-SAT-051]) - Satın Alma Talebi / RFQ / Teklif Kıyaslama. */
+/** bkz. PROGRESS madde 157 - Satınalma Talepleri (İç Talep). Mali verisiz; tek adımlı onay. */
 @RestController
 @RequestMapping("/api/purchases/requisitions")
 public class PurchaseRequisitionController {
 
     private final PurchaseRequisitionService service;
+    private final PermissionService permissionService;
 
-    public PurchaseRequisitionController(PurchaseRequisitionService service) {
+    public PurchaseRequisitionController(PurchaseRequisitionService service, PermissionService permissionService) {
         this.service = service;
+        this.permissionService = permissionService;
+    }
+
+    private static Long companyId() {
+        return CurrentUser.get().companyId();
     }
 
     @GetMapping
-    public List<PurchaseRequisition> list() {
-        return service.list(CurrentUser.get().companyId());
+    public List<PurchaseRequisitionDto> list() {
+        return service.list(companyId());
     }
 
-    @GetMapping("/{id}/items")
-    public List<PurchaseRequisitionItem> items(@PathVariable Long id) {
-        return service.itemsOf(id);
+    @GetMapping("/approved-for-order")
+    public List<PurchaseRequisitionDto> approvedForOrder() {
+        return service.approvedForOrder(companyId());
+    }
+
+    @GetMapping("/{id}")
+    public PurchaseRequisitionDto get(@PathVariable Long id) {
+        return service.get(companyId(), id);
     }
 
     @PostMapping
-    public PurchaseRequisition create(@RequestBody CreateReq body) {
-        return service.create(CurrentUser.get().companyId(), body.header(),
-                body.items() == null ? List.of() : body.items(), CurrentUser.get().userId());
+    public PurchaseRequisitionDto create(@RequestBody PurchaseRequisitionDto dto) {
+        return service.create(companyId(), dto, CurrentUser.get().userId());
+    }
+
+    @PutMapping("/{id}")
+    public PurchaseRequisitionDto update(@PathVariable Long id, @RequestBody PurchaseRequisitionDto dto) {
+        return service.update(companyId(), id, dto);
+    }
+
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id) {
+        service.delete(companyId(), id);
     }
 
     @PostMapping("/{id}/submit")
-    public PurchaseRequisition submit(@PathVariable Long id) {
-        return service.submit(CurrentUser.get().companyId(), id);
+    public PurchaseRequisitionDto submit(@PathVariable Long id) {
+        return service.submit(companyId(), id);
     }
 
-    @PostMapping("/{id}/status")
-    public PurchaseRequisition status(@PathVariable Long id, @RequestBody Map<String, String> body) {
-        return service.setStatus(CurrentUser.get().companyId(), id, body.get("status"));
+    @PostMapping("/{id}/approve")
+    public PurchaseRequisitionDto approve(@PathVariable Long id) {
+        permissionService.requireAdminOrManager(CurrentUser.get().role());
+        return service.approve(companyId(), id);
     }
 
-    // bkz. PROGRESS madde 136 MODÜL 3 - RFQ → PurchaseOffer akışı + kıyaslama matrisi.
-    @PostMapping("/{id}/send-rfq")
-    public List<com.serp.domain.order.PurchaseOffer> sendRfq(@PathVariable Long id, @RequestBody Map<String, List<Long>> body) {
-        return service.sendRfq(CurrentUser.get().companyId(), id,
-                body.getOrDefault("supplierIds", List.of()), CurrentUser.get().userId());
+    @PostMapping("/{id}/reject")
+    public PurchaseRequisitionDto reject(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+        permissionService.requireAdminOrManager(CurrentUser.get().role());
+        return service.reject(companyId(), id, body == null ? null : body.get("reason"));
     }
 
-    @GetMapping("/{id}/comparison")
-    public com.serp.web.dto.PurchaseComparisonMatrixDto comparison(@PathVariable Long id) {
-        return service.comparison(CurrentUser.get().companyId(), id);
+    @PostMapping("/{id}/revert-to-draft")
+    public PurchaseRequisitionDto revertToDraft(@PathVariable Long id) {
+        return service.revertToDraft(companyId(), id);
     }
-
-    @PostMapping("/offers/{offerId}/select-and-order")
-    public com.serp.domain.order.PurchaseOrder selectAndOrder(@PathVariable Long offerId, @RequestBody(required = false) Map<String, Object> body) {
-        Long warehouseId = body != null && body.get("warehouseId") != null
-                ? Long.valueOf(String.valueOf(body.get("warehouseId"))) : null;
-        return service.selectAndOrder(CurrentUser.get().companyId(), offerId, CurrentUser.get().userId(), warehouseId);
-    }
-
-    // ── bkz. PROGRESS madde 136 MODÜL 3 - eski hafif RfqQuote akışı emekliye ayrıldı (geri uyumluluk). ──
-    @Deprecated
-    @GetMapping("/{id}/quotes")
-    public List<RfqQuote> quotes(@PathVariable Long id) {
-        return service.quotes(CurrentUser.get().companyId(), id);
-    }
-
-    @Deprecated
-    @PostMapping("/{id}/quotes")
-    public RfqQuote addQuote(@PathVariable Long id, @RequestBody RfqQuote q) {
-        q.setRequisitionId(id);
-        return service.addQuote(CurrentUser.get().companyId(), q);
-    }
-
-    @Deprecated
-    @PostMapping("/quotes/{quoteId}/select")
-    public RfqQuote selectQuote(@PathVariable Long quoteId) {
-        return service.selectQuote(CurrentUser.get().companyId(), quoteId);
-    }
-
-    public record CreateReq(PurchaseRequisition header, List<PurchaseRequisitionItem> items) {}
 }

@@ -39,6 +39,12 @@ public class OrderDto {
     private String notes;
     private String approvalRejectionReason;
     private Long sourceOfferId;
+    /** bkz. PROGRESS madde 157 - Satın Alma: Satın Alma Sorumlusu + belge (dip) iskontosu + İç Talep bağı. */
+    private Long purchaserUserId;
+    private String purchaserLabel;
+    private BigDecimal documentDiscount;
+    private Long sourceRequisitionId;
+    private String sourceRequisitionNo;
     private BigDecimal netTotal;
     private BigDecimal discountTotal;
     private BigDecimal vatTotal;

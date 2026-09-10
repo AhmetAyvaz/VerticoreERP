@@ -2326,29 +2326,47 @@ export interface Offer {
   relatedDocuments?: RelatedDocument[]
 }
 
-// bkz. PROGRESS madde 136 MODÜL 3 - Teklif Kıyaslama Matrisi
-export interface PurchaseComparisonMatrix {
-  requisitionId: number
-  requisitionNo: string
-  items: { key: string; label: string; unit?: string; quantity: number }[]
-  offers: {
-    offerId: number
-    offerNumber: string
-    supplierId: number
-    supplierName: string
-    supplierCode?: string
-    currency?: string
-    paymentType?: string
-    deliveryDays?: number
-    grandTotal?: number
-    status: string
-    convertedOrderId?: number
-    convertedOrderNumber?: string
-    lowestPrice: boolean
-    fastestDelivery: boolean
-    evaluation: 'CHEAP' | 'BALANCED' | 'EXPENSIVE'
-    lines: Record<string, { unitPrice?: number; lineTotal?: number }>
-  }[]
+// bkz. PROGRESS madde 157 - Satınalma Talebi (İç Talep). MALİ VERİSİZ.
+export type PurchaseRequisitionStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CONVERTED_TO_ORDER'
+
+export interface PurchaseRequisitionItem {
+  id?: number
+  productId?: number
+  productName?: string
+  stockCode?: string
+  description?: string
+  quantity?: number
+  unit?: string
+  currentStock?: number
+  availableStock?: number
+  orderedQuantity?: number
+  remainingOrderQuantity?: number
+  shortClosed?: boolean
+}
+
+export interface PurchaseRequisition {
+  id?: number
+  requisitionNo?: string
+  requestDate?: string
+  requesterUserId?: number
+  requesterUserName?: string
+  requesterDept?: string
+  warehouseId?: number
+  warehouseName?: string
+  neededByDate?: string
+  priority?: 'NORMAL' | 'ACIL' | 'KRITIK'
+  status?: PurchaseRequisitionStatus
+  notes?: string
+  rejectReason?: string
+  convertedOrderId?: number
+  convertedOrderNo?: string
+  createdAt?: string
+  items: PurchaseRequisitionItem[]
 }
 
 export interface OrderItem {
@@ -2380,6 +2398,11 @@ export interface OrderItem {
   qtyReserved?: number
   availableStock?: number
   qtyOnWay?: number
+  /** bkz. PROGRESS madde 157 - Satın Alma: İç Talep kalemi bağı. */
+  sourceOfferItemId?: number
+  sourceRequisitionItemId?: number
+  sourceMaxQty?: number
+  sourceDocLabel?: string
 }
 
 export interface Order {
@@ -2402,6 +2425,12 @@ export interface Order {
   notes?: string
   approvalRejectionReason?: string
   sourceOfferId?: number
+  /** bkz. PROGRESS madde 157 - Satın Alma: Satın Alma Sorumlusu + belge (dip) iskontosu + İç Talep bağı. */
+  purchaserUserId?: number
+  purchaserLabel?: string
+  documentDiscount?: number
+  sourceRequisitionId?: number
+  sourceRequisitionNo?: string
   netTotal?: number
   discountTotal?: number
   vatTotal?: number

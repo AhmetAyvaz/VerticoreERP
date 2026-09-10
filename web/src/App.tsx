@@ -21,7 +21,8 @@ import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
 import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
-import { PurchaseRequestsOffersConsolePage } from './pages/purchases/PurchaseRequestsOffersConsolePage'
+import { PurchaseRequisitionListPage } from './pages/purchases/PurchaseRequisitionListPage'
+import { PurchaseRequisitionFormPage } from './pages/purchases/PurchaseRequisitionFormPage'
 import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
 // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
 import { WmsInboundListPage } from './pages/wms/WmsInboundListPage'
@@ -311,9 +312,11 @@ function App() {
           <Route path="settings/payment-terms" element={<PaymentTermsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
-          {/* bkz. PROGRESS madde 136 MODÜL 3 - Satın Alma Talep & Teklif Konsolu. */}
-          <Route path="purchases/requests-and-offers" element={<PurchaseRequestsOffersConsolePage />} />
-          <Route path="purchases/requisitions" element={<Navigate to="/purchases/requests-and-offers" replace />} />
+          {/* bkz. PROGRESS madde 157 - RFQ konsolu KALDIRILDI; bağımsız Satınalma Talepleri (İç Talep). */}
+          <Route path="purchases/requisitions" element={<PurchaseRequisitionListPage />} />
+          <Route path="purchases/requisitions/new" element={<PurchaseRequisitionFormPage />} />
+          <Route path="purchases/requisitions/:id" element={<PurchaseRequisitionFormPage />} />
+          <Route path="purchases/requests-and-offers" element={<Navigate to="/purchases/requisitions" replace />} />
           {/* bkz. PROGRESS madde 137 - Merkezi Stok Fişleri Konsolu (Voucher Engine). */}
           <Route path="inventory/vouchers" element={<StockVouchersPage />} />
           {/* bkz. PROGRESS madde 138 - fiş girişi modal DEĞİL, Yevmiye Fişi standardında tam sayfa. */}
@@ -349,10 +352,9 @@ function App() {
           <Route path="sales/orders/new" element={<OrderFormPage kind="SALES" />} />
           <Route path="sales/orders/:id" element={<OrderFormPage kind="SALES" />} />
           <Route path="sales/orders/:id/edit" element={<OrderFormPage kind="SALES" />} />
-          <Route path="purchases/offers" element={<Navigate to="/purchases/requests-and-offers" replace />} />
-          <Route path="purchases/offers/new" element={<OfferFormPage kind="PURCHASE" />} />
-          <Route path="purchases/offers/:id" element={<OfferFormPage kind="PURCHASE" />} />
-          <Route path="purchases/offers/:id/edit" element={<OfferFormPage kind="PURCHASE" />} />
+          {/* bkz. PROGRESS madde 157 - Tedarikçi Teklifleri (purchase offers) TAMAMEN KALDIRILDI. */}
+          <Route path="purchases/offers" element={<Navigate to="/purchases/requisitions" replace />} />
+          <Route path="purchases/offers/*" element={<Navigate to="/purchases/requisitions" replace />} />
           <Route path="purchases/orders" element={<OrderListPage kind="PURCHASE" />} />
           <Route path="purchases/orders/new" element={<OrderFormPage kind="PURCHASE" />} />
           <Route path="purchases/orders/:id" element={<OrderFormPage kind="PURCHASE" />} />

@@ -67,8 +67,13 @@ public class PurchaseOrder {
     @Column(name = "approval_rejection_reason", columnDefinition = "TEXT")
     private String approvalRejectionReason;
 
-    @Column(name = "source_offer_id")
-    private Long sourceOfferId;
+    /** bkz. PROGRESS madde 157 - Satın Alma Sorumlusu (Satış'taki Plasiyer'in karşılığı). */
+    @Column(name = "purchaser_user_id")
+    private Long purchaserUserId;
+
+    /** bkz. PROGRESS madde 157 - manuel belge (dip) iskontosu; KDV'den ÖNCE matrahtan düşülür. */
+    @Column(name = "document_discount", precision = 18, scale = 2, nullable = false)
+    private BigDecimal documentDiscount = BigDecimal.ZERO;
 
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal = BigDecimal.ZERO;

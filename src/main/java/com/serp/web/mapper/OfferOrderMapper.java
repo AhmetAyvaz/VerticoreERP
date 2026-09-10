@@ -1,8 +1,6 @@
 package com.serp.web.mapper;
 
 import com.serp.domain.inventory.Product;
-import com.serp.domain.order.PurchaseOffer;
-import com.serp.domain.order.PurchaseOfferItem;
 import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.PurchaseOrderItem;
 import com.serp.domain.order.SalesOffer;
@@ -47,6 +45,8 @@ public class OfferOrderMapper {
     private final com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository;
     private final com.serp.service.DocumentChainService documentChainService;
     private final com.serp.repository.PurchaseRequisitionRepository purchaseRequisitionRepository;
+    private final com.serp.repository.PurchaseRequisitionItemRepository purchaseRequisitionItemRepository;
+    private final com.serp.repository.UserRepository userRepository;
 
     public OfferOrderMapper(
             CustomerRepository customerRepository,
@@ -59,8 +59,12 @@ public class OfferOrderMapper {
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
             com.serp.repository.SalesRepresentativeRepository salesRepresentativeRepository,
             com.serp.service.DocumentChainService documentChainService,
-            com.serp.repository.PurchaseRequisitionRepository purchaseRequisitionRepository) {
+            com.serp.repository.PurchaseRequisitionRepository purchaseRequisitionRepository,
+            com.serp.repository.PurchaseRequisitionItemRepository purchaseRequisitionItemRepository,
+            com.serp.repository.UserRepository userRepository) {
         this.purchaseRequisitionRepository = purchaseRequisitionRepository;
+        this.purchaseRequisitionItemRepository = purchaseRequisitionItemRepository;
+        this.userRepository = userRepository;
         this.documentChainService = documentChainService;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
@@ -175,79 +179,6 @@ public class OfferOrderMapper {
             it.setExpiryDate(id.getExpiryDate());
             it.setLineNote(id.getLineNote());
             it.setPriceSource(id.getPriceSource());
-            it.setOffer(o);
-            o.getItems().add(it);
-        }
-        return o;
-    }
-
-    // ---------------- Purchase Offer ----------------
-
-    public OfferDto toDto(PurchaseOffer o) {
-        OfferDto d = new OfferDto();
-        d.setId(o.getId());
-        d.setOfferNumber(o.getOfferNumber());
-        d.setSupplierId(o.getSupplierId());
-        d.setPartyName(supplierName(o.getSupplierId()));
-        d.setOfferDate(o.getOfferDate());
-        d.setValidUntilDate(o.getValidUntilDate());
-        d.setRevisionNo(o.getRevisionNo());
-        d.setStatus(o.getStatus().name());
-        d.setCurrency(o.getCurrency());
-        d.setPaymentType(o.getPaymentType());
-        d.setNotes(o.getNotes());
-        d.setTerms(o.getTerms());
-        d.setConvertedOrderId(o.getConvertedOrderId());
-        d.setRequisitionId(o.getRequisitionId());
-        d.setRequisitionNo(o.getRequisitionId() == null ? null
-                : purchaseRequisitionRepository.findById(o.getRequisitionId()).map(r -> r.getRequisitionNo()).orElse(null));
-        d.setDeliveryDays(o.getDeliveryDays());
-        d.setNetTotal(o.getNetTotal());
-        d.setDiscountTotal(o.getDiscountTotal());
-        d.setVatTotal(o.getVatTotal());
-        d.setGrandTotal(o.getGrandTotal());
-        d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_OFFER, o.getId()));
-        Map<Long, Product> products = productMap(o.getItems().stream().map(PurchaseOfferItem::getProductId).toList());
-        for (PurchaseOfferItem it : o.getItems()) {
-            OfferItemDto id = new OfferItemDto();
-            id.setId(it.getId());
-            id.setProductId(it.getProductId());
-            id.setProductName(name(products.get(it.getProductId())));
-            id.setQuantity(it.getQuantity());
-            id.setUnit(it.getUnit());
-            id.setUnitPrice(it.getUnitPrice());
-            id.setVatRate(it.getVatRate());
-            id.setDiscountRate(it.getDiscountRate());
-            id.setDiscount2(it.getDiscount2());
-            id.setDiscountAmount(it.getDiscountAmount());
-            id.setLineTotal(it.getLineTotal());
-            d.getItems().add(id);
-        }
-        return d;
-    }
-
-    public PurchaseOffer toPurchaseOffer(OfferDto d) {
-        PurchaseOffer o = new PurchaseOffer();
-        o.setSupplierId(d.getSupplierId());
-        o.setOfferDate(d.getOfferDate());
-        o.setValidUntilDate(d.getValidUntilDate());
-        o.setRevisionNo(d.getRevisionNo());
-        o.setCurrency(d.getCurrency() == null ? "TRY" : d.getCurrency());
-        o.setPaymentType(d.getPaymentType());
-        o.setNotes(d.getNotes());
-        o.setTerms(d.getTerms());
-        o.setRequisitionId(d.getRequisitionId());
-        o.setDeliveryDays(d.getDeliveryDays());
-        for (OfferItemDto id : d.getItems()) {
-            PurchaseOfferItem it = new PurchaseOfferItem();
-            it.setProductId(id.getProductId());
-            it.setQuantity(id.getQuantity());
-            it.setUnit(id.getUnit());
-            it.setUnitPrice(id.getUnitPrice());
-            it.setVatRate(purchaseVat(id.getProductId(), id.getVatRate()));
-            it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
-            it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
-            it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
             it.setOffer(o);
             o.getItems().add(it);
         }
@@ -387,7 +318,12 @@ public class OfferOrderMapper {
         d.setStatus(o.getStatus().name());
         d.setNotes(o.getNotes());
         d.setApprovalRejectionReason(o.getApprovalRejectionReason());
-        d.setSourceOfferId(o.getSourceOfferId());
+        d.setPurchaserUserId(o.getPurchaserUserId());
+        d.setPurchaserLabel(o.getPurchaserUserId() == null ? null
+                : userRepository.findById(o.getPurchaserUserId())
+                        .map(u -> u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getUsername())
+                        .orElse(null));
+        d.setDocumentDiscount(o.getDocumentDiscount());
         d.setNetTotal(o.getNetTotal());
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
@@ -396,6 +332,16 @@ public class OfferOrderMapper {
         d.setRelatedDocuments(related(o.getCompanyId(), com.serp.service.DocumentChainService.PURCHASE_ORDER, o.getId()));
         d.setLinkedDeliveryNoteCount(purchaseOrderDeliveryNoteRepository.findByIdOrderId(o.getId()).size());
         d.setLinkedInvoiceCount(purchaseOrderInvoiceRepository.findByIdOrderId(o.getId()).size());
+        // İç Talep bağı - ilk kalemden çözülür (tüm kalemler aynı talepten gelir - Belge Çağır tek talep aktarır).
+        Long reqItemId = o.getItems().stream().map(PurchaseOrderItem::getSourceRequisitionItemId)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        if (reqItemId != null) {
+            purchaseRequisitionItemRepository.findById(reqItemId).ifPresent(ri -> {
+                d.setSourceRequisitionId(ri.getRequisitionId());
+                d.setSourceRequisitionNo(purchaseRequisitionRepository.findById(ri.getRequisitionId())
+                        .map(r -> r.getRequisitionNo()).orElse(null));
+            });
+        }
         Map<Long, Product> products = productMap(o.getItems().stream().map(PurchaseOrderItem::getProductId).toList());
         for (PurchaseOrderItem it : o.getItems()) {
             OrderItemDto id = new OrderItemDto();
@@ -410,8 +356,11 @@ public class OfferOrderMapper {
             id.setVatRate(it.getVatRate());
             id.setDiscountRate(it.getDiscountRate());
             id.setDiscount2(it.getDiscount2());
+            id.setDiscount3(it.getDiscount3());
             id.setDiscountAmount(it.getDiscountAmount());
             id.setLineTotal(it.getLineTotal());
+            id.setSourceRequisitionItemId(it.getSourceRequisitionItemId());
+            id.setSourceDocLabel(d.getSourceRequisitionNo());
             id.setReceivedQuantity(it.getReceivedQuantity());
             id.setInvoicedQuantity(it.getInvoicedQuantity());
             id.setRemainingQuantity(nz(it.getQuantity()).subtract(nz(it.getReceivedQuantity())));
@@ -436,6 +385,8 @@ public class OfferOrderMapper {
         o.setCurrency(d.getCurrency() == null ? "TRY" : d.getCurrency());
         o.setPaymentType(d.getPaymentType());
         o.setNotes(d.getNotes());
+        o.setPurchaserUserId(d.getPurchaserUserId());
+        o.setDocumentDiscount(d.getDocumentDiscount() == null ? BigDecimal.ZERO : d.getDocumentDiscount());
         for (OrderItemDto id : d.getItems()) {
             PurchaseOrderItem it = new PurchaseOrderItem();
             it.setProductId(id.getProductId());
@@ -445,7 +396,9 @@ public class OfferOrderMapper {
             it.setVatRate(purchaseVat(id.getProductId(), id.getVatRate()));
             it.setDiscountRate(id.getDiscountRate() == null ? BigDecimal.ZERO : id.getDiscountRate());
             it.setDiscount2(id.getDiscount2() == null ? BigDecimal.ZERO : id.getDiscount2());
+            it.setDiscount3(id.getDiscount3() == null ? BigDecimal.ZERO : id.getDiscount3());
             it.setDiscountAmount(id.getDiscountAmount() == null ? BigDecimal.ZERO : id.getDiscountAmount());
+            it.setSourceRequisitionItemId(id.getSourceRequisitionItemId());
             it.setOrder(o);
             o.getItems().add(it);
         }

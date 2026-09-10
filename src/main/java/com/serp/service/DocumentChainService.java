@@ -8,7 +8,6 @@ import com.serp.domain.common.PartyType;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.inventory.Product;
-import com.serp.domain.order.PurchaseOffer;
 import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOrder;
@@ -54,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class DocumentChainService {
 
     public static final String SALES_OFFER = "SALES_OFFER";
-    public static final String PURCHASE_OFFER = "PURCHASE_OFFER";
     public static final String SALES_ORDER = "SALES_ORDER";
     public static final String PURCHASE_ORDER = "PURCHASE_ORDER";
     public static final String DELIVERY_NOTE = "DELIVERY_NOTE";
@@ -68,7 +66,6 @@ public class DocumentChainService {
 
     private final SalesOfferRepository salesOfferRepository;
     private final SalesOrderRepository salesOrderRepository;
-    private final PurchaseOfferRepository purchaseOfferRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceRepository invoiceRepository;
@@ -81,7 +78,6 @@ public class DocumentChainService {
     private final SalesOfferOrderRepository salesOfferOrderRepository;
     private final SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
     private final SalesOrderInvoiceRepository salesOrderInvoiceRepository;
-    private final PurchaseOfferOrderRepository purchaseOfferOrderRepository;
     private final PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
     private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
@@ -95,7 +91,6 @@ public class DocumentChainService {
     public DocumentChainService(
             SalesOfferRepository salesOfferRepository,
             SalesOrderRepository salesOrderRepository,
-            PurchaseOfferRepository purchaseOfferRepository,
             PurchaseOrderRepository purchaseOrderRepository,
             DeliveryNoteRepository deliveryNoteRepository,
             InvoiceRepository invoiceRepository,
@@ -107,7 +102,6 @@ public class DocumentChainService {
             SalesOfferOrderRepository salesOfferOrderRepository,
             SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
             SalesOrderInvoiceRepository salesOrderInvoiceRepository,
-            PurchaseOfferOrderRepository purchaseOfferOrderRepository,
             PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
@@ -117,7 +111,6 @@ public class DocumentChainService {
             WmsDocumentRelationRepository wmsDocumentRelationRepository) {
         this.salesOfferRepository = salesOfferRepository;
         this.salesOrderRepository = salesOrderRepository;
-        this.purchaseOfferRepository = purchaseOfferRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceRepository = invoiceRepository;
@@ -129,7 +122,6 @@ public class DocumentChainService {
         this.salesOfferOrderRepository = salesOfferOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
         this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
-        this.purchaseOfferOrderRepository = purchaseOfferOrderRepository;
         this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
         this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
@@ -191,8 +183,6 @@ public class DocumentChainService {
         switch (k.type()) {
             case SALES_OFFER -> salesOfferOrderRepository.findByIdOfferId(k.id())
                     .forEach(l -> out.add(new Key(SALES_ORDER, l.getId().getOrderId())));
-            case PURCHASE_OFFER -> purchaseOfferOrderRepository.findByIdOfferId(k.id())
-                    .forEach(l -> out.add(new Key(PURCHASE_ORDER, l.getId().getOrderId())));
             case SALES_ORDER -> {
                 salesOfferOrderRepository.findByIdOrderId(k.id())
                         .forEach(l -> out.add(new Key(SALES_OFFER, l.getId().getOfferId())));
@@ -203,8 +193,6 @@ public class DocumentChainService {
                 addWmsReverseEdges(out, SALES_ORDER, k.id());
             }
             case PURCHASE_ORDER -> {
-                purchaseOfferOrderRepository.findByIdOrderId(k.id())
-                        .forEach(l -> out.add(new Key(PURCHASE_OFFER, l.getId().getOfferId())));
                 purchaseOrderDeliveryNoteRepository.findByIdOrderId(k.id())
                         .forEach(l -> out.add(new Key(DELIVERY_NOTE, l.getId().getDeliveryNoteId())));
                 purchaseOrderInvoiceRepository.findByIdOrderId(k.id())
@@ -286,7 +274,7 @@ public class DocumentChainService {
 
     private static int stage(String type) {
         return switch (type) {
-            case SALES_OFFER, PURCHASE_OFFER -> 0;
+            case SALES_OFFER -> 0;
             case SALES_ORDER, PURCHASE_ORDER -> 1;
             // bkz. PROGRESS madde 141 - WMS düğümleri İrsaliye ile AYNI kova'da (fiziki hareket
             // kavramsal olarak eşdeğer).
@@ -299,7 +287,7 @@ public class DocumentChainService {
 
     private static String typeLabel(String type) {
         return switch (type) {
-            case SALES_OFFER, PURCHASE_OFFER -> "Teklif";
+            case SALES_OFFER -> "Teklif";
             case SALES_ORDER, PURCHASE_ORDER -> "Sipariş";
             case DELIVERY_NOTE -> "İrsaliye";
             case SALES_INVOICE, PURCHASE_INVOICE -> "Fatura";
@@ -313,7 +301,6 @@ public class DocumentChainService {
     private static String listRoute(String type, Direction dir) {
         return switch (type) {
             case SALES_OFFER -> "/sales/offers";
-            case PURCHASE_OFFER -> "/purchases/offers";
             case SALES_ORDER -> "/sales/orders";
             case PURCHASE_ORDER -> "/purchases/orders";
             case DELIVERY_NOTE -> dir == Direction.PURCHASE ? "/purchases/delivery-notes" : "/sales/delivery-notes";
@@ -336,10 +323,6 @@ public class DocumentChainService {
             case SALES_OFFER -> salesOfferRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).ifPresentOrElse(o -> {
                 d.setNumber(o.getOfferNumber()); d.setDate(str(o.getOfferDate())); d.setTotalAmount(o.getGrandTotal());
                 d.setStatusLabel(o.getStatus().name()); d.setListRoute("/sales/offers");
-            }, () -> d.setId(null));
-            case PURCHASE_OFFER -> purchaseOfferRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).ifPresentOrElse(o -> {
-                d.setNumber(o.getOfferNumber()); d.setDate(str(o.getOfferDate())); d.setTotalAmount(o.getGrandTotal());
-                d.setStatusLabel(o.getStatus().name()); d.setListRoute("/purchases/offers");
             }, () -> d.setId(null));
             case SALES_ORDER -> salesOrderRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).ifPresentOrElse(o -> {
                 d.setNumber(o.getOrderNumber()); d.setDate(str(o.getOrderDate())); d.setTotalAmount(o.getGrandTotal());
@@ -402,22 +385,6 @@ public class DocumentChainService {
                 o.getItems().forEach(it -> n.getItems().add(item(pm.get(it.getProductId()), it.getUnit(),
                         it.getQuantity(), it.getUnitPrice(), it.getVatRate(), it.getLineTotal())));
                 n.setListRoute("/sales/offers");
-            }
-            case PURCHASE_OFFER -> {
-                PurchaseOffer o = purchaseOfferRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).orElse(null);
-                if (o == null) return Optional.empty();
-                n.setNumber(o.getOfferNumber());
-                n.setPartyName(supplierName(o.getSupplierId()));
-                n.setDate(str(o.getOfferDate()));
-                n.setStatusLabel(o.getStatus().name());
-                n.setNetTotal(o.getNetTotal());
-                n.setVatTotal(o.getVatTotal());
-                n.setGrandTotal(o.getGrandTotal());
-                n.setItemCount(o.getItems().size());
-                Map<Long, Product> pm = products(o.getItems().stream().map(i -> i.getProductId()).toList());
-                o.getItems().forEach(it -> n.getItems().add(item(pm.get(it.getProductId()), it.getUnit(),
-                        it.getQuantity(), it.getUnitPrice(), it.getVatRate(), it.getLineTotal())));
-                n.setListRoute("/purchases/offers");
             }
             case SALES_ORDER -> {
                 SalesOrder o = salesOrderRepository.findById(k.id()).filter(x -> companyId.equals(x.getCompanyId())).orElse(null);
@@ -591,6 +558,6 @@ public class DocumentChainService {
 
     /** İzin verilen kök belge türleri (controller doğrulaması için). */
     public static final Set<String> VALID_TYPES = new HashSet<>(List.of(
-            SALES_OFFER, PURCHASE_OFFER, SALES_ORDER, PURCHASE_ORDER, DELIVERY_NOTE,
+            SALES_OFFER, SALES_ORDER, PURCHASE_ORDER, DELIVERY_NOTE,
             SALES_INVOICE, PURCHASE_INVOICE, JOURNAL_ENTRY, WMS_INBOUND, WMS_OUTBOUND));
 }

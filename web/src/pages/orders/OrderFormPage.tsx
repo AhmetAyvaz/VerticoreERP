@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch } from '../../api/pricing'
-import type { Customer, Order, PricingLineResult, Product, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
+import type { Customer, Order, PricingLineResult, Product, PurchaseRequisition, SalesRepresentative, Supplier, Warehouse } from '../../api/types'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { PurchaseRequisitionCallModal } from '../../components/PurchaseRequisitionCallModal'
+import { PurchaseOrderAttachments } from '../../components/PurchaseOrderAttachments'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { LineNotePopover } from '../../components/LineNotePopover'
@@ -38,7 +40,11 @@ interface Line {
   sourceOfferItemId?: number
   sourceMaxQty?: number
   sourceDocLabel?: string
+  /** bkz. PROGRESS madde 157 - Satın Alma: İç Talep kalemi bağı (sourceOfferItemId ile aynı kilit/birleştirme mekanizması). */
+  sourceRequisitionItemId?: number
 }
+
+interface AppUserLite { id?: number; fullName?: string; username?: string }
 
 const emptyLine = (): Line => ({ productId: '', quantity: '1', unit: '', unitPrice: '', vatRate: '20', discountRate: '0', discount2: '0', discount3: '0', discountAmount: '0', lotNo: '', serialNo: '', lineNote: '' })
 
@@ -85,6 +91,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   // parametreleri (`?productId=&quantity=`).
   const prefillProductId = searchParams.get('productId')
   const prefillQuantity = searchParams.get('quantity')
+  // bkz. PROGRESS madde 157 - "Siparişe Dönüştür": onaylı İç Talebi forma ön-doldur.
+  const fromRequisition = searchParams.get('fromRequisition')
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
@@ -96,6 +104,10 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [salesReps, setSalesReps] = useState<SalesRepresentative[]>([])
   const [salesRepId, setSalesRepId] = useState('')
+  const [purchasers, setPurchasers] = useState<AppUserLite[]>([])
+  const [purchaserId, setPurchaserId] = useState('')
+  const [documentDiscount, setDocumentDiscount] = useState('0')
+  const [attachments, setAttachments] = useState<{ id: number; fileName: string; sizeBytes?: number }[]>([])
   const [partyId, setPartyId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [orderDate, setOrderDate] = useState(todayLocalDate())
@@ -110,6 +122,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [loaded, setLoaded] = useState(!id)
   const [saving, setSaving] = useState(false)
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
+  const [reqCallOpen, setReqCallOpen] = useState(false)
   // bkz. PROGRESS madde 155 FAZ 8 — canlı fiyatlandırma: satır rozetleri (index → {text, tooltip}).
   const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
 
@@ -127,8 +140,17 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
     })
     if (kind === 'SALES') {
       apiClient.get<SalesRepresentative[]>('/api/sales-representatives/active').then((res) => setSalesReps(res.data)).catch(() => {})
+    } else {
+      apiClient.get<AppUserLite[]>('/api/users').then((res) => setPurchasers(res.data)).catch(() => {})
     }
   }, [partyEndpoint, id, kind])
+
+  // bkz. PROGRESS madde 157 - ek dosya listesi (yalnız kaydedilmiş Satın Alma Siparişinde).
+  useEffect(() => {
+    if (kind !== 'PURCHASE' || !id) return
+    apiClient.get<{ id: number; fileName: string; sizeBytes?: number }[]>(`/api/purchases/orders/${id}/attachments`)
+      .then((r) => setAttachments(r.data)).catch(() => {})
+  }, [kind, id])
 
   useEffect(() => {
     if (!id) return
@@ -141,6 +163,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       setDeliveryDate(o.promisedDeliveryDate ?? o.expectedDeliveryDate ?? '')
       setRefNumber(o.customerPoNumber ?? o.supplierReferenceNumber ?? '')
       setSalesRepId(o.salesRepresentativeId ? String(o.salesRepresentativeId) : '')
+      setPurchaserId(o.purchaserUserId ? String(o.purchaserUserId) : '')
+      setDocumentDiscount(String(o.documentDiscount ?? 0))
       setCurrency(o.currency ?? 'TRY')
       setPaymentType(o.paymentType ?? '')
       setNotes(o.notes ?? '')
@@ -163,6 +187,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           dispatchedQuantity: it.dispatchedQuantity,
           receivedQuantity: it.receivedQuantity,
           invoicedQuantity: it.invoicedQuantity,
+          sourceOfferItemId: it.sourceOfferItemId ?? it.sourceRequisitionItemId,
+          sourceRequisitionItemId: it.sourceRequisitionItemId,
+          sourceDocLabel: it.sourceDocLabel,
         })),
       )
       setLoaded(true)
@@ -190,6 +217,29 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
     ])
   }, [id, prefillProductId, prefillQuantity, products])
 
+  // bkz. PROGRESS madde 157 - "Siparişe Dönüştür": onaylı İç Talep → sipariş kalemleri (fiyat BOŞ).
+  useEffect(() => {
+    if (id || kind !== 'PURCHASE' || !fromRequisition) return
+    apiClient.get<PurchaseRequisition>(`/api/purchases/requisitions/${fromRequisition}`).then((r) => {
+      const req = r.data
+      if (req.warehouseId) setWarehouseId(String(req.warehouseId))
+      setLines(
+        (req.items ?? [])
+          .filter((it) => Number(it.remainingOrderQuantity ?? it.quantity ?? 0) > 0)
+          .map((it) => ({
+            ...emptyLine(),
+            productId: String(it.productId ?? ''),
+            quantity: String(it.remainingOrderQuantity ?? it.quantity ?? 1),
+            unit: it.unit ?? '',
+            sourceOfferItemId: it.id,
+            sourceRequisitionItemId: it.id,
+            sourceMaxQty: Number(it.remainingOrderQuantity ?? it.quantity ?? 0),
+            sourceDocLabel: req.requisitionNo,
+          })),
+      )
+    }).catch(() => showNotification({ type: 'error', title: 'Yüklenemedi', message: 'Talep bulunamadı' }))
+  }, [id, kind, fromRequisition, showNotification])
+
   const totals = useMemo(() => {
     // bkz. PROGRESS madde 155 FAZ 4D - dip toplam kartı için kademeli iskonto kırılımı.
     let gross = 0, d1 = 0, d2 = 0, d3 = 0, da = 0, net = 0, vat = 0
@@ -201,8 +251,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       gross += g; d1 += a1; d2 += a2; d3 += a3; da += Number(l.discountAmount) || 0
       net += lineNet(l); vat += lineVat(l)
     }
-    return { gross, d1, d2, d3, da, net, vat, grand: net + vat }
-  }, [lines])
+    // bkz. PROGRESS madde 157 - Dip / Genel İndirim (yalnız Satın Alma): KDV'den ÖNCE matrahtan düşülür.
+    const docDisc = kind === 'PURCHASE' ? Math.min(Math.max(Number(documentDiscount) || 0, 0), net) : 0
+    const factor = net > 0 ? (net - docDisc) / net : 1
+    let effVat = vat
+    if (docDisc > 0) {
+      effVat = 0
+      for (const l of lines) effVat += lineNet(l) * factor * ((Number(l.vatRate) || 0) / 100)
+    }
+    return { gross, d1, d2, d3, da, net, vat: effVat, docDisc, grand: net - docDisc + effVat }
+  }, [lines, kind, documentDiscount])
 
   const selectedParty = parties.find((p) => p.id === Number(partyId)) as Customer | undefined
 
@@ -302,9 +360,10 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
         lotNo: l.lotNo || undefined,
         serialNo: l.serialNo || undefined,
         lineNote: l.lineNote || undefined,
-        // bkz. PROGRESS madde 155 FAZ 9 — kaynak teklif kalemi; kayıt anında Teklif stat/adet
-        // takibi backend OfferOrderLinkService.sync() içinde işlenir.
-        sourceOfferItemId: l.sourceOfferItemId,
+        // bkz. madde 155 FAZ 9 (Teklif) / madde 157 (İç Talep) — kayıt anında stat/adet takibi
+        // backend link servisinde işlenir.
+        sourceOfferItemId: kind === 'SALES' ? l.sourceOfferItemId : undefined,
+        sourceRequisitionItemId: kind === 'PURCHASE' ? (l.sourceRequisitionItemId ?? l.sourceOfferItemId) : undefined,
       })),
     }
     if (kind === 'SALES') {
@@ -314,6 +373,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
     } else {
       payload.expectedDeliveryDate = deliveryDate || undefined
       payload.supplierReferenceNumber = refNumber || undefined
+      payload.purchaserUserId = purchaserId ? Number(purchaserId) : undefined
+      payload.documentDiscount = Number(documentDiscount) || 0
     }
 
     setSaving(true)
@@ -335,8 +396,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const prod = (l: Line) => products.find((p) => p.id === Number(l.productId))
   const available = (p?: Product) => (Number(p?.currentStock ?? 0) - Number(p?.qtyReserved ?? 0))
   // bkz. PROGRESS madde 155 FAZ 9 — bir teklif çağrıldıysa Cari / Para Birimi / Plasiyer kilitlenir
-  // (Sipariş Tarihi / Çıkış Deposu / PO No serbest kalır).
-  const hasImported = lines.some((l) => l.sourceOfferItemId)
+  // (Sipariş Tarihi / Çıkış Deposu / PO No serbest kalır). İç Talep'te tedarikçi/para birimi
+  // KİLİTLENMEZ (talepte cari/fiyat yoktur - kullanıcı seçer).
+  const hasImported = kind === 'SALES' && lines.some((l) => l.sourceOfferItemId)
 
   return (
     <div className="form-page" style={{ maxWidth: 'none' }}>
@@ -352,6 +414,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               {kind === 'SALES' && !readOnly && (
                 <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
                   🔗 Belge Çağır (Onaylı Teklifler)
+                </button>
+              )}
+              {kind === 'PURCHASE' && !readOnly && (
+                <button type="button" className="btn btn-secondary" onClick={() => setReqCallOpen(true)}>
+                  🔗 Belge Çağır (Onaylı Talepler)
                 </button>
               )}
               {id && <span className={statusBadgeClass(status)}>{ORDER_STATUS_LABELS[status] ?? status}</span>}
@@ -400,6 +467,17 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                       </select>
                     </label>
                   )}
+                  {kind === 'PURCHASE' && (
+                    <label>
+                      Satın Alma Sorumlusu
+                      <select value={purchaserId} onChange={(e) => setPurchaserId(e.target.value)} disabled={readOnly}>
+                        <option value="">- Seçiniz -</option>
+                        {purchasers.map((u) => (
+                          <option key={u.id} value={u.id}>{u.fullName || u.username}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {kind === 'SALES' && selectedParty && (
                     <PartySummaryCard
                       name={selectedParty.companyName}
@@ -413,7 +491,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               right={
                 <>
                   <label>
-                    Çıkış Deposu <span style={{ color: 'var(--color-danger)' }}> *</span>
+                    {kind === 'SALES' ? 'Çıkış Deposu' : 'Giriş Deposu'} <span style={{ color: 'var(--color-danger)' }}> *</span>
                     <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
                       <option value="">- Seçiniz -</option>
                       {warehouses.map((w) => (
@@ -477,11 +555,14 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 <tbody>
                   {lines.map((l, i) => {
                     const p = prod(l)
-                    // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" ile gelen satır: ürün/fiyat/iskonto
-                    // KİLİTLİ (kaynak belgeden), yalnızca miktar düzenlenebilir + satır silinebilir.
-                    const locked = !!l.sourceOfferItemId
+                    // bkz. madde 155 FAZ 9 — Teklif'ten gelen satır: ürün/fiyat/iskonto/birim KİLİTLİ.
+                    // bkz. madde 157 — İç Talep'ten gelen satırda YALNIZ ürün + birim + miktar-tavanı
+                    // kilitli; FİYAT/KDV/İSKONTO kullanıcıdan (talepte fiyat yoktur).
+                    const fromReq = kind === 'PURCHASE' && !!l.sourceRequisitionItemId
+                    const locked = !!l.sourceOfferItemId && !fromReq
+                    const productLocked = locked || fromReq
                     return (
-                      <tr key={i} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
+                      <tr key={i} style={productLocked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                         <td>
                           <SearchableSelect
                             options={products}
@@ -491,12 +572,14 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                             onChange={(v) => onProductChange(i, v)}
                             placeholder="Ürün ara..."
                             tableCell
-                            disabled={readOnly || locked}
+                            disabled={readOnly || productLocked}
                           />
-                          {locked && (
+                          {productLocked && (
                             <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
-                              title="Bu satır bir tekliften çağrıldı; ürün/fiyat/iskonto kilitli (miktarı azaltabilir veya satırı silebilirsiniz).">
-                              🔗 {l.sourceDocLabel ?? 'Teklif'}
+                              title={fromReq
+                                ? 'Bu satır bir İç Talepten çağrıldı; ürün ve birim kilitli, fiyat/iskontoyu siz girersiniz (miktarı azaltabilir veya satırı silebilirsiniz).'
+                                : 'Bu satır bir tekliften çağrıldı; ürün/fiyat/iskonto kilitli.'}>
+                              🔗 {l.sourceDocLabel ?? (fromReq ? 'Talep' : 'Teklif')}
                             </span>
                           )}
                           {priceBadges[i] && (
@@ -509,7 +592,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                             </span>
                           )}
                         </td>
-                        <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly || locked} style={{ width: '60px' }} /></td>
+                        <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly || productLocked} style={{ width: '60px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyReserved) : '-'}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #7C3AED)' }}>
@@ -519,16 +602,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                         <td>
                           <input
                             type="number" step="0.001" min={0}
-                            max={locked ? l.sourceMaxQty : undefined}
+                            max={productLocked ? l.sourceMaxQty : undefined}
                             value={l.quantity}
                             onChange={(e) => {
                               const v = e.target.value
-                              if (locked && l.sourceMaxQty != null && Number(v) > l.sourceMaxQty) {
+                              if (productLocked && l.sourceMaxQty != null && Number(v) > l.sourceMaxQty) {
                                 setLine(i, { quantity: String(l.sourceMaxQty) })
                               } else setLine(i, { quantity: v })
                             }}
                             disabled={readOnly}
-                            title={locked ? `Kaynak belge kalan miktarı: ${l.sourceMaxQty}` : undefined}
+                            title={productLocked ? `Kaynak belge kalan miktarı: ${l.sourceMaxQty}` : undefined}
                             style={{ width: '90px' }}
                           />
                         </td>
@@ -567,6 +650,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 + Kalem Ekle
               </button>
             )}
+            {kind === 'PURCHASE' && id && (
+              <PurchaseOrderAttachments orderId={id} readOnly={readOnly} attachments={attachments} onChange={setAttachments} />
+            )}
             {/* bkz. PROGRESS madde 155 FAZ 10 — Genel Toplam AYNI kalem kartı içinde, sağ altta. */}
             <DocumentTotalsCard
               currency={currency}
@@ -578,10 +664,57 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               net={totals.net}
               vat={totals.vat}
               grand={totals.grand}
+              documentDiscountInput={
+                kind === 'PURCHASE' ? (
+                  <input
+                    type="number" step="0.01" min={0}
+                    value={documentDiscount}
+                    onChange={(e) => setDocumentDiscount(e.target.value)}
+                    disabled={readOnly}
+                    style={{ width: 110, textAlign: 'right' }}
+                  />
+                ) : undefined
+              }
             />
           </FormCard>
         </div>
       </form>
+      {reqCallOpen && (
+        <PurchaseRequisitionCallModal
+          importedQtyByLineId={lines.reduce<Record<number, number>>((acc, l) => {
+            const key = l.sourceRequisitionItemId ?? l.sourceOfferItemId
+            if (key) acc[key] = (acc[key] ?? 0) + (Number(l.quantity) || 0)
+            return acc
+          }, {})}
+          onClose={() => setReqCallOpen(false)}
+          onImported={(imported) => {
+            setReqCallOpen(false)
+            setLines((prev) => {
+              const base = prev.filter((l) => l.productId || l.sourceRequisitionItemId)
+              const merged = base.map((l) => {
+                const key = l.sourceRequisitionItemId ?? l.sourceOfferItemId
+                const im = key ? imported.find((x) => x.sourceLineId === key) : undefined
+                return im ? { ...l, quantity: String((Number(l.quantity) || 0) + im.quantity) } : l
+              })
+              const inForm = new Set(merged.map((l) => l.sourceRequisitionItemId ?? l.sourceOfferItemId).filter(Boolean))
+              const rows: Line[] = imported
+                .filter((im) => !inForm.has(im.sourceLineId))
+                .map((im) => ({
+                  ...emptyLine(),
+                  productId: String(im.productId ?? ''),
+                  quantity: String(im.quantity),
+                  unit: im.unit ?? '',
+                  sourceOfferItemId: im.sourceLineId,
+                  sourceRequisitionItemId: im.sourceLineId,
+                  sourceMaxQty: im.remainingQuantity,
+                  sourceDocLabel: im.requisitionNo,
+                }))
+              return [...merged, ...rows]
+            })
+            showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi (kaynak: ${imported[0]?.requisitionNo ?? '-'}).` })
+          }}
+        />
+      )}
       {belgeCagirOpen && (
         <BelgeCagirModal
           targetType="ORDER"

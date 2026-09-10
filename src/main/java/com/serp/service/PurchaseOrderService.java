@@ -46,6 +46,7 @@ public class PurchaseOrderService {
     private final SystemParameterService systemParameterService;
     private final DocumentPricingService documentPricingService;
     private final WorkflowEngine workflowEngine;
+    private final RequisitionOrderLinkService requisitionOrderLinkService;
 
     private static final String DOC_TYPE = "PURCHASE_ORDER";
 
@@ -84,7 +85,9 @@ public class PurchaseOrderService {
             OrderReferenceValidator orderReferenceValidator,
             SystemParameterService systemParameterService,
             DocumentPricingService documentPricingService,
-            WorkflowEngine workflowEngine) {
+            WorkflowEngine workflowEngine,
+            RequisitionOrderLinkService requisitionOrderLinkService) {
+        this.requisitionOrderLinkService = requisitionOrderLinkService;
         this.workflowEngine = workflowEngine;
         this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
@@ -128,7 +131,9 @@ public class PurchaseOrderService {
                 companyId, NumeratorObjectType.PURCHASE_ORDER, null, "SAS", "PURCHASE_ORDER"));
         applyEnginePricing(companyId, userId, draft);
         recalc(draft);
-        return orderRepository.save(draft);
+        PurchaseOrder saved = orderRepository.save(draft);
+        requisitionOrderLinkService.sync(saved);
+        return saved;
     }
 
     @Transactional
@@ -148,6 +153,8 @@ public class PurchaseOrderService {
         existing.setCurrency(updated.getCurrency());
         existing.setPaymentType(updated.getPaymentType());
         existing.setNotes(updated.getNotes());
+        existing.setPurchaserUserId(updated.getPurchaserUserId());
+        existing.setDocumentDiscount(updated.getDocumentDiscount() == null ? BigDecimal.ZERO : updated.getDocumentDiscount());
         existing.getItems().clear();
         for (PurchaseOrderItem item : updated.getItems()) {
             item.setId(null);
@@ -159,7 +166,9 @@ public class PurchaseOrderService {
         existing.setUpdatedAt(LocalDateTime.now());
         applyEnginePricing(companyId, existing.getCreatedBy(), existing);
         recalc(existing);
-        return orderRepository.save(existing);
+        PurchaseOrder saved = orderRepository.save(existing);
+        requisitionOrderLinkService.sync(saved);
+        return saved;
     }
 
     @Transactional
@@ -239,7 +248,9 @@ public class PurchaseOrderService {
         }
         order.setStatus(PurchaseOrderStatus.CANCELLED);
         order.setUpdatedAt(LocalDateTime.now());
-        return orderRepository.save(order);
+        PurchaseOrder saved = orderRepository.save(order);
+        requisitionOrderLinkService.revertAll(saved);
+        return saved;
     }
 
     @Transactional
@@ -256,6 +267,7 @@ public class PurchaseOrderService {
         order.setIsDeleted(true);
         order.setUpdatedAt(LocalDateTime.now());
         orderRepository.save(order);
+        requisitionOrderLinkService.revertAll(order);
     }
 
     /** bkz. bölüm 19 - mal kabul {@code received_quantity}'yi güncelledikten sonra çağrılır. */
@@ -360,22 +372,42 @@ public class PurchaseOrderService {
     }
 
     private void recalc(PurchaseOrder order) {
-        BigDecimal net = BigDecimal.ZERO;
-        BigDecimal vat = BigDecimal.ZERO;
-        BigDecimal grand = BigDecimal.ZERO;
-        BigDecimal discount = BigDecimal.ZERO;
+        BigDecimal lineNetSum = BigDecimal.ZERO;
+        BigDecimal lineDiscountSum = BigDecimal.ZERO;
         for (PurchaseOrderItem it : order.getItems()) {
-            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(), it.getDiscountRate(), it.getDiscount2(), it.getDiscountAmount(), it.getVatRate());
+            LineTotals t = OrderPricing.line(it.getQuantity(), it.getUnitPrice(),
+                    it.getDiscountRate(), it.getDiscount2(), it.getDiscount3(), it.getDiscountAmount(), it.getVatRate());
             it.setLineTotal(t.net());
-            net = net.add(t.net());
-            vat = vat.add(t.vat());
-            grand = grand.add(t.grand());
-            discount = discount.add(OrderPricing.gross(it.getQuantity(), it.getUnitPrice()).subtract(t.net()));
+            lineNetSum = lineNetSum.add(t.net());
+            lineDiscountSum = lineDiscountSum.add(OrderPricing.gross(it.getQuantity(), it.getUnitPrice()).subtract(t.net()));
         }
-        order.setNetTotal(net);
-        order.setVatTotal(vat);
-        order.setGrandTotal(grand);
-        order.setDiscountTotal(discount);
+
+        // bkz. PROGRESS madde 157 - Dip / Genel İndirim: KDV'den ÖNCE, matrahı düşürür. Satır
+        // netlerine orantısal dağıtılır → her satırın KDV'si azalan net üzerinden hesaplanır.
+        BigDecimal docDiscount = nz(order.getDocumentDiscount());
+        if (docDiscount.signum() < 0) {
+            docDiscount = BigDecimal.ZERO;
+        }
+        if (docDiscount.compareTo(lineNetSum) > 0) {
+            docDiscount = lineNetSum;
+        }
+        order.setDocumentDiscount(docDiscount);
+
+        java.math.BigDecimal factor = lineNetSum.signum() > 0
+                ? lineNetSum.subtract(docDiscount).divide(lineNetSum, 8, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ONE;
+
+        BigDecimal vat = BigDecimal.ZERO;
+        for (PurchaseOrderItem it : order.getItems()) {
+            BigDecimal effNet = nz(it.getLineTotal()).multiply(factor).setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal rate = nz(it.getVatRate());
+            vat = vat.add(effNet.multiply(rate).divide(java.math.BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP));
+        }
+
+        order.setNetTotal(lineNetSum);              // Ara Toplam (Matrah - dip indirim öncesi)
+        order.setDiscountTotal(lineDiscountSum);    // Satır İskontoları Toplamı
+        order.setVatTotal(vat);                     // dip indirim sonrası KDV
+        order.setGrandTotal(lineNetSum.subtract(docDiscount).add(vat));
     }
 
     private static BigDecimal nz(BigDecimal v) {

@@ -37,6 +37,10 @@ public class OrderItemDto {
     private BigDecimal remainingInvoiceQuantity;
     private Boolean shortClosed;
     private Long sourceOfferItemId;
+    /** bkz. PROGRESS madde 157 - Satın Alma: İç Talep kalemi bağı. */
+    private Long sourceRequisitionItemId;
+    private BigDecimal sourceMaxQty;
+    private String sourceDocLabel;
     // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - dönüşümde taşınan ortak kalem alanları
     private java.math.BigDecimal discount3;
     private String lotNo;

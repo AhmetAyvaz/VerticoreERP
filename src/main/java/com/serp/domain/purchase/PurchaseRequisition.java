@@ -1,14 +1,18 @@
 package com.serp.domain.purchase;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** bkz. PROGRESS madde 135 ([TC-SAT-051]) - Satın Alma Talebi (departmandan). */
+/**
+ * bkz. PROGRESS madde 157 - Satınalma Talebi (İç Talep). Talep giren personel (üretim/depo)
+ * tedarikçi/maliyet bilmez → ENTITY MALİ VERİ TAŞIMAZ (fiyat/tutar/para birimi/cari YOK).
+ */
 @Entity
 @Table(name = "purchase_requisitions")
 @Getter
@@ -20,6 +24,11 @@ public class PurchaseRequisition {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** bkz. [[version-field-merge-trap]] - null kalır. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 
@@ -29,29 +38,52 @@ public class PurchaseRequisition {
     @Column(name = "request_date", nullable = false)
     private LocalDate requestDate;
 
-    @Column(name = "requester_dept", length = 120)
-    private String requesterDept;
-
+    /** Talep eden kullanıcı (giriş yapan - otomatik). */
     @Column(name = "requester_user_id")
     private Long requesterUserId;
 
-    /** DRAFT | PENDING | APPROVED | REJECTED | RFQ_SENT | ORDERED */
-    @Column(nullable = false, length = 20)
-    private String status = "DRAFT";
+    /** Talep eden birim / departman (HR departman listesi). */
+    @Column(name = "requester_dept", length = 120)
+    private String requesterDept;
 
-    /** bkz. PROGRESS madde 136 MODÜL 3 - ACIL / NORMAL / DUSUK. */
+    @Column(name = "warehouse_id")
+    private Long warehouseId;
+
+    @Column(name = "needed_by_date")
+    private LocalDate neededByDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PurchaseRequisitionStatus status = PurchaseRequisitionStatus.DRAFT;
+
+    /** NORMAL | ACIL | KRITIK */
     @Column(nullable = false, length = 10)
     private String priority = "NORMAL";
 
     @Column(length = 500)
     private String notes;
 
-    @Column(name = "total_estimate", nullable = false, precision = 18, scale = 2)
-    private BigDecimal totalEstimate = BigDecimal.ZERO;
+    @Column(name = "reject_reason", columnDefinition = "text")
+    private String rejectReason;
+
+    @Column(name = "converted_order_id")
+    private Long convertedOrderId;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @Column(name = "created_by")
     private Long createdBy;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "requisition", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<PurchaseRequisitionItem> items = new ArrayList<>();
+
+    /** Kalem ekleme - çift yönlü ilişkiyi kurar. */
+    public void addItem(PurchaseRequisitionItem item) {
+        item.setRequisition(this);
+        this.items.add(item);
+    }
 }

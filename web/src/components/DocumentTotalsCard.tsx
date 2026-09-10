@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { FooterSummary, SummaryRow } from './DocumentFormLayout'
 
 /**
@@ -16,6 +17,7 @@ export function DocumentTotalsCard({
   vat,
   grand,
   extraRows,
+  documentDiscountInput,
 }: {
   currency?: string
   gross?: number
@@ -27,6 +29,9 @@ export function DocumentTotalsCard({
   vat: number
   grand: number
   extraRows?: [string, number][]
+  /** bkz. PROGRESS madde 157 - Satın Alma Siparişi: manuel "Dip / Genel İndirim" input'u
+   * (Ara Toplam ile KDV arasında; KDV'den ÖNCE matrahı düşürür). */
+  documentDiscountInput?: ReactNode
 }) {
   const m = (n?: number) =>
     `${(n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`
@@ -41,6 +46,12 @@ export function DocumentTotalsCard({
       )}
       {extraRows?.map(([label, value]) => <SummaryRow key={label} label={label} value={`− ${m(value)}`} muted />)}
       <SummaryRow label="Ara Toplam (Matrah)" value={m(net)} />
+      {documentDiscountInput && (
+        <div className="doc-footer-row muted">
+          <span>Dip / Genel İndirim (−)</span>
+          <span>{documentDiscountInput}</span>
+        </div>
+      )}
       <SummaryRow label="Hesaplanan KDV" value={m(vat)} />
       <SummaryRow label="GENEL TOPLAM" value={m(grand)} grand />
     </FooterSummary>

@@ -121,7 +121,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/sales/offers': FileSignature,
   '/sales/orders': ShoppingCart,
   '/sales/representatives': BadgePercent,
-  '/purchases/offers': ClipboardList,
+  '/purchases/requisitions': ClipboardList,
   '/purchases/orders': ShoppingCart,
   // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master prompt
   // bölüm 1 - eski tekil `/sales/pos` (ShoppingCart) bu iki rotayla DEĞİŞTİRİLDİ.
@@ -213,7 +213,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/operations/professional-receipts': FileSpreadsheet,
   '/settings/payment-terms': CalendarRange,
   '/settings/exchange-rates': Coins,
-  '/purchases/requests-and-offers': ClipboardList,
   '/inventory/warehouse-locations': Boxes,
   '/settings/document-templates': FileText,
   '/accounting/reports/balance-sheet': Columns2,
@@ -342,7 +341,8 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. PROGRESS madde 116 (VertiCore Teklif/Sipariş modülü) + madde 117 (Plasiyer).
   '/sales/offers',
   '/sales/orders',
-  '/purchases/offers',
+  '/purchases/requisitions',
+  '/purchases/requisitions/new',
   '/purchases/orders',
   '/sales/representatives',
   '/sales/returns/form',
@@ -389,7 +389,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/operations/professional-receipts',
   '/settings/payment-terms',
   '/settings/exchange-rates',
-  '/purchases/requests-and-offers',
   '/inventory/vouchers',
   '/inventory/warehouse-locations',
   '/settings/document-templates',

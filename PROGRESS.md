@@ -3074,7 +3074,59 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `line_total` net+KDV, `grand_total` doğru (`payableAmount`'tan). TASLAK gözden geçirme için
       kabul edilebilir. **madde 156 KAPANDI.**
 
-## Faz 2 (kapsam dışı — gelecek, §14)
+- [~] **madde 157 — SATIN ALMA MODÜLÜ REFACTOR** (kullanıcı: "İç Talepler & Satın Alma Siparişleri
+  refactor"; 8 clarification → tüm fazlara baştan onay). Migration `V158`.
+  - **FAZ 1 — RFQ / Tedarikçi Teklifleri / Kıyaslama Matrisi TAM SİLME:**
+    - Silinen Java: `PurchaseOffer(Item/Order/OrderId)`, `RfqQuote`, `PurchaseOfferService`,
+      `PurchaseOfferToOrderService`, `PurchaseOfferController`, `PurchaseComparisonMatrixDto`,
+      `PurchaseOffer*Repository`, `RfqQuoteRepository`; test `Madde136PurchaseComparisonTest`.
+    - Surgical: `DocumentChainService` (`PURCHASE_OFFER` düğümü + 2 repo dep kaldırıldı),
+      `OfferOrderMapper` (`toDto(PurchaseOffer)`/`toPurchaseOffer` kaldırıldı),
+      `PurchaseRequisitionService`/`Controller` yeniden yazıldı, `Madde135BolumBTest` RFQ testi
+      → non-financial akış testine dönüştü.
+    - Silinen FE: `PurchaseRequestsOffersConsolePage`, `PurchaseRequisitionsPage`,
+      `BulkOfferActionsBar` (yanlışlıkla silindi → geri alındı, sales'te kullanılıyor);
+      App.tsx `purchases/offers*` + `requests-and-offers` route'ları; `api/types.ts`
+      `PurchaseComparisonMatrix`.
+    - Migration: `DROP TABLE purchase_offer_orders/purchase_offer_items/purchase_offers/
+      rfq_quote_items/rfq_quotes CASCADE` + `purchase_orders.source_offer_id DROP`.
+  - **FAZ 2 — İç Talep (Satınalma Talepleri) yeni modül** (`/purchases/requisitions`):
+    - `PurchaseRequisitionStatus` enum (DRAFT/PENDING_APPROVAL/APPROVED/REJECTED/CONVERTED_TO_ORDER).
+    - `PurchaseRequisition` entity: MALİ VERİ YOK (fiyat/tutar/cari/ödeme/para birimi/sorumlu
+      alanları ÇIKARILDI); `+warehouseId` (Giriş/Hedef Depo, zorunlu), `+neededByDate` (İhtiyaç
+      Duyulan Tarih, zorunlu), `+rejectReason`, `+convertedOrderId`, `@Version`. `items`
+      `@OneToMany(mappedBy="requisition")` bidirectional (unidirectional `@JoinColumn` NOT NULL
+      tuzağı — bkz. [[jpa-stale-collection-same-tx]] deseni).
+    - `PurchaseRequisitionItem`: `estimatedUnitPrice` alanı ÇIKARILDI (kolon DB'de nullable kaldı);
+      `+orderedQuantity`, `+shortClosed`, `getRemainingOrderQuantity()`.
+    - `PurchaseRequisitionService` yeniden yazıldı: create/update (userId=CurrentUser otomatik),
+      submit/approve/reject (`permissionService.requireAdminOrManager` CONTROLLER'da — servis
+      security-context'siz test edilebilir), `revertToDraft`, `approvedForOrder` (Belge Çağır kaynağı).
+    - `PurchaseRequisitionDto` (mali alansız). `NumeratorObjectType.PURCHASE_REQUISITION` (STL-{YYYY}).
+    - FE: `PurchaseRequisitionListPage` + `PurchaseRequisitionFormPage` (Cari/Fiyat/KDV/İskonto/
+      Tutar/dip toplam KESİNLİKLE YOK; ürün+birim+fiili/kullanılabilir stok readonly + talep miktarı
+      + açıklama). Menü: "Satınalma Talepleri" Tedarikçi Listesi'nden sonra.
+  - **FAZ 3 — Satın Alma Siparişi formunu Satış'a hizala** (ortak `OrderFormPage` kind branch):
+    - `PurchaseOrderItem` `+discount3`, `+sourceRequisitionItemId`. `PurchaseOrder`
+      `+documentDiscount` (KDV'den ÖNCE matrahtan düş — orantısal KDV yeniden hesabı),
+      `+purchaserUserId` (Satın Alma Sorumlusu).
+    - `PurchaseOrderService.recalc` YENİDEN: İsk 1→2→3 zinciri + İsk TL, sonra dip iskonto
+      matrahtan, KDV = azalan net × oran. `create/update/cancel/softDelete` →
+      `RequisitionOrderLinkService.sync/revertAll` (madde 155 FAZ 9 `OfferOrderLinkService`
+      deseni, join tablosuz — `source_requisition_item_id`'den çözülür).
+    - `PurchaseOrderAttachment` entity + repo + `PurchaseOrderAttachmentController` (multipart,
+      `{serp.uploads.base-path}/purchase-orders/{id}/`, `EmployeeDocumentService` deseni; bkz.
+      [[isolated-backend-uploads-path-risk]]).
+    - `OrderFormPage` (`kind==='PURCHASE'`): "Çıkış Deposu"→"Giriş Deposu", Satın Alma Sorumlusu
+      dropdown, "📎 Belge/Ek Dosya" bloğu (kaydedilmiş siparişte), "🔗 Belge Çağır (Onaylı
+      Talepler)" (`PurchaseRequisitionCallModal` — kısmi + merge + Kalan, madde 155 FAZ 10 deseni),
+      "Dip/Genel İndirim" input (`DocumentTotalsCard.documentDiscountInput`), `?fromRequisition=`
+      ön-doldurma. İç Talep'ten gelen satır: ürün+birim+miktar-tavanı KİLİTLİ, **fiyat/KDV/iskonto
+      SERBEST** (`fromReq` ≠ `locked`); tedarikçi/para birimi KİLİTLENMEZ.
+  - **FAZ 4:** `Madde157PurchaseModuleTest` (3): kısmi→tam dönüşüm + iptal-revert, recalc
+    (İsk3 + dip indirim: brüt 1000→satır net 810→dip 100→matrah 710→KDV 142→genel 852),
+    non-financial DTO. `Madde135BolumBTest` non-financial akışa dönüştü. **Tam suite 535/535**,
+    `tsc -b` + `npm run build` temiz. Canlı tarayıcı QA: BEKLİYOR.
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,

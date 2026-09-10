@@ -99,9 +99,9 @@ public class MenuService {
 
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikçi Listesi", "PURCHASE"),
-            // bkz. PROGRESS madde 144/5 - bağımsız "Satın Alma Teklifleri" menü kaydı kaldırıldı;
-            // teklif akışı artık yalnızca "Satın Alma Talep & Teklif Yönetimi" konsolundan
-            // yönetilir (route "/purchases/offers" deep-link/form erişimi için korunur).
+            // bkz. PROGRESS madde 157 - RFQ / Tedarikçi Teklifleri / Kıyaslama Matrisi KALDIRILDI;
+            // yerine bağımsız "Satınalma Talepleri" (İç Talep) listesi (mali verisiz).
+            MenuEntryDefinition.always("/purchases/requisitions", "Satınalma Talepleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/orders", "Satın Alma Siparişleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Gelen Faturalar", "PURCHASE"),
             // bkz. PROGRESS madde 156 - gelen e-Fatura/e-Arşiv/e-İrsaliye çekme (staging) ekranı.
@@ -249,9 +249,9 @@ public class MenuService {
             MenuEntryDefinition.always("/settings/exchange-rates", "Döviz Kurları", "ACCOUNTING"),
             // bkz. "UI/UX Standardizasyonu" yönergesi madde B - "Çok Kademeli Onay Akışı" sayfası
             // (/sales/approvals) menü + rota bağlantıları kaldırıldı (backend ApprovalController atıl).
-            // bkz. PROGRESS madde 136 MODÜL 3 - "/purchases/requisitions" + "/purchases/offers"
-            // tek konsolda birleştirildi (3 sekme: İç Talepler / Tedarikçi Teklifleri / Kıyaslama Matrisi).
-            MenuEntryDefinition.always("/purchases/requests-and-offers", "Satınalma Teklif Listesi", "PURCHASE"),
+            // bkz. PROGRESS madde 157 - eski "/purchases/requests-and-offers" konsolu (İç Talepler +
+            // Tedarikçi Teklifleri + Kıyaslama Matrisi) KALDIRILDI; İç Talep artık SATIN ALMA >
+            // İŞLEMLER altında bağımsız "Satınalma Talepleri" kaydı (yukarıda).
             // bkz. PROGRESS madde 136 MODÜL 1 - "/pos/shifts", "/pos/okc" ve
             // "/sales/operations/bulk-invoicing" sidebar kayıtları kaldırıldı: ilk ikisi POS
             // Operasyon Konsolu sekmelerine, üçüncüsü İrsaliye Listesi > İşlemler dropdown'ına taşındı.

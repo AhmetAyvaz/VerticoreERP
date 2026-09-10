@@ -47,12 +47,20 @@ public class PurchaseOrderItem {
     @Column(name = "discount2", precision = 5, scale = 2)
     private BigDecimal discount2 = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 157 - üçüncü kademe yüzde iskonto (Satış Siparişi ile simetrik). */
+    @Column(name = "discount3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+
     /** bkz. PROGRESS madde 131 (test.md GAP-02) - satır bazında TL sabit iskonto (yüzdelerden SONRA). */
     @Column(name = "discount_amount", precision = 18, scale = 2)
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal = BigDecimal.ZERO;
+
+    /** bkz. PROGRESS madde 157 - İç Talep → Sipariş kısmi dönüşüm izleme kaynağı (FAZ 9 deseni). */
+    @Column(name = "source_requisition_item_id")
+    private Long sourceRequisitionItemId;
 
     @Column(name = "received_quantity", precision = 18, scale = 3, nullable = false)
     private BigDecimal receivedQuantity = BigDecimal.ZERO;
