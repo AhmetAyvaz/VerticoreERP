@@ -294,23 +294,43 @@ public class UblInboundParser {
             throw new BusinessRuleViolationException("Boş UBL XML.");
         }
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            Document doc = builder.parse(new ByteArrayInputStream(xml.trim().getBytes(StandardCharsets.UTF_8)));
-            doc.getDocumentElement().normalize();
-            return doc.getDocumentElement();
+            return parse(xml.trim());
+        } catch (org.xml.sax.SAXParseException first) {
+            // bkz. gerçek Uyumsoft gelen belgeleri - serbest-metin alanlarda kaçırılmamış '&'
+            // ("... A & B ..."). Geçerli varlık başvurusu OLMAYAN çıplak '&' → '&amp;' yapıp yeniden dene.
+            String repaired = BARE_AMP.matcher(xml.trim()).replaceAll("&amp;");
+            if (!repaired.equals(xml.trim())) {
+                try {
+                    return parse(repaired);
+                } catch (Exception ignored) {
+                    // ilk hatayı bildir
+                }
+            }
+            log.warn("UBL ayrıştırma hatası: {}", first.toString());
+            throw new BusinessRuleViolationException("Gelen belge geçerli bir XML/UBL değil: " + first.getMessage());
         } catch (BusinessRuleViolationException e) {
             throw e;
         } catch (Exception e) {
             log.warn("UBL ayrıştırma hatası: {}", e.toString());
             throw new BusinessRuleViolationException("Gelen belge geçerli bir XML/UBL değil: " + e.getMessage());
         }
+    }
+
+    private static final java.util.regex.Pattern BARE_AMP =
+            java.util.regex.Pattern.compile("&(?!(?:amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);)");
+
+    private Element parse(String xml) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        doc.getDocumentElement().normalize();
+        return doc.getDocumentElement();
     }
 
     /** Doğrudan çocuk öğe (ilk eşleşen local-name). */

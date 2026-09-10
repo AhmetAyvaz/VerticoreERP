@@ -3,6 +3,7 @@ package com.serp.service.einvoice;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.IntegratorQueryResult;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.IntegratorSendResult;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.OfficialOutput;
 import com.serp.service.integration.IntegrationContext;
 import com.serp.service.integration.IntegrationResult;
@@ -567,120 +568,187 @@ public class UyumsoftEInvoiceClient {
     }
 
     // ─────────────────────────────── GELEN KUTUSU (PROGRESS madde 156) ───────────────────────────────
+    // Gerçek Uyumsoft WSDL'ine göre (efatura-test /Services/Integration + /Services/DespatchIntegration,
+    // 2026-09-10 doğrulandı):
+    //   e-Fatura:   GetInboxInvoiceList(query: InboxInvoiceListQueryModel) → Value.List[].InvoiceId
+    //               GetInboxInvoice(invoiceId) → Value.Invoice  (satır-içi UBL)
+    //               SetInvoicesTaken(invoices: ArrayOfString)
+    //   e-İrsaliye: GetInboxDespatchList(query: InboxDespatchListQueryModel) → Value.List[].DespatchId
+    //               GetInboxDespatch(despatchId) → Value.DespatchAdvice (satır-içi UBL)
+    //               SetDespatchesTaken(despatchIds: ArrayOfString)
+    // Tüm alanlar http://tempuri.org/ namespace'inde (elementFormDefault=qualified) → tem: öneki.
 
-    private static final Pattern INBOX_ETTN =
-            Pattern.compile("(?is)<(?:Ettn|UUID|DocumentUuid|Id)>\\s*([0-9a-f-]{20,})\\s*</");
-    private static final Pattern INBOX_ATTR_ETTN =
-            Pattern.compile("(?i)\\b(?:Ettn|Uuid|DocumentUuid)=\"([0-9a-f-]{20,})\"");
-    private static final Pattern INBOX_DOC_XML =
-            Pattern.compile("(?is)<(?:Document|InvoiceData|DespatchData|Xml|Content|Data|Base64Data)>(.*?)</");
+    // Uyumsoft liste öğesinde InvoiceId = insan-okur belge NO (MRV2026...), DocumentId = GUID.
+    // GetInboxInvoice(invoiceId) GUID bekler → DocumentId kullanılır. e-İrsaliye'de DespatchId zaten GUID.
+    private static final Pattern INBOX_INVOICE_ID =
+            Pattern.compile("(?is)<(?:\\w+:)?DocumentId>\\s*([0-9a-fA-F]{8}-[0-9a-fA-F-]{27,})\\s*</");
+    private static final Pattern INBOX_DESPATCH_ID =
+            Pattern.compile("(?is)<(?:\\w+:)?DespatchId>\\s*([0-9a-fA-F]{8}-[0-9a-fA-F-]{27,})\\s*</");
+    private static final Pattern INBOX_IS_SUCCEEDED = Pattern.compile("(?i)<(?:\\w+:)?IsSucce?e?ded>\\s*(true|false)\\s*</");
+    private static final Pattern INBOX_MESSAGE_ELEM = Pattern.compile("(?is)<(?:\\w+:)?Message>(.*?)</(?:\\w+:)?Message>");
+    private static final Pattern INBOX_INLINE_INVOICE =
+            Pattern.compile("(?is)(<(?:\\w+:)?Invoice[ >].*?</(?:\\w+:)?Invoice>)");
+    private static final Pattern INBOX_INLINE_DESPATCH =
+            Pattern.compile("(?is)(<(?:\\w+:)?DespatchAdvice[ >].*?</(?:\\w+:)?DespatchAdvice>)");
+    private static final Pattern INBOX_DATA_B64 =
+            Pattern.compile("(?is)<(?:\\w+:)?Data>\\s*([A-Za-z0-9+/=\\s]+?)\\s*</(?:\\w+:)?Data>");
 
     /**
-     * bkz. PROGRESS madde 156 - entegratör gelen kutusundaki belge kimliklerini (ETTN) çeker.
-     * Uyumsoft {@code GetInboxInvoiceList} / {@code GetInboxDespatchAdviceList} - operasyon adları
-     * kurulum WSDL'inize göre {@code inboxListOperation} / {@code inboxDespatchListOperation}
-     * config'leriyle override edilebilir. Yanıttan ETTN listesi regex ile çıkarılır (şema
-     * entegratöre göre değişebildiğinden namespace-agnostik).
+     * bkz. PROGRESS madde 156 - entegratör gelen kutusundaki belge kimliklerini çeker
+     * ({@code GetInboxInvoiceList} / {@code GetInboxDespatchList}). Operasyon adları
+     * {@code inboxListOperation} / {@code inboxDespatchListOperation} config'leriyle override
+     * edilebilir. SOAP fault veya {@code IsSucceded=false} → {@link BusinessRuleViolationException}.
      */
     public java.util.List<String> listInboxUuids(IntegrationContext ctx, DocumentKind kind, java.time.LocalDate since) {
         long t0 = System.nanoTime();
         boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
         String op = despatch
-                ? ctx.get("inboxDespatchListOperation", "GetInboxDespatchAdviceList")
+                ? ctx.get("inboxDespatchListOperation", "GetInboxDespatchList")
                 : ctx.get("inboxListOperation", "GetInboxInvoiceList");
         java.time.LocalDate from = since != null ? since : java.time.LocalDate.now().minusDays(30);
         java.time.LocalDate to = java.time.LocalDate.now().plusDays(1);
-        String body = """
-                <tem:%s>
-                  <tem:request>
-                    <tem:StartDate>%sT00:00:00</tem:StartDate>
-                    <tem:EndDate>%sT00:00:00</tem:EndDate>
-                    <tem:IsQueryUnTransferredDocuments>true</tem:IsQueryUnTransferredDocuments>
-                  </tem:request>
-                </tem:%s>
-                """.formatted(op, from, to, op);
+        int pageSize = ctx.getInt("inboxPageSize", 500);
+
+        String query = despatch
+                ? """
+                    <tem:query xmlns:i="http://www.w3.org/2001/XMLSchema-instance" PageIndex="0" PageSize="%d" OnlyNewestDespatches="false">
+                      <tem:ExecutionStartDate i:nil="true"/>
+                      <tem:ExecutionEndDate i:nil="true"/>
+                      <tem:ActualDespatchStartDate i:nil="true"/>
+                      <tem:ActualDespatchEndDate i:nil="true"/>
+                      <tem:CreateStartDate>%sT00:00:00</tem:CreateStartDate>
+                      <tem:CreateEndDate>%sT00:00:00</tem:CreateEndDate>
+                      <tem:SortColumn i:nil="true"/>
+                      <tem:SortMode i:nil="true"/>
+                      <tem:IsArchived i:nil="true"/>
+                    </tem:query>
+                    """.formatted(pageSize, from, to)
+                : """
+                    <tem:query xmlns:i="http://www.w3.org/2001/XMLSchema-instance" PageIndex="0" PageSize="%d" OnlyNewestInvoices="false">
+                      <tem:ExecutionStartDate i:nil="true"/>
+                      <tem:ExecutionEndDate i:nil="true"/>
+                      <tem:CreateStartDate>%sT00:00:00</tem:CreateStartDate>
+                      <tem:CreateEndDate>%sT00:00:00</tem:CreateEndDate>
+                      <tem:Status i:nil="true"/>
+                      <tem:SortColumn i:nil="true"/>
+                      <tem:SortMode i:nil="true"/>
+                      <tem:IsArchived i:nil="true"/>
+                      <tem:IncludeTagList>false</tem:IncludeTagList>
+                    </tem:query>
+                    """.formatted(pageSize, from, to);
+        String bodyXml = "<tem:" + op + ">\n" + query + "</tem:" + op + ">";
+
         Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
                 .withOperation(op);
-        HttpCall resp = call(ctx, route, body);
+        HttpCall resp = call(ctx, route, bodyXml);
+        String fault = faultOf(resp.body());
+        String bizError = businessError(resp.body());
+        String err = fault != null ? fault : bizError;
+
         java.util.LinkedHashSet<String> uuids = new java.util.LinkedHashSet<>();
-        if (resp.body() != null) {
-            Matcher m = INBOX_ATTR_ETTN.matcher(resp.body());
+        if (err == null && resp.body() != null) {
+            Matcher m = (despatch ? INBOX_DESPATCH_ID : INBOX_INVOICE_ID).matcher(resp.body());
             while (m.find()) {
                 uuids.add(m.group(1).toLowerCase(java.util.Locale.ROOT));
             }
-            Matcher m2 = INBOX_ETTN.matcher(resp.body());
-            while (m2.find()) {
-                uuids.add(m2.group(1).toLowerCase(java.util.Locale.ROOT));
-            }
         }
-        String fault = faultOf(resp.body());
-        logExchange(ctx, "INBOX_LIST_" + kind.name(), route, body, resp,
-                fault == null && resp.status() != null, fault, t0);
-        if (fault != null) {
-            log.warn("Uyumsoft gelen kutusu listesi hatası ({}): {}", op, fault);
+        logExchange(ctx, "INBOX_LIST_" + kind.name(), route, bodyXml, resp, err == null, err, t0);
+        if (err != null) {
+            throw new BusinessRuleViolationException(
+                    "Uyumsoft gelen kutusu listesi (" + op + ") hatası: " + err);
         }
         return new java.util.ArrayList<>(uuids);
     }
 
     /**
-     * bkz. PROGRESS madde 156 - tek bir gelen belgenin (ETTN) imzalı UBL XML'ini çeker.
-     * {@code GetInboxInvoice} / {@code GetInboxDespatchAdvice}. Yanıt Base64/ZIP olabilir.
+     * bkz. PROGRESS madde 156 - tek bir gelen belgenin UBL XML'ini çeker
+     * ({@code GetInboxInvoice} → satır-içi {@code <Invoice>}; {@code GetInboxDespatch} → satır-içi
+     * {@code <DespatchAdvice>}). Belge {@code <Data>} base64 (opsiyonel PKZip) olarak da gelebilir.
      */
     public String getInboxDocumentXml(IntegrationContext ctx, DocumentKind kind, String uuid) {
         long t0 = System.nanoTime();
         boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
         String op = despatch
-                ? ctx.get("inboxDespatchGetOperation", "GetInboxDespatchAdvice")
+                ? ctx.get("inboxDespatchGetOperation", "GetInboxDespatch")
                 : ctx.get("inboxGetOperation", "GetInboxInvoice");
-        String idParam = despatch ? "despatchUuid" : "invoiceUuid";
-        String body = """
+        String idParam = despatch ? "despatchId" : "invoiceId";
+        String bodyXml = """
                 <tem:%s>
                   <tem:%s>%s</tem:%s>
                 </tem:%s>
                 """.formatted(op, idParam, xmlEscape(uuid), idParam, op);
         Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
                 .withOperation(op);
-        HttpCall resp = call(ctx, route, body);
-        String fault = faultOf(resp.body());
+        HttpCall resp = call(ctx, route, bodyXml);
+        String err = fault(resp);
+
         String xml = null;
-        if (resp.body() != null) {
-            String raw = firstGroup(INBOX_DOC_XML, resp.body());
-            if (raw == null) {
-                raw = firstGroup(SIGNED_XML, resp.body());
+        if (err == null && resp.body() != null) {
+            Matcher inline = (despatch ? INBOX_INLINE_DESPATCH : INBOX_INLINE_INVOICE).matcher(resp.body());
+            if (inline.find()) {
+                xml = xmlUnescape(inline.group(1));
+            } else {
+                xml = decodeMaybeZipBase64(firstGroup(INBOX_DATA_B64, resp.body()));
+                if (xml == null) {
+                    xml = decodeMaybeZipBase64(firstGroup(SIGNED_XML, resp.body()));
+                }
             }
-            xml = decodeMaybeZipBase64(raw);
         }
-        logExchange(ctx, "INBOX_GET_" + kind.name(), route, body, resp, xml != null, fault, t0);
+        logExchange(ctx, "INBOX_GET_" + kind.name(), route, bodyXml, resp, xml != null, err, t0);
         if (xml == null) {
-            throw new com.serp.service.BusinessRuleViolationException(
+            throw new BusinessRuleViolationException(
                     "Uyumsoft gelen belge (" + uuid + ") indirilemedi: "
-                            + (fault != null ? fault : "yanıtta belge içeriği yok"));
+                            + (err != null ? err : "yanıtta belge içeriği yok"));
         }
         return xml;
     }
 
     /**
-     * bkz. PROGRESS madde 156 - belgeyi entegratör gelen kutusunda "alındı/işlendi" işaretle
-     * ({@code SetInvoiceTransferred} / {@code SetDespatchAdviceTransferred}). Hata yutulur.
+     * bkz. PROGRESS madde 156 - belgeyi entegratör gelen kutusunda "alındı" işaretle
+     * ({@code SetInvoicesTaken} / {@code SetDespatchesTaken} - ArrayOfString). Hata yutulur.
      */
     public void markInboxProcessed(IntegrationContext ctx, DocumentKind kind, String uuid) {
         boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
         String op = despatch
-                ? ctx.get("inboxDespatchMarkOperation", "SetDespatchAdviceTransferred")
-                : ctx.get("inboxMarkOperation", "SetInvoiceTransferred");
-        String idParam = despatch ? "despatchUuid" : "invoiceUuid";
-        String body = """
+                ? ctx.get("inboxDespatchMarkOperation", "SetDespatchesTaken")
+                : ctx.get("inboxMarkOperation", "SetInvoicesTaken");
+        String arrayParam = despatch ? "despatchIds" : "invoices";
+        String bodyXml = """
                 <tem:%s>
-                  <tem:%s>%s</tem:%s>
+                  <tem:%s>
+                    <tem:string>%s</tem:string>
+                  </tem:%s>
                 </tem:%s>
-                """.formatted(op, idParam, xmlEscape(uuid), idParam, op);
+                """.formatted(op, arrayParam, xmlEscape(uuid), arrayParam, op);
         Route route = routeFor(ctx, despatch ? DocumentKind.DESPATCH_ADVICE : DocumentKind.SALES_INVOICE, null)
                 .withOperation(op);
         try {
-            call(ctx, route, body);
+            call(ctx, route, bodyXml);
         } catch (RuntimeException e) {
-            log.warn("Uyumsoft gelen kutusu 'işlendi' işaretleme hatası ({}): {}", uuid, e.toString());
+            log.warn("Uyumsoft gelen kutusu 'alındı' işaretleme hatası ({}): {}", uuid, e.toString());
         }
+    }
+
+    /** SOAP fault veya {@code <IsSucceded>false</IsSucceded>} + {@code <Message>} → hata metni. */
+    private static String fault(HttpCall resp) {
+        if (resp.status() == null) {
+            return "Uyumsoft servisine erişilemedi: " + resp.error();
+        }
+        String f = faultOf(resp.body());
+        return f != null ? f : businessError(resp.body());
+    }
+
+    private static String businessError(String body) {
+        if (body == null) {
+            return null;
+        }
+        Matcher ok = INBOX_IS_SUCCEEDED.matcher(body);
+        if (ok.find() && "false".equalsIgnoreCase(ok.group(1))) {
+            Matcher msg = INBOX_MESSAGE_ELEM.matcher(body);
+            return msg.find() && !msg.group(1).isBlank()
+                    ? xmlUnescape(msg.group(1).trim()) : "işlem başarısız (IsSucceded=false)";
+        }
+        return null;
     }
 
     /** Base64 + (opsiyonel) PKZip çözer; düz XML ise olduğu gibi döner. */

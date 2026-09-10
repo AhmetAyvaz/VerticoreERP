@@ -135,12 +135,17 @@ public class InboundEDocumentService {
         int errors = 0;
         List<String> messages = new ArrayList<>();
 
+        // İlk çekmede tarih penceresi (gün) + tek çekmede işlenecek azami yeni belge sayısı
+        // (kalanı bir sonraki çekmede alınır - senkron SOAP GetInbox* çağrıları uzun sürebilir).
+        int firstRunDays = systemParameterService.getInteger(companyId, "EDOC_INBOX_FIRST_RUN_DAYS", 7);
+        int maxPerPoll = systemParameterService.getInteger(companyId, "EDOC_INBOX_MAX_PER_POLL", 60);
+
         for (InboundEDocumentKind kind : InboundEDocumentKind.values()) {
             DocumentKind dk = kind == InboundEDocumentKind.DESPATCH
                     ? DocumentKind.DESPATCH_ADVICE : DocumentKind.PURCHASE_INVOICE;
             LocalDate since = inboundRepository.findLastFetchedAt(companyId, kind)
                     .map(t -> t.toLocalDate().minusDays(3))
-                    .orElse(LocalDate.now().minusDays(30));
+                    .orElse(LocalDate.now().minusDays(firstRunDays));
 
             List<String> uuids;
             try {
@@ -155,6 +160,10 @@ public class InboundEDocumentService {
                 fetched++;
                 if (inboundRepository.existsByCompanyIdAndIntegratorUuid(companyId, uuid)) {
                     continue; // idempotency
+                }
+                if (staged >= maxPerPoll) {
+                    messages.add("Bu çekmede " + maxPerPoll + " yeni belge sınırına ulaşıldı; kalanı sonraki çekmede.");
+                    break;
                 }
                 try {
                     InboundEDocument doc = stageDocument(companyId, kind, uuid, ctx.providerCode(), dk);
