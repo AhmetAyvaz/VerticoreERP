@@ -3270,6 +3270,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Grubu; grup listesi `/api/customer-groups`|`/api/supplier-groups`); rota `/pricing/group-agreements`
       (+`/new`+`/:id`); menü "Grup Bazlı Anlaşmalar". `Madde158GroupAgreementTest` (5): grup
       fallback, doğrudan-gölgeler, grupsuz cari, geçersiz grup id reddi, servis kabul+list filtresi.
+    - **Tam suite 556/556** (551 + 5), `tsc` + `vite build` temiz.
+    - **CANLI TARAYICI QA (2026-09-10, admin, deploy sonrası):** Fiyat Listesi Kod boş → kaydet →
+      **PRC-2026-000001** üretildi (rozet); Kampanya API POST kodsuz → **KMP-2026-000001**. Öncelik /
+      Kademeli Fiyat / matris helper text'leri görünür. KAPSAM dropdown: "Tüm Ürünler / Ürün /
+      Kategori (Tam Eşleşme) / Kategori + Alt Kategoriler". **Grup Bazlı Anlaşma uçtan uca:**
+      `/pricing/group-agreements` liste (GRUP TİPİ / GRUP sütunları, 0 kayıt); form "Yeni Grup Bazlı
+      Anlaşma" — Grup Tipi=Müşteri Grubu→"Müşteri grubu seçin...", Tedarikçi Grubu→"Tedarikçi grubu
+      seçin...". API: müşteri #322 (grup #16) için doğrudan anlaşma YOK → grup FIXED_PRICE 42,42
+      anlaşması onaylandı → `engine.calculate` **COMMERCIAL_AGREEMENT net 42,42** (baseline
+      PRODUCT_CARD 100); `?scope=GROUP` listede var, `?scope=PARTY` listede YOK. Test verileri
+      temizlendi. Konsol hatasız. **madde 158 (bu tur) KAPANDI.**
 
 - [~] e-Fatura/e-Arşiv/e-İrsaliye/e-SMM/e-Müstahsil GERÇEK Uyumsoft entegrasyonu — **DEVAM EDİYOR** (madde 153):
   bağlantı/auth/TLS ✅, durum sorgu ✅, resmi görsel ✅, endpoint routing (5 belge tipi) ✅, alias çözümleme ✅,
