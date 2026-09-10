@@ -3046,14 +3046,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     "0 bekleyen" rozeti render; `/api/purchases/inbound-edocuments` 200, `pending-count` {0};
     "Gelen Faturalar" başlık/breadcrumb doğru. Servis iş mantığı `InboundEDocumentServiceIntegrationTest`
     ile uçtan uca doğrulandı (staging→eşleme→otomatik TASLAK DRAFT fatura). Tam suite **533/533**.
-  - **[ ] AÇIK MADDE (ortam kısıtı — sonraya):** "Gelen Kutusunu Çek" gerçek Uyumsoft test
-    endpoint'ine gidiyor, bu geliştirme ortamından erişilemiyor → timeout (WARN, graceful, 500
-    DEĞİL). Uyumsoft **gelen-kutusu WSDL operasyon adları** (`GetInboxInvoiceList` /
-    `GetInboxInvoice` / `SetInvoiceTransferred` + e-İrsaliye karşılıkları) canlı bağlantıda
-    doğrulanıp gerekirse `inboxListOperation` / `inboxGetOperation` / `inboxMarkOperation` +
-    `inboxDespatch*` config değerleriyle düzeltilecek. Gerçek gelen belge çekme+ayrıştırma+import
-    akışı canlı entegratörle bir kez test edilecek. Konu tekrar açıldığında bu madde işlenip
-    işaretlenecek.
+  - **[x] CANLI UYUMSOFT DOĞRULAMASI (2026-09-10, commit `d760f70`):** Uyumsoft test sunucuları
+    erişilebilir olunca gerçek bağlantıyla test edildi.
+    - **Bulunan hatalar + düzeltmeler** (gerçek WSDL'den `?wsdl` + `?xsd=xsd0` çekildi):
+      - LİSTE op adı: `GetInboxDespatchAdviceList` YANLIŞ (→ `ActionNotSupported`) → gerçeği
+        **`GetInboxDespatchList`** / **`GetInboxInvoiceList`**.
+      - İstek gövdesi: eski `<request><StartDate>...` → `NullReferenceException`. Gerçek şema
+        **`<query>` + `InboxInvoice/DespatchListQueryModel`** (`OnlyNewest*`/`PageIndex`/`PageSize`
+        attr + `CreateStartDate/EndDate` + nil'lenmiş opsiyoneller).
+      - Belge kimliği: liste öğesinde `<InvoiceId>` = insan-okur NO, `<DocumentId>` = GUID →
+        `GetInboxInvoice(invoiceId)` **GUID** bekler → `DocumentId` kullanılır. e-İrsaliye
+        `<DespatchId>` zaten GUID.
+      - GET op: **`GetInboxInvoice`** / **`GetInboxDespatch`** (satır-içi `<Invoice>`/`<DespatchAdvice>`).
+      - MARK op: **`SetInvoicesTaken`** / **`SetDespatchesTaken`** (ArrayOfString).
+      - SOAP fault + `<IsSucceded>false</IsSucceded>+<Message>` artık poll'da `errors` olarak yüzeye çıkar.
+      - `UblInboundParser`: gerçek belgelerde kaçırılmamış çıplak `&` → ilk SAXParseException'da
+        `&`→`&amp;` onarıp 1 kez yeniden dener.
+      - `EDOC_INBOX_FIRST_RUN_DAYS` (7) + `EDOC_INBOX_MAX_PER_POLL` (60) — ilk çekmede tarihçe seli
+        + senkron `GetInbox*` süre sınırı.
+    - **Canlı sonuç:** ~113 gerçek gelen e-Fatura + e-İrsaliye çekildi, **0 ayrıştırma hatası**
+      (2 gerçekten bozuk XML `ERROR` olarak işaretlendi, çökme YOK). Gönderen VKN/unvan/VD, belge
+      no, tarih, tutar/KDV/para birimi, kalemler (ad/miktar/fiyat/KDV/kod) doğru çıkarıldı.
+      "Gelen e-Belgeler" ekranında 48+ satır listelendi. Bir e-Fatura elle içe aktarıldı →
+      **TASLAK Alış Faturası #114** (`HB12026000000221`, DRAFT, efatura_uuid+UYUMSOFT, net 1000 /
+      KDV 180 / genel 1080, kalem eşlemesi doğru). Test verileri temizlendi.
+    - Kalan minör: başlık düzeyi iskonto (`AllowanceCharge`) parser'da toplanmıyor → satır
+      `line_total` net+KDV, `grand_total` doğru (`payableAmount`'tan). TASLAK gözden geçirme için
+      kabul edilebilir. **madde 156 KAPANDI.**
 
 ## Faz 2 (kapsam dışı — gelecek, §14)
 
