@@ -1,5 +1,5 @@
 import { Calculator, Printer } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
@@ -8,7 +8,7 @@ import { PricingBadges } from '../../components/pricing/PricingBadges'
 import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
-import { todayLocalDate } from '../../utils/date'
+import { addDaysIso, todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
@@ -166,6 +166,10 @@ export function SalesInvoiceFormPage() {
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
   const [invoiceDate, setInvoiceDate] = useState(() => todayLocalDate())
   const [dueDate, setDueDate] = useState('')
+  // bkz. aşağıdaki "cari kartındaki vade bilgisi" otomatik doldurma efekti.
+  const formReadyRef = useRef(false)
+  const dueDateAutoRef = useRef<string | null>(null)
+  const dueDateTouchedRef = useRef(false)
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
   // bkz. PROGRESS madde 153 - İADE tipli faturada iade edilen orijinal fatura (GİB BillingReference ZORUNLU).
@@ -255,7 +259,11 @@ export function SalesInvoiceFormPage() {
   // irsaliye kalemleri "Belge Çağır" modalından (istemci-taraflı) forma eklenir.
 
   useEffect(() => {
-    if (!editId) return
+    if (!editId) {
+      // Yeni fatura - vade tarihi otomatik doldurma efekti başlangıçtan itibaren aktif olabilir.
+      formReadyRef.current = true
+      return
+    }
     apiClient.get<Invoice>(`/api/sales/invoices/${editId}`).then((res) => {
       const inv = res.data
       setCustomerId(inv.customerId ?? '')
@@ -295,6 +303,9 @@ export function SalesInvoiceFormPage() {
           pricing: pricingFromStoredItem(it),
         })),
       )
+      // Kayıtlı vade tarihi az önce yüklendi - otomatik doldurma efekti artık kullanıcının
+      // BİZZAT cari/ödeme tipi değiştirmesi dışında bu değere dokunmayacak.
+      formReadyRef.current = true
     })
   }, [editId])
 
@@ -337,6 +348,32 @@ export function SalesInvoiceFormPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileLocked])
+
+  /** bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı - Vade Tarihi'ni cari kartındaki
+   * `paymentTermDays`'e göre OTOMATİK doldurur (kilitlemez, kullanıcı isterse elle değiştirebilir
+   * - bkz. dueDate DateField'daki onChange, farklı bir değere değiştirince uyarı verir). Kart
+   * üzerinde vade bilgisi TANIMLI DEĞİLSE (null) bu "cari peşin çalışıyor" demektir, vade tarihi
+   * zorla ÜRETİLMEZ. `formReadyRef` sayesinde var olan bir faturayı DÜZENLERKEN ilk yüklemede
+   * kayıtlı vade tarihine dokunulmaz; yalnızca YENİ fatura oluştururken veya kullanıcı düzenleme
+   * sırasında cariyi/ödeme tipini BİZZAT değiştirdiğinde devreye girer. */
+  useEffect(() => {
+    if (!formReadyRef.current) {
+      return
+    }
+    if (paymentType !== 'CREDIT' || !invoiceDate) {
+      return
+    }
+    const termDays = selectedCustomer?.paymentTermDays
+    if (termDays == null) {
+      return
+    }
+    const suggested = addDaysIso(invoiceDate, termDays)
+    if (!dueDateTouchedRef.current) {
+      setDueDate(suggested)
+      dueDateAutoRef.current = suggested
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId, paymentType, invoiceDate])
 
   const customerIdActive = isFieldActive(fields, 'customer_id')
   const customerIdRequired = isFieldRequired(fields, 'customer_id')
@@ -853,7 +890,13 @@ export function SalesInvoiceFormPage() {
                     Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                     <select
                       value={customerId}
-                      onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
+                      onChange={(e) => {
+                        setCustomerId(e.target.value ? Number(e.target.value) : '')
+                        // bkz. Vade Tarihi otomatik doldurma efekti - cari değişince önceki
+                        // "kullanıcı elle değiştirdi" kilidi sıfırlanır, yeni cariye göre
+                        // taze bir öneri hesaplanabilsin.
+                        dueDateTouchedRef.current = false
+                      }}
                       required={customerIdRequired}
                     >
                       <option value="">Seciniz</option>
@@ -881,7 +924,13 @@ export function SalesInvoiceFormPage() {
                 {paymentTypeActive && (
                   <label>
                     Odeme Tipi
-                    <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as 'CASH' | 'CREDIT')}>
+                    <select
+                      value={paymentType}
+                      onChange={(e) => {
+                        setPaymentType(e.target.value as 'CASH' | 'CREDIT')
+                        dueDateTouchedRef.current = false
+                      }}
+                    >
                       <option value="CREDIT">Vadeli</option>
                       <option value="CASH">Pesin</option>
                     </select>
@@ -922,7 +971,23 @@ export function SalesInvoiceFormPage() {
             </label>
             <label>
               Vade Tarihi
-              <DateField value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <DateField
+                value={dueDate}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setDueDate(v)
+                  dueDateTouchedRef.current = true
+                  // bkz. kullanıcının "kilitleme ama uyarı ver" talimatı - cari kartındaki
+                  // standart vadeden FARKLI bir tarih seçilirse (kayıt engellenmez) uyarı verilir.
+                  if (dueDateAutoRef.current && v && v !== dueDateAutoRef.current) {
+                    showNotification({
+                      type: 'warning',
+                      title: 'Vade Tarihi',
+                      message: `Cari kartındaki standart vadeye göre önerilen tarih ${dueDateAutoRef.current} idi, farklı bir tarih seçtiniz.`,
+                    })
+                  }
+                }}
+              />
             </label>
             {invoiceProfileActive && (
               <label>

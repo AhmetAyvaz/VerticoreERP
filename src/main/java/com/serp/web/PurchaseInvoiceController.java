@@ -245,7 +245,17 @@ public class PurchaseInvoiceController {
         invoice.setSupplierId(request.getSupplierId());
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
-        invoice.setDueDate(request.getDueDate());
+        // bkz. SalesInvoiceController#applyRequestToInvoice ile AYNI ilke - istemci vade tarihi
+        // göndermezse tedarikçi kartındaki `paymentTermDays` kullanılır (kart üzerinde vade
+        // bilgisi TANIMLI DEĞİLSE zorla üretilmez, boş kalır).
+        if (request.getDueDate() != null) {
+            invoice.setDueDate(request.getDueDate());
+        } else if (request.getSupplierId() != null) {
+            Integer supplierTermDays = supplierRepository.findById(request.getSupplierId())
+                    .map(com.serp.domain.purchase.Supplier::getPaymentTermDays)
+                    .orElse(null);
+            invoice.setDueDate(supplierTermDays == null ? null : request.getInvoiceDate().plusDays(supplierTermDays));
+        }
         // bkz. SalesInvoiceController#applyRequestToInvoice ile AYNI "absürt iş akışı" koruması -
         // Vade Tarihi Fatura Tarihi'nden önce olamaz.
         if (invoice.getDueDate() != null && invoice.getInvoiceDate() != null

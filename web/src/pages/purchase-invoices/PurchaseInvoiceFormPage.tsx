@@ -1,11 +1,11 @@
 import { ArrowLeft, Printer } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { DeliveryNote, Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
-import { todayLocalDate } from '../../utils/date'
+import { addDaysIso, todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
@@ -53,6 +53,10 @@ export function PurchaseInvoiceFormPage() {
   const [supplierId, setSupplierId] = useState<number | ''>('')
   const [invoiceDate, setInvoiceDate] = useState(() => todayLocalDate())
   const [dueDate, setDueDate] = useState('')
+  // bkz. SalesInvoiceFormPage.tsx ile AYNI "cari kartındaki vade bilgisi" otomatik doldurma.
+  const formReadyRef = useRef(false)
+  const dueDateAutoRef = useRef<string | null>(null)
+  const dueDateTouchedRef = useRef(false)
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
   const [waybillNumber, setWaybillNumber] = useState('')
@@ -74,7 +78,12 @@ export function PurchaseInvoiceFormPage() {
   const [invoiceNumber, setInvoiceNumber] = useState('')
 
   useEffect(() => {
-    if (!prefill) return
+    if (!prefill) {
+      // Ne prefill ne editId varsa (bomboş yeni fatura) vade tarihi otomatik doldurma efekti
+      // başlangıçtan itibaren aktif olabilir.
+      if (!editId) formReadyRef.current = true
+      return
+    }
     setSupplierId(prefill.supplierId ?? '')
     setInvoiceDate(prefill.invoiceDate || todayLocalDate())
     setInvoiceProfile(prefill.invoiceProfile ?? '')
@@ -85,6 +94,7 @@ export function PurchaseInvoiceFormPage() {
     setShowWaybillInfo(true)
     setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
     setItems(prefill.items.length ? prefill.items.map((it) => ({ ...emptyItem, ...it })) : [{ ...emptyItem }])
+    if (!editId) formReadyRef.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -152,8 +162,25 @@ export function PurchaseInvoiceFormPage() {
       setInvoiceStatus(inv.status)
       setInvoiceNumber(inv.invoiceNumber ?? '')
       setItems(inv.items)
+      formReadyRef.current = true
     })
   }, [editId])
+
+  /** bkz. SalesInvoiceFormPage.tsx ile AYNI "cari kartındaki vade bilgisi" otomatik doldurma -
+   * tedarikçi kartında vade bilgisi TANIMLI DEĞİLSE zorla üretilmez, kullanıcı elle değiştirirse
+   * kilitlenmez (yalnızca uyarı verilir - bkz. dueDate DateField). */
+  const selectedSupplier = suppliers.find((s) => s.id === supplierId)
+  useEffect(() => {
+    if (!formReadyRef.current || !invoiceDate) return
+    const termDays = selectedSupplier?.paymentTermDays
+    if (termDays == null) return
+    const suggested = addDaysIso(invoiceDate, termDays)
+    if (!dueDateTouchedRef.current) {
+      setDueDate(suggested)
+      dueDateAutoRef.current = suggested
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supplierId, invoiceDate])
 
   const updateItem = (index: number, patch: Partial<PurchaseInvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
@@ -285,7 +312,10 @@ export function PurchaseInvoiceFormPage() {
                 Tedarikci{supplierIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select
                   value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
+                  onChange={(e) => {
+                    setSupplierId(e.target.value ? Number(e.target.value) : '')
+                    dueDateTouchedRef.current = false
+                  }}
                   required={supplierIdRequired}
                 >
                   <option value="">Seciniz</option>
@@ -309,7 +339,21 @@ export function PurchaseInvoiceFormPage() {
             </label>
             <label>
               Vade Tarihi
-              <DateField value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              <DateField
+                value={dueDate}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setDueDate(v)
+                  dueDateTouchedRef.current = true
+                  if (dueDateAutoRef.current && v && v !== dueDateAutoRef.current) {
+                    showNotification({
+                      type: 'warning',
+                      title: 'Vade Tarihi',
+                      message: `Tedarikçi kartındaki standart vadeye göre önerilen tarih ${dueDateAutoRef.current} idi, farklı bir tarih seçtiniz.`,
+                    })
+                  }
+                }}
+              />
             </label>
             {invoiceProfileActive && (
               <label>

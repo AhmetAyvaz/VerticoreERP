@@ -11,3 +11,19 @@ export function todayLocalDate(): string {
   const day = String(now.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+/**
+ * bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı - `yyyy-MM-dd` bir tarihe N gün
+ * ekler (saat/UTC bileşeni olmadan, salt takvim günü aritmetiği - yukarıdaki timezone
+ * tuzağının aynısına düşmemek için manuel Date bileşenleriyle hesaplanır, ISO string parse/
+ * toISOString roundtrip'i KULLANILMAZ).
+ */
+export function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(y, (m ?? 1) - 1, d ?? 1)
+  dt.setDate(dt.getDate() + days)
+  const year = dt.getFullYear()
+  const month = String(dt.getMonth() + 1).padStart(2, '0')
+  const day = String(dt.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}

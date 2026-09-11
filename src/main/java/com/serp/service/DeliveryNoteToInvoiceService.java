@@ -12,6 +12,7 @@ import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
 import com.serp.domain.sales.PaymentType;
+import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
@@ -19,6 +20,7 @@ import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.service.PricingCalculator.LineTotals;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -58,6 +60,8 @@ public class DeliveryNoteToInvoiceService {
     private final OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
     private final PartyAddressRepository partyAddressRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
 
     private static final String SALES_SCREEN_KEY = "sales.invoices.form";
     private static final String PURCHASE_SCREEN_KEY = "purchases.invoices.form";
@@ -75,7 +79,9 @@ public class DeliveryNoteToInvoiceService {
             PurchaseInvoiceService purchaseInvoiceService,
             OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.DocumentPricingService documentPricingService,
-            PartyAddressRepository partyAddressRepository) {
+            PartyAddressRepository partyAddressRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository) {
         this.orderReferenceValidator = orderReferenceValidator;
         this.documentPricingService = documentPricingService;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -89,6 +95,32 @@ public class DeliveryNoteToInvoiceService {
         this.salesRuleValidationService = salesRuleValidationService;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.partyAddressRepository = partyAddressRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
+    }
+
+    /** bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı -
+     * SalesInvoiceController#applyRequestToInvoice ile AYNI ilke: cari kartında vade bilgisi
+     * TANIMLIYSA (0 dahil) fatura tarihine eklenir; TANIMLI DEĞİLSE (null) bu "peşin" demektir,
+     * vade tarihi zorla üretilmez. */
+    private LocalDate resolveDueDateFromCustomer(Long companyId, Long customerId, LocalDate invoiceDate) {
+        if (customerId == null) {
+            return null;
+        }
+        Integer termDays = customerRepository.findById(customerId)
+                .map(com.serp.domain.sales.Customer::getPaymentTermDays)
+                .orElse(null);
+        return termDays == null ? null : invoiceDate.plusDays(termDays);
+    }
+
+    private LocalDate resolveDueDateFromSupplier(Long companyId, Long supplierId, LocalDate invoiceDate) {
+        if (supplierId == null) {
+            return null;
+        }
+        Integer termDays = supplierRepository.findById(supplierId)
+                .map(com.serp.domain.purchase.Supplier::getPaymentTermDays)
+                .orElse(null);
+        return termDays == null ? null : invoiceDate.plusDays(termDays);
     }
 
     /** bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-2 - İrsaliye→Fatura dönüşümünde ÖNCEDEN
@@ -202,6 +234,9 @@ public class DeliveryNoteToInvoiceService {
         invoice.setInvoiceDate(resolveInvoiceDate(deliveryNotes, invoiceDate));
         invoice.setPaymentType(PaymentType.CREDIT);
         invoice.setSource(first.getSource());
+        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md ile aynı denetim - kullanıcının "cari kartındaki
+        // vade bilgisi" talimatı: bu dönüşüm yolu ÖNCEDEN dueDate'i hiç set etmiyordu.
+        invoice.setDueDate(resolveDueDateFromCustomer(first.getCompanyId(), invoice.getCustomerId(), invoice.getInvoiceDate()));
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
@@ -313,6 +348,8 @@ public class DeliveryNoteToInvoiceService {
         invoice.setSupplierId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
         invoice.setInvoiceDate(effectiveInvoiceDate);
+        // bkz. convertToSalesInvoice ile AYNI ilke - tedarikçi kartındaki vade bilgisi.
+        invoice.setDueDate(resolveDueDateFromSupplier(first.getCompanyId(), invoice.getSupplierId(), effectiveInvoiceDate));
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;

@@ -396,15 +396,21 @@ public class SalesInvoiceController {
         invoice.setCustomerId(customerId);
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
-        // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 2) - SALES_INV_DEFAULT_DUE_DAYS
-        // V6'dan beri seed edilmişti ama hiç okunmuyordu; istemci vade tarihi göndermezse artık
-        // fatura tarihine bu kadar gün eklenerek varsayılan bir vade tarihi hesaplanır (parametre
-        // tanımlı değilse eski davranış - vade tarihi boş kalır - AYNEN korunur).
+        // bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı - istemci vade tarihi
+        // göndermezse artık ŞİRKET-GENELİ tek bir sayı (eski SALES_INV_DEFAULT_DUE_DAYS
+        // mekanizması) DEĞİL, o CARİYE ÖZGÜ `customer.paymentTermDays` kullanılır: kart üzerinde
+        // vade bilgisi TANIMLIYSA (0 dahil - "aynı gün vadeli" anlamlı bir değerdir) fatura
+        // tarihine eklenir; TANIMLI DEĞİLSE (null) bu "cari peşin çalışıyor" demektir ve vade
+        // tarihi zorla ÜRETİLMEZ (boş kalır - FE kullanıcı isterse elle girebilir/değiştirebilir,
+        // burada KİLİTLEME yok). Peşin (CASH) faturada da vade tarihi anlamsız olduğundan
+        // otomatik doldurma yalnızca Vadeli (CREDIT) için çalışır.
         if (request.getDueDate() != null) {
             invoice.setDueDate(request.getDueDate());
-        } else {
-            Integer defaultDueDays = systemParameterService.getInteger(companyId, "SALES_INV_DEFAULT_DUE_DAYS", null);
-            invoice.setDueDate(defaultDueDays == null ? null : request.getInvoiceDate().plusDays(defaultDueDays));
+        } else if ("CREDIT".equals(request.getPaymentType()) && customerId != null) {
+            Integer customerTermDays = customerRepository.findById(customerId)
+                    .map(com.serp.domain.sales.Customer::getPaymentTermDays)
+                    .orElse(null);
+            invoice.setDueDate(customerTermDays == null ? null : request.getInvoiceDate().plusDays(customerTermDays));
         }
         // bkz. kullanıcının "absürt/mantıksız iş akışı" talimatı - Vade Tarihi Fatura
         // Tarihi'nden ÖNCE olamaz (statü/tarih absürtlüğü: bir belge kendi düzenleme
