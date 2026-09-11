@@ -1,0 +1,219 @@
+import { Building2, MapPin, Phone, Wallet } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { AppUser, CompanyProfile } from '../../api/types'
+import { FormSectionCard } from '../../components/FormSectionCard'
+import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
+
+/**
+ * bkz. madde 159 (kullanıcı direktifi) — Çoklu Şirket FAZ 1: "Şirket Profili" artık düzenlenebilir
+ * (V42'de "Kurulum ekranı kapsam dışı" notuyla salt-okunur bırakılmıştı, bkz. CompanyController).
+ * Buradaki HER alan gerçekten GİB'e giden e-Fatura/e-Arşiv/e-İrsaliye/e-SMM XML'lerindeki
+ * AccountingSupplierParty/Signature bloklarına yazılıyor (bkz. SalesInvoiceService/
+ * PurchaseInvoiceService/DeliveryNoteService/ProfessionalReceiptService#sendToGib) - "Ülke"
+ * dahil (öncesinde hardcoded "Türkiye" idi, artık buradan geliyor).
+ */
+export function CompanyProfilePage() {
+  const { showNotification } = useNotification()
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState<CompanyProfile>({ id: 0, name: '' })
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 2: "Şirketler" bağlantısı yalnızca
+  // platform yöneticilerine gösterilir (gerçek güvenlik sınırı backend'de, bu salt UI kolaylığı).
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
+  useEffect(() => {
+    apiClient.get<AppUser>('/api/users/me').then((res) => setIsPlatformAdmin(!!res.data.isPlatformAdmin)).catch(() => {})
+  }, [])
+
+  const load = () => {
+    setLoading(true)
+    apiClient
+      .get<CompanyProfile>('/api/company/profile')
+      .then((res) => setForm(res.data))
+      .catch(() => showNotification({ type: 'error', title: 'Yüklenemedi', message: 'Şirket profili yüklenemedi.' }))
+      .finally(() => setLoading(false))
+  }
+  useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = <K extends keyof CompanyProfile>(key: K, value: CompanyProfile[K]) =>
+    setForm((f) => ({ ...f, [key]: value }))
+
+  const onLogoFile = (file: File) => {
+    if (file.size > 1_500_000) {
+      showNotification({ type: 'error', title: 'Çok Büyük', message: 'Logo en fazla ~1,4 MB olabilir.' })
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => set('logoDataUri', String(reader.result))
+    reader.readAsDataURL(file)
+  }
+
+  const onSave = async () => {
+    if (!form.name?.trim()) {
+      showNotification({ type: 'error', title: 'Eksik Bilgi', message: 'Şirket unvanı zorunludur.' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await apiClient.put<CompanyProfile>('/api/company/profile', form)
+      setForm(res.data)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Şirket profili güncellendi.' })
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: err.response?.data?.message ?? 'Şirket profili kaydedilemedi.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) return <div>Yükleniyor...</div>
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Sistem', 'Şirket Profili']}
+        title="Şirket Profili"
+        subtitle="Bu bilgiler GİB'e gönderilen tüm e-Fatura/e-Arşiv/e-İrsaliye/e-SMM belgelerinde satıcı (bizim firmamız) kimliği olarak kullanılır."
+        actions={
+          <>
+            {isPlatformAdmin && (
+              <Link to="/system/companies" className="btn btn-secondary">
+                <Building2 size={14} /> Şirketler
+              </Link>
+            )}
+            <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
+              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+            </button>
+          </>
+        }
+      />
+
+      <div className="form-page-body">
+        <FormSectionCard icon={Building2} title="Genel Bilgiler">
+          <div className="form-grid-3">
+            <label className="form-col-span-2">
+              Unvan <span style={{ color: 'var(--color-danger)' }}>*</span>
+              <input value={form.name ?? ''} onChange={(e) => set('name', e.target.value)} required />
+            </label>
+            <label>
+              Para Birimi
+              <input
+                value={form.defaultCurrency ?? 'TRY'}
+                onChange={(e) => set('defaultCurrency', e.target.value.toUpperCase())}
+                maxLength={3}
+              />
+            </label>
+            <label>
+              VKN
+              <input value={form.taxNumber ?? ''} onChange={(e) => set('taxNumber', e.target.value)} maxLength={11} />
+              <span className="form-hint">10 haneli VKN (sağlama hanesi doğrulanır).</span>
+            </label>
+            <label className="form-col-span-2">
+              Vergi Dairesi
+              <input value={form.taxOffice ?? ''} onChange={(e) => set('taxOffice', e.target.value)} />
+            </label>
+            <label>
+              MERSİS No
+              <input value={form.mersisNo ?? ''} onChange={(e) => set('mersisNo', e.target.value)} />
+            </label>
+            <label className="form-col-span-2">
+              Ticaret Sicil No
+              <input value={form.tradeRegistryNo ?? ''} onChange={(e) => set('tradeRegistryNo', e.target.value)} />
+            </label>
+          </div>
+        </FormSectionCard>
+
+        <FormSectionCard icon={MapPin} title="Adres" description="GİB UBL-TR PostalAddress (StreetName/CitySubdivisionName/CityName/Country) alanları.">
+          <div className="form-grid-3">
+            <label className="form-col-span-3">
+              Açık Adres
+              <textarea value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} rows={2} />
+            </label>
+            <label>
+              İl
+              <input value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} />
+            </label>
+            <label>
+              İlçe
+              <input value={form.district ?? ''} onChange={(e) => set('district', e.target.value)} />
+            </label>
+            <label>
+              Posta Kodu
+              <input value={form.postalCode ?? ''} onChange={(e) => set('postalCode', e.target.value)} maxLength={10} />
+            </label>
+            <label>
+              Ülke
+              <input value={form.country ?? 'Türkiye'} onChange={(e) => set('country', e.target.value)} />
+              <span className="form-hint">GİB XML'inde Country olarak gönderilir (önceden sabit "Türkiye" idi).</span>
+            </label>
+          </div>
+        </FormSectionCard>
+
+        <FormSectionCard icon={Phone} title="İletişim">
+          <div className="form-grid-3">
+            <label>
+              Telefon
+              <input value={form.phone ?? ''} onChange={(e) => set('phone', e.target.value)} />
+            </label>
+            <label>
+              Faks
+              <input value={form.fax ?? ''} onChange={(e) => set('fax', e.target.value)} />
+            </label>
+            <label>
+              E-Posta
+              <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+            </label>
+            <label className="form-col-span-3">
+              Web Sitesi
+              <input value={form.website ?? ''} onChange={(e) => set('website', e.target.value)} placeholder="https://..." />
+            </label>
+          </div>
+        </FormSectionCard>
+
+        <FormSectionCard icon={Wallet} title="Finansal">
+          <div className="form-grid-3">
+            <label className="form-col-span-2">
+              IBAN (Varsayılan / Fatura Üzerinde Gösterilen)
+              <input value={form.iban ?? ''} onChange={(e) => set('iban', e.target.value.toUpperCase())} maxLength={34} />
+              <span className="form-hint">
+                Birden fazla banka hesabı Kasa/Banka Hesapları ekranından yönetilir - bu alan yalnızca fatura
+                üzerinde gösterilecek varsayılan IBAN'dır.
+              </span>
+            </label>
+          </div>
+        </FormSectionCard>
+
+        <FormSectionCard icon={Building2} title="Logo" description="e-Belge resmi görsel/PDF çıktısında kullanılır (boşsa VertiCore ürün logosu kullanılır).">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            {form.logoDataUri ? (
+              <img src={form.logoDataUri} alt="Şirket logosu" style={{ height: 64, maxWidth: 220, objectFit: 'contain', border: '1px solid var(--color-border)', borderRadius: 6, padding: 4 }} />
+            ) : (
+              <div className="form-hint">Logo yüklenmedi.</div>
+            )}
+            <button type="button" className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}>
+              Logo Yükle
+            </button>
+            {form.logoDataUri && (
+              <button type="button" className="btn btn-secondary" onClick={() => set('logoDataUri', undefined)}>
+                Kaldır
+              </button>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) onLogoFile(f)
+              }}
+            />
+          </div>
+        </FormSectionCard>
+      </div>
+    </div>
+  )
+}

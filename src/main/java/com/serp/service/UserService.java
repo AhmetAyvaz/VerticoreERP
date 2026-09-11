@@ -232,6 +232,7 @@ public class UserService {
         dto.setLastLoginIp(user.getLastLoginIp());
         dto.setCreatedAt(user.getCreatedAt());
         dto.setMustChangePassword(user.getMustChangePassword());
+        dto.setIsPlatformAdmin(user.getIsPlatformAdmin());
 
         List<UserRoleAssignment> assignments = userRoleAssignmentRepository.findByUserId(user.getId());
         List<Long> roleIds = assignments.stream().map(UserRoleAssignment::getRoleId).toList();

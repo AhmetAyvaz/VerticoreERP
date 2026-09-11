@@ -1,0 +1,357 @@
+package com.serp.service;
+
+import com.serp.domain.accounting.ChartOfAccount;
+import com.serp.domain.accounting.PostingRule;
+import com.serp.domain.accounting.PostingRuleLine;
+import com.serp.domain.company.Company;
+import com.serp.domain.parameter.FieldDefinition;
+import com.serp.domain.parameter.MasterDataItem;
+import com.serp.domain.parameter.Numerator;
+import com.serp.domain.parameter.SystemParameter;
+import com.serp.domain.user.Role;
+import com.serp.domain.user.RoleModulePermission;
+import com.serp.domain.user.RolePermission;
+import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.CompanyRepository;
+import com.serp.repository.FieldDefinitionRepository;
+import com.serp.repository.MasterDataItemRepository;
+import com.serp.repository.NumeratorRepository;
+import com.serp.repository.PostingRuleRepository;
+import com.serp.repository.RoleModulePermissionRepository;
+import com.serp.repository.RolePermissionRepository;
+import com.serp.repository.RoleRepository;
+import com.serp.repository.SystemParameterRepository;
+import com.serp.web.dto.CompanyProfileDto;
+import com.serp.web.dto.UserDto;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. madde 159 (kullanıcı direktifi) — Çoklu Şirket FAZ 2: "Yeni Şirket Oluşturma". Kullanıcı
+ * kararı: (3. madde "A seçeneği") kullanıcı-şirket ilişkisi BASİT kalır - her şirkette AYRI bir
+ * kullanıcı hesabı açılır, gerçek çoklu-üyelik/switcher YOK. Ama bu ERP'nin "parametrik" doğası
+ * gereği bir şirket açmak SADECE {@code companies} tablosuna satır eklemek DEĞİL - roller,
+ * yetki matrisi (2 katman - bkz. [[two-rbac-layers-trap]]), tek düzen hesap planı, master data
+ * (para birimi/KDV/vb.), alan tanımları, numaratörler ve muhasebe otomasyon kuralları OLMADAN
+ * yeni şirket kullanılamaz hale gelir. Bu servis TÜM bunları bir ŞABLON şirketten (varsayılan:
+ * company_id=1) KLONLAR - sıfırdan yeniden türetmek yerine (100+ migration'ın ürettiği veriyi
+ * ikinci kez üretmeye çalışmak çok daha kırılgan olurdu).
+ *
+ * <p><b>KASITLI OLARAK klonlanMAYAN şeyler:</b> {@code integration_configs} (Uyumsoft/e-Dönüşüm
+ * kimlik bilgileri - yeni şirket KENDİ hesabını kurmalı), gerçek iş verisi (müşteri/ürün/fatura
+ * vb. - şablon şirketin GERÇEK ticari verisi yeni şirkete SIZMAMALI), ve {@code system_parameters}
+ * içindeki gizli/kimlik bilgisi niteliğindeki anahtarlar (bkz. {@link #SECRET_PARAM_KEYS}).
+ */
+@Service
+public class CompanyProvisioningService {
+
+    /** bkz. sınıf yorumu — SMTP/SMS kimlik bilgileri şablon şirketten YENİ şirkete ASLA
+     * kopyalanmaz (her şirket kendi hesabını kurmalı). */
+    private static final Set<String> SECRET_PARAM_KEYS = Set.of("SMTP_PASSWORD", "SMS_API_KEY", "SMS_API_SECRET");
+
+    private final CompanyRepository companyRepository;
+    private final RoleRepository roleRepository;
+    private final RolePermissionRepository rolePermissionRepository;
+    private final RoleModulePermissionRepository roleModulePermissionRepository;
+    private final MasterDataItemRepository masterDataItemRepository;
+    private final FieldDefinitionRepository fieldDefinitionRepository;
+    private final ChartOfAccountRepository chartOfAccountRepository;
+    private final SystemParameterRepository systemParameterRepository;
+    private final NumeratorRepository numeratorRepository;
+    private final PostingRuleRepository postingRuleRepository;
+    private final UserService userService;
+
+    public CompanyProvisioningService(
+            CompanyRepository companyRepository,
+            RoleRepository roleRepository,
+            RolePermissionRepository rolePermissionRepository,
+            RoleModulePermissionRepository roleModulePermissionRepository,
+            MasterDataItemRepository masterDataItemRepository,
+            FieldDefinitionRepository fieldDefinitionRepository,
+            ChartOfAccountRepository chartOfAccountRepository,
+            SystemParameterRepository systemParameterRepository,
+            NumeratorRepository numeratorRepository,
+            PostingRuleRepository postingRuleRepository,
+            UserService userService) {
+        this.companyRepository = companyRepository;
+        this.roleRepository = roleRepository;
+        this.rolePermissionRepository = rolePermissionRepository;
+        this.roleModulePermissionRepository = roleModulePermissionRepository;
+        this.masterDataItemRepository = masterDataItemRepository;
+        this.fieldDefinitionRepository = fieldDefinitionRepository;
+        this.chartOfAccountRepository = chartOfAccountRepository;
+        this.systemParameterRepository = systemParameterRepository;
+        this.numeratorRepository = numeratorRepository;
+        this.postingRuleRepository = postingRuleRepository;
+        this.userService = userService;
+    }
+
+    public record ProvisionResult(CompanyProfileDto company, UserDto adminUser, String inviteToken) {}
+
+    @Transactional
+    public ProvisionResult createCompany(Long templateCompanyId, CompanyProfileDto profile,
+            String adminFullName, String adminUsername) {
+        if (profile.getName() == null || profile.getName().isBlank()) {
+            throw new BusinessRuleViolationException("Şirket unvanı boş olamaz.");
+        }
+        if (adminUsername == null || adminUsername.isBlank()) {
+            throw new BusinessRuleViolationException("İlk yönetici kullanıcı adı boş olamaz.");
+        }
+        Company template = companyRepository.findById(templateCompanyId)
+                .orElseThrow(() -> new IllegalStateException("Şablon şirket bulunamadı: id=" + templateCompanyId));
+
+        Company company = new Company();
+        company.setName(profile.getName().trim());
+        company.setTaxNumber(profile.getTaxNumber());
+        company.setTaxOffice(profile.getTaxOffice());
+        company.setAddress(profile.getAddress());
+        company.setCity(profile.getCity());
+        company.setDistrict(profile.getDistrict());
+        company.setPostalCode(profile.getPostalCode());
+        company.setCountry(profile.getCountry() == null || profile.getCountry().isBlank() ? "Türkiye" : profile.getCountry());
+        company.setPhone(profile.getPhone());
+        company.setFax(profile.getFax());
+        company.setEmail(profile.getEmail());
+        company.setWebsite(profile.getWebsite());
+        company.setMersisNo(profile.getMersisNo());
+        company.setTradeRegistryNo(profile.getTradeRegistryNo());
+        company.setIban(profile.getIban());
+        company.setDefaultCurrency(profile.getDefaultCurrency() == null || profile.getDefaultCurrency().isBlank()
+                ? "TRY" : profile.getDefaultCurrency());
+        company.setCreatedAt(LocalDateTime.now());
+        company = companyRepository.save(company);
+        Long newId = company.getId();
+
+        Long adminRoleId = cloneRoles(templateCompanyId, newId);
+        cloneRoleModulePermissions(templateCompanyId, newId);
+        cloneMasterDataItems(templateCompanyId, newId);
+        cloneFieldDefinitions(templateCompanyId, newId);
+        cloneChartOfAccounts(templateCompanyId, newId);
+        cloneSystemParameters(templateCompanyId, newId);
+        cloneNumerators(templateCompanyId, newId);
+        clonePostingRules(templateCompanyId, newId);
+
+        UserDto adminReq = new UserDto();
+        adminReq.setFullName(adminFullName);
+        adminReq.setUsername(adminUsername.trim());
+        if (adminRoleId != null) {
+            adminReq.setRoleIds(List.of(adminRoleId));
+        }
+        UserDto createdAdmin = userService.invite(newId, adminReq);
+
+        return new ProvisionResult(toProfileDto(company), createdAdmin, null);
+    }
+
+    /** @return yeni şirketteki "ADMIN" kod'lu rolün id'si (ilk kullanıcıya atanır), yoksa null. */
+    private Long cloneRoles(Long templateCompanyId, Long newCompanyId) {
+        Map<Long, Long> oldToNew = new HashMap<>();
+        Long adminRoleId = null;
+        for (Role r : roleRepository.findByCompanyIdOrderByNameAsc(templateCompanyId)) {
+            // bkz. sınıf yorumu - test/QA amaçlı özel roller (is_system=false) yeni şirkete
+            // TAŞINMAZ, yalnızca gerçek sistem rolleri (Yönetici/Müdür/.../7 adet).
+            if (!Boolean.TRUE.equals(r.getIsSystem())) {
+                continue;
+            }
+            Role copy = new Role();
+            copy.setCompanyId(newCompanyId);
+            copy.setCode(r.getCode());
+            copy.setName(r.getName());
+            copy.setDescription(r.getDescription());
+            copy.setIsSystem(r.getIsSystem());
+            copy.setCreatedAt(LocalDateTime.now());
+            copy = roleRepository.save(copy);
+            oldToNew.put(r.getId(), copy.getId());
+            if ("ADMIN".equals(r.getCode())) {
+                adminRoleId = copy.getId();
+            }
+        }
+        for (Map.Entry<Long, Long> e : oldToNew.entrySet()) {
+            for (RolePermission rp : rolePermissionRepository.findByRoleId(e.getKey())) {
+                RolePermission copy = new RolePermission();
+                copy.setRoleId(e.getValue());
+                copy.setPermissionId(rp.getPermissionId());
+                rolePermissionRepository.save(copy);
+            }
+        }
+        return adminRoleId;
+    }
+
+    /** bkz. eski/legacy RBAC katmanı (bkz. [[two-rbac-layers-trap]]) - `role` düz metin (UserRole
+     * enum adı), id remap GEREKMEZ. */
+    private void cloneRoleModulePermissions(Long templateCompanyId, Long newCompanyId) {
+        for (RoleModulePermission p : roleModulePermissionRepository.findByCompanyId(templateCompanyId)) {
+            RoleModulePermission copy = new RoleModulePermission();
+            copy.setCompanyId(newCompanyId);
+            copy.setRole(p.getRole());
+            copy.setModule(p.getModule());
+            copy.setCanView(p.getCanView());
+            copy.setCanEdit(p.getCanEdit());
+            copy.setCanApprove(p.getCanApprove());
+            roleModulePermissionRepository.save(copy);
+        }
+    }
+
+    private void cloneMasterDataItems(Long templateCompanyId, Long newCompanyId) {
+        for (MasterDataItem i : masterDataItemRepository.findByCompanyId(templateCompanyId)) {
+            MasterDataItem copy = new MasterDataItem();
+            copy.setCompanyId(newCompanyId);
+            copy.setCategory(i.getCategory());
+            copy.setCode(i.getCode());
+            copy.setName(i.getName());
+            copy.setExtraText(i.getExtraText());
+            copy.setIsActive(i.getIsActive());
+            copy.setIsSystemCurrency(i.getIsSystemCurrency());
+            copy.setDisplayOrder(i.getDisplayOrder());
+            copy.setCreatedAt(LocalDateTime.now());
+            copy.setUpdatedAt(LocalDateTime.now());
+            masterDataItemRepository.save(copy);
+        }
+    }
+
+    private void cloneFieldDefinitions(Long templateCompanyId, Long newCompanyId) {
+        for (FieldDefinition f : fieldDefinitionRepository.findByCompanyIdAndIsDeletedFalse(templateCompanyId)) {
+            FieldDefinition copy = new FieldDefinition();
+            copy.setCompanyId(newCompanyId);
+            copy.setScreenKey(f.getScreenKey());
+            copy.setScreenLabel(f.getScreenLabel());
+            copy.setFieldKey(f.getFieldKey());
+            copy.setFieldLabel(f.getFieldLabel());
+            copy.setDescription(f.getDescription());
+            copy.setFieldScope(f.getFieldScope());
+            copy.setFieldType(f.getFieldType());
+            copy.setDropdownOptions(f.getDropdownOptions());
+            copy.setIsActive(f.getIsActive());
+            copy.setIsRequired(f.getIsRequired());
+            copy.setMinValue(f.getMinValue());
+            copy.setMaxValue(f.getMaxValue());
+            copy.setExactLength(f.getExactLength());
+            copy.setFormatPattern(f.getFormatPattern());
+            copy.setShowInReport(f.getShowInReport());
+            copy.setDisplayOrder(f.getDisplayOrder());
+            copy.setIsDeleted(false);
+            copy.setIsLocked(f.getIsLocked());
+            copy.setConditionalOnFieldKey(f.getConditionalOnFieldKey());
+            copy.setConditionalLengthRequired(f.getConditionalLengthRequired());
+            copy.setCreatedAt(LocalDateTime.now());
+            copy.setUpdatedAt(LocalDateTime.now());
+            fieldDefinitionRepository.save(copy);
+        }
+    }
+
+    private void cloneChartOfAccounts(Long templateCompanyId, Long newCompanyId) {
+        for (ChartOfAccount a : chartOfAccountRepository.findByCompanyId(templateCompanyId)) {
+            if (Boolean.TRUE.equals(a.getIsDeleted())) {
+                continue;
+            }
+            ChartOfAccount copy = new ChartOfAccount();
+            copy.setCompanyId(newCompanyId);
+            // bkz. sınıf yorumu - parent_code bir İŞ ANAHTARI (account_code'a referans), sayısal
+            // id DEĞİL - şirketler arası klon için id remap GEREKMEZ.
+            copy.setAccountCode(a.getAccountCode());
+            copy.setAccountName(a.getAccountName());
+            copy.setParentCode(a.getParentCode());
+            copy.setAccountType(a.getAccountType());
+            copy.setAccountLevel(a.getAccountLevel());
+            copy.setIsActive(a.getIsActive());
+            copy.setNormalBalance(a.getNormalBalance());
+            copy.setFinancialStatementClass(a.getFinancialStatementClass());
+            copy.setIsSelectable(a.getIsSelectable());
+            copy.setIsDeleted(false);
+            chartOfAccountRepository.save(copy);
+        }
+    }
+
+    private void cloneSystemParameters(Long templateCompanyId, Long newCompanyId) {
+        for (SystemParameter p : systemParameterRepository.findByCompanyId(templateCompanyId)) {
+            if (SECRET_PARAM_KEYS.contains(p.getParamKey())) {
+                continue;
+            }
+            SystemParameter copy = new SystemParameter();
+            copy.setCompanyId(newCompanyId);
+            copy.setParamKey(p.getParamKey());
+            copy.setParamValue(p.getParamValue());
+            copy.setDataType(p.getDataType());
+            copy.setModule(p.getModule());
+            copy.setDescription(p.getDescription());
+            copy.setDisplayTitle(p.getDisplayTitle());
+            copy.setEnumOptions(p.getEnumOptions());
+            copy.setUnitLabel(p.getUnitLabel());
+            copy.setIsActiveLogic(p.getIsActiveLogic());
+            copy.setUpdatedAt(LocalDateTime.now());
+            systemParameterRepository.save(copy);
+        }
+    }
+
+    /** bkz. sınıf yorumu - sayaç YAPISI (prefix/padding/vb.) klonlanır ama {@code current_counter}
+     * şablon şirketin O ANKİ değeriyle GELMEZ - yeni şirket FAT-2026-000001'den başlamalı, şablon
+     * şirketin kaçıncı faturada olduğundan BAĞIMSIZ. */
+    private void cloneNumerators(Long templateCompanyId, Long newCompanyId) {
+        for (Numerator n : numeratorRepository.findByCompanyIdOrderByObjectTypeAsc(templateCompanyId)) {
+            Numerator copy = new Numerator();
+            copy.setCompanyId(newCompanyId);
+            copy.setObjectType(n.getObjectType());
+            copy.setLabel(n.getLabel());
+            copy.setPrefix(n.getPrefix());
+            copy.setSeparator(n.getSeparator());
+            copy.setPadding(n.getPadding());
+            copy.setCurrentCounter(0L);
+            copy.setYearlyReset(n.getYearlyReset());
+            copy.setLastResetYear(null);
+            copy.setIsEan13(n.getIsEan13());
+            copy.setCreatedAt(LocalDateTime.now());
+            copy.setUpdatedAt(LocalDateTime.now());
+            numeratorRepository.save(copy);
+        }
+    }
+
+    private void clonePostingRules(Long templateCompanyId, Long newCompanyId) {
+        for (PostingRule r : postingRuleRepository.findByCompanyId(templateCompanyId)) {
+            PostingRule copy = new PostingRule();
+            copy.setCompanyId(newCompanyId);
+            copy.setName(r.getName());
+            copy.setEventType(r.getEventType());
+            copy.setConditionJson(r.getConditionJson());
+            copy.setPriority(r.getPriority());
+            copy.setIsActive(r.getIsActive());
+            copy.setCreatedAt(LocalDateTime.now());
+            for (PostingRuleLine l : r.getLines()) {
+                PostingRuleLine lineCopy = new PostingRuleLine();
+                lineCopy.setPostingRule(copy);
+                lineCopy.setAccountCode(l.getAccountCode());
+                lineCopy.setSide(l.getSide());
+                lineCopy.setAmountBasis(l.getAmountBasis());
+                lineCopy.setLineOrder(l.getLineOrder());
+                copy.getLines().add(lineCopy);
+            }
+            postingRuleRepository.save(copy);
+        }
+    }
+
+    private static CompanyProfileDto toProfileDto(Company c) {
+        CompanyProfileDto dto = new CompanyProfileDto();
+        dto.setId(c.getId());
+        dto.setName(c.getName());
+        dto.setTaxNumber(c.getTaxNumber());
+        dto.setTaxOffice(c.getTaxOffice());
+        dto.setAddress(c.getAddress());
+        dto.setPhone(c.getPhone());
+        dto.setFax(c.getFax());
+        dto.setEmail(c.getEmail());
+        dto.setWebsite(c.getWebsite());
+        dto.setMersisNo(c.getMersisNo());
+        dto.setTradeRegistryNo(c.getTradeRegistryNo());
+        dto.setLogoDataUri(c.getLogoDataUri());
+        dto.setIban(c.getIban());
+        dto.setCity(c.getCity());
+        dto.setDistrict(c.getDistrict());
+        dto.setPostalCode(c.getPostalCode());
+        dto.setDefaultCurrency(c.getDefaultCurrency());
+        dto.setCountry(c.getCountry());
+        return dto;
+    }
+}

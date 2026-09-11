@@ -404,7 +404,8 @@ public class SalesInvoiceService {
         // bkz. PROGRESS madde 153 - GİB UBL-TR: satıcı (kendi firmamız) + il/ilçe/posta/iletişim + IBAN.
         UblXmlBuilder.Party sellerParty = new UblXmlBuilder.Party(
                 seller.getTaxNumber(), seller.getName(), seller.getTaxOffice(), seller.getAddress(),
-                "Türkiye", seller.getCity(), seller.getDistrict(),
+                // bkz. madde 159 (V165) - öncesinde hardcoded "Türkiye" idi.
+                seller.getCountry(), seller.getCity(), seller.getDistrict(),
                 seller.getPostalCode(), seller.getPhone(), seller.getFax(), seller.getEmail(), seller.getWebsite());
         UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
                 customer == null ? null : customer.getTaxNumber(),

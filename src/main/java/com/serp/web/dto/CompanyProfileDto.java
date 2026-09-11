@@ -23,4 +23,12 @@ public class CompanyProfileDto {
     /** bkz. PROGRESS madde 153 — e-Belge / fatura PDF markası için firma logosu (tam data URI);
      * boşsa frontend VertiCore ürün logosunu kullanır. */
     private String logoDataUri;
+    /** bkz. madde 159 (V165) — daha önce DTO'da hiç yoktu, entity'de vardı ama hiç dönülmüyordu. */
+    private String iban;
+    private String city;
+    private String district;
+    private String postalCode;
+    private String defaultCurrency;
+    /** bkz. madde 159 (V165) — GİB UBL-TR Country; öncesinde sendToGib'te hardcoded "Türkiye" idi. */
+    private String country;
 }

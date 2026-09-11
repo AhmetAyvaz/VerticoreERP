@@ -97,4 +97,11 @@ public class User {
     /** JSON dizi olarak BCrypt-hash'lenmiş tek-kullanımlık kurtarma kodları. */
     @Column(name = "totp_backup_codes", columnDefinition = "TEXT")
     private String totpBackupCodes;
+
+    /** bkz. madde 159 (V165) — Çoklu Şirket. Normal `role` (Yönetici/Müdür/...) TAMAMEN
+     * company_id bazlıdır (bkz. roles.company_id NOT NULL); yeni şirket oluşturma / tüm
+     * şirketleri listeleme gibi platform-geneli işlemler bu matrisin DIŞINDadır - bu bayrak
+     * onu temsil eder, normal rolden BAĞIMSIZ ayrıca işaretlenir. */
+    @Column(name = "is_platform_admin", nullable = false)
+    private Boolean isPlatformAdmin = false;
 }

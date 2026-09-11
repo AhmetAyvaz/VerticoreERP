@@ -1918,6 +1918,14 @@ export interface CompanyProfile {
   /** bkz. PROGRESS madde 153 — e-Belge / fatura PDF markası için firma logosu (tam data URI);
    * boşsa VertiCore ürün logosu kullanılır. */
   logoDataUri?: string
+  /** bkz. madde 159 (V165) — öncesinde DTO'da hiç yoktu, entity'de vardı ama dönülmüyordu. */
+  iban?: string
+  city?: string
+  district?: string
+  postalCode?: string
+  defaultCurrency?: string
+  /** bkz. madde 159 (V165) — GİB UBL-TR Country; öncesinde sendToGib'te hardcoded "Türkiye" idi. */
+  country?: string
 }
 
 /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master
@@ -2220,6 +2228,9 @@ export interface AppUser {
   createdAt?: string
   /** {izin id (string) -> granted} - yalnızca rolden BAĞIMSIZ istisnalar. */
   permissionOverrides?: Record<string, boolean>
+  /** bkz. madde 159 (V165) — normal (company_id bazlı) rol matrisinin DIŞINDA, "Şirketler" gibi
+   * platform-geneli ekranlara erişim. */
+  isPlatformAdmin?: boolean
 }
 
 export interface AppRole {

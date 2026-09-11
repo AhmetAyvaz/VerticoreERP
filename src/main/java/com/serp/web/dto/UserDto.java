@@ -46,4 +46,7 @@ public class UserDto {
     /** GÖREV bölüm 9.A "Özel İzin Overwrite" - {key -&gt; granted} biçiminde, yalnızca
      * override EDİLMİŞ satırlar (override edilmeyenler rolden gelir). */
     private java.util.Map<String, Boolean> permissionOverrides;
+    /** bkz. madde 159 (V165) — normal (company_id bazlı) rol matrisinin DIŞINDA, "Şirketler"
+     * gibi platform-geneli ekranlara erişim. FE bu alana göre menü/rota görünürlüğü kararı alır. */
+    private Boolean isPlatformAdmin;
 }

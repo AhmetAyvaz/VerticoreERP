@@ -38,6 +38,17 @@ public class PermissionService {
         }
     }
 
+    /** bkz. madde 159 (V165) — normal (company_id bazlı) roles/role_permissions matrisinin
+     * DIŞINDA, "Şirketler" gibi platform-geneli ekranlar için. {@code isPlatformAdmin} JWT'de
+     * DEĞİL (bkz. AuthenticatedPrincipal) - çağıran controller kullanıcıyı DB'den taze okuyup
+     * geçirir. */
+    public void requirePlatformAdmin(Boolean isPlatformAdmin) {
+        if (!Boolean.TRUE.equals(isPlatformAdmin)) {
+            throw new ForbiddenOperationException(
+                    "Bu ekrana erisim yetkiniz yok: yalnizca platform yoneticileri erisebilir.");
+        }
+    }
+
     public boolean hasPermission(Long companyId, UserRole role, ErpModule module, PermissionLevel level) {
         if (role == UserRole.ADMIN) {
             return true;

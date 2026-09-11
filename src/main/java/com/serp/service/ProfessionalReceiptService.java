@@ -188,7 +188,8 @@ public class ProfessionalReceiptService {
                 ? new com.serp.service.einvoice.UblXmlBuilder.Party(null, null, null, null)
                 : new com.serp.service.einvoice.UblXmlBuilder.Party(
                         company.getTaxNumber(), company.getName(), company.getTaxOffice(), company.getAddress(),
-                        "Türkiye", company.getCity(), company.getDistrict(), company.getPostalCode(),
+                        // bkz. madde 159 (V165) - öncesinde hardcoded "Türkiye" idi.
+                        company.getCountry(), company.getCity(), company.getDistrict(), company.getPostalCode(),
                         company.getPhone(), company.getFax(), company.getEmail(), company.getWebsite());
         var party = new com.serp.service.einvoice.UblXmlBuilder.Party(
                 r.getPartyTckn(), r.getPartyName(), null, null);

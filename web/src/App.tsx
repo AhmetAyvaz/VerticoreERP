@@ -124,6 +124,8 @@ import { WorkflowSettingsPage } from './pages/settings/WorkflowSettingsPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
 import { EmailSettingsPage } from './pages/settings/EmailSettingsPage'
+import { CompanyProfilePage } from './pages/settings/CompanyProfilePage'
+import { CompaniesPage } from './pages/settings/CompaniesPage'
 import { IntegrationsSettingsPage } from './pages/settings/IntegrationsSettingsPage'
 import { SmsSettingsPage } from './pages/settings/SmsSettingsPage'
 import { SupplierGroupListPage } from './pages/settings/SupplierGroupListPage'
@@ -445,6 +447,13 @@ function App() {
           {/* bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altina...
               Entegrasyonlar" yeni yonetim sayfasi (E_INTEGRATION_* parametreleri, V66). */}
           <Route path="system/integrations" element={<IntegrationsSettingsPage />} />
+          {/* bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1: Şirket Profili artık
+              düzenlenebilir (V42'de kapsam dışı bırakılmıştı - bkz. CompanyController). */}
+          <Route path="system/company-profile" element={<CompanyProfilePage />} />
+          {/* bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 2. Kasıtlı olarak
+              MenuService.java/sidebar'da DEĞİL - CompanyProfilePage.tsx'teki koşullu
+              bağlantıdan (yalnızca isPlatformAdmin) ulaşılır. */}
+          <Route path="system/companies" element={<CompaniesPage />} />
           {/* bkz. kullanicinin "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimati
               bolum 3 - "Sistem" basligi altina E-Mail (SMTP)/SMS ayarlari yonetim sayfalari
               (V68, system_parameters). `system/integrations` ile AYNI, RequirePermission

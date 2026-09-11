@@ -195,6 +195,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/audit-logs': History,
   '/system/email-settings': Mail,
   '/system/sms-settings': MessageSquare,
+  '/system/company-profile': Building2,
   '/accounting/chart-of-accounts': BookOpen,
   '/accounting/journal-entries': NotebookPen,
   // bkz. PROGRESS madde 128 - e-Defter Listesi (eski EDEFTER modül ikonu korunur).
@@ -414,6 +415,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/audit-logs',
   '/system/email-settings',
   '/system/sms-settings',
+  // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1.
+  '/system/company-profile',
   // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2/3/5'te eklenen sayfalar.
   '/wms/inbound',
   '/wms/outbound',

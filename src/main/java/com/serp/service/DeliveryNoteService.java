@@ -329,8 +329,11 @@ public class DeliveryNoteService {
         Company company = companyRepository
                 .findById(dn.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + dn.getCompanyId()));
+        // bkz. madde 159 (V165) - öncesinde 4-arg kurucu kullanılıyordu (il/ilçe YOK, ülke
+        // sabit "Türkiye" hardcoded). Artık şirket profilindeki gerçek alanlar kullanılıyor.
         UblXmlBuilder.Party companyParty =
-                new UblXmlBuilder.Party(company.getTaxNumber(), company.getName(), company.getTaxOffice(), company.getAddress());
+                new UblXmlBuilder.Party(company.getTaxNumber(), company.getName(), company.getTaxOffice(),
+                        company.getAddress(), company.getCountry(), company.getCity(), company.getDistrict());
         UblXmlBuilder.Party counterpartyParty = resolveCounterparty(dn);
 
         // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - Sales/PurchaseInvoiceService#sendToGib

@@ -283,7 +283,8 @@ public class PurchaseInvoiceService {
                 null);
         UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
                 buyerCompany.getTaxNumber(), buyerCompany.getName(), buyerCompany.getTaxOffice(), buyerCompany.getAddress(),
-                "Türkiye", buyerCompany.getCity(), buyerCompany.getDistrict(),
+                // bkz. madde 159 (V165) - öncesinde hardcoded "Türkiye" idi.
+                buyerCompany.getCountry(), buyerCompany.getCity(), buyerCompany.getDistrict(),
                 buyerCompany.getPostalCode(), buyerCompany.getPhone(), buyerCompany.getFax(),
                 buyerCompany.getEmail(), buyerCompany.getWebsite());
 

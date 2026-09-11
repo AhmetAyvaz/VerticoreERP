@@ -16,6 +16,10 @@ public interface MasterDataItemRepository extends JpaRepository<MasterDataItem, 
             + "and upper(m.code) <> 'TRY'")
     List<String> findActiveCurrencyCodes();
 
+    /** bkz. CompanyProvisioningService (madde 159) - yeni şirket oluştururken şablon şirketin
+     * TÜM master data kalemlerini (tüm kategoriler) klonlamak için. */
+    List<MasterDataItem> findByCompanyId(Long companyId);
+
     List<MasterDataItem> findByCompanyIdAndCategoryOrderByDisplayOrderAscNameAsc(Long companyId, String category);
 
     List<MasterDataItem> findByCompanyIdAndCategoryAndIsActiveTrueOrderByDisplayOrderAscNameAsc(Long companyId, String category);

@@ -68,4 +68,10 @@ public class Company {
      * ({@link com.serp.service.edocument.OfficialHtmlBranding}). Yükleme ekranı ayrı bir görevdir. */
     @Column(name = "logo_data_uri", columnDefinition = "TEXT")
     private String logoDataUri;
+
+    /** bkz. madde 159 (V165) — GİB UBL-TR AccountingSupplierParty/PostalAddress/Country.
+     * Öncesinde sendToGib içinde HARDCODED "Türkiye" idi; artık şirket profili ekranından
+     * düzenlenebilir gerçek bir alan (çoklu şirket - yabancı sermayeli/şubeli senaryolar için). */
+    @Column(name = "country", length = 100)
+    private String country = "Türkiye";
 }
