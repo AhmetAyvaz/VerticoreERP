@@ -1,7 +1,9 @@
-import { Building2, Copy, Plus } from 'lucide-react'
+import { Building2, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -12,15 +14,25 @@ interface ProvisionResult {
   inviteToken?: string | null
 }
 
+const HEALTH_LABEL: Record<string, string> = {
+  HEALTHY: '🟢 Sağlıklı',
+  UNREACHABLE: '🔴 Erişilemiyor',
+  AUTH_ERROR: '🔴 Kimlik Hatası',
+  NOT_CONFIGURED: '⚪ Yapılandırılmadı',
+  UNKNOWN: '🟡 Bilinmiyor',
+  YAPILANDIRILDI: '🟡 Yapılandırıldı (henüz test edilmedi)',
+}
+
 /**
- * bkz. madde 159 (kullanıcı direktifi) — Çoklu Şirket FAZ 2: "Şirketler" (platform-geneli).
- * Kasıtlı olarak sidebar menüsünde/MenuService.java'da DEĞİL (normal company_id bazlı RBAC'ın
- * tamamen dışında) - yalnızca `users.is_platform_admin=true` işaretli kullanıcılar bu sayfaya
- * Şirket Profili ekranındaki koşullu bağlantıdan ulaşır (bkz. CompanyProfilePage.tsx). Backend
- * `/api/platform/companies` zaten bağımsız olarak PermissionService#requirePlatformAdmin ile
- * korunuyor - bu sayfa yalnızca UI erişimidir, gerçek güvenlik sınırı backend'dedir.
+ * bkz. madde 160 devam (kullanıcı direktifi) — Çoklu Şirket FAZ 2: "Şirketler" (platform-geneli),
+ * TABLO şeklinde, şirket hakkında anlık görülmesi gereken tüm bilgiler kolonlarda. Kasıtlı olarak
+ * sidebar menüsünde/MenuService.java'da DEĞİL (normal company_id bazlı RBAC'ın tamamen dışında)
+ * - yalnızca `users.is_platform_admin=true` işaretli kullanıcılar bu sayfaya Şirket Profili
+ * ekranındaki koşullu bağlantıdan ulaşır. Backend zaten bağımsız olarak
+ * PermissionService#requirePlatformAdmin ile korunuyor - bu sayfa yalnızca UI erişimidir.
  */
 export function CompaniesPage() {
+  const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [companies, setCompanies] = useState<CompanyProfile[]>([])
   const [loading, setLoading] = useState(true)
@@ -65,6 +77,50 @@ export function CompaniesPage() {
     }
   }
 
+  const columns: ColumnDef<CompanyProfile>[] = [
+    {
+      key: 'name',
+      header: 'Unvan',
+      accessor: (r) => r.name,
+      searchable: true,
+      width: '260px',
+      render: (r) => (
+        <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          {r.logoDataUri ? (
+            <img src={r.logoDataUri} alt="" style={{ height: 20, width: 20, objectFit: 'contain', borderRadius: 4 }} />
+          ) : (
+            <Building2 size={16} style={{ color: 'var(--color-text-muted)' }} />
+          )}
+          <strong>{r.name}</strong>
+        </span>
+      ),
+    },
+    { key: 'taxNumber', header: 'VKN', accessor: (r) => r.taxNumber ?? '-', searchable: true, width: '120px' },
+    { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (r) => r.taxOffice ?? '-', width: '160px' },
+    { key: 'city', header: 'İl', accessor: (r) => r.city ?? '-', width: '110px' },
+    { key: 'country', header: 'Ülke', accessor: (r) => r.country ?? 'Türkiye', width: '100px' },
+    { key: 'defaultCurrency', header: 'Para Birimi', accessor: (r) => r.defaultCurrency ?? 'TRY', width: '100px' },
+    { key: 'userCount', header: 'Kullanıcı', accessor: (r) => r.userCount ?? 0, width: '90px' },
+    {
+      key: 'eDonusumStatus',
+      header: 'e-Dönüşüm',
+      accessor: (r) => r.eDonusumStatus ?? 'NOT_CONFIGURED',
+      filterType: 'enum',
+      enumOptions: Object.keys(HEALTH_LABEL),
+      width: '220px',
+      render: (r) => (
+        <span className="status-badge status-badge-gray">{HEALTH_LABEL[r.eDonusumStatus ?? 'NOT_CONFIGURED'] ?? r.eDonusumStatus}</span>
+      ),
+    },
+    {
+      key: 'createdAt',
+      header: 'Oluşturulma',
+      accessor: (r) => r.createdAt ?? '',
+      width: '120px',
+      render: (r) => (r.createdAt ? r.createdAt.slice(0, 10) : '-'),
+    },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -91,29 +147,19 @@ export function CompaniesPage() {
       {loading ? (
         <div>Yükleniyor...</div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
-          {companies.map((c) => (
-            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Building2 size={16} style={{ color: 'var(--color-text-muted)' }} />
-                <strong>{c.name}</strong>
-              </div>
-              <div className="form-hint">VKN: {c.taxNumber || '-'}</div>
-              <div className="form-hint">{[c.city, c.country].filter(Boolean).join(' / ') || '-'}</div>
-              <div className="form-hint" style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                ID: {c.id}
-                <button
-                  type="button"
-                  title="ID'yi kopyala"
-                  style={{ border: 0, background: 'none', cursor: 'pointer', padding: 0, color: 'var(--color-text-muted)' }}
-                  onClick={() => navigator.clipboard?.writeText(String(c.id))}
-                >
-                  <Copy size={12} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <DataTable
+          rows={companies}
+          columns={columns}
+          getRowId={(r) => r.id!}
+          searchPlaceholder="Şirket ara..."
+          storageKey="table_platform_companies_v1"
+          renderRowActions={(r) => (
+            <button type="button" className="btn btn-secondary" onClick={() => navigate(`/system/companies/${r.id}`)}>
+              Profili Ziyaret Et
+            </button>
+          )}
+          actionsWidth="150px"
+        />
       )}
 
       {modalOpen && (

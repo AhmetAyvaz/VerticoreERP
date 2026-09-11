@@ -33,6 +33,11 @@ export function LoginPage() {
   // bkz. GÖREV bölüm 9.A "İlk Girişte Şifre Değiştirme Zorunluluğu" - bkz.
   // ForcedPasswordChangePage.tsx sınıf yorumu.
   const [mustChangePassword, setMustChangePassword] = useState(false)
+  // bkz. kullanıcının "login ekranı hangi şirkete gireceğimizi anlayamıyor" talimatı (madde 160
+  // devam) - başarılı girişten HEMEN sonra (önceden hiçbir yerde gösterilmiyordu), hangi şirket
+  // hesabına girildiğini kısaca gösterir. Kullanıcı adı/şifre alanları DEĞİL - önceden kimlik
+  // doğrulanmadan şirket bilgisi sorgulanmaz (kullanıcı-adı numaralandırma riski).
+  const [loggedInCompany, setLoggedInCompany] = useState<{ name: string; logoDataUri?: string } | null>(null)
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -49,7 +54,15 @@ export function LoginPage() {
         setMustChangePassword(true)
         return
       }
-      navigate('/')
+      // bkz. yukarıdaki loggedInCompany yorumu - token zaten yazıldığından (bkz. AuthContext#login)
+      // bu istek doğru şirkete scope'lu döner.
+      try {
+        const profile = await apiClient.get<{ name: string; logoDataUri?: string }>('/api/company/profile')
+        setLoggedInCompany(profile.data)
+        window.setTimeout(() => navigate('/'), 900)
+      } catch {
+        navigate('/')
+      }
     } catch {
       setError(requiresTotp ? 'Doğrulama kodu hatalı' : 'Kullanici adi veya parola hatali')
     } finally {
@@ -76,6 +89,30 @@ export function LoginPage() {
 
   if (mustChangePassword) {
     return <ForcedPasswordChangePage currentPassword={password} />
+  }
+
+  if (loggedInCompany) {
+    return (
+      <div className="login-page">
+        <div className="login-form" style={{ textAlign: 'center', gap: '0.75rem' }}>
+          {loggedInCompany.logoDataUri ? (
+            <img
+              src={loggedInCompany.logoDataUri}
+              alt=""
+              style={{ height: 56, maxWidth: 220, objectFit: 'contain', margin: '0 auto' }}
+            />
+          ) : (
+            <h1 style={{ margin: 0 }}>VertiCore</h1>
+          )}
+          <p className="login-subtitle" style={{ margin: 0 }}>
+            ✅ <strong>{loggedInCompany.name}</strong> hesabına giriş yapıldı
+          </p>
+          <p className="login-subtitle" style={{ margin: 0, fontSize: '0.82rem' }}>
+            Yönlendiriliyor...
+          </p>
+        </div>
+      </div>
+    )
   }
 
   if (forgotPasswordMode) {

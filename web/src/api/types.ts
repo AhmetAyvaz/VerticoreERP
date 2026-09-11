@@ -1926,6 +1926,10 @@ export interface CompanyProfile {
   defaultCurrency?: string
   /** bkz. madde 159 (V165) — GİB UBL-TR Country; öncesinde sendToGib'te hardcoded "Türkiye" idi. */
   country?: string
+  /** bkz. madde 160 devam — "Şirketler" tablosu, salt-okunur (PUT isteğinde yok sayılır). */
+  createdAt?: string
+  userCount?: number
+  eDonusumStatus?: string
 }
 
 /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master

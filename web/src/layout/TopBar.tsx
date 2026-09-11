@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import type { UserSessionInfo } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
-import { useAppSelection } from './AppSelectionContext'
 import { GlobalSearchModal } from './GlobalSearchModal'
 import { useNotification, type NotificationType } from './NotificationContext'
 import { ProfileModal } from './ProfileModal'
@@ -56,12 +55,9 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   const { username, role, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const { warehouses, activeWarehouseId, setActiveWarehouseId, activeYear, setActiveYear, years } = useAppSelection()
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, showNotification } = useNotification()
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [warehouseMenuOpen, setWarehouseMenuOpen] = useState(false)
-  const [yearMenuOpen, setYearMenuOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
@@ -69,10 +65,19 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   const [profileModalTab, setProfileModalTab] = useState<'PROFILE' | 'SECURITY' | 'SESSIONS' | null>(null)
 
   const createRef = useRef<HTMLDivElement>(null)
-  const warehouseRef = useRef<HTMLDivElement>(null)
-  const yearRef = useRef<HTMLDivElement>(null)
   const userRef = useRef<HTMLDivElement>(null)
   const notifRef = useRef<HTMLDivElement>(null)
+
+  // bkz. kullanıcının "hangi şirkette olduğumu görebileyim" talimatı (madde 160 devam) - Depo/Yıl
+  // global seçicilerinin yerine (bkz. AppSelectionContext.tsx sınıf yorumu - hiçbir ekran henüz
+  // bu seçime göre filtreleme YAPMIYOR, kaldırılmaları güvenli) şirket logosu/adı.
+  const [companyBrand, setCompanyBrand] = useState<{ name: string; logoDataUri?: string } | null>(null)
+  useEffect(() => {
+    apiClient
+      .get<{ name: string; logoDataUri?: string }>('/api/company/profile')
+      .then((res) => setCompanyBrand(res.data))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -89,8 +94,6 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     const onClickOutside = (e: MouseEvent) => {
       const target = e.target as Node
       if (createRef.current && !createRef.current.contains(target)) setCreateOpen(false)
-      if (warehouseRef.current && !warehouseRef.current.contains(target)) setWarehouseMenuOpen(false)
-      if (yearRef.current && !yearRef.current.contains(target)) setYearMenuOpen(false)
       if (userRef.current && !userRef.current.contains(target)) setUserMenuOpen(false)
       if (notifRef.current && !notifRef.current.contains(target)) setNotifOpen(false)
     }
@@ -141,8 +144,6 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     TITLE_OVERRIDES[location.pathname] ??
     EDIT_ROUTE_TITLES.find((r) => r.pattern.test(location.pathname))?.title ??
     'VertiCore'
-  const activeWarehouse = warehouses.find((w) => w.id === activeWarehouseId)
-
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -188,55 +189,19 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
           )}
         </div>
 
-        <div className="topbar-dropdown-wrap" ref={warehouseRef}>
-          <button type="button" className="topbar-selector" onClick={() => setWarehouseMenuOpen((v) => !v)}>
-            <Building2 size={14} />
-            <span>{activeWarehouse?.warehouseName ?? 'Depo sec'}</span>
-            <ChevronDown size={13} />
-          </button>
-          {warehouseMenuOpen && (
-            <div className="topbar-menu">
-              {warehouses.length === 0 && <div className="topbar-menu-empty">Depo bulunamadi</div>}
-              {warehouses.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  className={`topbar-menu-item${w.id === activeWarehouseId ? ' topbar-menu-item-active' : ''}`}
-                  onClick={() => {
-                    setActiveWarehouseId(w.id!)
-                    setWarehouseMenuOpen(false)
-                  }}
-                >
-                  {w.warehouseName}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="topbar-dropdown-wrap" ref={yearRef}>
-          <button type="button" className="topbar-selector" onClick={() => setYearMenuOpen((v) => !v)}>
-            <span>{activeYear}</span>
-            <ChevronDown size={13} />
-          </button>
-          {yearMenuOpen && (
-            <div className="topbar-menu">
-              {years.map((y) => (
-                <button
-                  key={y}
-                  type="button"
-                  className={`topbar-menu-item${y === activeYear ? ' topbar-menu-item-active' : ''}`}
-                  onClick={() => {
-                    setActiveYear(y)
-                    setYearMenuOpen(false)
-                  }}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* bkz. kullanıcının "hangi şirkette olduğumu görebileyim" talimatı (madde 160 devam) -
+            eskiden buradaki Depo/Yıl seçicileri hiçbir ekran tarafından okunmuyordu (bkz.
+            AppSelectionContext.tsx sınıf yorumu), kaldırıldı. */}
+        {companyBrand && (
+          <div className="topbar-company-brand" title={companyBrand.name}>
+            {companyBrand.logoDataUri ? (
+              <img src={companyBrand.logoDataUri} alt="" />
+            ) : (
+              <Building2 size={16} />
+            )}
+            <span>{companyBrand.name}</span>
+          </div>
+        )}
 
         <div className="topbar-dropdown-wrap" ref={notifRef}>
           <button type="button" className="topbar-icon-btn" title="Bildirimler" style={{ position: 'relative' }} onClick={() => setNotifOpen((v) => !v)}>

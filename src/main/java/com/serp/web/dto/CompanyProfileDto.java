@@ -31,4 +31,14 @@ public class CompanyProfileDto {
     private String defaultCurrency;
     /** bkz. madde 159 (V165) — GİB UBL-TR Country; öncesinde sendToGib'te hardcoded "Türkiye" idi. */
     private String country;
+
+    // bkz. madde 160 devam (kullanıcı direktifi) — "Şirketler" tablosunda "anlık görülmesi
+    // gereken bilgiler" - PlatformAdminController#listCompanies TARAFINDAN doldurulur, salt-okunur
+    // (PUT /api/company/profile isteğinde bu alanlar YOK SAYILIR - yalnızca kimlik/iletişim
+    // alanları düzenlenebilir).
+    private java.time.LocalDateTime createdAt;
+    private Integer userCount;
+    /** integration_configs.last_health_status (E_TRANSFORMATION kategorisindeki aktif
+     * yapılandırma) - null ise hiç yapılandırılmamış demektir. */
+    private String eDonusumStatus;
 }

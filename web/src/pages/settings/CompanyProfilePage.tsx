@@ -1,6 +1,6 @@
-import { Building2, MapPin, Phone, Wallet } from 'lucide-react'
+import { ArrowLeft, Building2, MapPin, Phone, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { AppUser, CompanyProfile } from '../../api/types'
 import { FormSectionCard } from '../../components/FormSectionCard'
@@ -8,14 +8,21 @@ import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
- * bkz. madde 159 (kullanıcı direktifi) — Çoklu Şirket FAZ 1: "Şirket Profili" artık düzenlenebilir
- * (V42'de "Kurulum ekranı kapsam dışı" notuyla salt-okunur bırakılmıştı, bkz. CompanyController).
- * Buradaki HER alan gerçekten GİB'e giden e-Fatura/e-Arşiv/e-İrsaliye/e-SMM XML'lerindeki
- * AccountingSupplierParty/Signature bloklarına yazılıyor (bkz. SalesInvoiceService/
+ * bkz. madde 159/160 (kullanıcı direktifi) — Çoklu Şirket FAZ 1: "Şirket Profili" artık
+ * düzenlenebilir (V42'de "Kurulum ekranı kapsam dışı" notuyla salt-okunur bırakılmıştı, bkz.
+ * CompanyController). Buradaki HER alan gerçekten GİB'e giden e-Fatura/e-Arşiv/e-İrsaliye/e-SMM
+ * XML'lerindeki AccountingSupplierParty/Signature bloklarına yazılıyor (bkz. SalesInvoiceService/
  * PurchaseInvoiceService/DeliveryNoteService/ProfessionalReceiptService#sendToGib) - "Ülke"
  * dahil (öncesinde hardcoded "Türkiye" idi, artık buradan geliyor).
+ *
+ * <p>bkz. madde 160 devam - "Şirketler" tablosundan "istendiğinde o şirketin profilini ziyaret
+ * edebilelim" talimatı: `/system/companies/:id` altında (route param VARSA) bu sayfa platform
+ * admin'in {@code PlatformAdminController} üzerinden BAŞKA bir şirketi görüntülemesi/düzenlemesi
+ * için de kullanılır; `/system/company-profile` (param YOK) her zaman KENDİ şirketi.
  */
 export function CompanyProfilePage() {
+  const { id: idParam } = useParams()
+  const viewingOtherCompanyId = idParam ? Number(idParam) : null
   const { showNotification } = useNotification()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -28,15 +35,17 @@ export function CompanyProfilePage() {
     apiClient.get<AppUser>('/api/users/me').then((res) => setIsPlatformAdmin(!!res.data.isPlatformAdmin)).catch(() => {})
   }, [])
 
+  const apiPath = viewingOtherCompanyId ? `/api/platform/companies/${viewingOtherCompanyId}` : '/api/company/profile'
+
   const load = () => {
     setLoading(true)
     apiClient
-      .get<CompanyProfile>('/api/company/profile')
+      .get<CompanyProfile>(apiPath)
       .then((res) => setForm(res.data))
       .catch(() => showNotification({ type: 'error', title: 'Yüklenemedi', message: 'Şirket profili yüklenemedi.' }))
       .finally(() => setLoading(false))
   }
-  useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [apiPath]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof CompanyProfile>(key: K, value: CompanyProfile[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
@@ -58,7 +67,7 @@ export function CompanyProfilePage() {
     }
     setSaving(true)
     try {
-      const res = await apiClient.put<CompanyProfile>('/api/company/profile', form)
+      const res = await apiClient.put<CompanyProfile>(apiPath, form)
       setForm(res.data)
       showNotification({ type: 'success', title: 'Kaydedildi', message: 'Şirket profili güncellendi.' })
     } catch (err: any) {
@@ -73,15 +82,21 @@ export function CompanyProfilePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Sistem', 'Şirket Profili']}
-        title="Şirket Profili"
+        breadcrumb={viewingOtherCompanyId ? ['Sistem', 'Şirketler', form.name || '...'] : ['Sistem', 'Şirket Profili']}
+        title={viewingOtherCompanyId ? form.name || 'Şirket Profili' : 'Şirket Profili'}
         subtitle="Bu bilgiler GİB'e gönderilen tüm e-Fatura/e-Arşiv/e-İrsaliye/e-SMM belgelerinde satıcı (bizim firmamız) kimliği olarak kullanılır."
         actions={
           <>
-            {isPlatformAdmin && (
+            {viewingOtherCompanyId ? (
               <Link to="/system/companies" className="btn btn-secondary">
-                <Building2 size={14} /> Şirketler
+                <ArrowLeft size={14} /> Şirketler
               </Link>
+            ) : (
+              isPlatformAdmin && (
+                <Link to="/system/companies" className="btn btn-secondary">
+                  <Building2 size={14} /> Şirketler
+                </Link>
+              )
             )}
             <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
               {saving ? 'Kaydediliyor...' : 'Kaydet'}

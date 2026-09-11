@@ -34,7 +34,14 @@ public class UyumsoftIntegrationHandler implements IntegrationProviderHandler {
                     IntegrationFormField.text("username", "Kullanıcı Adı", true),
                     IntegrationFormField.secret("password", "Şifre", true),
                     IntegrationFormField.number("timeoutMs", "Zaman Aşımı (ms)", "30000"),
-                    new IntegrationFormField("senderVkn", "Gönderici VKN (test portalında: 9000068418)",
+                    // bkz. kullanıcının "bu bilgi Şirket Profili'nden gelmeli" sorusu (madde 160
+                    // devam) - KASITLI OLARAK Şirket Profili'nden OTOMATİK doldurulmaz: yalnızca
+                    // Uyumsoft'un TEST hesabı gerçek şirket VKN'sinden FARKLI ortak bir VKN
+                    // bekliyorsa (bkz. UyumsoftEInvoiceClient satır 238-241) doldurulur. Boş
+                    // bırakılırsa gönderici VKN olarak GERÇEKTEN Şirket Profili'ndeki VKN kullanılır.
+                    new IntegrationFormField("senderVkn",
+                            "Gönderici VKN (boş = Şirket Profili'ndeki VKN kullanılır; yalnızca test hesabı FARKLI bir VKN "
+                                    + "bekliyorsa doldurun - Uyumsoft test portalı: 9000068418)",
                             "text", false, false, "", null),
                     new IntegrationFormField("basicIntegrationPath", "e-Fatura/e-Arşiv Servis Yolu",
                             "text", false, false, UyumsoftEInvoiceClient.DEFAULT_BASIC_PATH, null),

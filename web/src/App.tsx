@@ -454,6 +454,7 @@ function App() {
               MenuService.java/sidebar'da DEĞİL - CompanyProfilePage.tsx'teki koşullu
               bağlantıdan (yalnızca isPlatformAdmin) ulaşılır. */}
           <Route path="system/companies" element={<CompaniesPage />} />
+          <Route path="system/companies/:id" element={<CompanyProfilePage />} />
           {/* bkz. kullanicinin "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimati
               bolum 3 - "Sistem" basligi altina E-Mail (SMTP)/SMS ayarlari yonetim sayfalari
               (V68, system_parameters). `system/integrations` ile AYNI, RequirePermission
