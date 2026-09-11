@@ -180,6 +180,34 @@ class UyumsoftEInvoiceClientTest {
         assertThat(UyumsoftEInvoiceClient.extractBuyerVkn(ubl)).isEqualTo("1234567890");
     }
 
+    /** bkz. madde 160 devam - e-Arşiv "en az iki karakter" kök nedeni: WSDL CustomerInfo
+     * (TargetCustomer) tipinde Title özniteliği de var, alias çözümlenemeyen (e-Arşiv) alıcılar
+     * için bu doldurulmalı - önceden hiç okunmuyordu. */
+    @Test
+    void extractBuyerName_readsPartyNameFromAccountingCustomerParty() {
+        String ubl = "<Invoice><cac:AccountingCustomerParty><cac:Party>"
+                + "<cac:PartyIdentification><cbc:ID schemeID=\"TCKN\">10000000146</cbc:ID></cac:PartyIdentification>"
+                + "<cac:PartyName><cbc:Name>Ahmet Yılmaz</cbc:Name></cac:PartyName>"
+                + "</cac:Party></cac:AccountingCustomerParty></Invoice>";
+        assertThat(UyumsoftEInvoiceClient.extractBuyerName(ubl)).isEqualTo("Ahmet Yılmaz");
+        assertThat(UyumsoftEInvoiceClient.extractBuyerName("<Invoice/>")).isNull();
+        // bkz. Party genellikle bilinmiyorsa "-" ile doldurulur (bkz. Party record blankToDash) -
+        // bu, GERÇEK bir isim değil, Uyumsoft'a boş/anlamsız bir Title göndermemeliyiz.
+        String dashName = "<Invoice><cac:AccountingCustomerParty><cac:Party>"
+                + "<cac:PartyName><cbc:Name>-</cbc:Name></cac:PartyName>"
+                + "</cac:Party></cac:AccountingCustomerParty></Invoice>";
+        assertThat(UyumsoftEInvoiceClient.extractBuyerName(dashName)).isNull();
+    }
+
+    @Test
+    void extractReceiverName_readsPartyNameFromDeliveryCustomerParty() {
+        String ubl = "<DespatchAdvice><cac:DeliveryCustomerParty><cac:Party>"
+                + "<cac:PartyName><cbc:Name>Test Alıcı A.Ş.</cbc:Name></cac:PartyName>"
+                + "</cac:Party></cac:DeliveryCustomerParty></DespatchAdvice>";
+        assertThat(UyumsoftEInvoiceClient.extractReceiverName(ubl)).isEqualTo("Test Alıcı A.Ş.");
+        assertThat(UyumsoftEInvoiceClient.extractReceiverName("<DespatchAdvice/>")).isNull();
+    }
+
     @Test
     void resultScope_ignoresSoapSecurityTimestampId() {
         // gerçek yanıt: güvenlik başlığında u:Id="_0", gövdede asıl <Value Id="GUID">

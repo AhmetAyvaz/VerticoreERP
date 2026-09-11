@@ -199,16 +199,22 @@ public class UyumsoftEInvoiceClient {
                         "<cac:DespatchSupplierParty>", "</cac:DespatchSupplierParty>", senderVkn);
                 despatchDoc = overrideVknInBlock(despatchDoc, "<cac:Signature>", "</cac:Signature>", senderVkn);
             }
+            // bkz. sendInvoice/extractBuyerName ile AYNI ilke - CustomerInfo (TargetCustomer)
+            // tipinde Title özniteliği de var, alias çözümlenemeyen alıcılar için doldurulmalı.
+            String receiverName = extractReceiverName(ublXml);
             StringBuilder di = new StringBuilder(4096);
             di.append("      <tem:DespatchInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
             di.append("        ").append(despatchDoc).append('\n');
-            if (receiverVkn != null || alias != null) {
+            if (receiverVkn != null || alias != null || receiverName != null) {
                 di.append("        <tem:TargetCustomer");
                 if (receiverVkn != null) {
                     di.append(" VknTckn=\"").append(xmlEscape(receiverVkn)).append('"');
                 }
                 if (alias != null) {
                     di.append(" Alias=\"").append(xmlEscape(alias)).append('"');
+                }
+                if (receiverName != null) {
+                    di.append(" Title=\"").append(xmlEscape(receiverName)).append('"');
                 }
                 di.append(" />\n");
             }
@@ -250,21 +256,26 @@ public class UyumsoftEInvoiceClient {
         StringBuilder invoiceInfo = new StringBuilder(512);
         invoiceInfo.append("      <tem:InvoiceInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
         invoiceInfo.append("        <tem:Invoice>").append(innerBody).append("</tem:Invoice>\n");
-        // bkz. kullanıcının "neden Uyumsoft'a gönderilmiyor" sorusu (madde 160 devam) - KÖK NEDEN:
-        // e-Arşiv'de <tem:TargetCustomer VknTckn="..."/> ASLA gönderilmemeli. e-Arşiv'in tanımı
-        // gereği alıcı genelde GİB'e KAYITLI bir e-Fatura mükellefi DEĞİLDİR (o zaman zaten
-        // e-Fatura kesilirdi) - TargetCustomer, Uyumsoft'un GİB posta kutusuna YÖNLENDİRME
-        // (routing) metadata'sıdır, yalnızca gerçek e-Fatura'da anlamlıdır. Kanıt: canlı log
-        // geçmişinde e-Arşiv gönderimlerinin TAMAMI (6/6, farklı müşteri/TCKN/tarihlerde) AYNI
-        // "Lütfen fatura alıcısını en az iki karakter olarak belirtiniz" hatasıyla reddedildi,
-        // normal e-Fatura gönderimlerinin TAMAMI (9/9) başarılıydı - tek yapısal fark buydu.
-        if (!eArsiv && (buyerVkn != null || alias != null)) {
+        // bkz. kullanıcının "neden Uyumsoft'a gönderilmiyor" sorusu (madde 160 devam) - GERÇEK
+        // KÖK NEDEN (WSDL xsd0'dan doğrulandı, bkz. extractBuyerName javadoc'u): CustomerInfo
+        // (TargetCustomer) tipinde VknTckn/Alias'ın YANINDA bir Title özniteliği DAHA var - e-
+        // Fatura'da alias çözümlenince Uyumsoft alıcı unvanını KENDİ kaydından biliyordu (Title
+        // boş kalsa sorun olmuyordu), e-Arşiv'de alias HER ZAMAN null olduğundan Uyumsoft alıcıyı
+        // "en az iki karakter" bile tanımlayamıyordu ("Lütfen fatura alıcısını en az iki karakter
+        // olarak belirtiniz" hatası TAM OLARAK budur - Title boş/0 karakter). Önceki deneme
+        // (TargetCustomer'ı eArsiv'de TAMAMEN kaldırmak) BU YÜZDEN işe yaramadı - eksik olan
+        // TargetCustomer'ın kendisi değil, içindeki Title'dı.
+        String buyerName = extractBuyerName(ublXml);
+        if (buyerVkn != null || alias != null || buyerName != null) {
             invoiceInfo.append("        <tem:TargetCustomer");
             if (buyerVkn != null) {
                 invoiceInfo.append(" VknTckn=\"").append(xmlEscape(buyerVkn)).append('"');
             }
             if (alias != null) {
                 invoiceInfo.append(" Alias=\"").append(xmlEscape(alias)).append('"');
+            }
+            if (buyerName != null) {
+                invoiceInfo.append(" Title=\"").append(xmlEscape(buyerName)).append('"');
             }
             invoiceInfo.append(" />\n");
         }
@@ -345,6 +356,27 @@ public class UyumsoftEInvoiceClient {
         }
         Matcher m = Pattern.compile("<cbc:ID[^>]*>\\s*(\\d{10,11})\\s*</cbc:ID>").matcher(ublXml.substring(s, e));
         return m.find() ? m.group(1) : null;
+    }
+
+    /** bkz. extractBuyerName ile AYNI ilke - {@code <cac:DeliveryCustomerParty>} bloğundaki alıcı adı. */
+    static String extractReceiverName(String ublXml) {
+        if (ublXml == null) {
+            return null;
+        }
+        int s = ublXml.indexOf("<cac:DeliveryCustomerParty>");
+        if (s < 0) {
+            return null;
+        }
+        int e = ublXml.indexOf("</cac:DeliveryCustomerParty>", s);
+        if (e < 0) {
+            return null;
+        }
+        Matcher name = Pattern.compile("(?s)<cac:PartyName>\\s*<cbc:Name>(.*?)</cbc:Name>").matcher(ublXml.substring(s, e));
+        if (!name.find()) {
+            return null;
+        }
+        String n = xmlUnescape(name.group(1)).trim();
+        return n.isEmpty() || n.equals("-") ? null : n;
     }
 
     private static String replaceInBlock(String xml, String open, String close, String replacement) {
@@ -1024,6 +1056,31 @@ public class UyumsoftEInvoiceClient {
         }
         Matcher id = Pattern.compile("<cbc:ID[^>]*>\\s*(\\d{10,11})\\s*</cbc:ID>").matcher(cust.group(1));
         return id.find() ? id.group(1) : null;
+    }
+
+    /** bkz. kullanıcının "e-Arşiv neden gönderilmiyor" sorusu (madde 160 devam) - GERÇEK KÖK
+     * NEDEN: WSDL'deki {@code CustomerInfo} (TargetCustomer) tipinde VknTckn/Alias'ın YANINDA
+     * bir {@code Title} özniteliği de VAR ve alıcı adı buradan okunuyor - e-Fatura'da alias
+     * çözümlenince Uyumsoft kendi kayıtlı mükellef unvanını kullanabiliyordu (Title boş kalsa da
+     * sorun olmuyordu), ama e-Arşiv'de alias HER ZAMAN null (alıcı kayıtlı mükellef DEĞİL) - Title
+     * hiç gönderilmediğinden Uyumsoft alıcıyı "en az iki karakter" bile tanımlayamıyor, boş
+     * karakter sayısına göre reddediyordu. Buyer adı UBL gövdesindeki
+     * {@code AccountingCustomerParty/Party/PartyName/Name}'den çıkarılır. */
+    static String extractBuyerName(String ublXml) {
+        if (ublXml == null) {
+            return null;
+        }
+        Matcher cust = Pattern.compile("(?s)<cac:AccountingCustomerParty>(.*?)</cac:AccountingCustomerParty>")
+                .matcher(ublXml);
+        if (!cust.find()) {
+            return null;
+        }
+        Matcher name = Pattern.compile("(?s)<cac:PartyName>\\s*<cbc:Name>(.*?)</cbc:Name>").matcher(cust.group(1));
+        if (!name.find()) {
+            return null;
+        }
+        String n = xmlUnescape(name.group(1)).trim();
+        return n.isEmpty() || n.equals("-") ? null : n;
     }
 
     /** Uyumsoft {@code GetUserAliasses(vknTckn)} → alıcının ilk GİB posta-kutusu (ReceiverboxAliases/@Alias). */
