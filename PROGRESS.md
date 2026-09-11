@@ -3404,8 +3404,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         WHERE'siz UNIQUE + `InboundEDocumentService.stageByUuid`'in `existsByCompanyIdAndIntegratorUuid`
         kontrolü status'tan bağımsız (REJECTED dahil). Kilitleyici test eklendi
         (`rejectedDocumentStillBlocksReimportWithSameUuid`).
-  - [ ] **FAZ 6** — HİZMET (`product_type='HIZMET'`) kalemleri Sipariş→İrsaliye Belge Çağır
-        listesinden filtrelenir; yalnız Sipariş→Fatura (irsaliyesiz) zincirinde görünür.
+  - [x] **FAZ 6** — HİZMET (`product_type='HIZMET'`) kalemleri Sipariş→İrsaliye Belge Çağır
+        listesinden filtrelenir; yalnız Sipariş→Fatura (irsaliyesiz) zincirinde görünür
+        (`SourceDocumentService.isService` + `purchaseOrdersForDelivery`). FE:
+        `DeliveryNoteFormPage.tsx`'in ürün seçim dropdown'ı da HİZMET kalemleri gizler (hem
+        SALES hem PURCHASE yönünde — bir hizmetin fiziksel irsaliyesi hiçbir zaman olmaz).
   - [ ] **FAZ 7** — `supplier_product_mappings` tablosu (created_by/updated_by/updated_at) —
         `InboundEDocumentService` GTIN/kod eşleşmesi başarısız olursa önce mapping'e bakar, manuel
         seçim sonrası otomatik öğrenir; UI'da değişiklik tarihçesi.

@@ -260,18 +260,23 @@ public class SourceDocumentService {
         // belgesi, fiyat bilgi amaçlı taşınır) - burada currency filtresi/dönüşümü ANLAMSIZ,
         // her para biriminden sipariş listelenir.
         for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId)) {
+            // bkz. PROGRESS madde 161 FAZ 6 - HİZMET kalemlerin fiziksel mal kabulü/irsaliyesi
+            // OLMAZ (hizmetin deposu yok); bu kalemler burada FİLTRELENİR, yalnız irsaliyesiz
+            // doğrudan Sipariş→Fatura zincirinde (purchaseOrdersForInvoice) görünürler.
+            Map<Long, Product> allPm = products(o.getItems().stream().map(PurchaseOrderItem::getProductId).toList());
             List<PurchaseOrderItem> open = o.getItems().stream()
-                    .filter(i -> i.getRemainingReceiveQuantity().signum() > 0).toList();
+                    .filter(i -> i.getRemainingReceiveQuantity().signum() > 0)
+                    .filter(i -> !isService(allPm.get(i.getProductId())))
+                    .toList();
             if (open.isEmpty()) {
                 continue;
             }
             SourceDocumentDto d = header(o.getId(), o.getOrderNumber(), o.getOrderDate(), o.getCurrency(),
                     o.getStatus().name(), o.getGrandTotal(), null);
-            Map<Long, Product> pm = products(open.stream().map(PurchaseOrderItem::getProductId).toList());
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
             for (PurchaseOrderItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                d.getLines().add(line(i.getId(), i.getProductId(), allPm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
                         i.getQuantity(), i.getReceivedQuantity(), i.getRemainingReceiveQuantity()));
             }
@@ -482,6 +487,12 @@ public class SourceDocumentService {
 
     private static boolean matchesCurrency(String wanted, String actual) {
         return wanted == null || wanted.isBlank() || wanted.equalsIgnoreCase(actual == null ? "TRY" : actual);
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 6 - {@code products.product_type = 'HIZMET'}. Ürün henüz
+     * çözülememişse (silinmiş/bulunamayan id) güvenli taraf: HİZMET SAYILMAZ (filtrelenmez). */
+    private static boolean isService(Product p) {
+        return p != null && "HIZMET".equalsIgnoreCase(p.getProductType());
     }
 
     private static BigDecimal nz(BigDecimal v) {

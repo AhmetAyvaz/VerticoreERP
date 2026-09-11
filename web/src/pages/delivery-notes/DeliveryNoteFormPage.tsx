@@ -150,6 +150,12 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
 
+  // bkz. PROGRESS madde 161 FAZ 6 - HİZMET kalemlerin fiziksel irsaliyesi OLMAZ (deposu yok);
+  // yeni satır eklerken ürün seçiminde gizlenir (SourceDocumentService.isService ile AYNI ilke -
+  // zaten formda olan bir satırın ürün çözümlemesi etkilenmesin diye `products` DEĞİL, yalnızca
+  // bu türetilmiş liste filtrelenir).
+  const deliverableProducts = products.filter((p) => (p.productType ?? '').toUpperCase() !== 'HIZMET')
+
   useEffect(() => {
     if (!editId) return
     apiClient.get<DeliveryNote>(`/api/delivery-notes/${editId}`).then((res) => {
@@ -671,7 +677,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   {productIdActive && (
                     <td>
                       <SearchableSelect
-                        options={products}
+                        options={deliverableProducts}
                         getId={(p) => p.id!}
                         getLabel={(p) =>
                           `${p.productName} (${p.unit ?? '-'})${p.categoryPathLabel ? ` - ${p.categoryPathLabel}` : ''}`

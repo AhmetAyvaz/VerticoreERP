@@ -263,6 +263,61 @@ class SourceDocumentServiceF2Test {
         assertThat(line.getUnitPrice()).isEqualByComparingTo("5");
     }
 
+    // ─────────────────────────── PROGRESS madde 161 FAZ 6 (HİZMET kalem filtreleme) ───────────────────────────
+
+    @Test
+    void serviceItem_isHiddenFromDeliveryNoteTarget_butVisibleForDirectInvoiceTarget() {
+        Supplier s = supplier("SD-PO5");
+        Product physical = product("SDP-PO5-MAL");
+        Product serviceProduct = product("SDP-PO5-HIZ");
+        serviceProduct.setProductType("HIZMET");
+        productRepository.save(serviceProduct);
+
+        PurchaseOrder o = new PurchaseOrder();
+        o.setCompanyId(COMPANY);
+        o.setSupplierId(s.getId());
+        o.setOrderDate(LocalDate.now());
+        o.setCreatedAt(java.time.LocalDateTime.now());
+        o.setUpdatedAt(java.time.LocalDateTime.now());
+        o.setStatus(PurchaseOrderStatus.APPROVED);
+        o.setOrderNumber("SAS-F6-" + s.getSupplierCode());
+        o.setCurrency("TRY");
+
+        PurchaseOrderItem physicalItem = new PurchaseOrderItem();
+        physicalItem.setProductId(physical.getId());
+        physicalItem.setQuantity(new BigDecimal("10"));
+        physicalItem.setUnitPrice(new BigDecimal("40"));
+        physicalItem.setOrder(o);
+        o.getItems().add(physicalItem);
+
+        PurchaseOrderItem serviceItem = new PurchaseOrderItem();
+        serviceItem.setProductId(serviceProduct.getId());
+        serviceItem.setQuantity(new BigDecimal("5"));
+        serviceItem.setUnitPrice(new BigDecimal("100"));
+        serviceItem.setOrder(o);
+        o.getItems().add(serviceItem);
+
+        PurchaseOrder saved = purchaseOrderRepository.save(o);
+
+        // DELIVERY_NOTE hedefinde: yalnız fiziksel kalem görünür, HİZMET kalemi FİLTRELENİR.
+        List<SourceDocumentDto.Group> dnGroups = service.available(
+                COMPANY, SourceDocumentService.TargetType.DELIVERY_NOTE, s.getId(), null, Direction.PURCHASE);
+        SourceDocumentDto doc = dnGroups.get(0).getDocuments().stream()
+                .filter(d -> d.getId().equals(saved.getId())).findFirst().orElseThrow();
+        assertThat(doc.getLines()).hasSize(1);
+        assertThat(doc.getLines().get(0).getProductId()).isEqualTo(physical.getId());
+
+        // INVOICE (irsaliyesiz doğrudan) hedefinde: HİZMET kalemi de görünür (yalnız bu zincirde faturalanır).
+        List<SourceDocumentDto.Group> invGroups = service.available(
+                COMPANY, SourceDocumentService.TargetType.INVOICE, s.getId(), null, Direction.PURCHASE);
+        SourceDocumentDto.Group orderGroup = invGroups.stream()
+                .filter(g -> "ORDER".equals(g.getSourceType())).findFirst().orElseThrow();
+        SourceDocumentDto invDoc = orderGroup.getDocuments().stream()
+                .filter(d -> d.getId().equals(saved.getId())).findFirst().orElseThrow();
+        assertThat(invDoc.getLines()).extracting(SourceDocumentDto.Line::getProductId)
+                .containsExactlyInAnyOrder(physical.getId(), serviceProduct.getId());
+    }
+
     private void seedRate(String code, LocalDate date, String rate) {
         ExchangeRate r = new ExchangeRate();
         r.setCurrencyCode(code);
