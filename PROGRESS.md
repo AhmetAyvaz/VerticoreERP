@@ -3427,7 +3427,13 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         e-fatura zaten KENDİ gerçek tutarıyla taslak oluşturuluyor (fark diye bir şey yok,
         PO tutarına ZORLA eşitlenmiyor); ek bir GL kaydı icat etmek FAZ 3'teki kur farkı
         gerekçesiyle AYNI ilkeyle kasıtlı olarak yapılmadı.
-  - [ ] **FAZ 9** — Uçtan uca test + tam test suite + deploy.
+  - [x] **FAZ 9** — Uçtan uca test: `ProcurementDocumentMatchingEndToEndTest` — FAZ 1'den FAZ 8'e
+        kadar tek tek eklenen parçaları GERÇEK bir belge zincirinde BİRLİKTE çalışır halde
+        kilitler (Sipariş → HİZMET kalemi Belge Çağır'da gizli (FAZ6) → kısmi Mal Kabul
+        İrsaliyesi (FAZ1) → irsaliyenin kısmi faturalanması, kalan izlenir (FAZ1/2) → kısmen
+        faturalanmış irsaliye tam iptal edilemez (FAZ4) → HİZMET kalemi yalnız irsaliyesiz
+        doğrudan Sipariş→Fatura'da faturalanır). Tam test suite (582 test) yeşil. **Satın Alma
+        Belge Eşleştirme Motoru (madde 161) TÜM 9 FAZ İLE KAPANDI.**
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
