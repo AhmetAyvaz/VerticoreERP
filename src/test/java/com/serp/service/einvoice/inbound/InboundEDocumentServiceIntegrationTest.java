@@ -124,6 +124,36 @@ class InboundEDocumentServiceIntegrationTest {
         assertThat(second.getId()).isEqualTo(first.getId());
     }
 
+    /**
+     * bkz. PROGRESS madde 161 FAZ 5 - kullanıcının "İptal Edilmiş Belgenin E-Belge Numarası ve
+     * UUID Yönetimi" talebinin doğrulanması: bir ETTN (integrator_uuid) veritabanına bir kez
+     * girdiyse, kayıt REJECTED (veya CANCELLED benzeri) olsa DAHİ tekil kalmaya devam etmeli -
+     * aynı ETTN ile YENİ bir kayıt oluşturulamaz. {@code ux_inbound_edoc_company_uuid} (V?)
+     * zaten status'tan bağımsız (WHERE'siz) UNIQUE; bu test hem DB kısıtını hem servis
+     * seviyesindeki idempotency kontrolünü ({@code existsByCompanyIdAndIntegratorUuid}, status
+     * filtresi UYGULAMAZ) birlikte kilitler.
+     */
+    @Test
+    void rejectedDocumentStillBlocksReimportWithSameUuid() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        String uuid = UUID.randomUUID().toString();
+        // bkz. unmatchedProductStaysMatchedNotAutoDrafted - kasıtlı olarak EŞLEŞMEYEN stok kodu:
+        // belge MATCHED'de kalır (AUTO_DRAFTED/IMPORTED olmaz), reject() guardNotConsumed'e takılmaz.
+        String xml = invoiceUbl(uuid, supplier.getTaxNumber(), "NO-SUCH-STOCK-CODE-" + System.nanoTime());
+        when(integratorClient.fetchInboxXml(anyLong(), any(), eq(uuid))).thenReturn(xml);
+
+        InboundEDocument first = service.stageByUuid(COMPANY, InboundEDocumentKind.INVOICE, uuid);
+        assertThat(first.getStatus()).isEqualTo(InboundEDocumentStatus.MATCHED);
+        InboundEDocument rejected = service.reject(COMPANY, first.getId(), "Test - yanlış belge");
+        assertThat(rejected.getStatus()).isEqualTo(InboundEDocumentStatus.REJECTED);
+
+        // Aynı ETTN entegratörden TEKRAR gelse (ör. tekrar poll edilse) - REJECTED olmasına
+        // rağmen yeni bir kayıt OLUŞTURULMAMALI, mevcut (reddedilmiş) kayıt döner.
+        InboundEDocument reImported = service.stageByUuid(COMPANY, InboundEDocumentKind.INVOICE, uuid);
+        assertThat(reImported.getId()).isEqualTo(first.getId());
+        assertThat(reImported.getStatus()).isEqualTo(InboundEDocumentStatus.REJECTED);
+    }
+
     @Test
     void unmatchedProductStaysMatchedNotAutoDrafted() {
         Supplier supplier = anySupplierWithTaxNumber();

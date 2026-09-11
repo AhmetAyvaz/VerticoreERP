@@ -3399,9 +3399,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         BusinessRuleViolationException` guard'ı eklendi. "Kısmi İptal" (yalnız faturalanmamış
         kalanı iptal eden düzeltme irsaliyesi) ayrı, daha büyük bir özellik — kapsam dışı
         bırakıldı, şimdilik yalnızca güvenlik kilidi var.
-  - [ ] **FAZ 5** — ETTN/duplicate e-belge korumasının CANCELLED durumda da tekilliğini koruduğunun
-        doğrulanması (mevcut `ux_inbound_edoc_company_uuid` WHERE'siz UNIQUE — muhtemelen zaten
-        doğru, test ile teyit).
+  - [x] **FAZ 5** — ETTN/duplicate e-belge korumasının CANCELLED durumda da tekilliğini koruduğu
+        teyit edildi — kod değişikliği GEREKMEDİ (zaten doğruydu): `ux_inbound_edoc_company_uuid`
+        WHERE'siz UNIQUE + `InboundEDocumentService.stageByUuid`'in `existsByCompanyIdAndIntegratorUuid`
+        kontrolü status'tan bağımsız (REJECTED dahil). Kilitleyici test eklendi
+        (`rejectedDocumentStillBlocksReimportWithSameUuid`).
   - [ ] **FAZ 6** — HİZMET (`product_type='HIZMET'`) kalemleri Sipariş→İrsaliye Belge Çağır
         listesinden filtrelenir; yalnız Sipariş→Fatura (irsaliyesiz) zincirinde görünür.
   - [ ] **FAZ 7** — `supplier_product_mappings` tablosu (created_by/updated_by/updated_at) —
