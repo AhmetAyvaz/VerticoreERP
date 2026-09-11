@@ -3324,7 +3324,27 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `utils/date.ts#addDaysIso`).
 - [ ] Çoklu döviz desteği
 - [ ] Tam ekran-bazlı RBAC
-- [ ] Çoklu şirket geçişi
+- [~] Çoklu Şirket Mimarisi (madde 160; kullanıcı direktifi — bkz. madde 159 sonrası, mevcut
+      kod tabanı incelenip pasted analiz eksikleri/uyumu değerlendirildi, plan onaylandı):
+      Kullanıcı kararı — kullanıcı-şirket ilişkisi BASİT kalır (her şirkette ayrı kullanıcı
+      hesabı, gerçek çoklu-üyelik/switcher YOK).
+  - [x] **FAZ 1** — Şirket Profili düzenlenebilir hale getirildi (V42'de kapsam dışı
+        bırakılmıştı): `PUT /api/company/profile` (VKN sağlama doğrulaması), yeni `country`
+        alanı (V165 — öncesinde `sendToGib` içinde hardcoded "Türkiye" idi, 4 serviste
+        düzeltildi), eksik DTO alanları (iban/city/district/postalCode/defaultCurrency)
+        tamamlandı, yeni FE ekranı `CompanyProfilePage.tsx` (`/system/company-profile`, menüde).
+  - [x] **FAZ 2** — Yeni Şirket Oluşturma: `users.is_platform_admin` (V165, normal company_id
+        bazlı RBAC'ın DIŞINDA, yalnızca "admin" seed'lendi) + `CompanyProvisioningService`
+        (yeni şirketi ŞABLON şirketten — roller/yetkiler/hesap planı/master data/alan
+        tanımları/parametreler — sır anahtarları HARİÇ — /numaratörler — sayaç sıfırlanır —
+        /muhasebe otomasyon kuralları klonlar, ilk yönetici `UserService.invite` ile davet
+        edilir) + `PlatformAdminController` + FE `CompaniesPage.tsx` (kasıtlı olarak sidebar'da
+        DEĞİL, Şirket Profili'ndeki koşullu bağlantıdan). Gerçek PostgreSQL'de uçtan uca
+        test (`CompanyProvisioningServiceTest`) + canlı manuel doğrulama yapıldı.
+  - [ ] **FAZ 3** — kod dışı: dosya depolamayı `uploads/{companyId}/...` olarak klasörleme
+        (e-Defter zaten bu deseni kullanıyor, personel dosyaları vb. henüz değil).
+  - [ ] **FAZ 4 (opsiyonel, ileri seviye)** — PostgreSQL Row Level Security ikinci güvenlik
+        katmanı (mevcut `findByCompanyId` disiplinini bozmadan).
 - [ ] Sıcak satışta offline senkronizasyon
 - [ ] Placeholder toggle'ların gerçek iş mantığına bağlanması
 - [ ] Depo-bazlı gerçek stok bakiyesi (bkz. madde 40.H) — şu an `products.current_stock` ürün başına GLOBAL; per-depo bakiye + gerçek "Depo Transfer Fişi/Virman" ekranı bu mimari değişikliği gerektirir
