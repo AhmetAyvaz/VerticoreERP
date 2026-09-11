@@ -15,6 +15,7 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.Supplier;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.SupplierProductMappingRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
@@ -45,6 +46,7 @@ class InboundEDocumentServiceIntegrationTest {
     @Autowired ProductRepository productRepository;
     @Autowired PurchaseInvoiceRepository purchaseInvoiceRepository;
     @Autowired UblXmlBuilder ublXmlBuilder;
+    @Autowired SupplierProductMappingRepository supplierProductMappingRepository;
 
     @MockBean EInvoiceIntegratorClient integratorClient;
 
@@ -191,5 +193,49 @@ class InboundEDocumentServiceIntegrationTest {
         PurchaseInvoice inv = purchaseInvoiceRepository.findById(imported.getCreatedPurchaseInvoiceId()).orElseThrow();
         assertThat(inv.getSupplierId()).isEqualTo(supplier.getId());
         assertThat(inv.getItems().get(0).getProductId()).isEqualTo(product.getId());
+    }
+
+    /**
+     * bkz. PROGRESS madde 161 FAZ 7 (BR-04 - tedarikçi-ürün eşleştirme hafızası). Kullanıcı ilk
+     * belgede GTIN/kod eşleşmeyen bir satır için elle ürün seçtiğinde, bu (tedarikçi, ürün adı) →
+     * ürün eşleştirmesi öğrenilir; AYNI tedarikçiden AYNI ürün adıyla gelen SONRAKİ bir belgede
+     * artık elle seçim yapılmadan OTOMATİK eşleşir (tam eşleşme → AUTO_DRAFTED).
+     */
+    @Test
+    void manualOverrideLearnsSupplierProductMapping_appliedAutomaticallyOnNextDocument() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+
+        // 1) İlk belge: stok kodu/GTIN eşleşmiyor - kullanıcı elle "Gelen Test Ürünü" için ürünü seçer.
+        String uuid1 = UUID.randomUUID().toString();
+        String xml1 = invoiceUbl(uuid1, supplier.getTaxNumber(), "UNKNOWN-" + System.nanoTime());
+        when(integratorClient.fetchInboxXml(anyLong(), any(), eq(uuid1))).thenReturn(xml1);
+        InboundEDocument doc1 = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid1, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+        assertThat(doc1.isAllLinesMatched()).isFalse();
+
+        service.importDocument(COMPANY, doc1.getId(),
+                new InboundEDocumentService.ImportOverrides(supplier.getId(), null, null,
+                        java.util.Map.of(0, product.getId())),
+                99L);
+
+        var mapping = supplierProductMappingRepository
+                .findByCompanyIdAndSupplierIdAndSupplierProductNameIgnoreCase(COMPANY, supplier.getId(), "Gelen Test Ürünü")
+                .orElseThrow();
+        assertThat(mapping.getProductId()).isEqualTo(product.getId());
+        assertThat(mapping.getCreatedBy()).isEqualTo(99L);
+
+        // 2) İkinci belge: AYNI tedarikçi + AYNI ürün adı, YİNE kod eşleşmiyor - ama artık
+        // öğrenilmiş eşleştirme sayesinde OTOMATİK tam eşleşir (elle seçim GEREKMEZ).
+        String uuid2 = UUID.randomUUID().toString();
+        String xml2 = invoiceUbl(uuid2, supplier.getTaxNumber(), "STILL-UNKNOWN-" + System.nanoTime());
+        when(integratorClient.fetchInboxXml(anyLong(), any(), eq(uuid2))).thenReturn(xml2);
+        InboundEDocument doc2 = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid2, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+
+        assertThat(doc2.isAllLinesMatched()).isTrue();
+        assertThat(doc2.getStatus()).isEqualTo(InboundEDocumentStatus.AUTO_DRAFTED);
+        PurchaseInvoice inv2 = purchaseInvoiceRepository.findById(doc2.getCreatedPurchaseInvoiceId()).orElseThrow();
+        assertThat(inv2.getItems().get(0).getProductId()).isEqualTo(product.getId());
     }
 }

@@ -18,13 +18,16 @@ import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.purchase.Supplier;
+import com.serp.domain.purchase.SupplierProductMapping;
 import com.serp.repository.CompanyRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InboundEDocumentRepository;
 import com.serp.repository.ProductBarcodeRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.SupplierProductMappingRepository;
 import com.serp.repository.SupplierRepository;
+import com.serp.service.AuditLogService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.SystemParameterService;
@@ -71,6 +74,8 @@ public class InboundEDocumentService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SystemParameterService systemParameterService;
     private final ObjectMapper objectMapper;
+    private final SupplierProductMappingRepository supplierProductMappingRepository;
+    private final AuditLogService auditLogService;
 
     public InboundEDocumentService(
             InboundEDocumentRepository inboundRepository,
@@ -85,7 +90,9 @@ public class InboundEDocumentService {
             DeliveryNoteRepository deliveryNoteRepository,
             DocumentNumberGenerator documentNumberGenerator,
             SystemParameterService systemParameterService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SupplierProductMappingRepository supplierProductMappingRepository,
+            AuditLogService auditLogService) {
         this.inboundRepository = inboundRepository;
         this.integratorClient = integratorClient;
         this.parser = parser;
@@ -97,6 +104,8 @@ public class InboundEDocumentService {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.supplierProductMappingRepository = supplierProductMappingRepository;
+        this.auditLogService = auditLogService;
         this.systemParameterService = systemParameterService;
         this.objectMapper = objectMapper;
     }
@@ -294,6 +303,18 @@ public class InboundEDocumentService {
         LocalDate dueDate = ov != null ? ov.dueDate() : null;
         Long warehouseId = ov != null ? ov.warehouseId() : null;
 
+        // bkz. PROGRESS madde 161 FAZ 7 - kullanıcının bu içe aktarmada elle seçtiği her satır
+        // ürünü, tedarikçi+ürün-adı eşleştirme hafızasına öğretilir (sonraki gelen e-belgelerde
+        // resolveProductId otomatik uygular).
+        if (!productMap.isEmpty()) {
+            List<ParsedEDocument.Line> lines = parsedLines(doc);
+            for (Map.Entry<Integer, Long> e : productMap.entrySet()) {
+                if (e.getKey() >= 0 && e.getKey() < lines.size()) {
+                    learnSupplierProductMapping(companyId, supplierId, lines.get(e.getKey()).name(), e.getValue(), userId);
+                }
+            }
+        }
+
         if (doc.getDocumentKind() == InboundEDocumentKind.INVOICE) {
             PurchaseInvoice inv = buildDraftPurchaseInvoice(doc, supplierId, warehouseId, dueDate, productMap);
             doc.setCreatedPurchaseInvoiceId(inv.getId());
@@ -356,7 +377,7 @@ public class InboundEDocumentService {
         List<ParsedEDocument.Line> lines = parsedLines(d);
         for (int i = 0; i < lines.size(); i++) {
             ParsedEDocument.Line l = lines.get(i);
-            Long pid = resolveProductId(d.getCompanyId(), l);
+            Long pid = resolveProductId(d.getCompanyId(), d.getMatchedSupplierId(), l);
             String pName = pid == null ? null
                     : productRepository.findById(pid).map(Product::getProductName).orElse(null);
             lineDtos.add(new com.serp.web.dto.InboundEDocumentDto.Line(
@@ -418,7 +439,7 @@ public class InboundEDocumentService {
         List<ParsedEDocument.Line> lines = parsedLines(doc);
         boolean allMatched = !lines.isEmpty();
         for (ParsedEDocument.Line l : lines) {
-            if (resolveProductId(doc.getCompanyId(), l) == null) {
+            if (resolveProductId(doc.getCompanyId(), doc.getMatchedSupplierId(), l) == null) {
                 allMatched = false;
             }
         }
@@ -427,7 +448,7 @@ public class InboundEDocumentService {
                 ? InboundEDocumentStatus.MATCHED : InboundEDocumentStatus.NEW);
     }
 
-    private Long resolveProductId(Long companyId, ParsedEDocument.Line l) {
+    private Long resolveProductId(Long companyId, Long supplierId, ParsedEDocument.Line l) {
         for (String code : new String[] {l.gtin(), l.sellerItemCode(), l.buyerItemCode()}) {
             if (code == null || code.isBlank()) {
                 continue;
@@ -443,7 +464,53 @@ public class InboundEDocumentService {
                 return byBarcode.get().getProductId();
             }
         }
+        // bkz. PROGRESS madde 161 FAZ 7 - GTIN/satıcı-alıcı kodu eşleşmesi BAŞARISIZ olursa,
+        // kullanıcının bu tedarikçi + ürün adı için daha önce ÖĞRETTİĞİ eşleştirmeye bakılır.
+        if (supplierId != null && l.name() != null && !l.name().isBlank()) {
+            return supplierProductMappingRepository
+                    .findByCompanyIdAndSupplierIdAndSupplierProductNameIgnoreCase(companyId, supplierId, l.name().trim())
+                    .map(SupplierProductMapping::getProductId)
+                    .orElse(null);
+        }
         return null;
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 7 - kullanıcı bir e-belge satırı için elle bir ürün seçtiğinde
+     * ({@code importDocument}), bu tedarikçi + ürün adı eşleştirmesi öğrenilir/güncellenir
+     * (upsert) - sonraki gelen e-belgelerde {@link #resolveProductId} otomatik uygular.
+     * Denetim izi {@link AuditLogService} ile AYRICA tutulur (kim/ne zaman/neyi değiştirdi). */
+    private void learnSupplierProductMapping(Long companyId, Long supplierId, String supplierProductName,
+            Long productId, Long userId) {
+        if (supplierId == null || supplierProductName == null || supplierProductName.isBlank() || productId == null) {
+            return;
+        }
+        String name = supplierProductName.trim();
+        SupplierProductMapping existing = supplierProductMappingRepository
+                .findByCompanyIdAndSupplierIdAndSupplierProductNameIgnoreCase(companyId, supplierId, name)
+                .orElse(null);
+        if (existing != null && productId.equals(existing.getProductId())) {
+            return; // zaten aynı eşleştirme - ne DB yazısı ne audit log gereksiz gürültü.
+        }
+        Long previousProductId = existing == null ? null : existing.getProductId();
+        SupplierProductMapping mapping = existing != null ? existing : new SupplierProductMapping();
+        mapping.setCompanyId(companyId);
+        mapping.setSupplierId(supplierId);
+        mapping.setSupplierProductName(name);
+        mapping.setProductId(productId);
+        LocalDateTime now = LocalDateTime.now();
+        if (existing == null) {
+            mapping.setCreatedBy(userId);
+            mapping.setCreatedAt(now);
+        }
+        mapping.setUpdatedBy(userId);
+        mapping.setUpdatedAt(now);
+        supplierProductMappingRepository.save(mapping);
+
+        auditLogService.info(companyId, "SUPPLIER_PRODUCT_MAPPING_LEARNED",
+                "Tedarikçi #" + supplierId + " için '" + name + "' ürün adı eşleştirmesi "
+                        + (previousProductId == null ? "öğrenildi" : previousProductId + " → ")
+                        + productId + " olarak " + (previousProductId == null ? "kaydedildi." : "güncellendi."),
+                "SUPPLIER_PRODUCT_MAPPING", productId, userId);
     }
 
     // ─────────────────────────────── iç: TASLAK belge üretimi ───────────────────────────────
@@ -489,7 +556,7 @@ public class InboundEDocumentService {
         for (int i = 0; i < lines.size(); i++) {
             ParsedEDocument.Line l = lines.get(i);
             Long productId = productMap != null && productMap.get(i) != null
-                    ? productMap.get(i) : resolveProductId(companyId, l);
+                    ? productMap.get(i) : resolveProductId(companyId, supplierId, l);
 
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();
             item.setPurchaseInvoice(invoice);
@@ -554,7 +621,7 @@ public class InboundEDocumentService {
         for (int i = 0; i < lines.size(); i++) {
             ParsedEDocument.Line l = lines.get(i);
             Long productId = productMap != null && productMap.get(i) != null
-                    ? productMap.get(i) : resolveProductId(companyId, l);
+                    ? productMap.get(i) : resolveProductId(companyId, supplierId, l);
             DeliveryNoteItem item = new DeliveryNoteItem();
             item.setDeliveryNote(dn);
             item.setProductId(productId);

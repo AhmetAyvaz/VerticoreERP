@@ -3409,9 +3409,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         (`SourceDocumentService.isService` + `purchaseOrdersForDelivery`). FE:
         `DeliveryNoteFormPage.tsx`'in ürün seçim dropdown'ı da HİZMET kalemleri gizler (hem
         SALES hem PURCHASE yönünde — bir hizmetin fiziksel irsaliyesi hiçbir zaman olmaz).
-  - [ ] **FAZ 7** — `supplier_product_mappings` tablosu (created_by/updated_by/updated_at) —
-        `InboundEDocumentService` GTIN/kod eşleşmesi başarısız olursa önce mapping'e bakar, manuel
-        seçim sonrası otomatik öğrenir; UI'da değişiklik tarihçesi.
+  - [x] **FAZ 7** — `supplier_product_mappings` tablosu (V168 — company_id/supplier_id/
+        supplier_product_name/product_id/created_by/created_at/updated_by/updated_at).
+        `InboundEDocumentService.resolveProductId` artık GTIN/satıcı-alıcı kodu eşleşmesi
+        başarısız olursa mapping'e bakar; `importDocument`'te kullanıcının elle seçtiği her satır
+        için `learnSupplierProductMapping` upsert yapar. Denetim izi: SERP'te zaten var olan genel
+        `audit_logs`/`AuditLogService` REUSE edildi (yeni mekanizma icat edilmedi). UI'da ayrı bir
+        "değişiklik tarihçesi" ekranı bu turda YAPILMADI (audit_logs sorgulanabilir durumda,
+        kapsam dışı bırakıldı — küçük, ayrı bir FE eklentisi olarak ileride yapılabilir).
   - [ ] **FAZ 8** — Tutar toleransı: Sistem Ayarları'na Max Tutar/Max Yüzde toleransı; tolerans
         altındaki fark otomatik fark hesabına, üstündeki fark manuel onay ister.
   - [ ] **FAZ 9** — Uçtan uca test + tam test suite + deploy.
