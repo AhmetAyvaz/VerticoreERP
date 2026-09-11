@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.common.PartyType;
 import com.serp.domain.deliverynote.DeliveryNote;
 import com.serp.domain.deliverynote.DeliveryNoteItem;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
@@ -14,6 +15,7 @@ import com.serp.domain.sales.PaymentType;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.InvoiceRepository;
+import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
@@ -55,6 +57,7 @@ public class DeliveryNoteToInvoiceService {
     private final PurchaseInvoiceService purchaseInvoiceService;
     private final OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
+    private final PartyAddressRepository partyAddressRepository;
 
     private static final String SALES_SCREEN_KEY = "sales.invoices.form";
     private static final String PURCHASE_SCREEN_KEY = "purchases.invoices.form";
@@ -71,7 +74,8 @@ public class DeliveryNoteToInvoiceService {
             SalesRuleValidationService salesRuleValidationService,
             PurchaseInvoiceService purchaseInvoiceService,
             OrderReferenceValidator orderReferenceValidator,
-            com.serp.service.pricing.DocumentPricingService documentPricingService) {
+            com.serp.service.pricing.DocumentPricingService documentPricingService,
+            PartyAddressRepository partyAddressRepository) {
         this.orderReferenceValidator = orderReferenceValidator;
         this.documentPricingService = documentPricingService;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -84,6 +88,29 @@ public class DeliveryNoteToInvoiceService {
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.salesRuleValidationService = salesRuleValidationService;
         this.purchaseInvoiceService = purchaseInvoiceService;
+        this.partyAddressRepository = partyAddressRepository;
+    }
+
+    /** bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-2 - İrsaliye→Fatura dönüşümünde ÖNCEDEN
+     * {@code billingAddressId} hiç set edilmiyordu (manuel fatura formunda - bkz.
+     * SalesInvoiceController#create satır 422 - zaten dolduruluyordu); sonuç: GİB'e giden
+     * UBL XML'inde alıcı posta adresi (sokak/il/ilçe/posta kodu) "-" ile gidiyordu. Müşterinin
+     * "varsayılan fatura adresi" (isDefaultBilling=true) otomatik çözümlenir; birden fazla
+     * veya hiç varsayılan yoksa null kalır (mevcut davranış - kullanıcı fatura ekranından
+     * sonradan elle seçebilir).
+     */
+    private Long resolveDefaultBillingAddressId(Long companyId, Long customerId) {
+        if (customerId == null) {
+            return null;
+        }
+        return partyAddressRepository
+                .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
+                        companyId, PartyType.CUSTOMER, customerId)
+                .stream()
+                .filter(a -> Boolean.TRUE.equals(a.getIsDefaultBilling()))
+                .findFirst()
+                .map(com.serp.domain.common.PartyAddress::getId)
+                .orElse(null);
     }
 
     /**
@@ -164,6 +191,9 @@ public class DeliveryNoteToInvoiceService {
                         first.getCompanyId(), "SALES_INV_NUMBERING_FORMAT", "FAT", invoiceRepository.count() + 1));
         invoice.setCustomerId(first.getPartyId());
         invoice.setWarehouseId(first.getWarehouseId());
+        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-2 - müşterinin varsayılan fatura adresi
+        // otomatik çözümlenir (bkz. resolveDefaultBillingAddressId javadoc'u).
+        invoice.setBillingAddressId(resolveDefaultBillingAddressId(first.getCompanyId(), first.getPartyId()));
         // bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing & Driver Management
         // Architecture" master prompt bölüm 4 - "Tarih Otomatik Senkronizasyonu": irsaliye(ler)
         // in tarihi faturaya OTOMATİK aktarılır, "tarih seçimi kullanıcı inisiyatifine

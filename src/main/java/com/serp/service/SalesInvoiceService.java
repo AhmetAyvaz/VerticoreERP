@@ -374,6 +374,22 @@ public class SalesInvoiceService {
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
         Customer customer = invoice.getCustomerId() == null ? null : customerRepository.findById(invoice.getCustomerId()).orElse(null);
+
+        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - Uyumsoft geçersiz VKN/TCKN'yi anlaşılmaz
+        // "lütfen fatura alıcısını en az iki karakter olarak belirtiniz" hatasıyla reddediyor;
+        // entegratöre gitmeden ÖNCE MOD-11/VKN sağlama basamağı yerelde doğrulanır, net Türkçe
+        // hata `efaturaSendError`'a yazılıp (istisna FIRLATILMADAN, mevcut ilkeyle AYNI) erken
+        // dönülür - hem gereksiz round-trip hem kafa karıştırıcı hata mesajı önlenir.
+        if (customer != null && customer.getTaxNumber() != null) {
+            String tn = customer.getTaxNumber().trim();
+            if ((tn.matches("\\d{10}") || tn.matches("\\d{11}")) && !TcknValidator.isValidTcknOrVkn(tn)) {
+                invoice.setEfaturaSendError(
+                        "Alıcının VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
+                        + "GİB'e gönderilmeden önce müşteri kartındaki VKN/TCKN'yi düzeltin.");
+                return invoiceRepository.save(invoice);
+            }
+        }
+
         PartyAddress billing = invoice.getBillingAddressId() == null
                 ? null
                 : partyAddressRepository

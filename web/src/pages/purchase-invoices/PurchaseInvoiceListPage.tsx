@@ -193,11 +193,26 @@ export function PurchaseInvoiceListPage() {
 
   /** bkz. InvoiceListPage.tsx onSendToGib ile AYNI - eski ayrı "Sorgula" -&gt;
    * /efatura/inbox yönlendirmesi KALDIRILDI, backend gerçek entegratör gönderimini SENKRON
-   * yapar. */
-  const onSendToGib = (invoice: PurchaseInvoice) =>
-    withError(async () => {
-      await apiClient.post(`/api/purchases/invoices/${invoice.id}/send-to-gib`)
-    }, "Fatura GİB'e gönderilemedi", `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.`)
+   * yapar. bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-1 - backend entegratör reddinde exception
+   * atmaz (HTTP 200 + efaturaSendError), bu yüzden response gövdesi kontrol edilmeden
+   * "Başarılı" gösterilemez. */
+  const onSendToGib = async (invoice: PurchaseInvoice) => {
+    try {
+      const resp = await apiClient.post<PurchaseInvoice>(`/api/purchases/invoices/${invoice.id}/send-to-gib`)
+      if (resp.data?.efaturaSendError) {
+        showNotification({
+          type: 'error',
+          title: 'Uyumsoft Reddetti',
+          message: `${invoice.invoiceNumber}: ${resp.data.efaturaSendError}`,
+        })
+      } else {
+        showNotification({ type: 'success', title: 'Başarılı', message: `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.` })
+      }
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? "Fatura GİB'e gönderilemedi" })
+    }
+  }
 
   /** bkz. InvoiceListPage.tsx onSorgula ile AYNI (E-Dönüşüm master promptu bölüm 3/4). */
   const [sorgulaBusyId, setSorgulaBusyId] = useState<number | null>(null)

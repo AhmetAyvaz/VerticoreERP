@@ -3291,6 +3291,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   (SendProducerReceipt) XML üreticileri ✅** (yaşam döngüsü TASLAK-first ✅).
   **Kalan**: canlı GİB Şematron doğrulaması (e-SMM/e-Müstahsil ilk canlı deneme); Mali Mühür/e-imza
   (Uyumsoft tarafında).
+- [ ] GİB Gönderimi & Belge Dönüştürme Denetimi — Bug Düzeltmeleri (madde 159; bkz.
+      `GIB_GONDERIM_DENETIM_RAPORU.md` — kullanıcı isteğiyle önce denetim/test senaryosu raporu
+      çıkarıldı, ardından düzeltme onayı alındı):
+  - [x] BUG-1 (kritik): Fatura/İrsaliye liste ekranlarında "GİB'e Gönder" sahte başarı toast'ı
+        — `InvoiceListPage.tsx`/`PurchaseInvoiceListPage.tsx`/`DeliveryNoteListPage.tsx`
+        `onSendToGib` artık response gövdesindeki `efaturaSendError`/`gibErrorMessage`'ı
+        kontrol edip Uyumsoft reddettiğinde kırmızı "Uyumsoft Reddetti" toast'ı gösteriyor.
+  - [x] BUG-2 (yüksek): `DeliveryNoteToInvoiceService.convertToSalesInvoice` artık müşterinin
+        varsayılan fatura adresini (`isDefaultBilling=true`) otomatik çözüp `billingAddressId`'ye
+        yazıyor (`resolveDefaultBillingAddressId`, yeni `PartyAddressRepository` bağımlılığı).
+  - [x] BUG-3 (yüksek): `BelgeCagirModal.doImport()` artık aktif sekme yerine TÜM `groups`'u
+        tarıyor (sekmeler arası sessiz veri kaybı giderildi); `amounts` anahtarına `sourceType`
+        eklendi (id çakışma riski de giderildi).
+  - [x] BULGU-4: `sendToGib` öncesi yerel VKN/TCKN checksum ön-kontrolü eklendi
+        (`SalesInvoiceService`/`PurchaseInvoiceService`/`DeliveryNoteService` — istisna
+        FIRLATMADAN mevcut `efaturaSendError`/`gibErrorMessage` ilkesiyle net Türkçe mesaj).
+        Tek seferlik toplu denetim ucu: `GET /api/admin/data-audit/tax-identities`
+        (`DataQualityAuditService` + `DataQualityAuditController`, ADMIN/MANAGER).
+  - [x] Kozmetik: İrsaliye sorgulama ekranında gönderimden sonraki 90 sn içinde "az önce
+        gönderildi, birkaç dakika sonra tekrar deneyin" yumuşak mesajı (`DeliveryNoteListPage.tsx`).
+  - [ ] BULGU-5 (kod dışı, operasyonel): Şirket profili (id=1) hâlâ "Demo Ticaret A.Ş."
+        placeholder — canlı gönderim öncesi kullanıcı tarafından gerçek verilerle güncellenmeli
+        (kod değişikliği gerektirmiyor, dağıtım checklist maddesi).
 - [ ] Çoklu döviz desteği
 - [ ] Tam ekran-bazlı RBAC
 - [ ] Çoklu şirket geçişi

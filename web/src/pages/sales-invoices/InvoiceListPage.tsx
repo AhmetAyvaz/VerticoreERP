@@ -240,11 +240,28 @@ export function InvoiceListPage() {
   /** bkz. kullanıcının "GİB'e Gönder butonuna basıldığında... yönlendirmeleri kaldır...
    * entegratöre POST" talimatı - artık sayfa değiştirmez (eski ayrı "Sorgula" -&gt;
    * /efatura/outbox yönlendirmesi KALDIRILDI), backend gerçek entegratör gönderimini
-   * SENKRON yapar; sonuç (PENDING veya efaturaSendError'lı NONE) doğrudan bu listede görünür. */
-  const onSendToGib = (invoice: Invoice) =>
-    withError(async () => {
-      await apiClient.post(`/api/sales/invoices/${invoice.id}/send-to-gib`)
-    }, "Fatura GİB'e gönderilemedi", `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.`)
+   * SENKRON yapar; sonuç (PENDING veya efaturaSendError'lı NONE) doğrudan bu listede görünür.
+   * bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-1 - backend entegratör reddinde ASLA exception
+   * atmaz (HTTP 200 + efaturaSendError alanı, kullanıcı tekrar deneyebilsin diye); bu yüzden
+   * HTTP çağrısının başarıyla dönmesi GİB'in belgeyi KABUL ETTİĞİ anlamına gelmez - response
+   * gövdesindeki efaturaSendError kontrol edilmeden "Başarılı" gösterilemez. */
+  const onSendToGib = async (invoice: Invoice) => {
+    try {
+      const resp = await apiClient.post<Invoice>(`/api/sales/invoices/${invoice.id}/send-to-gib`)
+      if (resp.data?.efaturaSendError) {
+        showNotification({
+          type: 'error',
+          title: 'Uyumsoft Reddetti',
+          message: `${invoice.invoiceNumber}: ${resp.data.efaturaSendError}`,
+        })
+      } else {
+        showNotification({ type: 'success', title: 'Başarılı', message: `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.` })
+      }
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? "Fatura GİB'e gönderilemedi" })
+    }
+  }
 
   /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3/4 - "CEVAP_BEKLENIYOR: [Sorgula]":
    * entegratörden GERÇEK son durumu çeker; sayfa DEĞİŞTİRMEZ (eski ayrı Outbox/Inbox

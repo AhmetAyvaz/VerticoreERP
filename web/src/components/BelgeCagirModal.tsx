@@ -114,13 +114,16 @@ export function BelgeCagirModal({
   }, [targetType, customerId, currency])
 
   const group = groups[activeTab]
-  const key = (docId: number, lineId: number) => `${docId}:${lineId}`
+  // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-3 - anahtar sourceType İÇERMİYORDU: Sipariş ve
+  // İrsaliye tabloları ayrı id-sekansları kullandığından aynı sayısal id'ye sahip bir sipariş
+  // ile bir irsaliye state'i çakışabiliyordu. sourceType eklendi.
+  const key = (sourceType: string, docId: number, lineId: number) => `${sourceType}:${docId}:${lineId}`
 
-  const toggleLine = (doc: Doc, line: Line, on: boolean) => {
+  const toggleLine = (g: Group, doc: Doc, line: Line, on: boolean) => {
     setAmounts((prev) => {
       const next = { ...prev }
-      if (on) next[key(doc.id, line.sourceLineId)] = String(netRemaining(line))
-      else delete next[key(doc.id, line.sourceLineId)]
+      if (on) next[key(g.sourceType, doc.id, line.sourceLineId)] = String(netRemaining(line))
+      else delete next[key(g.sourceType, doc.id, line.sourceLineId)]
       return next
     })
   }
@@ -131,7 +134,7 @@ export function BelgeCagirModal({
     for (const g of groups) {
       for (const d of g.documents) {
         for (const l of d.lines) {
-          const v = Number(amounts[key(d.id, l.sourceLineId)] ?? NaN)
+          const v = Number(amounts[key(g.sourceType, d.id, l.sourceLineId)] ?? NaN)
           if (v > 0) {
             count++
             total += v * Number(l.unitPrice ?? 0)
@@ -142,41 +145,47 @@ export function BelgeCagirModal({
     return { count, total }
   }, [amounts, groups])
 
+  /** bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-3 - ÖNCEDEN yalnızca aktif sekmenin (`group`)
+   * belgeleri taranıyordu; kullanıcı birden fazla sekmede (örn. fatura hedefinde "Açık
+   * İrsaliyeler" + "Açık Siparişler") kalem işaretleyip kaydettiğinde, aktif OLMAYAN
+   * sekmedeki seçimler sessizce kayboluyordu - alttaki "Seçilen kalem" sayacı ise TÜM
+   * sekmelerin toplamını gösterdiği için kullanıcı bunu fark edemiyordu. Artık TÜM `groups`
+   * taranır, sayaçla davranış birebir tutarlı. */
   const doImport = () => {
     setError(null)
-    const g = group
-    if (!g) return
     const out: ImportedLine[] = []
-    for (const d of g.documents) {
-      for (const l of d.lines) {
-        const v = Number(amounts[key(d.id, l.sourceLineId)] ?? 0)
-        if (v <= 0) continue
-        if (v > netRemaining(l) + 1e-9) {
-          setError(`${l.productName ?? 'Kalem'}: aktarılacak miktar kalan (${nf(netRemaining(l))}) miktarını aşamaz.`)
-          return
+    for (const g of groups) {
+      for (const d of g.documents) {
+        for (const l of d.lines) {
+          const v = Number(amounts[key(g.sourceType, d.id, l.sourceLineId)] ?? 0)
+          if (v <= 0) continue
+          if (v > netRemaining(l) + 1e-9) {
+            setError(`${l.productName ?? 'Kalem'}: aktarılacak miktar kalan (${nf(netRemaining(l))}) miktarını aşamaz.`)
+            return
+          }
+          out.push({
+            sourceType: g.sourceType as SourceKind,
+            documentId: d.id,
+            documentNumber: d.number,
+            sourceLineId: l.sourceLineId,
+            productId: l.productId,
+            productName: l.productName,
+            stockCode: l.stockCode,
+            unit: l.unit,
+            unitPrice: l.unitPrice,
+            vatRate: l.vatRate,
+            discountRate: l.discountRate,
+            discount2: l.discount2,
+            discount3: l.discount3,
+            discountAmount: l.discountAmount,
+            lotNo: l.lotNo,
+            serialNo: l.serialNo,
+            expiryDate: l.expiryDate,
+            lineNote: l.lineNote,
+            quantity: v,
+            remainingQuantity: l.remainingQuantity,
+          })
         }
-        out.push({
-          sourceType: g.sourceType as SourceKind,
-          documentId: d.id,
-          documentNumber: d.number,
-          sourceLineId: l.sourceLineId,
-          productId: l.productId,
-          productName: l.productName,
-          stockCode: l.stockCode,
-          unit: l.unit,
-          unitPrice: l.unitPrice,
-          vatRate: l.vatRate,
-          discountRate: l.discountRate,
-          discount2: l.discount2,
-          discount3: l.discount3,
-          discountAmount: l.discountAmount,
-          lotNo: l.lotNo,
-          serialNo: l.serialNo,
-          expiryDate: l.expiryDate,
-          lineNote: l.lineNote,
-          quantity: v,
-          remainingQuantity: l.remainingQuantity,
-        })
       }
     }
     if (!out.length) {
@@ -259,7 +268,7 @@ export function BelgeCagirModal({
                         </thead>
                         <tbody>
                           {doc.lines.map((l) => {
-                            const k = key(doc.id, l.sourceLineId)
+                            const k = key(group.sourceType, doc.id, l.sourceLineId)
                             const checked = amounts[k] !== undefined
                             // bkz. PROGRESS madde 155 FAZ 10 — kalan = DTO kalanı − formdaki mevcut miktar.
                             const rem = netRemaining(l)
@@ -272,7 +281,7 @@ export function BelgeCagirModal({
                                     type="checkbox"
                                     checked={checked}
                                     disabled={done}
-                                    onChange={(e) => toggleLine(doc, l, e.target.checked)}
+                                    onChange={(e) => toggleLine(group, doc, l, e.target.checked)}
                                   />
                                 </td>
                                 <td>

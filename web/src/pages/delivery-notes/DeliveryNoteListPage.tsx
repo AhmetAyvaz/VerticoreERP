@@ -217,10 +217,17 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     if (note.id == null || sorgulaLoadingIds.has(note.id)) return
     setSorgulaLoadingIds((prev) => new Set(prev).add(note.id!))
     try {
-      await apiClient.post(`/api/delivery-notes/${note.id}/send-to-gib`)
+      // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-1 - backend entegratör reddinde exception
+      // atmaz (HATA_ALINDI + gibErrorMessage ile HTTP 200 döner), bu yüzden response gövdesi
+      // kontrol edilmeden "Başarılı" gösterilemez.
+      const sendResp = await apiClient.post<DeliveryNote>(`/api/delivery-notes/${note.id}/send-to-gib`)
       const res = await apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction } })
       setNotes(res.data)
-      showNotification({ type: 'success', title: "GİB'e Gönderildi", message: `${note.deliveryNoteNumber} numaralı irsaliye entegratöre gönderildi.` })
+      if (sendResp.data?.gibErrorMessage) {
+        showNotification({ type: 'error', title: 'Uyumsoft Reddetti', message: `${note.deliveryNoteNumber}: ${sendResp.data.gibErrorMessage}` })
+      } else {
+        showNotification({ type: 'success', title: "GİB'e Gönderildi", message: `${note.deliveryNoteNumber} numaralı irsaliye entegratöre gönderildi.` })
+      }
     } catch (err: any) {
       showNotification({ type: 'error', title: "GİB'e Gönderilemedi", message: err.response?.data?.message ?? "İrsaliye GİB'e gönderilemedi" })
     } finally {
@@ -244,7 +251,18 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       setNotes(res.data)
       showNotification({ type: 'success', title: 'Sorgulandı', message: `${note.deliveryNoteNumber} numaralı irsaliyenin durumu güncellendi.` })
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'İrsaliye sorgulanamadı' })
+      // bkz. GIB_GONDERIM_DENETIM_RAPORU.md "kozmetik" öneri - Uyumsoft test ortamı gönderimden
+      // hemen sonra sorgulanınca indeksleme gecikmesi nedeniyle kısa süre hata dönebilir (bu bir
+      // sistem hatası değil); gönderimden 90 saniyeden az süre geçmişse daha yumuşak bir mesaj.
+      const sentAt = note.integratorSentAt ? new Date(note.integratorSentAt).getTime() : null
+      const justSent = sentAt != null && Date.now() - sentAt < 90_000
+      showNotification({
+        type: 'error',
+        title: 'Sorgulanamadı',
+        message: justSent
+          ? `${note.deliveryNoteNumber} az önce gönderildi, Uyumsoft'un kaydı işlemesi birkaç dakika sürebilir - lütfen kısa süre sonra tekrar deneyin.`
+          : err.response?.data?.message ?? 'İrsaliye sorgulanamadı',
+      })
     } finally {
       setSorgulaLoadingIds((prev) => {
         const next = new Set(prev)

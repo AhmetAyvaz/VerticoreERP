@@ -238,6 +238,20 @@ public class PurchaseInvoiceService {
                 .findById(invoice.getCompanyId())
                 .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
         Supplier supplier = invoice.getSupplierId() == null ? null : supplierRepository.findById(invoice.getSupplierId()).orElse(null);
+
+        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - SalesInvoiceService#sendToGib ile AYNI
+        // ön-kontrol: Uyumsoft geçersiz VKN/TCKN'yi anlaşılmaz bir hatayla reddeder; entegratöre
+        // gitmeden önce yerelde MOD-11/VKN sağlama basamağı doğrulanır.
+        if (supplier != null && supplier.getTaxNumber() != null) {
+            String tn = supplier.getTaxNumber().trim();
+            if ((tn.matches("\\d{10}") || tn.matches("\\d{11}")) && !TcknValidator.isValidTcknOrVkn(tn)) {
+                invoice.setEfaturaSendError(
+                        "Tedarikçinin VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
+                        + "GİB'e gönderilmeden önce tedarikçi kartındaki VKN/TCKN'yi düzeltin.");
+                return purchaseInvoiceRepository.save(invoice);
+            }
+        }
+
         PartyAddress supplierAddr = invoice.getSupplierId() == null
                 ? null
                 : partyAddressRepository

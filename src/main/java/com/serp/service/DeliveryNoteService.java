@@ -333,6 +333,20 @@ public class DeliveryNoteService {
                 new UblXmlBuilder.Party(company.getTaxNumber(), company.getName(), company.getTaxOffice(), company.getAddress());
         UblXmlBuilder.Party counterpartyParty = resolveCounterparty(dn);
 
+        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - Sales/PurchaseInvoiceService#sendToGib
+        // ile AYNI ön-kontrol: Uyumsoft geçersiz VKN/TCKN'yi anlaşılmaz bir hatayla reddeder;
+        // entegratöre gitmeden önce yerelde MOD-11/VKN sağlama basamağı doğrulanır.
+        if (counterpartyParty != null && counterpartyParty.taxNumber() != null) {
+            String tn = counterpartyParty.taxNumber().trim();
+            if ((tn.matches("\\d{10}") || tn.matches("\\d{11}")) && !TcknValidator.isValidTcknOrVkn(tn)) {
+                dn.setState(DeliveryNoteState.HATA_ALINDI);
+                dn.setGibErrorMessage(
+                        "Karşı tarafın VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
+                        + "GİB'e gönderilmeden önce cari karttaki VKN/TCKN'yi düzeltin.");
+                return deliveryNoteRepository.save(dn);
+            }
+        }
+
         Map<Long, Product> productsById = new HashMap<>();
         for (DeliveryNoteItem item : dn.getItems()) {
             if (item.getProductId() != null && !productsById.containsKey(item.getProductId())) {
