@@ -130,6 +130,43 @@ class DeliveryNoteToInvoiceIntegrationTest {
         assertThat(reloadedAfterApprove.getStatus()).isEqualTo(DeliveryNoteStatus.OPEN);
         assertThat(reloadedAfterApprove.getItems().get(0).getInvoicedQuantity()).isEqualByComparingTo("4");
         assertThat(reloadedAfterApprove.getItems().get(0).getRemainingInvoiceQuantity()).isEqualByComparingTo("6");
+
+        // bkz. PROGRESS madde 161 FAZ 4 - kısmen (4/10) faturalanmış bu irsaliye artık status=OPEN
+        // olsa bile TAMAMEN iptal edilemez (aksi halde zaten kesilmiş faturanın kaynak izi
+        // geçersiz bir irsaliyeye işaret ederdi).
+        assertThat(reloadedAfterApprove.getStatus()).isEqualTo(DeliveryNoteStatus.OPEN);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> deliveryNoteService.cancel(savedNote.getId()))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 4 - hiç faturalanmamış (invoiced_quantity=0) bir irsaliyenin
+     * hâlâ normal şekilde iptal edilebildiğinin regresyon güvencesi (yukarıdaki testin tersi). */
+    @Test
+    void cancel_deliveryNoteWithNoInvoicedQuantity_stillSucceeds() {
+        Supplier supplier = persistSupplier("TED-DN-2");
+        Product product = persistProduct("URN-PDN-2");
+        Warehouse warehouse = persistWarehouse();
+
+        DeliveryNote deliveryNote = new DeliveryNote();
+        deliveryNote.setCompanyId(COMPANY_ID);
+        deliveryNote.setDirection(Direction.PURCHASE);
+        deliveryNote.setDeliveryNoteNumber("GIRS-TEST-002");
+        deliveryNote.setPartyType(PartyType.SUPPLIER);
+        deliveryNote.setPartyId(supplier.getId());
+        deliveryNote.setWarehouseId(warehouse.getId());
+        deliveryNote.setDeliveryDate(LocalDate.now());
+        deliveryNote.setSource(DocumentSource.STANDARD);
+
+        DeliveryNoteItem item = new DeliveryNoteItem();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal("10"));
+        item.setUnitPrice(new BigDecimal("40.00"));
+        item.setDeliveryNote(deliveryNote);
+        deliveryNote.getItems().add(item);
+
+        DeliveryNote savedNote = deliveryNoteService.create(deliveryNote);
+        DeliveryNote cancelled = deliveryNoteService.cancel(savedNote.getId());
+        assertThat(cancelled.getStatus()).isEqualTo(DeliveryNoteStatus.CANCELLED);
     }
 
     @Test

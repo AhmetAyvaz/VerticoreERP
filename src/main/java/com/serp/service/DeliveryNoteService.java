@@ -142,6 +142,20 @@ public class DeliveryNoteService {
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
         }
+        // bkz. PROGRESS madde 161 FAZ 4 - kısmi faturalanmış (madde 155 FAZ 3 / madde 161 FAZ 1-2
+        // "Belge Çağır" ile bazı kalemleri zaten faturalanmış, geri kalanı OPEN kalan) bir
+        // irsaliye TAMAMEN iptal edilemez - aksi halde zaten kesilmiş faturanın kaynak izi
+        // (source_delivery_note_item_id) geçersiz bir irsaliyeye işaret eder, stok/miktar takibi
+        // bozulur. Yalnızca HİÇ faturalanmamış (tüm kalemlerin invoiced_quantity=0) irsaliyeler
+        // iptal edilebilir; kısmen faturalanmış irsaliyenin kalan (faturalanmamış) kısmı için
+        // "Kısmi İptal" ayrı bir özellik (henüz yok) gerektirir.
+        boolean anyInvoiced = deliveryNote.getItems().stream()
+                .anyMatch(i -> i.getInvoicedQuantity() != null && i.getInvoicedQuantity().signum() > 0);
+        if (anyInvoiced) {
+            throw new BusinessRuleViolationException(
+                    "Kısmen de olsa faturalanmış bir irsaliye tamamen iptal edilemez: id=" + deliveryNoteId
+                            + ". Yalnızca faturalanmamış kalemleri olan irsaliyeler iptal edilebilir.");
+        }
         // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - yeni 5
         // statülük modelde TEK stoksuz durum TASLAK'tır (eskiden TASLAK+ONAY_BEKLIYOR ikisi de
         // stoksuzdu, ONAY_BEKLIYOR artık ayrı bir statü olarak YOK - bkz. DeliveryNoteState).

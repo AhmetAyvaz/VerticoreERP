@@ -3391,8 +3391,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         dönüşümü + denetim izi. `DELIVERY_NOTE`'ın kendi para birimi olmadığından (lojistik belge)
         ORDER→DELIVERY_NOTE ve DELIVERY_NOTE→INVOICE yollarında kur dönüşümü kapsam dışı bırakıldı
         (mimari olarak gereksiz). BelgeCagirModal'da 🔁 dönüşüm ipucu satırı.
-  - [ ] **FAZ 4** — Kısmi faturalanmış irsaliye tam iptal edilemez kuralı (yalnız faturalanmamış
-        kalan kısım için kısmi iptal/düzeltme irsaliyesi).
+  - [x] **FAZ 4** — Kısmi faturalanmış irsaliye tam iptal edilemez kuralı. Gerçek bug bulundu:
+        FAZ 1-3'ün kendi yan etkisi — kısmi faturalama irsaliyeyi KASITLI OPEN bırakıyor (kalan
+        sonra çekilsin diye), ama `DeliveryNoteService.cancel()` yalnızca `status==OPEN`
+        kontrol ediyordu, yani kısmen faturalanmış bir irsaliye İPTAL EDİLEBİLİYORDU (SALES ve
+        PURCHASE ikisinde de). Düzeltme: `cancel()`'a `items.anyMatch(invoicedQuantity>0) →
+        BusinessRuleViolationException` guard'ı eklendi. "Kısmi İptal" (yalnız faturalanmamış
+        kalanı iptal eden düzeltme irsaliyesi) ayrı, daha büyük bir özellik — kapsam dışı
+        bırakıldı, şimdilik yalnızca güvenlik kilidi var.
   - [ ] **FAZ 5** — ETTN/duplicate e-belge korumasının CANCELLED durumda da tekilliğini koruduğunun
         doğrulanması (mevcut `ux_inbound_edoc_company_uuid` WHERE'siz UNIQUE — muhtemelen zaten
         doğru, test ile teyit).
