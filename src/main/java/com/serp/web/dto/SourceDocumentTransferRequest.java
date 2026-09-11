@@ -1,5 +1,6 @@
 package com.serp.web.dto;
 
+import com.serp.domain.common.Direction;
 import com.serp.service.SourceDocumentService.TargetType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -21,6 +22,8 @@ import lombok.Setter;
 public class SourceDocumentTransferRequest {
 
     private TargetType targetType;
+    /** bkz. PROGRESS madde 161 FAZ 1 - satın alma paritesi; null ise SALES (geriye dönük uyum). */
+    private Direction direction;
     private Long warehouseId;
     private LocalDate documentDate;
     private List<Selection> selections = new ArrayList<>();

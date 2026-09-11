@@ -2,13 +2,14 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { DeliveryNote, Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
+import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
+import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -67,11 +68,14 @@ export function PurchaseInvoiceFormPage() {
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const { showNotification } = useNotification()
-  // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48).
-  const [showWaybillInfo, setShowWaybillInfo] = useState(false)
+  // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48) - waybillNumber/Date
+  // artık sessiz taşıma alanları (madde 155 FAZ 10 §2.B ile SİMETRİK, madde 161 FAZ 2): görünür
+  // "İrsaliye Bilgisi Ekle" bloğu KALDIRILDI, seçim artık "Belge Çağır" ile yapılır.
   const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
-  // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A (satın alma tarafında simetrik uygulama).
-  const [openDeliveryNotes, setOpenDeliveryNotes] = useState<DeliveryNote[]>([])
+  // bkz. PROGRESS madde 161 FAZ 2 - "Belge Çağır" ile irsaliyesiz doğrudan sipariş(ler)den
+  // çağrılan kalemlerin sipariş id'leri (SalesInvoiceFormPage.selectedOrderIds ile AYNI).
+  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
+  const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // SalesInvoiceFormPage.tsx ile AYNI Salt Okunur ilkesi.
   const [invoiceStatus, setInvoiceStatus] = useState<string | undefined>(undefined)
@@ -91,7 +95,6 @@ export function PurchaseInvoiceFormPage() {
     setWaybillNumber(prefill.waybillNumber ?? '')
     setWaybillDate(prefill.waybillDate ?? '')
     setCurrency(prefill.currency ?? 'TRY')
-    setShowWaybillInfo(true)
     setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
     setItems(prefill.items.length ? prefill.items.map((it) => ({ ...emptyItem, ...it })) : [{ ...emptyItem }])
     if (!editId) formReadyRef.current = true
@@ -120,27 +123,7 @@ export function PurchaseInvoiceFormPage() {
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
-    apiClient.get<DeliveryNote[]>('/api/delivery-notes', { params: { direction: 'PURCHASE' } }).then((res) => setOpenDeliveryNotes(res.data))
   }, [])
-
-  const supplierOpenDeliveryNotes = openDeliveryNotes.filter(
-    (n) => n.status === 'OPEN' && supplierId !== '' && n.partyId === supplierId,
-  )
-
-  const onWaybillSelect = (id: string) => {
-    if (!id) {
-      setSourceDeliveryNoteIds(undefined)
-      setWaybillNumber('')
-      setWaybillDate('')
-      return
-    }
-    const note = supplierOpenDeliveryNotes.find((n) => String(n.id) === id)
-    if (!note) return
-    setSourceDeliveryNoteIds([note.id!])
-    setWaybillNumber(note.deliveryNoteNumber ?? '')
-    setWaybillDate(note.deliveryDate)
-    setInvoiceDate(note.deliveryDate)
-  }
 
   useEffect(() => {
     if (!editId) return
@@ -153,7 +136,6 @@ export function PurchaseInvoiceFormPage() {
       setInvoiceType(inv.invoiceType ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
       setWaybillDate(inv.waybillDate ?? '')
-      setShowWaybillInfo(!!inv.waybillNumber || !!inv.linkedDeliveryNoteId)
       if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setContractNumber(inv.contractNumber ?? '')
@@ -259,13 +241,16 @@ export function PurchaseInvoiceFormPage() {
         dueDate: dueDate || undefined,
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
         invoiceType: invoiceTypeActive ? invoiceType || undefined : undefined,
-        waybillNumber: showWaybillInfo ? waybillNumber || undefined : undefined,
-        waybillDate: showWaybillInfo ? waybillDate || undefined : undefined,
+        waybillNumber: waybillNumber || undefined,
+        waybillDate: waybillDate || undefined,
         orderNumber: orderNumberActive ? orderNumber || undefined : undefined,
         contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
         sourceDeliveryNoteIds,
+        // bkz. PROGRESS madde 161 FAZ 2 - "Belge Çağır" ile irsaliyesiz doğrudan sipariş(ler)den
+        // çağrılan kalemler; backend purchase_order_invoices join satırlarını kurar.
+        sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
         items: items.filter((it) => it.productId),
       }
       if (editId) {
@@ -300,7 +285,72 @@ export function PurchaseInvoiceFormPage() {
           <ArrowLeft size={16} /> Listeye Don
         </button>
         <h2 style={{ margin: 0 }}>{editId ? `Satin Alma Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satin Alma Faturasi'}</h2>
+        {/* bkz. PROGRESS madde 161 FAZ 2 - SalesInvoiceFormPage/DeliveryNoteFormPage ile AYNI
+            "Belge Çağır" (SourceDocumentService/BelgeCagirModal) paritesi. */}
+        {!isReadOnly && (
+          <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => setBelgeCagirOpen(true)}>
+            🔗 Belge Çağır
+          </button>
+        )}
       </div>
+      {belgeCagirOpen && (
+        <BelgeCagirModal
+          targetType="INVOICE"
+          customerId={supplierId || null}
+          currency={currency}
+          direction="PURCHASE"
+          importedQtyByLineId={items.reduce<Record<number, number>>((acc, it) => {
+            const sid = it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId
+            if (sid) acc[sid] = (acc[sid] ?? 0) + (Number(it.quantity) || 0)
+            return acc
+          }, {})}
+          onClose={() => setBelgeCagirOpen(false)}
+          onImported={(imported) => {
+            setBelgeCagirOpen(false)
+            const orderIds = new Set<number>()
+            const dnIds = new Set<number>()
+            imported.forEach((im) => {
+              if (im.sourceType === 'ORDER') orderIds.add(im.documentId)
+              else if (im.sourceType === 'DELIVERY_NOTE') dnIds.add(im.documentId)
+            })
+            if (orderIds.size) setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...orderIds])))
+            if (dnIds.size) {
+              setSourceDeliveryNoteIds((prev) => Array.from(new Set([...(prev ?? []), ...dnIds])))
+              const firstDn = imported.find((im) => im.sourceType === 'DELIVERY_NOTE')
+              if (firstDn) setWaybillNumber(firstDn.documentNumber)
+            }
+            setItems((prev) => {
+              const base = prev.filter((it) => it.productId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
+              // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem formdaysa MİKTARI ARTIR (birleştir).
+              const merged = base.map((it) => {
+                const sid = it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId
+                const im = sid ? imported.find((x) => x.sourceLineId === sid) : undefined
+                return im ? { ...it, quantity: (Number(it.quantity) || 0) + im.quantity } : it
+              })
+              const inForm = new Set(
+                merged.map((it) => it.sourceOrderItemId ?? it.sourceDeliveryNoteItemId).filter(Boolean),
+              )
+              const rows: PurchaseInvoiceItem[] = imported
+                .filter((im) => !inForm.has(im.sourceLineId))
+                .map((im) => ({
+                  ...emptyItem,
+                  productId: im.productId ?? 0,
+                  quantity: im.quantity,
+                  unitPrice: im.unitPrice ?? 0,
+                  vatRate: im.vatRate ?? 20,
+                  lotNo: im.lotNo ?? undefined,
+                  serialNo: im.serialNo ?? undefined,
+                  expiryDate: im.expiryDate ?? undefined,
+                  ...(im.sourceType === 'ORDER'
+                    ? { sourceOrderItemId: im.sourceLineId }
+                    : { sourceDeliveryNoteItemId: im.sourceLineId, sourceDespatchId: im.documentId }),
+                }))
+              return [...merged, ...rows]
+            })
+            showNotification({ type: 'success', title: 'Eklendi', message: `${imported.length} kalem forma eklendi.` })
+          }}
+        />
+      )}
       <div className="card">
         <form onSubmit={onSubmit}>
           {/* bkz. SalesInvoiceFormPage.tsx ile AYNI - fieldset ile tüm form kontrolleri
@@ -329,13 +379,7 @@ export function PurchaseInvoiceFormPage() {
             )}
             <label>
               Fatura Tarihi
-              <DateField value={invoiceDate}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-                readOnly={!!sourceDeliveryNoteIds?.length}
-                required />
-              {!!sourceDeliveryNoteIds?.length && (
-                <span className="form-hint">İrsaliye bağlandığı için tarih irsaliyeden otomatik alınır</span>
-              )}
+              <DateField value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />
             </label>
             <label>
               Vade Tarihi
@@ -393,63 +437,18 @@ export function PurchaseInvoiceFormPage() {
                 </select>
               </label>
             )}
-            {waybillActive && (
+            {/* bkz. PROGRESS madde 161 FAZ 2 - "İrsaliye Bilgisi Ekle" dropdown'ı KALDIRILDI
+                (SalesInvoiceFormPage madde 155 FAZ 10 §2.B ile AYNI ilke): irsaliye/sipariş
+                seçimi artık "🔗 Belge Çağır" ile yapılır; waybillNumber/waybillDate sessizce
+                taşınır. Bağlıysa yalnızca bilgilendirici bir satır gösterilir. */}
+            {waybillActive && !!sourceDeliveryNoteIds?.length && (
               <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
-                <input
-                  type="checkbox"
-                  checked={showWaybillInfo}
-                  disabled={!!sourceDeliveryNoteIds?.length}
-                  onChange={(e) => setShowWaybillInfo(e.target.checked)}
-                />
-                İrsaliye Bilgisi Ekle
-                {!!sourceDeliveryNoteIds?.length && (
-                  <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>
-                    (Bu fatura bir İrsaliye'den Faturalaştırıldı -{' '}
-                    <a href="/purchases/delivery-notes" onClick={(e) => { e.preventDefault(); navigate('/purchases/delivery-notes') }}>
-                      İrsaliye Listesine Git
-                    </a>
-                    )
-                  </span>
-                )}
-              </label>
-            )}
-            {waybillActive && showWaybillInfo && (
-              <label>
-                İrsaliye No
-                {/* bkz. GÖREV bölüm 4.A - serbest metin girişi KALDIRILDI, tedarikçinin AÇIK
-                    irsaliyelerinden bir dropdown ile seçilir (Faturalaştır akışında salt-okunur). */}
-                {sourceDeliveryNoteIds?.length ? (
-                  <input value={waybillNumber} readOnly />
-                ) : (
-                  <select value="" onChange={(e) => onWaybillSelect(e.target.value)} disabled={!supplierId}>
-                    <option value="" disabled={supplierOpenDeliveryNotes.length > 0}>
-                      {supplierId
-                        ? supplierOpenDeliveryNotes.length
-                          ? 'Seciniz'
-                          : 'Bağlanacak irsaliye yok'
-                        : 'Önce tedarikçi seçiniz'}
-                    </option>
-                    {supplierOpenDeliveryNotes.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.deliveryNoteNumber} ({n.deliveryDate})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </label>
-            )}
-            {waybillActive && showWaybillInfo && (
-              <label>
-                İrsaliye Tarihi
-                <DateField value={waybillDate} readOnly />
-                {!!sourceDeliveryNoteIds?.length && (
-                  <span className="form-hint">
-                    İrsaliye bağlantısını kaldırmak için{' '}
-                    <a href="#" onClick={(e) => { e.preventDefault(); onWaybillSelect('') }}>
-                      buraya tıklayın
-                    </a>
-                  </span>
-                )}
+                <span style={{ fontSize: '0.85rem' }}>
+                  🔗 Bu fatura {waybillNumber ? `"${waybillNumber}" numaralı ` : ''}İrsaliye'den kalem içeriyor -{' '}
+                  <a href="/purchases/delivery-notes" onClick={(e) => { e.preventDefault(); navigate('/purchases/delivery-notes') }}>
+                    İrsaliye Listesine Git
+                  </a>
+                </span>
               </label>
             )}
             {orderNumberActive && (

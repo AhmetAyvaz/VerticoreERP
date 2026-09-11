@@ -386,9 +386,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           })),
         // bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" ile çağrılan siparişlerin id'leri; backend
         // sales_order_delivery_notes join satırlarını kurar (belge zinciri).
+        // bkz. PROGRESS madde 161 FAZ 2 - satın alma tarafı "Belge Çağır" paritesi: artık her iki
+        // yönde de (SALES/PURCHASE) sipariş id'leri gönderilir (backend ilgili join tablosuna yazar).
         sourceOrderIds: (() => {
           const ids = Array.from(new Set(lines.map((l) => l.sourceDocId).filter((x): x is number => x != null)))
-          return direction === 'SALES' && ids.length ? ids : undefined
+          return ids.length ? ids : undefined
         })(),
       }
       if (editId) {
@@ -417,7 +419,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
         savingLabel={editId ? 'Değişiklikleri Kaydet' : 'İrsaliyeyi Kaydet'}
         extraActions={
           <>
-            {direction === 'SALES' && !isReadOnly && (
+            {/* bkz. PROGRESS madde 161 FAZ 2 - satın alma tarafı "Belge Çağır" paritesi: eskiden
+                yalnızca SALES'te görünürdü, artık her iki yönde de aktif. */}
+            {!isReadOnly && (
               <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
                 🔗 Belge Çağır
               </button>
@@ -439,6 +443,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           targetType="DELIVERY_NOTE"
           customerId={partyId ? Number(partyId) : null}
           currency="TRY"
+          direction={direction}
           importedQtyByLineId={lines.reduce<Record<number, number>>((acc, l) => {
             if (l.sourceOrderItemId) acc[l.sourceOrderItemId] = (acc[l.sourceOrderItemId] ?? 0) + (Number(l.quantity) || 0)
             return acc

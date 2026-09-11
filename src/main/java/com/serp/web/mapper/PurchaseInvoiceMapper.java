@@ -76,6 +76,9 @@ public class PurchaseInvoiceMapper {
             itemDto.setCatchWeight(item.getCatchWeight());
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             itemDto.setSourceDespatchId(item.getSourceDespatchId());
+            // bkz. PROGRESS madde 161 FAZ 2 - InvoiceMapper.sourceOrderItemId/sourceDeliveryNoteItemId ile AYNI.
+            itemDto.setSourceOrderItemId(item.getSourceOrderItemId());
+            itemDto.setSourceDeliveryNoteItemId(item.getSourceDeliveryNoteItemId());
             // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.
             com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
                     item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),

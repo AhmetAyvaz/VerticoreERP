@@ -70,7 +70,7 @@ public class PurchaseOrderToDeliveryNoteService {
 
         boolean anyLine = false;
         for (PurchaseOrderItem oi : order.getItems()) {
-            BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+            BigDecimal remaining = oi.getRemainingReceiveQuantity();
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -107,9 +107,23 @@ public class PurchaseOrderToDeliveryNoteService {
      * kalan kalemlerini TEK (Mal Kabul) İrsaliye TASLAĞInda toplar; her sipariş için join satırı kurulur. */
     @Transactional
     public DeliveryNote convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate deliveryDate) {
+        return convertMany(companyId, userId, orderIds, deliveryDate, java.util.Map.of());
+    }
+
+    /**
+     * bkz. PROGRESS madde 161 FAZ 1 ("Belge Çağır" satın alma paritesi) —
+     * {@link SalesOrderToDeliveryNoteService#convertMany(Long, Long, java.util.List, LocalDate, Map)}
+     * ile simetrik: çoklu sipariş + kalem-bazlı miktarla tek (Mal Kabul) irsaliyede birleştirme.
+     * {@code lineQuantities} (sipariş kalemi id → mal kabul miktarı) boşsa her kalemin TÜM kalan
+     * miktarı; doluysa yalnızca haritadaki kalemler (kalanı AŞAMAZ).
+     */
+    @Transactional
+    public DeliveryNote convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate deliveryDate,
+            Map<Long, BigDecimal> lineQuantities) {
         if (orderIds == null || orderIds.isEmpty()) {
             throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
         }
+        Map<Long, BigDecimal> lineQty = lineQuantities == null ? Map.of() : lineQuantities;
         java.util.List<PurchaseOrder> orders =
                 orderIds.stream().distinct().map(oid -> purchaseOrderService.get(companyId, oid)).toList();
         for (PurchaseOrder o : orders) {
@@ -143,13 +157,21 @@ public class PurchaseOrderToDeliveryNoteService {
         boolean anyLine = false;
         for (PurchaseOrder order : orders) {
             for (PurchaseOrderItem oi : order.getItems()) {
-                BigDecimal remaining = nz(oi.getQuantity()).subtract(nz(oi.getReceivedQuantity()));
+                BigDecimal remaining = oi.getRemainingReceiveQuantity();
                 if (remaining.signum() <= 0) {
                     continue;
                 }
+                BigDecimal qty = lineQty.isEmpty() ? remaining : lineQty.getOrDefault(oi.getId(), BigDecimal.ZERO);
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                if (qty.compareTo(remaining) > 0) {
+                    throw new BusinessRuleViolationException(
+                            "Mal kabul miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
+                }
                 DeliveryNoteItem line = new DeliveryNoteItem();
                 line.setProductId(oi.getProductId());
-                line.setQuantity(remaining);
+                line.setQuantity(qty);
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setSourceOrderItemId(oi.getId());

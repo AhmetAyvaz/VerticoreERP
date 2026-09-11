@@ -3360,13 +3360,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       şartıyla satın almada gizli. Kullanıcı onayı: TAM PARİTE inşa + kur dönüşümü (sert engel değil,
       kilitli TCMB kuru + kur farkı hesabı) + tedarikçi-ürün eşleştirme hafızası + audit log + tutar
       toleransı — hepsi bu proje kapsamında, çok-fazlı, faz-arası onay beklenmeden ilerlenir):
-  - [ ] **FAZ 1** — Backend: `SourceDocumentService`'e `Direction.PURCHASE` dallanması (ORDER←DELIVERY_NOTE,
+  - [x] **FAZ 1** — Backend: `SourceDocumentService`'e `Direction.PURCHASE` dallanması (ORDER←DELIVERY_NOTE,
         DELIVERY_NOTE→INVOICE, ORDER→INVOICE irsaliyesiz) + `PurchaseOrderItem`'a `SalesOrderItem`
         ile simetrik türetilmiş `remainingReceiveQuantity()`/`remainingInvoiceQuantity()`.
-  - [ ] **FAZ 2** — Frontend: `BelgeCagirModal` satın alma ekranlarına bağlanır —
-        `DeliveryNoteFormPage` (direction=PURCHASE) Belge Çağır butonu açılır;
-        `PurchaseInvoiceFormPage` eski dropdown yerine 2 sekmeli (Açık İrsaliyeler/Açık Siparişler)
-        modalı kullanır, kalem+miktar aktarımı.
+        `PurchaseOrderToDeliveryNoteService`/`PurchaseOrderToInvoiceService`'e sales ile simetrik
+        kalem-bazlı `convertMany(...,lineQuantities)` overload'ları + `DeliveryNoteToInvoiceService
+        .convertToPurchaseInvoice(...,lineQuantities)` kısmi overload'ı (V166 —
+        `purchase_invoice_items.source_delivery_note_item_id` + `OrderFulfillmentService
+        .applyPurchaseDeliveryNoteInvoiceTracking`, satış tarafıyla SİMETRİK kalem-seviyesi
+        irsaliye→fatura kalan miktar izleme). Test: `SourceDocumentServiceF2Test` (4 yeni),
+        `DeliveryNoteToInvoiceIntegrationTest` (1 yeni, kısmi miktar uçtan uca).
+  - [x] **FAZ 2** — Frontend+Backend: `BelgeCagirModal` satın alma ekranlarına bağlandı (yeni
+        `direction` prop) — `DeliveryNoteFormPage` (direction=PURCHASE) Belge Çağır butonu artık
+        aktif; `PurchaseInvoiceFormPage` eski tek-irsaliye dropdown'ı TAMAMEN kaldırıldı, yerine
+        `SalesInvoiceFormPage` ile simetrik 2 sekmeli (Açık İrsaliyeler/Açık Siparişler) modal +
+        kalem/miktar aktarımı geldi ("İrsaliye Bilgisi Ekle" checkbox'ı da madde 155 FAZ 10 §2.B
+        ile aynı ilkeyle kaldırıldı, waybillNumber/Date artık sessiz taşıma alanı). Backend:
+        `DeliveryNoteController`/`PurchaseInvoiceController`'a satış ile simetrik
+        `sourceOrderIds`/`sourceDeliveryNoteItemId` link mantığı eklendi; satın alma faturasında
+        irsaliye YALNIZCA tüm kalemleri tükendiyse (bu faturadaki miktarlarla birlikte) INVOICED
+        işaretlenir, aksi halde OPEN kalır (kısmi faturalama doğru izlenir).
   - [ ] **FAZ 3** — Kur dönüşümü: farklı para birimindeki kaynak belge artık Belge Çağır'da
         engellenmiyor; fatura tarihi TCMB kuruyla dönüştürülür, `original_currency`/`original_amount`
         saklanır, oluşan kur farkı otomatik kur farkı hesabına işlenir.

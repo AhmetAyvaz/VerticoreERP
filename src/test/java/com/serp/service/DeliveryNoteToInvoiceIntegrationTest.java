@@ -12,6 +12,8 @@ import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseType;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.Supplier;
 import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.PaymentType;
@@ -21,11 +23,13 @@ import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockMovementRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.repository.UserRepository;
 import com.serp.repository.WarehouseRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,6 +74,63 @@ class DeliveryNoteToInvoiceIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private SupplierRepository supplierRepository;
+
+    @Autowired
+    private PurchaseInvoiceService purchaseInvoiceService;
+
+    /**
+     * bkz. PROGRESS madde 161 FAZ 1 ("Belge Çağır" satın alma paritesi) —
+     * {@link DeliveryNoteToInvoiceService#convertToPurchaseInvoice(List, LocalDate, Map)} kısmi
+     * (kalem-bazlı miktar) overload'ı: irsaliye TAMAMI değil yalnızca seçilen miktar faturalanır,
+     * irsaliye OPEN kalmalı (kalan miktar sonraki bir faturada tekrar çekilebilir), ve fatura
+     * ONAYLANDIĞINDA irsaliye kaleminin invoiced_quantity'si (yalnızca o miktar kadar) güncellenmeli.
+     */
+    @Test
+    void convertToPurchaseInvoice_partialQuantity_leavesDeliveryNoteOpenAndTracksRemainingQuantity() {
+        Supplier supplier = persistSupplier("TED-DN-1");
+        Product product = persistProduct("URN-PDN-1");
+        Warehouse warehouse = persistWarehouse();
+
+        DeliveryNote deliveryNote = new DeliveryNote();
+        deliveryNote.setCompanyId(COMPANY_ID);
+        deliveryNote.setDirection(Direction.PURCHASE);
+        deliveryNote.setDeliveryNoteNumber("GIRS-TEST-001");
+        deliveryNote.setPartyType(PartyType.SUPPLIER);
+        deliveryNote.setPartyId(supplier.getId());
+        deliveryNote.setWarehouseId(warehouse.getId());
+        deliveryNote.setDeliveryDate(LocalDate.now());
+        deliveryNote.setSource(DocumentSource.STANDARD);
+
+        DeliveryNoteItem item = new DeliveryNoteItem();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal("10"));
+        item.setUnitPrice(new BigDecimal("40.00"));
+        item.setDeliveryNote(deliveryNote);
+        deliveryNote.getItems().add(item);
+
+        DeliveryNote savedNote = deliveryNoteService.create(deliveryNote);
+        Long dnItemId = savedNote.getItems().get(0).getId();
+
+        // Yalnızca 4/10 birim faturalanır (kısmi).
+        PurchaseInvoice invoice = deliveryNoteToInvoiceService.convertToPurchaseInvoice(
+                List.of(savedNote.getId()), LocalDate.now(), Map.of(dnItemId, new BigDecimal("4")));
+        assertThat(invoice.getNetTotal()).isEqualByComparingTo("160.00");
+
+        DeliveryNote reloadedAfterConvert = deliveryNoteRepository.findById(savedNote.getId()).orElseThrow();
+        assertThat(reloadedAfterConvert.getStatus()).isEqualTo(DeliveryNoteStatus.OPEN);
+        assertThat(reloadedAfterConvert.getItems().get(0).getInvoicedQuantity()).isEqualByComparingTo("0");
+
+        User approver = persistUser("dn.approver.purchase");
+        purchaseInvoiceService.approve(invoice.getId(), approver.getId());
+
+        DeliveryNote reloadedAfterApprove = deliveryNoteRepository.findById(savedNote.getId()).orElseThrow();
+        assertThat(reloadedAfterApprove.getStatus()).isEqualTo(DeliveryNoteStatus.OPEN);
+        assertThat(reloadedAfterApprove.getItems().get(0).getInvoicedQuantity()).isEqualByComparingTo("4");
+        assertThat(reloadedAfterApprove.getItems().get(0).getRemainingInvoiceQuantity()).isEqualByComparingTo("6");
+    }
 
     @Test
     void convertedInvoiceHasTotalsAndApprovesWithoutDuplicatingStockMovement() {
@@ -127,6 +188,14 @@ class DeliveryNoteToInvoiceIntegrationTest {
         user.setFullName("Test User");
         user.setRole(UserRole.MUHASEBECI);
         return userRepository.save(user);
+    }
+
+    private Supplier persistSupplier(String code) {
+        Supplier supplier = new Supplier();
+        supplier.setCompanyId(COMPANY_ID);
+        supplier.setSupplierCode(code);
+        supplier.setCompanyName("Test Tedarikci " + code);
+        return supplierRepository.save(supplier);
     }
 
     private Customer persistCustomer(String code) {

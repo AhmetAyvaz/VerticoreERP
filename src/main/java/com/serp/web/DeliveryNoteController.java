@@ -68,6 +68,8 @@ public class DeliveryNoteController {
     private final com.serp.service.SystemParameterService systemParameterService;
     private final com.serp.repository.SalesOrderRepository salesOrderRepository;
     private final com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
+    private final com.serp.repository.PurchaseOrderRepository purchaseOrderRepository;
+    private final com.serp.repository.PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
     /** bkz. PROGRESS madde 153 — liste ekranı "ETTN" / "GİB Belge No" sütunları için. */
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
@@ -90,6 +92,8 @@ public class DeliveryNoteController {
             com.serp.service.SystemParameterService systemParameterService,
             com.serp.repository.SalesOrderRepository salesOrderRepository,
             com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
+            com.serp.repository.PurchaseOrderRepository purchaseOrderRepository,
+            com.serp.repository.PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
         this.eDocumentDetailService = eDocumentDetailService;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -110,6 +114,8 @@ public class DeliveryNoteController {
         this.systemParameterService = systemParameterService;
         this.salesOrderRepository = salesOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
+        this.purchaseOrderRepository = purchaseOrderRepository;
+        this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
     }
 
     @GetMapping
@@ -262,6 +268,21 @@ public class DeliveryNoteController {
                 if (!salesOrderDeliveryNoteRepository.existsById(linkId)) {
                     salesOrderDeliveryNoteRepository.save(
                             new com.serp.domain.order.SalesOrderDeliveryNote(order.getId(), saved.getId()));
+                }
+            }
+        }
+        // bkz. PROGRESS madde 161 FAZ 2 - satın alma tarafı "Belge Çağır" paritesi: yukarıdaki
+        // SALES bloğuyla SİMETRİK, purchase_order_delivery_notes join satırları kurulur.
+        if (direction == Direction.PURCHASE && request.getSourceOrderIds() != null) {
+            for (Long orderId : request.getSourceOrderIds().stream().distinct().toList()) {
+                com.serp.domain.order.PurchaseOrder order = purchaseOrderRepository
+                        .findById(orderId)
+                        .filter(o -> companyId.equals(o.getCompanyId()))
+                        .orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
+                var linkId = new com.serp.domain.order.PurchaseOrderDeliveryNoteId(order.getId(), saved.getId());
+                if (!purchaseOrderDeliveryNoteRepository.existsById(linkId)) {
+                    purchaseOrderDeliveryNoteRepository.save(
+                            new com.serp.domain.order.PurchaseOrderDeliveryNote(order.getId(), saved.getId()));
                 }
             }
         }

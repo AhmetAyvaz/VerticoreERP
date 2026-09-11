@@ -1,5 +1,6 @@
 package com.serp.web;
 
+import com.serp.domain.common.Direction;
 import com.serp.security.CurrentUser;
 import com.serp.service.SourceDocumentService;
 import com.serp.service.SourceDocumentService.TargetType;
@@ -36,8 +37,11 @@ public class SourceDocumentController {
     public List<SourceDocumentDto.Group> available(
             @RequestParam TargetType targetType,
             @RequestParam(required = false) Long customerId,
-            @RequestParam(required = false) String currency) {
-        return service.available(CurrentUser.get().companyId(), targetType, customerId, currency);
+            @RequestParam(required = false) String currency,
+            // bkz. PROGRESS madde 161 FAZ 1 - satın alma paritesi; verilmezse SALES (geriye
+            // dönük uyum), PURCHASE'da customerId parametresi tedarikçi id'si olarak kullanılır.
+            @RequestParam(required = false) Direction direction) {
+        return service.available(CurrentUser.get().companyId(), targetType, customerId, currency, direction);
     }
 
     /** bkz. PROGRESS madde 155 FAZ 3 - "Seçilen Kalemleri Aktar" → tek hedef belge TASLAĞI oluşturur. */

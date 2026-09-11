@@ -72,4 +72,27 @@ public class PurchaseOrderItem {
     @Version
     @Column(nullable = false)
     private Long version;
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal max0(BigDecimal v) {
+        return v.signum() < 0 ? BigDecimal.ZERO : v;
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 1 - {@link com.serp.domain.order.SalesOrderItem#getRemainingDeliveryQuantity()}
+     * ile simetrik: kalan mal kabul edilebilir miktar. */
+    @Transient
+    public BigDecimal getRemainingReceiveQuantity() {
+        return max0(nz(quantity).subtract(nz(receivedQuantity)));
+    }
+
+    /** bkz. PROGRESS madde 129 BUG-3 / madde 161 FAZ 1 - doğrudan sipariş→fatura (irsaliyesiz)
+     * kalan faturalanabilir miktar: mal kabul VEYA fatura, hangisi daha çoksa ondan düşülür
+     * (irsaliyeden gelen fatura ile doğrudan faturanın çifte sayımı önlenir). */
+    @Transient
+    public BigDecimal getRemainingInvoiceQuantity() {
+        return max0(nz(quantity).subtract(nz(receivedQuantity).max(nz(invoicedQuantity))));
+    }
 }

@@ -86,4 +86,10 @@ public class PurchaseInvoiceItem {
      * kaynak {@code purchase_order_items.id}'si (bkz. InvoiceItem.sourceOrderItemId ile AYNI). */
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
+
+    /** bkz. PROGRESS madde 161 FAZ 1 - {@code InvoiceItem.sourceDeliveryNoteItemId} (madde 155
+     * FAZ 1) ile SİMETRİK: kısmi irsaliye→fatura (Belge Çağır) dönüşümünde kaynak irsaliye
+     * kaleminin {@code delivery_note_items.id}'si (kalem-seviyesi kalan miktar izleme). */
+    @Column(name = "source_delivery_note_item_id")
+    private Long sourceDeliveryNoteItemId;
 }

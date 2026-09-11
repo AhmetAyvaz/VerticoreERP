@@ -1333,6 +1333,10 @@ export interface PurchaseInvoiceItem {
   /** bkz. InvoiceItem.sourceDespatchId/Number ile AYNI (master prompt bölüm 4.2/4.3). */
   sourceDespatchId?: number
   sourceDespatchNumber?: string
+  /** bkz. PROGRESS madde 161 FAZ 2 - InvoiceItem.sourceOrderItemId/sourceDeliveryNoteItemId ile
+   * SİMETRİK (satın alma "Belge Çağır" paritesi). */
+  sourceOrderItemId?: number
+  sourceDeliveryNoteItemId?: number
 }
 
 export interface PurchaseInvoice {
@@ -1362,6 +1366,8 @@ export interface PurchaseInvoice {
   notes?: string
   /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI. */
   sourceDeliveryNoteIds?: number[]
+  /** bkz. PROGRESS madde 161 FAZ 2 - InvoiceDto.sourceOrderIds ile AYNI (yalnızca istek). */
+  sourceOrderIds?: number[]
   items: PurchaseInvoiceItem[]
 
   /** bkz. GÖREV bölüm 4 (madde 48) - salt-okunur, sunucu tarafında çözülen görüntüleme alanları. */

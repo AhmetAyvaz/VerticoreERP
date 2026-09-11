@@ -13,6 +13,7 @@ import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
+import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
@@ -54,6 +55,7 @@ public class OrderFulfillmentService {
     private final PurchaseOrderService purchaseOrderService;
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
+    private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
 
     public OrderFulfillmentService(
             SalesOrderRepository salesOrderRepository,
@@ -66,7 +68,8 @@ public class OrderFulfillmentService {
             SalesOrderService salesOrderService,
             PurchaseOrderService purchaseOrderService,
             DeliveryNoteRepository deliveryNoteRepository,
-            InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository) {
+            InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository) {
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
@@ -78,6 +81,7 @@ public class OrderFulfillmentService {
         this.purchaseOrderService = purchaseOrderService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
+        this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
     }
 
     /** bkz. bölüm 10/18 - İrsaliye {@link DeliveryNoteService#approve} ONAYLANDI'ya geçtikten SONRA. */
@@ -216,6 +220,7 @@ public class OrderFulfillmentService {
     }
 
     private void applyPurchaseInvoiceEffect(PurchaseInvoice invoice, boolean fromDeliveryNote, int sign) {
+        applyPurchaseDeliveryNoteInvoiceTracking(invoice, sign);
         for (var link : purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(invoice.getId())) {
             purchaseOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
                 for (PurchaseInvoiceItem inv : invoice.getItems()) {
@@ -265,6 +270,41 @@ public class OrderFulfillmentService {
             deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
                 boolean changed = false;
                 for (InvoiceItem inv : invoice.getItems()) {
+                    if (inv.getSourceDeliveryNoteItemId() == null) {
+                        continue;
+                    }
+                    DeliveryNoteItem dni = dn.getItems().stream()
+                            .filter(x -> x.getId().equals(inv.getSourceDeliveryNoteItemId()))
+                            .findFirst().orElse(null);
+                    if (dni == null) {
+                        continue;
+                    }
+                    BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
+                    dni.setInvoicedQuantity(sign > 0
+                            ? clamp(nz(dni.getInvoicedQuantity()).add(qty), dni.getInvoiceableQuantity())
+                            : max0(nz(dni.getInvoicedQuantity()).subtract(qty)));
+                    changed = true;
+                }
+                if (changed) {
+                    deliveryNoteRepository.save(dn);
+                }
+            });
+        }
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 1 - {@link #applyDeliveryNoteInvoiceTracking(Invoice, int)}
+     * ile SİMETRİK (satın alma tarafı): Fatura kalemi {@code source_delivery_note_item_id} ile
+     * irsaliye kalemine bağlıysa, fatura onayında/geri-alınmasında irsaliye kaleminin
+     * {@code invoiced_quantity}'si güncellenir (İrsaliye → Fatura "Belge Çağır" kalem izleme). */
+    private void applyPurchaseDeliveryNoteInvoiceTracking(PurchaseInvoice invoice, int sign) {
+        boolean anyRef = invoice.getItems().stream().anyMatch(i -> i.getSourceDeliveryNoteItemId() != null);
+        if (!anyRef) {
+            return;
+        }
+        for (var link : purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(invoice.getId())) {
+            deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
+                boolean changed = false;
+                for (PurchaseInvoiceItem inv : invoice.getItems()) {
                     if (inv.getSourceDeliveryNoteItemId() == null) {
                         continue;
                     }

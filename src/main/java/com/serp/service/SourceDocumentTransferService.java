@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.common.Direction;
 import com.serp.web.dto.SourceDocumentTransferRequest;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -21,15 +22,21 @@ public class SourceDocumentTransferService {
     private final SalesOrderToDeliveryNoteService orderToDeliveryNote;
     private final SalesOrderToInvoiceService orderToInvoice;
     private final DeliveryNoteToInvoiceService deliveryNoteToInvoice;
+    private final PurchaseOrderToDeliveryNoteService purchaseOrderToDeliveryNote;
+    private final PurchaseOrderToInvoiceService purchaseOrderToInvoice;
 
     public SourceDocumentTransferService(SalesOfferToOrderService offerToOrder,
             SalesOrderToDeliveryNoteService orderToDeliveryNote,
             SalesOrderToInvoiceService orderToInvoice,
-            DeliveryNoteToInvoiceService deliveryNoteToInvoice) {
+            DeliveryNoteToInvoiceService deliveryNoteToInvoice,
+            PurchaseOrderToDeliveryNoteService purchaseOrderToDeliveryNote,
+            PurchaseOrderToInvoiceService purchaseOrderToInvoice) {
         this.offerToOrder = offerToOrder;
         this.orderToDeliveryNote = orderToDeliveryNote;
         this.orderToInvoice = orderToInvoice;
         this.deliveryNoteToInvoice = deliveryNoteToInvoice;
+        this.purchaseOrderToDeliveryNote = purchaseOrderToDeliveryNote;
+        this.purchaseOrderToInvoice = purchaseOrderToInvoice;
     }
 
     public record Result(String targetType, Long id, String number) {}
@@ -52,6 +59,26 @@ public class SourceDocumentTransferService {
         List<Long> docIds = req.getSelections().stream()
                 .map(SourceDocumentTransferRequest.Selection::getDocumentId).distinct().toList();
         Map<Long, BigDecimal> lineQty = lineQuantities(req);
+        Direction direction = req.getDirection() == null ? Direction.SALES : req.getDirection();
+
+        if (direction == Direction.PURCHASE) {
+            return switch (req.getTargetType()) {
+                case ORDER -> throw new BusinessRuleViolationException(
+                        "Satın alma tarafında bu hedef belge tipi desteklenmiyor.");
+                case DELIVERY_NOTE -> {
+                    var dn = purchaseOrderToDeliveryNote.convertMany(companyId, userId, docIds, req.getDocumentDate(), lineQty);
+                    yield new Result("DELIVERY_NOTE", dn.getId(), dn.getDeliveryNoteNumber());
+                }
+                case INVOICE -> {
+                    if ("DELIVERY_NOTE".equals(sourceType)) {
+                        var inv = deliveryNoteToInvoice.convertToPurchaseInvoice(docIds, req.getDocumentDate(), lineQty);
+                        yield new Result("INVOICE", inv.getId(), inv.getInvoiceNumber());
+                    }
+                    var inv = purchaseOrderToInvoice.convertMany(companyId, userId, docIds, req.getDocumentDate(), lineQty);
+                    yield new Result("INVOICE", inv.getId(), inv.getInvoiceNumber());
+                }
+            };
+        }
 
         return switch (req.getTargetType()) {
             case ORDER -> {

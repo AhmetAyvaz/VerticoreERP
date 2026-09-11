@@ -44,6 +44,8 @@ public class PurchaseInvoiceController {
     private final com.serp.service.IdempotencyService idempotencyService;
     private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
     private final com.serp.service.SystemParameterService systemParameterService;
+    private final com.serp.repository.PurchaseOrderRepository purchaseOrderRepository;
+    private final com.serp.repository.PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -60,7 +62,11 @@ public class PurchaseInvoiceController {
             com.serp.service.pricing.DocumentPricingService documentPricingService,
             com.serp.service.IdempotencyService idempotencyService,
             com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
-            com.serp.service.SystemParameterService systemParameterService) {
+            com.serp.service.SystemParameterService systemParameterService,
+            com.serp.repository.PurchaseOrderRepository purchaseOrderRepository,
+            com.serp.repository.PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository) {
+        this.purchaseOrderRepository = purchaseOrderRepository;
+        this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
         this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
         this.systemParameterService = systemParameterService;
         this.idempotencyService = idempotencyService;
@@ -188,11 +194,15 @@ public class PurchaseInvoiceController {
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
+        linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
         idempotencyService.store(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey, saved.getId());
         return enrich(purchaseInvoiceMapper.toDto(saved));
     }
 
-    /** bkz. SalesInvoiceController.linkSourceDeliveryNotes() ile AYNI (bkz. GÖREV bölüm 3/4, madde 48). */
+    /** bkz. SalesInvoiceController.linkSourceDeliveryNotes() ile AYNI, TEK FARK (bkz. PROGRESS
+     * madde 161 FAZ 2 - kısmi faturalama): irsaliye yalnızca TÜM kalemleri (bu fatura
+     * taslağındaki miktarlarla birlikte) tükendiyse INVOICED işaretlenir; aksi halde OPEN kalır
+     * (kalan miktar sonraki bir faturada Belge Çağır ile tekrar çekilebilir). */
     private void linkSourceDeliveryNotes(PurchaseInvoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
         if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
             return;
@@ -206,10 +216,39 @@ public class PurchaseInvoiceController {
                 throw new com.serp.service.BusinessRuleViolationException(
                         "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + deliveryNoteId);
             }
-            deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
-            deliveryNoteRepository.save(deliveryNote);
+            boolean fullyConsumed = deliveryNote.getItems().stream().allMatch(dni -> {
+                BigDecimal inThisInvoice = savedInvoice.getItems().stream()
+                        .filter(it -> dni.getId().equals(it.getSourceDeliveryNoteItemId()))
+                        .map(PurchaseInvoiceItem::getQuantity)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                return dni.getRemainingInvoiceQuantity().subtract(inThisInvoice).signum() <= 0;
+            });
+            if (fullyConsumed) {
+                deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
+                deliveryNoteRepository.save(deliveryNote);
+            }
             purchaseInvoiceDeliveryNoteRepository.save(
                     new com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
+        }
+    }
+
+    /** bkz. SalesInvoiceController.linkSourceOrders() ile AYNI (madde 161 FAZ 2) - satın alma
+     * siparişinden irsaliyesiz doğrudan faturaya "Belge Çağır" ile çekilen kalemler için
+     * purchase_order_invoices join satırı (belge zinciri; kalan miktar OrderFulfillmentService'te
+     * fatura ONAYINDA güncellenir). */
+    private void linkSourceOrders(PurchaseInvoice savedInvoice, List<Long> orderIds, Long companyId) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        for (Long orderId : orderIds.stream().distinct().toList()) {
+            com.serp.domain.order.PurchaseOrder order = purchaseOrderRepository
+                    .findById(orderId)
+                    .filter(o -> companyId.equals(o.getCompanyId()))
+                    .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
+            var linkId = new com.serp.domain.order.PurchaseOrderInvoiceId(order.getId(), savedInvoice.getId());
+            if (!purchaseOrderInvoiceRepository.existsById(linkId)) {
+                purchaseOrderInvoiceRepository.save(new com.serp.domain.order.PurchaseOrderInvoice(order.getId(), savedInvoice.getId()));
+            }
         }
     }
 
@@ -373,6 +412,11 @@ public class PurchaseInvoiceController {
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setSpecialTaxAmount(lineSpecialTax);
             item.setLineTotal(effGrand);
+            // bkz. PROGRESS madde 161 FAZ 2 - "Belge Çağır" kalem-seviyesi kaynak izleme
+            // (SalesInvoiceController#applyRequestToInvoice ile SİMETRİK).
+            item.setSourceDespatchId(itemDto.getSourceDespatchId());
+            item.setSourceOrderItemId(itemDto.getSourceOrderItemId());
+            item.setSourceDeliveryNoteItemId(itemDto.getSourceDeliveryNoteItemId());
             item.setPurchaseInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);

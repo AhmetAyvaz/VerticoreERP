@@ -43,6 +43,9 @@ public class PurchaseInvoiceDto {
     private String notes;
     /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI (yalnızca istek). */
     private List<Long> sourceDeliveryNoteIds;
+    /** bkz. PROGRESS madde 161 FAZ 2 - InvoiceDto.sourceOrderIds ile AYNI (yalnızca istek) —
+     * "Belge Çağır" ile irsaliyesiz doğrudan sipariş(ler)den çağrılan kalemlerin sipariş id'leri. */
+    private List<Long> sourceOrderIds;
     private List<PurchaseInvoiceItemDto> items = new ArrayList<>();
 
     /** bkz. GÖREV bölüm 3 (V48) - salt-okunur; bkz. PurchaseInvoice.paymentStatus/remainingBalance. */

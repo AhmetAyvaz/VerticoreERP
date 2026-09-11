@@ -74,13 +74,18 @@ export function BelgeCagirModal({
   targetType,
   customerId,
   currency,
+  direction,
   onClose,
   onImported,
   importedQtyByLineId,
 }: {
   targetType: BelgeCagirTarget
+  /** bkz. PROGRESS madde 161 FAZ 2 - PURCHASE'da bu id tedarikçi id'sidir (parametre adı
+   *  geriye dönük uyum için customerId olarak kalır, anlamı direction'a göre değişir). */
   customerId?: number | null
   currency?: string | null
+  /** bkz. PROGRESS madde 161 FAZ 2 - satın alma paritesi; verilmezse SALES (mevcut davranış). */
+  direction?: 'SALES' | 'PURCHASE'
   onClose: () => void
   onImported: (lines: ImportedLine[]) => void
   /** bkz. PROGRESS madde 155 FAZ 10 — kaynak kalem id → o an formdaki toplam miktar. Modal
@@ -103,6 +108,7 @@ export function BelgeCagirModal({
     const params = new URLSearchParams({ targetType })
     if (customerId) params.set('customerId', String(customerId))
     if (currency) params.set('currency', currency)
+    if (direction) params.set('direction', direction)
     apiClient
       .get<Group[]>(`/api/sales/source-documents?${params.toString()}`)
       .then((r) => {
@@ -111,7 +117,7 @@ export function BelgeCagirModal({
       })
       .catch((e) => setError(e?.response?.data?.message ?? 'Kaynak belgeler yüklenemedi'))
       .finally(() => setLoading(false))
-  }, [targetType, customerId, currency])
+  }, [targetType, customerId, currency, direction])
 
   const group = groups[activeTab]
   // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-3 - anahtar sourceType İÇERMİYORDU: Sipariş ve

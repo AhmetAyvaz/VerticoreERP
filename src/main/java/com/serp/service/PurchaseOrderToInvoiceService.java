@@ -125,9 +125,23 @@ public class PurchaseOrderToInvoiceService {
      * kalemlerini TEK Satın Alma Faturası TASLAĞInda toplar; her sipariş için join satırı kurulur. */
     @Transactional
     public PurchaseInvoice convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate invoiceDate) {
+        return convertMany(companyId, userId, orderIds, invoiceDate, Map.of());
+    }
+
+    /**
+     * bkz. PROGRESS madde 161 FAZ 1 ("Belge Çağır" satın alma paritesi, irsaliyesiz doğrudan
+     * fatura) — {@link SalesOrderToInvoiceService#convertMany(Long, Long, java.util.List, LocalDate, Map)}
+     * ile simetrik: çoklu sipariş + kalem-bazlı miktarla tek faturada birleştirme.
+     * {@code lineQuantities} (sipariş kalemi id → fatura miktarı) boşsa her kalemin TÜM kalan
+     * (doğrudan faturalanabilir) miktarı; doluysa yalnızca haritadaki kalemler (kalanı AŞAMAZ).
+     */
+    @Transactional
+    public PurchaseInvoice convertMany(Long companyId, Long userId, java.util.List<Long> orderIds, LocalDate invoiceDate,
+            Map<Long, BigDecimal> lineQuantities) {
         if (orderIds == null || orderIds.isEmpty()) {
             throw new BusinessRuleViolationException("Birleştirilecek en az bir sipariş seçiniz.");
         }
+        Map<Long, BigDecimal> lineQty = lineQuantities == null ? Map.of() : lineQuantities;
         java.util.List<PurchaseOrder> orders =
                 orderIds.stream().distinct().map(oid -> purchaseOrderService.get(companyId, oid)).toList();
         for (PurchaseOrder o : orders) {
@@ -171,11 +185,19 @@ public class PurchaseOrderToInvoiceService {
                 if (remaining.signum() <= 0) {
                     continue;
                 }
+                BigDecimal qty = lineQty.isEmpty() ? remaining : lineQty.getOrDefault(oi.getId(), BigDecimal.ZERO);
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                if (qty.compareTo(remaining) > 0) {
+                    throw new BusinessRuleViolationException(
+                            "Fatura miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
+                }
                 LineTotals t = PricingCalculator.computeLine(
-                        remaining, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                        qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
                 PurchaseInvoiceItem line = new PurchaseInvoiceItem();
                 line.setProductId(oi.getProductId());
-                line.setQuantity(remaining);
+                line.setQuantity(qty);
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setVatRate(oi.getVatRate());
                 line.setUnitMultiplier(BigDecimal.ONE);
@@ -221,10 +243,10 @@ public class PurchaseOrderToInvoiceService {
     }
 
     /** bkz. PROGRESS madde 129 BUG-3 - {@link SalesOrderToInvoiceService#directInvoiceRemaining}
-     * ile aynı: doğrudan sipariş→fatura kalanı {@code quantity - max(received, invoiced)}. */
+     * ile aynı: doğrudan sipariş→fatura kalanı {@code quantity - max(received, invoiced)}.
+     * bkz. madde 161 FAZ 1 - artık {@link PurchaseOrderItem#getRemainingInvoiceQuantity()}'e delege eder. */
     static BigDecimal directInvoiceRemaining(PurchaseOrderItem oi) {
-        BigDecimal consumed = nz(oi.getReceivedQuantity()).max(nz(oi.getInvoicedQuantity()));
-        return nz(oi.getQuantity()).subtract(consumed);
+        return oi.getRemainingInvoiceQuantity();
     }
 
     private static String strip(BigDecimal v) {

@@ -42,4 +42,9 @@ public class PurchaseInvoiceItemDto {
     /** bkz. InvoiceItemDto.sourceDespatchId/Number ile AYNI (master prompt bölüm 4.2/4.3). */
     private Long sourceDespatchId;
     private String sourceDespatchNumber;
+    /** bkz. PROGRESS madde 161 FAZ 2 - InvoiceItemDto.sourceOrderItemId/sourceDeliveryNoteItemId
+     * ile SİMETRİK (satın alma "Belge Çağır" paritesi) - hangi sipariş/irsaliye kaleminden
+     * geldiği (kalan-miktar izleme için). */
+    private Long sourceOrderItemId;
+    private Long sourceDeliveryNoteItemId;
 }

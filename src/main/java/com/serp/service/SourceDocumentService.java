@@ -7,6 +7,9 @@ import com.serp.domain.deliverynote.DeliveryNoteState;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.order.OfferStatus;
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOfferItem;
 import com.serp.domain.order.SalesOrder;
@@ -14,6 +17,7 @@ import com.serp.domain.order.SalesOrderItem;
 import com.serp.domain.order.SalesOrderStatus;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SalesOfferRepository;
 import com.serp.repository.SalesOrderRepository;
 import com.serp.web.dto.SourceDocumentDto;
@@ -52,15 +56,18 @@ public class SourceDocumentService {
 
     private final SalesOfferRepository salesOfferRepository;
     private final SalesOrderRepository salesOrderRepository;
+    private final PurchaseOrderRepository purchaseOrderRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final ProductRepository productRepository;
 
     public SourceDocumentService(SalesOfferRepository salesOfferRepository,
             SalesOrderRepository salesOrderRepository,
+            PurchaseOrderRepository purchaseOrderRepository,
             DeliveryNoteRepository deliveryNoteRepository,
             ProductRepository productRepository) {
         this.salesOfferRepository = salesOfferRepository;
         this.salesOrderRepository = salesOrderRepository;
+        this.purchaseOrderRepository = purchaseOrderRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.productRepository = productRepository;
     }
@@ -69,12 +76,37 @@ public class SourceDocumentService {
 
     @Transactional(readOnly = true)
     public List<SourceDocumentDto.Group> available(Long companyId, TargetType target, Long customerId, String currency) {
+        return available(companyId, target, customerId, currency, Direction.SALES);
+    }
+
+    /**
+     * bkz. PROGRESS madde 161 FAZ 1 ("Belge Çağır" satın alma paritesi) — {@code direction}
+     * PURCHASE ise {@code partyId} tedarikçi id'sidir ve kaynak listesi Satın Alma
+     * Siparişi/İrsaliyesi zincirinden (SAS→GİRS→GFAT) türetilir. SALES ile birebir aynı
+     * kalan-miktar/kalem-aktarım mantığı, yalnız sipariş/irsaliye/fatura tipleri satın alma
+     * eşdeğerleriyle değişir. ORDER hedefi (Teklif→Sipariş) satın alma tarafında YOK — satın
+     * alma siparişleri teklif zincirinden gelmez.
+     */
+    @Transactional(readOnly = true)
+    public List<SourceDocumentDto.Group> available(Long companyId, TargetType target, Long partyId, String currency,
+            Direction direction) {
+        Direction dir = direction == null ? Direction.SALES : direction;
+        if (dir == Direction.PURCHASE) {
+            return switch (target) {
+                case ORDER -> throw new BusinessRuleViolationException(
+                        "Satın alma tarafında bu hedef belge tipi desteklenmiyor.");
+                case DELIVERY_NOTE -> List.of(purchaseOrdersForDelivery(companyId, partyId, currency));
+                case INVOICE -> List.of(
+                        purchaseDeliveryNotesForInvoice(companyId, partyId),
+                        purchaseOrdersForInvoice(companyId, partyId, currency));
+            };
+        }
         return switch (target) {
-            case ORDER -> List.of(offersForOrder(companyId, customerId, currency));
-            case DELIVERY_NOTE -> List.of(ordersForDelivery(companyId, customerId, currency));
+            case ORDER -> List.of(offersForOrder(companyId, partyId, currency));
+            case DELIVERY_NOTE -> List.of(ordersForDelivery(companyId, partyId, currency));
             case INVOICE -> List.of(
-                    deliveryNotesForInvoice(companyId, customerId),
-                    ordersForInvoice(companyId, customerId, currency));
+                    deliveryNotesForInvoice(companyId, partyId),
+                    ordersForInvoice(companyId, partyId, currency));
         };
     }
 
@@ -215,6 +247,118 @@ public class SourceDocumentService {
             g.getDocuments().add(d);
         }
         return g;
+    }
+
+    // ─────────────────────────── DELIVERY_NOTE(PURCHASE) ← ORDER(PURCHASE) ───────────────────────────
+
+    private SourceDocumentDto.Group purchaseOrdersForDelivery(Long companyId, Long supplierId, String currency) {
+        SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (Mal Kabul Edilmemiş)");
+        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId, currency)) {
+            List<PurchaseOrderItem> open = o.getItems().stream()
+                    .filter(i -> i.getRemainingReceiveQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(o.getId(), o.getOrderNumber(), o.getOrderDate(), o.getCurrency(),
+                    o.getStatus().name(), o.getGrandTotal(), null);
+            Map<Long, Product> pm = products(open.stream().map(PurchaseOrderItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (PurchaseOrderItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
+                        i.getQuantity(), i.getReceivedQuantity(), i.getRemainingReceiveQuantity()));
+            }
+            for (PurchaseOrderItem i : o.getItems()) {
+                tot = tot.add(nz(i.getQuantity()));
+                cons = cons.add(nz(i.getReceivedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── INVOICE(PURCHASE) ← ORDER(PURCHASE) (irsaliyesiz) ───────────────────────────
+
+    private SourceDocumentDto.Group purchaseOrdersForInvoice(Long companyId, Long supplierId, String currency) {
+        SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (İrsaliyesiz Faturalama)");
+        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId, currency)) {
+            List<PurchaseOrderItem> open = o.getItems().stream()
+                    .filter(i -> i.getRemainingInvoiceQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(o.getId(), o.getOrderNumber(), o.getOrderDate(), o.getCurrency(),
+                    o.getStatus().name(), o.getGrandTotal(), null);
+            Map<Long, Product> pm = products(open.stream().map(PurchaseOrderItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (PurchaseOrderItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
+                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+            }
+            for (PurchaseOrderItem i : o.getItems()) {
+                tot = tot.add(nz(i.getQuantity()));
+                cons = cons.add(nz(i.getInvoicedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    // ─────────────────────────── INVOICE(PURCHASE) ← DELIVERY_NOTE(PURCHASE) ───────────────────────────
+
+    private SourceDocumentDto.Group purchaseDeliveryNotesForInvoice(Long companyId, Long supplierId) {
+        SourceDocumentDto.Group g = group("DELIVERY_NOTE", "Açık İrsaliyeler (Faturalanmamış)");
+        for (DeliveryNote dn : deliveryNoteRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            if (dn.getDirection() != Direction.PURCHASE || dn.getStatus() == DeliveryNoteStatus.CANCELLED) {
+                continue;
+            }
+            if (dn.getState() == null || !INVOICEABLE_DN_STATES.contains(dn.getState())) {
+                continue;
+            }
+            if (!matches(supplierId, dn.getPartyId())) {
+                continue;
+            }
+            List<DeliveryNoteItem> open = dn.getItems().stream()
+                    .filter(i -> i.getRemainingInvoiceQuantity().signum() > 0).toList();
+            if (open.isEmpty()) {
+                continue;
+            }
+            SourceDocumentDto d = header(dn.getId(), dn.getDeliveryNoteNumber(), dn.getDeliveryDate(), "TRY",
+                    dn.getState().name(), null, null);
+            Map<Long, Product> pm = products(open.stream().map(DeliveryNoteItem::getProductId).toList());
+            BigDecimal tot = BigDecimal.ZERO;
+            BigDecimal cons = BigDecimal.ZERO;
+            for (DeliveryNoteItem i : open) {
+                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), null,
+                        i.getUnitPrice(), i.getVatRate(), i.getDiscount1(), i.getDiscount2(), null,
+                        i.getInvoiceableQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+            }
+            for (DeliveryNoteItem i : dn.getItems()) {
+                tot = tot.add(nz(i.getInvoiceableQuantity()));
+                cons = cons.add(nz(i.getInvoicedQuantity()));
+            }
+            d.setFulfilledPercent(pct(cons, tot));
+            g.getDocuments().add(d);
+        }
+        return g;
+    }
+
+    private List<PurchaseOrder> openPurchaseOrders(Long companyId, Long supplierId, String currency) {
+        List<PurchaseOrder> out = new ArrayList<>();
+        for (PurchaseOrder o : purchaseOrderRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
+            if (o.getStatus() != PurchaseOrderStatus.APPROVED && o.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+                continue;
+            }
+            if (matches(supplierId, o.getSupplierId()) && matchesCurrency(currency, o.getCurrency())) {
+                out.add(o);
+            }
+        }
+        return out;
     }
 
     // ─────────────────────────── yardımcılar ───────────────────────────
