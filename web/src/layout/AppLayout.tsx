@@ -196,6 +196,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/system/email-settings': Mail,
   '/system/sms-settings': MessageSquare,
   '/system/company-profile': Building2,
+  '/system/companies': Building2,
   '/accounting/chart-of-accounts': BookOpen,
   '/accounting/journal-entries': NotebookPen,
   // bkz. PROGRESS madde 128 - e-Defter Listesi (eski EDEFTER modül ikonu korunur).
@@ -236,6 +237,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/system/integrations': Link2,
   '/settings/preset-wizard': Wand2,
   '/settings/numerators': ListTree,
+  '/settings/workflows': GitBranch,
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis': BarChart3,
@@ -400,6 +402,10 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/reports/traceability',
   // bkz. GÖREV bölüm 1 (madde 45).
   '/settings/numerators',
+  // bkz. kullanıcının "bu ekranı tasarlanmadığı için göremiyorum" bildirimi (madde 160 devam) -
+  // WorkflowSettingsPage.tsx AYRICA ZATEN TAM ÇALIŞIR HALDE VARDI (backend + FE), yalnızca bu
+  // listede eksikti (kod tabanında yeni bir "yakında" hatası, kasıtlı stub DEĞİL).
+  '/settings/workflows',
   // bkz. kullanicinin E-Donusum master promptu bolum 2.
   '/system/integrations',
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
@@ -415,8 +421,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/audit-logs',
   '/system/email-settings',
   '/system/sms-settings',
-  // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1.
+  // bkz. madde 159/160 (kullanıcı direktifi) - Çoklu Şirket FAZ 1-2.
   '/system/company-profile',
+  '/system/companies',
   // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2/3/5'te eklenen sayfalar.
   '/wms/inbound',
   '/wms/outbound',

@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.user.UserRole;
+import com.serp.repository.UserRepository;
 import com.serp.web.dto.MenuItemDto;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 public class MenuService {
 
     private final SystemParameterService systemParameterService;
+    private final UserRepository userRepository;
 
     private static final List<MenuEntryDefinition> ENTRIES = List.of(
             // SATIS (SS5)
@@ -375,7 +377,11 @@ public class MenuService {
             MenuEntryDefinition.adminManagerOnly("/system/sms-settings", "SMS Ayarları", "SYSTEM"),
             // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1: Şirket Profili artık
             // düzenlenebilir (V42'de "Kurulum ekranı kapsam dışı" notuyla salt-okunur bırakılmıştı).
-            MenuEntryDefinition.adminManagerOnly("/system/company-profile", "Şirket Profili", "SYSTEM")
+            MenuEntryDefinition.adminManagerOnly("/system/company-profile", "Şirket Profili", "SYSTEM"),
+            // bkz. madde 160 devam (kullanıcı direktifi) - "Şirketlere ayrı bir sayfa aç" - artık
+            // Şirket Profili'ndeki gizli/koşullu bağlantı DEĞİL, kendi sidebar kaydı (yalnızca
+            // platform admin'e görünür).
+            MenuEntryDefinition.platformAdminOnly("/system/companies", "Şirketler", "SYSTEM")
 
             // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
             // KALDIRILMASI" master prompt bölüm 2.3 - eski "SISTEM TANIMLAMALARI / MASTER DATA"
@@ -393,13 +399,18 @@ public class MenuService {
             // ilgili Fatura/İrsaliye Listesi ekranının KENDİSİNDE (in-place, yönlendirmesiz).
             );
 
-    public MenuService(SystemParameterService systemParameterService) {
+    public MenuService(SystemParameterService systemParameterService, UserRepository userRepository) {
         this.systemParameterService = systemParameterService;
+        this.userRepository = userRepository;
     }
 
-    /** bkz. GÖREV bölüm 2.A - `role` yalnizca adminManagerOnly=true isaretli girdilerin GORUNURLUGUNU etkiler (UX kolayligi - gercek yetkilendirme sunucuda PermissionService.requireAdminOrManager ile zorunlu). */
-    public List<MenuItemDto> getMenu(Long companyId, UserRole role) {
-        return ENTRIES.stream().map(entry -> entry.toDto(companyId, role, systemParameterService)).toList();
+    /** bkz. GÖREV bölüm 2.A - `role` yalnizca adminManagerOnly=true isaretli girdilerin GORUNURLUGUNU etkiler (UX kolayligi - gercek yetkilendirme sunucuda PermissionService.requireAdminOrManager ile zorunlu).
+     * bkz. madde 160 devam (kullanıcı direktifi) - `userId`, `platformAdminOnly` girdilerin
+     * görünürlüğü için `users.is_platform_admin`i taze okur (JWT'de DEĞİL). */
+    public List<MenuItemDto> getMenu(Long companyId, UserRole role, Long userId) {
+        boolean isPlatformAdmin = userId != null
+                && userRepository.findById(userId).map(u -> Boolean.TRUE.equals(u.getIsPlatformAdmin())).orElse(false);
+        return ENTRIES.stream().map(entry -> entry.toDto(companyId, role, isPlatformAdmin, systemParameterService)).toList();
     }
 
     private record MenuEntryDefinition(
@@ -409,26 +420,34 @@ public class MenuService {
             String booleanParamKey,
             String enumParamKey,
             String expectedEnumValue,
-            boolean adminManagerOnly) {
+            boolean adminManagerOnly,
+            boolean platformAdminOnly) {
 
         static MenuEntryDefinition always(String route, String label, String module) {
-            return new MenuEntryDefinition(route, label, module, null, null, null, false);
+            return new MenuEntryDefinition(route, label, module, null, null, null, false, false);
         }
 
         static MenuEntryDefinition adminManagerOnly(String route, String label, String module) {
-            return new MenuEntryDefinition(route, label, module, null, null, null, true);
+            return new MenuEntryDefinition(route, label, module, null, null, null, true, false);
+        }
+
+        /** bkz. madde 160 devam (kullanıcı direktifi) - normal (company_id bazlı) `role`
+         * matrisinin TAMAMEN DIŞINDA (bkz. PlatformAdminController sınıf yorumu) - yalnızca
+         * `users.is_platform_admin=true` işaretli kullanıcılara görünür. */
+        static MenuEntryDefinition platformAdminOnly(String route, String label, String module) {
+            return new MenuEntryDefinition(route, label, module, null, null, null, false, true);
         }
 
         static MenuEntryDefinition booleanGated(String route, String label, String module, String booleanParamKey) {
-            return new MenuEntryDefinition(route, label, module, booleanParamKey, null, null, false);
+            return new MenuEntryDefinition(route, label, module, booleanParamKey, null, null, false, false);
         }
 
         static MenuEntryDefinition enumGated(
                 String route, String label, String module, String enumParamKey, String expectedEnumValue) {
-            return new MenuEntryDefinition(route, label, module, null, enumParamKey, expectedEnumValue, false);
+            return new MenuEntryDefinition(route, label, module, null, enumParamKey, expectedEnumValue, false, false);
         }
 
-        MenuItemDto toDto(Long companyId, UserRole role, SystemParameterService systemParameterService) {
+        MenuItemDto toDto(Long companyId, UserRole role, boolean isPlatformAdmin, SystemParameterService systemParameterService) {
             boolean enabled = true;
             if (booleanParamKey != null) {
                 enabled = systemParameterService.getBoolean(companyId, booleanParamKey, false);
@@ -437,6 +456,9 @@ public class MenuService {
                         systemParameterService.getString(companyId, enumParamKey, expectedEnumValue));
             }
             if (adminManagerOnly && role != UserRole.ADMIN && role != UserRole.MANAGER) {
+                enabled = false;
+            }
+            if (platformAdminOnly && !isPlatformAdmin) {
                 enabled = false;
             }
             return new MenuItemDto(route, label, module, enabled);

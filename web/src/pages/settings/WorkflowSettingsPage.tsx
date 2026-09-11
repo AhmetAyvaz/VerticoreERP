@@ -6,6 +6,17 @@ import { Modal } from '../../components/Modal'
 import { useNotification } from '../../layout/NotificationContext'
 import type { WorkflowDefinition, WorkflowTransition } from '../../api/types'
 
+/** bkz. ApprovalController#rules - bu ekrana özel, minimal alan seti (madde 160 devam). */
+interface ApprovalRuleLite {
+  id: number
+  docType: string
+  minAmount: number
+  maxAmount: number | null
+  stepOrder: number
+  requiredRole?: string | null
+  requiredUserId?: number | null
+}
+
 /**
  * bkz. test.md §15 (RC-4) - Workflow Engine FAZ 2. Belge durum-geçiş kuralları
  * (workflow_transition) yönetimi: geçiş ekle/çıkar/pasifleştir + SpEL guard_expression
@@ -236,6 +247,13 @@ function TransitionForm({
   const [sideEffects, setSideEffects] = useState(transition.sideEffects ?? '')
   const [note, setNote] = useState(transition.note ?? '')
   const [active, setActive] = useState(transition.active)
+  // bkz. kullanıcının UI'sı hiç yoktu bulgusu (madde 160 devam) - approvalRuleId ÖNCEDEN
+  // formda hiç düzenlenemiyordu, yalnızca mevcut değer değişmeden geri gönderiliyordu.
+  const [approvalRuleId, setApprovalRuleId] = useState<number | null>(transition.approvalRuleId ?? null)
+  const [approvalRules, setApprovalRules] = useState<ApprovalRuleLite[]>([])
+  useEffect(() => {
+    apiClient.get<ApprovalRuleLite[]>('/api/approvals/rules').then((r) => setApprovalRules(r.data)).catch(() => {})
+  }, [])
   const [saving, setSaving] = useState(false)
   const isNew = !transition.id
 
@@ -252,7 +270,7 @@ function TransitionForm({
         toState,
         guardExpression: guardExpression.trim() || null,
         sideEffects: sideEffects.trim() || null,
-        approvalRuleId: transition.approvalRuleId ?? null,
+        approvalRuleId,
         active,
         note: note.trim() || null,
         version: transition.version ?? null,
@@ -306,6 +324,23 @@ function TransitionForm({
           />
           <span className="form-hint">
             Boş = koşulsuz. <code>#doc</code> = belge nesnesi. Geçiş yalnız ifade <code>true</code> dönerse yapılabilir.
+          </span>
+        </label>
+        <label className="form-col-span-2">
+          Onay Kuralı (opsiyonel)
+          <select value={approvalRuleId ?? ''} onChange={(e) => setApprovalRuleId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">— Yok —</option>
+            {approvalRules.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.docType} · Adım {r.stepOrder} · {r.minAmount.toLocaleString('tr-TR')}
+                {r.maxAmount != null ? `–${r.maxAmount.toLocaleString('tr-TR')}` : '+'} ·{' '}
+                {r.requiredRole ?? (r.requiredUserId ? `Kullanıcı #${r.requiredUserId}` : '—')}
+              </option>
+            ))}
+          </select>
+          <span className="form-hint">
+            Seçilirse bu geçiş yalnızca ilgili onay kuralı tamamlandığında yapılabilir (bkz. Sistem &gt; Onay
+            Kuralları).
           </span>
         </label>
         <label className="form-col-span-2">

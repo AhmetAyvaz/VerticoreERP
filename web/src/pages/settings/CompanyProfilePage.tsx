@@ -2,7 +2,7 @@ import { ArrowLeft, Building2, MapPin, Phone, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { AppUser, CompanyProfile } from '../../api/types'
+import type { CompanyProfile } from '../../api/types'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -28,12 +28,6 @@ export function CompanyProfilePage() {
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<CompanyProfile>({ id: 0, name: '' })
   const fileInputRef = useRef<HTMLInputElement>(null)
-  // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 2: "Şirketler" bağlantısı yalnızca
-  // platform yöneticilerine gösterilir (gerçek güvenlik sınırı backend'de, bu salt UI kolaylığı).
-  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false)
-  useEffect(() => {
-    apiClient.get<AppUser>('/api/users/me').then((res) => setIsPlatformAdmin(!!res.data.isPlatformAdmin)).catch(() => {})
-  }, [])
 
   const apiPath = viewingOtherCompanyId ? `/api/platform/companies/${viewingOtherCompanyId}` : '/api/company/profile'
 
@@ -87,16 +81,13 @@ export function CompanyProfilePage() {
         subtitle="Bu bilgiler GİB'e gönderilen tüm e-Fatura/e-Arşiv/e-İrsaliye/e-SMM belgelerinde satıcı (bizim firmamız) kimliği olarak kullanılır."
         actions={
           <>
-            {viewingOtherCompanyId ? (
+            {/* bkz. sınıf yorumu - "Şirketler"e kendi sidebar kaydından ulaşılır (madde 160
+                devam, kullanıcı direktifi); başka bir şirketi görüntülerken "geri" bağlantısı
+                farklı bir amaç taşıdığından (o listeye dönüş) KORUNUR. */}
+            {viewingOtherCompanyId && (
               <Link to="/system/companies" className="btn btn-secondary">
                 <ArrowLeft size={14} /> Şirketler
               </Link>
-            ) : (
-              isPlatformAdmin && (
-                <Link to="/system/companies" className="btn btn-secondary">
-                  <Building2 size={14} /> Şirketler
-                </Link>
-              )
             )}
             <button type="button" className="btn btn-primary" onClick={onSave} disabled={saving}>
               {saving ? 'Kaydediliyor...' : 'Kaydet'}
