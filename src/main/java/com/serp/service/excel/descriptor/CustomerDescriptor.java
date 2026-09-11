@@ -129,6 +129,15 @@ public class CustomerDescriptor extends AbstractExcelDescriptor implements Excel
         if (adres != null || s(row, "Şehir") != null || s(row, "İlçe") != null) {
             PartyAddressDto a = new PartyAddressDto();
             a.setAddressType("BOTH");
+            // bkz. kullanıcının "carinin VKN'sini neden güncelleyemiyorum" sorusu (madde 160
+            // devam) - GERÇEK KÖK NEDEN: bu descriptor'ın Excel şablonunda "Adres Başlığı"
+            // kolonu hiç yoktu, bu yüzden içe aktarılan HER müşterinin adresi title=NULL
+            // kalıyordu (204/210 mevcut müşteride tespit edildi - manuel doldurulan geriye
+            // dönük backfill'lendi). CustomerFormPage.tsx'in kendi kaydet doğrulaması
+            // (Adres Başlığı ZORUNLU) bu yüzden Excel'den gelen HERHANGİ bir müşteriyi
+            // düzenleyip kaydetmeyi sessizce (VKN'yle alakasız görünen bir hatayla)
+            // engelliyordu. Sabit "Merkez" varsayılanı - kullanıcı istediğinde formdan değiştirebilir.
+            a.setTitle("Merkez");
             a.setFullAddress(adres);
             a.setCity(s(row, "Şehir"));
             a.setDistrict(s(row, "İlçe"));

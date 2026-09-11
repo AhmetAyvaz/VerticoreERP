@@ -128,6 +128,9 @@ public class SupplierDescriptor extends AbstractExcelDescriptor implements Excel
         if (adres != null || s(row, "Şehir") != null || s(row, "İlçe") != null) {
             PartyAddressDto a = new PartyAddressDto();
             a.setAddressType("BOTH");
+            // bkz. CustomerDescriptor ile AYNI kök neden (madde 160 devam) - title kolonu
+            // Excel şablonunda hiç yoktu, içe aktarılan adresler title=NULL kalıyordu.
+            a.setTitle("Merkez");
             a.setFullAddress(adres);
             a.setCity(s(row, "Şehir"));
             a.setDistrict(s(row, "İlçe"));
