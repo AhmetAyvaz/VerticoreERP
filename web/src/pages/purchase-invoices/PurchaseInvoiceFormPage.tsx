@@ -341,6 +341,9 @@ export function PurchaseInvoiceFormPage() {
                   lotNo: im.lotNo ?? undefined,
                   serialNo: im.serialNo ?? undefined,
                   expiryDate: im.expiryDate ?? undefined,
+                  // bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü denetim izi.
+                  originalCurrency: im.originalCurrency ?? undefined,
+                  originalUnitPrice: im.originalUnitPrice ?? undefined,
                   ...(im.sourceType === 'ORDER'
                     ? { sourceOrderItemId: im.sourceLineId }
                     : { sourceDeliveryNoteItemId: im.sourceLineId, sourceDespatchId: im.documentId }),

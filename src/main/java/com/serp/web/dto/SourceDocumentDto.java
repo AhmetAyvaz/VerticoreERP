@@ -62,5 +62,12 @@ public class SourceDocumentDto {
         private BigDecimal documentQuantity;
         private BigDecimal consumedQuantity;
         private BigDecimal remainingQuantity;
+        /** bkz. PROGRESS madde 161 FAZ 3 (kur dönüşümü) — kaynak belge (ör. sipariş) hedeften
+         * FARKLI para biriminde ise: {@code unitPrice} hedef para birimine ÇEVRİLMİŞ tutardır,
+         * {@code originalCurrency}/{@code originalUnitPrice} kaynağın ORİJİNAL para birimi/tutarıdır
+         * (denetim izi — sert engel yerine dönüştürerek aktarım). İkisi de null ise para birimleri
+         * zaten AYNIdır (dönüşüm uygulanmadı). */
+        private String originalCurrency;
+        private BigDecimal originalUnitPrice;
     }
 }

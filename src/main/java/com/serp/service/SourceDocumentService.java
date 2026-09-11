@@ -59,12 +59,15 @@ public class SourceDocumentService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final ProductRepository productRepository;
+    private final ExchangeRateService exchangeRateService;
 
     public SourceDocumentService(SalesOfferRepository salesOfferRepository,
             SalesOrderRepository salesOrderRepository,
             PurchaseOrderRepository purchaseOrderRepository,
             DeliveryNoteRepository deliveryNoteRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            ExchangeRateService exchangeRateService) {
+        this.exchangeRateService = exchangeRateService;
         this.salesOfferRepository = salesOfferRepository;
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
@@ -253,7 +256,10 @@ public class SourceDocumentService {
 
     private SourceDocumentDto.Group purchaseOrdersForDelivery(Long companyId, Long supplierId, String currency) {
         SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (Mal Kabul Edilmemiş)");
-        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId, currency)) {
+        // bkz. PROGRESS madde 161 FAZ 3 - DeliveryNote'ın kendi para birimi YOK (miktar/lojistik
+        // belgesi, fiyat bilgi amaçlı taşınır) - burada currency filtresi/dönüşümü ANLAMSIZ,
+        // her para biriminden sipariş listelenir.
+        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId)) {
             List<PurchaseOrderItem> open = o.getItems().stream()
                     .filter(i -> i.getRemainingReceiveQuantity().signum() > 0).toList();
             if (open.isEmpty()) {
@@ -283,7 +289,7 @@ public class SourceDocumentService {
 
     private SourceDocumentDto.Group purchaseOrdersForInvoice(Long companyId, Long supplierId, String currency) {
         SourceDocumentDto.Group g = group("ORDER", "Açık Siparişler (İrsaliyesiz Faturalama)");
-        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId, currency)) {
+        for (PurchaseOrder o : openPurchaseOrders(companyId, supplierId)) {
             List<PurchaseOrderItem> open = o.getItems().stream()
                     .filter(i -> i.getRemainingInvoiceQuantity().signum() > 0).toList();
             if (open.isEmpty()) {
@@ -294,10 +300,17 @@ public class SourceDocumentService {
             Map<Long, Product> pm = products(open.stream().map(PurchaseOrderItem::getProductId).toList());
             BigDecimal tot = BigDecimal.ZERO;
             BigDecimal cons = BigDecimal.ZERO;
+            // bkz. PROGRESS madde 161 FAZ 3 - kaynak sipariş hedef faturadan FARKLI para
+            // biriminde olabilir; sert engel yerine ExchangeRateService ile (bugünün TCMB kuru -
+            // gerçek fatura tarihi henüz belirlenmediği için önizleme yaklaşıklaması, kullanıcı
+            // faturayı kaydetmeden önce birim fiyatı elle düzeltebilir) dönüştürülür, orijinal
+            // para birimi/tutar denetim izi için satırda saklanır.
             for (PurchaseOrderItem i : open) {
-                d.getLines().add(line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
+                SourceDocumentDto.Line l = line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
-                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity()));
+                        i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity());
+                applyCurrencyConversion(l, o.getCurrency(), currency);
+                d.getLines().add(l);
             }
             for (PurchaseOrderItem i : o.getItems()) {
                 tot = tot.add(nz(i.getQuantity()));
@@ -307,6 +320,28 @@ public class SourceDocumentService {
             g.getDocuments().add(d);
         }
         return g;
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 3 - {@code sourceCurrency} (kaynak belge) ile {@code targetCurrency}
+     * (hedef belge, Belge Çağır'a geçirilen {@code currency} parametresi) FARKLIYSA satırın
+     * {@code unitPrice}'ını hedef para birimine çevirir, orijinalini saklar. TCMB kuru o tarihte/
+     * öncesinde HİÇ yoksa (ExchangeRateService "Strict Historical Currency Guard") dönüşüm
+     * uygulanmaz, satır KAYNAK para biriminde ham kalır (kullanıcı elle düzeltir) - modal
+     * bu yüzden ASLA 500 hatası almaz. */
+    private void applyCurrencyConversion(SourceDocumentDto.Line l, String sourceCurrency, String targetCurrency) {
+        String src = sourceCurrency == null || sourceCurrency.isBlank() ? "TRY" : sourceCurrency.toUpperCase();
+        String tgt = targetCurrency == null || targetCurrency.isBlank() ? null : targetCurrency.toUpperCase();
+        if (tgt == null || tgt.equals(src) || l.getUnitPrice() == null) {
+            return;
+        }
+        try {
+            BigDecimal converted = exchangeRateService.convert(l.getUnitPrice(), src, tgt, java.time.LocalDate.now());
+            l.setOriginalCurrency(src);
+            l.setOriginalUnitPrice(l.getUnitPrice());
+            l.setUnitPrice(converted.setScale(4, RoundingMode.HALF_UP));
+        } catch (RuntimeException ignored) {
+            // TCMB kuru bulunamadı - dönüşüm atlanır, satır kaynak para biriminde kalır.
+        }
     }
 
     // ─────────────────────────── INVOICE(PURCHASE) ← DELIVERY_NOTE(PURCHASE) ───────────────────────────
@@ -348,13 +383,17 @@ public class SourceDocumentService {
         return g;
     }
 
-    private List<PurchaseOrder> openPurchaseOrders(Long companyId, Long supplierId, String currency) {
+    /** bkz. PROGRESS madde 161 FAZ 3 - eskiden {@code currency} parametresiyle FARKLI para
+     * birimindeki siparişleri tamamen filtreliyordu (sert engel); artık filtrelemiyor -
+     * dönüşüm/orijinal para birimi denetimi satır seviyesinde {@link #applyCurrencyConversion}
+     * ile yapılıyor (yalnızca INVOICE hedefinde anlamlı, DELIVERY_NOTE'ın para birimi yok). */
+    private List<PurchaseOrder> openPurchaseOrders(Long companyId, Long supplierId) {
         List<PurchaseOrder> out = new ArrayList<>();
         for (PurchaseOrder o : purchaseOrderRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(companyId)) {
             if (o.getStatus() != PurchaseOrderStatus.APPROVED && o.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
                 continue;
             }
-            if (matches(supplierId, o.getSupplierId()) && matchesCurrency(currency, o.getCurrency())) {
+            if (matches(supplierId, o.getSupplierId())) {
                 out.add(o);
             }
         }

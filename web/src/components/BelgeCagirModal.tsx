@@ -34,6 +34,10 @@ export type ImportedLine = {
   lineNote: string | null
   quantity: number
   remainingQuantity: number
+  /** bkz. PROGRESS madde 161 FAZ 3 - kaynak belge hedeften farklı para biriminde ise dolu
+   *  (unitPrice zaten hedef para birimine çevrilmiştir, bunlar denetim izi içindir). */
+  originalCurrency: string | null
+  originalUnitPrice: number | null
 }
 
 type Line = {
@@ -55,6 +59,8 @@ type Line = {
   documentQuantity: number
   consumedQuantity: number
   remainingQuantity: number
+  originalCurrency: string | null
+  originalUnitPrice: number | null
 }
 type Doc = {
   id: number
@@ -190,6 +196,8 @@ export function BelgeCagirModal({
             lineNote: l.lineNote,
             quantity: v,
             remainingQuantity: l.remainingQuantity,
+            originalCurrency: l.originalCurrency,
+            originalUnitPrice: l.originalUnitPrice,
           })
         }
       }
@@ -298,6 +306,14 @@ export function BelgeCagirModal({
                                     <span className="status-badge status-badge-blue" style={{ marginLeft: 6 }}>
                                       formda {nf(inForm)}
                                     </span>
+                                  )}
+                                  {/* bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü uygulandıysa bilgilendirici satır. */}
+                                  {l.originalCurrency && l.originalUnitPrice != null && (
+                                    <div className="form-hint" style={{ marginTop: 2 }}>
+                                      🔁 {l.originalUnitPrice.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}{' '}
+                                      {l.originalCurrency} → {(l.unitPrice ?? 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}{' '}
+                                      (bugünkü TCMB kuru — kaydetmeden önce kontrol edin)
+                                    </div>
                                   )}
                                 </td>
                                 <td style={{ textAlign: 'right' }}>

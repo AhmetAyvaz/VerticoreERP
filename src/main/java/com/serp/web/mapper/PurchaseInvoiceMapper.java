@@ -79,6 +79,8 @@ public class PurchaseInvoiceMapper {
             // bkz. PROGRESS madde 161 FAZ 2 - InvoiceMapper.sourceOrderItemId/sourceDeliveryNoteItemId ile AYNI.
             itemDto.setSourceOrderItemId(item.getSourceOrderItemId());
             itemDto.setSourceDeliveryNoteItemId(item.getSourceDeliveryNoteItemId());
+            itemDto.setOriginalCurrency(item.getOriginalCurrency());
+            itemDto.setOriginalUnitPrice(item.getOriginalUnitPrice());
             // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.
             com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
                     item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),

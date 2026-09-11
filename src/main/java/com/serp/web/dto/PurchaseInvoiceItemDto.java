@@ -47,4 +47,8 @@ public class PurchaseInvoiceItemDto {
      * geldiği (kalan-miktar izleme için). */
     private Long sourceOrderItemId;
     private Long sourceDeliveryNoteItemId;
+    /** bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü denetim izi (bkz. PurchaseInvoiceItem
+     * javadoc'u ile AYNI). */
+    private String originalCurrency;
+    private BigDecimal originalUnitPrice;
 }

@@ -11,8 +11,10 @@ import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.order.SalesOffer;
 import com.serp.domain.order.SalesOfferItem;
 import com.serp.domain.purchase.Supplier;
+import com.serp.domain.report.ExchangeRate;
 import com.serp.domain.sales.Customer;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.ExchangeRateRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SalesOfferRepository;
@@ -41,6 +43,7 @@ class SourceDocumentServiceF2Test {
     @Autowired ProductRepository productRepository;
     @Autowired PurchaseOrderRepository purchaseOrderRepository;
     @Autowired SupplierRepository supplierRepository;
+    @Autowired ExchangeRateRepository exchangeRateRepository;
 
     @Test
     void acceptedOfferWithRemainingLinesShowsForOrderTarget() {
@@ -190,6 +193,82 @@ class SourceDocumentServiceF2Test {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.available(
                         COMPANY, SourceDocumentService.TargetType.ORDER, null, null, Direction.PURCHASE))
                 .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
+    // ─────────────────────────── PROGRESS madde 161 FAZ 3 (kur dönüşümü) ───────────────────────────
+
+    @Test
+    void crossCurrencyPurchaseOrder_convertsUnitPriceAndKeepsOriginal() {
+        seedRate("ZZT", LocalDate.now(), "10.00"); // 1 ZZT = 10 TRY (kurgusal test para birimi)
+        Supplier s = supplier("SD-PO3");
+        Product p = product("SDP-PO3");
+        PurchaseOrder o = new PurchaseOrder();
+        o.setCompanyId(COMPANY);
+        o.setSupplierId(s.getId());
+        o.setOrderDate(LocalDate.now());
+        o.setCreatedAt(java.time.LocalDateTime.now());
+        o.setUpdatedAt(java.time.LocalDateTime.now());
+        o.setStatus(PurchaseOrderStatus.APPROVED);
+        o.setOrderNumber("SAS-F3-" + s.getSupplierCode());
+        o.setCurrency("ZZT");
+        PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setProductId(p.getId());
+        it.setQuantity(new BigDecimal("10"));
+        it.setUnitPrice(new BigDecimal("5")); // 5 ZZT
+        it.setVatRate(new BigDecimal("20"));
+        it.setOrder(o);
+        o.getItems().add(it);
+        purchaseOrderRepository.save(o);
+
+        // Hedef fatura TRY - kaynak sipariş ZZT: sert engel yerine dönüştürülmeli.
+        List<SourceDocumentDto.Group> groups = service.available(
+                COMPANY, SourceDocumentService.TargetType.INVOICE, s.getId(), "TRY", Direction.PURCHASE);
+        SourceDocumentDto.Group orderGroup = groups.stream()
+                .filter(g -> "ORDER".equals(g.getSourceType())).findFirst().orElseThrow();
+        SourceDocumentDto.Line line = orderGroup.getDocuments().get(0).getLines().get(0);
+        assertThat(line.getOriginalCurrency()).isEqualTo("ZZT");
+        assertThat(line.getOriginalUnitPrice()).isEqualByComparingTo("5");
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("50.0000"); // 5 ZZT × 10 TRY/ZZT
+    }
+
+    @Test
+    void sameCurrencyPurchaseOrder_doesNotSetOriginalCurrency() {
+        Supplier s = supplier("SD-PO4");
+        Product p = product("SDP-PO4");
+        PurchaseOrder o = new PurchaseOrder();
+        o.setCompanyId(COMPANY);
+        o.setSupplierId(s.getId());
+        o.setOrderDate(LocalDate.now());
+        o.setCreatedAt(java.time.LocalDateTime.now());
+        o.setUpdatedAt(java.time.LocalDateTime.now());
+        o.setStatus(PurchaseOrderStatus.APPROVED);
+        o.setOrderNumber("SAS-F3-" + s.getSupplierCode());
+        o.setCurrency("TRY");
+        PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setProductId(p.getId());
+        it.setQuantity(new BigDecimal("10"));
+        it.setUnitPrice(new BigDecimal("5"));
+        it.setOrder(o);
+        o.getItems().add(it);
+        purchaseOrderRepository.save(o);
+
+        List<SourceDocumentDto.Group> groups = service.available(
+                COMPANY, SourceDocumentService.TargetType.INVOICE, s.getId(), "TRY", Direction.PURCHASE);
+        SourceDocumentDto.Group orderGroup = groups.stream()
+                .filter(g -> "ORDER".equals(g.getSourceType())).findFirst().orElseThrow();
+        SourceDocumentDto.Line line = orderGroup.getDocuments().stream()
+                .filter(d -> d.getNumber().equals(o.getOrderNumber()))
+                .findFirst().orElseThrow().getLines().get(0);
+        assertThat(line.getOriginalCurrency()).isNull();
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("5");
+    }
+
+    private void seedRate(String code, LocalDate date, String rate) {
+        ExchangeRate r = new ExchangeRate();
+        r.setCurrencyCode(code);
+        r.setRateDate(date);
+        r.setSellingRate(new BigDecimal(rate));
+        exchangeRateRepository.saveAndFlush(r);
     }
 
     private Supplier supplier(String code) {

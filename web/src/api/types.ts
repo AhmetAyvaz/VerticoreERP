@@ -1337,6 +1337,10 @@ export interface PurchaseInvoiceItem {
    * SİMETRİK (satın alma "Belge Çağır" paritesi). */
   sourceOrderItemId?: number
   sourceDeliveryNoteItemId?: number
+  /** bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü denetim izi: kaynak belge hedeften farklı para
+   * biriminde ise doldurulur (unitPrice hedef para birimine çevrilmiş tutardır). */
+  originalCurrency?: string
+  originalUnitPrice?: number
 }
 
 export interface PurchaseInvoice {

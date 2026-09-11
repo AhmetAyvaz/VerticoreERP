@@ -417,6 +417,10 @@ public class PurchaseInvoiceController {
             item.setSourceDespatchId(itemDto.getSourceDespatchId());
             item.setSourceOrderItemId(itemDto.getSourceOrderItemId());
             item.setSourceDeliveryNoteItemId(itemDto.getSourceDeliveryNoteItemId());
+            // bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü denetim izi (Belge Çağır'da
+            // hesaplanmış, istemciden AYNEN taşınır; sunucu burada yeniden HESAPLAMAZ).
+            item.setOriginalCurrency(itemDto.getOriginalCurrency());
+            item.setOriginalUnitPrice(itemDto.getOriginalUnitPrice());
             item.setPurchaseInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);

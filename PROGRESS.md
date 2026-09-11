@@ -3380,9 +3380,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `sourceOrderIds`/`sourceDeliveryNoteItemId` link mantığı eklendi; satın alma faturasında
         irsaliye YALNIZCA tüm kalemleri tükendiyse (bu faturadaki miktarlarla birlikte) INVOICED
         işaretlenir, aksi halde OPEN kalır (kısmi faturalama doğru izlenir).
-  - [ ] **FAZ 3** — Kur dönüşümü: farklı para birimindeki kaynak belge artık Belge Çağır'da
-        engellenmiyor; fatura tarihi TCMB kuruyla dönüştürülür, `original_currency`/`original_amount`
-        saklanır, oluşan kur farkı otomatik kur farkı hesabına işlenir.
+  - [x] **FAZ 3** — Kur dönüşümü: `SourceDocumentService`'e `ExchangeRateService` enjekte edildi,
+        satın alma siparişi listelemesinde artık currency FİLTRELEMİYOR (sert engel kaldırıldı);
+        ORDER→INVOICE (irsaliyesiz) yolunda kaynak sipariş hedef faturadan farklı para biriminde
+        ise satır `unitPrice`'ı bugünün TCMB kuruyla dönüştürülür, `original_currency`/
+        `original_unit_price` (V167 — `purchase_invoice_items`) denetim izi olarak saklanır; TCMB
+        kuru yoksa sessizce atlanır (modal 500 almaz). **Mimari düzeltme not**: SERP'te zaten
+        `FxDifferenceInvoiceService` (KDV GUT III/A-5.3, ödeme-zamanı) var — burada YENİ bir "kur
+        farkı hesabı" postalama icat edilmedi (mevzuata aykırı/tekrar olurdu); yalnızca fiyat
+        dönüşümü + denetim izi. `DELIVERY_NOTE`'ın kendi para birimi olmadığından (lojistik belge)
+        ORDER→DELIVERY_NOTE ve DELIVERY_NOTE→INVOICE yollarında kur dönüşümü kapsam dışı bırakıldı
+        (mimari olarak gereksiz). BelgeCagirModal'da 🔁 dönüşüm ipucu satırı.
   - [ ] **FAZ 4** — Kısmi faturalanmış irsaliye tam iptal edilemez kuralı (yalnız faturalanmamış
         kalan kısım için kısmi iptal/düzeltme irsaliyesi).
   - [ ] **FAZ 5** — ETTN/duplicate e-belge korumasının CANCELLED durumda da tekilliğini koruduğunun

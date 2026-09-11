@@ -92,4 +92,14 @@ public class PurchaseInvoiceItem {
      * kaleminin {@code delivery_note_items.id}'si (kalem-seviyesi kalan miktar izleme). */
     @Column(name = "source_delivery_note_item_id")
     private Long sourceDeliveryNoteItemId;
+
+    /** bkz. PROGRESS madde 161 FAZ 3 - Belge Çağır ile kaynak sipariş hedef faturadan FARKLI para
+     * biriminde ise doldurulur: {@code unitPrice} hedef para birimine ÇEVRİLMİŞ tutar, bu ikisi
+     * kaynağın ORİJİNAL para birimi/tutarıdır (denetim izi). İkisi de null ise dönüşüm
+     * uygulanmamıştır (aynı para birimi). */
+    @Column(name = "original_currency", length = 3)
+    private String originalCurrency;
+
+    @Column(name = "original_unit_price", precision = 18, scale = 4)
+    private java.math.BigDecimal originalUnitPrice;
 }
