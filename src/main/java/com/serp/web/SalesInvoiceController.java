@@ -406,6 +406,15 @@ public class SalesInvoiceController {
             Integer defaultDueDays = systemParameterService.getInteger(companyId, "SALES_INV_DEFAULT_DUE_DAYS", null);
             invoice.setDueDate(defaultDueDays == null ? null : request.getInvoiceDate().plusDays(defaultDueDays));
         }
+        // bkz. kullanıcının "absürt/mantıksız iş akışı" talimatı - Vade Tarihi Fatura
+        // Tarihi'nden ÖNCE olamaz (statü/tarih absürtlüğü: bir belge kendi düzenleme
+        // tarihinden önce vadesi geçmiş olarak doğamaz). Hem create hem update AYNI yoldan geçer.
+        if (invoice.getDueDate() != null && invoice.getInvoiceDate() != null
+                && invoice.getDueDate().isBefore(invoice.getInvoiceDate())) {
+            throw new BusinessRuleViolationException(
+                    "Vade Tarihi (" + invoice.getDueDate() + "), Fatura Tarihi'nden (" + invoice.getInvoiceDate()
+                            + ") önce olamaz.");
+        }
         invoice.setPaymentType(request.getPaymentType() == null ? null : PaymentType.valueOf(request.getPaymentType()));
         invoice.setSource(source);
         invoice.setCarrierCompany(request.getCarrierCompany());

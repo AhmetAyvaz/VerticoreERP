@@ -246,6 +246,14 @@ public class PurchaseInvoiceController {
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
         invoice.setDueDate(request.getDueDate());
+        // bkz. SalesInvoiceController#applyRequestToInvoice ile AYNI "absürt iş akışı" koruması -
+        // Vade Tarihi Fatura Tarihi'nden önce olamaz.
+        if (invoice.getDueDate() != null && invoice.getInvoiceDate() != null
+                && invoice.getDueDate().isBefore(invoice.getInvoiceDate())) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Vade Tarihi (" + invoice.getDueDate() + "), Fatura Tarihi'nden (" + invoice.getInvoiceDate()
+                            + ") önce olamaz.");
+        }
         invoice.setInvoiceProfile(request.getInvoiceProfile());
         invoice.setInvoiceType(request.getInvoiceType());
         invoice.setWaybillNumber(request.getWaybillNumber());
