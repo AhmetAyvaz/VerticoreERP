@@ -1,6 +1,7 @@
 package com.serp.domain.parameter.catalog;
 
 import static com.serp.domain.parameter.ParameterDataType.BOOLEAN;
+import static com.serp.domain.parameter.ParameterDataType.DECIMAL;
 import static com.serp.domain.parameter.ParameterDataType.ENUM;
 import static com.serp.domain.parameter.ParameterDataType.INTEGER;
 import static com.serp.domain.parameter.ParameterDataType.STRING;
@@ -70,6 +71,21 @@ final class PurchaseParameters {
 
         of("EDOC_INBOX_MARK_READ", PURCHASE, BOOLEAN, "false").title("Entegratörde Okundu İşaretle")
             .desc("Gelen belge çekilip ayrıştırıldıktan sonra entegratör gelen kutusunda 'alındı/işlendi' olarak işaretlensin mi?")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build(),
+
+        // bkz. PROGRESS madde 161 FAZ 8 - gelen e-Fatura, UBL OrderReference'daki sipariş
+        // numarasıyla açık bir Satın Alma Siparişine eşleşirse, fatura tutarı sipariş tutarıyla
+        // karşılaştırılır (yuvarlama/kur/küçük kargo farkları için tolerans).
+        of("EDOC_INBOX_AMOUNT_TOLERANCE_ABS", PURCHASE, DECIMAL, "10").title("Tutar Toleransı (Mutlak)").unit("TL").min("0")
+            .desc("Gelen e-Fatura tutarı, eşleştiği Satın Alma Siparişi tutarından bu kadar (TL) veya daha az "
+                    + "sapıyorsa otomatik taslak engellenmez (yuvarlama/küçük kargo farkı). İki toleranstan (mutlak/yüzde) HANGİSİ daha "
+                    + "gevşekse o uygulanır.")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build(),
+
+        of("EDOC_INBOX_AMOUNT_TOLERANCE_PCT", PURCHASE, DECIMAL, "1").title("Tutar Toleransı (Yüzde)").unit("%").range("0", "100")
+            .desc("Gelen e-Fatura tutarı, eşleştiği Satın Alma Siparişi tutarından bu yüzdeden az sapıyorsa "
+                    + "otomatik taslak engellenmez. Tolerans AŞILIRSA belge MATCHED'de kalır (otomatik taslak oluşmaz), "
+                    + "kullanıcı manuel inceleyip içe aktarmalıdır.")
             .consumedBy("service.einvoice.inbound.InboundEDocumentService").build()
     );
 }

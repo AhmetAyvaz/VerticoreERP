@@ -10,4 +10,8 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
     List<PurchaseOrder> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
 
     Optional<PurchaseOrder> findByIdAndCompanyIdAndIsDeletedFalse(Long id, Long companyId);
+
+    /** bkz. PROGRESS madde 161 FAZ 8 - gelen e-Fatura'nın UBL OrderReference'ı ile eşleştirme. */
+    Optional<PurchaseOrder> findByCompanyIdAndSupplierIdAndOrderNumberAndIsDeletedFalse(
+            Long companyId, Long supplierId, String orderNumber);
 }

@@ -14,6 +14,7 @@ import com.serp.domain.edocument.InboundEDocumentKind;
 import com.serp.domain.edocument.InboundEDocumentStatus;
 import com.serp.domain.integration.IntegrationCategory;
 import com.serp.domain.inventory.Product;
+import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
@@ -25,6 +26,7 @@ import com.serp.repository.InboundEDocumentRepository;
 import com.serp.repository.ProductBarcodeRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SupplierProductMappingRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.service.AuditLogService;
@@ -76,6 +78,7 @@ public class InboundEDocumentService {
     private final ObjectMapper objectMapper;
     private final SupplierProductMappingRepository supplierProductMappingRepository;
     private final AuditLogService auditLogService;
+    private final PurchaseOrderRepository purchaseOrderRepository;
 
     public InboundEDocumentService(
             InboundEDocumentRepository inboundRepository,
@@ -92,7 +95,8 @@ public class InboundEDocumentService {
             SystemParameterService systemParameterService,
             ObjectMapper objectMapper,
             SupplierProductMappingRepository supplierProductMappingRepository,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            PurchaseOrderRepository purchaseOrderRepository) {
         this.inboundRepository = inboundRepository;
         this.integratorClient = integratorClient;
         this.parser = parser;
@@ -106,6 +110,7 @@ public class InboundEDocumentService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.supplierProductMappingRepository = supplierProductMappingRepository;
         this.auditLogService = auditLogService;
+        this.purchaseOrderRepository = purchaseOrderRepository;
         this.systemParameterService = systemParameterService;
         this.objectMapper = objectMapper;
     }
@@ -260,7 +265,17 @@ public class InboundEDocumentService {
         InboundEDocument saved = inboundRepository.save(doc);
 
         boolean autoDraft = systemParameterService.getBoolean(companyId, "EDOC_INBOX_AUTO_DRAFT", true);
-        if (autoDraft && kind == InboundEDocumentKind.INVOICE
+        // bkz. PROGRESS madde 161 FAZ 8 - tedarikçi + tüm kalemler eşleşse bile, eşleştirilmiş bir
+        // Satın Alma Siparişi varsa ve tutar farkı toleransı AŞARSA otomatik taslak ENGELLENİR
+        // ("⚠️ Tutar Toleransı Aşıldı" - kullanıcı manuel inceleyip içe aktarmalıdır).
+        boolean withinTolerance = isWithinAmountTolerance(saved);
+        if (!withinTolerance) {
+            saved.setErrorMessage("⚠️ Tutar Toleransı Aşıldı: eşleştirilen sipariş (#" + saved.getMatchedOrderId()
+                    + ") tutarı ile gelen fatura tutarı arasındaki fark tolerans sınırını aşıyor - otomatik taslak"
+                    + " oluşturulmadı, lütfen manuel inceleyip içe aktarın.");
+            inboundRepository.save(saved);
+        }
+        if (autoDraft && withinTolerance && kind == InboundEDocumentKind.INVOICE
                 && saved.getMatchedSupplierId() != null && saved.isAllLinesMatched()) {
             try {
                 PurchaseInvoice draft = buildDraftPurchaseInvoice(saved, saved.getMatchedSupplierId(), null, null, null);
@@ -446,6 +461,54 @@ public class InboundEDocumentService {
         doc.setAllLinesMatched(allMatched);
         doc.setStatus(doc.getMatchedSupplierId() != null
                 ? InboundEDocumentStatus.MATCHED : InboundEDocumentStatus.NEW);
+
+        // bkz. PROGRESS madde 161 FAZ 8 - UBL OrderReference'daki sipariş numarasıyla açık bir
+        // Satın Alma Siparişine eşleştirilir (yalnızca e-Fatura; e-İrsaliye'de tutar karşılaştırması
+        // anlamsız). Yalnızca EŞLEŞTİRME burada kaydedilir - tutar toleransı kontrolü otomatik
+        // taslak kararı anında (stageDocument) yapılır.
+        if (doc.getDocumentKind() == InboundEDocumentKind.INVOICE && doc.getMatchedSupplierId() != null) {
+            ParsedEDocument.Invoice inv = fromJson(doc.getParsedJson(), ParsedEDocument.Invoice.class);
+            if (inv.orderNumber() != null && !inv.orderNumber().isBlank()) {
+                purchaseOrderRepository
+                        .findByCompanyIdAndSupplierIdAndOrderNumberAndIsDeletedFalse(
+                                doc.getCompanyId(), doc.getMatchedSupplierId(), inv.orderNumber().trim())
+                        .ifPresent(po -> doc.setMatchedOrderId(po.getId()));
+            }
+        }
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 8 - eşleştirilmiş bir Satın Alma Siparişi varsa, gelen
+     * e-Fatura'nın toplam tutarı sipariş tutarından çok mu sapıyor? İki toleranstan (mutlak TL /
+     * yüzde) HANGİSİ daha gevşekse o uygulanır - biri karşılanırsa tolerans dahilindedir.
+     * Eşleştirilmiş sipariş YOKSA (matchedOrderId null) tolerans kontrolü ANLAMSIZ - true döner
+     * (otomatik taslağı ENGELLEMEZ; bu yalnızca PO'su bilinen faturalar için ek bir güvenlik ağı). */
+    private boolean isWithinAmountTolerance(InboundEDocument doc) {
+        if (doc.getMatchedOrderId() == null) {
+            return true;
+        }
+        PurchaseOrder po = purchaseOrderRepository.findById(doc.getMatchedOrderId()).orElse(null);
+        if (po == null || po.getGrandTotal() == null) {
+            return true;
+        }
+        ParsedEDocument.Invoice inv = fromJson(doc.getParsedJson(), ParsedEDocument.Invoice.class);
+        BigDecimal invoiceAmount = inv.payableAmount() != null ? inv.payableAmount() : inv.taxInclusiveAmount();
+        if (invoiceAmount == null) {
+            return true;
+        }
+        BigDecimal diff = invoiceAmount.subtract(po.getGrandTotal()).abs();
+        BigDecimal absTolerance = systemParameterService.getBigDecimal(
+                doc.getCompanyId(), "EDOC_INBOX_AMOUNT_TOLERANCE_ABS", new BigDecimal("10"));
+        if (diff.compareTo(absTolerance) <= 0) {
+            return true;
+        }
+        BigDecimal pctTolerance = systemParameterService.getBigDecimal(
+                doc.getCompanyId(), "EDOC_INBOX_AMOUNT_TOLERANCE_PCT", BigDecimal.ONE);
+        if (po.getGrandTotal().signum() == 0) {
+            return false;
+        }
+        BigDecimal diffPct = diff.multiply(BigDecimal.valueOf(100))
+                .divide(po.getGrandTotal(), 4, RoundingMode.HALF_UP);
+        return diffPct.compareTo(pctTolerance) <= 0;
     }
 
     private Long resolveProductId(Long companyId, Long supplierId, ParsedEDocument.Line l) {

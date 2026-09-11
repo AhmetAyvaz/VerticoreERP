@@ -3417,8 +3417,16 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `audit_logs`/`AuditLogService` REUSE edildi (yeni mekanizma icat edilmedi). UI'da ayrı bir
         "değişiklik tarihçesi" ekranı bu turda YAPILMADI (audit_logs sorgulanabilir durumda,
         kapsam dışı bırakıldı — küçük, ayrı bir FE eklentisi olarak ileride yapılabilir).
-  - [ ] **FAZ 8** — Tutar toleransı: Sistem Ayarları'na Max Tutar/Max Yüzde toleransı; tolerans
-        altındaki fark otomatik fark hesabına, üstündeki fark manuel onay ister.
+  - [x] **FAZ 8** — Tutar toleransı: gelen e-Fatura, UBL OrderReference ile açık bir Satın Alma
+        Siparişine eşleştirilir (`matched_order_id` — madde 156'dan kalma, hiç kullanılmayan
+        dead column artık dolduruluyor); Sistem Ayarları'na `EDOC_INBOX_AMOUNT_TOLERANCE_ABS`
+        (TL, varsayılan 10) / `EDOC_INBOX_AMOUNT_TOLERANCE_PCT` (%, varsayılan 1) eklendi —
+        hangisi gevşekse o uygulanır. Tolerans aşılırsa (kalemler tam eşleşse bile) otomatik
+        taslak ENGELLENİR, `errorMessage`'a net bir "⚠️ Tutar Toleransı Aşıldı" mesajı yazılır.
+        **Not**: "tolerans altındaki farkı otomatik fark hesabına yansıtma" YAPILMADI — gelen
+        e-fatura zaten KENDİ gerçek tutarıyla taslak oluşturuluyor (fark diye bir şey yok,
+        PO tutarına ZORLA eşitlenmiyor); ek bir GL kaydı icat etmek FAZ 3'teki kur farkı
+        gerekçesiyle AYNI ilkeyle kasıtlı olarak yapılmadı.
   - [ ] **FAZ 9** — Uçtan uca test + tam test suite + deploy.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)

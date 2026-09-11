@@ -11,12 +11,20 @@ import com.serp.domain.edocument.InboundEDocument;
 import com.serp.domain.edocument.InboundEDocumentKind;
 import com.serp.domain.edocument.InboundEDocumentStatus;
 import com.serp.domain.inventory.Product;
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.Supplier;
+import com.serp.domain.user.User;
+import com.serp.domain.user.UserRole;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
+import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SupplierProductMappingRepository;
 import com.serp.repository.SupplierRepository;
+import com.serp.repository.UserRepository;
+import com.serp.service.AuditLogService;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
 import com.serp.service.einvoice.UblXmlBuilder;
@@ -47,8 +55,24 @@ class InboundEDocumentServiceIntegrationTest {
     @Autowired PurchaseInvoiceRepository purchaseInvoiceRepository;
     @Autowired UblXmlBuilder ublXmlBuilder;
     @Autowired SupplierProductMappingRepository supplierProductMappingRepository;
+    @Autowired PurchaseOrderRepository purchaseOrderRepository;
+    @Autowired UserRepository userRepository;
+
+    private Long persistUser(String username) {
+        User user = new User();
+        user.setCompanyId(COMPANY);
+        user.setUsername(username);
+        user.setFullName("Test User");
+        user.setRole(UserRole.MUHASEBECI);
+        return userRepository.save(user).getId();
+    }
 
     @MockBean EInvoiceIntegratorClient integratorClient;
+    // bkz. PROGRESS madde 161 FAZ 7 - AuditLogService.info() REQUIRES_NEW kullanır (bilinçli,
+    // AuditLog sınıf yorumuna bkz.); test @Transactional rollback'i ile AYRI bir DB bağlantısında
+    // koşar, bu yüzden test transaction'ı içinde henüz COMMIT edilmemiş bir users satırını
+    // GÖREMEZ - EdefterModelF1IntegrationTest ile AYNI desen: gerçek DB yazısı yerine mock'lanır.
+    @MockBean AuditLogService auditLogService;
 
     private Supplier anySupplierWithTaxNumber() {
         return supplierRepository.findByCompanyIdAndIsDeletedFalse(COMPANY).stream()
@@ -65,6 +89,12 @@ class InboundEDocumentServiceIntegrationTest {
     }
 
     private String invoiceUbl(String uuid, String supplierVkn, String lineStockCode) {
+        return invoiceUblWithOrder(uuid, supplierVkn, lineStockCode, null);
+    }
+
+    /** bkz. PROGRESS madde 161 FAZ 8 - {@link #invoiceUbl} ile AYNI, yalnız UBL OrderReference
+     * (sipariş no) ayarlanabilir (tutar toleransı testleri için). */
+    private String invoiceUblWithOrder(String uuid, String supplierVkn, String lineStockCode, String orderNumber) {
         var line = new UblXmlBuilder.Line(lineStockCode, "Gelen Test Ürünü", "Adet",
                 new BigDecimal("4"), new BigDecimal("250.00"),
                 new BigDecimal("1000.00"), new BigDecimal("20"), new BigDecimal("200.00"));
@@ -79,7 +109,8 @@ class InboundEDocumentServiceIntegrationTest {
                 new BigDecimal("1000.00"), new BigDecimal("200.00"), new BigDecimal("1200.00"),
                 BigDecimal.ZERO, BigDecimal.ZERO,
                 null, null, null, null, null,
-                null, null, null, null, null);
+                orderNumber, null, null, null,
+                null);
         return ublXmlBuilder.buildInvoiceXml(doc);
     }
 
@@ -187,7 +218,7 @@ class InboundEDocumentServiceIntegrationTest {
         InboundEDocument imported = service.importDocument(COMPANY, doc.getId(),
                 new InboundEDocumentService.ImportOverrides(supplier.getId(), null, LocalDate.now().plusDays(30),
                         java.util.Map.of(0, product.getId())),
-                99L);
+                persistUser("importer.1"));
 
         assertThat(imported.getStatus()).isEqualTo(InboundEDocumentStatus.IMPORTED);
         PurchaseInvoice inv = purchaseInvoiceRepository.findById(imported.getCreatedPurchaseInvoiceId()).orElseThrow();
@@ -214,16 +245,17 @@ class InboundEDocumentServiceIntegrationTest {
                 COMPANY, InboundEDocumentKind.INVOICE, uuid1, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
         assertThat(doc1.isAllLinesMatched()).isFalse();
 
+        Long importerId = persistUser("importer.2");
         service.importDocument(COMPANY, doc1.getId(),
                 new InboundEDocumentService.ImportOverrides(supplier.getId(), null, null,
                         java.util.Map.of(0, product.getId())),
-                99L);
+                importerId);
 
         var mapping = supplierProductMappingRepository
                 .findByCompanyIdAndSupplierIdAndSupplierProductNameIgnoreCase(COMPANY, supplier.getId(), "Gelen Test Ürünü")
                 .orElseThrow();
         assertThat(mapping.getProductId()).isEqualTo(product.getId());
-        assertThat(mapping.getCreatedBy()).isEqualTo(99L);
+        assertThat(mapping.getCreatedBy()).isEqualTo(importerId);
 
         // 2) İkinci belge: AYNI tedarikçi + AYNI ürün adı, YİNE kod eşleşmiyor - ama artık
         // öğrenilmiş eşleştirme sayesinde OTOMATİK tam eşleşir (elle seçim GEREKMEZ).
@@ -237,5 +269,72 @@ class InboundEDocumentServiceIntegrationTest {
         assertThat(doc2.getStatus()).isEqualTo(InboundEDocumentStatus.AUTO_DRAFTED);
         PurchaseInvoice inv2 = purchaseInvoiceRepository.findById(doc2.getCreatedPurchaseInvoiceId()).orElseThrow();
         assertThat(inv2.getItems().get(0).getProductId()).isEqualTo(product.getId());
+    }
+
+    // ─────────────────────────── PROGRESS madde 161 FAZ 8 (tutar toleransı) ───────────────────────────
+
+    /** Gelen fatura (1200,00 TL) eşleştiği sipariş (1195,00 TL) tutarından yalnızca 5 TL sapıyor -
+     * varsayılan 10 TL toleransı içinde - otomatik taslak ENGELLENMEZ. */
+    @Test
+    void invoiceWithinAmountTolerance_stillAutoDrafts() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+        String orderNumber = "SAS-TOL-" + System.nanoTime();
+        persistPurchaseOrder(supplier, orderNumber, new BigDecimal("1195.00"));
+
+        String uuid = UUID.randomUUID().toString();
+        String xml = invoiceUblWithOrder(uuid, supplier.getTaxNumber(), product.getStockCode(), orderNumber);
+        when(integratorClient.fetchInboxXml(anyLong(), any(), eq(uuid))).thenReturn(xml);
+
+        InboundEDocument doc = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+
+        assertThat(doc.getMatchedOrderId()).isNotNull();
+        assertThat(doc.getStatus()).isEqualTo(InboundEDocumentStatus.AUTO_DRAFTED);
+        assertThat(doc.getErrorMessage()).isNull();
+    }
+
+    /** Gelen fatura (1200,00 TL) eşleştiği sipariş (1000,00 TL) tutarından 200 TL sapıyor - hem
+     * mutlak (10 TL) hem yüzde (%1) toleransını AŞIYOR - otomatik taslak ENGELLENİR, belge
+     * MATCHED'de kalır, kullanıcıya net bir uyarı mesajı bırakılır. */
+    @Test
+    void invoiceExceedingAmountTolerance_blocksAutoDraftWithWarning() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+        String orderNumber = "SAS-TOL-" + System.nanoTime();
+        persistPurchaseOrder(supplier, orderNumber, new BigDecimal("1000.00"));
+
+        String uuid = UUID.randomUUID().toString();
+        String xml = invoiceUblWithOrder(uuid, supplier.getTaxNumber(), product.getStockCode(), orderNumber);
+        when(integratorClient.fetchInboxXml(anyLong(), any(), eq(uuid))).thenReturn(xml);
+
+        InboundEDocument doc = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+
+        assertThat(doc.getMatchedOrderId()).isNotNull();
+        assertThat(doc.isAllLinesMatched()).isTrue(); // kalemler eşleşti, yalnız TUTAR toleransı aştı
+        assertThat(doc.getStatus()).isEqualTo(InboundEDocumentStatus.MATCHED);
+        assertThat(doc.getCreatedPurchaseInvoiceId()).isNull();
+        assertThat(doc.getErrorMessage()).contains("Tutar Toleransı Aşıldı");
+    }
+
+    private PurchaseOrder persistPurchaseOrder(Supplier supplier, String orderNumber, BigDecimal grandTotal) {
+        PurchaseOrder po = new PurchaseOrder();
+        po.setCompanyId(COMPANY);
+        po.setSupplierId(supplier.getId());
+        po.setOrderNumber(orderNumber);
+        po.setOrderDate(LocalDate.now());
+        po.setCreatedAt(java.time.LocalDateTime.now());
+        po.setUpdatedAt(java.time.LocalDateTime.now());
+        po.setStatus(PurchaseOrderStatus.APPROVED);
+        po.setCurrency("TRY");
+        po.setGrandTotal(grandTotal);
+        PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setProductId(anyProduct().getId());
+        item.setQuantity(BigDecimal.ONE);
+        item.setUnitPrice(grandTotal);
+        item.setOrder(po);
+        po.getItems().add(item);
+        return purchaseOrderRepository.save(po);
     }
 }
