@@ -3348,6 +3348,41 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
 - [ ] Sıcak satışta offline senkronizasyon
 - [ ] Placeholder toggle'ların gerçek iş mantığına bağlanması
 - [ ] Depo-bazlı gerçek stok bakiyesi (bkz. madde 40.H) — şu an `products.current_stock` ürün başına GLOBAL; per-depo bakiye + gerçek "Depo Transfer Fişi/Virman" ekranı bu mimari değişikliği gerektirir
+- [ ] Satın Alma Belge Eşleştirme Motoru — SAS→GİRS→GFAT (madde 161; kullanıcının yapıştırdığı
+      "Procurement & Document Matching Engine" analiz dökümanı okunup mevcut kod tabanına göre
+      değerlendirildi — döküman büyük ölçüde zaten örtüşüyor: `delivery_notes` tek tablo+`direction`
+      enum, `applyPurchaseInvoiceEffect`'in `fromDeliveryNote` bayrağı çifte-sayım önlüyor,
+      `purchase_order_items.received_quantity`/`invoiced_quantity` zaten var, `inbound_edocuments`
+      ETTN UNIQUE constraint'i zaten çakışma-korumalı. GERÇEK EKSİK: "Belge Çağır" zengin modalı
+      (`SourceDocumentService`/`BelgeCagirModal`, madde 155) `Direction.SALES`'e hardcoded — satın
+      alma tarafı hâlâ eski basit tek-irsaliye dropdown'u (`PurchaseInvoiceFormPage.tsx`) kullanıyor,
+      kalem/miktar aktarımı yok; `DeliveryNoteFormPage`'de Belge Çağır butonu `direction==='SALES'`
+      şartıyla satın almada gizli. Kullanıcı onayı: TAM PARİTE inşa + kur dönüşümü (sert engel değil,
+      kilitli TCMB kuru + kur farkı hesabı) + tedarikçi-ürün eşleştirme hafızası + audit log + tutar
+      toleransı — hepsi bu proje kapsamında, çok-fazlı, faz-arası onay beklenmeden ilerlenir):
+  - [ ] **FAZ 1** — Backend: `SourceDocumentService`'e `Direction.PURCHASE` dallanması (ORDER←DELIVERY_NOTE,
+        DELIVERY_NOTE→INVOICE, ORDER→INVOICE irsaliyesiz) + `PurchaseOrderItem`'a `SalesOrderItem`
+        ile simetrik türetilmiş `remainingReceiveQuantity()`/`remainingInvoiceQuantity()`.
+  - [ ] **FAZ 2** — Frontend: `BelgeCagirModal` satın alma ekranlarına bağlanır —
+        `DeliveryNoteFormPage` (direction=PURCHASE) Belge Çağır butonu açılır;
+        `PurchaseInvoiceFormPage` eski dropdown yerine 2 sekmeli (Açık İrsaliyeler/Açık Siparişler)
+        modalı kullanır, kalem+miktar aktarımı.
+  - [ ] **FAZ 3** — Kur dönüşümü: farklı para birimindeki kaynak belge artık Belge Çağır'da
+        engellenmiyor; fatura tarihi TCMB kuruyla dönüştürülür, `original_currency`/`original_amount`
+        saklanır, oluşan kur farkı otomatik kur farkı hesabına işlenir.
+  - [ ] **FAZ 4** — Kısmi faturalanmış irsaliye tam iptal edilemez kuralı (yalnız faturalanmamış
+        kalan kısım için kısmi iptal/düzeltme irsaliyesi).
+  - [ ] **FAZ 5** — ETTN/duplicate e-belge korumasının CANCELLED durumda da tekilliğini koruduğunun
+        doğrulanması (mevcut `ux_inbound_edoc_company_uuid` WHERE'siz UNIQUE — muhtemelen zaten
+        doğru, test ile teyit).
+  - [ ] **FAZ 6** — HİZMET (`product_type='HIZMET'`) kalemleri Sipariş→İrsaliye Belge Çağır
+        listesinden filtrelenir; yalnız Sipariş→Fatura (irsaliyesiz) zincirinde görünür.
+  - [ ] **FAZ 7** — `supplier_product_mappings` tablosu (created_by/updated_by/updated_at) —
+        `InboundEDocumentService` GTIN/kod eşleşmesi başarısız olursa önce mapping'e bakar, manuel
+        seçim sonrası otomatik öğrenir; UI'da değişiklik tarihçesi.
+  - [ ] **FAZ 8** — Tutar toleransı: Sistem Ayarları'na Max Tutar/Max Yüzde toleransı; tolerans
+        altındaki fark otomatik fark hesabına, üstündeki fark manuel onay ister.
+  - [ ] **FAZ 9** — Uçtan uca test + tam test suite + deploy.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
