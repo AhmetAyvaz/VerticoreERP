@@ -250,7 +250,15 @@ public class UyumsoftEInvoiceClient {
         StringBuilder invoiceInfo = new StringBuilder(512);
         invoiceInfo.append("      <tem:InvoiceInfo LocalDocumentId=\"").append(xmlEscape(localId)).append("\">\n");
         invoiceInfo.append("        <tem:Invoice>").append(innerBody).append("</tem:Invoice>\n");
-        if (buyerVkn != null || alias != null) {
+        // bkz. kullanıcının "neden Uyumsoft'a gönderilmiyor" sorusu (madde 160 devam) - KÖK NEDEN:
+        // e-Arşiv'de <tem:TargetCustomer VknTckn="..."/> ASLA gönderilmemeli. e-Arşiv'in tanımı
+        // gereği alıcı genelde GİB'e KAYITLI bir e-Fatura mükellefi DEĞİLDİR (o zaman zaten
+        // e-Fatura kesilirdi) - TargetCustomer, Uyumsoft'un GİB posta kutusuna YÖNLENDİRME
+        // (routing) metadata'sıdır, yalnızca gerçek e-Fatura'da anlamlıdır. Kanıt: canlı log
+        // geçmişinde e-Arşiv gönderimlerinin TAMAMI (6/6, farklı müşteri/TCKN/tarihlerde) AYNI
+        // "Lütfen fatura alıcısını en az iki karakter olarak belirtiniz" hatasıyla reddedildi,
+        // normal e-Fatura gönderimlerinin TAMAMI (9/9) başarılıydı - tek yapısal fark buydu.
+        if (!eArsiv && (buyerVkn != null || alias != null)) {
             invoiceInfo.append("        <tem:TargetCustomer");
             if (buyerVkn != null) {
                 invoiceInfo.append(" VknTckn=\"").append(xmlEscape(buyerVkn)).append('"');
