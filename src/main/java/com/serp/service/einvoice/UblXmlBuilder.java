@@ -639,6 +639,22 @@ public class UblXmlBuilder {
             }
             sb.append("      </cac:Contact>\n");
         }
+        // bkz. kullanıcının "e-Arşiv neden onaylanmıyor" sorusu (madde 160 devam) - GERÇEK KÖK
+        // NEDEN, kullanıcının Uyumsoft'un KENDİ portalinde AYNI alıcıyla (TCKN 10000000146)
+        // manuel deneme yapıp BAŞARILI olmasıyla kesinleşti: Uyumsoft portalı gerçek kişi
+        // (TCKN) alıcılarda "Adı"/"Soyadı"nı AYRI iki alan olarak istiyor - UBL-TR karşılığı
+        // cac:Person/cbc:FirstName + cbc:FamilyName. Bu blok e-Müstahsil makbuzunda (bkz.
+        // buildProducerReceiptXml, aşağıda) ZATEN vardı ama normal Fatura'ya (bu metod) hiç
+        // uygulanmamıştı - yalnızca cac:PartyName/cbc:Name (birleşik tek alan) gönderiliyordu,
+        // ki bu TCKN şemasında Uyumsoft için YETERSİZ ("Lütfen fatura alıcısını en az iki
+        // karakter olarak belirtiniz" - aslında boş kalan Person/FirstName-FamilyName'i işaret
+        // ediyordu, "alıcı" kelimesi yanıltıcıydı).
+        if ("TCKN".equals(schemeId) && notBlank(party.name()) && !"-".equals(party.name())) {
+            String[] parts = party.name().trim().split("\\s+", 2);
+            sb.append("      <cac:Person><cbc:FirstName>").append(esc(parts[0]))
+                    .append("</cbc:FirstName><cbc:FamilyName>").append(esc(parts.length > 1 ? parts[1] : "-"))
+                    .append("</cbc:FamilyName></cac:Person>\n");
+        }
         return sb.toString();
     }
 

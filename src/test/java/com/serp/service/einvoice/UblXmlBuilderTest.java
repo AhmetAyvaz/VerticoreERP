@@ -295,6 +295,32 @@ class UblXmlBuilderTest {
         assertThat(mus).contains("MUSTAHSILMAKBUZ");
     }
 
+    /** bkz. madde 160 devam (kullanıcı direktifi) - "e-Arşiv neden onaylanmıyor" kök nedeni:
+     * Uyumsoft portalının KENDİSİ TCKN'li (gerçek kişi) alıcılarda "Adı"/"Soyadı"nı AYRI iki
+     * alan olarak istiyor (cac:Person/FirstName+FamilyName) - yalnızca birleşik
+     * cac:PartyName/Name YETERSİZ. Bu blok e-Müstahsil makbuzunda zaten vardı, normal
+     * Fatura'ya (partyInner - AccountingCustomerParty/Supplier/Signature/DeliveryCustomerParty
+     * ORTAK) hiç uygulanmamıştı. */
+    @Test
+    void tcknCustomerGetsPersonBlock_vknCustomerDoesNot() {
+        var line = new UblXmlBuilder.Line("A", "Ürün", "Adet",
+                new BigDecimal("1"), new BigDecimal("100"), new BigDecimal("100.00"),
+                new BigDecimal("20"), new BigDecimal("20.00"));
+        var tcknCustomer = new UblXmlBuilder.Party("10000000146", "Ahmet Yılmaz", "Çankaya V.D.",
+                "Bir cadde No:1", "Türkiye", "Ankara", "Çankaya");
+        String xmlTckn = builder.buildInvoiceXml(new UblXmlBuilder.InvoiceUbl(
+                "FAT-1", "uuid-1", LocalDate.of(2026, 9, 11), "SATIS", "EARSIVFATURA", "TRY", null,
+                seller(), tcknCustomer, List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00"),
+                BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null, null, null, null, null, null, null));
+        assertThat(xmlTckn).contains("<cac:Person><cbc:FirstName>Ahmet</cbc:FirstName><cbc:FamilyName>Yılmaz</cbc:FamilyName></cac:Person>");
+
+        // VKN (tüzel kişi) müşteride cac:Person HİÇ gönderilmemeli.
+        String xmlVkn = builder.buildInvoiceXml(invoice(List.of(line),
+                new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("120.00")));
+        assertThat(xmlVkn).doesNotContain("<cac:Person>");
+    }
+
     @Test
     void unitCodeMapper() {
         assertThat(UblXmlBuilder.unitCode("Adet")).isEqualTo("C62");
