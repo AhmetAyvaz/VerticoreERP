@@ -3314,6 +3314,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - [ ] BULGU-5 (kod dışı, operasyonel): Şirket profili (id=1) hâlâ "Demo Ticaret A.Ş."
         placeholder — canlı gönderim öncesi kullanıcı tarafından gerçek verilerle güncellenmeli
         (kod değişikliği gerektirmiyor, dağıtım checklist maddesi).
+  - [x] Vade Tarihi otomatik doldurma (kullanıcı talimatı, canlı testte keşfedildi): Ödeme
+        Tipi=Vadeli iken Vade Tarihi artık şirket-geneli `SALES_INV_DEFAULT_DUE_DAYS` yerine
+        cari/tedarikçi kartındaki `paymentTermDays`'e göre otomatik hesaplanıyor; kart üzerinde
+        vade bilgisi tanımlı değilse (null) "peşin" kabul edilip zorla üretilmiyor. Alan
+        kilitlenmiyor — kullanıcı elle değiştirebilir, farklı seçerse engellemeyen bir uyarı
+        gösteriliyor (`SalesInvoiceController`/`PurchaseInvoiceController`/
+        `DeliveryNoteToInvoiceService` + `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage` +
+        `utils/date.ts#addDaysIso`).
 - [ ] Çoklu döviz desteği
 - [ ] Tam ekran-bazlı RBAC
 - [ ] Çoklu şirket geçişi
