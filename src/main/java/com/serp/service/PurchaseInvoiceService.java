@@ -248,7 +248,12 @@ public class PurchaseInvoiceService {
                 invoice.setEfaturaSendError(
                         "Tedarikçinin VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
                         + "GİB'e gönderilmeden önce tedarikçi kartındaki VKN/TCKN'yi düzeltin.");
-                return purchaseInvoiceRepository.save(invoice);
+                PurchaseInvoice savedInvalid = purchaseInvoiceRepository.save(invoice);
+                // bkz. metodun sonundaki AYNI satır - controller'daki mapper transaction DIŞINDA
+                // invoice.getItems()'ı okuyor, erken dönüşte de initialize edilmezse
+                // LazyInitializationException (500) fırlar.
+                Hibernate.initialize(savedInvalid.getItems());
+                return savedInvalid;
             }
         }
 

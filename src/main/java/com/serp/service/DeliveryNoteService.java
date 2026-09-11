@@ -343,7 +343,12 @@ public class DeliveryNoteService {
                 dn.setGibErrorMessage(
                         "Karşı tarafın VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
                         + "GİB'e gönderilmeden önce cari karttaki VKN/TCKN'yi düzeltin.");
-                return deliveryNoteRepository.save(dn);
+                DeliveryNote savedInvalid = deliveryNoteRepository.save(dn);
+                // bkz. yukarıdaki normal akışın sonundaki AYNI satır - mapper controller'da
+                // TRANSACTION DIŞINDA `dn.getItems()`i okuyor, erken dönüşte de initialize
+                // edilmezse LazyInitializationException (500) fırlar.
+                Hibernate.initialize(savedInvalid.getItems());
+                return savedInvalid;
             }
         }
 
