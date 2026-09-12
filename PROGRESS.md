@@ -3348,7 +3348,9 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
 - [ ] Sıcak satışta offline senkronizasyon
 - [ ] Placeholder toggle'ların gerçek iş mantığına bağlanması
 - [ ] Depo-bazlı gerçek stok bakiyesi (bkz. madde 40.H) — şu an `products.current_stock` ürün başına GLOBAL; per-depo bakiye + gerçek "Depo Transfer Fişi/Virman" ekranı bu mimari değişikliği gerektirir
-- [ ] Satın Alma Belge Eşleştirme Motoru — SAS→GİRS→GFAT (madde 161; kullanıcının yapıştırdığı
+- [x] Satın Alma Belge Eşleştirme Motoru — SAS→GİRS→GFAT (madde 161 — **KAPANDI**, tüm 9 FAZ
+      tamamlandı; ayrıntılı özet/gerekçeler için bkz. `docs/madde-161-satin-alma-belge-eslestirme-motoru.md`.
+      kullanıcının yapıştırdığı
       "Procurement & Document Matching Engine" analiz dökümanı okunup mevcut kod tabanına göre
       değerlendirildi — döküman büyük ölçüde zaten örtüşüyor: `delivery_notes` tek tablo+`direction`
       enum, `applyPurchaseInvoiceEffect`'in `fromDeliveryNote` bayrağı çifte-sayım önlüyor,
