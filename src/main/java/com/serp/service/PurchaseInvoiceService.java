@@ -540,6 +540,13 @@ public class PurchaseInvoiceService {
         }
 
         reactivateLinkedDeliveryNotes(purchaseInvoiceId);
+        // bkz. SalesInvoiceService#rejectEfatura'daki AYNI canlı bulgu - #approve()'da (confirmEfatura
+        // DEĞİL - satın almada Sipariş etkisi onayda işlenir, bkz. #approve() yorumu) zaten artırılmış
+        // received/invoiced_quantity, reddedilince #cancelApproved ile AYNI şekilde geri alınmazsa
+        // bağlı Sipariş serbest kalmaz.
+        boolean fromDeliveryNote =
+                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
 
         // bkz. SalesInvoiceService#rejectEfatura ile AYNI (E-Dönüşüm master promptu bölüm 3) -
         // GIB_REDDEDILDI artık kalıcı/terminal; status BİLİNÇLİ olarak DRAFT'a SIFIRLANMAZ.
@@ -565,6 +572,12 @@ public class PurchaseInvoiceService {
         // bkz. test.md OBS-C - cari bakiye CONFIRM'e ertelendi; APPROVED+NONE faturada bakiye
         // hiç eklenmemiştir, burada geri düşme YAPILMAZ.
         reactivateLinkedDeliveryNotes(purchaseInvoiceId);
+        // bkz. #rejectEfatura'daki AYNI canlı bulgu - bu noktaya gelmek için #approve() zaten
+        // çalışmıştır (received/invoiced_quantity artmıştır), iptalde geri alınmazsa Sipariş
+        // serbest kalmaz.
+        boolean fromDeliveryNote =
+                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);

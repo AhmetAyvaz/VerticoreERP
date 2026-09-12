@@ -165,11 +165,16 @@ public class DeliveryNoteService {
         // bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ..." master prompt bölüm 1 - yeni 5
         // statülük modelde TEK stoksuz durum TASLAK'tır (eskiden TASLAK+ONAY_BEKLIYOR ikisi de
         // stoksuzdu, ONAY_BEKLIYOR artık ayrı bir statü olarak YOK - bkz. DeliveryNoteState).
-        boolean stockWasApplied =
-                deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI
-                        && !isStockDeferredToWms(deliveryNote);
-        if (stockWasApplied) {
-            reverseStock(deliveryNote);
+        // bkz. canlı bulgu (kullanıcı) - `onDeliveryNoteApproved` (approve()'da) staging'den
+        // BAĞIMSIZ, HER ZAMAN koşulsuz çağrılır (bkz. approve()); reversal'ı da bu yüzden yalnızca
+        // "onaylanmış mıydı" sorusuna bakmalı - `isStockDeferredToWms` (yalnızca reverseStock'u
+        // gate eder) ile karıştırılırsa staging açık depoda bağlı Sipariş HİÇ serbest kalmaz.
+        boolean wasApproved =
+                deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI;
+        if (wasApproved) {
+            if (!isStockDeferredToWms(deliveryNote)) {
+                reverseStock(deliveryNote);
+            }
             orderFulfillmentService.onDeliveryNoteReversed(deliveryNote);
         }
         // bkz. WmsStagingGateService#cancelLinkedWmsDrafts - stok ERTELENMİŞSE (staging açık) bu
@@ -333,9 +338,12 @@ public class DeliveryNoteService {
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
         workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name(), dn);
-        boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI && !isStockDeferredToWms(dn);
-        if (stockWasApplied) {
-            reverseStock(dn);
+        // bkz. #cancel'daki AYNI düzeltme - reversal, staging'den BAĞIMSIZ "onaylanmış mıydı"ya bakmalı.
+        boolean wasApproved = dn.getState() != DeliveryNoteState.KAYDEDILDI;
+        if (wasApproved) {
+            if (!isStockDeferredToWms(dn)) {
+                reverseStock(dn);
+            }
             orderFulfillmentService.onDeliveryNoteReversed(dn);
         }
         dn.setState(DeliveryNoteState.TASLAK);

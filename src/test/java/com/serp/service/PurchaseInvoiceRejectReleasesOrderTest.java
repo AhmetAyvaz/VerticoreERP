@@ -1,0 +1,134 @@
+package com.serp.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.inventory.WarehouseType;
+import com.serp.domain.order.PurchaseOrder;
+import com.serp.domain.order.PurchaseOrderItem;
+import com.serp.domain.order.PurchaseOrderStatus;
+import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.Supplier;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseOrderRepository;
+import com.serp.repository.SupplierRepository;
+import com.serp.repository.WarehouseRepository;
+import com.serp.service.einvoice.EInvoiceIntegratorClient;
+import com.serp.web.dto.OrderConversionRequest;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. sohbet geçmişi (PROGRESS madde 164 devamı) - {@code SalesInvoiceService#rejectEfatura}
+ * için bulunanla BİREBİR AYNI canlı bulgunun Satın Alma karşılığı: {@code PurchaseInvoiceService
+ * #rejectEfatura}/{@code #cancelBeforeGibSend}, {@link #cancelApproved}'in AKSİNE {@code
+ * orderFulfillmentService.onPurchaseInvoiceReversed}'i HİÇ çağırmıyordu - {@code #approve()}'da
+ * (stok/cari CONFIRM'e ertelense de Sipariş etkisi ONAYDA işlenir, bkz. #approve() yorumu) zaten
+ * artırılmış received/invoiced_quantity reddedilince/iptalde geri alınmıyordu.
+ */
+@SpringBootTest
+@Transactional
+class PurchaseInvoiceRejectReleasesOrderTest {
+
+    private static final Long COMPANY = 1L;
+
+    @Autowired PurchaseOrderToInvoiceService purchaseOrderToInvoiceService;
+    @Autowired PurchaseInvoiceService purchaseInvoiceService;
+    @Autowired PurchaseOrderRepository purchaseOrderRepository;
+    @Autowired SupplierRepository supplierRepository;
+    @Autowired ProductRepository productRepository;
+    @Autowired WarehouseRepository warehouseRepository;
+
+    @MockBean EInvoiceIntegratorClient eInvoiceIntegratorClient;
+
+    private long seq = System.nanoTime() % 100000;
+
+    private void mockIntegrator() {
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
+                .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
+    }
+
+    @Test
+    void directPurchaseInvoiceRejectedByGib_releasesLinkedOrderForReuse() {
+        mockIntegrator();
+        Supplier supplier = persistSupplier("PIR-REJ");
+        Product product = persistProduct("PIR-REJ");
+        Warehouse warehouse = persistWarehouse();
+
+        PurchaseOrder order = new PurchaseOrder();
+        order.setCompanyId(COMPANY);
+        order.setSupplierId(supplier.getId());
+        order.setWarehouseId(warehouse.getId());
+        order.setOrderDate(LocalDate.now());
+        order.setCreatedAt(java.time.LocalDateTime.now());
+        order.setUpdatedAt(java.time.LocalDateTime.now());
+        order.setStatus(PurchaseOrderStatus.APPROVED);
+        order.setOrderNumber("SAS-PIR-REJ-" + (seq++));
+        order.setCurrency("TRY");
+        PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal("15"));
+        item.setUnitPrice(new BigDecimal("20"));
+        item.setVatRate(new BigDecimal("20"));
+        item.setOrder(order);
+        order.getItems().add(item);
+        PurchaseOrder saved = purchaseOrderRepository.save(order);
+        Long itemId = saved.getItems().get(0).getId();
+
+        OrderConversionRequest req = new OrderConversionRequest();
+        req.setDocumentDate(LocalDate.now());
+        OrderConversionRequest.Line line = new OrderConversionRequest.Line();
+        line.setOrderItemId(itemId);
+        line.setQuantity(new BigDecimal("15"));
+        req.getLines().add(line);
+        PurchaseInvoice invoice = purchaseOrderToInvoiceService.convert(COMPANY, 1L, saved.getId(), req);
+
+        purchaseInvoiceService.approve(invoice.getId(), 1L);
+        PurchaseOrder afterApprove = purchaseOrderRepository.findById(saved.getId()).orElseThrow();
+        assertThat(afterApprove.getStatus()).isEqualTo(PurchaseOrderStatus.FULFILLED);
+
+        purchaseInvoiceService.sendToGib(invoice.getId(), 1L);
+        purchaseInvoiceService.rejectEfatura(invoice.getId(), 1L);
+
+        PurchaseOrder after = purchaseOrderRepository.findById(saved.getId()).orElseThrow();
+        assertThat(after.getItems().get(0).getInvoicedQuantity()).isEqualByComparingTo("0");
+        assertThat(after.getItems().get(0).getReceivedQuantity()).isEqualByComparingTo("0");
+        // "Belge Çağır" eligibility SourceDocumentService#openPurchaseOrders'da tam bu status'a bakar.
+        assertThat(after.getStatus()).isEqualTo(PurchaseOrderStatus.APPROVED);
+    }
+
+    private Supplier persistSupplier(String code) {
+        Supplier s = new Supplier();
+        s.setCompanyId(COMPANY);
+        s.setSupplierCode(code + "-" + (seq++));
+        s.setCompanyName("Test Tedarikci " + code);
+        return supplierRepository.save(s);
+    }
+
+    private Product persistProduct(String code) {
+        Product p = new Product();
+        p.setCompanyId(COMPANY);
+        p.setStockCode(code + "-" + (seq++));
+        p.setProductName("Test Urun " + code);
+        p.setUnit("ADET");
+        p.setCurrentStock(new BigDecimal("100"));
+        return productRepository.save(p);
+    }
+
+    private Warehouse persistWarehouse() {
+        Warehouse w = new Warehouse();
+        w.setCompanyId(COMPANY);
+        w.setWarehouseName("Test Depo " + (seq++));
+        w.setWarehouseType(WarehouseType.FIXED);
+        return warehouseRepository.save(w);
+    }
+}

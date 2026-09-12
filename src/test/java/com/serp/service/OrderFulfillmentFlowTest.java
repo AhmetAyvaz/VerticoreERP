@@ -217,6 +217,82 @@ class OrderFulfillmentFlowTest {
         assertThat(fresh(p.getId()).getCurrentStock()).isEqualByComparingTo("80"); // HÂLÂ 80 - stok ÇİFTLENMEDİ
     }
 
+    // ═══════════════ canlı bulgu (kullanıcı) · Fatura GİB REDDİ bağlı Siparişi serbest BIRAKMIYORDU ═══════════════
+
+    /** bkz. sohbet geçmişi - kullanıcı GİB REDDETTİ bir faturaya bağlı Siparişi yeni bir faturaya
+     * bağlayamadığını bildirdi. Kök neden: {@code SalesInvoiceService#rejectEfatura}, {@link
+     * #cancelApproved}/{@code #cancelBeforeGibSend}'in AKSİNE {@code orderFulfillmentService
+     * .onSalesInvoiceReversed}'i HİÇ çağırmıyordu - #approve()'da zaten artırılmış invoiced/
+     * dispatchedQuantity reddedilince geri alınmıyordu, sipariş FULFILLED'da sıkışıp kalıyordu. */
+    @Test
+    void directInvoiceRejectedByGib_releasesLinkedOrderForReuse() {
+        mockIntegrator();
+        Customer c = customer("MUS-B164");
+        Product p = product("URN-B164");
+        Warehouse w = warehouse();
+
+        SalesOrder order = salesOrderService.create(COMPANY, 1L, order(c, w, p, "30", "10"));
+        salesOrderService.submitForApproval(COMPANY, order.getId());
+        salesOrderService.approve(COMPANY, order.getId());
+        boundary();
+
+        Invoice inv = salesOrderToInvoiceService.convert(COMPANY, 1L, order.getId(), null);
+        boundary();
+        salesInvoiceService.approve(inv.getId(), 1L);
+        boundary();
+        assertThat(salesOrderRepository.findById(order.getId()).orElseThrow().getStatus())
+                .isEqualTo(SalesOrderStatus.FULFILLED);
+
+        salesInvoiceService.sendToGib(inv.getId(), 1L);
+        boundary();
+        salesInvoiceService.rejectEfatura(inv.getId(), 1L);
+        boundary();
+
+        SalesOrder after = salesOrderRepository.findById(order.getId()).orElseThrow();
+        assertThat(after.getItems().get(0).getInvoicedQuantity()).isEqualByComparingTo("0");
+        assertThat(after.getItems().get(0).getDispatchedQuantity()).isEqualByComparingTo("0");
+        // "Belge Çağır" eligibility SourceDocumentService#openOrders'da tam bu status'a bakar.
+        assertThat(after.getStatus()).isEqualTo(SalesOrderStatus.APPROVED);
+    }
+
+    // ═══════════ canlı bulgu (kullanıcı, WMS regresyonu) · staging depoda İrsaliye iptali Siparişi serbest BIRAKMIYORDU ═══════════
+
+    /** bkz. PROGRESS madde 163'teki WMS staging düzeltmesinin YAN ETKİSİ - `DeliveryNoteService
+     * #cancel`'daki `stockWasApplied` bayrağına `!isStockDeferredToWms(...)` eklenince
+     * `orderFulfillmentService.onDeliveryNoteReversed` de YANLIŞLIKLA aynı bayrağa bağlanmıştı;
+     * staging açık depoda (stok WMS'e ertelendiği için) reversal HİÇ çalışmıyordu - oysa
+     * dispatchedQuantity #approve()'da staging'den BAĞIMSIZ HER ZAMAN artırılmıştı. */
+    @Test
+    void deliveryNoteCancelled_onOutboundStagingWarehouse_stillReleasesLinkedOrder() {
+        Customer c = customer("MUS-B164W");
+        Product p = product("URN-B164W");
+        Warehouse w = warehouse();
+        w.setHasOutboundStaging(true);
+        w = warehouseRepository.saveAndFlush(w);
+
+        SalesOrder order = salesOrderService.create(COMPANY, 1L, order(c, w, p, "25", "10"));
+        salesOrderService.submitForApproval(COMPANY, order.getId());
+        salesOrderService.approve(COMPANY, order.getId());
+        boundary();
+
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        boundary();
+        deliveryNoteService.submitForApproval(dn.getId());
+        deliveryNoteService.approve(dn.getId());
+        boundary();
+        // staging açık - stok DN onayında DEĞİL, WMS Sevkiyat tamamlanınca düşer (madde 163).
+        assertThat(fresh(p.getId()).getCurrentStock()).isEqualByComparingTo("100");
+        assertThat(salesOrderRepository.findById(order.getId()).orElseThrow().getStatus())
+                .isEqualTo(SalesOrderStatus.FULFILLED);
+
+        deliveryNoteService.cancel(dn.getId());
+        boundary();
+
+        SalesOrder after = salesOrderRepository.findById(order.getId()).orElseThrow();
+        assertThat(after.getItems().get(0).getDispatchedQuantity()).isEqualByComparingTo("0");
+        assertThat(after.getStatus()).isEqualTo(SalesOrderStatus.APPROVED);
+    }
+
     // ─────────────────────────────────────────── helpers ───────────────────────────────────
 
     private OrderConversionRequest reqLine(Long orderItemId, String qty) {

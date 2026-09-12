@@ -783,6 +783,13 @@ public class SalesInvoiceService {
         }
 
         reverseBusinessEffects(invoice);
+        // bkz. canlı bulgu (kullanıcı) - GİB REDDETTİ bir faturaya bağlı Sipariş, #cancelApproved/
+        // #cancelBeforeGibSend'in AKSİNE burada HİÇ serbest bırakılmıyordu: invoicedQuantity/
+        // dispatchedQuantity #approve()'da zaten artırılmıştı (reject, approve()'dan SONRA gelen
+        // efaturaStatus=PENDING'den geçer), reddedilince geri alınmazsa sipariş "TAMAMLANDI"da
+        // sıkışıp kalır ve kullanıcı aynı siparişi yeni bir faturaya bağlayamaz.
+        boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
 
         // bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "GIB_REDDEDILDI: [Hata Mesajı
         // Gör], [Kopyala/Yenile]" - artık KALICI/TERMİNAL bir durumdur (eskiden burada status

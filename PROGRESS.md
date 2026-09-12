@@ -3607,6 +3607,43 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     TERMİNAL kabul edilir (gerçek e-Fatura UUID'i tekrar kullanılamaz) — düzeltme yeni bir
     belge (mevcut "Kopyala/Yenile" aksiyonu) gerektirir, bu kayıt elle geri ALINMADI.
 
+- [x] **madde 165 — Fatura/İrsaliye reddedilince bağlı Sipariş serbest kalmıyordu (belge zinciri
+      geri-alma bulgusu)** — **KAPANDI** (kullanıcı gerçek senaryo bildirdi: GİB'in reddettiği bir
+      faturaya bağlı Sipariş'i yeni bir faturaya bağlayamıyordu; "fatura/irsaliye reddedilince
+      bağlı TÜM belgeler [yalnızca DOĞRUDAN bağlı olanlar - bir irsaliyenin kendi kaynak siparişi
+      gibi bir seviye YUKARISI dokunulmadan] tekrar çağrılabilir statüye dönmeli" ilkesiyle test
+      istendi, kök neden bulundu ve onayla düzeltildi).
+  - **BUG A** — `SalesInvoiceService#rejectEfatura`, `PurchaseInvoiceService#rejectEfatura` VE
+    `PurchaseInvoiceService#cancelBeforeGibSend`, kardeşleri `#cancelApproved`/(Satış tarafında)
+    `#cancelBeforeGibSend`'in AKSİNE `orderFulfillmentService.onSalesInvoiceReversed`/
+    `onPurchaseInvoiceReversed`'i HİÇ ÇAĞIRMIYORDU. Bu noktaya (efaturaStatus=PENDING veya
+    APPROVED+NONE) ulaşmak için `#approve()` ZATEN çalışmış ve bağlı Siparişin
+    invoiced/dispatched(Satış)/received(Satın Alma)Quantity'sini artırıp `recomputeFulfillmentStatus`
+    ile FULFILLED'a çekmişti - red/iptalde bu geri alınmayınca Sipariş kalıcı olarak FULFILLED'da
+    sıkışıyor, `SourceDocumentService#openOrders`/`openPurchaseOrders`'ın header-status filtresi
+    (yalnızca APPROVED/PARTIALLY_FULFILLED|RECEIVED) onu "Belge Çağır"dan gizliyordu. Üç metoda da
+    kardeşleriyle AYNI reversal çağrısı eklendi.
+  - **BUG B (madde 163'ün YAN ETKİSİ)** — `DeliveryNoteService#cancel`/`#rejectApprovalInternal`'da
+    WMS staging düzeltmesi eklenirken `orderFulfillmentService.onDeliveryNoteReversed` YANLIŞLIKLA
+    stok-erteleme bayrağına (`isStockDeferredToWms`) bağlanmıştı; `onDeliveryNoteApproved` staging'den
+    BAĞIMSIZ HER ZAMAN `#approve()`'da çalıştığından, staging açık bir depoda İrsaliye iptalinde
+    bağlı Sipariş HİÇ serbest kalmıyordu. `reverseStock()` çağrısı staging bayrağına bağlı KALDI,
+    `onDeliveryNoteReversed` "onaylanmış mıydı"ya (staging'den bağımsız) bağlandı.
+  - **Kapsam doğrulaması (kullanıcının "D siparişi dokunulmamalı" örneği)** —
+    `DeliveryNoteInvoiceLinkService#reopenDeliveryNoteIfInvoiced` yalnızca İrsaliye'nin KENDİ
+    `status`'unu OPEN'a çevirir, İrsaliye'nin kendi kaynak Siparişine HİÇ dokunmaz (zaten doğruydu,
+    değiştirilmedi) - bir Faturanın reddi yalnızca ona DOĞRUDAN bağlı İrsaliye/Sipariş'i serbest
+    bırakır, o İrsaliye'nin KENDİ kaynak siparişi bir seviye yukarıda kalır (kullanıcının istediği
+    tam davranış). İrsaliye'nin GİB alıcı-red webhook'u (`resolveRejected`/`applyPartialAcceptance`)
+    zaten koşulsuz `onDeliveryNoteReversed`/`onDeliveryNotePartiallyRejected` çağırıyordu - ayrı bir
+    bug yoktu.
+  - Yeni testler: `OrderFulfillmentFlowTest#directInvoiceRejectedByGib_releasesLinkedOrderForReuse`,
+    `#deliveryNoteCancelled_onOutboundStagingWarehouse_stillReleasesLinkedOrder` (BUG B'nin canlı
+    regresyon kilidi) + yeni `PurchaseInvoiceRejectReleasesOrderTest` (BUG A'nın Satın Alma
+    karşılığı). Tam test suite 590 → 593 (3 yeni test) yeşil. Canlı backend'de uçtan uca doğrulandı:
+    Sipariş→doğrudan Fatura→onayla (Sipariş FULFILLED)→GİB'e gönder→reddet→Sipariş APPROVED'a
+    döndü, `/api/sales/source-documents` (Belge Çağır) listesinde tekrar göründü.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
