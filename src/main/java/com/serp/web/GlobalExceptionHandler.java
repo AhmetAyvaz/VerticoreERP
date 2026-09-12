@@ -5,6 +5,7 @@ import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DeleteBlockedException;
 import com.serp.service.DeleteNeedsConfirmationException;
 import com.serp.service.ForbiddenOperationException;
+import com.serp.service.NeedsConfirmationException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -108,6 +109,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DeleteNeedsConfirmationException.class)
     public ResponseEntity<Object> handleDeleteNeedsConfirmation(DeleteNeedsConfirmationException ex) {
+        return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("needsConfirmation", true));
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 8 - DeleteNeedsConfirmationException ile AYNI 409 gövdesi,
+     * silme dışındaki WARN_AND_ALLOW-tarzı eylemler için (örn. mükerrer belge no ile fatura
+     * oluşturma). */
+    @ExceptionHandler(NeedsConfirmationException.class)
+    public ResponseEntity<Object> handleNeedsConfirmation(NeedsConfirmationException ex) {
         return body(HttpStatus.CONFLICT, ex.getMessage(), Map.of("needsConfirmation", true));
     }
 

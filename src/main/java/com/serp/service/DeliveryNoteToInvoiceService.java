@@ -422,7 +422,7 @@ public class DeliveryNoteToInvoiceService {
 
         // bkz. AUDIT_REPORT.md bulgu 2.1 - normal Fatura Girişi'nde ZATEN çağrılan mükerrer
         // belge no kontrolü (bkz. PurchaseInvoiceController#create) - bu yol eskiden bunu atlıyordu.
-        purchaseInvoiceService.validateDuplicateDocumentNumber(first.getCompanyId(), invoice.getSupplierId(), invoice.getInvoiceNumber());
+        purchaseInvoiceService.validateDuplicateDocumentNumber(first.getCompanyId(), invoice.getSupplierId(), invoice.getInvoiceNumber(), false);
 
         PurchaseInvoice savedInvoice = purchaseInvoiceRepository.save(invoice);
 

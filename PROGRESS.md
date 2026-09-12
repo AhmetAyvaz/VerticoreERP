@@ -3437,9 +3437,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         doğrudan Sipariş→Fatura'da faturalanır). Tam test suite (582 test) yeşil. **Satın Alma
         Belge Eşleştirme Motoru (madde 161) TÜM 9 FAZ İLE KAPANDI.**
 
-- [~] **madde 162 — KAYNAK BELGE BAĞLANTI YÖNETİMİ (chip bar ekle/çıkar), SATIN ALMA KİLİDİ,
-      e-FATURA MÜHÜRLEME (SEALING)** (kullanıcı analizi; plan onaylandı — bkz.
-      `docs/madde-162-kaynak-belge-baglanti-yonetimi.md` FAZ arası ayrı onay beklenmeden ilerlenir):
+- [x] **madde 162 — KAYNAK BELGE BAĞLANTI YÖNETİMİ (chip bar ekle/çıkar), SATIN ALMA KİLİDİ,
+      e-FATURA MÜHÜRLEME (SEALING)** — **KAPANDI**, tüm 9 FAZ tamamlandı (kullanıcı analizi; plan
+      onaylandı, FAZ arası ayrı onay beklenmeden ilerlendi — bkz.
+      `docs/madde-162-kaynak-belge-baglanti-yonetimi.md`). Tam test suite 574 → 579 (5 yeni test),
+      `tsc -b` + `vite build` her FAZ sonunda temiz.
       Karar 1: chip bar yalnızca TASLAK belgelerde. Karar 2: Satın Alma'da herhangi bir kaynak
       belge bağlandığında yeni manuel kalem eklenemez (kullanıcının kendi, daha katı tercihi).
       Karar 3: Taslak Fatura Mühürleme (gelen e-Fatura'yı önceden girilmiş manuel taslakla
@@ -3508,8 +3510,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         birleştirmez) + "🔗 Mühürle" satır aksiyonu + "Bu bir eşleşme değil, yeni fatura oluştur"
         kaçış yolu (`ImportModal`'a `forceCreateNew` ile düşer). Tam test suite (576 test) yeşil,
         `tsc -b` + `vite build` temiz.
-  - [ ] **FAZ 8** — Satın Alma mükerrer-fatura WARN modu düzeltmesi (fiilen çalışmıyordu).
-  - [ ] **FAZ 9** — Sipariş detay sayfasına `ProgressBadge` (küçük, bağımsız).
+  - [x] **FAZ 8** — Satın Alma mükerrer-fatura WARN modu düzeltmesi: yeni `NeedsConfirmationException`
+        (`DeleteNeedsConfirmationException` ile AYNI 409+`needsConfirmation` gövdesi,
+        `GlobalExceptionHandler`'a eklendi) + `validateDuplicateDocumentNumber(..., force)` artık
+        WARN modunda gerçekten 409 döndürüyor (eskiden sessizce izin veriyordu), `force=true` ile
+        geçilebiliyor; BLOCK modu değişmedi. `InboundEDocumentService.buildDraftPurchaseInvoice`
+        artık kendi ayrı/tutarsız sert-engelleme mantığı yerine AYNI metodu çağırıyor (otomatik
+        taslak + manuel içe aktarım yollarında artık tutarlı). Frontend: `DataTable.tsx`'teki
+        `deleteWithConfirm` `mutateWithConfirm` takma adıyla `PurchaseInvoiceFormPage`'in
+        oluşturma akışında da kullanılıyor (silme akışıyla AYNI onay-ve-tekrar-dene mekanizması).
+        Yeni `PurchaseInvoiceServiceDuplicateCheckTest` (3 senaryo: WARN+onaysız, WARN+force,
+        BLOCK) yeşil.
+  - [x] **FAZ 9** — Sipariş formundaki "SEVK"/"ALINAN" sütununa liste sayfalarındaki AYNI
+        `ProgressBadge` bileşeni eklendi (eskiden yalnızca ham sayı vardı).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

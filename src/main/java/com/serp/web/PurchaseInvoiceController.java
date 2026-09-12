@@ -189,7 +189,8 @@ public class PurchaseInvoiceController {
     @Transactional
     public PurchaseInvoiceDto create(
             @RequestBody PurchaseInvoiceDto request,
-            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestParam(name = "force", required = false, defaultValue = "false") boolean force) {
         Long companyId = CurrentUser.get().companyId();
         // bkz. PROGRESS madde 131 (test.md GAP-15)
         var idemHit = idempotencyService.lookup(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey);
@@ -205,7 +206,7 @@ public class PurchaseInvoiceController {
                         // bkz. PROGRESS madde 115 - Numaratör Yönetimi (PURCHASE_INVOICE) tek kaynak.
                         : documentNumberGenerator.generate(
                                 companyId, NumeratorObjectType.PURCHASE_INVOICE, null, "ALS", "PURCHASE_INVOICE"));
-        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, request.getSupplierId(), invoice.getInvoiceNumber());
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, request.getSupplierId(), invoice.getInvoiceNumber(), force);
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         // bkz. PROGRESS madde 162 FAZ 2 - eski linkSourceDeliveryNotes/linkSourceOrders (yalnızca

@@ -17,6 +17,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
 import { DateField } from '../../components/DateField'
+import { ProgressBadge } from '../../components/ProgressBadge'
 
 interface Line {
   id?: number
@@ -617,7 +618,14 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                         </td>
                         {id && (
                           <td style={{ textAlign: 'right' }}>
-                            {kind === 'SALES' ? qty(l.dispatchedQuantity) : qty(l.receivedQuantity)}
+                            {/* bkz. PROGRESS madde 162 FAZ 9 - liste sayfalarındaki ProgressBadge
+                                (madde 130 civarı) ile AYNI bileşen; eskiden burada yalnız ham sayı
+                                vardı, oran/yüzde görmek için sipariş miktarıyla zihinde
+                                karşılaştırmak gerekiyordu. */}
+                            <ProgressBadge
+                              done={kind === 'SALES' ? l.dispatchedQuantity : l.receivedQuantity}
+                              total={Number(l.quantity) || 0}
+                            />
                           </td>
                         )}
                         <td><input type="number" step="0.01" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} disabled={readOnly || locked} style={{ width: '100px' }} /></td>

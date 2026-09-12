@@ -1077,3 +1077,11 @@ export async function deleteWithConfirm(deleteFn: (force: boolean) => Promise<vo
     return false
   }
 }
+
+/**
+ * bkz. PROGRESS madde 162 FAZ 8 - `deleteWithConfirm` ile BİREBİR AYNI 409+{needsConfirmation}
+ * onay-ve-tekrar-dene mekanizması, silme dışındaki (örn. mükerrer belge no ile fatura OLUŞTURMA)
+ * WARN_AND_ALLOW-tarzı eylemler için - isim çağrı yerinde yanıltıcı olmasın diye takma ad olarak
+ * eklendi, mevcut silme çağrı yerleri (WarehouseListPage vb.) DEĞİŞMEDEN çalışmaya devam eder.
+ */
+export const mutateWithConfirm = deleteWithConfirm

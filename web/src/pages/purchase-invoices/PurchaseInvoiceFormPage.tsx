@@ -11,6 +11,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
 import { SourceDocBadge } from '../../components/SourceDocBadge'
+import { mutateWithConfirm } from '../../components/DataTable'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -275,15 +276,26 @@ export function PurchaseInvoiceFormPage() {
         navigate('/purchases/invoices')
         return
       }
+      // bkz. PROGRESS madde 162 FAZ 8 - PURCH_INV_DUPLICATE_DOC_NO_ACTION=WARN artık gerçekten
+      // uyarıyor: backend 409+needsConfirmation dönerse kullanıcıya sorulur, onaylarsa
+      // ?force=true ile tekrar denenir (DataTable.tsx#mutateWithConfirm - silme akışıyla AYNI
+      // mekanizma).
+      let created: { id?: number; invoiceNumber?: string } | undefined
+      const ok = await mutateWithConfirm(async (force) => {
+        const res = await apiClient.post<{ id?: number; invoiceNumber?: string }>(
+          '/api/purchases/invoices', payload, { params: force ? { force: true } : undefined },
+        )
+        created = res.data
+      })
+      if (!ok) return
       // bkz. test.md OBS-B - oluşan faturaya yönlendir + numarasını göster (form sessizce sıfırlanmasın).
-      const created = await apiClient.post<{ id?: number; invoiceNumber?: string }>('/api/purchases/invoices', payload)
       showNotification({
         type: 'success',
         title: 'Fatura Oluşturuldu',
-        message: `${created.data?.invoiceNumber ?? 'Satın alma faturası'} başarıyla oluşturuldu.`,
+        message: `${created?.invoiceNumber ?? 'Satın alma faturası'} başarıyla oluşturuldu.`,
       })
-      if (created.data?.id) {
-        navigate(`/purchases/invoices/form?editId=${created.data.id}`, { replace: true })
+      if (created?.id) {
+        navigate(`/purchases/invoices/form?editId=${created.id}`, { replace: true })
       } else {
         navigate('/purchases/invoices')
       }

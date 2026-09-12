@@ -113,7 +113,7 @@ public class PurchaseOrderToInvoiceService {
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
 
-        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber());
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber(), false);
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         orderInvoiceRepository.save(new PurchaseOrderInvoice(order.getId(), saved.getId()));
@@ -217,7 +217,7 @@ public class PurchaseOrderToInvoiceService {
         invoice.setVatTotal(vat);
         invoice.setGrandTotal(net.add(vat));
 
-        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber());
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber(), false);
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         for (PurchaseOrder order : orders) {

@@ -83,6 +83,7 @@ public class InboundEDocumentService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
     private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+    private final com.serp.service.PurchaseInvoiceService purchaseInvoiceService;
 
     public InboundEDocumentService(
             InboundEDocumentRepository inboundRepository,
@@ -102,9 +103,11 @@ public class InboundEDocumentService {
             AuditLogService auditLogService,
             PurchaseOrderRepository purchaseOrderRepository,
             com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
-            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
+            com.serp.service.PurchaseInvoiceService purchaseInvoiceService) {
         this.orderInvoiceLinkService = orderInvoiceLinkService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
+        this.purchaseInvoiceService = purchaseInvoiceService;
         this.inboundRepository = inboundRepository;
         this.integratorClient = integratorClient;
         this.parser = parser;
@@ -680,12 +683,13 @@ public class InboundEDocumentService {
                 ? inv.documentNumber()
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.PURCHASE_INVOICE,
                         null, "ALS", "PURCHASE_INVOICE"));
-        // aynı tedarikçiden aynı belge no daha önce girildiyse çakışmayı önle (gerçek fatura no)
-        if (purchaseInvoiceRepository.existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(
-                companyId, supplierId, invoice.getInvoiceNumber())) {
-            throw new BusinessRuleViolationException(
-                    "Bu tedarikçiden '" + invoice.getInvoiceNumber() + "' numaralı fatura zaten kayıtlı.");
-        }
+        // bkz. PROGRESS madde 162 FAZ 8 - eskiden burada AYRI, PURCH_INV_DUPLICATE_DOC_NO_ACTION
+        // parametresinden BAĞIMSIZ, HER ZAMAN sert engelleyen kendi kontrolü vardı (manuel giriş
+        // yolundaki BLOCK/WARN davranışıyla TUTARSIZDI). Artık AYNI, tek kaynak metodu çağrılır -
+        // force=false: BLOCK modunda engeller, WARN modunda da (burada onay isteyecek bir kullanıcı
+        // etkileşimi olmadığından) engeller - genel `catch (RuntimeException e)` bunu diğer
+        // otomatik-taslak hatalarıyla (örn. tutar toleransı) AYNI şekilde `errorMessage`'a yazar.
+        purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, supplierId, invoice.getInvoiceNumber(), false);
         invoice.setSupplierId(supplierId);
         invoice.setWarehouseId(warehouseId);
         invoice.setInvoiceDate(inv.issueDate() != null ? inv.issueDate() : LocalDate.now());

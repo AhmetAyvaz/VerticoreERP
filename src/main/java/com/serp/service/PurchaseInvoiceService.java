@@ -150,16 +150,27 @@ public class PurchaseInvoiceService {
      * baska bir fatura varsa BLOCK ise engellenir. WARN icin (SalesRuleValidationService#
      * validateRiskLimit'teki WARN_AND_ALLOW ile AYNI desen) Faz 1'de ayri bir uyari kanali
      * olmadigindan islem engellenmeden devam eder. */
-    public void validateDuplicateDocumentNumber(Long companyId, Long supplierId, String invoiceNumber) {
-        String action = systemParameterService.getString(companyId, "PURCH_INV_DUPLICATE_DOC_NO_ACTION", "WARN");
-        if (!"BLOCK".equals(action) || supplierId == null || invoiceNumber == null || invoiceNumber.isBlank()) {
+    /** bkz. PROGRESS madde 162 FAZ 8 - eskiden WARN modu FİİLEN HİÇBİR ŞEY yapmıyordu (ayrı bir
+     * uyarı kanalı yoktu, sessizce izin veriyordu) - artık `docs/ui-patterns.md` SS2'deki AYNI
+     * `needsConfirmation`+{@code force=true} deseni (Müşteri/Tedarikçi/Ürün silme akışlarıyla
+     * AYNI mekanizma, bkz. `DeletePolicyService`) burada da uygulanıyor: WARN + force=false →
+     * 409 (kullanıcı onaylarsa `force=true` ile tekrar gönderir); BLOCK her zaman engeller. */
+    public void validateDuplicateDocumentNumber(Long companyId, Long supplierId, String invoiceNumber, boolean force) {
+        if (supplierId == null || invoiceNumber == null || invoiceNumber.isBlank()) {
             return;
         }
         boolean duplicate = purchaseInvoiceRepository
                 .existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(companyId, supplierId, invoiceNumber);
-        if (duplicate) {
-            throw new BusinessRuleViolationException(
-                    "Bu tedarikciden '" + invoiceNumber + "' belge numarali fatura daha once girilmis.");
+        if (!duplicate) {
+            return;
+        }
+        String action = systemParameterService.getString(companyId, "PURCH_INV_DUPLICATE_DOC_NO_ACTION", "WARN");
+        String message = "Bu tedarikciden '" + invoiceNumber + "' belge numarali fatura daha once girilmis.";
+        if ("BLOCK".equals(action)) {
+            throw new BusinessRuleViolationException(message);
+        }
+        if (!force) {
+            throw new NeedsConfirmationException(message + " Yine de kaydetmek istiyor musunuz?");
         }
     }
 
