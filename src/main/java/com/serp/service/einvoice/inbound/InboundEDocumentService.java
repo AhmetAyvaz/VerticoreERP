@@ -42,8 +42,10 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +81,8 @@ public class InboundEDocumentService {
     private final SupplierProductMappingRepository supplierProductMappingRepository;
     private final AuditLogService auditLogService;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
+    private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
 
     public InboundEDocumentService(
             InboundEDocumentRepository inboundRepository,
@@ -96,7 +100,11 @@ public class InboundEDocumentService {
             ObjectMapper objectMapper,
             SupplierProductMappingRepository supplierProductMappingRepository,
             AuditLogService auditLogService,
-            PurchaseOrderRepository purchaseOrderRepository) {
+            PurchaseOrderRepository purchaseOrderRepository,
+            com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
+            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+        this.orderInvoiceLinkService = orderInvoiceLinkService;
+        this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.inboundRepository = inboundRepository;
         this.integratorClient = integratorClient;
         this.parser = parser;
@@ -125,9 +133,17 @@ public class InboundEDocumentService {
     public record PollResult(int scanned, int staged, int autoDrafted, int errors, long pending,
             List<String> messages) {}
 
-    /** Kullanıcının seçtiği tedarikçi + depo + (satır → ürün) eşlemeleri. */
+    /** Kullanıcının seçtiği tedarikçi + depo + (satır → ürün) eşlemeleri.
+     * bkz. PROGRESS madde 162 FAZ 6 - {@code createNew}: bir "Mühürleme" adayı bulunsa bile
+     * kullanıcı "Hayır, bu bir eşleşme değil, yeni fatura oluştur" derse true gönderilir - aday
+     * kontrolü ATLANIR (eski davranış: her zaman yeni {@code PurchaseInvoice}). İkincil
+     * kurucu geriye dönük uyumluluk için (mevcut çağrı yerleri/testler değişmeden derlenir). */
     public record ImportOverrides(Long supplierId, Long warehouseId, LocalDate dueDate,
-            Map<Integer, Long> productIdByLine) {}
+            Map<Integer, Long> productIdByLine, boolean createNew) {
+        public ImportOverrides(Long supplierId, Long warehouseId, LocalDate dueDate, Map<Integer, Long> productIdByLine) {
+            this(supplierId, warehouseId, dueDate, productIdByLine, false);
+        }
+    }
 
     // ─────────────────────────────── POLL ───────────────────────────────
 
@@ -275,6 +291,20 @@ public class InboundEDocumentService {
                     + " oluşturulmadı, lütfen manuel inceleyip içe aktarın.");
             inboundRepository.save(saved);
         }
+        // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": otomatik taslak üretmeden
+        // ÖNCE, elle girilmiş bir taslağın bu gelen e-Fatura'nın olası karşılığı olup olmadığına
+        // bakılır. Aday varsa otomatik taslak ATLANIR (asla sessiz/otomatik birleştirme YAPILMAZ -
+        // kullanıcı InboundEDocumentsPage'de "Mühürle" ile açıkça onaylamalı).
+        if (kind == InboundEDocumentKind.INVOICE && saved.getMatchedSupplierId() != null) {
+            BigDecimal amount = saved.getPayableAmount() != null ? saved.getPayableAmount() : saved.getLineExtensionAmount();
+            List<PurchaseInvoice> candidates = findManualDraftCandidates(
+                    companyId, saved.getMatchedSupplierId(), saved.getIssueDate(), amount);
+            if (!candidates.isEmpty()) {
+                saved.setMatchedManualInvoiceId(candidates.get(0).getId());
+                saved.setStatus(InboundEDocumentStatus.MATCH_CANDIDATE);
+                return inboundRepository.save(saved);
+            }
+        }
         if (autoDraft && withinTolerance && kind == InboundEDocumentKind.INVOICE
                 && saved.getMatchedSupplierId() != null && saved.isAllLinesMatched()) {
             try {
@@ -317,6 +347,24 @@ public class InboundEDocumentService {
         Map<Integer, Long> productMap = ov != null && ov.productIdByLine() != null ? ov.productIdByLine() : Map.of();
         LocalDate dueDate = ov != null ? ov.dueDate() : null;
         Long warehouseId = ov != null ? ov.warehouseId() : null;
+
+        // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": stageDocument()'ta zaten bir
+        // kez kontrol edilmiştir, ama kullanıcı burada FARKLI bir tedarikçi seçmiş olabilir - o
+        // durumda aday araması BU tedarikçiyle TEKRARLANIR. Kullanıcı "Hayır, yeni fatura
+        // oluştur" dediyse ({@code ov.createNew()}) bu kontrol tamamen ATLANIR. Aday bulunursa
+        // yeni bir taslak OLUŞTURULMAZ - belge MATCH_CANDIDATE'e döner, frontend "Mühürle" onay
+        // ekranını gösterir (aynı stageDocument() sonucu gibi ele alınır).
+        boolean skipCandidateCheck = ov != null && ov.createNew();
+        if (!skipCandidateCheck && doc.getDocumentKind() == InboundEDocumentKind.INVOICE) {
+            BigDecimal amount = doc.getPayableAmount() != null ? doc.getPayableAmount() : doc.getLineExtensionAmount();
+            List<PurchaseInvoice> candidates = findManualDraftCandidates(companyId, supplierId, doc.getIssueDate(), amount);
+            if (!candidates.isEmpty()) {
+                doc.setMatchedSupplierId(supplierId);
+                doc.setMatchedManualInvoiceId(candidates.get(0).getId());
+                doc.setStatus(InboundEDocumentStatus.MATCH_CANDIDATE);
+                return inboundRepository.save(doc);
+            }
+        }
 
         // bkz. PROGRESS madde 161 FAZ 7 - kullanıcının bu içe aktarmada elle seçtiği her satır
         // ürünü, tedarikçi+ürün-adı eşleştirme hafızasına öğretilir (sonraki gelen e-belgelerde
@@ -401,12 +449,21 @@ public class InboundEDocumentService {
                     l.vatRate(), l.vatAmount(), pid, pName));
         }
 
+        // bkz. PROGRESS madde 162 FAZ 6 - "Mühürleme" adayı bulunmuşsa (status=MATCH_CANDIDATE)
+        // SealCandidateModal'ın yan yana karşılaştırması için adayın kendi no/tarih/tutarı.
+        PurchaseInvoice candidate = d.getMatchedManualInvoiceId() == null
+                ? null : purchaseInvoiceRepository.findById(d.getMatchedManualInvoiceId()).orElse(null);
+
         return new com.serp.web.dto.InboundEDocumentDto(
                 d.getId(), d.getDocumentKind().name(), d.getStatus().name(), d.getIntegratorUuid(),
                 d.getProviderCode(), d.getProfile(), d.getSenderVkn(), d.getSenderTitle(),
                 d.getSenderTaxOffice(), d.getReceiverVkn(), d.getDocumentNumber(), d.getIssueDate(),
                 d.getCurrency(), d.getPayableAmount(), d.getTaxTotal(), d.getLineExtensionAmount(),
                 d.getMatchedSupplierId(), supplierName, d.isAllLinesMatched(),
+                d.getMatchedManualInvoiceId(),
+                candidate == null ? null : candidate.getInvoiceNumber(),
+                candidate == null ? null : candidate.getInvoiceDate(),
+                candidate == null ? null : candidate.getGrandTotal(),
                 d.getCreatedPurchaseInvoiceId(), d.getCreatedDeliveryNoteId(),
                 d.getParseError(), d.getErrorMessage(), d.getRejectReason(),
                 d.getFetchedAt(), d.getImportedAt(), lineDtos,
@@ -495,20 +552,54 @@ public class InboundEDocumentService {
         if (invoiceAmount == null) {
             return true;
         }
-        BigDecimal diff = invoiceAmount.subtract(po.getGrandTotal()).abs();
+        return isWithinAmountTolerance(doc.getCompanyId(), invoiceAmount, po.getGrandTotal());
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 6 - {@link #isWithinAmountTolerance(InboundEDocument)}'ın iki
+     * ham tutar alan genel hali; "Taslak Fatura Mühürleme" aday aramasında (gelen e-Fatura tutarı
+     * vs. elle girilmiş taslağın tutarı) da AYNI toleransla (EDOC_INBOX_AMOUNT_TOLERANCE_ABS/PCT)
+     * kullanılır - madde 161 FAZ 8'in tek kaynağı, yeni bir tolerans parametresi İCAT EDİLMEDİ. */
+    private boolean isWithinAmountTolerance(Long companyId, BigDecimal amount, BigDecimal referenceAmount) {
+        BigDecimal diff = amount.subtract(referenceAmount).abs();
         BigDecimal absTolerance = systemParameterService.getBigDecimal(
-                doc.getCompanyId(), "EDOC_INBOX_AMOUNT_TOLERANCE_ABS", new BigDecimal("10"));
+                companyId, "EDOC_INBOX_AMOUNT_TOLERANCE_ABS", new BigDecimal("10"));
         if (diff.compareTo(absTolerance) <= 0) {
             return true;
         }
         BigDecimal pctTolerance = systemParameterService.getBigDecimal(
-                doc.getCompanyId(), "EDOC_INBOX_AMOUNT_TOLERANCE_PCT", BigDecimal.ONE);
-        if (po.getGrandTotal().signum() == 0) {
+                companyId, "EDOC_INBOX_AMOUNT_TOLERANCE_PCT", BigDecimal.ONE);
+        if (referenceAmount.signum() == 0) {
             return false;
         }
         BigDecimal diffPct = diff.multiply(BigDecimal.valueOf(100))
-                .divide(po.getGrandTotal(), 4, RoundingMode.HALF_UP);
+                .divide(referenceAmount, 4, RoundingMode.HALF_UP);
         return diffPct.compareTo(pctTolerance) <= 0;
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme" aday arama: bu tedarikçiden,
+     * henüz mühürlenmemiş, e-Fatura kaynaklı OLMAYAN (efaturaUuid null - saf elle giriş) TASLAK
+     * faturalardan, tarih penceresi (EDOC_MANUAL_MATCH_DATE_WINDOW_DAYS) + tutar toleransı
+     * (EDOC_INBOX_AMOUNT_TOLERANCE_ABS/PCT) içinde kalanları döner - tutara göre en yakından en
+     * uzağa sıralı (ilk eleman "en olası" aday). BOŞ liste dönerse hiçbir eşleşme YOKTUR, otomatik
+     * taslak/normal içe aktarım her zamanki gibi devam eder. */
+    private List<PurchaseInvoice> findManualDraftCandidates(
+            Long companyId, Long supplierId, LocalDate issueDate, BigDecimal amount) {
+        if (supplierId == null || amount == null) {
+            return List.of();
+        }
+        int windowDays = systemParameterService.getInteger(companyId, "EDOC_MANUAL_MATCH_DATE_WINDOW_DAYS", 10);
+        LocalDate from = issueDate == null ? null : issueDate.minusDays(windowDays);
+        LocalDate to = issueDate == null ? null : issueDate.plusDays(windowDays);
+        return purchaseInvoiceRepository
+                .findByCompanyIdAndSupplierIdAndStatusAndIsDeletedFalseAndSealedFromInboundDocumentIdIsNull(
+                        companyId, supplierId, DocumentStatus.DRAFT)
+                .stream()
+                .filter(pi -> pi.getEfaturaUuid() == null || pi.getEfaturaUuid().isBlank())
+                .filter(pi -> from == null || pi.getInvoiceDate() == null
+                        || (!pi.getInvoiceDate().isBefore(from) && !pi.getInvoiceDate().isAfter(to)))
+                .filter(pi -> pi.getGrandTotal() != null && isWithinAmountTolerance(companyId, amount, pi.getGrandTotal()))
+                .sorted(Comparator.comparing(pi -> pi.getGrandTotal().subtract(amount).abs()))
+                .toList();
     }
 
     private Long resolveProductId(Long companyId, Long supplierId, ParsedEDocument.Line l) {
@@ -612,6 +703,16 @@ public class InboundEDocumentService {
         invoice.setNotes(("Gelen e-Belge'den içe aktarıldı (ETTN: " + doc.getIntegratorUuid() + ")"
                 + (inv.note() != null ? " — " + inv.note() : "")));
 
+        populateItemsFromParsedInvoice(invoice, inv, companyId, supplierId, productMap);
+        return purchaseInvoiceRepository.save(invoice);
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 6 - kalemleri + toplamları (net/KDV/tevkifat/genel toplam)
+     * {@code inv}'den {@code invoice}'a yazar; hem yeni-kayıt ({@link #buildDraftPurchaseInvoice})
+     * hem mühürleme ({@link #seal}) yolunda kullanılan TEK, paylaşılan kopya. Çağrıdan ÖNCE
+     * {@code invoice.getItems()} boş olmalıdır (create'te zaten öyle; seal'de çağıran önce temizler). */
+    private void populateItemsFromParsedInvoice(PurchaseInvoice invoice, ParsedEDocument.Invoice inv,
+            Long companyId, Long supplierId, Map<Integer, Long> productMap) {
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         BigDecimal withholding = BigDecimal.ZERO;
@@ -651,8 +752,79 @@ public class InboundEDocumentService {
                 : invoice.getNetTotal().add(invoice.getVatTotal()).subtract(withholding);
         invoice.setGrandTotal(grand);
         invoice.setRemainingBalance(grand);
+    }
 
-        return purchaseInvoiceRepository.save(invoice);
+    /** bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": kullanıcı bir
+     * {@code MATCH_CANDIDATE}'i onayladığında çağrılır. Hedef taslak SİLİNMEZ/yeniden
+     * OLUŞTURULMAZ - aynı satır/id üzerinde kalemleri + kimlik bilgilerini gerçek e-Fatura
+     * verisiyle üzerine yazar (id/createdAt/mevcut ödemeler KORUNUR). */
+    @Transactional
+    public InboundEDocument seal(Long companyId, Long inboundId, Long targetPurchaseInvoiceId, Long userId) {
+        InboundEDocument doc = getOwned(companyId, inboundId);
+        if (doc.getStatus() != InboundEDocumentStatus.MATCH_CANDIDATE) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca 'Olası Eşleşme Bulundu' (MATCH_CANDIDATE) durumundaki bir belge mühürlenebilir: id=" + inboundId);
+        }
+        PurchaseInvoice target = purchaseInvoiceRepository.findById(targetPurchaseInvoiceId)
+                .filter(pi -> companyId.equals(pi.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Taslak fatura bulunamadı: id=" + targetPurchaseInvoiceId));
+        if (target.getStatus() != DocumentStatus.DRAFT) {
+            throw new BusinessRuleViolationException(
+                    "Yalnızca TASLAK durumundaki bir fatura mühürlenebilir: id=" + targetPurchaseInvoiceId);
+        }
+        if (target.getSealedFromInboundDocumentId() != null) {
+            throw new BusinessRuleViolationException("Bu fatura zaten mühürlenmiş: id=" + targetPurchaseInvoiceId);
+        }
+        if (!Objects.equals(target.getSupplierId(), doc.getMatchedSupplierId())) {
+            throw new BusinessRuleViolationException(
+                    "Hedef taslağın tedarikçisi gelen e-Fatura'nınkiyle eşleşmiyor - mühürlenemez.");
+        }
+
+        // bkz. sınıf yorumu (DeliveryNoteInvoiceLinkService/OrderInvoiceLinkService javadoc) -
+        // KRİTİK SIRALAMA: kalemler silinmeden ÖNCE mevcut "Belge Çağır" bağlantıları (varsa)
+        // geri alınır. Aksi halde bağlı bir İrsaliye kalıcı olarak INVOICED'te sıkışır (tetikleyen
+        // kalemler bir sonraki adımda silinecek, join satırını temizleyecek hiçbir şey kalmaz).
+        orderInvoiceLinkService.revertAll(target);
+        deliveryNoteInvoiceLinkService.revertAll(target);
+
+        String beforeSnapshot = "invoiceNumber=" + target.getInvoiceNumber() + ", grandTotal=" + target.getGrandTotal()
+                + ", itemCount=" + target.getItems().size();
+
+        ParsedEDocument.Invoice inv = fromJson(doc.getParsedJson(), ParsedEDocument.Invoice.class);
+        target.getItems().clear();
+        target.setInvoiceNumber(inv.documentNumber() != null && !inv.documentNumber().isBlank()
+                ? inv.documentNumber() : target.getInvoiceNumber());
+        target.setInvoiceDate(inv.issueDate() != null ? inv.issueDate() : target.getInvoiceDate());
+        target.setCurrency(inv.currency() == null ? target.getCurrency() : inv.currency());
+        target.setInvoiceProfile(inv.profileId());
+        target.setInvoiceType(inv.invoiceTypeCode());
+        target.setWaybillNumber(blankNull(inv.despatchNumber()));
+        target.setEfaturaProvider(doc.getProviderCode());
+        target.setEfaturaUuid(doc.getIntegratorUuid());
+        target.setEfaturaStatus(EfaturaStatus.NONE);
+        target.setNotes(("Elle girilen taslak, gelen e-Belge ile mühürlendi (ETTN: " + doc.getIntegratorUuid() + ")"
+                + (inv.note() != null ? " — " + inv.note() : "")));
+        populateItemsFromParsedInvoice(target, inv, companyId, target.getSupplierId(), null);
+
+        LocalDateTime now = LocalDateTime.now();
+        target.setSealedFromInboundDocumentId(doc.getId());
+        target.setSealedAt(now);
+        target.setSealedBy(userId);
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(target);
+
+        doc.setCreatedPurchaseInvoiceId(saved.getId());
+        doc.setStatus(InboundEDocumentStatus.SEALED);
+        doc.setImportedAt(now);
+        doc.setImportedBy(userId);
+        InboundEDocument savedDoc = inboundRepository.save(doc);
+
+        auditLogService.info(companyId, "PURCHASE_INVOICE_SEALED",
+                "Taslak Fatura #" + saved.getId() + " (" + beforeSnapshot + ") gelen e-Belge #" + doc.getId()
+                        + " ile mühürlendi - yeni: invoiceNumber=" + saved.getInvoiceNumber()
+                        + ", grandTotal=" + saved.getGrandTotal() + ", itemCount=" + saved.getItems().size() + ".",
+                com.serp.service.DocumentChainService.PURCHASE_INVOICE, saved.getId(), userId);
+
+        return savedDoc;
     }
 
     private DeliveryNote buildDraftPurchaseDeliveryNote(InboundEDocument doc, Long supplierId, Long warehouseId,

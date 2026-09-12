@@ -147,6 +147,19 @@ public class PurchaseInvoice {
     @Column(name = "remaining_balance", precision = 18, scale = 2, nullable = false)
     private BigDecimal remainingBalance = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": elle girilmiş bir taslağın,
+     * günler sonra gelen gerçek e-Fatura ile (kullanıcı onayıyla) AYNI kayda birleştirildiğini
+     * işaretler - sealed olduktan sonra kalemler GİB verisiyle birebir olduğundan tam
+     * salt-okunurdur (bkz. PurchaseInvoiceController#update guard). */
+    @Column(name = "sealed_from_inbound_document_id")
+    private Long sealedFromInboundDocumentId;
+
+    @Column(name = "sealed_at")
+    private LocalDateTime sealedAt;
+
+    @Column(name = "sealed_by")
+    private Long sealedBy;
+
     @OneToMany(mappedBy = "purchaseInvoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PurchaseInvoiceItem> items = new ArrayList<>();
 

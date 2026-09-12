@@ -112,6 +112,12 @@ public class InboundEDocument {
     @Column(name = "matched_order_id")
     private Long matchedOrderId;
 
+    /** bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": tedarikçi+tarih penceresi+tutar
+     * toleransına göre bulunan, elle girilmiş bir taslak {@code PurchaseInvoice} adayı (henüz
+     * mühürlenmedi, kullanıcı onayı bekliyor - bkz. {@code InboundEDocumentStatus.MATCH_CANDIDATE}). */
+    @Column(name = "matched_manual_invoice_id")
+    private Long matchedManualInvoiceId;
+
     @Column(name = "all_lines_matched", nullable = false)
     private boolean allLinesMatched = false;
 

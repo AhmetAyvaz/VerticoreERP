@@ -10,6 +10,7 @@ import {
   FileText,
   Link2,
   Loader2,
+  Lock,
   RefreshCw,
   Truck,
   XCircle,
@@ -39,7 +40,7 @@ interface InboundLine {
 interface InboundEDocument {
   id: number
   documentKind: 'INVOICE' | 'DESPATCH'
-  status: 'NEW' | 'MATCHED' | 'AUTO_DRAFTED' | 'IMPORTED' | 'REJECTED' | 'IGNORED' | 'ERROR'
+  status: 'NEW' | 'MATCHED' | 'MATCH_CANDIDATE' | 'AUTO_DRAFTED' | 'SEALED' | 'IMPORTED' | 'REJECTED' | 'IGNORED' | 'ERROR'
   integratorUuid: string
   providerCode?: string | null
   profile?: string | null
@@ -55,6 +56,11 @@ interface InboundEDocument {
   matchedSupplierId?: number | null
   matchedSupplierName?: string | null
   allLinesMatched: boolean
+  // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme" adayı (status=MATCH_CANDIDATE iken dolu).
+  matchedManualInvoiceId?: number | null
+  matchedManualInvoiceNumber?: string | null
+  matchedManualInvoiceDate?: string | null
+  matchedManualInvoiceGrandTotal?: number | null
   createdPurchaseInvoiceId?: number | null
   createdDeliveryNoteId?: number | null
   parseError?: string | null
@@ -68,7 +74,9 @@ interface InboundEDocument {
 const STATUS_LABEL: Record<InboundEDocument['status'], string> = {
   NEW: 'Yeni',
   MATCHED: 'Eşleşti',
+  MATCH_CANDIDATE: 'Olası Eşleşme Bulundu',
   AUTO_DRAFTED: 'Otomatik Taslak',
+  SEALED: 'Mühürlendi',
   IMPORTED: 'İçe Aktarıldı',
   REJECTED: 'Reddedildi',
   IGNORED: 'İşleme Alınmadı',
@@ -78,7 +86,9 @@ const STATUS_LABEL: Record<InboundEDocument['status'], string> = {
 const STATUS_COLOR: Record<InboundEDocument['status'], string> = {
   NEW: '#2563eb',
   MATCHED: '#0891b2',
+  MATCH_CANDIDATE: '#a21caf',
   AUTO_DRAFTED: '#7c3aed',
+  SEALED: '#0d9488',
   IMPORTED: '#16a34a',
   REJECTED: '#dc2626',
   IGNORED: '#6b7280',
@@ -173,7 +183,11 @@ export function InboundEDocumentsPage() {
     }
   }
 
-  const pendingCount = useMemo(() => rows.filter((r) => r.status === 'NEW' || r.status === 'MATCHED').length, [rows])
+  const pendingCount = useMemo(
+    () => rows.filter((r) => r.status === 'NEW' || r.status === 'MATCHED' || r.status === 'MATCH_CANDIDATE').length,
+    [rows],
+  )
+  const [sealTarget, setSealTarget] = useState<InboundEDocument | null>(null)
 
   const columns: ColumnDef<InboundEDocument>[] = [
     {
@@ -288,11 +302,18 @@ export function InboundEDocumentsPage() {
                 <Truck size={15} />
               </button>
             )}
-            {(r.status === 'NEW' || r.status === 'MATCHED') && (
+            {r.status === 'MATCH_CANDIDATE' && (
+              <button type="button" title="🔗 Mühürle" onClick={() => setSealTarget(r)} style={{ color: '#a21caf' }}>
+                <Lock size={15} />
+              </button>
+            )}
+            {(r.status === 'NEW' || r.status === 'MATCHED' || r.status === 'MATCH_CANDIDATE') && (
               <>
-                <button type="button" title="İçe Aktar" onClick={() => setImportTarget(r)}>
-                  <CheckCircle2 size={15} />
-                </button>
+                {r.status !== 'MATCH_CANDIDATE' && (
+                  <button type="button" title="İçe Aktar" onClick={() => setImportTarget(r)}>
+                    <CheckCircle2 size={15} />
+                  </button>
+                )}
                 <button type="button" title="Reddet" onClick={() => doReject(r)}>
                   <XCircle size={15} />
                 </button>
@@ -311,10 +332,26 @@ export function InboundEDocumentsPage() {
           suppliers={suppliers}
           warehouses={warehouses}
           products={products}
+          forceCreateNew={importTarget.status === 'MATCH_CANDIDATE'}
           onClose={() => setImportTarget(null)}
           onDone={() => {
             setImportTarget(null)
             load()
+          }}
+        />
+      )}
+
+      {sealTarget && (
+        <SealCandidateModal
+          doc={sealTarget}
+          onClose={() => setSealTarget(null)}
+          onSealed={() => {
+            setSealTarget(null)
+            load()
+          }}
+          onNotAMatch={() => {
+            setSealTarget(null)
+            setImportTarget(sealTarget)
           }}
         />
       )}
@@ -333,6 +370,7 @@ function ImportModal({
   suppliers,
   warehouses,
   products,
+  forceCreateNew,
   onClose,
   onDone,
 }: {
@@ -340,6 +378,10 @@ function ImportModal({
   suppliers: Supplier[]
   warehouses: Warehouse[]
   products: Product[]
+  /** bkz. PROGRESS madde 162 FAZ 6 - SealCandidateModal'ın "Bu bir eşleşme değil, yeni fatura
+   * oluştur" kaçış yolundan geldiğinde true: bir sonraki aday araması ATLANIR, her zaman yeni
+   * bağımsız bir PurchaseInvoice oluşturulur. */
+  forceCreateNew?: boolean
   onClose: () => void
   onDone: () => void
 }) {
@@ -366,12 +408,25 @@ function ImportModal({
     }
     setBusy(true)
     try {
-      await apiClient.post(`/api/purchases/inbound-edocuments/${doc.id}/import`, {
+      const res = await apiClient.post<InboundEDocument>(`/api/purchases/inbound-edocuments/${doc.id}/import`, {
         supplierId,
         warehouseId: warehouseId || undefined,
         dueDate: dueDate || undefined,
         productIdByLine: lineProducts,
+        createNew: forceCreateNew ?? false,
       })
+      // bkz. PROGRESS madde 162 FAZ 6 - kullanıcı burada FARKLI bir tedarikçi seçmiş olabilir;
+      // bu durumda backend aday aramasını O tedarikçiyle TEKRARLAR - yeni bir aday bulunursa
+      // (forceCreateNew olmadığı sürece) taslak oluşturmaz, MATCH_CANDIDATE döner.
+      if (res.data.status === 'MATCH_CANDIDATE') {
+        showNotification({
+          type: 'warning',
+          title: 'Olası Eşleşme Bulundu',
+          message: 'Bu tedarikçi için elle girilmiş bir taslak fatura bulundu - listeden "🔗 Mühürle" ile devam edin.',
+        })
+        onDone()
+        return
+      }
       showNotification({
         type: 'success',
         title: 'İçe aktarıldı',
@@ -477,6 +532,100 @@ function ImportModal({
           <button type="button" className="btn-primary" onClick={submit} disabled={busy}>
             {busy ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />} Taslak Oluştur
           </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * bkz. PROGRESS madde 162 FAZ 6/7 - "Taslak Fatura Mühürleme" onay ekranı: elle girilmiş bir
+ * taslak fatura ile gelen e-Fatura'yı YAN YANA gösterir, kullanıcı açıkça onaylamadan HİÇBİR
+ * birleştirme yapılmaz (Karar 3'ün "asla sessiz/otomatik değil" şartı). Onaylanırsa taslak AYNI
+ * satır/id üzerinde e-Fatura verisiyle üzerine yazılır (bkz. InboundEDocumentService#seal).
+ */
+function SealCandidateModal({
+  doc,
+  onClose,
+  onSealed,
+  onNotAMatch,
+}: {
+  doc: InboundEDocument
+  onClose: () => void
+  onSealed: () => void
+  onNotAMatch: () => void
+}) {
+  const { showNotification } = useNotification()
+  const [busy, setBusy] = useState(false)
+
+  const confirmSeal = async () => {
+    if (!doc.matchedManualInvoiceId) return
+    setBusy(true)
+    try {
+      await apiClient.post(`/api/purchases/inbound-edocuments/${doc.id}/seal`, {
+        purchaseInvoiceId: doc.matchedManualInvoiceId,
+      })
+      showNotification({
+        type: 'success',
+        title: 'Mühürlendi',
+        message: `Taslak fatura #${doc.matchedManualInvoiceId} gelen e-Fatura verisiyle mühürlendi.`,
+      })
+      onSealed()
+    } catch (e) {
+      const err = e as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Mühürlenemedi', message: err.response?.data?.message ?? 'Hata' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const Card = ({ title, number, date, amount, currency }: { title: string; number?: string | null; date?: string | null; amount?: number | null; currency?: string | null }) => (
+    <div style={{ border: '1px solid var(--color-border, #e5e7eb)', borderRadius: 8, padding: 16, flex: 1 }}>
+      <div style={{ fontWeight: 600, marginBottom: 8, color: 'var(--color-text-muted)' }}>{title}</div>
+      <div style={{ fontSize: 13, display: 'grid', gap: 4 }}>
+        <div>
+          <strong>No:</strong> {number ?? '-'}
+        </div>
+        <div>
+          <strong>Tarih:</strong> {date ?? '-'}
+        </div>
+        <div>
+          <strong>Tutar:</strong> {amount != null ? nf.format(amount) : '-'} {currency ?? 'TRY'}
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <Modal title={`Olası Eşleşme — ${doc.documentNumber ?? doc.integratorUuid}`} onClose={onClose} wide>
+      <div style={{ display: 'grid', gap: 16 }}>
+        <p style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
+          Bu tedarikçiden ({doc.matchedSupplierName ?? doc.senderTitle}) daha önce elle girilmiş bir taslak fatura,
+          gelen e-Fatura ile tarih/tutar açısından örtüşüyor. Onaylarsanız taslak faturanın kalemleri ve tutarları
+          gerçek e-Fatura verisiyle (aynı kayıt üzerinde) üzerine yazılır — bu işlem geri alınamaz.
+        </p>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <Card title="📥 Gelen e-Fatura" number={doc.documentNumber} date={doc.issueDate} amount={doc.payableAmount} currency={doc.currency} />
+          <Card
+            title="📝 Elle Girilmiş Taslak (Aday)"
+            number={doc.matchedManualInvoiceNumber}
+            date={doc.matchedManualInvoiceDate}
+            amount={doc.matchedManualInvoiceGrandTotal}
+            currency={doc.currency}
+          />
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" onClick={onNotAMatch}>
+            Bu bir eşleşme değil, yeni fatura oluştur
+          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={onClose}>
+              Vazgeç
+            </button>
+            <button type="button" className="btn-primary" onClick={confirmSeal} disabled={busy}>
+              {busy ? <Loader2 size={16} className="spin" /> : <Lock size={16} />} Mühürle
+            </button>
+          </div>
         </div>
       </div>
     </Modal>

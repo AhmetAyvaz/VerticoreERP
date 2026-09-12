@@ -29,6 +29,12 @@ public record InboundEDocumentDto(
         Long matchedSupplierId,
         String matchedSupplierName,
         boolean allLinesMatched,
+        // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme" adayı (status=MATCH_CANDIDATE
+        // iken dolu): SealCandidateModal'ın "yan yana karşılaştır" görünümü için.
+        Long matchedManualInvoiceId,
+        String matchedManualInvoiceNumber,
+        LocalDate matchedManualInvoiceDate,
+        BigDecimal matchedManualInvoiceGrandTotal,
         Long createdPurchaseInvoiceId,
         Long createdDeliveryNoteId,
         String parseError,

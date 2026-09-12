@@ -233,6 +233,13 @@ public class PurchaseInvoiceController {
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura duzenlenebilir: id=" + id);
         }
+        // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": mühürlenmiş bir fatura
+        // (kalemleri artık GİB verisiyle birebir) hiçbir şekilde düzenlenemez - savunma-derinliği,
+        // frontend'in devre dışı bıraktığı alanlara güvenilmez (bkz. InboundEDocumentService#seal).
+        if (invoice.getSealedFromInboundDocumentId() != null) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Mühürlenmiş bir fatura düzenlenemez (gelen e-Belge #" + invoice.getSealedFromInboundDocumentId() + "): id=" + id);
+        }
         invoice.getItems().clear();
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         // bkz. PROGRESS madde 162 FAZ 2 - eskiden update() hiçbir bağlantı senkronizasyonu
@@ -517,6 +524,12 @@ public class PurchaseInvoiceController {
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
+        }
+        // bkz. PROGRESS madde 162 FAZ 6 - mühürlenmiş bir fatura (gerçek e-Fatura verisinin tek
+        // kaydı) silinemez.
+        if (invoice.getSealedFromInboundDocumentId() != null) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Mühürlenmiş bir fatura silinemez (gelen e-Belge #" + invoice.getSealedFromInboundDocumentId() + "): id=" + id);
         }
         // bkz. PROGRESS madde 162 FAZ 2 - bilinen bug düzeltmesi (SalesInvoiceController.delete()
         // ile AYNI): taslak fatura silindiğinde bağlı İrsaliye/Sipariş bağlantıları eskiden hiç

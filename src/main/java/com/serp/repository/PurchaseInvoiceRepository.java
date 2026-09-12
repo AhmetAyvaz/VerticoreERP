@@ -72,6 +72,12 @@ public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice
     boolean existsByCompanyIdAndSupplierIdAndInvoiceNumberAndIsDeletedFalse(
             Long companyId, Long supplierId, String invoiceNumber);
 
+    /** bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme" aday arama: bu tedarikçiden,
+     * henüz mühürlenmemiş, silinmemiş TASLAK faturalar (tarih/tutar filtresi serviste yapılır -
+     * tipik olarak tedarikçi başına küçük bir küme, ek kompozit indeks GEREKMEZ). */
+    List<PurchaseInvoice> findByCompanyIdAndSupplierIdAndStatusAndIsDeletedFalseAndSealedFromInboundDocumentIdIsNull(
+            Long companyId, Long supplierId, DocumentStatus status);
+
     /** bkz. PROGRESS madde 132 FAZ A ([TC-MIZAN-004]) - açık dövizli alış faturaları. */
     @Query("SELECT i FROM PurchaseInvoice i WHERE i.companyId = :companyId "
             + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "

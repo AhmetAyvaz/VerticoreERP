@@ -86,6 +86,14 @@ final class PurchaseParameters {
             .desc("Gelen e-Fatura tutarı, eşleştiği Satın Alma Siparişi tutarından bu yüzdeden az sapıyorsa "
                     + "otomatik taslak engellenmez. Tolerans AŞILIRSA belge MATCHED'de kalır (otomatik taslak oluşmaz), "
                     + "kullanıcı manuel inceleyip içe aktarmalıdır.")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build(),
+
+        // bkz. PROGRESS madde 162 FAZ 6 - "Taslak Fatura Mühürleme": elle girilmiş bir taslak
+        // faturanın gerçek e-Fatura'dan kaç gün ÖNCE girilmiş olabileceği makul pencere.
+        of("EDOC_MANUAL_MATCH_DATE_WINDOW_DAYS", PURCHASE, INTEGER, "10").title("Taslak Eşleştirme Tarih Penceresi").unit("Gün").range("0", "90")
+            .desc("Elle girilmiş bir taslak Satın Alma faturasının, gerçek e-Fatura'nın tarihinden en fazla kaç gün önce/sonra "
+                    + "girilmiş olabileceği - bu pencere + tutar toleransı (EDOC_INBOX_AMOUNT_TOLERANCE_ABS/PCT) içindeki "
+                    + "taslaklar 'Mühürleme' adayı olarak sunulur (asla otomatik/sessiz birleştirilmez).")
             .consumedBy("service.einvoice.inbound.InboundEDocumentService").build()
     );
 }

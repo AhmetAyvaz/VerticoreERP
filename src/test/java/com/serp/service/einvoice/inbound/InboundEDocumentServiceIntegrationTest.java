@@ -7,6 +7,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.serp.domain.common.DocumentStatus;
+import com.serp.domain.common.Direction;
+import com.serp.domain.common.EfaturaStatus;
+import com.serp.domain.common.PartyType;
+import com.serp.domain.deliverynote.DeliveryNote;
+import com.serp.domain.deliverynote.DeliveryNoteItem;
+import com.serp.domain.deliverynote.DeliveryNoteState;
+import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.edocument.InboundEDocument;
 import com.serp.domain.edocument.InboundEDocumentKind;
 import com.serp.domain.edocument.InboundEDocumentStatus;
@@ -15,9 +22,11 @@ import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.PurchaseOrderItem;
 import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.purchase.Supplier;
 import com.serp.domain.user.User;
 import com.serp.domain.user.UserRole;
+import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
@@ -25,17 +34,23 @@ import com.serp.repository.SupplierProductMappingRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.repository.UserRepository;
 import com.serp.service.AuditLogService;
+import com.serp.service.DeliveryNoteInvoiceLinkService;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.EInvoiceIntegratorClient.DocumentKind;
 import com.serp.service.einvoice.UblXmlBuilder;
+import com.serp.security.AuthenticatedPrincipal;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -57,6 +72,22 @@ class InboundEDocumentServiceIntegrationTest {
     @Autowired SupplierProductMappingRepository supplierProductMappingRepository;
     @Autowired PurchaseOrderRepository purchaseOrderRepository;
     @Autowired UserRepository userRepository;
+    @Autowired DeliveryNoteRepository deliveryNoteRepository;
+    @Autowired DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    /** bkz. EDocumentControllerTest#auth() ile AYNI desen - PROGRESS madde 162 FAZ 5'in
+     * `OrderInvoiceLinkService`/`DeliveryNoteInvoiceLinkService`'teki audit çağrıları
+     * `CurrentUser.get()` okur; bu servisler burada (bir controller ARACILIĞIYLA değil)
+     * doğrudan çağrıldığından SecurityContext elle kurulmalı. */
+    private void auth() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                new AuthenticatedPrincipal(1L, COMPANY, "test.sealer", UserRole.MUHASEBECI, 0L), "x", List.of()));
+    }
 
     private Long persistUser(String username) {
         User user = new User();
@@ -316,6 +347,135 @@ class InboundEDocumentServiceIntegrationTest {
         assertThat(doc.getStatus()).isEqualTo(InboundEDocumentStatus.MATCHED);
         assertThat(doc.getCreatedPurchaseInvoiceId()).isNull();
         assertThat(doc.getErrorMessage()).contains("Tutar Toleransı Aşıldı");
+    }
+
+    // ─────────────────────────── PROGRESS madde 162 FAZ 6 ("Taslak Fatura Mühürleme") ───────────────────────────
+
+    /** Elle girilmiş bir taslak fatura ile (aynı tedarikçi, tarih penceresi + tutar toleransı
+     * içinde) gelen bir e-Fatura eşleştiğinde otomatik taslak ATLANIR, belge MATCH_CANDIDATE'e
+     * geçer ve adayın id'si işaretlenir - asla sessiz/otomatik birleştirme YAPILMAZ. */
+    @Test
+    void manualDraftBecomesMatchCandidate_whenSupplierAndAmountAndDateMatch() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+
+        PurchaseInvoice manualDraft = new PurchaseInvoice();
+        manualDraft.setCompanyId(COMPANY);
+        manualDraft.setSupplierId(supplier.getId());
+        manualDraft.setInvoiceNumber("KAGIT-" + System.nanoTime());
+        manualDraft.setInvoiceDate(LocalDate.now());
+        manualDraft.setStatus(DocumentStatus.DRAFT);
+        manualDraft.setCurrency("TRY");
+        manualDraft.setCreatedAt(LocalDateTime.now());
+        manualDraft.setGrandTotal(new BigDecimal("1200.00"));
+        manualDraft.setNetTotal(new BigDecimal("1000.00"));
+        manualDraft.setVatTotal(new BigDecimal("200.00"));
+        PurchaseInvoiceItem manualItem = new PurchaseInvoiceItem();
+        manualItem.setPurchaseInvoice(manualDraft);
+        manualItem.setProductId(product.getId());
+        manualItem.setQuantity(BigDecimal.ONE);
+        manualItem.setUnitPrice(new BigDecimal("1000.00"));
+        manualItem.setVatRate(new BigDecimal("20"));
+        manualDraft.getItems().add(manualItem);
+        manualDraft = purchaseInvoiceRepository.save(manualDraft);
+
+        String uuid = UUID.randomUUID().toString();
+        String xml = invoiceUbl(uuid, supplier.getTaxNumber(), product.getStockCode());
+        when(integratorClient.fetchInboxXml(eq(COMPANY), any(), eq(uuid))).thenReturn(xml);
+
+        InboundEDocument doc = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+
+        assertThat(doc.getStatus()).isEqualTo(InboundEDocumentStatus.MATCH_CANDIDATE);
+        assertThat(doc.getMatchedManualInvoiceId()).isEqualTo(manualDraft.getId());
+        assertThat(doc.getCreatedPurchaseInvoiceId()).isNull(); // otomatik taslak ATLANDI
+    }
+
+    /** Mührürleme'nin en riskli adımı: hedef taslağın ÖNCEDEN bir İrsaliye'den (Belge Çağır)
+     * gelen kalemi/bağlantısı varsa, kalemler silinip e-Fatura verisiyle üzerine yazılmadan ÖNCE
+     * bu bağlantı geri alınmalı (İrsaliye OPEN'a dönmeli) - aksi halde İrsaliye kalıcı olarak
+     * INVOICED'te sıkışır. Ayrıca: aynı satır/id korunur (yeni PurchaseInvoice AÇILMAZ), kalemler
+     * ve toplamlar e-Fatura'nın gerçek verisiyle değişir, sealedFromInboundDocumentId/At/By set
+     * edilir, gelen e-Belge SEALED'e geçer. */
+    @Test
+    void seal_overwritesManualDraftWithEInvoiceData_andRevertsExistingDeliveryNoteLink() {
+        auth();
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(COMPANY);
+        dn.setDirection(Direction.PURCHASE);
+        dn.setPartyType(PartyType.SUPPLIER);
+        dn.setPartyId(supplier.getId());
+        dn.setDeliveryNoteNumber("GIRS-SEAL-" + System.nanoTime());
+        dn.setDeliveryDate(LocalDate.now());
+        dn.setStatus(DeliveryNoteStatus.OPEN);
+        dn.setState(DeliveryNoteState.ONAYLANDI);
+        DeliveryNoteItem dnItem = new DeliveryNoteItem();
+        dnItem.setDeliveryNote(dn);
+        dnItem.setProductId(product.getId());
+        dnItem.setQuantity(BigDecimal.ONE);
+        dnItem.setUnitPrice(new BigDecimal("1000.00"));
+        dn.getItems().add(dnItem);
+        dn = deliveryNoteRepository.save(dn);
+
+        PurchaseInvoice manualDraft = new PurchaseInvoice();
+        manualDraft.setCompanyId(COMPANY);
+        manualDraft.setSupplierId(supplier.getId());
+        manualDraft.setInvoiceNumber("KAGIT-" + System.nanoTime());
+        manualDraft.setInvoiceDate(LocalDate.now());
+        manualDraft.setStatus(DocumentStatus.DRAFT);
+        manualDraft.setEfaturaStatus(EfaturaStatus.NONE);
+        manualDraft.setCurrency("TRY");
+        manualDraft.setCreatedAt(LocalDateTime.now());
+        manualDraft.setGrandTotal(new BigDecimal("1200.00"));
+        manualDraft.setNetTotal(new BigDecimal("1000.00"));
+        manualDraft.setVatTotal(new BigDecimal("200.00"));
+        PurchaseInvoiceItem manualItem = new PurchaseInvoiceItem();
+        manualItem.setPurchaseInvoice(manualDraft);
+        manualItem.setProductId(product.getId());
+        manualItem.setQuantity(BigDecimal.ONE);
+        manualItem.setUnitPrice(new BigDecimal("1000.00"));
+        manualItem.setVatRate(new BigDecimal("20"));
+        manualItem.setSourceDeliveryNoteItemId(dnItem.getId());
+        manualDraft.getItems().add(manualItem);
+        manualDraft = purchaseInvoiceRepository.save(manualDraft);
+        Long targetId = manualDraft.getId();
+
+        // "Belge Çağır" ile kurulmuş gerçek bağlantıyı simüle et: İrsaliye INVOICED'e döner.
+        deliveryNoteInvoiceLinkService.sync(purchaseInvoiceRepository.findById(targetId).orElseThrow());
+        assertThat(deliveryNoteRepository.findById(dn.getId()).orElseThrow().getStatus())
+                .isEqualTo(DeliveryNoteStatus.INVOICED);
+
+        String uuid = UUID.randomUUID().toString();
+        String xml = invoiceUbl(uuid, supplier.getTaxNumber(), product.getStockCode());
+        when(integratorClient.fetchInboxXml(eq(COMPANY), any(), eq(uuid))).thenReturn(xml);
+        InboundEDocument doc = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+        assertThat(doc.getStatus()).isEqualTo(InboundEDocumentStatus.MATCH_CANDIDATE);
+        assertThat(doc.getMatchedManualInvoiceId()).isEqualTo(targetId);
+
+        Long userId = persistUser("sealer.1");
+        InboundEDocument sealed = service.seal(COMPANY, doc.getId(), targetId, userId);
+
+        assertThat(sealed.getStatus()).isEqualTo(InboundEDocumentStatus.SEALED);
+        assertThat(sealed.getCreatedPurchaseInvoiceId()).isEqualTo(targetId);
+
+        // Kritik: bağlı İrsaliye OPEN'a geri dönmüş olmalı (kalıcı sıkışma YOK).
+        assertThat(deliveryNoteRepository.findById(dn.getId()).orElseThrow().getStatus())
+                .isEqualTo(DeliveryNoteStatus.OPEN);
+
+        PurchaseInvoice result = purchaseInvoiceRepository.findById(targetId).orElseThrow();
+        assertThat(result.getId()).isEqualTo(targetId); // AYNI satır/id - yeni kayıt AÇILMADI
+        assertThat(result.getSealedFromInboundDocumentId()).isEqualTo(doc.getId());
+        assertThat(result.getSealedBy()).isEqualTo(userId);
+        assertThat(result.getSealedAt()).isNotNull();
+        assertThat(result.getEfaturaUuid()).isEqualTo(uuid);
+        assertThat(result.getGrandTotal()).isEqualByComparingTo("1200.00");
+        assertThat(result.getItems()).hasSize(1);
+        // Mühürlenmiş kalemin artık İrsaliye kaynağı YOK (gerçek e-Fatura satırından geldi).
+        assertThat(result.getItems().get(0).getSourceDeliveryNoteItemId()).isNull();
     }
 
     private PurchaseOrder persistPurchaseOrder(Supplier supplier, String orderNumber, BigDecimal grandTotal) {

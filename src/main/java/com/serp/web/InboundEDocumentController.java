@@ -62,15 +62,28 @@ public class InboundEDocumentController {
         return service.pollInbox(companyId());
     }
 
+    /** bkz. PROGRESS madde 162 FAZ 6 - {@code createNew}: bir "Mühürleme" adayı bulunsa bile
+     * kullanıcı "Hayır, bu bir eşleşme değil, yeni fatura oluştur" derse true gönderilir. */
     public record ImportRequest(Long supplierId, Long warehouseId, LocalDate dueDate,
-            Map<Integer, Long> productIdByLine) {}
+            Map<Integer, Long> productIdByLine, boolean createNew) {}
 
     @PostMapping("/{id}/import")
     public InboundEDocumentDto importDoc(@PathVariable Long id, @RequestBody(required = false) ImportRequest req) {
         ImportOverrides ov = req == null ? null
-                : new ImportOverrides(req.supplierId(), req.warehouseId(), req.dueDate(), req.productIdByLine());
+                : new ImportOverrides(req.supplierId(), req.warehouseId(), req.dueDate(), req.productIdByLine(), req.createNew());
         return service.toDto(
                 service.importDocument(companyId(), id, ov, CurrentUser.get().userId()), false);
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 6 - kullanıcı "🔗 Mühürle" ile bir MATCH_CANDIDATE'i onaylar. */
+    @PostMapping("/{id}/seal")
+    public InboundEDocumentDto seal(@PathVariable Long id, @RequestBody Map<String, Long> body) {
+        Long targetPurchaseInvoiceId = body.get("purchaseInvoiceId");
+        if (targetPurchaseInvoiceId == null) {
+            throw new com.serp.service.BusinessRuleViolationException("purchaseInvoiceId zorunludur.");
+        }
+        return service.toDto(
+                service.seal(companyId(), id, targetPurchaseInvoiceId, CurrentUser.get().userId()), false);
     }
 
     @PostMapping("/{id}/reject")

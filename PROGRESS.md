@@ -3489,9 +3489,25 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         iptal/red akışlarıyla da paylaşılıyor); audit yalnızca sync()/revertAll()'ın kendi çağrı
         noktalarında doğru bağlamla yazılır. Tam test suite (574 test) yeşil, `tsc -b`+`vite build`
         temiz.
-  - [ ] **FAZ 6** — Mühürleme (sealing) backend: aday eşleştirme (tedarikçi+tarih penceresi+tutar
-        toleransı) + birleştirme servisi + şema.
-  - [ ] **FAZ 7** — Mühürleme frontend: `SealCandidateModal` onay ekranı.
+  - [x] **FAZ 6** — Mühürleme (sealing) backend: `purchase_invoices.sealed_from_inbound_document_id`/
+        `sealed_at`/`sealed_by` + `inbound_edocuments.matched_manual_invoice_id` (V171) +
+        `InboundEDocumentStatus.MATCH_CANDIDATE`/`SEALED` + yeni `EDOC_MANUAL_MATCH_DATE_WINDOW_DAYS`
+        parametresi (V172 seed). `findManualDraftCandidates` (tedarikçi+tarih penceresi+tutar
+        toleransı — madde 161 FAZ 8'in AYNI tolerans parametreleri yeniden kullanıldı, yeni
+        parametre icat edilmedi) hem `stageDocument()` (otomatik taslak yolu) hem `importDocument()`
+        (manuel yol, tedarikçi override edilirse tekrar kontrol) içinde çalışıyor — aday bulunursa
+        otomatik taslak/içe aktarım ATLANIYOR, asla sessiz birleştirme yok. `seal(...)`: hedef
+        taslağın ÖNCE mevcut bağlantıları (`OrderInvoiceLinkService`/`DeliveryNoteInvoiceLinkService
+        .revertAll`) geri alınıyor, SONRA kalemler e-Fatura verisiyle üzerine yazılıyor (AYNI
+        satır/id, ödemeler korunur) — `populateItemsFromParsedInvoice` ortak metoduna çıkarıldı
+        (`buildDraftPurchaseInvoice` ile paylaşılan). `PurchaseInvoiceController.update()`/`delete()`
+        mühürlenmiş faturayı reddediyor. En riskli senaryo (irsaliye-bağlantılı taslağın mühürlenmesi
+        → İrsaliye doğru OPEN'a dönüyor) için özel entegrasyon testi yazıldı ve doğrulandı.
+  - [x] **FAZ 7** — Mühürleme frontend: `InboundEDocumentsPage`'e `MATCH_CANDIDATE`/`SEALED` durumları
+        + yeni `SealCandidateModal` (gelen e-Fatura ile aday taslağı yan yana gösterir, tek tıkla
+        birleştirmez) + "🔗 Mühürle" satır aksiyonu + "Bu bir eşleşme değil, yeni fatura oluştur"
+        kaçış yolu (`ImportModal`'a `forceCreateNew` ile düşer). Tam test suite (576 test) yeşil,
+        `tsc -b` + `vite build` temiz.
   - [ ] **FAZ 8** — Satın Alma mükerrer-fatura WARN modu düzeltmesi (fiilen çalışmıyordu).
   - [ ] **FAZ 9** — Sipariş detay sayfasına `ProgressBadge` (küçük, bağımsız).
 
