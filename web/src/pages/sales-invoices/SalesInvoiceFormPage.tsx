@@ -10,6 +10,7 @@ import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinition
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { SourceDocBadge } from '../../components/SourceDocBadge'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
@@ -23,9 +24,6 @@ const SCREEN_KEY = 'sales.invoices.form'
 interface FormItem extends InvoiceItem {
   /** Yalnizca UI - '%' modundaysa discount1/discount2, 'TL' modundaysa discountAmount gonderilir. */
   discountMode: 'percent' | 'amount'
-  /** bkz. PROGRESS madde 122 bölüm 3 - açık siparişten aktarılan satırların kaynak sipariş id'si
-   * (yalnızca UI; sipariş seçimi kaldırılınca ilgili satırlar geri çekilir). Payload'a gönderilmez. */
-  sourceOrderId?: number
   /** bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" sonucu (rozet/tooltip/detay modalı + kayıt
    * anında payload'a taşınan snapshot alanları). `pricing` alanının kendisi payload'a gitmez. */
   pricing?: PricingLineResult
@@ -211,13 +209,6 @@ export function SalesInvoiceFormPage() {
   // ilkesiyle AYNI).
   const [invoiceStatus, setInvoiceStatus] = useState<string | undefined>(undefined)
   const [invoiceNumber, setInvoiceNumber] = useState('')
-  const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
-  // bkz. PROGRESS.md madde 73 - GÖREV bölüm 4.A: "İrsaliye No" artık serbest metin değil,
-  // seçili müşterinin AÇIK (status=OPEN) irsaliyelerinden seçilen bir dropdown'dır.
-  // bkz. PROGRESS madde 124 bölüm 1 (madde 122'nin evrimi) - "Sipariş Seçimi": müşteri seçilince
-  // aktifleşen ÇOKLU SEÇİM dropdown'ı; seçilen siparişlerin tüm kalemleri faturaya otomatik aktarılır
-  // (tekli "Siparis No" text alanı KALDIRILDI).
-  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
   // bkz. PROGRESS madde 126 FAZ 5 - "Fiyatlandır" (Pricing Engine) durumu + detay modalı.
   const [pricingBusy, setPricingBusy] = useState(false)
   const [pricingModalIndex, setPricingModalIndex] = useState<number | null>(null)
@@ -233,7 +224,6 @@ export function SalesInvoiceFormPage() {
     setWaybillNumber(prefill.waybillNumber ?? '')
     setWaybillDate(prefill.waybillDate ?? '')
     setCurrency(prefill.currency ?? 'TRY')
-    setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
     setItems(
       prefill.items.length
         ? prefill.items.map((it) => ({ ...emptyItem, ...it, discountMode: 'percent' as const }))
@@ -276,7 +266,6 @@ export function SalesInvoiceFormPage() {
       setOriginalInvoiceId(inv.originalInvoiceId ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
       setWaybillDate(inv.waybillDate ?? '')
-      if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
       setNotes(inv.notes ?? '')
@@ -313,12 +302,12 @@ export function SalesInvoiceFormPage() {
   // carinin tanimli BILLING/BOTH adreslerinden dropdown ile secilir.
   useEffect(() => {
     setBillingAddressId('')
-    // bkz. PROGRESS madde 124 bölüm 1 - müşteri değişince önceki müşterinin sipariş seçimi ve o
-    // siparişlerden gelen kalemler temizlenir (edit ilk yüklemesinde bu effect prefill'den SONRA
-    // çalışsa da selectedOrderIds zaten boş olur - regresyon yok).
-    setSelectedOrderIds([])
+    // bkz. PROGRESS madde 124 bölüm 1 - müşteri değişince önceki müşterinin sipariş/irsaliyeden
+    // gelen kalemler temizlenir. bkz. PROGRESS madde 162 FAZ 4 - eskiden hiç kullanılmayan
+    // (hep undefined) `sourceOrderId` alanına bakıyordu, bu yüzden fiilen hiçbir zaman
+    // tetiklenmiyordu; artık gerçek kilit tanımı `isLockedLine` ile tutarlı.
     setItems((prev) => {
-      const kept = prev.filter((it) => it.productId && !it.sourceOrderId)
+      const kept = prev.filter((it) => it.productId && !isLockedLine(it))
       return kept.length ? kept : [{ ...emptyItem }]
     })
     if (!customerId) {
@@ -472,6 +461,19 @@ export function SalesInvoiceFormPage() {
   // belgeden gelir, Pricing Engine ÇALIŞMAZ, kullanıcı değiştiremez).
   const isLockedLine = (it: FormItem) =>
     !!(it.sourceDespatchId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
+
+  // bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barı: her farklı kaynak belge için
+  // (etiketine göre gruplu) tek bir rozet. ✕ o belgeye ait TÜM kalemleri tablodan düşürür.
+  // Satış'ta (Satın Alma'nın aksine) bu, yeni serbest kalem eklemeyi ENGELLEMEZ.
+  const linkedSourceDocs = Array.from(
+    new Set(items.filter((it) => isLockedLine(it) && it.sourceDocLabel).map((it) => it.sourceDocLabel as string)),
+  )
+  const removeSourceDoc = (label: string) => {
+    setItems((prev) => {
+      const kept = prev.filter((it) => it.sourceDocLabel !== label)
+      return kept.length ? kept : [{ ...emptyItem }]
+    })
+  }
 
   // bkz. PROGRESS madde 155 FAZ 5 (kullanıcı kararı) - manuel "Fiyatlandır" butonu KALDIRILDI;
   // Pricing Engine cari/ürün/miktar değişiminde OTOMATİK (sessiz) çalışır. Fiyat hesabının TEK
@@ -745,13 +747,13 @@ export function SalesInvoiceFormPage() {
         earsivCarrierVkn: earsiv.carrierVkn || undefined,
         earsivCarrierName: earsiv.carrierName || undefined,
         earsivShipmentDate: earsiv.shipmentDate || undefined,
-        sourceDeliveryNoteIds,
-        // bkz. PROGRESS madde 124 bölüm 1 - çoklu-sipariş dropdown'ından seçilenler; backend
-        // sales_order_invoices join satırlarını kurar (belge zinciri).
-        sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
+        // bkz. PROGRESS madde 162 FAZ 2 - backend artık kalemlerin kendi FK'lerinden
+        // (sourceOrderItemId/sourceDeliveryNoteItemId/sourceDespatchId) türeterek senkronize
+        // ediyor (bkz. OrderInvoiceLinkService/DeliveryNoteInvoiceLinkService); ayrı bir
+        // "seçili id listesi" göndermeye gerek kalmadı.
         items: items
           .filter((it) => it.productId)
-          .map(({ discountMode: _discountMode, sourceOrderId: _sourceOrderId, pendingFulfillment: _pendingFulfillment, sourceDocLabel: _sdl, sourceMaxQty: _smq, pricing, ...rest }) => ({
+          .map(({ discountMode: _discountMode, pendingFulfillment: _pendingFulfillment, sourceDocLabel: _sdl, sourceMaxQty: _smq, pricing, ...rest }) => ({
             ...rest,
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5, RULE-001) - "Fiyatlandır" çalıştırıldıysa
             // Pricing Engine snapshot alanları payload'a eklenir; backend bunları DRAFT
@@ -825,14 +827,6 @@ export function SalesInvoiceFormPage() {
           onClose={() => setBelgeCagirOpen(false)}
           onImported={(imported) => {
             setBelgeCagirOpen(false)
-            const orderIds = new Set<number>()
-            const dnIds = new Set<number>()
-            imported.forEach((im) => {
-              if (im.sourceType === 'ORDER') orderIds.add(im.documentId)
-              else if (im.sourceType === 'DELIVERY_NOTE') dnIds.add(im.documentId)
-            })
-            if (orderIds.size) setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...orderIds])))
-            if (dnIds.size) setSourceDeliveryNoteIds((prev) => Array.from(new Set([...(prev ?? []), ...dnIds])))
             setItems((prev) => {
               const base = prev.filter((it) => it.productId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
               // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem formdaysa MİKTARI ARTIR (birleştir).
@@ -874,6 +868,21 @@ export function SalesInvoiceFormPage() {
       )}
       {/* bkz. PROGRESS madde 155 FAZ 10 §2.C — çift cari bilgi barı: ÜST kopya kaldırıldı;
           tek bar sol kolonda (Para Birimi altında) kalır. */}
+      {/* bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barı. */}
+      {linkedSourceDocs.length > 0 && (
+        <div className="source-doc-bar">
+          <span className="form-hint" style={{ marginRight: '0.25rem' }}>Bağlı Belgeler:</span>
+          {linkedSourceDocs.map((label) => (
+            <SourceDocBadge
+              key={label}
+              label={label}
+              disabled={isReadOnly}
+              title="Bu belgeden aktarılmış kalemler var; kaldırırsan tüm kalemleri tablodan düşer."
+              onRemove={() => removeSourceDoc(label)}
+            />
+          ))}
+        </div>
+      )}
       <form id="invoice-form" onSubmit={onSubmit} className="form-page-body">
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
            * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK

@@ -1,5 +1,5 @@
 import { ArrowLeft, Printer } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
@@ -10,6 +10,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { SourceDocBadge } from '../../components/SourceDocBadge'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
@@ -68,13 +69,6 @@ export function PurchaseInvoiceFormPage() {
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<PurchaseInvoiceItem[]>([{ ...emptyItem }])
   const { showNotification } = useNotification()
-  // bkz. SalesInvoiceFormPage.tsx ile AYNI (bkz. GÖREV bölüm 3/4, madde 48) - waybillNumber/Date
-  // artık sessiz taşıma alanları (madde 155 FAZ 10 §2.B ile SİMETRİK, madde 161 FAZ 2): görünür
-  // "İrsaliye Bilgisi Ekle" bloğu KALDIRILDI, seçim artık "Belge Çağır" ile yapılır.
-  const [sourceDeliveryNoteIds, setSourceDeliveryNoteIds] = useState<number[] | undefined>(undefined)
-  // bkz. PROGRESS madde 161 FAZ 2 - "Belge Çağır" ile irsaliyesiz doğrudan sipariş(ler)den
-  // çağrılan kalemlerin sipariş id'leri (SalesInvoiceFormPage.selectedOrderIds ile AYNI).
-  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
   // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
   // SalesInvoiceFormPage.tsx ile AYNI Salt Okunur ilkesi.
@@ -95,7 +89,6 @@ export function PurchaseInvoiceFormPage() {
     setWaybillNumber(prefill.waybillNumber ?? '')
     setWaybillDate(prefill.waybillDate ?? '')
     setCurrency(prefill.currency ?? 'TRY')
-    setSourceDeliveryNoteIds(prefill.sourceDeliveryNoteIds)
     setItems(prefill.items.length ? prefill.items.map((it) => ({ ...emptyItem, ...it })) : [{ ...emptyItem }])
     if (!editId) formReadyRef.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,7 +129,6 @@ export function PurchaseInvoiceFormPage() {
       setInvoiceType(inv.invoiceType ?? '')
       setWaybillNumber(inv.waybillNumber ?? '')
       setWaybillDate(inv.waybillDate ?? '')
-      if (inv.linkedDeliveryNoteId) setSourceDeliveryNoteIds([inv.linkedDeliveryNoteId])
       setOrderNumber(inv.orderNumber ?? '')
       setContractNumber(inv.contractNumber ?? '')
       setCurrency(inv.currency ?? 'TRY')
@@ -198,6 +190,30 @@ export function PurchaseInvoiceFormPage() {
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
   const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
 
+  // bkz. PROGRESS madde 162 FAZ 4 - kaynak belgeden gelen kalem (İSTEK'te "herhangi bir kaynak
+  // belge bağlandığında" kuralı): ürün/fiyat/miktar kilitli (SalesInvoiceFormPage.isLockedLine ile
+  // AYNI) VE — Satış'tan FARKLI, kullanıcının kendi tercihi — bu taslağa artık yeni SERBEST/manuel
+  // kalem eklenemez (Satın Alma faturası ya tamamen kaynak-belge-kilitli ya tamamen manueldir).
+  const isLockedLine = (it: PurchaseInvoiceItem) =>
+    !!(it.sourceDespatchId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
+  const sourceLocked = items.some(isLockedLine)
+
+  // bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barı: her farklı kaynak belge için
+  // (etiketine göre gruplu) tek bir rozet. ✕ o belgeye ait TÜM kalemleri tablodan düşürür.
+  const linkedSourceDocs = useMemo(() => {
+    const labels = new Set<string>()
+    for (const it of items) {
+      if (isLockedLine(it) && it.sourceDocLabel) labels.add(it.sourceDocLabel)
+    }
+    return Array.from(labels)
+  }, [items])
+  const removeSourceDoc = (label: string) => {
+    setItems((prev) => {
+      const kept = prev.filter((it) => it.sourceDocLabel !== label)
+      return kept.length ? kept : [{ ...emptyItem }]
+    })
+  }
+
   const totals = items.reduce(
     (acc, item) => {
       const t = computeLineTotals(item)
@@ -247,10 +263,10 @@ export function PurchaseInvoiceFormPage() {
         contractNumber: contractNumberActive ? contractNumber || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         notes: notesActive ? notes || undefined : undefined,
-        sourceDeliveryNoteIds,
-        // bkz. PROGRESS madde 161 FAZ 2 - "Belge Çağır" ile irsaliyesiz doğrudan sipariş(ler)den
-        // çağrılan kalemler; backend purchase_order_invoices join satırlarını kurar.
-        sourceOrderIds: selectedOrderIds.length ? selectedOrderIds : undefined,
+        // bkz. PROGRESS madde 162 FAZ 2 - backend artık kalemlerin kendi FK'lerinden
+        // (sourceOrderItemId/sourceDeliveryNoteItemId/sourceDespatchId) türeterek senkronize
+        // ediyor (bkz. OrderInvoiceLinkService/DeliveryNoteInvoiceLinkService); ayrı bir
+        // "seçili id listesi" göndermeye gerek kalmadı.
         items: items.filter((it) => it.productId),
       }
       if (editId) {
@@ -307,18 +323,8 @@ export function PurchaseInvoiceFormPage() {
           onClose={() => setBelgeCagirOpen(false)}
           onImported={(imported) => {
             setBelgeCagirOpen(false)
-            const orderIds = new Set<number>()
-            const dnIds = new Set<number>()
-            imported.forEach((im) => {
-              if (im.sourceType === 'ORDER') orderIds.add(im.documentId)
-              else if (im.sourceType === 'DELIVERY_NOTE') dnIds.add(im.documentId)
-            })
-            if (orderIds.size) setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...orderIds])))
-            if (dnIds.size) {
-              setSourceDeliveryNoteIds((prev) => Array.from(new Set([...(prev ?? []), ...dnIds])))
-              const firstDn = imported.find((im) => im.sourceType === 'DELIVERY_NOTE')
-              if (firstDn) setWaybillNumber(firstDn.documentNumber)
-            }
+            const firstDn = imported.find((im) => im.sourceType === 'DELIVERY_NOTE')
+            if (firstDn) setWaybillNumber(firstDn.documentNumber)
             setItems((prev) => {
               const base = prev.filter((it) => it.productId || it.sourceOrderItemId || it.sourceDeliveryNoteItemId)
               // bkz. PROGRESS madde 155 FAZ 10 — aynı kaynak kalem formdaysa MİKTARI ARTIR (birleştir).
@@ -344,6 +350,8 @@ export function PurchaseInvoiceFormPage() {
                   // bkz. PROGRESS madde 161 FAZ 3 - kur dönüşümü denetim izi.
                   originalCurrency: im.originalCurrency ?? undefined,
                   originalUnitPrice: im.originalUnitPrice ?? undefined,
+                  // bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi.
+                  sourceDocLabel: im.documentNumber,
                   ...(im.sourceType === 'ORDER'
                     ? { sourceOrderItemId: im.sourceLineId }
                     : { sourceDeliveryNoteItemId: im.sourceLineId, sourceDespatchId: im.documentId }),
@@ -444,7 +452,7 @@ export function PurchaseInvoiceFormPage() {
                 (SalesInvoiceFormPage madde 155 FAZ 10 §2.B ile AYNI ilke): irsaliye/sipariş
                 seçimi artık "🔗 Belge Çağır" ile yapılır; waybillNumber/waybillDate sessizce
                 taşınır. Bağlıysa yalnızca bilgilendirici bir satır gösterilir. */}
-            {waybillActive && !!sourceDeliveryNoteIds?.length && (
+            {waybillActive && items.some((it) => it.sourceDespatchId || it.sourceDeliveryNoteItemId) && (
               <label className="field-checkbox" style={{ gridColumn: '1 / -1' }}>
                 <span style={{ fontSize: '0.85rem' }}>
                   🔗 Bu fatura {waybillNumber ? `"${waybillNumber}" numaralı ` : ''}İrsaliye'den kalem içeriyor -{' '}
@@ -468,6 +476,23 @@ export function PurchaseInvoiceFormPage() {
             )}
           </div>
 
+          {/* bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barı: tedarikçi/tarih
+              alanlarından sonra, kalem tablosundan önce. */}
+          {linkedSourceDocs.length > 0 && (
+            <div className="source-doc-bar">
+              <span className="form-hint" style={{ marginRight: '0.25rem' }}>Bağlı Belgeler:</span>
+              {linkedSourceDocs.map((label) => (
+                <SourceDocBadge
+                  key={label}
+                  label={label}
+                  disabled={isReadOnly}
+                  title="Bu belgeden aktarılmış kalemler var; kaldırırsan tüm kalemleri tablodan düşer."
+                  onRemove={() => removeSourceDoc(label)}
+                />
+              ))}
+            </div>
+          )}
+
           <table className="items-table">
             <thead>
               <tr>
@@ -485,8 +510,9 @@ export function PurchaseInvoiceFormPage() {
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
                 const lineTotals = computeLineTotals(item)
+                const locked = isLockedLine(item)
                 return (
-                  <tr key={index}>
+                  <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                     {productIdActive && (
                       <td>
                         <SearchableSelect
@@ -498,12 +524,19 @@ export function PurchaseInvoiceFormPage() {
                           required={productIdRequired}
                           placeholder="Urun ara..."
                           tableCell
+                          disabled={locked}
                         />
+                        {locked && (
+                          <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                            title="Bu satır bir kaynak belgeden çağrıldı; ürün/fiyat kilitli.">
+                            🔗 {item.sourceDocLabel ?? 'Kaynak belge'}
+                          </span>
+                        )}
                       </td>
                     )}
                     <td>
                       {product?.units && product.units.length > 1 ? (
-                        <select value={item.unitCode ?? product.unit ?? ''} onChange={(e) => onUnitCodeChange(index, product, e.target.value)}>
+                        <select value={item.unitCode ?? product.unit ?? ''} onChange={(e) => onUnitCodeChange(index, product, e.target.value)} disabled={locked}>
                           {product.units.map((u) => (
                             <option key={u.unitCode} value={u.unitCode}>
                               {u.unitCode}
@@ -515,6 +548,7 @@ export function PurchaseInvoiceFormPage() {
                         <select
                           value={item.isSecondaryUnit ? 'secondary' : 'primary'}
                           onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}
+                          disabled={locked}
                         >
                           <option value="primary">{product.unit}</option>
                           <option value="secondary">
@@ -533,6 +567,7 @@ export function PurchaseInvoiceFormPage() {
                           required={quantityRequired}
                           value={item.quantity}
                           onChange={(e) => updateItem(index, { quantity: Number(e.target.value) })}
+                          disabled={locked}
                         />
                       </td>
                     )}
@@ -544,12 +579,13 @@ export function PurchaseInvoiceFormPage() {
                           required={unitPriceRequired}
                           value={item.unitPrice}
                           onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) })}
+                          disabled={locked}
                         />
                       </td>
                     )}
                     {vatRateActive && (
                       <td>
-                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })}>
+                        <select value={item.vatRate} onChange={(e) => updateItem(index, { vatRate: Number(e.target.value) })} disabled={locked}>
                           {withPreservedValue(vatRateItems, String(item.vatRate)).map((it) => (
                             <option key={masterDataValue(it)} value={masterDataValue(it)}>
                               {it.name}
@@ -608,7 +644,13 @@ export function PurchaseInvoiceFormPage() {
             </tbody>
           </table>
           <div className="card-actions">
-            <button type="button" className="btn btn-secondary" onClick={addItemRow}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={addItemRow}
+              disabled={sourceLocked}
+              title={sourceLocked ? 'Kaynak belgeden kalem aktarıldığı için bu taslağa yeni manuel kalem eklenemez — yeni kalem için ayrı bir fatura oluşturun.' : undefined}
+            >
               + Kalem Ekle
             </button>
           </div>

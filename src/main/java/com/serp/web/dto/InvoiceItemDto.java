@@ -69,6 +69,9 @@ public class InvoiceItemDto {
     /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - satır bazlı not. */
     private String lineNote;
     private String sourceDespatchNumber;
+    /** bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi: kaynak sipariş/
+     * irsaliye numarası, hangi FK doluysa ondan salt-okunur çözülür. */
+    private String sourceDocLabel;
 
     // bkz. PROGRESS madde 126 FAZ 5 - Pricing Engine snapshot alanları (spec §5).
     private BigDecimal baseUnitPrice;

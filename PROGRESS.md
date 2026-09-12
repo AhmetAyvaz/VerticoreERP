@@ -3470,8 +3470,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         satırları tablodan düşürür. Bilinen edit-reload bug'ı da düzeldi: `sourceOrderItemId`/
         `sourceDocLabel` artık düzenleme modunda geri yükleniyor (eskiden hiç yüklenmiyordu, satır
         kilidi/rozeti kayboluyordu). `tsc -b` + `vite build` temiz.
-  - [ ] **FAZ 4** — `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage` refaktörü + Satın Alma kilit
-        kuralı (Karar 2, yalnız Purchase).
+  - [x] **FAZ 4** — Backend: yeni paylaşılan `SourceDocLabelResolver` (3 controller'da kullanılan
+        tek servis) + `InvoiceItemDto`/`PurchaseInvoiceItemDto.sourceDocLabel`. Frontend:
+        `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage`'teki bayat `selectedOrderIds`/
+        `sourceDeliveryNoteIds` state'leri tamamen kaldırıldı (backend artık item FK'lerinden
+        türetiyor, ayrı bir id listesi göndermeye gerek yok) — "Bağlı Belgeler" rozet barı
+        doğrudan `items`'tan türetiliyor. Satın Alma'ya Karar 2 kilidi eklendi: `isLockedLine`
+        (Satış'takiyle aynı) + herhangi bir kaynak-kilitli kalem varken "+ Kalem Ekle" disabled
+        (yalnız Purchase — Satış'a dokunulmadı). Bilinen bug düzeltildi: SalesInvoiceFormPage'in
+        ölü `sourceOrderId` alanı (hiç set edilmiyordu) yerine müşteri-değişince-temizleme artık
+        gerçek `isLockedLine` kullanıyor. `tsc -b` + `vite build` + hedefli backend testleri (26)
+        yeşil.
   - [ ] **FAZ 5** — Bağlantı-kopuşu audit log (`SOURCE_DOCUMENT_UNLINKED`/`_LINKED`) + belge-bazlı
         "İşlem Tarihçesi" sekmesi (`RelatedDocumentsDrawer`).
   - [ ] **FAZ 6** — Mühürleme (sealing) backend: aday eşleştirme (tedarikçi+tarih penceresi+tutar

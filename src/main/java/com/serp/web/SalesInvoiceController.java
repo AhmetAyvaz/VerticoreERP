@@ -64,6 +64,7 @@ public class SalesInvoiceController {
     private final com.serp.service.pricing.CampaignEngine campaignEngine;
     private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
     private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+    private final com.serp.service.SourceDocLabelResolver sourceDocLabelResolver;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -89,9 +90,11 @@ public class SalesInvoiceController {
             com.serp.service.ExchangeRateService exchangeRateService,
             com.serp.service.pricing.CampaignEngine campaignEngine,
             com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
-            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
+            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver) {
         this.orderInvoiceLinkService = orderInvoiceLinkService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
+        this.sourceDocLabelResolver = sourceDocLabelResolver;
         this.campaignEngine = campaignEngine;
         this.taxExemptionReasonRepository = taxExemptionReasonRepository;
         this.exchangeRateService = exchangeRateService;
@@ -175,6 +178,13 @@ public class SalesInvoiceController {
                 dto.setLinkedDeliveryNoteNumber(deliveryNotesById.get(firstId).getDeliveryNoteNumber());
             }
         }
+        // bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi: kalem
+        // FK'sine göre (sourceOrderItemId → sipariş, sourceDeliveryNoteItemId → irsaliye kalemi)
+        // TOPLU (N+1 önleyici) çözülür - DeliveryNoteController ile PAYLAŞILAN tek servis.
+        java.util.Map<Long, String> orderLabelByItemId = sourceDocLabelResolver.resolveSalesOrderLabels(
+                dto.getItems().stream().map(InvoiceItemDto::getSourceOrderItemId).filter(java.util.Objects::nonNull).distinct().toList());
+        java.util.Map<Long, String> dnLabelByItemId = sourceDocLabelResolver.resolveDeliveryNoteLabels(
+                dto.getItems().stream().map(InvoiceItemDto::getSourceDeliveryNoteItemId).filter(java.util.Objects::nonNull).distinct().toList());
         for (InvoiceItemDto item : dto.getItems()) {
             if (item.getProductId() != null) {
                 productRepository.findById(item.getProductId()).ifPresent(p -> {
@@ -187,6 +197,13 @@ public class SalesInvoiceController {
             // toplu çekilmiş `deliveryNotesById` haritası (yeni bir sorgu AÇILMAZ).
             if (item.getSourceDespatchId() != null && deliveryNotesById.containsKey(item.getSourceDespatchId())) {
                 item.setSourceDespatchNumber(deliveryNotesById.get(item.getSourceDespatchId()).getDeliveryNoteNumber());
+            }
+            if (item.getSourceDespatchId() != null) {
+                item.setSourceDocLabel(item.getSourceDespatchNumber());
+            } else if (item.getSourceOrderItemId() != null) {
+                item.setSourceDocLabel(orderLabelByItemId.get(item.getSourceOrderItemId()));
+            } else if (item.getSourceDeliveryNoteItemId() != null) {
+                item.setSourceDocLabel(dnLabelByItemId.get(item.getSourceDeliveryNoteItemId()));
             }
         }
         // bkz. "İADE FATURALARI STOK HAREKETLERİ, CARİ BAKİYE, OTOMATİK YEVMİYE KAYDI VE İADE

@@ -364,6 +364,8 @@ export interface InvoiceItem {
   /** bkz. PROGRESS madde 116/155 - kaynak sipariş/irsaliye KALEMİ (kilitli fiyat işareti). */
   sourceOrderItemId?: number
   sourceDeliveryNoteItemId?: number
+  /** bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi, salt-okunur. */
+  sourceDocLabel?: string
   /** bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - satır bazlı not. */
   lineNote?: string
   /** bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları. Frontend
@@ -1345,6 +1347,8 @@ export interface PurchaseInvoiceItem {
    * biriminde ise doldurulur (unitPrice hedef para birimine çevrilmiş tutardır). */
   originalCurrency?: string
   originalUnitPrice?: number
+  /** bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi, salt-okunur. */
+  sourceDocLabel?: string
 }
 
 export interface PurchaseInvoice {
