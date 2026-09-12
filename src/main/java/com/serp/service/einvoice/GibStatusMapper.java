@@ -72,4 +72,31 @@ public final class GibStatusMapper {
         }
         return fromEnvelopeCode(envelopeCode);
     }
+
+    /** bkz. canlı bulgu (FAT-2026-000108) - kullanıcı "GİB Reddetti" ile "hâlâ kuyrukta/işleniyor"u
+     * karıştırmasın diye, PENDING durumundaki bir belgenin Uyumsoft'tan gelen HAM durum metnini
+     * ("Queued", "SentToGib" vb.) ekranda gösterilecek Türkçe karşılığına çevirir. Bu salt
+     * bilgilendirme amaçlıdır - iş kararı hâlâ {@link #fromEnvelopeCode}/{@link
+     * #fromInvoiceStatusText}'in ürettiği ACCEPTED/REJECTED/PENDING'e dayanır, burada DEĞİŞMEZ.
+     * Bilinmeyen/tanınmayan bir metin geldiğinde ham hâliyle döner (asla null/boş göstermez -
+     * yeni bir Uyumsoft durumu eklenirse burada sessizce kaybolmaz). */
+    public static String toDisplayLabel(String rawStatusText) {
+        if (rawStatusText == null || rawStatusText.isBlank()) {
+            return null;
+        }
+        String s = rawStatusText.trim();
+        return switch (s.toUpperCase(java.util.Locale.ROOT)) {
+            case "NOTPREPARED" -> "Hazırlanmadı";
+            case "NOTSEND" -> "Gönderilmedi";
+            case "DRAFT" -> "Taslak";
+            case "QUEUED" -> "Kuyrukta";
+            case "PROCESSING" -> "İşleniyor";
+            case "SENTTOGIB" -> "GİB'e İletildi";
+            case "WAITINGFORAPROVEMENT" -> "Onay Bekliyor";
+            case "APPROVED", "SIGNED", "DELIVERED", "SUCCEED" -> "Onaylandı";
+            case "DECLINED", "RETURN", "ERROR", "CANCELED", "EARCHIVEDCANCELED", "DELETED",
+                    "EVOUCHERCANCELED", "PRECEIPTCANCELED" -> "Reddedildi";
+            default -> s;
+        };
+    }
 }

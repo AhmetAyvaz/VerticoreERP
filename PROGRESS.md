@@ -3570,6 +3570,43 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (`InboundEDocumentsPage`) ayrıca kontrol edildi — bug bulunamadı, aday-eşleştirme tedarikçi
     seçildikten sonra doğru şekilde tekrar çalışıyor.
 
+- [x] **madde 164 — "Sorgula" akışında GİB durumu yanlış REJECTED üretiyordu ("Kuyrukta"
+      bulgusu) düzeltmesi** — **KAPANDI** (kullanıcı canlı ekran görüntüsüyle bir Satış
+      Faturasının (FAT-2026-000108) "GİB REDDETTİ" göründüğünü bildirdi; kök neden bulundu ve
+      onayla düzeltildi). Kök neden: `UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus()`,
+      Uyumsoft'un `InvoiceStatus` metnini ("Queued"/"SentToGib"/"Processing"/
+      "WaitingForAprovement" vb. — kodun kendi yorumu bunların "beklemede" olduğunu söylüyordu
+      ama gerçek `if` bloğu bunu HİÇ kontrol etmiyordu) tanımadığında doğrudan zarf koduna
+      (`GibStatusMapper.fromEnvelopeCode`) düşüyordu; canlı örnekte kod=1195 idi ve bu, şema/
+      imza hatası için ayrılmış 1160-1199 aralığına denk geldiğinden YANLIŞLIKLA REJECTED
+      üretiyordu — gerçek durum yalnızca "kuyrukta bekliyor"du. `sorgula()` bu REJECTED sonucuna
+      göre `rejectEfatura()`'yı tetiklediğinden fatura (stok/cari/yevmiye ters kaydıyla) KALICI
+      olarak reddedilmiş sayıldı.
+  - **Düzeltme** — `mapUyumsoftInvoiceStatus` artık bu 7 metni (NotPrepared/NotSend/Draft/
+    Queued/Processing/SentToGib/WaitingForAprovement) zarf koduna hiç bakmadan doğrudan
+    PENDING'e çeviriyor (metin koddan her zaman önce kontrol edilir — koddaki eski yorumun
+    zaten söylediği ama uygulanmayan davranış).
+  - **Kullanıcı isteği: "Kuyrukta" durumu ayrıca gösterilsin** — mevcut 7 değerli
+    `EInvoiceStateResolver` durum makinesine DOKUNULMADI (permission/isLocked gibi birçok yerde
+    exact-match kullanıldığından riskli olurdu); bunun yerine yeni, salt bilgilendirici
+    `GibStatusMapper.toDisplayLabel(rawStatusText)` (Queued→"Kuyrukta", SentToGib→"GİB'e
+    İletildi" vb., bilinmeyen metin ham hâliyle döner — asla sessizce kaybolmaz) eklendi.
+    `InvoiceDto`/`PurchaseInvoiceDto`'ya yeni `gibStatusMessage` alanı (yalnızca
+    efaturaStatus=PENDING iken dolu, `e_document_integration_details.gib_status_message`'dan
+    `InvoiceMapper`/`PurchaseInvoiceMapper` içinde okunur) eklendi. Frontend: "Cevap Bekleniyor"
+    rozetinin altında soluk bir alt metin (`payment-remaining-hint` — Ödeme Statüsü sütunuyla
+    AYNI stil) + Fatura Detayı modalında durumun yanında parantez içinde gösteriliyor
+    (`InvoiceListPage.tsx`/`PurchaseInvoiceListPage.tsx`, hem liste hem detay).
+  - Yeni testler: `UyumsoftEInvoiceClientTest#mapUyumsoftInvoiceStatus_queuedTextWinsOverErrorRangeEnvelopeCode`
+    (canlı bug senaryosunu birebir kilitler — önceki testler `gibCode=null` ile çalıştığından bu
+    regresyonu hiç yakalayamıyordu) + yeni `GibStatusMapperTest` (4 test). Tam test suite
+    585 → 590 (5 yeni test) yeşil, `tsc --noEmit` temiz.
+  - **Not (düzeltilmedi, bilgi amaçlı)** — bug'dan etkilenen gerçek örnek (FAT-2026-000108,
+    Demo Ticaret A.Ş.) `rejectEfatura()`'nın zaten uyguladığı stok/cari/yevmiye ters kaydıyla
+    birlikte hâlâ REJECTED durumunda duruyor; kodun kendi tasarımı gereği REJECTED KALICI/
+    TERMİNAL kabul edilir (gerçek e-Fatura UUID'i tekrar kullanılamaz) — düzeltme yeni bir
+    belge (mevcut "Kopyala/Yenile" aksiyonu) gerektirir, bu kayıt elle geri ALINMADI.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

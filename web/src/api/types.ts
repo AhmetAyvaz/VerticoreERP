@@ -1307,6 +1307,9 @@ export interface Invoice {
   /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
    * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
   journalWarning?: string
+  /** bkz. PROGRESS madde 163 - `eInvoiceState==='CEVAP_BEKLENIYOR'` iken Uyumsoft'un ham durumunun
+   * Türkçe karşılığı ("Kuyrukta", "GİB'e İletildi" vb.) - salt bilgilendirme, iş kararını etkilemez. */
+  gibStatusMessage?: string
   relatedDocuments?: RelatedDocument[]
 }
 
@@ -1409,6 +1412,8 @@ export interface PurchaseInvoice {
   /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı yoksa
    * "Uygun yevmiye otomasyon kuralı bulunamadı" (yalnızca confirm-efatura yanıtında). */
   journalWarning?: string
+  /** bkz. Invoice.gibStatusMessage ile AYNI (PROGRESS madde 163). */
+  gibStatusMessage?: string
   relatedDocuments?: RelatedDocument[]
 }
 

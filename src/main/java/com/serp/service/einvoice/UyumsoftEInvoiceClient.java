@@ -549,7 +549,18 @@ public class UyumsoftEInvoiceClient {
                     || s.equalsIgnoreCase("EVoucherCanceled") || s.equalsIgnoreCase("PReceiptCanceled")) {
                 return "REJECTED";
             }
-            // NotPrepared/NotSend/Draft/Queued/Processing/SentToGib/WaitingForAprovement → beklemede
+            // bkz. canlı bulgu (FAT-2026-000108) - NotPrepared/NotSend/Draft/Queued/Processing/
+            // SentToGib/WaitingForAprovement: belge henüz KESİN olarak işlenmedi (ne kabul ne red).
+            // Eskiden bu metin burada HİÇ kontrol edilmeden doğrudan aşağıdaki zarf-koduna
+            // (fromEnvelopeCode) düşülüyordu; "Queued" durumuna denk gelen bazı kodlar (örn. 1195)
+            // GibStatusMapper'ın 1160-1199 şema/imza hatası aralığına girdiğinden YANLIŞLIKLA
+            // REJECTED'e dönüşüyordu. Metin zaten "kesinleşmedi" dediği için koda hiç BAKILMADAN
+            // doğrudan PENDING döndürülür (bu satır olmadan önceki hatalı davranış).
+            if (s.equalsIgnoreCase("NotPrepared") || s.equalsIgnoreCase("NotSend") || s.equalsIgnoreCase("Draft")
+                    || s.equalsIgnoreCase("Queued") || s.equalsIgnoreCase("Processing")
+                    || s.equalsIgnoreCase("SentToGib") || s.equalsIgnoreCase("WaitingForAprovement")) {
+                return "PENDING";
+            }
         }
         String byCode = GibStatusMapper.fromEnvelopeCode(gibCode);
         return byCode != null ? byCode : "PENDING";

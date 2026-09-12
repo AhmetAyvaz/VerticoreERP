@@ -82,6 +82,9 @@ public class PurchaseInvoiceDto {
     private String efaturaSendError;
     private java.time.LocalDateTime efaturaSentAt;
 
+    /** bkz. InvoiceDto.gibStatusMessage ile AYNI (PROGRESS madde 163). */
+    private String gibStatusMessage;
+
     /** bkz. InvoiceDto.eInvoiceState/isLocked ile AYNI (E-Dönüşüm master promptu bölüm 3) -
      * @JsonProperty gerekçesi için InvoiceDto.java yorumuna bkz. */
     @JsonProperty("eInvoiceState")

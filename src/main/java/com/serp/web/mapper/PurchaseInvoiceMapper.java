@@ -13,9 +13,12 @@ import org.springframework.stereotype.Component;
 public class PurchaseInvoiceMapper {
 
     private final com.serp.service.DocumentChainService documentChainService;
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
-    public PurchaseInvoiceMapper(com.serp.service.DocumentChainService documentChainService) {
+    public PurchaseInvoiceMapper(com.serp.service.DocumentChainService documentChainService,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
         this.documentChainService = documentChainService;
+        this.eDocumentDetailService = eDocumentDetailService;
     }
 
 
@@ -52,6 +55,13 @@ public class PurchaseInvoiceMapper {
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
         dto.setJournalWarning(invoice.getJournalWarning());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
+        // bkz. InvoiceMapper - PROGRESS madde 163, aynı gerekçe.
+        if (invoice.getEfaturaStatus() == com.serp.domain.common.EfaturaStatus.PENDING) {
+            eDocumentDetailService.find(invoice.getCompanyId(), com.serp.domain.edocument.EDocumentType.PURCHASE_INVOICE, invoice.getId())
+                    .map(com.serp.domain.edocument.EDocumentIntegrationDetail::getGibStatusMessage)
+                    .ifPresent(msg -> dto.setGibStatusMessage(
+                            com.serp.service.einvoice.GibStatusMapper.toDisplayLabel(msg)));
+        }
         dto.setEInvoiceState(com.serp.domain.common.EInvoiceStateResolver.resolve(invoice.getStatus(), invoice.getEfaturaStatus()));
         dto.setIsLocked(com.serp.domain.common.EInvoiceStateResolver.isLocked(invoice.getStatus(), invoice.getEfaturaStatus()));
         List<PurchaseInvoiceItemDto> items = new ArrayList<>();

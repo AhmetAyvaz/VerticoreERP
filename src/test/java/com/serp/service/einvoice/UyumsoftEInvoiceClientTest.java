@@ -243,6 +243,21 @@ class UyumsoftEInvoiceClientTest {
         assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Queued", null)).isEqualTo("PENDING");
     }
 
+    /** bkz. canlı bulgu (PROGRESS madde 163, FAT-2026-000108) - "Queued" durum METNİ dolu ama
+     * zarf kodu (1195) {@link GibStatusMapper}'ın 1160-1199 hata aralığına denk geldiğinde,
+     * metin kontrol edilmeden koda düşülüyor ve YANLIŞLIKLA REJECTED üretiliyordu. Metin zaten
+     * "kesinleşmedi" dediği için koddan BAĞIMSIZ PENDING dönmeli - bu test tam o senaryoyu kilitler
+     * (önceki testler `gibCode=null` ile çalıştığından bu regresyonu yakalayamıyordu). */
+    @Test
+    void mapUyumsoftInvoiceStatus_queuedTextWinsOverErrorRangeEnvelopeCode() {
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Queued", 1195)).isEqualTo("PENDING");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("SentToGib", 1163)).isEqualTo("PENDING");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Processing", 1199)).isEqualTo("PENDING");
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("WaitingForAprovement", 1160)).isEqualTo("PENDING");
+        // kontrol: metin gerçekten REJECTED diyorsa (hata aralığında bir kod olsa da) REJECTED kalmalı.
+        assertThat(UyumsoftEInvoiceClient.mapUyumsoftInvoiceStatus("Declined", 1195)).isEqualTo("REJECTED");
+    }
+
     @Test
     void between_extractsElementContent() {
         String xml = "<a><gib:eArsivVeriSerbestMeslekMakbuz><x>1</x></gib:eArsivVeriSerbestMeslekMakbuz></a>";

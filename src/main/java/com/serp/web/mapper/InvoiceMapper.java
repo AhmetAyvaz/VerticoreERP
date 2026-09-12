@@ -13,9 +13,12 @@ import org.springframework.stereotype.Component;
 public class InvoiceMapper {
 
     private final com.serp.service.DocumentChainService documentChainService;
+    private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
 
-    public InvoiceMapper(com.serp.service.DocumentChainService documentChainService) {
+    public InvoiceMapper(com.serp.service.DocumentChainService documentChainService,
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
         this.documentChainService = documentChainService;
+        this.eDocumentDetailService = eDocumentDetailService;
     }
 
     public InvoiceDto toDto(Invoice invoice) {
@@ -76,6 +79,14 @@ public class InvoiceMapper {
         dto.setEfaturaSendError(invoice.getEfaturaSendError());
         dto.setJournalWarning(invoice.getJournalWarning());
         dto.setEfaturaSentAt(invoice.getEfaturaSentAt());
+        // bkz. PROGRESS madde 163 - yalnızca Cevap Bekleniyor'da anlamlı; başka durumda göstermeye
+        // gerek yok (eski bir sorgu sonucu kafa karıştırmasın).
+        if (invoice.getEfaturaStatus() == com.serp.domain.common.EfaturaStatus.PENDING) {
+            eDocumentDetailService.find(invoice.getCompanyId(), com.serp.domain.edocument.EDocumentType.SALES_INVOICE, invoice.getId())
+                    .map(com.serp.domain.edocument.EDocumentIntegrationDetail::getGibStatusMessage)
+                    .ifPresent(msg -> dto.setGibStatusMessage(
+                            com.serp.service.einvoice.GibStatusMapper.toDisplayLabel(msg)));
+        }
         dto.setEInvoiceState(com.serp.domain.common.EInvoiceStateResolver.resolve(invoice.getStatus(), invoice.getEfaturaStatus()));
         dto.setIsLocked(com.serp.domain.common.EInvoiceStateResolver.isLocked(invoice.getStatus(), invoice.getEfaturaStatus()));
         List<InvoiceItemDto> items = new ArrayList<>();

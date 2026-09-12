@@ -480,7 +480,17 @@ export function InvoiceListPage() {
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
       width: 'minmax(150px, 1fr)',
-      render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
+      // bkz. PROGRESS madde 163 - "Cevap Bekleniyor" (henüz GİB'in kesin kararı yok) belgede
+      // gerçekte ne olduğu (Kuyrukta / GİB'e İletildi / İşleniyor vb.) kullanıcı GİB REDDETTİ
+      // sanıp yanlış anlamasın diye badge'in altında soluk bir alt metinle gösterilir.
+      render: (i) => (
+        <span>
+          <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>
+          {i.eInvoiceState === 'CEVAP_BEKLENIYOR' && i.gibStatusMessage && (
+            <span className="payment-remaining-hint">{i.gibStatusMessage}</span>
+          )}
+        </span>
+      ),
     },
     {
       // bkz. GÖREV bölüm 3.A (V48) - evrak durumundan (yukarıdaki `status` sütunu) TAMAMEN
@@ -762,6 +772,11 @@ export function InvoiceListPage() {
               </div>
               <div>
                 <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail)}`}>{statusLabel(detail)}</span>
+                {detail.eInvoiceState === 'CEVAP_BEKLENIYOR' && detail.gibStatusMessage && (
+                  <span style={{ marginLeft: '0.4rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    ({detail.gibStatusMessage})
+                  </span>
+                )}
               </div>
               {detail.approvalRejectionReason && (
                 <div style={{ gridColumn: '1 / -1' }}>

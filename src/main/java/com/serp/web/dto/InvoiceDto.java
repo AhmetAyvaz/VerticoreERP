@@ -128,6 +128,12 @@ public class InvoiceDto {
      * yapılandırılmamışsa/erişilemezse kullanıcının "GİB'e Gönder" tekrar deneyebilmesi için. */
     private String efaturaSendError;
 
+    /** bkz. PROGRESS madde 163 - GİB REDDETTİ ile hâlâ kuyrukta/işleniyor durumunun karışmaması
+     * için Uyumsoft'tan gelen HAM durum metninin ("Kuyrukta", "GİB'e İletildi" vb.) Türkçe
+     * karşılığı; yalnızca bilgilendirme, `efaturaStatus`/`eInvoiceState` DEĞİŞMEZ. Yalnızca
+     * PENDING (Cevap Bekleniyor) iken doludur. */
+    private String gibStatusMessage;
+
     /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı
      * bulunamadığında frontend'in toast göstermesi için (yalnızca confirm-efatura yanıtında). */
     private String journalWarning;

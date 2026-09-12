@@ -392,7 +392,15 @@ export function PurchaseInvoiceListPage() {
       accessor: (i) => statusLabel(i),
       filterType: 'enum',
       enumOptions: Object.values(UI_STATE_LABELS),
-      render: (i) => <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>,
+      // bkz. InvoiceListPage.tsx'teki AYNI açıklama - PROGRESS madde 163.
+      render: (i) => (
+        <span>
+          <span className={`status-badge ${statusBadgeClass(i)}`}>{statusLabel(i)}</span>
+          {i.eInvoiceState === 'CEVAP_BEKLENIYOR' && i.gibStatusMessage && (
+            <span className="payment-remaining-hint">{i.gibStatusMessage}</span>
+          )}
+        </span>
+      ),
     },
     {
       // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 3.A (V48) çözümü - Ödeme Statüsü.
@@ -637,6 +645,11 @@ export function PurchaseInvoiceListPage() {
               </div>
               <div>
                 <strong>Durum:</strong> <span className={`status-badge ${statusBadgeClass(detail)}`}>{statusLabel(detail)}</span>
+                {detail.eInvoiceState === 'CEVAP_BEKLENIYOR' && detail.gibStatusMessage && (
+                  <span style={{ marginLeft: '0.4rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    ({detail.gibStatusMessage})
+                  </span>
+                )}
               </div>
               {detail.approvalRejectionReason && (
                 <div style={{ gridColumn: '1 / -1' }}>
