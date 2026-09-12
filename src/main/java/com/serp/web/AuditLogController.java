@@ -14,6 +14,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -44,6 +45,23 @@ public class AuditLogController {
         permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         return auditLogRepository.findTop500ByCompanyIdOrderByCreatedAtDesc(companyId).stream().map(this::toDto).toList();
+    }
+
+    /**
+     * bkz. PROGRESS madde 162 FAZ 5 - "Bağlı Belgeler" çekmecesindeki "İşlem Tarihçesi" sekmesi:
+     * tek bir belgeye ait audit log'ları döner. Genel `/api/audit-logs`'un aksine (ADMIN/MANAGER
+     * şartlı, şirket geneli ham döküm) bu uç kullanıcının ZATEN görebildiği tek bir belgeye
+     * kapsamlı olduğundan aynı şirketteki her kimlik doğrulanmış kullanıcıya açıktır -
+     * `companyId` filtresiyle şirketler-arası sızıntı engellenir.
+     */
+    @GetMapping("/api/audit-logs/by-entity")
+    public List<AuditLogDto> byEntity(@RequestParam String entity, @RequestParam Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return auditLogRepository
+                .findTop200ByCompanyIdAndRelatedEntityAndRelatedIdOrderByCreatedAtDesc(companyId, entity, id)
+                .stream()
+                .map(this::toDto)
+                .toList();
     }
 
     /**

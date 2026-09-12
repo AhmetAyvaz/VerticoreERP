@@ -10,6 +10,7 @@ import com.serp.repository.PurchaseOrderInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SalesOrderInvoiceRepository;
 import com.serp.repository.SalesOrderRepository;
+import com.serp.security.CurrentUser;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -35,16 +36,28 @@ public class OrderInvoiceLinkService {
     private final SalesOrderInvoiceRepository salesOrderInvoiceRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
+    private final AuditLogService auditLogService;
 
     public OrderInvoiceLinkService(
             SalesOrderRepository salesOrderRepository,
             SalesOrderInvoiceRepository salesOrderInvoiceRepository,
             PurchaseOrderRepository purchaseOrderRepository,
-            PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository) {
+            PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository,
+            AuditLogService auditLogService) {
         this.salesOrderRepository = salesOrderRepository;
         this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 5 - bağlantı kopuşu/kuruluşu audit izi. */
+    private void audit(String eventType, String invoiceEntity, Long companyId, Long invoiceId, Long orderId) {
+        String verb = "SOURCE_DOCUMENT_LINKED".equals(eventType) ? "kuruldu" : "kaldırıldı";
+        auditLogService.info(
+                companyId, eventType,
+                "Fatura #" + invoiceId + " bağlantısı Sipariş #" + orderId + " ile " + verb + ".",
+                invoiceEntity, invoiceId, CurrentUser.get().userId());
     }
 
     @Transactional
@@ -64,18 +77,23 @@ public class OrderInvoiceLinkService {
         for (Long orderId : nowIds) {
             if (!wasIds.contains(orderId)) {
                 salesOrderInvoiceRepository.save(new SalesOrderInvoice(orderId, invoice.getId()));
+                audit("SOURCE_DOCUMENT_LINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), orderId);
             }
         }
         for (SalesOrderInvoice j : existingJoins) {
             if (!nowIds.contains(j.getId().getOrderId())) {
                 salesOrderInvoiceRepository.delete(j);
+                audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), j.getId().getOrderId());
             }
         }
     }
 
     @Transactional
     public void revertAll(Invoice invoice) {
-        salesOrderInvoiceRepository.findByIdInvoiceId(invoice.getId()).forEach(salesOrderInvoiceRepository::delete);
+        salesOrderInvoiceRepository.findByIdInvoiceId(invoice.getId()).forEach(j -> {
+            salesOrderInvoiceRepository.delete(j);
+            audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), j.getId().getOrderId());
+        });
     }
 
     @Transactional
@@ -95,18 +113,22 @@ public class OrderInvoiceLinkService {
         for (Long orderId : nowIds) {
             if (!wasIds.contains(orderId)) {
                 purchaseOrderInvoiceRepository.save(new PurchaseOrderInvoice(orderId, invoice.getId()));
+                audit("SOURCE_DOCUMENT_LINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), orderId);
             }
         }
         for (PurchaseOrderInvoice j : existingJoins) {
             if (!nowIds.contains(j.getId().getOrderId())) {
                 purchaseOrderInvoiceRepository.delete(j);
+                audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), j.getId().getOrderId());
             }
         }
     }
 
     @Transactional
     public void revertAll(PurchaseInvoice invoice) {
-        purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(invoice.getId())
-                .forEach(purchaseOrderInvoiceRepository::delete);
+        purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(invoice.getId()).forEach(j -> {
+            purchaseOrderInvoiceRepository.delete(j);
+            audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), j.getId().getOrderId());
+        });
     }
 }

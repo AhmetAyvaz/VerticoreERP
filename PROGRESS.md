@@ -3481,8 +3481,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         ölü `sourceOrderId` alanı (hiç set edilmiyordu) yerine müşteri-değişince-temizleme artık
         gerçek `isLockedLine` kullanıyor. `tsc -b` + `vite build` + hedefli backend testleri (26)
         yeşil.
-  - [ ] **FAZ 5** — Bağlantı-kopuşu audit log (`SOURCE_DOCUMENT_UNLINKED`/`_LINKED`) + belge-bazlı
-        "İşlem Tarihçesi" sekmesi (`RelatedDocumentsDrawer`).
+  - [x] **FAZ 5** — Bağlantı-kopuşu audit log (`SOURCE_DOCUMENT_UNLINKED`/`_LINKED`,
+        `AuditLogService.info` — 3 FAZ 1 servisinde `CurrentUser.get().userId()` ile) + yeni
+        `AuditLogRepository.findTop200...`/`GET /api/audit-logs/by-entity` (V170 index) + belge-bazlı
+        "İşlem Tarihçesi" sekmesi (`RelatedDocumentsDrawer` — "Bağlı Belgeler"/"İşlem Tarihçesi"
+        iki `pill-tab`). `reopenDeliveryNoteIfInvoiced` kasıtlı olarak audit'siz bırakıldı (fatura
+        iptal/red akışlarıyla da paylaşılıyor); audit yalnızca sync()/revertAll()'ın kendi çağrı
+        noktalarında doğru bağlamla yazılır. Tam test suite (574 test) yeşil, `tsc -b`+`vite build`
+        temiz.
   - [ ] **FAZ 6** — Mühürleme (sealing) backend: aday eşleştirme (tedarikçi+tarih penceresi+tutar
         toleransı) + birleştirme servisi + şema.
   - [ ] **FAZ 7** — Mühürleme frontend: `SealCandidateModal` onay ekranı.

@@ -12,6 +12,7 @@ import com.serp.domain.sales.InvoiceItem;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
+import com.serp.security.CurrentUser;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
@@ -45,14 +46,29 @@ public class DeliveryNoteInvoiceLinkService {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+    private final AuditLogService auditLogService;
 
     public DeliveryNoteInvoiceLinkService(
             DeliveryNoteRepository deliveryNoteRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
-            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository) {
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            AuditLogService auditLogService) {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 5 - bağlantı kopuşu/kuruluşu audit izi. `reopenDeliveryNoteIfInvoiced`
+     * KASITLI olarak audit ÇAĞIRMAZ - o metot fatura iptal/red akışlarıyla da PAYLAŞILIYOR
+     * (farklı bağlamlar, farklı mesaj/aktör); audit yalnızca bu sınıfın kendi sync()/revertAll()
+     * çağrı noktalarında, doğru bağlam (hangi fatura ↔ hangi irsaliye) ile yazılır. */
+    private void audit(String eventType, String invoiceEntity, Long companyId, Long invoiceId, Long deliveryNoteId) {
+        String verb = "SOURCE_DOCUMENT_LINKED".equals(eventType) ? "kuruldu" : "kaldırıldı";
+        auditLogService.info(
+                companyId, eventType,
+                "Fatura #" + invoiceId + " bağlantısı İrsaliye #" + deliveryNoteId + " ile " + verb + ".",
+                invoiceEntity, invoiceId, CurrentUser.get().userId());
     }
 
     /** bkz. eski {@code SalesInvoiceController.linkSourceDeliveryNotes} - Satış: yeni bağlanan
@@ -89,12 +105,14 @@ public class DeliveryNoteInvoiceLinkService {
             dn.setStatus(DeliveryNoteStatus.INVOICED);
             deliveryNoteRepository.save(dn);
             invoiceDeliveryNoteRepository.save(new InvoiceDeliveryNote(invoice.getId(), dnId));
+            audit("SOURCE_DOCUMENT_LINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
         }
         for (InvoiceDeliveryNote j : existingJoins) {
             Long dnId = j.getId().getDeliveryNoteId();
             if (!nowIds.contains(dnId)) {
                 invoiceDeliveryNoteRepository.delete(j);
                 reopenDeliveryNoteIfInvoiced(dnId);
+                audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
             }
         }
     }
@@ -102,8 +120,10 @@ public class DeliveryNoteInvoiceLinkService {
     @Transactional
     public void revertAll(Invoice invoice) {
         invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId()).forEach(j -> {
+            Long dnId = j.getId().getDeliveryNoteId();
             invoiceDeliveryNoteRepository.delete(j);
-            reopenDeliveryNoteIfInvoiced(j.getId().getDeliveryNoteId());
+            reopenDeliveryNoteIfInvoiced(dnId);
+            audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.SALES_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
         });
     }
 
@@ -154,12 +174,14 @@ public class DeliveryNoteInvoiceLinkService {
                 deliveryNoteRepository.save(dn);
             }
             purchaseInvoiceDeliveryNoteRepository.save(new PurchaseInvoiceDeliveryNote(invoice.getId(), dnId));
+            audit("SOURCE_DOCUMENT_LINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
         }
         for (PurchaseInvoiceDeliveryNote j : existingJoins) {
             Long dnId = j.getId().getDeliveryNoteId();
             if (!nowIds.contains(dnId)) {
                 purchaseInvoiceDeliveryNoteRepository.delete(j);
                 reopenDeliveryNoteIfInvoiced(dnId);
+                audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
             }
         }
     }
@@ -167,8 +189,10 @@ public class DeliveryNoteInvoiceLinkService {
     @Transactional
     public void revertAll(PurchaseInvoice invoice) {
         purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(invoice.getId()).forEach(j -> {
+            Long dnId = j.getId().getDeliveryNoteId();
             purchaseInvoiceDeliveryNoteRepository.delete(j);
-            reopenDeliveryNoteIfInvoiced(j.getId().getDeliveryNoteId());
+            reopenDeliveryNoteIfInvoiced(dnId);
+            audit("SOURCE_DOCUMENT_UNLINKED", DocumentChainService.PURCHASE_INVOICE, invoice.getCompanyId(), invoice.getId(), dnId);
         });
     }
 

@@ -9,6 +9,7 @@ import com.serp.repository.PurchaseOrderDeliveryNoteRepository;
 import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SalesOrderDeliveryNoteRepository;
 import com.serp.repository.SalesOrderRepository;
+import com.serp.security.CurrentUser;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -35,16 +36,30 @@ public class OrderDeliveryNoteLinkService {
     private final SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
+    private final AuditLogService auditLogService;
 
     public OrderDeliveryNoteLinkService(
             SalesOrderRepository salesOrderRepository,
             SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
             PurchaseOrderRepository purchaseOrderRepository,
-            PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository) {
+            PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
+            AuditLogService auditLogService) {
         this.salesOrderRepository = salesOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.purchaseOrderDeliveryNoteRepository = purchaseOrderDeliveryNoteRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    /** bkz. PROGRESS madde 162 FAZ 5 - bağlantı kopuşu/kuruluşu audit izi (kim, ne zaman, hangi
+     * belgenin bağlantısını kaldırdı) - `CurrentUser` bu servisler her zaman kimlik doğrulanmış
+     * bir HTTP isteği içinde (controller'dan) çağrıldığından güvenle okunabilir. */
+    private void audit(String eventType, Long companyId, Long deliveryNoteId, Long orderId) {
+        String verb = "SOURCE_DOCUMENT_LINKED".equals(eventType) ? "kuruldu" : "kaldırıldı";
+        auditLogService.info(
+                companyId, eventType,
+                "İrsaliye #" + deliveryNoteId + " bağlantısı Sipariş #" + orderId + " ile " + verb + ".",
+                DocumentChainService.DELIVERY_NOTE, deliveryNoteId, CurrentUser.get().userId());
     }
 
     @Transactional
@@ -65,11 +80,13 @@ public class OrderDeliveryNoteLinkService {
             for (Long orderId : nowIds) {
                 if (!wasIds.contains(orderId)) {
                     salesOrderDeliveryNoteRepository.save(new SalesOrderDeliveryNote(orderId, dn.getId()));
+                    audit("SOURCE_DOCUMENT_LINKED", dn.getCompanyId(), dn.getId(), orderId);
                 }
             }
             for (SalesOrderDeliveryNote j : existingJoins) {
                 if (!nowIds.contains(j.getId().getOrderId())) {
                     salesOrderDeliveryNoteRepository.delete(j);
+                    audit("SOURCE_DOCUMENT_UNLINKED", dn.getCompanyId(), dn.getId(), j.getId().getOrderId());
                 }
             }
         } else {
@@ -85,11 +102,13 @@ public class OrderDeliveryNoteLinkService {
             for (Long orderId : nowIds) {
                 if (!wasIds.contains(orderId)) {
                     purchaseOrderDeliveryNoteRepository.save(new PurchaseOrderDeliveryNote(orderId, dn.getId()));
+                    audit("SOURCE_DOCUMENT_LINKED", dn.getCompanyId(), dn.getId(), orderId);
                 }
             }
             for (PurchaseOrderDeliveryNote j : existingJoins) {
                 if (!nowIds.contains(j.getId().getOrderId())) {
                     purchaseOrderDeliveryNoteRepository.delete(j);
+                    audit("SOURCE_DOCUMENT_UNLINKED", dn.getCompanyId(), dn.getId(), j.getId().getOrderId());
                 }
             }
         }
@@ -99,11 +118,15 @@ public class OrderDeliveryNoteLinkService {
     @Transactional
     public void revertAll(DeliveryNote dn) {
         if (dn.getDirection() == Direction.SALES) {
-            salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId())
-                    .forEach(salesOrderDeliveryNoteRepository::delete);
+            salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId()).forEach(j -> {
+                salesOrderDeliveryNoteRepository.delete(j);
+                audit("SOURCE_DOCUMENT_UNLINKED", dn.getCompanyId(), dn.getId(), j.getId().getOrderId());
+            });
         } else {
-            purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId())
-                    .forEach(purchaseOrderDeliveryNoteRepository::delete);
+            purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(dn.getId()).forEach(j -> {
+                purchaseOrderDeliveryNoteRepository.delete(j);
+                audit("SOURCE_DOCUMENT_UNLINKED", dn.getCompanyId(), dn.getId(), j.getId().getOrderId());
+            });
         }
     }
 }

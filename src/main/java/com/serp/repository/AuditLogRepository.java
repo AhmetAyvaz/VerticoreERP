@@ -12,4 +12,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     // ekranlarındaki "tam veri çek, DataTable'da filtrele/sırala/sayfala" deseniyle TUTARLI,
     // ama sınırsız büyüyebilen bir tablo için makul bir üst sınır (500 satır) eklendi.
     List<AuditLog> findTop500ByCompanyIdOrderByCreatedAtDesc(Long companyId);
+
+    /** bkz. PROGRESS madde 162 FAZ 5 - tek bir belgeye ("Bağlı Belgeler" çekmecesindeki "İşlem
+     * Tarihçesi" sekmesi) ait audit log'ları; V170'teki `(related_entity, related_id, created_at)`
+     * indeksini kullanır. */
+    List<AuditLog> findTop200ByCompanyIdAndRelatedEntityAndRelatedIdOrderByCreatedAtDesc(
+            Long companyId, String relatedEntity, Long relatedId);
 }

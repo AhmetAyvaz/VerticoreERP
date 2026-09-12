@@ -1,8 +1,17 @@
 import { ChevronDown, ChevronRight, ExternalLink, FileText, NotebookPen, Package, ShoppingCart, Truck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../api/client'
-import type { DocumentChain, DocumentChainNode } from '../api/types'
+import type { AuditLogEntry, DocumentChain, DocumentChainNode } from '../api/types'
 import { Drawer } from './Drawer'
+
+const dateTime = (s?: string) => (s ? new Date(s).toLocaleString('tr-TR') : '-')
+
+/** bkz. PROGRESS madde 162 FAZ 5 - olay tipi için kısa Türkçe etiket; kapsanmayan değerler
+ * (gelecekte eklenecek yeni olay tipleri) ham haliyle gösterilir - liste kilitlenmez. */
+const EVENT_TYPE_LABEL: Record<string, string> = {
+  SOURCE_DOCUMENT_LINKED: '🔗 Bağlantı kuruldu',
+  SOURCE_DOCUMENT_UNLINKED: '✕ Bağlantı kaldırıldı',
+}
 
 const money = (n?: number) =>
   (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -100,10 +109,33 @@ export function RelatedDocumentsDrawer({
   const [chain, setChain] = useState<DocumentChain | null>(null)
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  // bkz. PROGRESS madde 162 FAZ 5 - "Bağlı Belgeler" (canlı ilişki grafiği, salt-okunur) ile
+  // "İşlem Tarihçesi" (audit log - kim/ne zaman/hangi belgenin bağlantısını kaldırdı) AYRI
+  // sekmeler: ilki mevcut join tablolarından türetilir (kopan bağlantı iz bırakmaz), ikincisi
+  // audit_logs'tan - bu yüzden ikisi ayrı, tamamlayıcı bilgi kaynağıdır.
+  const [tab, setTab] = useState<'chain' | 'history'>('chain')
+  const [history, setHistory] = useState<AuditLogEntry[] | null>(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  useEffect(() => {
+    if (tab !== 'history' || history !== null) return
+    let cancelled = false
+    setHistoryLoading(true)
+    apiClient
+      .get<AuditLogEntry[]>('/api/audit-logs/by-entity', { params: { entity: type, id } })
+      .then((res) => !cancelled && setHistory(res.data))
+      .catch(() => !cancelled && setHistory([]))
+      .finally(() => !cancelled && setHistoryLoading(false))
+    return () => {
+      cancelled = true
+    }
+  }, [tab, history, type, id])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setHistory(null)
+    setTab('chain')
     apiClient
       .get<DocumentChain>('/api/document-chain', { params: { type, id } })
       .then((res) => {
@@ -149,11 +181,48 @@ export function RelatedDocumentsDrawer({
 
   return (
     <Drawer title="Bağlı Belgeler" onClose={onClose} width="820px">
-      {loading && <p className="form-hint">Bağlı belgeler yükleniyor...</p>}
-      {!loading && nodes.length === 0 && <p className="form-hint">Bu belgeye bağlı başka belge bulunamadı.</p>}
+      {/* bkz. PROGRESS madde 162 FAZ 5 - iki sekme: canlı ilişki grafiği / audit "İşlem Tarihçesi". */}
+      <div className="pill-tabs" style={{ marginBottom: '0.75rem' }}>
+        <button type="button" className={`pill-tab ${tab === 'chain' ? 'pill-tab-active' : ''}`} onClick={() => setTab('chain')}>
+          🔗 Bağlı Belgeler
+        </button>
+        <button type="button" className={`pill-tab ${tab === 'history' ? 'pill-tab-active' : ''}`} onClick={() => setTab('history')}>
+          📜 İşlem Tarihçesi
+        </button>
+      </div>
 
-      {!loading && nodes.length > 0 && (
+      {tab === 'history' && (
         <>
+          {historyLoading && <p className="form-hint">İşlem tarihçesi yükleniyor...</p>}
+          {!historyLoading && (history?.length ?? 0) === 0 && (
+            <p className="form-hint">Bu belge için kayıtlı bir işlem tarihçesi bulunamadı.</p>
+          )}
+          {!historyLoading && history && history.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {history.map((h) => (
+                <div key={h.id} className="doc-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <span>{EVENT_TYPE_LABEL[h.eventType] ?? h.eventType}</span>
+                    <span className="form-hint">{dateTime(h.createdAt)}</span>
+                  </div>
+                  <div style={{ marginTop: '0.3rem' }}>{h.message}</div>
+                  <div className="form-hint" style={{ marginTop: '0.2rem' }}>
+                    👤 {h.createdByUsername ?? `Kullanıcı #${h.createdBy}`}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'chain' && (
+        <>
+          {loading && <p className="form-hint">Bağlı belgeler yükleniyor...</p>}
+          {!loading && nodes.length === 0 && <p className="form-hint">Bu belgeye bağlı başka belge bulunamadı.</p>}
+
+          {!loading && nodes.length > 0 && (
+            <>
           {/* Zaman çizgisi / evrak hikayesi */}
           <div className="trace-flow" style={{ flexWrap: 'wrap' }}>
             {stages.map(([stage, list], si) => {
@@ -298,6 +367,8 @@ export function RelatedDocumentsDrawer({
               )
             })}
           </div>
+            </>
+          )}
         </>
       )}
     </Drawer>
