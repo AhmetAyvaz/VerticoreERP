@@ -1,5 +1,5 @@
 import { Printer } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch } from '../../api/pricing'
@@ -8,6 +8,7 @@ import type { Customer, DeliveryNote, Driver, PartyAddress, Product, Supplier, W
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
+import { SourceDocBadge } from '../../components/SourceDocBadge'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
@@ -191,6 +192,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           serialNo: it.serialNo,
           expiryDate: it.expiryDate,
           catchWeight: it.catchWeight != null ? String(it.catchWeight) : undefined,
+          // bkz. PROGRESS madde 162 FAZ 3 - eskiden düzenleme modunda kaynak sipariş bilgisi hiç
+          // geri yüklenmiyordu ("Bağlı Belgeler" rozeti ve satır kilidi kayboluyordu); artık
+          // backend'in enrich()'te çözdüğü etiketle birlikte geri yükleniyor.
+          sourceOrderItemId: it.sourceOrderItemId,
+          sourceDocLabel: it.sourceDocLabel,
         })),
       )
     })
@@ -252,6 +258,23 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   }
   const addLine = () => setLines((prev) => [...prev, emptyLine()])
   const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index))
+
+  // bkz. PROGRESS madde 162 FAZ 3 - "Bağlı Belgeler" rozet barı: her farklı kaynak sipariş için
+  // (etiketine göre gruplu) tek bir rozet. TASLAK'ta (isReadOnly=false) ✕ ile kaldırılabilir;
+  // kaldırma o siparişe ait TÜM satırları tablodan düşürür (toplamlar otomatik yeniden hesaplanır).
+  const linkedSourceDocs = useMemo(() => {
+    const labels = new Set<string>()
+    for (const l of lines) {
+      if (l.sourceOrderItemId && l.sourceDocLabel) labels.add(l.sourceDocLabel)
+    }
+    return Array.from(labels)
+  }, [lines])
+  const removeSourceDoc = (label: string) => {
+    setLines((prev) => {
+      const kept = prev.filter((l) => l.sourceDocLabel !== label)
+      return kept.length ? kept : [emptyLine()]
+    })
+  }
   const onLineProductChange = (index: number, productId: number) => {
     // bkz. GÖREV bölüm 4 (madde 46) - urun degisince birim secimi Ana Birim'e sifirlanir.
     const p = products.find((x) => x.id === productId)
@@ -499,6 +522,22 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             balance={selectedParty.balance}
             riskLimit={selectedParty.riskLimit}
           />
+        </div>
+      )}
+      {/* bkz. PROGRESS madde 162 FAZ 3 - "Bağlı Belgeler" rozet barı: cari seçildikten sonra,
+          kalem tablosundan önce. */}
+      {linkedSourceDocs.length > 0 && (
+        <div className="source-doc-bar">
+          <span className="form-hint" style={{ marginRight: '0.25rem' }}>Bağlı Belgeler:</span>
+          {linkedSourceDocs.map((label) => (
+            <SourceDocBadge
+              key={label}
+              label={label}
+              disabled={isReadOnly}
+              title="Bu siparişten aktarılmış kalemler var; kaldırırsan tüm kalemleri tablodan düşer."
+              onRemove={() => removeSourceDoc(label)}
+            />
+          ))}
         </div>
       )}
       <form id="dn-form" onSubmit={onSubmit} className="form-page-body">

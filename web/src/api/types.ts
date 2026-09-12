@@ -770,6 +770,10 @@ export interface DeliveryNoteItem {
   acceptedQuantity?: number
   rejectedQuantity?: number
   rejectionReason?: string
+  /** bkz. PROGRESS madde 155 FAZ 9 - "Belge Çağır" ile aktarılan kalemin kaynak sipariş kalemi. */
+  sourceOrderItemId?: number
+  /** bkz. PROGRESS madde 162 FAZ 3 - kaynak siparişin numarası, salt-okunur (bağlı belge rozeti). */
+  sourceDocLabel?: string
 }
 
 export interface DeliveryNote {
