@@ -96,6 +96,9 @@ public class SalesInvoiceService {
     /** bkz. "Tüm e-Dönüşüm Modülleri" - e_document_integration_details (ETTN/zarf/GİB kodu/imzalı XML/HTML). */
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
     private final DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+    // bkz. WmsStagingGateService sınıf yorumu - "Sevkiyat Zemini" checkbox'ı açıkken doğrudan
+    // (İrsaliyesiz) fatura da stok azalışını KENDİSİ üretmez, WMS Sevkiyat taslağına yönlendirir.
+    private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -124,7 +127,9 @@ public class SalesInvoiceService {
             StockLotService stockLotService,
             com.serp.repository.CampaignRepository campaignRepository,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
-            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
+        this.wmsStagingGateService = wmsStagingGateService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
@@ -187,7 +192,12 @@ public class SalesInvoiceService {
         String deductMoment = systemParameterService.getString(
                 invoice.getCompanyId(), "SALES_INV_STOCK_DEDUCT_MOMENT", "ON_APPROVE");
         boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment);
-        if (!fromDeliveryNote && !skipDirectStock) {
+        // bkz. WmsStagingGateService sınıf yorumu - depoda "Çıkışta Sevkiyat Zemini Var mı?"
+        // işaretliyse, İrsaliyesiz (doğrudan) bir fatura bile stoğu KENDİSİ azaltamaz; bu daha
+        // önce checkbox'ı tamamen etkisiz bırakan BUG idi (canlı depo testi, bkz. sohbet geçmişi).
+        var wmsWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
+        boolean deferredToWms = !fromDeliveryNote && !skipDirectStock && wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
+        if (!fromDeliveryNote && !skipDirectStock && !deferredToWms) {
             // bkz. PROGRESS.md madde 40 - GÖREV bölüm 3.B.2 "izin verilmiyorsa... engellensin":
             // bu on-kontrol artik INV_ALLOW_NEGATIVE_STOCK parametresini okur; yalnizca BLOCK
             // politikasinda calisir (ALLOW/WARN_AND_ALLOW'da atlanir, StockMovementService.recordOut
@@ -264,6 +274,15 @@ public class SalesInvoiceService {
                     }
                 }
             }
+        } else if (deferredToWms) {
+            var lines = invoice.getItems().stream()
+                    .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
+                            it.getProductId(), baseUnitQuantity(it)))
+                    .toList();
+            wmsStagingGateService.ensureOutboundDraftForInvoice(invoice.getCompanyId(), approvedByUserId, wmsWarehouse,
+                    DocumentChainService.SALES_INVOICE, invoice.getId(),
+                    com.serp.domain.common.PartyType.CUSTOMER, invoice.getCustomerId(),
+                    invoice.getInvoiceNumber(), lines);
         }
 
         invoice.setStatus(DocumentStatus.APPROVED);
@@ -1007,7 +1026,12 @@ public class SalesInvoiceService {
     private void reverseBusinessEffects(Invoice invoice) {
         var linkedDeliveryNotes = invoiceDeliveryNoteRepository.findByIdInvoiceId(invoice.getId());
         boolean fromDeliveryNote = !linkedDeliveryNotes.isEmpty();
-        if (!fromDeliveryNote) {
+        // bkz. #approve'daki AYNI karar - deferredToWms ise stok bu faturanın kendi FATURA_CIKIS
+        // hareketiyle değil, ilişkili WMS Sevkiyat fişiyle azalmıştı (veya taslak hâlâ PENDING'se
+        // hiç azalmamıştı); reversal da simetrik olarak WMS tarafına devredilir.
+        boolean deferredToWms = !fromDeliveryNote && wmsStagingGateService.isOutboundDeferred(
+                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
+        if (!fromDeliveryNote && !deferredToWms) {
             for (InvoiceItem item : invoice.getItems()) {
                 stockMovementService.recordIn(
                         invoice.getCompanyId(),
@@ -1018,6 +1042,9 @@ public class SalesInvoiceService {
                         baseUnitQuantity(item),
                         item.getUnitPrice());
             }
+        } else if (deferredToWms) {
+            wmsStagingGateService.cancelLinkedWmsDrafts(
+                    invoice.getCompanyId(), DocumentChainService.SALES_INVOICE, invoice.getId());
         } else {
             // bkz. AUDIT_REPORT.md bulgu 1.2 - "İrsaliyeden Dönüştürülen Bir Fatura İptal
             // Edilince İrsaliye Kalıcı Olarak Askıda Kalıyor": stok zaten irsaliye ONAYINDA

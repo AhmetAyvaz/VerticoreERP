@@ -23,6 +23,10 @@ public interface WarehouseStockRepository extends JpaRepository<WarehouseStock, 
 
     Optional<WarehouseStock> findByCompanyIdAndProductIdAndWarehouseId(Long companyId, Long productId, Long warehouseId);
 
+    /** bkz. ProductController#list - "depo seçildiğinde yalnızca o depoda gerçekten stoğu olan
+     * ürünler listelensin" (Satış tarafı seçim ekranları) için ürün id kümesi. */
+    List<WarehouseStock> findByCompanyIdAndWarehouseIdAndQuantityGreaterThan(Long companyId, Long warehouseId, BigDecimal quantity);
+
     @Modifying
     @Query(value = "INSERT INTO warehouse_stock (company_id, product_id, warehouse_id, quantity, qty_reserved, updated_at) "
             + "VALUES (:companyId, :productId, :warehouseId, :delta, 0, now()) "

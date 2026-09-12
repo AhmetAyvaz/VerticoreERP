@@ -66,7 +66,7 @@ public class ProductDescriptor extends AbstractExcelDescriptor implements ExcelE
     @Override
     public List<Map<String, String>> exportRows(Long companyId) {
         List<Map<String, String>> out = new ArrayList<>();
-        for (ProductDto d : controller.list(null)) {
+        for (ProductDto d : controller.list(null, null)) {
             String barcode = d.getPrimaryBarcode();
             if (barcode == null && d.getBarcodes() != null) {
                 barcode = d.getBarcodes().stream().filter(b -> Boolean.TRUE.equals(b.getIsPrimary()))

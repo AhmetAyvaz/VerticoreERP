@@ -45,6 +45,7 @@ public class ProductController {
     private final ProductBarcodeUpsertService productBarcodeUpsertService;
     private final com.serp.service.SystemParameterService systemParameterService;
     private final com.serp.repository.ProductUnitRepository productUnitRepository;
+    private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
 
     public ProductController(
             ProductRepository productRepository,
@@ -56,7 +57,9 @@ public class ProductController {
             ProductBarcodeRepository productBarcodeRepository,
             ProductBarcodeUpsertService productBarcodeUpsertService,
             com.serp.service.SystemParameterService systemParameterService,
-            com.serp.repository.ProductUnitRepository productUnitRepository) {
+            com.serp.repository.ProductUnitRepository productUnitRepository,
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+        this.warehouseStockRepository = warehouseStockRepository;
         this.productUnitRepository = productUnitRepository;
         this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
@@ -76,10 +79,24 @@ public class ProductController {
      * OLUŞTURMA formlarındaki canlı ürün seçicileri tarafından gönderilir (bkz. ilgili React
      * bileşenleri) - Stok/Ürün Listesi (Kurulum-bitişik ana liste) ve geçmiş kayıt ekranları
      * bu parametreyi hiç göndermez, dolayısıyla HER ZAMAN tüm ürünleri görür (veri kaybı yok).
+     *
+     * <p>{@code warehouseId} - depo bazlı gerçek stok testi bulgusu: yalnızca SATIŞ yönlü seçim
+     * ekranları (Sipariş/Teklif/Fatura) gönderir - "bu depoda fiilen stoğu (&gt;0) olmayan ürün
+     * satılamaz/sevk edilemez" ilkesiyle listeyi daraltır. Satın Alma ekranları (Sipariş/Talep/
+     * Fatura) bu parametreyi BİLİNÇLİ OLARAK göndermez: satın alma yeni stok/ürünü o depoya
+     * İLK KEZ getirmek için var olabilir, önceden orada bulunmasını şart koşmak satın almayı
+     * imkansız kılardı.
      */
     @GetMapping
-    public List<ProductDto> list(@RequestParam(required = false) Boolean activeCategoryOnly) {
+    public List<ProductDto> list(
+            @RequestParam(required = false) Boolean activeCategoryOnly, @RequestParam(required = false) Long warehouseId) {
         Long companyId = CurrentUser.get().companyId();
+        Set<Long> inWarehouseProductIds = warehouseId == null
+                ? null
+                : warehouseStockRepository.findByCompanyIdAndWarehouseIdAndQuantityGreaterThan(companyId, warehouseId, BigDecimal.ZERO)
+                        .stream()
+                        .map(com.serp.domain.inventory.WarehouseStock::getProductId)
+                        .collect(java.util.stream.Collectors.toSet());
         Map<Long, String> categoryPathLabelById = new HashMap<>();
         Set<Long> inactiveCategoryIds = new HashSet<>();
         for (CategoryDto c : categoryService.list(companyId)) {
@@ -106,6 +123,7 @@ public class ProductController {
                 .filter(p -> !Boolean.TRUE.equals(activeCategoryOnly)
                         || p.getCategoryId() == null
                         || !inactiveCategoryIds.contains(p.getCategoryId()))
+                .filter(p -> inWarehouseProductIds == null || inWarehouseProductIds.contains(p.getId()))
                 .forEach(p -> {
                     ProductDto d = toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId()));
                     d.setUnits(unitsByProduct.getOrDefault(p.getId(), List.of()));

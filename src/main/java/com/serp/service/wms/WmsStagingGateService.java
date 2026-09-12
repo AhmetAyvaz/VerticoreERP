@@ -1,0 +1,156 @@
+package com.serp.service.wms;
+
+import com.serp.domain.common.PartyType;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.wms.WmsDocumentRelation;
+import com.serp.domain.wms.WmsInboundHeader;
+import com.serp.domain.wms.WmsInboundItem;
+import com.serp.domain.wms.WmsInboundStatus;
+import com.serp.domain.wms.WmsOutboundHeader;
+import com.serp.domain.wms.WmsOutboundItem;
+import com.serp.domain.wms.WmsOutboundStatus;
+import com.serp.domain.wms.WmsTriggerType;
+import com.serp.repository.WarehouseRepository;
+import com.serp.repository.WmsDocumentRelationRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+/**
+ * Depo "Girişte Mal Kabul Zemini Var mı?" / "Çıkışta Sevkiyat Zemini Var mı?" bayraklarının TEK
+ * gerçek karar noktası. Bu bayraklardan biri açıksa, İrsaliye/Fatura akışı KENDİ stok hareketini
+ * (recordIn/recordOut) ÜRETMEZ - stok yalnızca {@link WmsInboundService#complete}/
+ * {@link WmsOutboundService#dispatch}'te, depo görevlisinin fiilen Mal Kabul/Sevkiyat işlemini
+ * TAMAMLAMASIYLA oluşur. Öncesinde bu iki karar noktası birbirinden habersizdi: İrsaliye onayı
+ * (veya doğrudan Fatura'nın efatura/confirm/onay adımı) HER ZAMAN stoğu uyguluyordu, WMS
+ * tamamlama/sevk de AYRICA uyguluyordu - aynı fiziki hareket iki kez sayılıyordu (çift artış/çift
+ * azalış). Bu sınıf, hem İrsaliye kaynaklı (taslağı zaten {@link WmsAutoDraftListener} doğurmuştur)
+ * hem doğrudan Fatura kaynaklı (taslağı burada idempotent olarak doğurur) akışlar için TEK karar
+ * mantığını barındırır.
+ */
+@Service
+public class WmsStagingGateService {
+
+    private final WarehouseRepository warehouseRepository;
+    private final WmsDocumentRelationRepository documentRelationRepository;
+    private final WmsInboundService wmsInboundService;
+    private final WmsOutboundService wmsOutboundService;
+
+    public WmsStagingGateService(
+            WarehouseRepository warehouseRepository,
+            WmsDocumentRelationRepository documentRelationRepository,
+            WmsInboundService wmsInboundService,
+            WmsOutboundService wmsOutboundService) {
+        this.warehouseRepository = warehouseRepository;
+        this.documentRelationRepository = documentRelationRepository;
+        this.wmsInboundService = wmsInboundService;
+        this.wmsOutboundService = wmsOutboundService;
+    }
+
+    public Warehouse findWarehouse(Long companyId, Long warehouseId) {
+        if (warehouseId == null) {
+            return null;
+        }
+        return warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(warehouseId, companyId).orElse(null);
+    }
+
+    /** bkz. sınıf yorumu - {@link WmsAutoDraftListener}'daki AYNI koşul (giriş yönü). */
+    public boolean isInboundDeferred(Warehouse warehouse) {
+        return warehouse != null
+                && Boolean.TRUE.equals(warehouse.getHasInboundStaging())
+                && warehouse.getInboundTriggerType() == WmsTriggerType.INVOICE;
+    }
+
+    /** bkz. sınıf yorumu - {@link WmsAutoDraftListener}'daki AYNI koşul (çıkış yönü). */
+    public boolean isOutboundDeferred(Warehouse warehouse) {
+        return warehouse != null
+                && Boolean.TRUE.equals(warehouse.getHasOutboundStaging())
+                && warehouse.getOutboundTriggerType() == WmsTriggerType.INVOICE;
+    }
+
+    /** bkz. sınıf yorumu - İrsaliye kaynaklı akışta taslak {@link WmsAutoDraftListener}'da zaten
+     * doğduğu için burada TEKRAR oluşturulmaz (idempotent kontrol); yalnızca DOĞRUDAN
+     * (İrsaliyesiz) Satın Alma Faturası akışı için bir Mal Kabul taslağı doğurur. */
+    public void ensureInboundDraftForInvoice(Long companyId, Long userId, Warehouse warehouse, String relatedDocumentType,
+            Long relatedDocumentId, PartyType partyType, Long partyId, String docNumber, List<InvoiceStagingLine> lines) {
+        if (alreadyLinked(relatedDocumentType, relatedDocumentId)) {
+            return;
+        }
+        List<WmsInboundItem> items = lines.stream()
+                .filter(l -> l.quantity() != null && l.quantity().signum() > 0)
+                .map(l -> {
+                    WmsInboundItem it = new WmsInboundItem();
+                    it.setProductId(l.productId());
+                    it.setExpectedQty(l.quantity());
+                    return it;
+                })
+                .toList();
+        if (items.isEmpty()) {
+            return;
+        }
+        WmsInboundHeader draft = new WmsInboundHeader();
+        draft.setWarehouseId(warehouse.getId());
+        draft.setPartyType(partyType);
+        draft.setPartyId(partyId);
+        draft.setNotes("Otomatik oluşturuldu - Fatura " + docNumber);
+        wmsInboundService.create(companyId, userId, draft, items, relatedDocumentType, relatedDocumentId);
+    }
+
+    /** bkz. {@link #ensureInboundDraftForInvoice} - simetriği, doğrudan Satış Faturası için. */
+    public void ensureOutboundDraftForInvoice(Long companyId, Long userId, Warehouse warehouse, String relatedDocumentType,
+            Long relatedDocumentId, PartyType partyType, Long partyId, String docNumber, List<InvoiceStagingLine> lines) {
+        if (alreadyLinked(relatedDocumentType, relatedDocumentId)) {
+            return;
+        }
+        List<WmsOutboundItem> items = lines.stream()
+                .filter(l -> l.quantity() != null && l.quantity().signum() > 0)
+                .map(l -> {
+                    WmsOutboundItem it = new WmsOutboundItem();
+                    it.setProductId(l.productId());
+                    it.setExpectedQty(l.quantity());
+                    return it;
+                })
+                .toList();
+        if (items.isEmpty()) {
+            return;
+        }
+        WmsOutboundHeader draft = new WmsOutboundHeader();
+        draft.setWarehouseId(warehouse.getId());
+        draft.setPartyType(partyType);
+        draft.setPartyId(partyId);
+        draft.setNotes("Otomatik oluşturuldu - Fatura " + docNumber);
+        wmsOutboundService.create(companyId, userId, draft, items, relatedDocumentType, relatedDocumentId);
+    }
+
+    private boolean alreadyLinked(String relatedDocumentType, Long relatedDocumentId) {
+        return !documentRelationRepository
+                .findByRelatedDocumentTypeAndRelatedDocumentId(relatedDocumentType, relatedDocumentId)
+                .isEmpty();
+    }
+
+    /** bkz. DeliveryNoteService#cancel/#rejectApprovalInternal - İrsaliye'nin kendi stok hareketi
+     * ERTELENMİŞSE (staging açık), o İrsaliye'nin reverseStock()'u ÇAĞRILMAMALI (zaten hiç
+     * uygulanmamış bir hareketi "geri almak" hayali bir kayıt yaratırdı). Bunun yerine, İrsaliye'ye
+     * bağlı WMS fişi ne durumda olursa olsun (PENDING → düz iptal, COMPLETED/PARTIAL/DISPATCHED →
+     * WMS_IPTAL ile ters kayıt) kendi {@code cancel()}'i çağrılır - reversal mantığı tek yerde
+     * ({@link WmsInboundService#cancel}/{@link WmsOutboundService#cancel}) kalır. */
+    public void cancelLinkedWmsDrafts(Long companyId, String relatedDocumentType, Long relatedDocumentId) {
+        List<WmsDocumentRelation> relations =
+                documentRelationRepository.findByRelatedDocumentTypeAndRelatedDocumentId(relatedDocumentType, relatedDocumentId);
+        for (WmsDocumentRelation rel : relations) {
+            if (rel.getInboundId() != null) {
+                WmsInboundHeader h = wmsInboundService.get(companyId, rel.getInboundId());
+                if (h.getStatus() != WmsInboundStatus.CANCELLED) {
+                    wmsInboundService.cancel(companyId, h.getId());
+                }
+            } else if (rel.getOutboundId() != null) {
+                WmsOutboundHeader h = wmsOutboundService.get(companyId, rel.getOutboundId());
+                if (h.getStatus() != WmsOutboundStatus.CANCELLED) {
+                    wmsOutboundService.cancel(companyId, h.getId());
+                }
+            }
+        }
+    }
+
+    public record InvoiceStagingLine(Long productId, BigDecimal quantity) {}
+}

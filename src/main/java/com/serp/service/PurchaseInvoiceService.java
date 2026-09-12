@@ -79,6 +79,9 @@ public class PurchaseInvoiceService {
     private final OrderFulfillmentService orderFulfillmentService;
     private final StockLotService stockLotService;
     private final DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+    // bkz. WmsStagingGateService sınıf yorumu - "Mal Kabul Zemini" checkbox'ı açıkken doğrudan
+    // (İrsaliyesiz) fatura da stok artışını KENDİSİ üretmez, WMS Kabul taslağına yönlendirir.
+    private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -99,7 +102,9 @@ public class PurchaseInvoiceService {
             OrderFulfillmentService orderFulfillmentService,
             StockLotService stockLotService,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
-            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
+        this.wmsStagingGateService = wmsStagingGateService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.stockLotService = stockLotService;
@@ -421,8 +426,13 @@ public class PurchaseInvoiceService {
         boolean autoStockEntry = systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
         boolean updateBuyPrice =
                 systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_UPDATE_PRODUCT_BUY_PRICE", false);
+        // bkz. WmsStagingGateService sınıf yorumu - depoda "Girişte Mal Kabul Zemini Var mı?"
+        // işaretliyse, İrsaliyesiz (doğrudan) bir fatura bile stoğu KENDİSİ artıramaz; bu daha
+        // önce checkbox'ı tamamen etkisiz bırakan BUG idi (çift depo testi, bkz. sohbet geçmişi).
+        var warehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
+        boolean deferredToWms = !fromDeliveryNote && wmsStagingGateService.isInboundDeferred(warehouse);
 
-        if (!fromDeliveryNote && autoStockEntry) {
+        if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
                 stockMovementService.recordIn(
                         invoice.getCompanyId(),
@@ -441,6 +451,15 @@ public class PurchaseInvoiceService {
                             item.getProductionDate(), item.getExpiryDate(), item.getSupplierBatchRef());
                 }
             }
+        } else if (deferredToWms) {
+            var lines = invoice.getItems().stream()
+                    .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
+                            it.getProductId(), baseUnitQuantity(it)))
+                    .toList();
+            wmsStagingGateService.ensureInboundDraftForInvoice(invoice.getCompanyId(), confirmedByUserId, warehouse,
+                    DocumentChainService.PURCHASE_INVOICE, invoice.getId(),
+                    com.serp.domain.common.PartyType.SUPPLIER, invoice.getSupplierId(),
+                    invoice.getInvoiceNumber(), lines);
         }
         // bkz. AUDIT_REPORT.md bulgu 1.4 - "Alış İrsaliyesi → Alış Faturası Akışında Maliyet
         // Güncellemesi HİÇBİR ZAMAN Çalışmıyor": eskiden bu döngü `!fromDeliveryNote &&
@@ -591,7 +610,13 @@ public class PurchaseInvoiceService {
         // bkz. PROGRESS madde 116 - bağlı Satın Alma Siparişi karşılanma sayaçları geri alınır.
         orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
         boolean autoStockEntry = systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
-        if (!fromDeliveryNote && autoStockEntry) {
+        // bkz. #confirmEfatura'daki AYNI karar - deferredToWms ise stok bu faturanın kendi
+        // FATURA_GIRIS hareketiyle değil, ilişkili WMS Mal Kabul fişiyle artmıştı (veya taslak
+        // hâlâ PENDING'se hiç artmamıştı); reversal da simetrik olarak WMS tarafına devredilir.
+        boolean deferredToWms = !fromDeliveryNote
+                && wmsStagingGateService.isInboundDeferred(
+                        wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
+        if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
                 stockMovementService.recordOut(
                         invoice.getCompanyId(),
@@ -602,6 +627,9 @@ public class PurchaseInvoiceService {
                         baseUnitQuantity(item),
                         item.getUnitPrice());
             }
+        } else if (deferredToWms) {
+            wmsStagingGateService.cancelLinkedWmsDrafts(
+                    invoice.getCompanyId(), DocumentChainService.PURCHASE_INVOICE, invoice.getId());
         } else if (fromDeliveryNote) {
             // bkz. AUDIT_REPORT.md bulgu 1.2 - SalesInvoiceService#reverseBusinessEffects AYNI
             // düzeltme: stoka dokunulmaz (mal fiziksel olarak zaten kabul edilmişti), yalnızca

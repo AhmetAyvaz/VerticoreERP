@@ -9,6 +9,7 @@ import com.serp.domain.deliverynote.DeliveryNoteState;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
+import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.purchase.Supplier;
 import com.serp.domain.sales.Customer;
 import com.serp.events.DomainEvent;
@@ -65,6 +66,9 @@ public class DeliveryNoteService {
     private final DomainEventDispatcher domainEventDispatcher;
     private final WorkflowEngine workflowEngine;
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
+    // bkz. WmsStagingGateService sınıf yorumu - "Mal Kabul Zemini"/"Sevkiyat Zemini" checkbox'ları
+    // açıkken bu İrsaliye'nin KENDİ stok hareketini üretmesini engelleyen TEK karar noktası.
+    private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -84,7 +88,8 @@ public class DeliveryNoteService {
             StockLotService stockLotService,
             DomainEventDispatcher domainEventDispatcher,
             WorkflowEngine workflowEngine,
-            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
         this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
@@ -101,6 +106,7 @@ public class DeliveryNoteService {
         this.ublXmlBuilder = ublXmlBuilder;
         this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
         this.orderFulfillmentService = orderFulfillmentService;
+        this.wmsStagingGateService = wmsStagingGateService;
     }
 
     /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
@@ -160,11 +166,17 @@ public class DeliveryNoteService {
         // statülük modelde TEK stoksuz durum TASLAK'tır (eskiden TASLAK+ONAY_BEKLIYOR ikisi de
         // stoksuzdu, ONAY_BEKLIYOR artık ayrı bir statü olarak YOK - bkz. DeliveryNoteState).
         boolean stockWasApplied =
-                deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI;
+                deliveryNote.getState() != DeliveryNoteState.TASLAK && deliveryNote.getState() != DeliveryNoteState.KAYDEDILDI
+                        && !isStockDeferredToWms(deliveryNote);
         if (stockWasApplied) {
             reverseStock(deliveryNote);
             orderFulfillmentService.onDeliveryNoteReversed(deliveryNote);
         }
+        // bkz. WmsStagingGateService#cancelLinkedWmsDrafts - stok ERTELENMİŞSE (staging açık) bu
+        // İrsaliye'nin kendi ters kaydı üretilmez; bunun yerine bağlı Mal Kabul/Sevkiyat fişi
+        // (PENDING taslak veya zaten tamamlanmış) kendi reversal mantığıyla iptal edilir. Staging
+        // kapalıysa bağlı fiş zaten yoktur, bu çağrı sessizce hiçbir şey yapmaz.
+        wmsStagingGateService.cancelLinkedWmsDrafts(deliveryNote.getCompanyId(), DOC_TYPE, deliveryNote.getId());
         deliveryNote.setStatus(DeliveryNoteStatus.CANCELLED);
         return deliveryNoteRepository.save(deliveryNote);
     }
@@ -206,7 +218,22 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.save(existing);
     }
 
+    /** bkz. WmsStagingGateService sınıf yorumu - depo "Mal Kabul Zemini"/"Sevkiyat Zemini"
+     * bayrağı açıkken (VE tetikleme türü INVOICE ise) TRUE döner; bu durumda İrsaliye'nin kendi
+     * stok hareketi üretilmez, stok yalnızca WMS Kabul/Sevkiyat tamamlandığında oluşur (taslak
+     * WMS fişi zaten {@link com.serp.service.wms.WmsAutoDraftListener}'da bu İrsaliye
+     * oluşturulduğu anda doğmuştur). */
+    private boolean isStockDeferredToWms(DeliveryNote dn) {
+        Warehouse warehouse = wmsStagingGateService.findWarehouse(dn.getCompanyId(), dn.getWarehouseId());
+        return dn.getDirection() == Direction.SALES
+                ? wmsStagingGateService.isOutboundDeferred(warehouse)
+                : wmsStagingGateService.isInboundDeferred(warehouse);
+    }
+
     private void applyStock(DeliveryNote saved) {
+        if (isStockDeferredToWms(saved)) {
+            return;
+        }
         StockMovementType movementType =
                 saved.getDirection() == Direction.SALES ? StockMovementType.IRSALIYE_CIKIS : StockMovementType.IRSALIYE_GIRIS;
         for (DeliveryNoteItem item : saved.getItems()) {
@@ -306,7 +333,7 @@ public class DeliveryNoteService {
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
         workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name(), dn);
-        boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI;
+        boolean stockWasApplied = dn.getState() != DeliveryNoteState.KAYDEDILDI && !isStockDeferredToWms(dn);
         if (stockWasApplied) {
             reverseStock(dn);
             orderFulfillmentService.onDeliveryNoteReversed(dn);

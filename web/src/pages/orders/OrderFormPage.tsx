@@ -102,6 +102,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
 
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  // bkz. aşağıdaki WMS depo-checkbox yorumu - null = filtre yok (Satın Alma / depo seçilmemiş).
+  const [inStockProductIds, setInStockProductIds] = useState<Set<number> | null>(null)
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [salesReps, setSalesReps] = useState<SalesRepresentative[]>([])
   const [salesRepId, setSalesRepId] = useState('')
@@ -131,7 +133,6 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
 
   useEffect(() => {
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
-    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => {
       setWarehouses(res.data)
       if (!id) {
@@ -145,6 +146,24 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       apiClient.get<AppUserLite[]>('/api/users').then((res) => setPurchasers(res.data)).catch(() => {})
     }
   }, [partyEndpoint, id, kind])
+
+  useEffect(() => {
+    apiClient.get<Product[]>('/api/inventory/products').then((res) => setProducts(res.data))
+  }, [])
+
+  // bkz. WMS depo-checkbox test bulgusu - Satış tarafı (Sipariş) yeni satır eklerken yalnızca
+  // seçili depoda fiilen stoğu (>0) olan ürünleri önerir ("depoda olmayan ürün satılamaz/sevk
+  // edilemez"); Satın Alma tarafı BİLİNÇLİ OLARAK filtrelenmez (yeni ürünü o depoya İLK KEZ
+  // getirmek satın almanın amacı olabilir). `products` (tam liste) HİÇ filtrelenmez - zaten
+  // eklenmiş bir satırın ürünü stoktan düşse bile o satır görünür/silinebilir kalmalı.
+  useEffect(() => {
+    if (kind !== 'SALES' || !warehouseId) {
+      setInStockProductIds(null)
+      return
+    }
+    apiClient.get<Product[]>('/api/inventory/products', { params: { warehouseId } })
+      .then((res) => setInStockProductIds(new Set(res.data.map((p) => p.id!))))
+  }, [kind, warehouseId])
 
   // bkz. PROGRESS madde 157 - ek dosya listesi (yalnız kaydedilmiş Satın Alma Siparişinde).
   useEffect(() => {
@@ -566,7 +585,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                       <tr key={i} style={productLocked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                         <td>
                           <SearchableSelect
-                            options={products}
+                            options={
+                              inStockProductIds == null
+                                ? products
+                                : products.filter((p) => inStockProductIds.has(p.id!) || p.id === Number(l.productId))
+                            }
                             getId={(x) => x.id!}
                             getLabel={(x) => `${x.productName} (${x.unit ?? '-'})`}
                             value={l.productId ? Number(l.productId) : ''}

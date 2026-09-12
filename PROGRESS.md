@@ -3347,7 +3347,10 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         katmanı (mevcut `findByCompanyId` disiplinini bozmadan).
 - [ ] Sıcak satışta offline senkronizasyon
 - [ ] Placeholder toggle'ların gerçek iş mantığına bağlanması
-- [ ] Depo-bazlı gerçek stok bakiyesi (bkz. madde 40.H) — şu an `products.current_stock` ürün başına GLOBAL; per-depo bakiye + gerçek "Depo Transfer Fişi/Virman" ekranı bu mimari değişikliği gerektirir
+- [~] Depo-bazlı gerçek stok bakiyesi (bkz. madde 40.H) — `products.current_stock` hâlâ ürün
+      başına GLOBAL skaler ama `warehouse_stock` tablosu (madde 131 GAP-07) her hareketle doğru
+      güncelleniyor; madde 163'te Satış seçim ekranlarına depo-filtresi bağlandı. Açık kalan: gerçek
+      "Depo Transfer Fişi/Virman" ekranı yok, raporlar hâlâ global toplamı gösteriyor.
 - [x] Satın Alma Belge Eşleştirme Motoru — SAS→GİRS→GFAT (madde 161 — **KAPANDI**, tüm 9 FAZ
       tamamlandı; ayrıntılı özet/gerekçeler için bkz. `docs/madde-161-satin-alma-belge-eslestirme-motoru.md`.
       kullanıcının yapıştırdığı
@@ -3523,6 +3526,49 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         BLOCK) yeşil.
   - [x] **FAZ 9** — Sipariş formundaki "SEVK"/"ALINAN" sütununa liste sayfalarındaki AYNI
         `ProgressBadge` bileşeni eklendi (eskiden yalnızca ham sayı vardı).
+
+- [x] **madde 163 — DEPO OPERASYON KURALLARI (WMS checkbox) canlı testi + 3 bug düzeltmesi** —
+      **KAPANDI** (kullanıcı direktifiyle: madde 138/141 Depo "Mal Kabul Zemini"/"Sevkiyat Zemini"
+      checkbox'larının canlı API+DB testiyle doğrulanması istendi; 3 gerçek bug + 1 mimari boşluk
+      bulundu, kullanıcı onayıyla düzeltildi). Kök neden: `DeliveryNoteService.approve()` ve
+      doğrudan (İrsaliyesiz) Fatura onayı, depo `hasInboundStaging`/`hasOutboundStaging`
+      bayraklarına HİÇ bakmadan koşulsuz stok hareketi üretiyordu; WMS `WmsInboundService
+      #complete`/`WmsOutboundService#dispatch` de AYRICA koşulsuz stok hareketi üretiyordu — iki
+      kod yolu birbirinden habersizdi.
+  - **BUG 1** — `hasInboundStaging=true` depoda İrsaliye onayı + Mal Kabul tamamlama AYNI fiziki
+    hareketi 2 kez sayıyordu (canlı test: 0→10→20 olması gerekirken 10 kalmalıydı).
+  - **BUG 2** — Aynı depoda İrsaliyesiz doğrudan Satın Alma Faturası, checkbox'ı tamamen atlayıp
+    `efatura/confirm` anında stoğu doğrudan artırıyordu (Mal Kabul'e hiç uğramadan).
+  - **BUG 3** — Simetrik: `hasOutboundStaging=true` depoda İrsaliye onayı + Sevkiyat dispatch AYNI
+    hareketi 2 kez düşürüyordu; doğrudan Satış Faturası da checkbox'ı atlıyordu.
+  - **Düzeltme** — yeni `service/wms/WmsStagingGateService` (tek karar noktası):
+    `isInboundDeferred`/`isOutboundDeferred` (depo bayrağı + `WmsTriggerType.INVOICE` — aynı koşul
+    `WmsAutoDraftListener`'la birebir), `ensureInboundDraftForInvoice`/`ensureOutboundDraftForInvoice`
+    (doğrudan fatura için idempotent WMS taslağı — `DocumentChainService.PURCHASE_INVOICE`/
+    `SALES_INVOICE` ilişki tipiyle, aynı `wms_document_relations` tablosu), `cancelLinkedWmsDrafts`
+    (İrsaliye/Fatura iptalinde bağlı WMS fişini duruma göre PENDING→düz iptal veya
+    COMPLETED/PARTIAL/DISPATCHED→`WMS_IPTAL` ters kaydıyla iptal eder — reversal mantığı WMS
+    servislerinde tek yerde kalır). `DeliveryNoteService.applyStock/cancel/rejectApprovalInternal`,
+    `PurchaseInvoiceService.confirmEfatura/cancelApproved`, `SalesInvoiceService.approve
+    /reverseBusinessEffects` bu servisi kullanacak şekilde güncellendi — ertelenmiş durumda
+    hayalet ters-kayıt üretilmiyor.
+  - **Test 1 bulgusu** — Sipariş/Talep/Teklif/Fatura ekranlarında depo seçimi ürün listesini HİÇ
+    filtrelemiyordu (`GET /api/inventory/products` `warehouseId` parametresi almıyordu); depo-bazlı
+    gerçek stok (`warehouse_stock` tablosu) zaten doğru tutuluyordu — sorun yalnızca seçim
+    ekranlarının bunu kullanmamasıydı (bkz. aşağıdaki "Depo-bazlı gerçek stok bakiyesi" notunun
+    güncellemesi). Düzeltme: `ProductController#list`'e opsiyonel `warehouseId` eklendi (o depoda
+    `quantity>0` olan ürünlerle sınırlar); yalnızca SATIŞ ekranlarına (`OrderFormPage` kind=SALES,
+    `DeliveryNoteFormPage` direction=SALES) uygulandı — Satın Alma ekranlarına BİLİNÇLİ OLARAK
+    uygulanmadı (satın alma yeni ürünü o depoya ilk kez getiriyor olabilir). Zaten eklenmiş bir
+    satırın ürünü filtrelenmiş listede kaybolmasın diye `products` (tam liste, lookup için) ve
+    depo-filtreli id seti ayrı state'lerde tutuldu — yalnızca "yeni satır ekle" dropdown'ı
+    filtreleniyor. `OfferFormPage`/`SalesInvoiceFormPage`'de hiç depo alanı olmadığından filtre
+    uygulanamadı (ayrı, dokunulmayan bir boşluk).
+  - Yeni `WmsStagingGateFixTest` (5 senaryo: 3 bug + normal depo regresyonu + iptal). Tam test
+    suite 579 → 585 (6 yeni test — 5 yeni dosya + descriptor imza düzeltmesi), `tsc --noEmit`
+    temiz. Canlı backend+DB'de tekrar doğrulandı (10→10, 20 değil). Sealing/Mühürleme ekranı
+    (`InboundEDocumentsPage`) ayrıca kontrol edildi — bug bulunamadı, aday-eşleştirme tedarikçi
+    seçildikten sonra doğru şekilde tekrar çalışıyor.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

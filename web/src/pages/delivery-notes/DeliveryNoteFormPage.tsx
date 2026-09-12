@@ -80,6 +80,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  // bkz. aşağıdaki WMS depo-checkbox yorumu - null = filtre yok (Satın Alma / depo seçilmemiş).
+  const [inStockProductIds, setInStockProductIds] = useState<Set<number> | null>(null)
   const [partyId, setPartyId] = useState('')
   const [shippingAddresses, setShippingAddresses] = useState<PartyAddress[]>([])
   const [shippingAddressId, setShippingAddressId] = useState('')
@@ -146,10 +148,28 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   useEffect(() => {
     apiClient.get<(Customer | Supplier)[]>(partyEndpoint).then((res) => setParties(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
-    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     apiClient.get<Driver[]>('/api/inventory/drivers').then((res) => setDrivers(res.data))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
+
+  useEffect(() => {
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } })
+      .then((res) => setProducts(res.data))
+  }, [])
+
+  // bkz. WMS depo-checkbox test bulgusu - Satış İrsaliyesi yeni satır eklerken yalnızca seçili
+  // depoda fiilen stoğu (>0) olan ürünleri önerir ("depoda olmayan ürün sevk edilemez"); Satın
+  // Alma yönü BİLİNÇLİ OLARAK filtrelenmez (mal o depoya İLK KEZ giriyor olabilir). `products`
+  // (tam liste) HİÇ filtrelenmez - zaten eklenmiş bir satırın ürünü stoktan düşse bile o satır
+  // görünür/silinebilir kalmalı.
+  useEffect(() => {
+    if (direction !== 'SALES' || !warehouseId) {
+      setInStockProductIds(null)
+      return
+    }
+    apiClient.get<Product[]>('/api/inventory/products', { params: { warehouseId } })
+      .then((res) => setInStockProductIds(new Set(res.data.map((p) => p.id!))))
+  }, [direction, warehouseId])
 
   // bkz. PROGRESS madde 161 FAZ 6 - HİZMET kalemlerin fiziksel irsaliyesi OLMAZ (deposu yok);
   // yeni satır eklerken ürün seçiminde gizlenir (SourceDocumentService.isService ile AYNI ilke -
@@ -716,7 +736,13 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                   {productIdActive && (
                     <td>
                       <SearchableSelect
-                        options={deliverableProducts}
+                        options={
+                          inStockProductIds == null
+                            ? deliverableProducts
+                            : deliverableProducts.filter(
+                                (p) => inStockProductIds.has(p.id!) || p.id === Number(line.productId),
+                              )
+                        }
                         getId={(p) => p.id!}
                         getLabel={(p) =>
                           `${p.productName} (${p.unit ?? '-'})${p.categoryPathLabel ? ` - ${p.categoryPathLabel}` : ''}`
