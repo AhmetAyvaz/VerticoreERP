@@ -95,6 +95,7 @@ public class SalesInvoiceService {
     private final com.serp.repository.CampaignRepository campaignRepository;
     /** bkz. "Tüm e-Dönüşüm Modülleri" - e_document_integration_details (ETTN/zarf/GİB kodu/imzalı XML/HTML). */
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
+    private final DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -122,7 +123,9 @@ public class SalesInvoiceService {
             SalesRuleValidationService salesRuleValidationService,
             StockLotService stockLotService,
             com.serp.repository.CampaignRepository campaignRepository,
-            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
+            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+        this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
         this.stockLotService = stockLotService;
@@ -1024,12 +1027,9 @@ public class SalesInvoiceService {
             // kullanıcının onu ne yeniden faturalandırmasına ne de iptal etmesine imkan
             // yoktu - kullanıcı talimatıyla artık OPEN'a döndürülüyor ki aynı sevkiyat
             // DOĞRU bir faturayla yeniden faturalandırılabilsin.
-            linkedDeliveryNotes.forEach(link -> deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
-                if (dn.getStatus() == DeliveryNoteStatus.INVOICED) {
-                    dn.setStatus(DeliveryNoteStatus.OPEN);
-                    deliveryNoteRepository.save(dn);
-                }
-            }));
+            // bkz. PROGRESS madde 162 FAZ 1 - artık DeliveryNoteInvoiceLinkService'in paylaşılan
+            // (PurchaseInvoiceService#reactivateLinkedDeliveryNotes ile AYNI) tek kopyası çağrılır.
+            linkedDeliveryNotes.forEach(link -> deliveryNoteInvoiceLinkService.reopenDeliveryNoteIfInvoiced(link.getId().getDeliveryNoteId()));
         }
 
         if (invoice.getCustomerId() != null) {

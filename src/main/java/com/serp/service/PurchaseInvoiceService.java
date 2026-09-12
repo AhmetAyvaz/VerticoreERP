@@ -78,6 +78,7 @@ public class PurchaseInvoiceService {
      * received/invoiced_quantity (+ doğrudan fatura ise qty_on_way) etkisi. */
     private final OrderFulfillmentService orderFulfillmentService;
     private final StockLotService stockLotService;
+    private final DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -97,7 +98,9 @@ public class PurchaseInvoiceService {
             EInvoiceIntegratorClient eInvoiceIntegratorClient,
             OrderFulfillmentService orderFulfillmentService,
             StockLotService stockLotService,
-            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
+            DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+        this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.stockLotService = stockLotService;
         this.orderFulfillmentService = orderFulfillmentService;
@@ -133,13 +136,10 @@ public class PurchaseInvoiceService {
      * yeniden faturalandırılabilsin (stoka TEKRAR dokunulmaz - mal zaten fiziksel olarak kabul
      * edilmişti, bu hâlâ geçerlidir). */
     private void reactivateLinkedDeliveryNotes(Long purchaseInvoiceId) {
-        purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).forEach(link ->
-                deliveryNoteRepository.findById(link.getId().getDeliveryNoteId()).ifPresent(dn -> {
-                    if (dn.getStatus() == com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED) {
-                        dn.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN);
-                        deliveryNoteRepository.save(dn);
-                    }
-                }));
+        // bkz. PROGRESS madde 162 FAZ 1 - artık DeliveryNoteInvoiceLinkService'in paylaşılan
+        // (SalesInvoiceService#reverseBusinessEffects ile AYNI) tek kopyası çağrılır.
+        purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId)
+                .forEach(link -> deliveryNoteInvoiceLinkService.reopenDeliveryNoteIfInvoiced(link.getId().getDeliveryNoteId()));
     }
 
     /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 4 "Strict Binding" - GERÇEK bir

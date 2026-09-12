@@ -3447,9 +3447,14 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       kapsam dışı, mevcut davranış değişmiyor. "Kuruş farkını 659/649'a otomatik atma" önerisi
       KASITLI OLARAK uygulanmadı (madde 161 FAZ 8 ile aynı gerekçe — İrsaliye onayında yevmiye
       üretilmiyor, telafi edilecek bir tahakkuk kaydı yok).
-  - [ ] **FAZ 1** — Backend: aşağı-yön bağlantı sync/revert servisleri (`OrderDeliveryNoteLinkService`,
+  - [x] **FAZ 1** — Backend: aşağı-yön bağlantı sync/revert servisleri (`OrderDeliveryNoteLinkService`,
         `OrderInvoiceLinkService`, `DeliveryNoteInvoiceLinkService`) — `OfferOrderLinkService`
-        şablonu, tamamen kalem FK'lerinden türetilir.
+        şablonu, tamamen kalem FK'lerinden türetilir. Yeni repo sorguları:
+        `SalesOrderRepository`/`PurchaseOrderRepository#findOrderIdsByItemIds`,
+        `DeliveryNoteRepository#findDeliveryNoteIdsByItemIds`. `SalesInvoiceService
+        #reverseBusinessEffects` + `PurchaseInvoiceService#reactivateLinkedDeliveryNotes` artık
+        `DeliveryNoteInvoiceLinkService#reopenDeliveryNoteIfInvoiced`'in TEK, paylaşılan kopyasını
+        çağırıyor (kod tekrarı kaldırıldı). `mvn -o compile` temiz.
   - [ ] **FAZ 2** — FAZ 1'i `DeliveryNoteController`/`SalesInvoiceController`/
         `PurchaseInvoiceController` `update()`'lerine bağla + DRAFT-fatura-silme DN-serbest-bırakma
         bug'ını düzelt.

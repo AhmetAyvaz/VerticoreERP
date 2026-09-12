@@ -6,6 +6,8 @@ import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long> {
     java.util.List<DeliveryNote> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
@@ -21,4 +23,10 @@ public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long
 
     /** bkz. InvoiceRepository#findByEfaturaUuid ile AYNI (E-Dönüşüm master promptu bölüm 4). */
     java.util.Optional<DeliveryNote> findByEttn(String ettn);
+
+    /** bkz. PROGRESS madde 162 FAZ 1 - {@code SalesOrderRepository#findOrderIdsByItemIds} ile AYNI
+     * desen: Fatura kalemindeki {@code sourceDeliveryNoteItemId}'lerden kaynak irsaliyelerin
+     * id'lerini çözer ({@code DeliveryNoteInvoiceLinkService}). */
+    @Query("SELECT DISTINCT i.deliveryNote.id FROM DeliveryNoteItem i WHERE i.id IN :itemIds")
+    List<Long> findDeliveryNoteIdsByItemIds(@Param("itemIds") List<Long> itemIds);
 }

@@ -21,4 +21,10 @@ public interface SalesOrderRepository extends JpaRepository<SalesOrder, Long> {
             + "AND o.status IN (com.serp.domain.order.SalesOrderStatus.APPROVED, "
             + "com.serp.domain.order.SalesOrderStatus.PARTIALLY_FULFILLED)")
     BigDecimal sumOpenOrderTotal(@Param("companyId") Long companyId, @Param("customerId") Long customerId);
+
+    /** bkz. PROGRESS madde 162 FAZ 1 - {@code SalesOfferRepository#findOfferIdsByItemIds} ile AYNI
+     * desen: aşağı-yön (İrsaliye/Fatura) kalemindeki {@code sourceOrderItemId}'lerden kaynak
+     * siparişlerin id'lerini çözer ({@code OrderDeliveryNoteLinkService}/{@code OrderInvoiceLinkService}). */
+    @Query("SELECT DISTINCT i.order.id FROM SalesOrderItem i WHERE i.id IN :itemIds")
+    List<Long> findOrderIdsByItemIds(@Param("itemIds") List<Long> itemIds);
 }
