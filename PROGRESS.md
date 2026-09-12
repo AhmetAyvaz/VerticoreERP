@@ -3455,10 +3455,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         #reverseBusinessEffects` + `PurchaseInvoiceService#reactivateLinkedDeliveryNotes` artık
         `DeliveryNoteInvoiceLinkService#reopenDeliveryNoteIfInvoiced`'in TEK, paylaşılan kopyasını
         çağırıyor (kod tekrarı kaldırıldı). `mvn -o compile` temiz.
-  - [ ] **FAZ 2** — FAZ 1'i `DeliveryNoteController`/`SalesInvoiceController`/
+  - [x] **FAZ 2** — FAZ 1'i `DeliveryNoteController`/`SalesInvoiceController`/
         `PurchaseInvoiceController` `update()`'lerine bağla + DRAFT-fatura-silme DN-serbest-bırakma
-        bug'ını düzelt.
-  - [ ] **FAZ 3** — Ortak `SourceDocBadge` bileşeni + `DeliveryNoteFormPage` refaktörü (pilot).
+        bug'ını düzelt. Eski `linkSourceOrders`/`linkSourceDeliveryNotes` (yalnızca `create()`'te,
+        istemciden gelen id listesine güvenen) kaldırıldı, hem `create()` hem `update()` artık item
+        FK'lerinden türeten AYNI `sync()`'i çağırıyor. Tam test suite (574 test) yeşil (1 flaky
+        `NoClassDefFound` full-suite paralel çalıştırmada görüldü, izole çalıştırmada 0 hata —
+        değişikliklerle ilgisiz, ön-var olan bir surefire fork sorunu).
+  - [x] **FAZ 3 (backend kısmı)** — `DeliveryNoteItemDto.sourceDocLabel` + `DeliveryNoteController
+        .enrich()`'te toplu (N+1 önleyici) kaynak sipariş numarası çözümü (`OfferOrderMapper
+        #setSourceDocLabel` ile aynı ilke). Frontend (`SourceDocBadge` + `DeliveryNoteFormPage`
+        refaktörü) devam ediyor.
   - [ ] **FAZ 4** — `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage` refaktörü + Satın Alma kilit
         kuralı (Karar 2, yalnız Purchase).
   - [ ] **FAZ 5** — Bağlantı-kopuşu audit log (`SOURCE_DOCUMENT_UNLINKED`/`_LINKED`) + belge-bazlı

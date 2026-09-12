@@ -44,8 +44,8 @@ public class PurchaseInvoiceController {
     private final com.serp.service.IdempotencyService idempotencyService;
     private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
     private final com.serp.service.SystemParameterService systemParameterService;
-    private final com.serp.repository.PurchaseOrderRepository purchaseOrderRepository;
-    private final com.serp.repository.PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository;
+    private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
+    private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -63,10 +63,10 @@ public class PurchaseInvoiceController {
             com.serp.service.IdempotencyService idempotencyService,
             com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
             com.serp.service.SystemParameterService systemParameterService,
-            com.serp.repository.PurchaseOrderRepository purchaseOrderRepository,
-            com.serp.repository.PurchaseOrderInvoiceRepository purchaseOrderInvoiceRepository) {
-        this.purchaseOrderRepository = purchaseOrderRepository;
-        this.purchaseOrderInvoiceRepository = purchaseOrderInvoiceRepository;
+            com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
+            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+        this.orderInvoiceLinkService = orderInvoiceLinkService;
+        this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
         this.systemParameterService = systemParameterService;
         this.idempotencyService = idempotencyService;
@@ -193,63 +193,15 @@ public class PurchaseInvoiceController {
         purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, request.getSupplierId(), invoice.getInvoiceNumber());
         invoice.setCreatedAt(LocalDateTime.now());
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
-        linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
-        linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
+        // bkz. PROGRESS madde 162 FAZ 2 - eski linkSourceDeliveryNotes/linkSourceOrders (yalnızca
+        // create()'te çalışan, istemciden gelen id listesine güvenen) kaldırıldı; artık item
+        // FK'lerinden türeten AYNI sync() hem create() hem update()'te çağrılıyor (bkz.
+        // OrderInvoiceLinkService/DeliveryNoteInvoiceLinkService - Satın Alma'nın kısmi
+        // faturalama asimetrisi - fullyConsumed olmadan İrsaliye OPEN kalır - AYNEN korunur).
+        deliveryNoteInvoiceLinkService.sync(saved);
+        orderInvoiceLinkService.sync(saved);
         idempotencyService.store(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey, saved.getId());
         return enrich(purchaseInvoiceMapper.toDto(saved));
-    }
-
-    /** bkz. SalesInvoiceController.linkSourceDeliveryNotes() ile AYNI, TEK FARK (bkz. PROGRESS
-     * madde 161 FAZ 2 - kısmi faturalama): irsaliye yalnızca TÜM kalemleri (bu fatura
-     * taslağındaki miktarlarla birlikte) tükendiyse INVOICED işaretlenir; aksi halde OPEN kalır
-     * (kalan miktar sonraki bir faturada Belge Çağır ile tekrar çekilebilir). */
-    private void linkSourceDeliveryNotes(PurchaseInvoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
-        if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
-            return;
-        }
-        for (Long deliveryNoteId : deliveryNoteIds) {
-            com.serp.domain.deliverynote.DeliveryNote deliveryNote = deliveryNoteRepository
-                    .findById(deliveryNoteId)
-                    .filter(dn -> companyId.equals(dn.getCompanyId()))
-                    .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Irsaliye bulunamadi: id=" + deliveryNoteId));
-            if (deliveryNote.getStatus() != com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN) {
-                throw new com.serp.service.BusinessRuleViolationException(
-                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + deliveryNoteId);
-            }
-            boolean fullyConsumed = deliveryNote.getItems().stream().allMatch(dni -> {
-                BigDecimal inThisInvoice = savedInvoice.getItems().stream()
-                        .filter(it -> dni.getId().equals(it.getSourceDeliveryNoteItemId()))
-                        .map(PurchaseInvoiceItem::getQuantity)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                return dni.getRemainingInvoiceQuantity().subtract(inThisInvoice).signum() <= 0;
-            });
-            if (fullyConsumed) {
-                deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
-                deliveryNoteRepository.save(deliveryNote);
-            }
-            purchaseInvoiceDeliveryNoteRepository.save(
-                    new com.serp.domain.deliverynote.PurchaseInvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
-        }
-    }
-
-    /** bkz. SalesInvoiceController.linkSourceOrders() ile AYNI (madde 161 FAZ 2) - satın alma
-     * siparişinden irsaliyesiz doğrudan faturaya "Belge Çağır" ile çekilen kalemler için
-     * purchase_order_invoices join satırı (belge zinciri; kalan miktar OrderFulfillmentService'te
-     * fatura ONAYINDA güncellenir). */
-    private void linkSourceOrders(PurchaseInvoice savedInvoice, List<Long> orderIds, Long companyId) {
-        if (orderIds == null || orderIds.isEmpty()) {
-            return;
-        }
-        for (Long orderId : orderIds.stream().distinct().toList()) {
-            com.serp.domain.order.PurchaseOrder order = purchaseOrderRepository
-                    .findById(orderId)
-                    .filter(o -> companyId.equals(o.getCompanyId()))
-                    .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
-            var linkId = new com.serp.domain.order.PurchaseOrderInvoiceId(order.getId(), savedInvoice.getId());
-            if (!purchaseOrderInvoiceRepository.existsById(linkId)) {
-                purchaseOrderInvoiceRepository.save(new com.serp.domain.order.PurchaseOrderInvoice(order.getId(), savedInvoice.getId()));
-            }
-        }
     }
 
     /** bkz. PROGRESS.md madde 39 - "Duzenle": yalnizca DRAFT fatura icin.
@@ -268,6 +220,11 @@ public class PurchaseInvoiceController {
         }
         invoice.getItems().clear();
         PurchaseInvoice saved = purchaseInvoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
+        // bkz. PROGRESS madde 162 FAZ 2 - eskiden update() hiçbir bağlantı senkronizasyonu
+        // yapmıyordu; artık kullanıcı taslağı düzenleyip bir kaynağın kalemlerini kaldırırsa
+        // bağlantı da (ve İrsaliye ise OPEN'a dönüşü de) gerçek şekilde geri alınır.
+        deliveryNoteInvoiceLinkService.sync(saved);
+        orderInvoiceLinkService.sync(saved);
         return enrich(purchaseInvoiceMapper.toDto(saved));
     }
 
@@ -546,6 +503,11 @@ public class PurchaseInvoiceController {
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
         }
+        // bkz. PROGRESS madde 162 FAZ 2 - bilinen bug düzeltmesi (SalesInvoiceController.delete()
+        // ile AYNI): taslak fatura silindiğinde bağlı İrsaliye/Sipariş bağlantıları eskiden hiç
+        // geri alınmıyordu.
+        deliveryNoteInvoiceLinkService.revertAll(invoice);
+        orderInvoiceLinkService.revertAll(invoice);
         invoice.setIsDeleted(true);
         purchaseInvoiceRepository.save(invoice);
         return ResponseEntity.noContent().build();

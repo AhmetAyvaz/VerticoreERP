@@ -54,8 +54,6 @@ public class SalesInvoiceController {
     private final com.serp.repository.DeliveryNoteRepository deliveryNoteRepository;
     private final com.serp.repository.ProductRepository productRepository;
     private final com.serp.repository.CreditNoteRepository creditNoteRepository;
-    private final com.serp.repository.SalesOrderRepository salesOrderRepository;
-    private final com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository;
     private final com.serp.service.pricing.PricingOverrideService pricingOverrideService;
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
@@ -64,6 +62,8 @@ public class SalesInvoiceController {
     private final com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository;
     private final com.serp.service.ExchangeRateService exchangeRateService;
     private final com.serp.service.pricing.CampaignEngine campaignEngine;
+    private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
+    private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -80,8 +80,6 @@ public class SalesInvoiceController {
             com.serp.repository.DeliveryNoteRepository deliveryNoteRepository,
             com.serp.repository.ProductRepository productRepository,
             com.serp.repository.CreditNoteRepository creditNoteRepository,
-            com.serp.repository.SalesOrderRepository salesOrderRepository,
-            com.serp.repository.SalesOrderInvoiceRepository salesOrderInvoiceRepository,
             com.serp.service.pricing.PricingOverrideService pricingOverrideService,
             com.serp.service.OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.DocumentPricingService documentPricingService,
@@ -89,7 +87,11 @@ public class SalesInvoiceController {
             com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
             com.serp.repository.TaxExemptionReasonRepository taxExemptionReasonRepository,
             com.serp.service.ExchangeRateService exchangeRateService,
-            com.serp.service.pricing.CampaignEngine campaignEngine) {
+            com.serp.service.pricing.CampaignEngine campaignEngine,
+            com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
+            com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService) {
+        this.orderInvoiceLinkService = orderInvoiceLinkService;
+        this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.campaignEngine = campaignEngine;
         this.taxExemptionReasonRepository = taxExemptionReasonRepository;
         this.exchangeRateService = exchangeRateService;
@@ -110,8 +112,6 @@ public class SalesInvoiceController {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.productRepository = productRepository;
         this.creditNoteRepository = creditNoteRepository;
-        this.salesOrderRepository = salesOrderRepository;
-        this.salesOrderInvoiceRepository = salesOrderInvoiceRepository;
         this.pricingOverrideService = pricingOverrideService;
         this.orderReferenceValidator = orderReferenceValidator;
     }
@@ -141,46 +141,6 @@ public class SalesInvoiceController {
      * yaptigi is'in AYNISI, sadece kaynak burada onceden hazirlanmis Fatura kalemleri (kullanicinin
      * formda gozden gecirip degistirebildigi) uzerinden calisir - stok tekrar dusurulmez (stok zaten
      * Irsaliye olusturulurken islenmisti), yalnizca iliski/durum kurulur. */
-    /** bkz. PROGRESS madde 124 bölüm 1 - Fatura formundaki çoklu-sipariş dropdown'ından seçilen
-     * siparişler için sales_order_invoices join satırlarını kurar (belge zinciri). Kalemler zaten
-     * istemcide faturaya aktarılmıştır; burada yalnızca ilişki kurulur (madde 123 `convertMany`
-     * ile TUTARLI - stok/fulfillment fatura ONAYINDA işler). */
-    private void linkSourceOrders(Invoice savedInvoice, List<Long> orderIds, Long companyId) {
-        if (orderIds == null || orderIds.isEmpty()) {
-            return;
-        }
-        for (Long orderId : orderIds.stream().distinct().toList()) {
-            com.serp.domain.order.SalesOrder order = salesOrderRepository
-                    .findById(orderId)
-                    .filter(o -> companyId.equals(o.getCompanyId()))
-                    .orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı: id=" + orderId));
-            var linkId = new com.serp.domain.order.SalesOrderInvoiceId(order.getId(), savedInvoice.getId());
-            if (!salesOrderInvoiceRepository.existsById(linkId)) {
-                salesOrderInvoiceRepository.save(new com.serp.domain.order.SalesOrderInvoice(order.getId(), savedInvoice.getId()));
-            }
-        }
-    }
-
-    private void linkSourceDeliveryNotes(Invoice savedInvoice, List<Long> deliveryNoteIds, Long companyId) {
-        if (deliveryNoteIds == null || deliveryNoteIds.isEmpty()) {
-            return;
-        }
-        for (Long deliveryNoteId : deliveryNoteIds) {
-            com.serp.domain.deliverynote.DeliveryNote deliveryNote = deliveryNoteRepository
-                    .findById(deliveryNoteId)
-                    .filter(dn -> companyId.equals(dn.getCompanyId()))
-                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadi: id=" + deliveryNoteId));
-            if (deliveryNote.getStatus() != com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN) {
-                throw new BusinessRuleViolationException(
-                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + deliveryNoteId);
-            }
-            deliveryNote.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.INVOICED);
-            deliveryNoteRepository.save(deliveryNote);
-            invoiceDeliveryNoteRepository.save(
-                    new com.serp.domain.deliverynote.InvoiceDeliveryNote(savedInvoice.getId(), deliveryNote.getId()));
-        }
-    }
-
     /** bkz. GÖREV bölüm 4 (madde 48) - e-Fatura detay ekraninin ihtiyac duydugu, salt-okunur,
      * sunucu tarafinda cozulen goruntuleme alanlarini (musteri VKN/Vergi Dairesi, acik adres,
      * baglantili irsaliye) doldurur. */
@@ -290,8 +250,13 @@ public class SalesInvoiceController {
         invoice.setCreatedAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         auditPriceOverrides(saved, companyId);
-        linkSourceDeliveryNotes(saved, request.getSourceDeliveryNoteIds(), companyId);
-        linkSourceOrders(saved, request.getSourceOrderIds(), companyId);
+        // bkz. PROGRESS madde 162 FAZ 2 - eski linkSourceDeliveryNotes/linkSourceOrders (yalnızca
+        // create()'te çalışan, istemciden gelen id listesine güvenen) kaldırıldı; artık item
+        // FK'lerinden (sourceOrderItemId/sourceDeliveryNoteItemId/sourceDespatchId) türeten AYNI
+        // sync() hem create() hem update()'te çağrılıyor (bkz. OrderInvoiceLinkService/
+        // DeliveryNoteInvoiceLinkService).
+        deliveryNoteInvoiceLinkService.sync(saved);
+        orderInvoiceLinkService.sync(saved);
         idempotencyService.store(companyId, "SALES_INVOICE_CREATE", idempotencyKey, saved.getId());
 
         domainEventDispatcher.publish(DomainEvent.of(
@@ -323,6 +288,12 @@ public class SalesInvoiceController {
         invoice.getItems().clear();
         Invoice saved = invoiceRepository.save(applyRequestToInvoice(invoice, request, companyId));
         auditPriceOverrides(saved, companyId);
+        // bkz. PROGRESS madde 162 FAZ 2 - eskiden update() hiçbir bağlantı senkronizasyonu
+        // yapmıyordu (kaynak İrsaliye/Sipariş bağlantıları yalnızca create()'te kuruluyordu);
+        // artık kullanıcı taslağı düzenleyip bir kaynağın kalemlerini kaldırırsa bağlantı da
+        // (ve İrsaliye ise OPEN'a dönüşü de) gerçek şekilde geri alınır.
+        deliveryNoteInvoiceLinkService.sync(saved);
+        orderInvoiceLinkService.sync(saved);
         return enrich(invoiceMapper.toDto(saved));
     }
 
@@ -891,6 +862,12 @@ public class SalesInvoiceController {
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
         }
+        // bkz. PROGRESS madde 162 FAZ 2 - bilinen bug düzeltmesi: taslak fatura silindiğinde
+        // bağlı İrsaliye/Sipariş bağlantıları eskiden hiç geri alınmıyordu, bağlı İrsaliye
+        // kalıcı olarak INVOICED'te sıkışıyordu (bkz. AUDIT_REPORT.md bulgu 1.2'nin TASLAK-silme
+        // varyantı - cancelApproved/rejectEfatura zaten bunu yapıyordu, yalnızca bu uç eksikti).
+        deliveryNoteInvoiceLinkService.revertAll(invoice);
+        orderInvoiceLinkService.revertAll(invoice);
         invoice.setIsDeleted(true);
         invoiceRepository.save(invoice);
         return ResponseEntity.noContent().build();

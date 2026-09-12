@@ -45,6 +45,10 @@ public class DeliveryNoteItemDto {
     private BigDecimal remainingInvoiceQuantity;
     private Boolean invoiceShortClosed;
     private Long sourceOrderItemId;
+    /** bkz. PROGRESS madde 162 FAZ 3 - kaynak siparişin numarası, salt-okunur, sunucu tarafında
+     * (toplu sorguyla) çözülür - "Bağlı Belgeler" rozet barının etiketi (bkz. OfferOrderMapper
+     * #setSourceDocLabel ile AYNI ilke). */
+    private String sourceDocLabel;
     // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY)
     private java.math.BigDecimal discount1;
     private java.math.BigDecimal discount2;

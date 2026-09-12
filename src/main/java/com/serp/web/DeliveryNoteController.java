@@ -72,6 +72,9 @@ public class DeliveryNoteController {
     private final com.serp.repository.PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository;
     /** bkz. PROGRESS madde 153 — liste ekranı "ETTN" / "GİB Belge No" sütunları için. */
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
+    private final com.serp.service.OrderDeliveryNoteLinkService orderDeliveryNoteLinkService;
+    private final com.serp.repository.SalesOrderItemRepository salesOrderItemRepository;
+    private final com.serp.repository.PurchaseOrderItemRepository purchaseOrderItemRepository;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -94,7 +97,13 @@ public class DeliveryNoteController {
             com.serp.repository.SalesOrderDeliveryNoteRepository salesOrderDeliveryNoteRepository,
             com.serp.repository.PurchaseOrderRepository purchaseOrderRepository,
             com.serp.repository.PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
-            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
+            com.serp.service.OrderDeliveryNoteLinkService orderDeliveryNoteLinkService,
+            com.serp.repository.SalesOrderItemRepository salesOrderItemRepository,
+            com.serp.repository.PurchaseOrderItemRepository purchaseOrderItemRepository) {
+        this.salesOrderItemRepository = salesOrderItemRepository;
+        this.purchaseOrderItemRepository = purchaseOrderItemRepository;
+        this.orderDeliveryNoteLinkService = orderDeliveryNoteLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.deliveryNoteService = deliveryNoteService;
@@ -198,6 +207,45 @@ public class DeliveryNoteController {
                         });
             }
         }
+        // bkz. PROGRESS madde 162 FAZ 3 - "Belge Çağır" ile çağrılan kalemlerin kaynak sipariş
+        // numarasını (Bağlı Belgeler rozet barının etiketi) TOPLU (N+1 önleyici) çözer: önce
+        // sourceOrderItemId'lerden parent sipariş id'si (lazy proxy'nin id'si - EK sorgu GEREKMEZ),
+        // sonra o id'lerin gerçek order_number'ı TEK sorguda.
+        java.util.List<Long> srcItemIds = entity.getItems().stream()
+                .map(DeliveryNoteItem::getSourceOrderItemId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        java.util.Map<Long, String> orderNumberByItemId = new java.util.HashMap<>();
+        if (!srcItemIds.isEmpty()) {
+            if (entity.getDirection() == Direction.SALES) {
+                java.util.Map<Long, com.serp.domain.order.SalesOrder> ordersByItem = new java.util.HashMap<>();
+                for (com.serp.domain.order.SalesOrderItem oi : salesOrderItemRepository.findAllById(srcItemIds)) {
+                    if (oi.getOrder() != null) {
+                        ordersByItem.put(oi.getId(), oi.getOrder());
+                    }
+                }
+                java.util.Map<Long, String> numberByOrderId = new java.util.HashMap<>();
+                for (com.serp.domain.order.SalesOrder o :
+                        salesOrderRepository.findAllById(ordersByItem.values().stream().map(com.serp.domain.order.SalesOrder::getId).distinct().toList())) {
+                    numberByOrderId.put(o.getId(), o.getOrderNumber());
+                }
+                ordersByItem.forEach((itemId, order) -> orderNumberByItemId.put(itemId, numberByOrderId.get(order.getId())));
+            } else {
+                java.util.Map<Long, com.serp.domain.order.PurchaseOrder> ordersByItem = new java.util.HashMap<>();
+                for (com.serp.domain.order.PurchaseOrderItem oi : purchaseOrderItemRepository.findAllById(srcItemIds)) {
+                    if (oi.getOrder() != null) {
+                        ordersByItem.put(oi.getId(), oi.getOrder());
+                    }
+                }
+                java.util.Map<Long, String> numberByOrderId = new java.util.HashMap<>();
+                for (com.serp.domain.order.PurchaseOrder o : purchaseOrderRepository.findAllById(
+                        ordersByItem.values().stream().map(com.serp.domain.order.PurchaseOrder::getId).distinct().toList())) {
+                    numberByOrderId.put(o.getId(), o.getOrderNumber());
+                }
+                ordersByItem.forEach((itemId, order) -> orderNumberByItemId.put(itemId, numberByOrderId.get(order.getId())));
+            }
+        }
         for (int i = 0; i < entity.getItems().size(); i++) {
             DeliveryNoteItem itemEntity = entity.getItems().get(i);
             DeliveryNoteItemDto itemDto = dto.getItems().get(i);
@@ -208,6 +256,9 @@ public class DeliveryNoteController {
                 itemDto.setStockCode(product.getStockCode());
                 itemDto.setProductName(product.getProductName());
                 itemDto.setUnit(product.getUnit());
+            }
+            if (itemEntity.getSourceOrderItemId() != null) {
+                itemDto.setSourceDocLabel(orderNumberByItemId.get(itemEntity.getSourceOrderItemId()));
             }
         }
         return dto;
@@ -303,6 +354,10 @@ public class DeliveryNoteController {
         applyRequestToDeliveryNote(patch, request, companyId, screenKey);
 
         DeliveryNote saved = deliveryNoteService.update(id, patch);
+        // bkz. PROGRESS madde 162 FAZ 2 - create()'te zaten kurulan sipariş bağlantısı artık
+        // update()'te de senkronize edilir: kullanıcı formdan bir siparişin kalemlerini
+        // kaldırırsa join satırı silinir (bkz. OrderDeliveryNoteLinkService).
+        orderDeliveryNoteLinkService.sync(saved);
         return enrich(deliveryNoteMapper.toDto(saved), saved, null);
     }
 
