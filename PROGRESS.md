@@ -3437,6 +3437,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         doğrudan Sipariş→Fatura'da faturalanır). Tam test suite (582 test) yeşil. **Satın Alma
         Belge Eşleştirme Motoru (madde 161) TÜM 9 FAZ İLE KAPANDI.**
 
+- [~] **madde 162 — KAYNAK BELGE BAĞLANTI YÖNETİMİ (chip bar ekle/çıkar), SATIN ALMA KİLİDİ,
+      e-FATURA MÜHÜRLEME (SEALING)** (kullanıcı analizi; plan onaylandı — bkz.
+      `docs/madde-162-kaynak-belge-baglanti-yonetimi.md` FAZ arası ayrı onay beklenmeden ilerlenir):
+      Karar 1: chip bar yalnızca TASLAK belgelerde. Karar 2: Satın Alma'da herhangi bir kaynak
+      belge bağlandığında yeni manuel kalem eklenemez (kullanıcının kendi, daha katı tercihi).
+      Karar 3: Taslak Fatura Mühürleme (gelen e-Fatura'yı önceden girilmiş manuel taslakla
+      otomatik eşleştirip birleştirme) kapsamda. Karar 4: Satış'ta onay-sonrası ek kalem girişi
+      kapsam dışı, mevcut davranış değişmiyor. "Kuruş farkını 659/649'a otomatik atma" önerisi
+      KASITLI OLARAK uygulanmadı (madde 161 FAZ 8 ile aynı gerekçe — İrsaliye onayında yevmiye
+      üretilmiyor, telafi edilecek bir tahakkuk kaydı yok).
+  - [ ] **FAZ 1** — Backend: aşağı-yön bağlantı sync/revert servisleri (`OrderDeliveryNoteLinkService`,
+        `OrderInvoiceLinkService`, `DeliveryNoteInvoiceLinkService`) — `OfferOrderLinkService`
+        şablonu, tamamen kalem FK'lerinden türetilir.
+  - [ ] **FAZ 2** — FAZ 1'i `DeliveryNoteController`/`SalesInvoiceController`/
+        `PurchaseInvoiceController` `update()`'lerine bağla + DRAFT-fatura-silme DN-serbest-bırakma
+        bug'ını düzelt.
+  - [ ] **FAZ 3** — Ortak `SourceDocBadge` bileşeni + `DeliveryNoteFormPage` refaktörü (pilot).
+  - [ ] **FAZ 4** — `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage` refaktörü + Satın Alma kilit
+        kuralı (Karar 2, yalnız Purchase).
+  - [ ] **FAZ 5** — Bağlantı-kopuşu audit log (`SOURCE_DOCUMENT_UNLINKED`/`_LINKED`) + belge-bazlı
+        "İşlem Tarihçesi" sekmesi (`RelatedDocumentsDrawer`).
+  - [ ] **FAZ 6** — Mühürleme (sealing) backend: aday eşleştirme (tedarikçi+tarih penceresi+tutar
+        toleransı) + birleştirme servisi + şema.
+  - [ ] **FAZ 7** — Mühürleme frontend: `SealCandidateModal` onay ekranı.
+  - [ ] **FAZ 8** — Satın Alma mükerrer-fatura WARN modu düzeltmesi (fiilen çalışmıyordu).
+  - [ ] **FAZ 9** — Sipariş detay sayfasına `ProgressBadge` (küçük, bağımsız).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
