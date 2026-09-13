@@ -57,6 +57,9 @@ class Madde138LocationVoucherTest {
         w.setCompanyId(COMPANY);
         w.setWarehouseName("M138 Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
+        // bkz. PROGRESS madde 166 - WarehouseLocationService#bulkGenerate artık
+        // "Lokasyon Takibi Gerekli mi?" işaretli olmayan depoda çalışmayı reddediyor.
+        w.setIsLocationRequired(true);
         return warehouseRepository.save(w);
     }
 

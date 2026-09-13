@@ -1,13 +1,16 @@
 package com.serp.service;
 
 import com.serp.domain.inventory.StockByLocation;
+import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseLocation;
 import com.serp.repository.StockByLocationRepository;
 import com.serp.repository.WarehouseLocationRepository;
+import com.serp.repository.WarehouseRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,13 +25,58 @@ public class WarehouseLocationService {
     /** Toplu sihirbazın tek çağrıda üretebileceği azami kombinasyon. */
     private static final int BULK_MAX = 2000;
 
+    /** bkz. canlı bulgu (kullanıcı) - ZONE → AISLE → RACK → CABINET/DRAWER (aynı derinlik,
+     * ikisi de RACK-altı kap) → BIN (yaprak) hiyerarşisi; bir çocuğun derinliği ebeveyninden
+     * KESİN OLARAK büyük olmalı (döngü de bu sayede otomatik engellenir - bir düğüm hiçbir
+     * zaman kendi altındaki bir düğümün ebeveyni olamaz, derinlik tek yönlü artar). */
+    private static final Map<String, Integer> LOCATION_TYPE_LEVEL =
+            Map.of("ZONE", 0, "AISLE", 1, "RACK", 2, "CABINET", 3, "DRAWER", 3, "BIN", 4);
+
     private final WarehouseLocationRepository locationRepository;
     private final StockByLocationRepository stockRepository;
+    private final WarehouseRepository warehouseRepository;
 
     public WarehouseLocationService(WarehouseLocationRepository locationRepository,
-            StockByLocationRepository stockRepository) {
+            StockByLocationRepository stockRepository, WarehouseRepository warehouseRepository) {
         this.locationRepository = locationRepository;
         this.stockRepository = stockRepository;
+        this.warehouseRepository = warehouseRepository;
+    }
+
+    /** bkz. canlı bulgu (kullanıcı) - "Lokasyon Takibi Gerekli mi?" işaretli olmayan bir depoya
+     * yeni lokasyon eklenememeli (checkbox eskiden hiçbir yerde gate etmiyordu - ne FE'de ne
+     * BE'de). Yalnızca YENİ oluşturmayı engeller; checkbox sonradan kapatılsa bile var olan
+     * lokasyonlar düzenlenebilir/silinebilir kalır (temizlik amaçlı). */
+    public void assertLocationTrackingEnabled(Long companyId, Long warehouseId) {
+        if (warehouseId == null) {
+            throw new BusinessRuleViolationException("Depo seçilmelidir.");
+        }
+        Warehouse w = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(warehouseId, companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Depo bulunamadı: id=" + warehouseId));
+        if (!Boolean.TRUE.equals(w.getIsLocationRequired())) {
+            throw new BusinessRuleViolationException(
+                    "\"" + w.getWarehouseName() + "\" deposunda \"Lokasyon Takibi Gerekli mi?\" işaretli değil - "
+                            + "önce depo düzenleme ekranından bu ayarı açın.");
+        }
+    }
+
+    /** bkz. canlı bulgu (kullanıcı) - bir üst lokasyondan daha "sığ" bir tip altına eklenemez
+     * (örn. bir BIN'in altına ZONE eklenemez). {@code parentId} null ise (kök düğüm) serbesttir. */
+    private void assertValidParentType(Long companyId, Long warehouseId, String childType, Long parentId) {
+        if (parentId == null) {
+            return;
+        }
+        WarehouseLocation parent = locationRepository.findById(parentId)
+                .filter(l -> companyId.equals(l.getCompanyId()) && warehouseId.equals(l.getWarehouseId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Üst lokasyon bulunamadı: #" + parentId));
+        int parentLevel = LOCATION_TYPE_LEVEL.getOrDefault(parent.getLocationType(), -1);
+        int childLevel = LOCATION_TYPE_LEVEL.getOrDefault(childType, -1);
+        if (childLevel <= parentLevel) {
+            throw new BusinessRuleViolationException(
+                    childType + " tipi, " + parent.getLocationType() + " (" + parent.getCode()
+                            + ") altına eklenemez - alt lokasyon üst lokasyondan daha DERİN bir tipte olmalıdır "
+                            + "(ZONE > AISLE > RACK > CABINET/DRAWER > BIN).");
+        }
     }
 
     // ─────────────────────────── lokasyon bakiye ───────────────────────────
@@ -64,6 +112,22 @@ public class WarehouseLocationService {
                 .orElse(BigDecimal.ZERO);
     }
 
+    // ─────────────────────────── tekil oluşturma/düzenleme ───────────────────────────
+
+    /** bkz. {@link #assertLocationTrackingEnabled}/{@link #assertValidParentType} - tek giriş
+     * noktası (hem yeni oluşturma hem düzenleme {@code WarehouseLocationController#save}
+     * üzerinden buraya gelir). Düzenlemede (id dolu) tracking-kapalı guard'ı ATLANIR - checkbox
+     * sonradan kapatılsa bile mevcut lokasyonlar düzenlenebilir kalmalı. */
+    @Transactional
+    public WarehouseLocation save(Long companyId, WarehouseLocation body) {
+        if (body.getId() == null) {
+            assertLocationTrackingEnabled(companyId, body.getWarehouseId());
+        }
+        assertValidParentType(companyId, body.getWarehouseId(), body.getLocationType(), body.getParentId());
+        body.setCompanyId(companyId);
+        return locationRepository.save(body);
+    }
+
     // ─────────────────────────── toplu sihirbaz ───────────────────────────
 
     public record BulkResult(int created, int skipped, List<String> codes) {}
@@ -82,11 +146,17 @@ public class WarehouseLocationService {
     public BulkResult bulkGenerate(Long companyId, Long warehouseId, List<String> zones,
             int aisleFrom, int aisleTo, int rackFrom, int rackTo, int binFrom, int binTo,
             String separator, int pad, String locationType, boolean isPickable) {
-        if (warehouseId == null) {
-            throw new BusinessRuleViolationException("Depo seçilmelidir.");
-        }
+        assertLocationTrackingEnabled(companyId, warehouseId);
         if (zones == null || zones.isEmpty()) {
             throw new BusinessRuleViolationException("En az bir bölge girilmelidir.");
+        }
+        String leafTypeUpper = (locationType == null || locationType.isBlank()) ? "BIN" : locationType.trim().toUpperCase();
+        // bkz. assertValidParentType - ara düğümler HER ZAMAN ZONE→AISLE→RACK sırasıyla sabit
+        // üretilir (aşağıda), bu yüzden yaprak tipi RACK'ten (seviye 2) DAHA DERİN olmalı.
+        if (LOCATION_TYPE_LEVEL.getOrDefault(leafTypeUpper, -1) <= LOCATION_TYPE_LEVEL.get("RACK")) {
+            throw new BusinessRuleViolationException(
+                    "Toplu sihirbazda yaprak tipi yalnızca CABINET/DRAWER/BIN olabilir (ara düğümler zaten "
+                            + "ZONE/AISLE/RACK olarak üretilir): " + leafTypeUpper);
         }
         String sep = separator == null ? "-" : separator;
         int width = Math.max(1, pad);
@@ -100,7 +170,7 @@ public class WarehouseLocationService {
                     "Tek seferde en fazla " + BULK_MAX + " lokasyon üretilebilir (istenen: " + combos + ").");
         }
 
-        String leafType = (locationType == null || locationType.isBlank()) ? "BIN" : locationType.trim().toUpperCase();
+        String leafType = leafTypeUpper;
         // kod → düğüm önbelleği (mevcutlar dahil) - tekrarlı DB sorgusunu ve mükerrer INSERT'i önler.
         java.util.Map<String, WarehouseLocation> byCode = new java.util.HashMap<>();
         for (WarehouseLocation existing : locationRepository.findByCompanyIdAndWarehouseIdOrderByCodeAsc(companyId, warehouseId)) {

@@ -26,6 +26,10 @@ const TYPE_LABEL: Record<string, string> = {
   DRAWER: 'Drawer (Çekmece)',
   BIN: 'Bin (Göz)',
 }
+// bkz. canlı bulgu (kullanıcı) - backend WarehouseLocationService#LOCATION_TYPE_LEVEL ile BİREBİR
+// AYNI hiyerarşi (ZONE > AISLE > RACK > CABINET/DRAWER (aynı derinlik) > BIN). Yalnızca UX
+// kolaylığı için burada da tutulur - gerçek doğrulama BACKEND'de (tek güvenilir kaynak).
+const LOCATION_TYPE_LEVEL: Record<string, number> = { ZONE: 0, AISLE: 1, RACK: 2, CABINET: 3, DRAWER: 3, BIN: 4 }
 
 type SingleModalState = { mode: 'create' | 'edit'; parentId: number | null; location?: WarehouseLocation }
 
@@ -42,8 +46,17 @@ export function WarehouseLocationsPage() {
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => {
-      setWarehouses(r.data)
-      if (whId === '' && r.data[0]?.id) setWhId(r.data[0].id)
+      // bkz. canlı bulgu (kullanıcı) - "Lokasyon Takibi Gerekli mi?" işaretli olmayan bir depo
+      // burada hiç seçilebilir olmamalı (eskiden TÜM depolar listeleniyordu, checkbox işe
+      // yaramıyordu). URL'den gelen warehouseId de (örn. bayat/kopyalanmış bir link) uygun
+      // değilse sıfırlanır.
+      const eligible = r.data.filter((w) => w.isLocationRequired)
+      setWarehouses(eligible)
+      if (whId !== '' && !eligible.some((w) => w.id === whId)) {
+        setWhId(eligible[0]?.id ?? '')
+      } else if (whId === '' && eligible[0]?.id) {
+        setWhId(eligible[0].id)
+      }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -128,7 +141,12 @@ export function WarehouseLocationsPage() {
       />
 
       <div className="card">
-        {!whId && <p className="form-hint">Lokasyonları görmek için önce bir depo seçin.</p>}
+        {warehouses.length === 0 && (
+          <p className="form-hint">
+            "Lokasyon Takibi Gerekli mi?" işaretli hiçbir depo yok. Önce Depo Listesi'nden bir depoyu düzenleyip bu ayarı açın.
+          </p>
+        )}
+        {warehouses.length > 0 && !whId && <p className="form-hint">Lokasyonları görmek için önce bir depo seçin.</p>}
         {whId !== '' && roots.length === 0 && <p className="form-hint">Bu depoda henüz lokasyon tanımlanmamış.</p>}
         {roots.map((l) => (
           <LocationTreeRow
@@ -279,7 +297,18 @@ function LocationForm({
   const [isPickable, setIsPickable] = useState(location?.isPickable ?? true)
   const [saving, setSaving] = useState(false)
 
-  const parentOptions = allLocations.filter((l) => l.id !== location?.id)
+  // bkz. canlı bulgu (kullanıcı) - yalnızca seçili Tip'ten daha "sığ" (üst seviye) lokasyonlar
+  // Üst Lokasyon olarak seçilebilir (örn. bir BIN'in altına ZONE eklenemez); nihai doğrulama
+  // backend'de tekrarlanır, bu yalnızca UX kolaylığı.
+  const parentOptions = allLocations.filter(
+    (l) => l.id !== location?.id && LOCATION_TYPE_LEVEL[l.locationType] < LOCATION_TYPE_LEVEL[locationType],
+  )
+  useEffect(() => {
+    if (selectedParentId && !parentOptions.some((l) => String(l.id) === selectedParentId)) {
+      setSelectedParentId('')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationType])
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -311,17 +340,6 @@ function LocationForm({
   return (
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
-        <label className="form-col-span-2">
-          Üst Lokasyon (Parent)
-          <select value={selectedParentId} onChange={(e) => setSelectedParentId(e.target.value)}>
-            <option value="">— (kök)</option>
-            {parentOptions.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.code}
-              </option>
-            ))}
-          </select>
-        </label>
         <label>
           Lokasyon Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="A-01-03-2" required autoFocus />
@@ -335,6 +353,22 @@ function LocationForm({
               </option>
             ))}
           </select>
+        </label>
+        <label className="form-col-span-2">
+          Üst Lokasyon (Parent)
+          <select value={selectedParentId} onChange={(e) => setSelectedParentId(e.target.value)}>
+            <option value="">— (kök)</option>
+            {parentOptions.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.code} ({TYPE_LABEL[l.locationType] ?? l.locationType})
+              </option>
+            ))}
+          </select>
+          {parentOptions.length === 0 && (
+            <span className="form-hint">
+              {TYPE_LABEL[locationType]} tipi için bu depoda uygun bir üst lokasyon yok - kök olarak eklenecek.
+            </span>
+          )}
         </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isPickable} onChange={(e) => setIsPickable(e.target.checked)} />
@@ -451,9 +485,11 @@ function BulkWizardForm({ warehouseId, onDone, onCancel }: { warehouseId: number
           <input type="number" min="1" max="4" value={wizard.pad} onChange={(e) => setWizard({ ...wizard, pad: e.target.value })} style={{ width: '5rem' }} />
         </label>
         <label>
-          Tip
+          Tip (yaprak)
+          {/* bkz. canlı bulgu (kullanıcı) - ara düğümler her zaman ZONE→AISLE→RACK üretildiğinden
+           * yaprak yalnızca RACK'ten daha derin bir tip olabilir (backend de bunu reddeder). */}
           <select value={wizard.locationType} onChange={(e) => setWizard({ ...wizard, locationType: e.target.value })}>
-            {LOCATION_TYPES.map((t) => (
+            {LOCATION_TYPES.filter((t) => LOCATION_TYPE_LEVEL[t] > LOCATION_TYPE_LEVEL.RACK).map((t) => (
               <option key={t} value={t}>
                 {TYPE_LABEL[t]}
               </option>

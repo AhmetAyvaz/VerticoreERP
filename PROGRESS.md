@@ -3644,6 +3644,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Sipariş→doğrudan Fatura→onayla (Sipariş FULFILLED)→GİB'e gönder→reddet→Sipariş APPROVED'a
     döndü, `/api/sales/source-documents` (Belge Çağır) listesinde tekrar göründü.
 
+- [x] **madde 166 — "Lokasyon Takibi Gerekli mi?" checkbox'ı hiçbir yerde gate etmiyordu +
+      lokasyon tipi hiyerarşisi doğrulanmıyordu** — **KAPANDI** (kullanıcı canlı ekranda checkbox
+      işaretsizken "Depo İçi Lokasyonlar & Raf Yapısı" bloğunun göründüğünü ve "Depo Lokasyon
+      Listesi"nde o depoyu seçip lokasyon ekleyebildiğini bildirdi; depocu gözüyle ekranlar
+      incelendi, 2 bulgu onayla düzeltildi).
+  - **BUG A** — checkbox hem FE hem BE'de sıfır etkiliydi: `WarehouseFormPage.tsx`'teki lokasyon
+    bloğu yalnızca `{id && ...}` (kayıtlı depo mu) koşuluna bakıyordu; ayrı `WarehouseLocationsPage
+    .tsx` (Depo Lokasyon Listesi) depo seçicisi TÜM depoları listeliyordu; `WarehouseLocationController
+    #save`/`#bulk` backend'de de SIFIR kontrol yapıyordu. Düzeltme: yeni `WarehouseLocationService
+    #assertLocationTrackingEnabled` (tek gerçek kaynak) hem `#save` (yalnızca YENİ oluşturmada -
+    checkbox sonradan kapansa bile mevcut lokasyon düzenlenebilir/silinebilir kalır) hem
+    `#bulkGenerate`'te çağrılıyor; FE'de `WarehouseFormPage` bloğu `isLocationRequired`'a bağlandı
+    (kapalıyken var olan lokasyonlar için kısa bir bilgi notu gösterilir) + `WarehouseLocationsPage`
+    depo seçici yalnızca `isLocationRequired=true` depoları listeliyor.
+  - **BUG B** — lokasyon tipi hiyerarşisi (ZONE > AISLE > RACK > CABINET/DRAWER (aynı derinlik) >
+    BIN) hiç doğrulanmıyordu, örn. bir ZONE bir BIN'in altına eklenebiliyordu. Yeni
+    `WarehouseLocationService#assertValidParentType` (derinlik haritası - çocuk HER ZAMAN
+    ebeveynden derin olmalı, bu aynı zamanda döngüyü de otomatik engeller) `#save`'e eklendi;
+    Toplu Sihirbaz'da ara düğümler sabit ZONE→AISLE→RACK üretildiğinden yaprak tipi de artık
+    yalnızca CABINET/DRAWER/BIN olabiliyor (hem BE reddi hem FE dropdown'ı RACK'ten sığ seçenekleri
+    gizliyor). FE'de Üst Lokasyon dropdown'ı da seçili Tip'ten daha sığ olmayan lokasyonları
+    filtreler (nihai doğrulama yine BE'de).
+  - Yeni `WarehouseLocationServiceGateTest` (8 senaryo). 1 eski test (`Madde138LocationVoucherTest`)
+    yeni gate'e takıldı - kök nedeni test deposunun `isLocationRequired` set etmemesiydi, fixture
+    düzeltildi (gerçek bir regresyon değil). Tam test suite 593 → 601 (8 yeni test) yeşil. Canlı
+    backend'de doğrulandı: işaretsiz depoya lokasyon ekleme 409 ile reddedildi; işaretli depoda
+    BIN altına ZONE ekleme "alt lokasyon üst lokasyondan daha DERİN olmalı" mesajıyla reddedildi.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

@@ -40,8 +40,7 @@ public class WarehouseLocationController {
     @PostMapping
     @Transactional
     public WarehouseLocation save(@RequestBody WarehouseLocation body) {
-        body.setCompanyId(CurrentUser.get().companyId());
-        return locationRepository.save(body);
+        return locationService.save(CurrentUser.get().companyId(), body);
     }
 
     @DeleteMapping("/{id}")
