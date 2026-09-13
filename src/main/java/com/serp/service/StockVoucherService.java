@@ -68,13 +68,18 @@ public class StockVoucherService {
     // giriş-çıkışı da İrsaliye/Fatura ile AYNI kapıdan geçmeli; bu sınıf eskiden WmsStagingGateService'ten
     // tamamen habersizdi (madde 163'ün kapsamı bu ekranı atlamıştı).
     private final WmsStagingGateService wmsStagingGateService;
+    // bkz. PROGRESS madde 169 - canlı bulgu: bu sınıf hiçbir zaman StockLotService'i çağırmıyordu
+    // (staged/normal fark etmeksizin) - lot/seri/SKT takipli üründe Stok Fişi ile giriş/çıkış
+    // yapıldığında stock_lots hiç güncellenmiyordu (İrsaliye/Fatura'nın aksine).
+    private final StockLotService stockLotService;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
             ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
-            DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService) {
+            DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService,
+            StockLotService stockLotService) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -87,6 +92,7 @@ public class StockVoucherService {
         this.warehouseLocationService = warehouseLocationService;
         this.domainEventDispatcher = domainEventDispatcher;
         this.wmsStagingGateService = wmsStagingGateService;
+        this.stockLotService = stockLotService;
     }
 
     /** bkz. sınıf yorumu - yalnızca OPENING için (SCRAP/COUNT_DIFF/TRANSFER/LOCATION_TRANSFER
@@ -207,7 +213,7 @@ public class StockVoucherService {
             BigDecimal sealedCost;
             switch (v.getVoucherType()) {
                 case SCRAP -> {
-                    sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.FIRE_ZAYI, v.getId(), fallbackCost);
+                    sealedCost = applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.FIRE_ZAYI, v.getId(), fallbackCost);
                     if (Boolean.TRUE.equals(v.getVatAdjustment())) {
                         BigDecimal rate = it.getVatRate() != null && it.getVatRate().signum() > 0
                                 ? it.getVatRate() : nz(product.getPurchaseVatRate());
@@ -218,30 +224,27 @@ public class StockVoucherService {
                 }
                 case COUNT_DIFF -> {
                     if (isOut(v)) {
-                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), fallbackCost);
+                        sealedCost = applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), fallbackCost);
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
-                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.SAYIM, v.getId(), it.getQuantity(), sealedCost);
+                        applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), sealedCost);
                     }
                 }
                 case OPENING -> {
                     if (isOut(v)) {
                         sealedCost = deferOutbound
                                 ? (it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost)
-                                : applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
+                                : applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
                         if (!deferInbound) {
-                            stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
-                                    StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                            applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_IN, v.getId(), sealedCost);
                         }
                     }
                 }
                 case TRANSFER -> {
-                    sealedCost = applyOut(companyId, it, v.getSourceWarehouseId(), StockMovementType.TRANSFER_OUT, v.getId(), fallbackCost);
-                    stockMovementService.recordIn(companyId, it.getProductId(), v.getTargetWarehouseId(),
-                            StockMovementType.TRANSFER_IN, v.getId(), it.getQuantity(), sealedCost);
+                    sealedCost = applyOut(companyId, it, product, v.getSourceWarehouseId(), StockMovementType.TRANSFER_OUT, v.getId(), fallbackCost);
+                    applyIn(companyId, it, product, v.getTargetWarehouseId(), StockMovementType.TRANSFER_IN, v.getId(), sealedCost);
                 }
                 case LOCATION_TRANSFER -> {
                     // bkz. madde 138 - genel depo stoğu / stock_movements / yevmiye ETKİLENMEZ;
@@ -255,11 +258,10 @@ public class StockVoucherService {
                     // bkz. isWmsGateEligible yorumu - CONSIGNMENT bilinçli olarak WMS gate'ine
                     // BAĞLANMAZ (kendi otomatik İrsaliyesi üzerinden zaten ayrı bir taslak doğuyor).
                     if (isOut(v)) {
-                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
+                        sealedCost = applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
-                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                        applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_IN, v.getId(), sealedCost);
                     }
                     adjustConsignmentBalance(companyId, v, it, it.getQuantity());
                 }
@@ -486,11 +488,32 @@ public class StockVoucherService {
         }
     }
 
-    private BigDecimal applyOut(Long companyId, StockVoucherItem it, Long warehouseId, StockMovementType type,
+    private BigDecimal applyOut(Long companyId, StockVoucherItem it, Product product, Long warehouseId, StockMovementType type,
             Long sourceId, BigDecimal fallbackCost) {
         StockMovement mv = stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type,
                 sourceId, it.getQuantity(), fallbackCost);
+        // bkz. PROGRESS madde 169 - canlı bulgu: lot/seri/SKT takipli üründe bu çağrı eskiden hiç
+        // yapılmıyordu - İrsaliye/Fatura kalemleriyle AYNI desen (kullanıcı Lot No belirttiyse
+        // onunla, yoksa FEFO ile düşülür; fiilen tüketilen lot kaleme geri yazılır).
+        if (stockLotService.isTracked(product)) {
+            var consumed = stockLotService.issue(companyId, product, warehouseId, it.getQuantity(), it.getLotNo());
+            if (!consumed.isEmpty()) {
+                it.setLotNo(consumed.get(0).lotNo());
+                it.setExpiryDate(consumed.get(0).expiryDate());
+            }
+        }
         return mv != null && mv.getUnitCost() != null && mv.getUnitCost().signum() > 0 ? mv.getUnitCost() : fallbackCost;
+    }
+
+    /** bkz. {@link #applyOut} - simetriği, giriş yönü (COUNT_DIFF/OPENING/TRANSFER/CONSIGNMENT'ın
+     * IN dalları) için. */
+    private void applyIn(Long companyId, StockVoucherItem it, Product product, Long warehouseId, StockMovementType type,
+            Long sourceId, BigDecimal cost) {
+        stockMovementService.recordIn(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        if (stockLotService.isTracked(product)) {
+            stockLotService.receive(companyId, product, warehouseId, it.getQuantity(), it.getLotNo(), null, null,
+                    it.getExpiryDate(), null);
+        }
     }
 
     private void reverseOut(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost) {

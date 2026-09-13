@@ -3777,6 +3777,27 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     kalemin `unitCost`'unun gerçek `movingAvgCost`'a güncellendiğini doğrular). Tam test suite
     605 → 610 (5 yeni test) yeşil, sıfır regresyon.
 
+- [x] **madde 169 — StockVoucherService (Stok Giriş/Çıkış Fişi) hiçbir zaman StockLotService'i
+      çağırmıyordu** — **KAPANDI** (madde 168'in canlı doğrulaması sırasında bulundu: yeni WMS
+      lot-gate düzeltmesi bir Sevkiyat dispatch'ini "lot bazlı kullanılabilir stok yetersiz"
+      hatasıyla doğru şekilde reddedince, kök nedenin daha derinde - `StockVoucherService`'in staged
+      YA DA normal depoda hiçbir zaman `StockLotService.receive/issue` çağırmadığı - olduğu ortaya
+      çıktı). Canlı kanıt: LOT_EXPIRY takipli üründe normal (WMS gate'i olmayan) bir depoda OPENING
+      fişiyle giriş yapılınca fiş kaleminin `lot_no`/`expiry_date` alanı doluydu ama `stock_lots`
+      tablosuna HİÇ satır düşmüyordu (İrsaliye/Fatura'nın aksine) - FEFO/SKT-blokajı/lot raporlaması
+      bu stoğu hiç görmüyordu. **Düzeltme**: `applyOut`/yeni `applyIn` yardımcı metodları artık
+      İrsaliye/Fatura kalemleriyle BİREBİR AYNI deseni uyguluyor - lot/seri/SKT takipli üründe
+      `StockLotService.issue()` (Lot No verilmişse onunla, yoksa FEFO) veya `receive()` çağrılır,
+      çıkışta fiilen tüketilen lot kaleme geri yazılır. Bu tek merkezi noktadan SCRAP, COUNT_DIFF
+      (IN/OUT), OPENING (staged OLMAYAN dal), TRANSFER (her iki bacak) ve CONSIGNMENT (staged
+      OLMAYAN dal) otomatik olarak düzeldi. **Kapsam kararı**: iptal (cancel) akışında lot
+      tersine-çevirme EKLENMEDİ - `DeliveryNoteService`/`SalesInvoiceService`/`PurchaseInvoiceService`
+      de cancel'da lot reversal yapmıyor (kodun genelinde tutarlı, önceden var olan bir mimari
+      sınır); bu, StockVoucherService'e ÖZGÜ yeni bir asimetri YARATMAMAK için kasıtlı.
+  - Yeni test: `StockVoucherLotTrackingTest` (2 senaryo: OPENING-IN normal depoda `stock_lots`
+    dolduruyor; SCRAP normal depoda mevcut lottan doğru düşüyor). Canlı backend+DB'de de
+    doğrulandı (Stok Fişi → normal depo → `stock_lots` satırı; SCRAP → lot miktarı azalıyor).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
