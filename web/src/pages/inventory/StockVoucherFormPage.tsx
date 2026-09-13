@@ -81,6 +81,8 @@ export function StockVoucherFormPage() {
   const [saving, setSaving] = useState<'' | 'draft' | 'approve'>('')
 
   const [products, setProducts] = useState<Product[]>([])
+  // bkz. aşağıdaki WMS depo-filtresi yorumu - null = filtre yok (stok ARTIRAN yön/depo).
+  const [inStockProductIds, setInStockProductIds] = useState<Set<number> | null>(null)
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
@@ -111,6 +113,29 @@ export function StockVoucherFormPage() {
     apiClient.get<Customer[]>('/api/sales/customers').then((r) => setCustomers(r.data)).catch(() => {})
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data)).catch(() => {})
   }, [])
+
+  // bkz. canlı bulgu (kullanıcı) - fiş türüne göre stoğu AZALTAN depo neresiyse (SCRAP her zaman
+  // çıkış; COUNT_DIFF/OPENING/CONSIGNMENT yalnızca yön=OUT iken; TRANSFER'in kaynak deposu;
+  // LOCATION_TRANSFER'in tek deposu - zaten oradaki mevcut stok taşınıyor), yalnızca o depoda
+  // fiilen stoğu (>0) olan ürünler önerilir. Stok ARTIRAN yön/depo (OPENING/COUNT_DIFF/CONSIGNMENT
+  // yön=IN, TRANSFER'in hedef deposu) BİLİNÇLİ OLARAK filtrelenmez - yeni ürün/stok o depoya İLK
+  // KEZ giriyor olabilir.
+  const outWarehouseId =
+    voucherType === 'SCRAP' || voucherType === 'LOCATION_TRANSFER'
+      ? warehouseId
+      : voucherType === 'TRANSFER'
+        ? sourceWarehouseId
+        : direction === 'OUT'
+          ? warehouseId
+          : ''
+  useEffect(() => {
+    if (!outWarehouseId) {
+      setInStockProductIds(null)
+      return
+    }
+    apiClient.get<Product[]>('/api/inventory/products', { params: { warehouseId: outWarehouseId } })
+      .then((r) => setInStockProductIds(new Set(r.data.map((p) => p.id!))))
+  }, [outWarehouseId])
 
   useEffect(() => {
     if (!id) return
@@ -503,7 +528,11 @@ export function StockVoucherFormPage() {
                         <SearchableSelect
                           value={row.productId}
                           onChange={(pid) => onProductChange(i, pid)}
-                          options={products}
+                          options={
+                            inStockProductIds == null
+                              ? products
+                              : products.filter((p) => inStockProductIds.has(p.id!) || p.id === row.productId)
+                          }
                           getId={(p) => p.id ?? 0}
                           getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName ?? ''}`}
                           placeholder="Ürün ara..."

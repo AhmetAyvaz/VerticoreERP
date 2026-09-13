@@ -24,6 +24,7 @@ import com.serp.repository.ProductRepository;
 import com.serp.repository.StockVoucherItemRepository;
 import com.serp.repository.StockVoucherRepository;
 import com.serp.repository.WarehouseLocationRepository;
+import com.serp.service.wms.WmsStagingGateService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -63,13 +64,17 @@ public class StockVoucherService {
     private final WarehouseLocationService warehouseLocationService;
     // bkz. PROGRESS madde 141 - WMS otomatik taslak tetikleme (bkz. DomainEventType.DELIVERY_NOTE_CREATED).
     private final DomainEventDispatcher domainEventDispatcher;
+    // bkz. canlı bulgu (kullanıcı) - Mal Kabul/Sevkiyat zemini olan bir depoda OPENING/CONSIGNMENT
+    // giriş-çıkışı da İrsaliye/Fatura ile AYNI kapıdan geçmeli; bu sınıf eskiden WmsStagingGateService'ten
+    // tamamen habersizdi (madde 163'ün kapsamı bu ekranı atlamıştı).
+    private final WmsStagingGateService wmsStagingGateService;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
             ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
-            DomainEventDispatcher domainEventDispatcher) {
+            DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -81,6 +86,21 @@ public class StockVoucherService {
         this.warehouseLocationRepository = warehouseLocationRepository;
         this.warehouseLocationService = warehouseLocationService;
         this.domainEventDispatcher = domainEventDispatcher;
+        this.wmsStagingGateService = wmsStagingGateService;
+    }
+
+    /** bkz. sınıf yorumu - yalnızca OPENING için (SCRAP/COUNT_DIFF/TRANSFER/LOCATION_TRANSFER
+     * bilinçli olarak KAPSAM DIŞI: fiziksel mal kabul/sevkiyat değil, muhasebe/envanter düzeltmesi
+     * ya da depolar arası iç hareket). CONSIGNMENT de KAPSAM DIŞI: {@link
+     * #createConsignmentDeliveryNote} zaten kendi DELIVERY_NOTE_CREATED olayını yayınlıyor - staging
+     * açık depoda WmsAutoDraftListener ZATEN bir taslak doğuruyor; burada AYRICA gate edilirse aynı
+     * fiziki hareket için İKİ AYRI (mükerrer) WMS taslağı oluşurdu. */
+    private boolean isWmsGateEligible(StockVoucherType type) {
+        return type == StockVoucherType.OPENING;
+    }
+
+    private com.serp.domain.common.PartyType partyTypeOf(StockVoucher v) {
+        return v.getPartyType() == null ? null : com.serp.domain.common.PartyType.valueOf(v.getPartyType());
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -172,6 +192,13 @@ public class StockVoucherService {
         BigDecimal totalCost = BigDecimal.ZERO;
         BigDecimal totalVat = BigDecimal.ZERO;
 
+        // bkz. sınıf yorumu - deferInbound/deferOutbound true ise bu döngüde HİÇ stok hareketi
+        // üretilmez; döngü sonunda TEK bir WMS Mal Kabul/Sevkiyat taslağı (tüm kalemlerle) açılır.
+        var wmsWarehouse = isWmsGateEligible(v.getVoucherType())
+                ? wmsStagingGateService.findWarehouse(companyId, v.getWarehouseId()) : null;
+        boolean deferInbound = wmsWarehouse != null && !isOut(v) && wmsStagingGateService.isInboundDeferred(wmsWarehouse);
+        boolean deferOutbound = wmsWarehouse != null && isOut(v) && wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
+
         for (StockVoucherItem it : v.getItems()) {
             Product product = productRepository.findById(it.getProductId())
                     .orElseThrow(() -> new BusinessRuleViolationException("Ürün bulunamadı: id=" + it.getProductId()));
@@ -200,11 +227,15 @@ public class StockVoucherService {
                 }
                 case OPENING -> {
                     if (isOut(v)) {
-                        sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
+                        sealedCost = deferOutbound
+                                ? (it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost)
+                                : applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
-                        stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                        if (!deferInbound) {
+                            stockMovementService.recordIn(companyId, it.getProductId(), v.getWarehouseId(),
+                                    StockMovementType.VOUCHER_IN, v.getId(), it.getQuantity(), sealedCost);
+                        }
                     }
                 }
                 case TRANSFER -> {
@@ -221,6 +252,8 @@ public class StockVoucherService {
                     sealedCost = BigDecimal.ZERO;
                 }
                 case CONSIGNMENT -> {
+                    // bkz. isWmsGateEligible yorumu - CONSIGNMENT bilinçli olarak WMS gate'ine
+                    // BAĞLANMAZ (kendi otomatik İrsaliyesi üzerinden zaten ayrı bir taslak doğuyor).
                     if (isOut(v)) {
                         sealedCost = applyOut(companyId, it, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
                     } else {
@@ -235,6 +268,19 @@ public class StockVoucherService {
             it.setUnitCost(sealedCost.setScale(2, RoundingMode.HALF_UP));
             itemRepository.save(it);
             totalCost = totalCost.add(it.getQuantity().multiply(it.getUnitCost()).setScale(2, RoundingMode.HALF_UP));
+        }
+
+        if (deferInbound || deferOutbound) {
+            var lines = v.getItems().stream()
+                    .map(it -> new WmsStagingGateService.InvoiceStagingLine(it.getProductId(), it.getQuantity()))
+                    .toList();
+            if (deferInbound) {
+                wmsStagingGateService.ensureInboundDraftForInvoice(companyId, userId, wmsWarehouse,
+                        "STOCK_VOUCHER", v.getId(), partyTypeOf(v), v.getPartyId(), v.getVoucherNo(), lines);
+            } else {
+                wmsStagingGateService.ensureOutboundDraftForInvoice(companyId, userId, wmsWarehouse,
+                        "STOCK_VOUCHER", v.getId(), partyTypeOf(v), v.getPartyId(), v.getVoucherNo(), lines);
+            }
         }
 
         v.setTotalCost(totalCost.setScale(2, RoundingMode.HALF_UP));
@@ -275,6 +321,14 @@ public class StockVoucherService {
             throw new BusinessRuleViolationException("Yalnızca ONAYLANDI durumundaki fiş iptal edilebilir.");
         }
 
+        // bkz. approve()'daki AYNI karar - deferInbound/deferOutbound ise onayda stok hiç
+        // hareket ETMEMİŞTİ (WMS taslağına ertelenmişti); burada da ters kayıt ÜRETİLMEZ, bunun
+        // yerine döngü sonunda bağlı WMS taslağı kendi reversal mantığıyla iptal edilir.
+        var wmsWarehouse = isWmsGateEligible(v.getVoucherType())
+                ? wmsStagingGateService.findWarehouse(companyId, v.getWarehouseId()) : null;
+        boolean deferInbound = wmsWarehouse != null && !isOut(v) && wmsStagingGateService.isInboundDeferred(wmsWarehouse);
+        boolean deferOutbound = wmsWarehouse != null && isOut(v) && wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
+
         for (StockVoucherItem it : v.getItems()) {
             BigDecimal cost = it.getUnitCost();
             switch (v.getVoucherType()) {
@@ -289,8 +343,10 @@ public class StockVoucherService {
                 }
                 case OPENING -> {
                     if (isOut(v)) {
-                        reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
-                    } else {
+                        if (!deferOutbound) {
+                            reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
+                        }
+                    } else if (!deferInbound) {
                         stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
                                 StockMovementType.VOUCHER_IPTAL, v.getId(), it.getQuantity(), cost);
                     }
@@ -317,6 +373,9 @@ public class StockVoucherService {
                 }
                 default -> { /* yok */ }
             }
+        }
+        if (deferInbound || deferOutbound) {
+            wmsStagingGateService.cancelLinkedWmsDrafts(companyId, "STOCK_VOUCHER", v.getId());
         }
 
         // ters yevmiye

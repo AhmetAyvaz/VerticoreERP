@@ -43,6 +43,7 @@ public class SalesOrderToInvoiceService {
     private final OrderReferenceValidator orderReferenceValidator;
     /** bkz. test.md WARNING-2 - siparişten dönüşen faturaya SEPET (BASKET) kampanyasını uygula. */
     private final com.serp.service.pricing.CampaignEngine campaignEngine;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public SalesOrderToInvoiceService(
             SalesOrderService salesOrderService,
@@ -53,7 +54,8 @@ public class SalesOrderToInvoiceService {
             SalesRuleValidationService salesRuleValidationService,
             SystemParameterService systemParameterService,
             OrderReferenceValidator orderReferenceValidator,
-            com.serp.service.pricing.CampaignEngine campaignEngine) {
+            com.serp.service.pricing.CampaignEngine campaignEngine,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.salesOrderService = salesOrderService;
         this.invoiceRepository = invoiceRepository;
         this.productRepository = productRepository;
@@ -63,6 +65,7 @@ public class SalesOrderToInvoiceService {
         this.systemParameterService = systemParameterService;
         this.orderReferenceValidator = orderReferenceValidator;
         this.campaignEngine = campaignEngine;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
     }
 
     /** bkz. test.md WARNING-2 - siparişten/çoklu-siparişten dönüşen faturada, belge-geneli net
@@ -117,6 +120,13 @@ public class SalesOrderToInvoiceService {
         orderReferenceValidator.requireExplicitAllowedVatRates(
                 companyId, invoice.getItems().stream().map(com.serp.domain.sales.InvoiceItem::getVatRate).toList());
         salesRuleValidationService.validateOverduePolicy(companyId, invoice.getCustomerId());
+        // bkz. canlı bulgu (kullanıcı) - SalesOrderToDeliveryNoteService#validateFields ile AYNI
+        // gerekçe: "Dönüştür" ile "Belge Çağır" (SalesInvoiceController#create) TEK doğrulama
+        // kaynağını (field_definitions) paylaşmalı.
+        fieldDefinitionValidationService.validateCreate(companyId, "sales.invoices.form", java.util.Map.of(
+                "customer_id", invoice.getCustomerId() == null ? "" : invoice.getCustomerId(),
+                "invoice_profile", invoice.getInvoiceProfile() == null ? "" : invoice.getInvoiceProfile(),
+                "invoice_type", invoice.getInvoiceType() == null ? "" : invoice.getInvoiceType()));
     }
 
     @Transactional

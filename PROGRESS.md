@@ -3672,6 +3672,55 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     backend'de doğrulandı: işaretsiz depoya lokasyon ekleme 409 ile reddedildi; işaretli depoda
     BIN altına ZONE ekleme "alt lokasyon üst lokasyondan daha DERİN olmalı" mesajıyla reddedildi.
 
+- [x] **madde 167 — "Dönüştür" ile "Belge Çağır" tutarsızlığı + Stok Giriş Fişi'nde depo filtresi/
+      Mal Kabul gate eksikliği** — **KAPANDI** (kullanıcı 3 gerçek hayat senaryosu bildirdi: Sipariş
+      "Dönüştür" butonu Belge Çağır'la aynı davranmıyor; Stok Giriş Fişi'nde depo seçilince ürün
+      listesi filtrelenmiyor; Mal Kabul zorunlu depoda Stok Giriş Fişi Mal Kabul'ü atlıyor. Üçü de
+      canlı API+kod incelemesiyle doğrulandı, onayla düzeltildi + UI/iş mantığı geliştirmesi eklendi).
+  - **BUG 1 — "Dönüştür" ≠ "Belge Çağır"** — `SalesOrderToDeliveryNoteService`/
+    `PurchaseOrderToDeliveryNoteService`/`SalesOrderToInvoiceService`/`PurchaseOrderToInvoiceService`,
+    hedef belgeyi controller'ı (`FieldDefinitionValidationService.validateCreate`) ATLAYARAK doğrudan
+    servis katmanında oluşturuyordu. Canlı kanıt: COMPANY=1'de Fiili Sevk Tarihi/Araç Plakası/
+    Taşıyıcı VKN zorunlu iken, normal oluşturma doğru reddediyor, "Dönüştür" ise bu 3 alanı NULL
+    bırakıp sessizce İrsaliye oluşturuyordu (Satış VE Satın Alma'da). `PurchaseOrderToInvoiceService`
+    ayrıca invoiceProfile/invoiceType'ı hiç doldurmuyordu (Satış'ın aksine varsayımı bile yoktu).
+    **Düzeltme + UX kararı**: dört servis de artık controller'ın kullandığı AYNI
+    `FieldDefinitionValidationService`'i çağırıyor (tek doğrulama kaynağı). Sessiz atlama yerine
+    "önce doldur sonra dönüştür" tasarımı seçildi: `OrderConvertModal.tsx` artık gerçek İrsaliye
+    formuyla AYNI `useFieldDefinitions` hook'unu okuyup, şirket ayarında aktif/zorunlu olan Araç
+    Plakası/Taşıyıcı VKN/Fiili Sevk Tarihi/Taşıyıcı Firma/Şoför alanlarını AYNI modalda (ayrı
+    forma yönlendirmeden) sorar - hiçbiri aktif değilse (çoğu şirket) modal eskisi gibi tek adımda
+    kalır. Backend yine de aynı doğrulamayı tekrarlar (defense-in-depth).
+  - **BUG 2 — Stok Giriş Fişi (`StockVoucherFormPage.tsx`) depo filtresi yok** — ürün listesi
+    `warehouseId` olmadan çekiliyordu (ilk turdaki Sipariş/İrsaliye bulgusuyla AYNI mimari boşluk,
+    bu ekrana hiç uygulanmamıştı). Düzeltme: fiş türü+yöne göre stoğu AZALTAN depo/ürün seti
+    filtrelenir (SCRAP her zaman; COUNT_DIFF/OPENING/CONSIGNMENT yalnızca yön=OUT; TRANSFER'in
+    kaynak deposu; LOCATION_TRANSFER'in tek deposu) - stoğu ARTIRAN yön/depo BİLİNÇLİ OLARAK
+    filtrelenmez (yeni ürün/stok o depoya ilk kez giriyor olabilir). **UI düzensizliği bu oturumda
+    tarayıcı bağlantısı olmadığından görsel olarak tespit edilemedi** - kullanıcıdan ekran görüntüsü
+    veya tarayıcı erişimi beklenmekte, ayrı ele alınacak.
+  - **BUG 3 — Stok Giriş Fişi Mal Kabul/Sevkiyat gate'ini atlıyordu** — `StockVoucherService`,
+    madde 163'te kurulan `WmsStagingGateService`'ten tamamen habersizdi (4. bir giriş noktası).
+    Canlı kanıt: Mal Kabul zorunlu depoda Stok Giriş Fişi (OPENING, yön=IN) onaylanınca stok
+    0→15 DOĞRUDAN arttı, Mal Kabul listesine hiçbir şey düşmedi. **Kapsam kararı**: yalnızca
+    OPENING (yön IN/OUT) gate'e bağlandı. SCRAP/COUNT_DIFF/TRANSFER/LOCATION_TRANSFER bilinçli
+    KAPSAM DIŞI (fiziksel mal kabul/sevkiyat değil, muhasebe/envanter düzeltmesi ya da depolar
+    arası iç hareket). CONSIGNMENT de bilinçli KAPSAM DIŞI - `createConsignmentDeliveryNote` zaten
+    KENDİ `DELIVERY_NOTE_CREATED` olayını yayınlıyor, staging açık depoda `WmsAutoDraftListener`
+    ZATEN bir taslak doğuruyor; burada da gate edilseydi aynı fiziki hareket için MÜKERRER
+    (iki ayrı) WMS taslağı oluşurdu - bu, düzeltirken bulunup kaçınılan yeni bir bug adayıydı.
+    Onay VE iptal (cancel) simetrik: ertelenen bir fişin iptalinde hayalet ters kayıt üretilmez,
+    bağlı WMS taslağı kendi reversal mantığıyla iptal edilir (`wms_document_relations` tipi
+    `"STOCK_VOUCHER"` - `DocumentChainService`'in tam grafiğine kasıtlı olarak BAĞLANMADI, kapsam
+    yalnızca doğru stok gate'i, "Bağlı Belgeler" görselleştirmesi değil).
+  - Yeni testler: `OrderModuleIntegrationTest`/`OrderFulfillmentFlowTest`/
+    `ProcurementDocumentMatchingEndToEndTest`'teki mevcut "Dönüştür" çağrıları artık gerçek zorunlu
+    alanları sağlıyor (COMPANY=1'in kendi ayarına göre - gerçek bir regresyon DEĞİL, bulunan bug'ın
+    kanıtı). Yeni `StockVoucherWmsGateTest` (4 senaryo: onay ertelemesi, iptal simetrisi, normal
+    depo regresyonu). Tam test suite 601 → 605 (4 yeni test) yeşil. Canlı backend'de uçtan uca
+    doğrulandı: Dönüştür artık zorunlu alansız reddediyor/alanlarla başarılı oluyor; Stok Giriş
+    Fişi artık Mal Kabul'e düşüyor (0→15, Mal Kabul tamamlanınca) ve depo filtresi doğru çalışıyor.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

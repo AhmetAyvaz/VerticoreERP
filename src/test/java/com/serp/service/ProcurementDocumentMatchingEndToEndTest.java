@@ -118,6 +118,9 @@ class ProcurementDocumentMatchingEndToEndTest {
         // 2) bkz. FAZ 1 - siparişin 10 biriminin yalnızca 6'sı Mal Kabul İrsaliyesi'ne aktarılır.
         OrderConversionRequest dnReq = new OrderConversionRequest();
         dnReq.setDocumentDate(LocalDate.now());
+        // bkz. PROGRESS madde 165/166'nın canlı bulgusu - "Dönüştür" artık gerçek İrsaliye formuyla
+        // AYNI field_definitions doğrulamasından geçiyor; COMPANY=1'de actual_ship_date zorunlu.
+        dnReq.setActualShipDate(java.time.LocalDateTime.now());
         OrderConversionRequest.Line dnLine = new OrderConversionRequest.Line();
         dnLine.setOrderItemId(physicalItemId);
         dnLine.setQuantity(new BigDecimal("6"));

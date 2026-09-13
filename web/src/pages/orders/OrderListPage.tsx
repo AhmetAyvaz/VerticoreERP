@@ -12,7 +12,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, statusBadgeClass } from './orderShared'
 import { BulkOrderActionsBar } from './BulkOrderActionsBar'
-import { OrderConvertModal } from './OrderConvertModal'
+import { OrderConvertModal, type ConvertExtraFields } from './OrderConvertModal'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
 export function OrderListPage({ kind }: { kind: ModuleKind }) {
@@ -39,8 +39,13 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
 
   useEffect(load, [load])
 
-  const runConvert = async (o: Order, target: 'delivery-note' | 'invoice', lines: { orderItemId: number; quantity: number }[]) => {
-    const res = await apiClient.post<{ id: number; number: string }>(`${base}/${o.id}/convert-to-${target}`, { lines })
+  const runConvert = async (
+    o: Order,
+    target: 'delivery-note' | 'invoice',
+    lines: { orderItemId: number; quantity: number }[],
+    extra: ConvertExtraFields,
+  ) => {
+    const res = await apiClient.post<{ id: number; number: string }>(`${base}/${o.id}/convert-to-${target}`, { lines, ...extra })
     showNotification({ type: 'success', title: 'Taslak Oluşturuldu', message: `${res.data.number} oluşturuldu.` })
     load()
     navigate(target === 'delivery-note' ? dnUiBase : invUiBase)
@@ -224,7 +229,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
           target={convertModal.target}
           kind={kind}
           onClose={() => setConvertModal(null)}
-          onConvert={(lines) => runConvert(convertModal.order, convertModal.target, lines)}
+          onConvert={(lines, extra) => runConvert(convertModal.order, convertModal.target, lines, extra)}
         />
       )}
       {chainDrawer && (

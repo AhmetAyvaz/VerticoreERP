@@ -83,6 +83,17 @@ class OrderModuleIntegrationTest {
         return productRepository.findById(productId).orElseThrow();
     }
 
+    /** bkz. PROGRESS madde 165/166'nın canlı bulgusu (kullanıcı) - "Dönüştür" artık gerçek
+     * İrsaliye formuyla AYNI field_definitions doğrulamasından geçiyor; COMPANY=1'de
+     * actual_ship_date/vehicle_plate/carrier_tax_number zorunlu. */
+    private OrderConversionRequest dnRequiredFields() {
+        OrderConversionRequest req = new OrderConversionRequest();
+        req.setVehiclePlate("34TEST34");
+        req.setCarrierTaxNumber("11111111111");
+        req.setActualShipDate(java.time.LocalDateTime.now());
+        return req;
+    }
+
     /** İki servis çağrısı arası "istek sınırı" - PC flush + clear. */
     private void boundary() {
         entityManager.flush();
@@ -170,7 +181,7 @@ class OrderModuleIntegrationTest {
 
         // 40 birim sevk et
         Long orderItemId = salesOrderService.get(COMPANY, order.getId()).getItems().get(0).getId();
-        OrderConversionRequest req = new OrderConversionRequest();
+        OrderConversionRequest req = dnRequiredFields();
         OrderConversionRequest.Line ln = new OrderConversionRequest.Line();
         ln.setOrderItemId(orderItemId);
         ln.setQuantity(new BigDecimal("40"));
@@ -204,7 +215,7 @@ class OrderModuleIntegrationTest {
         salesOrderService.approve(COMPANY, order.getId());
         boundary();
 
-        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         assertThat(dn.getItems().get(0).getSourceOrderItemId()).isNotNull();
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
@@ -260,7 +271,7 @@ class OrderModuleIntegrationTest {
                 .hasMessageContaining("Geçersiz");
         assertThat(fresh(p.getId()).getQtyOnWay()).isEqualByComparingTo("50");
 
-        DeliveryNote dn = purchaseOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = purchaseOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
         deliveryNoteService.approve(dn.getId());

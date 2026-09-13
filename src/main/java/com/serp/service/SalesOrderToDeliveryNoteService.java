@@ -30,20 +30,39 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SalesOrderToDeliveryNoteService {
 
+    private static final String SCREEN_KEY = "sales.delivery_notes.form";
+
     private final SalesOrderService salesOrderService;
     private final DeliveryNoteService deliveryNoteService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public SalesOrderToDeliveryNoteService(
             SalesOrderService salesOrderService,
             DeliveryNoteService deliveryNoteService,
             DocumentNumberGenerator documentNumberGenerator,
-            SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository) {
+            SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.salesOrderService = salesOrderService;
         this.deliveryNoteService = deliveryNoteService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+    }
+
+    /** bkz. canlı bulgu (kullanıcı) - "Dönüştür" (bu sınıf) ile "Belge Çağır" (DeliveryNoteController
+     * #create) artık AYNI tek doğrulama kaynağını (field_definitions) kullanır; eskiden bu sınıf
+     * hiç çağırmadığından şirket ayarında zorunlu kılınan Araç Plakası/Taşıyıcı VKN/Fiili Sevk
+     * Tarihi sessizce boş geçiliyordu. */
+    private void validateFields(Long companyId, DeliveryNote dn) {
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, Map.of(
+                "party_id", dn.getPartyId() == null ? "" : dn.getPartyId(),
+                "warehouse_id", dn.getWarehouseId() == null ? "" : dn.getWarehouseId(),
+                "delivery_date", dn.getDeliveryDate() == null ? "" : dn.getDeliveryDate(),
+                "actual_ship_date", dn.getActualShipDate() == null ? "" : dn.getActualShipDate(),
+                "vehicle_plate", dn.getVehiclePlate() == null ? "" : dn.getVehiclePlate(),
+                "carrier_tax_number", dn.getCarrierTaxNumber() == null ? "" : dn.getCarrierTaxNumber()));
     }
 
     @Transactional
@@ -120,6 +139,7 @@ public class SalesOrderToDeliveryNoteService {
         if (!anyLine) {
             throw new BusinessRuleViolationException("Sevk edilecek kalan kalem yok (sipariş tamamen sevk edilmiş).");
         }
+        validateFields(companyId, dn);
 
         DeliveryNote saved = deliveryNoteService.create(dn);
         orderDeliveryNoteRepository.save(new SalesOrderDeliveryNote(order.getId(), saved.getId()));
@@ -210,6 +230,7 @@ public class SalesOrderToDeliveryNoteService {
         if (!anyLine) {
             throw new BusinessRuleViolationException("Sevk edilecek kalan kalem yok (siparişler tamamen sevk edilmiş).");
         }
+        validateFields(companyId, dn);
 
         DeliveryNote saved = deliveryNoteService.create(dn);
         for (SalesOrder order : orders) {

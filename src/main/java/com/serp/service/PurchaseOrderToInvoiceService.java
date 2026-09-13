@@ -33,18 +33,41 @@ public class PurchaseOrderToInvoiceService {
     private final PurchaseInvoiceService purchaseInvoiceService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseOrderInvoiceRepository orderInvoiceRepository;
+    private final SystemParameterService systemParameterService;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public PurchaseOrderToInvoiceService(
             PurchaseOrderService purchaseOrderService,
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             PurchaseInvoiceService purchaseInvoiceService,
             DocumentNumberGenerator documentNumberGenerator,
-            PurchaseOrderInvoiceRepository orderInvoiceRepository) {
+            PurchaseOrderInvoiceRepository orderInvoiceRepository,
+            SystemParameterService systemParameterService,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.purchaseOrderService = purchaseOrderService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderInvoiceRepository = orderInvoiceRepository;
+        this.systemParameterService = systemParameterService;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+    }
+
+    /** bkz. SalesOrderToInvoiceService#applyInvoiceDefaultsAndValidate ile AYNI (canlı bulgu) -
+     * eskiden bu sınıf invoiceProfile/invoiceType'ı HİÇ doldurmuyordu (satış tarafının aksine
+     * varsayılan bile yoktu) - "Dönüştür" ile oluşan taslak, zorunlu bu 2 alan NULL olarak
+     * kalıyor, hata ancak GİB'e gönderilmeye çalışılınca (çok daha geç bir aşamada) ortaya çıkıyordu. */
+    private void applyInvoiceDefaultsAndValidate(Long companyId, PurchaseInvoice invoice) {
+        if (invoice.getInvoiceProfile() == null || invoice.getInvoiceProfile().isBlank()) {
+            invoice.setInvoiceProfile(systemParameterService.getString(companyId, "PURCH_INV_DEFAULT_PROFILE", "TEMEL_FATURA"));
+        }
+        if (invoice.getInvoiceType() == null || invoice.getInvoiceType().isBlank()) {
+            invoice.setInvoiceType(systemParameterService.getString(companyId, "PURCH_INV_DEFAULT_TYPE", "SATIS"));
+        }
+        fieldDefinitionValidationService.validateCreate(companyId, "purchases.invoices.form", Map.of(
+                "supplier_id", invoice.getSupplierId() == null ? "" : invoice.getSupplierId(),
+                "invoice_profile", invoice.getInvoiceProfile() == null ? "" : invoice.getInvoiceProfile(),
+                "invoice_type", invoice.getInvoiceType() == null ? "" : invoice.getInvoiceType()));
     }
 
     @Transactional
@@ -114,6 +137,7 @@ public class PurchaseOrderToInvoiceService {
         invoice.setGrandTotal(net.add(vat));
 
         purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber(), false);
+        applyInvoiceDefaultsAndValidate(companyId, invoice);
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         orderInvoiceRepository.save(new PurchaseOrderInvoice(order.getId(), saved.getId()));
@@ -218,6 +242,7 @@ public class PurchaseOrderToInvoiceService {
         invoice.setGrandTotal(net.add(vat));
 
         purchaseInvoiceService.validateDuplicateDocumentNumber(companyId, invoice.getSupplierId(), invoice.getInvoiceNumber(), false);
+        applyInvoiceDefaultsAndValidate(companyId, invoice);
 
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
         for (PurchaseOrder order : orders) {

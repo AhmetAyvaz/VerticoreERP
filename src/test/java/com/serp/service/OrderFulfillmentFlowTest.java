@@ -125,7 +125,7 @@ class OrderFulfillmentFlowTest {
         salesOrderService.approve(COMPANY, order.getId()); // reserved 40
         boundary();
 
-        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
         deliveryNoteService.approve(dn.getId()); // dispatched 40, current_stock 60, reserved 0
@@ -161,7 +161,7 @@ class OrderFulfillmentFlowTest {
         salesOrderService.approve(COMPANY, order.getId());
         boundary();
 
-        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
         deliveryNoteService.approve(dn.getId()); // dispatched 50
@@ -201,7 +201,7 @@ class OrderFulfillmentFlowTest {
         salesOrderService.approve(COMPANY, order.getId());
         boundary();
 
-        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
         deliveryNoteService.approve(dn.getId());
@@ -275,7 +275,7 @@ class OrderFulfillmentFlowTest {
         salesOrderService.approve(COMPANY, order.getId());
         boundary();
 
-        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), null);
+        DeliveryNote dn = salesOrderToDeliveryNoteService.convert(COMPANY, 1L, order.getId(), dnRequiredFields());
         boundary();
         deliveryNoteService.submitForApproval(dn.getId());
         deliveryNoteService.approve(dn.getId());
@@ -296,11 +296,23 @@ class OrderFulfillmentFlowTest {
     // ─────────────────────────────────────────── helpers ───────────────────────────────────
 
     private OrderConversionRequest reqLine(Long orderItemId, String qty) {
-        OrderConversionRequest req = new OrderConversionRequest();
+        OrderConversionRequest req = dnRequiredFields();
         OrderConversionRequest.Line l = new OrderConversionRequest.Line();
         l.setOrderItemId(orderItemId);
         l.setQuantity(new BigDecimal(qty));
         req.getLines().add(l);
+        return req;
+    }
+
+    /** bkz. PROGRESS madde 165/166'nın canlı bulgusu (kullanıcı) - "Dönüştür" artık gerçek İrsaliye
+     * formuyla AYNI field_definitions doğrulamasından geçiyor; COMPANY=1'de actual_ship_date/
+     * vehicle_plate/carrier_tax_number zorunlu olduğundan test sabitleri burada sağlanır (eskiden
+     * bu doğrulama hiç yoktu, `null`/kalemsiz request ile de dönüşüm sessizce geçiyordu). */
+    private OrderConversionRequest dnRequiredFields() {
+        OrderConversionRequest req = new OrderConversionRequest();
+        req.setVehiclePlate("34TEST34");
+        req.setCarrierTaxNumber("11111111111");
+        req.setActualShipDate(java.time.LocalDateTime.now());
         return req;
     }
 

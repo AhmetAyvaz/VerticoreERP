@@ -27,20 +27,36 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PurchaseOrderToDeliveryNoteService {
 
+    private static final String SCREEN_KEY = "purchases.delivery_notes.form";
+
     private final PurchaseOrderService purchaseOrderService;
     private final DeliveryNoteService deliveryNoteService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository;
+    private final FieldDefinitionValidationService fieldDefinitionValidationService;
 
     public PurchaseOrderToDeliveryNoteService(
             PurchaseOrderService purchaseOrderService,
             DeliveryNoteService deliveryNoteService,
             DocumentNumberGenerator documentNumberGenerator,
-            PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository) {
+            PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository,
+            FieldDefinitionValidationService fieldDefinitionValidationService) {
         this.purchaseOrderService = purchaseOrderService;
         this.deliveryNoteService = deliveryNoteService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
+        this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+    }
+
+    /** bkz. SalesOrderToDeliveryNoteService#validateFields ile AYNI (canlı bulgu). */
+    private void validateFields(Long companyId, DeliveryNote dn) {
+        fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, Map.of(
+                "party_id", dn.getPartyId() == null ? "" : dn.getPartyId(),
+                "warehouse_id", dn.getWarehouseId() == null ? "" : dn.getWarehouseId(),
+                "delivery_date", dn.getDeliveryDate() == null ? "" : dn.getDeliveryDate(),
+                "actual_ship_date", dn.getActualShipDate() == null ? "" : dn.getActualShipDate(),
+                "vehicle_plate", dn.getVehiclePlate() == null ? "" : dn.getVehiclePlate(),
+                "carrier_tax_number", dn.getCarrierTaxNumber() == null ? "" : dn.getCarrierTaxNumber()));
     }
 
     @Transactional
@@ -67,6 +83,25 @@ public class PurchaseOrderToDeliveryNoteService {
         dn.setCreatedBy(userId);
         dn.setDeliveryNoteNumber(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.PURCHASE_DELIVERY_NOTE, null, "GIRS", "PURCHASE_DELIVERY_NOTE"));
+        // bkz. canlı bulgu (kullanıcı) - SalesOrderToDeliveryNoteService#convert ile AYNI düzeltme;
+        // bu alanlar eskiden hiç taşınmıyordu (dönüşüm modalı hiç sormuyordu, validateFields de yoktu).
+        if (request != null) {
+            if (blank(request.getVehiclePlate()) != null) {
+                dn.setVehiclePlate(request.getVehiclePlate().trim());
+            }
+            if (blank(request.getCarrierTaxNumber()) != null) {
+                dn.setCarrierTaxNumber(request.getCarrierTaxNumber().trim());
+            }
+            if (blank(request.getCarrierTitle()) != null) {
+                dn.setCarrierTitle(request.getCarrierTitle().trim());
+            }
+            if (blank(request.getDriverName()) != null) {
+                dn.setDriverName(request.getDriverName().trim());
+            }
+            if (request.getActualShipDate() != null) {
+                dn.setActualShipDate(request.getActualShipDate());
+            }
+        }
 
         boolean anyLine = false;
         for (PurchaseOrderItem oi : order.getItems()) {
@@ -96,6 +131,7 @@ public class PurchaseOrderToDeliveryNoteService {
         if (!anyLine) {
             throw new BusinessRuleViolationException("Mal kabul edilecek kalan kalem yok (sipariş tamamen alınmış).");
         }
+        validateFields(companyId, dn);
 
         DeliveryNote saved = deliveryNoteService.create(dn);
         orderDeliveryNoteRepository.save(new PurchaseOrderDeliveryNote(order.getId(), saved.getId()));
@@ -183,6 +219,7 @@ public class PurchaseOrderToDeliveryNoteService {
         if (!anyLine) {
             throw new BusinessRuleViolationException("Mal kabul edilecek kalan kalem yok (siparişler tamamen alınmış).");
         }
+        validateFields(companyId, dn);
 
         DeliveryNote saved = deliveryNoteService.create(dn);
         for (PurchaseOrder order : orders) {
@@ -209,5 +246,9 @@ public class PurchaseOrderToDeliveryNoteService {
 
     private static String strip(BigDecimal v) {
         return nz(v).stripTrailingZeros().toPlainString();
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 }
