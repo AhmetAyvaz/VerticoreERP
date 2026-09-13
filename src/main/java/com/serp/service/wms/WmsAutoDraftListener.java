@@ -137,6 +137,12 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         WmsInboundItem it = new WmsInboundItem();
         it.setProductId(src.getProductId());
         it.setExpectedQty(src.getQuantity() == null ? BigDecimal.ZERO : src.getQuantity());
+        // bkz. PROGRESS madde 168 - canlı bulgu: İrsaliye kaleminde zaten biliniyorsa (örn. Mal
+        // Kabul irsaliyesinde tedarikçi lotu girilmişse) taşınır; depo görevlisi Mal Kabul
+        // ekranında düzeltebilir/doldurabilir.
+        it.setLotNo(src.getLotNo());
+        it.setSerialNo(src.getSerialNo());
+        it.setExpiryDate(src.getExpiryDate());
         return it;
     }
 
@@ -144,6 +150,9 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         WmsOutboundItem it = new WmsOutboundItem();
         it.setProductId(src.getProductId());
         it.setExpectedQty(src.getQuantity() == null ? BigDecimal.ZERO : src.getQuantity());
+        // bkz. PROGRESS madde 168 - kullanıcı önceden Lot No belirttiyse taşınır; boşsa dispatch()
+        // FEFO uygular.
+        it.setLotNo(src.getLotNo());
         return it;
     }
 

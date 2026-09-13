@@ -1,6 +1,7 @@
 package com.serp.web.wms;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,4 +23,14 @@ public class WmsInboundItemDto {
      * gerektiğini (SearchableSelect filtresi için) bildirir. */
     private Long warehouseId;
     private String warehouseName;
+    /** bkz. PROGRESS madde 168 - kaynak belgeden taşınır veya depo görevlisi Mal Kabul ekranında
+     * kabul miktarıyla birlikte girer (bkz. WmsInboundController#setAcceptedQuantity). */
+    private String lotNo;
+    private String serialNo;
+    private LocalDate productionDate;
+    private LocalDate expiryDate;
+    private String supplierBatchRef;
+    /** bkz. PROGRESS madde 168 - frontend'in lot/seri/SKT giriş alanlarını yalnızca gerçekten
+     * takipli üründe göstermesi için ("NONE" ise hiçbiri zorunlu değil). */
+    private String trackingType;
 }

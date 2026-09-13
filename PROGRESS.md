@@ -3721,6 +3721,62 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğrulandı: Dönüştür artık zorunlu alansız reddediyor/alanlarla başarılı oluyor; Stok Giriş
     Fişi artık Mal Kabul'e düşüyor (0→15, Mal Kabul tamamlanınca) ve depo filtresi doğru çalışıyor.
 
+- [x] **madde 168 — WMS staging mimarisinin (madde 163) doğurduğu 2 yeni bug: COGS maliyet
+      bayatlığı + lot/seri/SKT takibinin tamamen kaybolması** — **KAPANDI** (derin mimari
+      inceleme + canlı API+DB testiyle bulundu; kullanıcı: "düzelt sonra yine hata bulmaya odaklan
+      önceliğin stok ve depoyu etkileyen tüm alanlar hakkında açık yakalamak").
+  - **BUG 1 — Sevkiyat'a ertelenen Satış Faturası'nda COGS bayat maliyetle kesiliyordu.**
+    `SalesInvoiceService.postCogs()`, kalemin `unitCost` alanına bakar; bu alan normalde
+    `stockMovementService.recordOut()`'un dönüş değeriyle (gerçek hareketli-ortalama maliyet)
+    üzerine yazılır. Ancak staging açık bir depoda `deferredToWms=true` olduğunda `recordOut()`
+    HİÇ ÇAĞRILMIYOR (stok fiilen Sevkiyat tamamlanınca değişiyor) - dolayısıyla bu alan hiç
+    dokunulmadan, satırın oluşturulduğu andaki durgun değerinde kalıyordu. Canlı kanıt:
+    `purchasePrice=50` ile ürün oluşturulup OPENING fişiyle `movingAvgCost=80`'e getirildi,
+    stok Sevkiyat-ertelenen bir depoya taşındı, 4 adet doğrudan Satış Faturasıyla satıldı - SQL
+    ile doğrulanan `COGS_POSTED` yevmiyesi 200.00 (50×4, YANLIŞ) yazdı, olması gereken 320.00
+    (80×4) idi. Satın Alma tarafında SİMETRİK bir bug YOK (muhasebe her zaman faturanın kendi
+    `unitPrice`/`netTotal`'ini kullanır, stok hareketinden türetilmiş bir maliyete hiç bakmaz -
+    mimari olarak doğrulandı). **Düzeltme**: WMS'e ertelenen dalda, `ensureOutboundDraftForInvoice`
+    çağrılmadan hemen önce her kalemin `unitCost`'u ürünün ONAY ANINDAKİ gerçek
+    `movingAvgCost`'una (yoksa `purchasePrice`'a) proaktif olarak set edilir - WMS Sevkiyat
+    tamamlandığında faturaya geri dönüp bu alanı düzeltecek bir geri-bağ olmadığından, en
+    isabetli an budur.
+  - **BUG 2 — Staging'e ertelenen HER Mal Kabul/Sevkiyat'ta lot/seri/SKT bilgisi tamamen
+    kayboluyordu** — madde 141'de kurulan `WmsInboundItem`/`WmsOutboundItem` şemasında lot
+    alanları hiç yoktu; madde 163'ün (doğru) düzeltmesi, staging açık depolarda İrsaliye/Fatura/
+    Fiş'in KENDİ stok+lot bloğunu ATLADIĞI için, bu regresyonu ortaya çıkardı: lot/seri/SKT
+    takipli bir üründe staging'li bir depoya giriş/çıkış yapıldığında `stock_lots` tablosuna HİÇ
+    kayıt düşmüyordu (eskiden en azından çift sayılarak da olsa lot takibi çalışıyordu). **Kapsam
+    kasıtlı olarak dar tutuldu**: `DocumentChainService`'in tam "Bağlı Belgeler" grafiğine
+    dokunulmadı, yalnızca lot verisinin akışı düzeltildi.
+    - Yeni migration `V173__wms_lot_tracking.sql`: `wms_inbound_items`e `lot_no`/`serial_no`/
+      `production_date`/`expiry_date`/`supplier_batch_ref`; `wms_outbound_items`e `lot_no`/
+      `serial_no`/`expiry_date`.
+    - `WmsStagingGateService.InvoiceStagingLine` 7 alanlı hale getirildi (2 argümanlı kurucu
+      geriye dönük uyumluluk için korunur); 3 çağrı noktası (`PurchaseInvoiceService.confirmEfatura`,
+      `SalesInvoiceService.approve`, `StockVoucherService.approve`) artık kaynak kalemin (varsa)
+      lot/seri/SKT'sini taslağa taşıyor. `WmsAutoDraftListener` (İrsaliye kaynaklı taslaklar) aynı
+      şekilde güncellendi.
+    - `WmsInboundService.complete()` artık `StockLotService.receive()`'i çağırıyor (lot/seri/SKT
+      takipli üründe zorunlu-alan kontrolü dahil - eskiden staging'de bu kontrol sessizce
+      atlanıyordu); `WmsOutboundService.dispatch()` artık `StockLotService.issue()`'i çağırıp
+      (kaynak belgede Lot No belirtilmemişse FEFO) fiilen tüketilen lotu kaleme yazıyor - İrsaliye/
+      Fatura kalemleriyle BİREBİR AYNI desen.
+    - **Kaynak belgede lot bilgisi yoksa** (örn. tedarikçi e-Faturası lot belirtmiyor) depo
+      görevlisinin Mal Kabul ekranında bunu SONRADAN girebilmesi gerekiyordu -
+      `WmsInboundService.setAcceptedQuantity()` yeni bir overload'la lot/seri/tarih alanlarını da
+      kabul ediyor; `PUT /api/wms/inbound/{id}/items/{itemId}` gövdesi `Map<String,BigDecimal>`'dan
+      `Map<String,Object>`'e genişletildi (mixed-type: sayısal + string + ISO tarih). Frontend
+      `WmsInboundProcessPage.tsx`, kalemin `trackingType`'ına göre (yeni DTO alanı) koşullu
+      Lot/Seri/SKT giriş kutuları gösterir (yalnızca gerçekten takipli üründe; blur'da kaydeder).
+  - **Yeni testler**: `WmsLotTrackingStagingTest` (4 senaryo: kaynak belgeden taşınan lot Mal
+    Kabul'de gerçekten uygulanıyor; kaynakta eksik lot depo görevlisi tarafından Mal Kabul
+    ekranında tamamlanabiliyor; hiç girilmezse `StockLotService`'in zorunlu-alan hatası artık
+    staging'de de doğru tetikleniyor; Sevkiyat'ta FEFO ile doğru lot düşülüyor ve kaleme
+    yazılıyor), `SalesInvoiceStagingCogsCostTest` (staging'e ertelenen Satış Faturası onayında
+    kalemin `unitCost`'unun gerçek `movingAvgCost`'a güncellendiğini doğrular). Tam test suite
+    605 → 610 (5 yeni test) yeşil, sıfır regresyon.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

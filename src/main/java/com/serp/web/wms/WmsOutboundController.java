@@ -72,6 +72,7 @@ public class WmsOutboundController {
             it.setProductId(i.getProductId());
             it.setExpectedQty(i.getExpectedQty());
             it.setUnit(i.getUnit());
+            it.setLotNo(i.getLotNo());
             return it;
         }).toList();
         WmsOutboundHeader saved = service.create(principal.companyId(), principal.userId(), draft, items,
@@ -139,6 +140,9 @@ public class WmsOutboundController {
         dto.setUnit(it.getUnit() != null ? it.getUnit() : dto.getUnit());
         dto.setExpectedQty(it.getExpectedQty());
         dto.setShippedQty(it.getShippedQty());
+        dto.setLotNo(it.getLotNo());
+        dto.setSerialNo(it.getSerialNo());
+        dto.setExpiryDate(it.getExpiryDate());
         return dto;
     }
 

@@ -271,8 +271,11 @@ public class StockVoucherService {
         }
 
         if (deferInbound || deferOutbound) {
+            // bkz. PROGRESS madde 168 - Açılış Fişi kaleminde Lot No/SKT girildiyse Mal Kabul/
+            // Sevkiyat taslağına taşınır.
             var lines = v.getItems().stream()
-                    .map(it -> new WmsStagingGateService.InvoiceStagingLine(it.getProductId(), it.getQuantity()))
+                    .map(it -> new WmsStagingGateService.InvoiceStagingLine(it.getProductId(), it.getQuantity(),
+                            it.getLotNo(), null, null, it.getExpiryDate(), null))
                     .toList();
             if (deferInbound) {
                 wmsStagingGateService.ensureInboundDraftForInvoice(companyId, userId, wmsWarehouse,

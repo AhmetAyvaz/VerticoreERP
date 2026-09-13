@@ -1,5 +1,6 @@
 package com.serp.service.wms;
 
+import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseLocation;
@@ -10,6 +11,7 @@ import com.serp.domain.wms.WmsInboundHeader;
 import com.serp.domain.wms.WmsInboundItem;
 import com.serp.domain.wms.WmsInboundStatus;
 import com.serp.repository.ProductBarcodeRepository;
+import com.serp.repository.ProductRepository;
 import com.serp.repository.WarehouseLocationRepository;
 import com.serp.repository.WarehouseRepository;
 import com.serp.repository.WmsDocumentRelationRepository;
@@ -17,6 +19,7 @@ import com.serp.repository.WmsInboundHeaderRepository;
 import com.serp.repository.WmsInboundItemRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.StockLotService;
 import com.serp.service.StockMovementService;
 import com.serp.service.WarehouseLocationService;
 import java.math.BigDecimal;
@@ -51,6 +54,8 @@ public class WmsInboundService {
     private final StockMovementService stockMovementService;
     private final ProductBarcodeRepository productBarcodeRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final ProductRepository productRepository;
+    private final StockLotService stockLotService;
 
     public WmsInboundService(
             WmsInboundHeaderRepository headerRepository,
@@ -61,7 +66,9 @@ public class WmsInboundService {
             WarehouseLocationService warehouseLocationService,
             StockMovementService stockMovementService,
             ProductBarcodeRepository productBarcodeRepository,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            ProductRepository productRepository,
+            StockLotService stockLotService) {
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -71,6 +78,8 @@ public class WmsInboundService {
         this.stockMovementService = stockMovementService;
         this.productBarcodeRepository = productBarcodeRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.productRepository = productRepository;
+        this.stockLotService = stockLotService;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -145,6 +154,16 @@ public class WmsInboundService {
     /** MANUAL modda kullanıcının klavyeden girdiği kesin (mutlak) kabul miktarı. */
     @Transactional
     public WmsInboundHeader setAcceptedQuantity(Long companyId, Long headerId, Long itemId, BigDecimal quantity) {
+        return setAcceptedQuantity(companyId, headerId, itemId, quantity, null, null, null, null, null);
+    }
+
+    /** bkz. PROGRESS madde 168 - canlı bulgu: lot/seri/SKT takipli bir ürün, kaynak belgede bu
+     * bilgi yoksa depo görevlisi Mal Kabul ekranında kabul miktarıyla BİRLİKTE girebilsin diye
+     * (aksi halde {@link #complete} lot zorunluluğunu buraya kadar hiç sormadan reddederdi). */
+    @Transactional
+    public WmsInboundHeader setAcceptedQuantity(Long companyId, Long headerId, Long itemId, BigDecimal quantity,
+            String lotNo, String serialNo, java.time.LocalDate productionDate, java.time.LocalDate expiryDate,
+            String supplierBatchRef) {
         WmsInboundHeader h = get(companyId, headerId);
         requirePending(h);
         if (h.getEntryType() == WmsEntryType.BARCODE) {
@@ -156,6 +175,21 @@ public class WmsInboundService {
         WmsInboundItem item = h.getItems().stream().filter(it -> it.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
         item.setAcceptedQty(quantity);
+        if (lotNo != null && !lotNo.isBlank()) {
+            item.setLotNo(lotNo);
+        }
+        if (serialNo != null && !serialNo.isBlank()) {
+            item.setSerialNo(serialNo);
+        }
+        if (productionDate != null) {
+            item.setProductionDate(productionDate);
+        }
+        if (expiryDate != null) {
+            item.setExpiryDate(expiryDate);
+        }
+        if (supplierBatchRef != null && !supplierBatchRef.isBlank()) {
+            item.setSupplierBatchRef(supplierBatchRef);
+        }
         itemRepository.save(item);
         return get(companyId, headerId);
     }
@@ -202,6 +236,15 @@ public class WmsInboundService {
             }
             stockMovementService.recordIn(companyId, it.getProductId(), h.getWarehouseId(),
                     StockMovementType.WMS_KABUL, h.getId(), it.getAcceptedQty(), BigDecimal.ZERO);
+            // bkz. PROGRESS madde 168 - canlı bulgu: lot/seri/SKT takipli ürünlerde bu çağrı
+            // eskiden hiç yapılmıyordu (staging'e ertelenen mal kabullerinde lot bilgisi tamamen
+            // kayboluyordu) - kaynak belgeden taşınan veya depo görevlisinin (setAcceptedQuantity
+            // ile birlikte) girdiği lot/seri/SKT burada, GERÇEK giriş anında uygulanır.
+            Product product = productRepository.findById(it.getProductId()).orElse(null);
+            if (stockLotService.isTracked(product)) {
+                stockLotService.receive(companyId, product, h.getWarehouseId(), it.getAcceptedQty(),
+                        it.getLotNo(), it.getSerialNo(), it.getProductionDate(), it.getExpiryDate(), it.getSupplierBatchRef());
+            }
             if (stagingLocationId != null) {
                 warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty());
             }

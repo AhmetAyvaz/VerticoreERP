@@ -452,9 +452,12 @@ public class PurchaseInvoiceService {
                 }
             }
         } else if (deferredToWms) {
+            // bkz. PROGRESS madde 168 - Satın Alma Faturası kaleminde zaten biliniyorsa (tedarikçi
+            // e-Faturasında/manuel girişte belirtilmişse) lot/seri/SKT Mal Kabul taslağına taşınır.
             var lines = invoice.getItems().stream()
                     .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
-                            it.getProductId(), baseUnitQuantity(it)))
+                            it.getProductId(), baseUnitQuantity(it), it.getLotNo(), it.getSerialNo(),
+                            it.getProductionDate(), it.getExpiryDate(), it.getSupplierBatchRef()))
                     .toList();
             wmsStagingGateService.ensureInboundDraftForInvoice(invoice.getCompanyId(), confirmedByUserId, warehouse,
                     DocumentChainService.PURCHASE_INVOICE, invoice.getId(),

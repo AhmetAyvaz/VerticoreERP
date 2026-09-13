@@ -2,6 +2,7 @@ package com.serp.domain.wms;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -37,4 +38,23 @@ public class WmsInboundItem {
     /** Lokasyon Yerleştirme (/wms/putaway) tamamlanınca doldurulur; NULL = staging'de bekliyor. */
     @Column(name = "target_location_id")
     private Long targetLocationId;
+
+    /** bkz. PROGRESS madde 168 - canlı bulgu: kaynak İrsaliye/Fatura kaleminden taşınır (biliniyorsa)
+     * veya depo görevlisi Mal Kabul ekranında girer; {@link WmsInboundService#complete} bunu
+     * {@code StockLotService#receive}'e uygular (eskiden bu alanlar hiç yoktu, lot bilgisi
+     * staging'e ertelenen mal kabullerinde tamamen kayboluyordu). */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+
+    @Column(name = "serial_no", length = 60)
+    private String serialNo;
+
+    @Column(name = "production_date")
+    private LocalDate productionDate;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
+
+    @Column(name = "supplier_batch_ref", length = 60)
+    private String supplierBatchRef;
 }

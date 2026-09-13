@@ -13,6 +13,7 @@ import com.serp.security.CurrentUser;
 import com.serp.service.DocumentChainService;
 import com.serp.service.wms.WmsInboundService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -75,6 +76,11 @@ public class WmsInboundController {
             it.setProductId(i.getProductId());
             it.setExpectedQty(i.getExpectedQty());
             it.setUnit(i.getUnit());
+            it.setLotNo(i.getLotNo());
+            it.setSerialNo(i.getSerialNo());
+            it.setProductionDate(i.getProductionDate());
+            it.setExpiryDate(i.getExpiryDate());
+            it.setSupplierBatchRef(i.getSupplierBatchRef());
             return it;
         }).toList();
         WmsInboundHeader saved = service.create(principal.companyId(), principal.userId(), draft, items,
@@ -88,10 +94,20 @@ public class WmsInboundController {
         return ResponseEntity.noContent().build();
     }
 
+    // bkz. PROGRESS madde 168 - canlı bulgu: Map<String, BigDecimal> yalnız sayısal alan taşıyabilirdi;
+    // depo görevlisinin kabul miktarıyla BİRLİKTE lot/seri/SKT girebilmesi için Map<String, Object>'e
+    // geçildi (tarihler ISO "yyyy-MM-dd" string olarak gelir).
     @PutMapping("/{id}/items/{itemId}")
-    public WmsInboundHeaderDto setAcceptedQuantity(@PathVariable Long id, @PathVariable Long itemId, @RequestBody Map<String, BigDecimal> body) {
+    public WmsInboundHeaderDto setAcceptedQuantity(@PathVariable Long id, @PathVariable Long itemId, @RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
-        return toDto(service.setAcceptedQuantity(companyId, id, itemId, body.get("acceptedQty")));
+        BigDecimal acceptedQty = body.get("acceptedQty") == null ? null : new BigDecimal(body.get("acceptedQty").toString());
+        String lotNo = (String) body.get("lotNo");
+        String serialNo = (String) body.get("serialNo");
+        LocalDate productionDate = body.get("productionDate") == null ? null : LocalDate.parse(body.get("productionDate").toString());
+        LocalDate expiryDate = body.get("expiryDate") == null ? null : LocalDate.parse(body.get("expiryDate").toString());
+        String supplierBatchRef = (String) body.get("supplierBatchRef");
+        return toDto(service.setAcceptedQuantity(companyId, id, itemId, acceptedQty, lotNo, serialNo, productionDate,
+                expiryDate, supplierBatchRef));
     }
 
     @PostMapping("/{id}/scan")
@@ -161,6 +177,7 @@ public class WmsInboundController {
             if (it.getUnit() == null) {
                 dto.setUnit(p.getUnit());
             }
+            dto.setTrackingType(p.getTrackingType());
         });
         dto.setUnit(it.getUnit() != null ? it.getUnit() : dto.getUnit());
         dto.setExpectedQty(it.getExpectedQty());
@@ -170,6 +187,11 @@ public class WmsInboundController {
             warehouseLocationRepository.findById(it.getTargetLocationId())
                     .map(WarehouseLocation::getCode).ifPresent(dto::setTargetLocationCode);
         }
+        dto.setLotNo(it.getLotNo());
+        dto.setSerialNo(it.getSerialNo());
+        dto.setProductionDate(it.getProductionDate());
+        dto.setExpiryDate(it.getExpiryDate());
+        dto.setSupplierBatchRef(it.getSupplierBatchRef());
         return dto;
     }
 

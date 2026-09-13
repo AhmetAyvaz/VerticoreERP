@@ -1,5 +1,6 @@
 package com.serp.service.wms;
 
+import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseLocation;
@@ -10,6 +11,7 @@ import com.serp.domain.wms.WmsOutboundHeader;
 import com.serp.domain.wms.WmsOutboundItem;
 import com.serp.domain.wms.WmsOutboundStatus;
 import com.serp.repository.DriverRepository;
+import com.serp.repository.ProductRepository;
 import com.serp.repository.WarehouseLocationRepository;
 import com.serp.repository.WarehouseRepository;
 import com.serp.repository.WmsDocumentRelationRepository;
@@ -17,6 +19,7 @@ import com.serp.repository.WmsOutboundHeaderRepository;
 import com.serp.repository.WmsOutboundItemRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.StockLotService;
 import com.serp.service.StockMovementService;
 import com.serp.service.WarehouseLocationService;
 import java.math.BigDecimal;
@@ -46,6 +49,8 @@ public class WmsOutboundService {
     private final StockMovementService stockMovementService;
     private final DriverRepository driverRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
+    private final ProductRepository productRepository;
+    private final StockLotService stockLotService;
 
     public WmsOutboundService(
             WmsOutboundHeaderRepository headerRepository,
@@ -56,7 +61,9 @@ public class WmsOutboundService {
             WarehouseLocationService warehouseLocationService,
             StockMovementService stockMovementService,
             DriverRepository driverRepository,
-            DocumentNumberGenerator documentNumberGenerator) {
+            DocumentNumberGenerator documentNumberGenerator,
+            ProductRepository productRepository,
+            StockLotService stockLotService) {
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -66,6 +73,8 @@ public class WmsOutboundService {
         this.stockMovementService = stockMovementService;
         this.driverRepository = driverRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.productRepository = productRepository;
+        this.stockLotService = stockLotService;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -158,9 +167,21 @@ public class WmsOutboundService {
 
         for (WmsOutboundItem it : h.getItems()) {
             it.setShippedQty(it.getExpectedQty());
-            itemRepository.save(it);
             stockMovementService.recordOut(companyId, it.getProductId(), h.getWarehouseId(),
                     StockMovementType.WMS_SEVKIYAT, h.getId(), it.getShippedQty(), BigDecimal.ZERO);
+            // bkz. PROGRESS madde 168 - canlı bulgu: lot/seri/SKT takipli ürünlerde bu çağrı eskiden
+            // hiç yapılmıyordu (staging'e ertelenen sevkiyatlarda lot düşümü tamamen kayboluyordu) -
+            // İrsaliye/Fatura kalemleriyle AYNI "FEFO + ilk tüketilen lotu kaleme yaz" deseni.
+            Product product = productRepository.findById(it.getProductId()).orElse(null);
+            if (stockLotService.isTracked(product)) {
+                var consumed = stockLotService.issue(companyId, product, h.getWarehouseId(), it.getShippedQty(), it.getLotNo());
+                if (!consumed.isEmpty()) {
+                    it.setLotNo(consumed.get(0).lotNo());
+                    it.setSerialNo(consumed.get(0).serialNo());
+                    it.setExpiryDate(consumed.get(0).expiryDate());
+                }
+            }
+            itemRepository.save(it);
             if (stagingLocationId != null) {
                 warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getShippedQty().negate());
             }

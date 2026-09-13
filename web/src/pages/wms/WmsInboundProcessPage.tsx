@@ -7,6 +7,12 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
+/** bkz. PROGRESS madde 168 - lot/parti/seri/SKT takipli üründe bu bilgi kaynak belgede zaten
+ * yoksa depo görevlisi burada, kabul miktarıyla birlikte girer (aksi halde `complete()`
+ * StockLotService'in zorunlu-alan kontrolüyle reddeder). */
+type LotEdit = { lotNo: string; serialNo: string; productionDate: string; expiryDate: string; supplierBatchRef: string }
+const emptyLotEdit: LotEdit = { lotNo: '', serialNo: '', productionDate: '', expiryDate: '', supplierBatchRef: '' }
+
 /** bkz. StockCountingScannerPage.tsx (madde 87) - AYNI Web Audio API bip senteziyle. */
 function playTone(frequency: number, durationSeconds: number) {
   try {
@@ -45,9 +51,28 @@ export function WmsInboundProcessPage() {
   const [barcodeInput, setBarcodeInput] = useState('')
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [lotEdits, setLotEdits] = useState<Record<number, LotEdit>>({})
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const load = () => apiClient.get<WmsInboundHeader>(`/api/wms/inbound/${id}`).then((res) => setHeader(res.data))
+  const load = () =>
+    apiClient.get<WmsInboundHeader>(`/api/wms/inbound/${id}`).then((res) => {
+      setHeader(res.data)
+      setLotEdits((prev) => {
+        const next = { ...prev }
+        res.data.items.forEach((it) => {
+          if (it.id != null && !next[it.id]) {
+            next[it.id] = {
+              lotNo: it.lotNo ?? '',
+              serialNo: it.serialNo ?? '',
+              productionDate: it.productionDate ?? '',
+              expiryDate: it.expiryDate ?? '',
+              supplierBatchRef: it.supplierBatchRef ?? '',
+            }
+          }
+        })
+        return next
+      })
+    })
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,6 +104,24 @@ export function WmsInboundProcessPage() {
     const qty = value === '' ? 0 : Number(value)
     if (Number.isNaN(qty) || qty < 0) return
     const res = await apiClient.put<WmsInboundHeader>(`/api/wms/inbound/${id}/items/${itemId}`, { acceptedQty: qty })
+    setHeader(res.data)
+  }
+
+  const updateLotEditField = (itemId: number, field: keyof LotEdit, value: string) => {
+    setLotEdits((prev) => ({ ...prev, [itemId]: { ...(prev[itemId] ?? emptyLotEdit), [field]: value } }))
+  }
+
+  const saveLotEdit = async (item: NonNullable<WmsInboundHeader['items']>[number]) => {
+    if (item.id == null) return
+    const edit = lotEdits[item.id] ?? emptyLotEdit
+    const res = await apiClient.put<WmsInboundHeader>(`/api/wms/inbound/${id}/items/${item.id}`, {
+      acceptedQty: item.acceptedQty ?? 0,
+      lotNo: edit.lotNo || null,
+      serialNo: edit.serialNo || null,
+      productionDate: edit.productionDate || null,
+      expiryDate: edit.expiryDate || null,
+      supplierBatchRef: edit.supplierBatchRef || null,
+    })
     setHeader(res.data)
   }
 
@@ -157,26 +200,69 @@ export function WmsInboundProcessPage() {
               <th style={{ textAlign: 'center' }}>Birim</th>
               <th style={{ textAlign: 'center' }}>Beklenen Miktar</th>
               <th style={{ textAlign: 'center' }}>Kabul Edilen Miktar</th>
+              <th>Lot/Seri/SKT</th>
             </tr>
           </thead>
           <tbody>
-            {header.items.map((it) => (
-              <tr key={it.id}>
-                <td>{it.productName ?? `#${it.productId}`}</td>
-                <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
-                <td style={{ textAlign: 'center' }}>{it.expectedQty}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <input
-                    type="number"
-                    min={0}
-                    disabled={isBarcode}
-                    value={it.acceptedQty ?? 0}
-                    onChange={(e) => setAcceptedQty(it.id!, e.target.value)}
-                    style={{ width: '6rem', textAlign: 'center' }}
-                  />
-                </td>
-              </tr>
-            ))}
+            {header.items.map((it) => {
+              const tracked = it.trackingType && it.trackingType !== 'NONE'
+              const edit = (it.id != null && lotEdits[it.id]) || emptyLotEdit
+              return (
+                <tr key={it.id}>
+                  <td>{it.productName ?? `#${it.productId}`}</td>
+                  <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
+                  <td style={{ textAlign: 'center' }}>{it.expectedQty}</td>
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={isBarcode}
+                      value={it.acceptedQty ?? 0}
+                      onChange={(e) => setAcceptedQty(it.id!, e.target.value)}
+                      style={{ width: '6rem', textAlign: 'center' }}
+                    />
+                  </td>
+                  <td>
+                    {!tracked ? (
+                      <span className="form-hint">-</span>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                        {(it.trackingType === 'LOT' || it.trackingType === 'LOT_EXPIRY') && (
+                          <input
+                            type="text"
+                            placeholder="Lot/Parti No *"
+                            value={edit.lotNo}
+                            onChange={(e) => updateLotEditField(it.id!, 'lotNo', e.target.value)}
+                            onBlur={() => saveLotEdit(it)}
+                            style={{ width: '9rem' }}
+                          />
+                        )}
+                        {it.trackingType === 'SERIAL' && (
+                          <input
+                            type="text"
+                            placeholder="Seri No *"
+                            value={edit.serialNo}
+                            onChange={(e) => updateLotEditField(it.id!, 'serialNo', e.target.value)}
+                            onBlur={() => saveLotEdit(it)}
+                            style={{ width: '9rem' }}
+                          />
+                        )}
+                        {it.trackingType === 'LOT_EXPIRY' && (
+                          <input
+                            type="date"
+                            title="Son Kullanma Tarihi *"
+                            value={edit.expiryDate}
+                            onChange={(e) => updateLotEditField(it.id!, 'expiryDate', e.target.value)}
+                            onBlur={() => saveLotEdit(it)}
+                            style={{ width: '9.5rem' }}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

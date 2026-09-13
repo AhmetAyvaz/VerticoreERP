@@ -82,6 +82,14 @@ public class WmsStagingGateService {
                     WmsInboundItem it = new WmsInboundItem();
                     it.setProductId(l.productId());
                     it.setExpectedQty(l.quantity());
+                    // bkz. PROGRESS madde 168 - kaynak belgede zaten biliniyorsa (örn. Satın Alma
+                    // Faturasında girilmiş Lot/SKT) Mal Kabul taslağına taşınır; depo görevlisi
+                    // Mal Kabul ekranında da düzeltebilir/doldurabilir.
+                    it.setLotNo(l.lotNo());
+                    it.setSerialNo(l.serialNo());
+                    it.setProductionDate(l.productionDate());
+                    it.setExpiryDate(l.expiryDate());
+                    it.setSupplierBatchRef(l.supplierBatchRef());
                     return it;
                 })
                 .toList();
@@ -108,6 +116,9 @@ public class WmsStagingGateService {
                     WmsOutboundItem it = new WmsOutboundItem();
                     it.setProductId(l.productId());
                     it.setExpectedQty(l.quantity());
+                    // bkz. PROGRESS madde 168 - kullanıcı önceden Lot No belirttiyse taşınır; boşsa
+                    // WmsOutboundService#dispatch FEFO uygular.
+                    it.setLotNo(l.lotNo());
                     return it;
                 })
                 .toList();
@@ -152,5 +163,13 @@ public class WmsStagingGateService {
         }
     }
 
-    public record InvoiceStagingLine(Long productId, BigDecimal quantity) {}
+    /** bkz. PROGRESS madde 168 - lot/seri/SKT alanları opsiyoneldir; kaynak belge tipine göre
+     * hangileri doluyor değişir (bkz. çağrı noktaları). 2 argümanlı kurucu geriye dönük uyumluluk
+     * için korunur (lot bilgisi olmayan/uygulanamayan çağrılar). */
+    public record InvoiceStagingLine(Long productId, BigDecimal quantity, String lotNo, String serialNo,
+            java.time.LocalDate productionDate, java.time.LocalDate expiryDate, String supplierBatchRef) {
+        public InvoiceStagingLine(Long productId, BigDecimal quantity) {
+            this(productId, quantity, null, null, null, null, null);
+        }
+    }
 }

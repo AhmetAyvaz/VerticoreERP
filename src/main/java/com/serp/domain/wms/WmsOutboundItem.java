@@ -2,6 +2,7 @@ package com.serp.domain.wms;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -33,4 +34,17 @@ public class WmsOutboundItem {
 
     @Column(length = 20)
     private String unit;
+
+    /** bkz. PROGRESS madde 168 - canlı bulgu: kullanıcı önceden Lot No belirttiyse (opsiyonel,
+     * boşsa {@link WmsOutboundService#dispatch} FEFO uygular) buraya taşınır; sevk tamamlanınca
+     * fiilen TÜKETİLEN ilk lotun bilgisiyle üzerine yazılır (İrsaliye/Fatura kalemleriyle AYNI
+     * "ilk tüketilen lot" basitleştirmesi - çoklu lot bölünmesi burada da izlenmez). */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+
+    @Column(name = "serial_no", length = 60)
+    private String serialNo;
+
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
 }

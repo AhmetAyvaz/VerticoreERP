@@ -275,9 +275,30 @@ public class SalesInvoiceService {
                 }
             }
         } else if (deferredToWms) {
+            // bkz. canlı bulgu (kullanıcı) - COGS (aşağıdaki postCogs) item.getUnitCost()'a bakar;
+            // recordOut() burada HİÇ çağrılmadığından (Sevkiyat'a ertelendi) bu alan normalde
+            // olduğu gibi GERÇEK maliyetle üzerine YAZILMIYORDU, satırın oluşturulduğu andaki
+            // durgun product.purchasePrice snapshot'ında (StockVoucherService#positive ile AYNI
+            // güncel-hareketli-ortalama-öncelikli mantık) kalıp COGS'u yanlış tutarla kesiyordu.
+            // Sevkiyat GERÇEKTEN tamamlandığında bile bu alana geri dönüp düzeltmenin bir yolu
+            // olmadığından (WmsOutboundService'in fatura kalemine geri bağı yok), en isabetli an
+            // burasıdır - ONAY ANINDAKİ güncel hareketli ortalama maliyet kullanılır.
+            for (InvoiceItem item : invoice.getItems()) {
+                Product costProduct = productRepository.findById(item.getProductId()).orElse(null);
+                if (costProduct != null) {
+                    BigDecimal current = costProduct.getMovingAvgCost() != null && costProduct.getMovingAvgCost().signum() > 0
+                            ? costProduct.getMovingAvgCost() : costProduct.getPurchasePrice();
+                    if (current != null && current.signum() > 0) {
+                        item.setUnitCost(current);
+                    }
+                }
+            }
+            // bkz. PROGRESS madde 168 - kullanıcı fatura kaleminde önceden Lot No belirttiyse
+            // Sevkiyat taslağına taşınır (boşsa WmsOutboundService#dispatch FEFO uygular).
             var lines = invoice.getItems().stream()
                     .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
-                            it.getProductId(), baseUnitQuantity(it)))
+                            it.getProductId(), baseUnitQuantity(it), it.getLotNo(), it.getSerialNo(),
+                            null, it.getExpiryDate(), null))
                     .toList();
             wmsStagingGateService.ensureOutboundDraftForInvoice(invoice.getCompanyId(), approvedByUserId, wmsWarehouse,
                     DocumentChainService.SALES_INVOICE, invoice.getId(),

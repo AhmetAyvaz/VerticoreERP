@@ -1,6 +1,7 @@
 package com.serp.web.wms;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -16,4 +17,9 @@ public class WmsOutboundItemDto {
     private String unit;
     private BigDecimal expectedQty;
     private BigDecimal shippedQty;
+    /** bkz. PROGRESS madde 168 - kullanıcı önceden belirtmişse taşınır; sevk tamamlanınca fiilen
+     * tüketilen ilk lotun bilgisiyle üzerine yazılır. */
+    private String lotNo;
+    private String serialNo;
+    private LocalDate expiryDate;
 }

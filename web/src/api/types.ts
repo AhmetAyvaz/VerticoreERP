@@ -2762,6 +2762,15 @@ export interface WmsInboundItem {
   /** Yalnızca `/api/wms/inbound/putaway/pending` ucunda doldurulur. */
   warehouseId?: number
   warehouseName?: string
+  /** bkz. PROGRESS madde 168 - kaynak belgeden taşınır veya depo görevlisi Mal Kabul ekranında
+   * kabul miktarıyla birlikte girer; `trackingType` "NONE" değilse bu alanlardan ilgilisi
+   * zorunludur (LOT/LOT_EXPIRY → lotNo, SERIAL → serialNo, LOT_EXPIRY → ayrıca expiryDate). */
+  lotNo?: string
+  serialNo?: string
+  productionDate?: string
+  expiryDate?: string
+  supplierBatchRef?: string
+  trackingType?: 'NONE' | 'LOT' | 'LOT_EXPIRY' | 'SERIAL'
 }
 
 export interface WmsInboundHeader {
@@ -2790,6 +2799,11 @@ export interface WmsOutboundItem {
   unit?: string
   expectedQty: number
   shippedQty?: number
+  /** bkz. PROGRESS madde 168 - kullanıcı önceden belirtmişse taşınır (boşsa sevk tamamlanınca
+   * FEFO ile seçilir); sevk sonrası fiilen tüketilen lotla üzerine yazılır. */
+  lotNo?: string
+  serialNo?: string
+  expiryDate?: string
 }
 
 export interface WmsOutboundHeader {
