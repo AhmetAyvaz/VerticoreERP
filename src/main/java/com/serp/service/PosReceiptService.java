@@ -51,6 +51,7 @@ public class PosReceiptService {
     private final com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository;
     private final JournalPostingService journalPostingService;
     private final com.serp.repository.PosShiftRepository posShiftRepository;
+    private final WarehouseLocationService warehouseLocationService;
 
     public PosReceiptService(
             PosReceiptRepository posReceiptRepository,
@@ -63,7 +64,8 @@ public class PosReceiptService {
             SystemParameterService systemParameterService,
             com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository,
             JournalPostingService journalPostingService,
-            com.serp.repository.PosShiftRepository posShiftRepository) {
+            com.serp.repository.PosShiftRepository posShiftRepository,
+            WarehouseLocationService warehouseLocationService) {
         this.posShiftRepository = posShiftRepository;
         this.posReceiptRepository = posReceiptRepository;
         this.posReceiptItemRepository = posReceiptItemRepository;
@@ -75,6 +77,7 @@ public class PosReceiptService {
         this.systemParameterService = systemParameterService;
         this.posReceiptPaymentRepository = posReceiptPaymentRepository;
         this.journalPostingService = journalPostingService;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     private static final java.util.Set<String> POS_METHODS =
@@ -240,6 +243,11 @@ public class PosReceiptService {
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
             stockMovementService.recordOut(
                     companyId, item.getProductId(), saved.getWarehouseId(), StockMovementType.POS_CIKIS, saved.getId(), item.getQuantity(), product.getPurchasePrice());
+            // bkz. PROGRESS madde 199 - canlı bulgu (bug-hunting fork'u, 28. tur): lokasyon takipli
+            // bir depoda bu çağrı eskiden hiç yapılmıyordu - stock_by_location POS satışlarında
+            // kalıcı olarak senkron dışı kalıyordu (madde 171'in kurduğu AYNI desen).
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, saved.getWarehouseId(), item.getProductId(), item.getQuantity().negate());
             // bkz. PROGRESS madde 193 - canlı bulgu: lot/seri takipli üründe bu çağrı eskiden hiç
             // yapılmıyordu - stock_lots kalıcı olarak senkron dışı kalıyordu. İrsaliye/Fatura
             // kalemleriyle AYNI desen (bkz. SalesInvoiceService#approve).
@@ -389,6 +397,9 @@ public class PosReceiptService {
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
             stockMovementService.recordIn(
                     companyId, item.getProductId(), receipt.getWarehouseId(), StockMovementType.POS_IPTAL, receipt.getId(), item.getQuantity(), product.getPurchasePrice());
+            // bkz. PROGRESS madde 199 - create()'in AYNI eksikliği iptalde de vardı - simetrik geri alma.
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, receipt.getWarehouseId(), item.getProductId(), item.getQuantity());
             // bkz. PROGRESS madde 193 - canlı bulgu: create()'in issue()'ıyla SİMETRİK receive()
             // burada hiç çağrılmıyordu - fiş iptalinde current_stock doğru geri artsa da
             // stock_lots kalıcı olarak eksik kalıyordu.

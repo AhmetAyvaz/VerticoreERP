@@ -44,6 +44,7 @@ public class StockTransferService {
     private final StockMovementService stockMovementService;
     private final DocumentNumberingService documentNumberingService;
     private final StockLotService stockLotService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public StockTransferService(
             StockTransferRepository stockTransferRepository,
@@ -51,13 +52,15 @@ public class StockTransferService {
             ProductRepository productRepository,
             StockMovementService stockMovementService,
             DocumentNumberingService documentNumberingService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            WarehouseLocationService warehouseLocationService) {
         this.stockTransferRepository = stockTransferRepository;
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
         this.documentNumberingService = documentNumberingService;
         this.stockLotService = stockLotService;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     @Transactional
@@ -123,6 +126,16 @@ public class StockTransferService {
             stockMovementService.recordIn(
                     companyId, item.getProductId(), targetWarehouse.getId(), StockMovementType.TRANSFER_IN,
                     saved.getId(), item.getQuantity(), item.getUnitCost());
+            // bkz. PROGRESS madde 199 - canlı bulgu (bug-hunting fork'u, 28. tur): madde 171'in
+            // kurduğu "her stok hareketinin yanında stock_by_location de güncellenir" deseni bu
+            // serviste hiç uygulanmamıştı - lokasyon takipli bir depoda transfer sonrası GENEL
+            // lokasyon kaynak depoda hep fazla, hedef depoda hiç oluşmamış görünüyordu (kalıcı,
+            // kendi kendine düzelmeyen sapma - StockVoucherService'in TRANSFER tipinde zaten var
+            // olan AYNI çağrı burada da uygulanır).
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, sourceWarehouse.getId(), item.getProductId(), item.getQuantity().negate());
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, targetWarehouse.getId(), item.getProductId(), item.getQuantity());
             // bkz. PROGRESS madde 190 - canlı bulgu (bug-hunting fork'u, 20. tur): bu servis lot
             // takipli üründe stock_lots'a hiç dokunmuyordu - şirket geneli toplam ve stok
             // hareketleri doğru olsa da hangi depoda hangi partinin olduğu asla güncellenmiyordu
@@ -164,6 +177,11 @@ public class StockTransferService {
             stockMovementService.recordOut(
                     companyId, item.getProductId(), transfer.getTargetWarehouseId(), StockMovementType.TRANSFER_IPTAL,
                     transfer.getId(), item.getQuantity(), item.getUnitCost());
+            // bkz. PROGRESS madde 199 - create()'in AYNI eksikliği iptalde de vardı - simetrik geri alma.
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, transfer.getSourceWarehouseId(), item.getProductId(), item.getQuantity());
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, transfer.getTargetWarehouseId(), item.getProductId(), item.getQuantity().negate());
             // bkz. PROGRESS madde 190 - canlı bulgu: create()'in AYNI eksikliği iptalde de vardı -
             // GERÇEKTEN taşınan parti (item.getLotNo()/getExpiryDate(), create() anında yazıldı)
             // hedeften geri çekilip kaynağa yazılır.

@@ -4754,6 +4754,44 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (staging KAPALI depo) sıfır regresyonla geçmeye devam ediyor - normal depoda davranış
     değişmedi. Tam test suite doğrulandı.
 
+- [x] **madde 199 — bug-hunting fork'u (28. tur): `StockTransferService` ve `PosReceiptService`,
+      madde 171'in kurduğu "her stok hareketinin yanında `stock_by_location` de güncellenir"
+      desenini hiç uygulamıyordu** — **KAPANDI** (Bug 1+2; Bug 3 aşağıda ayrı not).
+  - **BUG (ORTA) — İki serviste `stockMovementService.recordIn/recordOut` çağrılarının yanında
+    `warehouseLocationService.adjustBalanceIfLocationRequired(...)` HİÇ çağrılmıyordu.**
+    `products.current_stock` (şirket geneli toplam) her iki serviste de doğru kalıyordu, ama
+    lokasyon takipli (`isLocationRequired=true`) bir depoda `stock_by_location`'daki "GENEL"
+    lokasyon bakiyesi kalıcı, kendi kendine düzelmeyen şekilde senkron dışı kalıyordu - depo
+    transferinde kaynak depoda fazla, hedef depoda hiç oluşmamış görünüyordu; POS satışında
+    satılan ürün GENEL lokasyondan hiç düşmüyordu. Diğer tüm stok hareketi servisleri (İrsaliye,
+    Fatura, Stok Fişi, WMS) bu çağrıyı zaten madde 171'den beri yapıyordu - yalnızca bu iki servis
+    (biri "deprecated ama canlı erişilebilir" Depo Transfer Fişi, diğeri POS Terminali) dışarıda
+    kalmıştı.
+  - **Düzeltme**: `StockTransferService`'e (`create()`+`cancel()`, kaynak/hedef simetrik) ve
+    `PosReceiptService`'e (`create()`+`cancel()`) `WarehouseLocationService` enjekte edilip
+    ilgili `recordIn`/`recordOut` çağrılarının hemen yanına `adjustBalanceIfLocationRequired(...)`
+    eklendi - diğer servislerdeki AYNI, zaten kanıtlanmış desen.
+  - Yeni test (`Madde199LocationSyncGapsTest`, 2 senaryo): lokasyon takipli iki depo arasında
+    transfer sonrası GENEL lokasyon bakiyesinin her iki depoda da doğru güncellendiği ve iptalde
+    geri döndüğü; lokasyon takipli depoda POS satışı sonrası GENEL lokasyon bakiyesinin düştüğü ve
+    fiş iptalinde geri arttığı. Tam test suite doğrulandı (685 test; iki "kırmızı" görünen sonuç
+    madde 199 ile ilgisiz olduğu doğrulanarak elendi: `EdefterSigningF7IntegrationTest` kısıtlı
+    test-heap'i nedeniyle OOM ile context yükleyemedi - yeterli heap'le ayrı çalıştırıldığında 5/5
+    geçti; `ParameterCatalogConsistencyTest.catalogDefaultEqualsSeededValue` paylaşılan geliştirme
+    DB'sinde bilinçli olarak `ALLOW`'a ayarlı `INV_ALLOW_NEGATIVE_STOCK`'un katalog varsayılanıyla
+    - `WARN_AND_ALLOW` - uyuşmaması, madde 199'dan önce de var olan, kod dışı bir veri durumu).
+  - **Bilinçli kapsam dışı / açık bulgu (Bug 3, aynı fork turu)**: `StockCountingService`'in madde
+    179'da kurduğu tasarımı - onay anındaki farkı `stock_counting_opening_balances`'ta
+    `create()` zamanında dondurulan TEK bir referans bakiyeye göre hesaplamak - fiziksel sayımdan
+    SONRA gerçekleşen bir gerçek stok hareketini (madde 179'un asıl kanıtladığı senaryo) doğru
+    ele alıyor, ama fork'un bu turda kanıtladığı TERS sıralamada (gerçek hareket fiziksel taramadan
+    ÖNCE olduğunda) yanlış sonuç veriyor - bu iki senaryo TEK bir global referans zaman damgasıyla
+    aynı anda doğru çözülemeyen, gerçek bir modelleme çelişkisi (naif bir gate/düzeltme, ya madde
+    179'un ZATEN kanıtlanmış hatasını geri getirir ya da bu turun senaryosunu çözmez). Doğru çözüm
+    muhtemelen her sayım satırının KENDİ `scannedAt` anındaki sistem miktarını yakalaması (yeni
+    kolon(lar), `approve()`'un fark formülünün değişmesi) - gerçek bir mimari genişleme, basit bir
+    düzeltme değil. Kullanıcıya kapsam kararı için AYRI sorulacak, bu maddeye dahil edilmedi.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
