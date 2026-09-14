@@ -4294,6 +4294,35 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     döndürüyor. Tam test suite yeşil (654 test, sıfır regresyon), frontend `tsc -b` + `vite build`
     temiz.
 
+- [x] **madde 186 — bug-hunting fork'u (16. tur): kit kalemli bir Satış Faturası iptal edilince
+      AYNI hayalet stok/kayıp bileşen hatası (madde 185'in düzelttiği) bir KARDEŞ kod yolunda
+      (fatura iptali) da vardı** — **KAPANDI**.
+  - **BUG (KRİTİK) — `SalesInvoiceService.reverseBusinessEffects()` (hem `cancelBeforeGibSend` hem
+    `cancelApproved` tarafından paylaşılır) kit kaleminde `stockMovementService.recordIn(...)`'i
+    DOĞRUDAN kit'in kendi ürün id'sine uyguluyordu - madde 184/185 bu metoda HİÇ dokunmamıştı.**
+    Canlı kanıt (fork): kit satıldı (bileşen 10→8 doğru düştü), fatura GİB'e gönderilmeden iptal
+    edildi → kit'in KENDİ `current_stock`'u **0→1** oldu (hayalet stok) VE bileşen **8'de KALDI**
+    (satıştaki 2 birim kalıcı olarak kayboldu, hiçbir hata/uyarı/audit kaydı olmadan). Fatura
+    iptali, iade'den daha sık kullanılan bir kontrol akışı olduğundan (yanlış kesilen faturayı geri
+    alma) pratikte iade bug'ından daha yüksek etkili.
+  - **Düzeltme**: `reverseBusinessEffects`'e madde 185 ile AYNI kit kontrolü + `KitComponentService
+    .restoreInbound(...)` çağrısı eklendi. Ayrıca `KitComponentService`'e bir İYİLEŞTİRME: fatura
+    İPTALİ (iadeden farklı olarak) kullanıcıdan yeni bir lot/seri seçimi ALAMAZ (tek tıkla geri
+    alma) - bu yüzden `restoreInbound` artık önce `sourceItemId`'nin (fatura kalemi id'si) orijinal
+    satışta (`SALES_INVOICE`, AYNI kalem id'si) kaydettiği `kit_component_consumptions`
+    satırlarına OTOMATİK eşleşme dener; bulunursa (fatura iptalinde HER ZAMAN bulunur) o satırların
+    lot/seri/miktarına BİREBİR geri döner - FEFO'nun satış anında birden fazla lota böldüğü
+    durumları da otomatik doğru ele alır. Bu otomatik yol yalnızca `sourceItemId` orijinal satış
+    kalemiyle AYNI olduğunda eşleşir (fatura iptali) - İade'de `CreditNoteItem` farklı bir id
+    taşıdığından hiç eşleşmez, kullanıcı seçimi orada ZORUNLU kalmaya devam eder (değişmedi).
+  - **Not (kapsam dışı, doğrulanmadı, düşük öncelik)**: fork ayrıca `restoreComponentLots`'un LOT
+    dalının (SERIAL'ın aksine) belirtilen lotun GERÇEKTEN bu kit'in bir satışında kullanıldığını
+    doğrulamadığını işaret etti - LOT stoğu değişebilir (fungible) olduğundan SERIAL kadar kritik
+    değil, canlı doğrulanmadı, ayrı bir takip maddesi olarak açık bırakıldı.
+  - Yeni test (`Madde186KitInvoiceCancelTest`, 1 senaryo): kit kalemli fatura iptali sonrası kit'in
+    kendi stoğu 0'da kalıyor, bileşen (ve `stock_lots`) tam geri yükleniyor. Tam test suite yeşil
+    (655 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

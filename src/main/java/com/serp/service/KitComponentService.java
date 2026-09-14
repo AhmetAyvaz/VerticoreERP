@@ -152,7 +152,16 @@ public class KitComponentService {
      * BOM'a göre geri yükler. SERIAL bileşende seçilen HER seri, GERÇEKTEN bu kit'in bir satışında
      * tüketilmiş olmalıdır (rastgele seri ile iade fabrikasyonu engellenir). LOT/LOT_EXPIRY
      * bileşende Lot No ZORUNLUDUR (FEFO girişte anlamsız); LOT_EXPIRY'de o lot zaten var olmalı
-     * (SKT bilgisi oradan çözülür - yeni bir SKT'siz lot oluşturulmaz). */
+     * (SKT bilgisi oradan çözülür - yeni bir SKT'siz lot oluşturulmaz).
+     *
+     * <p>bkz. PROGRESS madde 186 - canlı bulgu (bug-hunting fork'u, 16. tur): fatura İPTALİ
+     * (kısmi değil, TAM tersine çevirme) kullanıcıdan yeni bir seçim istemeden - orijinal satışta
+     * {@code sourceItemId} AYNI kalemin id'siyle ({@code SALES_INVOICE}, invoice item id) kaydedilmiş
+     * {@link KitComponentConsumption} satırlarından OTOMATİK çözülür (FEFO'nun birden fazla lota
+     * böldüğü durumlar dahil - her kayıt ayrı ayrı geri yüklenir). Bu otomatik eşleşme yalnızca
+     * çağıranın {@code sourceItemId} olarak SATIŞ ANINDAKİ AYNI kalem id'sini geçtiği durumda
+     * (fatura iptali) bulunur - İade'de {@code sourceItemId} farklı bir tabloya (CreditNoteItem)
+     * ait olduğundan bu otomatik yol hiç eşleşmez, kullanıcı seçimi ZORUNLU kalmaya devam eder. */
     @Transactional
     public void restoreInbound(Long companyId, Long kitProductId, BigDecimal parentQty, Long warehouseId,
             StockMovementType movementType, Long sourceDocumentId, String sourceType, Long sourceItemId,
@@ -181,6 +190,27 @@ public class KitComponentService {
 
     private void restoreComponentLots(Long companyId, Long warehouseId, Product component, BigDecimal compQty,
             ComponentSerialSelectionDto selection, String sourceType, Long sourceItemId, Long kitProductId) {
+        // bkz. sınıf yorumu (madde 186) - önce orijinal satışın KENDİ kalem id'siyle kaydettiği
+        // tüketim satırlarına otomatik eşleşme denenir (fatura iptalinde kullanıcı girdisi
+        // gerektirmez, FEFO'nun birden fazla lota bölmesi dahil doğru şekilde geri alınır).
+        var exactOriginalConsumptions = kitComponentConsumptionRepository
+                .findBySourceTypeAndSourceItemIdAndKitProductIdAndComponentProductId(
+                        "SALES_INVOICE", sourceItemId, kitProductId, component.getId());
+        if (!exactOriginalConsumptions.isEmpty()) {
+            for (KitComponentConsumption original : exactOriginalConsumptions) {
+                LocalDate expiryDate = null;
+                if ("LOT_EXPIRY".equals(component.getTrackingType()) && original.getLotNo() != null) {
+                    expiryDate = stockLotRepository.findIdentity(companyId, component.getId(), warehouseId, original.getLotNo(), null)
+                            .map(StockLot::getExpiryDate).orElse(null);
+                }
+                StockLot restored = stockLotService.receive(companyId, component, warehouseId, original.getQuantity(),
+                        original.getLotNo(), original.getSerialNo(), null, expiryDate, null);
+                recordRestoration(companyId, sourceType, sourceItemId, kitProductId, component.getId(),
+                        restored.getLotNo(), restored.getSerialNo(), restored.getExpiryDate(), original.getQuantity());
+            }
+            return;
+        }
+
         String type = component.getTrackingType();
         if ("SERIAL".equals(type)) {
             if (compQty.stripTrailingZeros().scale() > 0) {

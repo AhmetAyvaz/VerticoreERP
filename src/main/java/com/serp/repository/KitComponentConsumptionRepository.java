@@ -11,4 +11,10 @@ public interface KitComponentConsumptionRepository extends JpaRepository<KitComp
      * tüketildiğini doğrular (rastgele/hatalı bir seri no ile "iade" fabrikasyonunu engeller). */
     boolean existsByKitProductIdAndComponentProductIdAndSerialNoAndSourceType(
             Long kitProductId, Long componentProductId, String serialNo, String sourceType);
+
+    /** bkz. PROGRESS madde 186 - fatura iptalinde (kullanıcı seçimi olmadan) orijinal satışın TAM
+     * olarak hangi lot/seri(ler)i tükettiğini bulmak için (bkz. KitComponentService#restoreInbound
+     * javadoc'u - yalnızca sourceItemId AYNI kalem id'si olduğunda eşleşir). */
+    List<KitComponentConsumption> findBySourceTypeAndSourceItemIdAndKitProductIdAndComponentProductId(
+            String sourceType, Long sourceItemId, Long kitProductId, Long componentProductId);
 }

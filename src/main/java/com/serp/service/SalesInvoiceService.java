@@ -1124,6 +1124,18 @@ public class SalesInvoiceService {
                     reverseConsignmentSettlement(invoice, item);
                     continue;
                 }
+                // bkz. PROGRESS madde 186 - canlı bulgu (bug-hunting fork'u): madde 185'in
+                // ReturnService'te düzelttiği AYNI hata sınıfı burada da vardı - kit kalemi
+                // iptalinde kit'in KENDİ (her zaman 0 olması gereken) stok alanına doğrudan giriş
+                // yazılıyor, bileşenler asla geri yüklenmiyordu. KitComponentService.restoreInbound
+                // (madde 185'in consumeOutbound simetriği) burada da AYNEN kullanılır.
+                Product cancelledProduct = productRepository.findById(item.getProductId()).orElse(null);
+                if (kitComponentService.isKit(cancelledProduct)) {
+                    kitComponentService.restoreInbound(invoice.getCompanyId(), item.getProductId(), baseUnitQuantity(item),
+                            invoice.getWarehouseId(), StockMovementType.FATURA_IPTAL, invoice.getId(), "SALES_INVOICE_CANCEL",
+                            item.getId(), item.getComponentSerialSelectionsJson());
+                    continue;
+                }
                 stockMovementService.recordIn(
                         invoice.getCompanyId(),
                         item.getProductId(),
