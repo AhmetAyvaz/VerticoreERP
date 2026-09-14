@@ -5,7 +5,10 @@ import { Modal } from './Modal'
  * bkz. PROGRESS madde 184 - kit/BOM bileşen lot/seri seçimi VE kit-dışı (plain) SERIAL takipli
  * kalemde miktar>1 iken çoklu seri no toplama - TEK genel modal, iki senaryoyu da kapsar (var
  * olan ekranlarda birebir emsal yoktu - bkz. plan dosyası). LOT/LOT_EXPIRY slot'ta Lot No
- * opsiyoneldir (boş = FEFO); SERIAL slot'ta `requiredQty` kadar seri no ZORUNLUDUR, tekrarsız.
+ * varsayılan olarak opsiyoneldir (boş = FEFO, ÇIKIŞ yönü için anlamlı); SERIAL slot'ta
+ * `requiredQty` kadar seri no HER ZAMAN ZORUNLUDUR, tekrarsız. bkz. PROGRESS madde 185 - GİRİŞ
+ * yönünde (iade/restore) FEFO anlamsızdır, bu yüzden `lotRequired: true` ile Lot No da zorunlu
+ * kılınabilir (madde 185'in {@code KitComponentService.restoreInbound} kuralıyla tutarlı).
  */
 export type SerialSlot = {
   key: string
@@ -14,6 +17,7 @@ export type SerialSlot = {
   trackingType: 'SERIAL' | 'LOT' | 'LOT_EXPIRY'
   initialLotNo?: string | null
   initialSerialNumbers?: string[] | null
+  lotRequired?: boolean
 }
 
 export type SerialSelectionResult = {
@@ -60,9 +64,14 @@ export function SerialSelectionModal({
   }
 
   const slotIsValid = (s: SerialSlot) => {
-    if (s.trackingType !== 'SERIAL') return true
-    const serials = (values[s.key]?.serials ?? []).map((x) => x.trim()).filter(Boolean)
-    return serials.length === s.requiredQty && new Set(serials).size === serials.length
+    if (s.trackingType === 'SERIAL') {
+      const serials = (values[s.key]?.serials ?? []).map((x) => x.trim()).filter(Boolean)
+      return serials.length === s.requiredQty && new Set(serials).size === serials.length
+    }
+    if (s.lotRequired) {
+      return (values[s.key]?.lotNo ?? '').trim().length > 0
+    }
+    return true
   }
   const isValid = slots.every(slotIsValid)
 
@@ -87,7 +96,11 @@ export function SerialSelectionModal({
             <div key={s.key} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
               <label style={{ fontWeight: 600 }}>
                 {s.label}
-                {s.trackingType === 'SERIAL' ? ` — ${s.requiredQty} adet Seri No gerekli` : ' — Lot/Parti No (boş = FEFO)'}
+                {s.trackingType === 'SERIAL'
+                  ? ` — ${s.requiredQty} adet Seri No gerekli`
+                  : s.lotRequired
+                    ? ' — Lot/Parti No (zorunlu)'
+                    : ' — Lot/Parti No (boş = FEFO)'}
               </label>
               {s.trackingType === 'SERIAL' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
@@ -104,14 +117,16 @@ export function SerialSelectionModal({
               ) : (
                 <input
                   type="text"
-                  placeholder="Lot/Parti No (boş bırakılırsa FEFO uygulanır)"
+                  placeholder={s.lotRequired ? 'Lot/Parti No (zorunlu)' : 'Lot/Parti No (boş bırakılırsa FEFO uygulanır)'}
                   value={values[s.key]?.lotNo ?? ''}
                   onChange={(e) => updateLot(s.key, e.target.value)}
                 />
               )}
               {!valid && (
                 <span className="form-hint" style={{ color: 'var(--color-danger, #c0392b)' }}>
-                  {s.requiredQty} adet farklı, boş olmayan Seri No girilmeli.
+                  {s.trackingType === 'SERIAL'
+                    ? `${s.requiredQty} adet farklı, boş olmayan Seri No girilmeli.`
+                    : 'Lot/Parti No zorunludur.'}
                 </span>
               )}
             </div>

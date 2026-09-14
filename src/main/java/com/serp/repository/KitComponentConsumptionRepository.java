@@ -6,4 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface KitComponentConsumptionRepository extends JpaRepository<KitComponentConsumption, Long> {
     List<KitComponentConsumption> findBySourceTypeAndSourceItemId(String sourceType, Long sourceItemId);
+
+    /** bkz. PROGRESS madde 185 - kit iadesinde SERIAL bileşenin GERÇEKTEN bu kit'in bir SATIŞINDA
+     * tüketildiğini doğrular (rastgele/hatalı bir seri no ile "iade" fabrikasyonunu engeller). */
+    boolean existsByKitProductIdAndComponentProductIdAndSerialNoAndSourceType(
+            Long kitProductId, Long componentProductId, String serialNo, String sourceType);
 }

@@ -4262,6 +4262,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     satırı bileşenlere iniyor. Tam test suite yeşil (650 test, sıfır regresyon), frontend `tsc -b`
     + `vite build` temiz.
 
+- [x] **madde 185 — bug-hunting fork'u (15. tur): satılan bir kit iade edildiğinde kit'in KENDİ
+      stok alanına hayalet giriş yazılıyordu VE bileşenler asla geri yüklenmiyordu** — **KAPANDI**
+      (kullanıcı madde 184 ile birebir tutarlı tam mimari paritesi istedi - geçici engelleme
+      yerine).
+  - **BUG (KRİTİK) — `ReturnService.approve()`'un SALES yönlü dalı, kit satırında
+    `stockMovementService.recordIn(...)`'i DOĞRUDAN kit'in kendi ürün id'sine uyguluyordu,
+    hiçbir kit-farkındalığı yoktu (madde 184 bu servise HİÇ dokunmamıştı).** Canlı kanıt (fork):
+    kit satıldı (bileşen 12→10 doğru düştü), sonra kit için İade oluşturulup onaylandı → kit'in
+    KENDİ `current_stock`'u **0→1** oldu (madde 135/184'ün "kit'in kendisi stoktan düşmez" temel
+    değişmezini ihlal eden hayalet stok) VE bileşen `current_stock`'u **10'da KALDI** (satıştaki 2
+    birim kalıcı olarak kayboldu - hiçbir hata, uyarı veya audit kaydı olmadan).
+  - **Düzeltme**: `KitComponentService`'e `consumeOutbound`'un TAM simetriği `restoreInbound(...)`
+    eklendi - kit'in kendi stok alanına HİÇ dokunmaz, bileşenleri BOM'a göre geri yükler. LOT/
+    LOT_EXPIRY bileşende Lot No ARTIK ZORUNLU (GİRİŞ yönünde FEFO anlamsız - `SerialSelectionModal`
+    bu yön için `lotRequired` modunu kazandı); LOT_EXPIRY'de belirtilen lot zaten var olmalı (SKT
+    oradan çözülür, SKT'siz yeni lot icat edilmez). SERIAL bileşende seçilen HER seri no,
+    `kit_component_consumptions`'da GERÇEKTEN bu kit'in bir SATIŞINDA tüketilmiş olarak
+    doğrulanır - rastgele/hatalı bir seri ile iade fabrikasyonu engellenir. Restorasyon da audit
+    tablosuna `sourceType="CREDIT_NOTE"` ile yazılır (satıştaki `SALES_INVOICE` kaydının simetriği).
+    Yeni `componentSerialSelections` alanı `CreditNoteItem`'a eklendi (V177) - madde 178'in "iade
+    kaleminde lot/seri alanı yok" kısıtı yalnızca kit-bileşen SERIAL/LOT'u için kaldırıldı, kit-dışı
+    plain lot/seri iadesi HALA madde 178'in bilinçli kapsam dışı kararında kalıyor (bu maddenin
+    konusu değil). PURCHASE yönlü iade dokunulmadı (madde 184'ün kendi OUT-only sınırıyla tutarlı).
+  - **Frontend**: `ReturnFormPage.tsx`'e (satır kümesi sabit, "+ Kalem Ekle" yok - orijinal form
+    tasarımı korunarak) yeni "Bileşen Seri/Lot" kolonu + var olan `SerialSelectionModal` (kit
+    satırında `lotRequired: true` ile) eklendi.
+  - Yeni test (`Madde185KitReturnTest`, 4 senaryo): LOT bileşenli kit iadesi → bileşen geri
+    yükleniyor, kit'in kendi stoğu 0'da kalıyor; Lot No seçilmeden iade reddediliyor; bilinmeyen
+    seri no ile iade reddediliyor; doğru seri no ile iade tam o fiziksel birimi ACTIVE'e geri
+    döndürüyor. Tam test suite yeşil (654 test, sıfır regresyon), frontend `tsc -b` + `vite build`
+    temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

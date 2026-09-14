@@ -66,6 +66,7 @@ public class ReturnController {
     // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - İade bundan tamamen
     // habersizdi.
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
+    private final com.serp.service.KitComponentService kitComponentService;
 
     public ReturnController(
             CreditNoteRepository creditNoteRepository,
@@ -77,7 +78,8 @@ public class ReturnController {
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
             ProductRepository productRepository,
-            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
+            com.serp.service.OrderReferenceValidator orderReferenceValidator,
+            com.serp.service.KitComponentService kitComponentService) {
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
         this.documentNumberingService = documentNumberingService;
@@ -88,6 +90,7 @@ public class ReturnController {
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
         this.orderReferenceValidator = orderReferenceValidator;
+        this.kitComponentService = kitComponentService;
     }
 
     @GetMapping
@@ -243,6 +246,7 @@ public class ReturnController {
             item.setUnitPrice(itemDto.getUnitPrice());
             item.setVatRate(itemDto.getVatRate());
             item.setLineTotal(totals.grand());
+            item.setComponentSerialSelectionsJson(kitComponentService.serializeSelections(itemDto.getComponentSerialSelections()));
             item.setCreditNote(creditNote);
             creditNote.getItems().add(item);
             net = net.add(totals.net());
@@ -360,6 +364,7 @@ public class ReturnController {
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setVatRate(item.getVatRate());
             itemDto.setLineTotal(item.getLineTotal());
+            itemDto.setComponentSerialSelections(kitComponentService.parseSelections(item.getComponentSerialSelectionsJson()));
             items.add(itemDto);
         }
         dto.setItems(items);

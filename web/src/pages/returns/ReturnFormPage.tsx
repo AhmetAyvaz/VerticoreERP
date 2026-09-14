@@ -2,10 +2,11 @@ import { ArrowLeft } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { ReturnPrefill } from '../../api/types'
+import type { ComponentSerialSelection, Product, ProductKitComponent, ReturnPrefill } from '../../api/types'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
+import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
 
 interface Line {
   productId: number
@@ -18,6 +19,9 @@ interface Line {
   /** bkz. GÖREV bölüm 4.B "Değiştirilemez Alan Kısıtı" - DEĞİŞTİRİLEMEZ, orijinal faturadan gelir. */
   unitPrice: number
   vatRate: number
+  /** bkz. PROGRESS madde 185 - kit/BOM kalemi iadesinde bileşen başına lot/seri seçimi (hangi
+   * fiziksel birim/lot geri geldiği - rastgele bir seri "iade edildi" denemez). */
+  componentSerialSelections?: ComponentSerialSelection[]
 }
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -57,6 +61,11 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
 
   const [prefill, setPrefill] = useState<ReturnPrefill | null>(null)
   const [lines, setLines] = useState<Line[]>([])
+  // bkz. PROGRESS madde 185 - kit satırının hangi ürün olduğunu bilmek için (ReturnPrefill
+  // bunu taşımıyor, satır kümesi sabit olduğundan diğer formlardaki gibi bir seçici yok).
+  const [products, setProducts] = useState<Product[]>([])
+  const [serialModalIndex, setSerialModalIndex] = useState<number | null>(null)
+  const [serialModalSlots, setSerialModalSlots] = useState<SerialSlot[]>([])
   const [reason, setReason] = useState('')
   const [creditNoteDate, setCreditNoteDate] = useState(() => todayLocalDate())
   const { showNotification } = useNotification()
@@ -85,8 +94,56 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
     })
   }, [direction, originalInvoiceId])
 
+  useEffect(() => {
+    apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+  }, [])
+
   const updateReturnQuantity = (productId: number, value: string) => {
     setLines((prev) => prev.map((l) => (l.productId === productId ? { ...l, returnQuantity: value } : l)))
+  }
+
+  // bkz. PROGRESS madde 185 - kit satırında iade edilen bileşenlerin lot/seri seçimi (satıştaki
+  // AYNI SerialSelectionModal deseni - bkz. SalesInvoiceFormPage/DeliveryNoteFormPage).
+  const openSerialModal = async (index: number) => {
+    const line = lines[index]
+    const product = products.find((p) => p.id === line.productId)
+    if (!product?.isKit) return
+    const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
+    const qty = Number(line.returnQuantity) || 0
+    const slots: SerialSlot[] = res.data
+      .map((c) => {
+        const compProduct = products.find((p) => p.id === c.componentProductId)
+        if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
+        const existing = line.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
+        return {
+          key: String(c.componentProductId),
+          label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
+          requiredQty: c.quantity * qty,
+          trackingType: compProduct.trackingType as SerialSlot['trackingType'],
+          initialLotNo: existing?.lotNo,
+          initialSerialNumbers: existing?.serialNumbers,
+          lotRequired: true,
+        } satisfies SerialSlot
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null)
+    if (slots.length === 0) {
+      showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+      return
+    }
+    setSerialModalSlots(slots)
+    setSerialModalIndex(index)
+  }
+
+  const handleSerialModalSave = (results: SerialSelectionResult[]) => {
+    if (serialModalIndex === null) return
+    const selections: ComponentSerialSelection[] = results.map((r) => ({
+      componentProductId: Number(r.key),
+      lotNo: r.lotNo ?? undefined,
+      serialNumbers: r.serialNumbers ?? undefined,
+    }))
+    setLines((prev) => prev.map((l, i) => (i === serialModalIndex ? { ...l, componentSerialSelections: selections } : l)))
+    setSerialModalIndex(null)
+    setSerialModalSlots([])
   }
 
   /** bkz. GÖREV bölüm 4.C - UI Validasyonu: (İade Edilecek Miktar + Önceki İade) > Satılan Miktar. */
@@ -147,6 +204,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
             quantity: Number(l.returnQuantity),
             unitPrice: l.unitPrice,
             vatRate: l.vatRate,
+            componentSerialSelections: l.componentSerialSelections,
           })),
       })
       setSuccess({ id: createRes.data.id, creditNoteNumber: createRes.data.creditNoteNumber })
@@ -242,6 +300,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
                 <th>Satılan Miktar</th>
                 <th>Önceki İade</th>
                 <th>İade Edilecek Miktar</th>
+                <th>Bileşen Seri/Lot</th>
                 <th>Birim Fiyat</th>
                 <th>KDV %</th>
                 <th>İade Tutarı</th>
@@ -274,6 +333,21 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
                       )}
                     </td>
                     <td>
+                      {products.find((p) => p.id === line.productId)?.isKit ? (
+                        <>
+                          <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                            onClick={() => openSerialModal(idx)} disabled={!!success || Number(line.returnQuantity) <= 0}>
+                            Bileşen Seri/Lot Seç
+                          </button>
+                          {(line.componentSerialSelections?.length ?? 0) > 0 && (
+                            <div className="form-hint">{line.componentSerialSelections!.length} bileşen seçildi</div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="form-hint">-</span>
+                      )}
+                    </td>
+                    <td>
                       {/* bkz. GÖREV bölüm 4.B "Değiştirilemez Alan Kısıtı" - KESİNLİKLE disabled. */}
                       <input type="number" value={line.unitPrice} disabled title="Orijinal faturadan gelir, değiştirilemez" />
                     </td>
@@ -286,7 +360,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
               })}
               {lines.length === 0 && (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>
                     Yükleniyor...
                   </td>
                 </tr>
@@ -319,6 +393,17 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
           </div>
         </div>
       </div>
+      {serialModalIndex !== null && (
+        <SerialSelectionModal
+          title="İade Edilen Bileşen Lot / Seri No Seçimi"
+          slots={serialModalSlots}
+          onClose={() => {
+            setSerialModalIndex(null)
+            setSerialModalSlots([])
+          }}
+          onSave={handleSerialModalSave}
+        />
+      )}
     </div>
   )
 }

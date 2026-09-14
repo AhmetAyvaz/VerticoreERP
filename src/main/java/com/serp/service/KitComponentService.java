@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serp.domain.inventory.KitComponentConsumption;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.ProductKitComponent;
+import com.serp.domain.inventory.StockLot;
 import com.serp.domain.inventory.StockMovementType;
 import com.serp.repository.KitComponentConsumptionRepository;
 import com.serp.repository.ProductKitComponentRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.StockLotRepository;
 import com.serp.web.dto.ComponentSerialSelectionDto;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -37,6 +40,7 @@ public class KitComponentService {
     private final StockMovementService stockMovementService;
     private final WarehouseLocationService warehouseLocationService;
     private final StockLotService stockLotService;
+    private final StockLotRepository stockLotRepository;
     private final ObjectMapper objectMapper;
 
     public KitComponentService(
@@ -46,6 +50,7 @@ public class KitComponentService {
             StockMovementService stockMovementService,
             WarehouseLocationService warehouseLocationService,
             StockLotService stockLotService,
+            StockLotRepository stockLotRepository,
             ObjectMapper objectMapper) {
         this.productKitComponentRepository = productKitComponentRepository;
         this.kitComponentConsumptionRepository = kitComponentConsumptionRepository;
@@ -53,6 +58,7 @@ public class KitComponentService {
         this.stockMovementService = stockMovementService;
         this.warehouseLocationService = warehouseLocationService;
         this.stockLotService = stockLotService;
+        this.stockLotRepository = stockLotRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -69,7 +75,7 @@ public class KitComponentService {
         }
     }
 
-    private List<ComponentSerialSelectionDto> parseSelections(String json) {
+    public List<ComponentSerialSelectionDto> parseSelections(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }
@@ -136,6 +142,102 @@ public class KitComponentService {
             }
         }
         return totalCost;
+    }
+
+    /** bkz. PROGRESS madde 185 - canlı bulgu (bug-hunting fork'u, 15. tur): {@link
+     * ReturnService}'in SALES yönlü iade onayı, kit satırında {@code consumeOutbound}'un TAM
+     * SİMETRİĞİ olan bu metodu ÇAĞIRMIYORDU - iade edilen kit'in KENDİ (her zaman 0 olması gereken)
+     * stok alanına doğrudan giriş yazıyordu VE bileşenler asla geri yüklenmiyordu (satıştaki
+     * birimler kalıcı olarak kayboluyordu). Bu metod: kit'in kendi stoğuna HİÇ DOKUNMAZ, bileşenleri
+     * BOM'a göre geri yükler. SERIAL bileşende seçilen HER seri, GERÇEKTEN bu kit'in bir satışında
+     * tüketilmiş olmalıdır (rastgele seri ile iade fabrikasyonu engellenir). LOT/LOT_EXPIRY
+     * bileşende Lot No ZORUNLUDUR (FEFO girişte anlamsız); LOT_EXPIRY'de o lot zaten var olmalı
+     * (SKT bilgisi oradan çözülür - yeni bir SKT'siz lot oluşturulmaz). */
+    @Transactional
+    public void restoreInbound(Long companyId, Long kitProductId, BigDecimal parentQty, Long warehouseId,
+            StockMovementType movementType, Long sourceDocumentId, String sourceType, Long sourceItemId,
+            String componentSerialSelectionsJson) {
+        List<ComponentSerialSelectionDto> selections = parseSelections(componentSerialSelectionsJson);
+        Map<Long, ComponentSerialSelectionDto> selectionByComponent = selections.stream()
+                .filter(s -> s.getComponentProductId() != null)
+                .collect(Collectors.toMap(ComponentSerialSelectionDto::getComponentProductId, Function.identity(), (a, b) -> a));
+
+        for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(companyId, kitProductId)) {
+            Product component = productRepository.findById(comp.getComponentProductId())
+                    .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + comp.getComponentProductId()));
+            BigDecimal compQty = comp.getQuantity().multiply(parentQty);
+
+            stockMovementService.recordIn(companyId, component.getId(), warehouseId, movementType,
+                    sourceDocumentId, compQty, null);
+            warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, component.getId(), compQty);
+
+            if (stockLotService.isTracked(component)) {
+                ComponentSerialSelectionDto selection = selectionByComponent.get(component.getId());
+                restoreComponentLots(companyId, warehouseId, component, compQty, selection,
+                        sourceType, sourceItemId, kitProductId);
+            }
+        }
+    }
+
+    private void restoreComponentLots(Long companyId, Long warehouseId, Product component, BigDecimal compQty,
+            ComponentSerialSelectionDto selection, String sourceType, Long sourceItemId, Long kitProductId) {
+        String type = component.getTrackingType();
+        if ("SERIAL".equals(type)) {
+            if (compQty.stripTrailingZeros().scale() > 0) {
+                throw new BusinessRuleViolationException(
+                        "Kit bileseni '" + component.getProductName() + "' icin gereken miktar (" + compQty
+                                + ") tam sayi degil - seri no takipli bilesende kesirli miktar desteklenmez.");
+            }
+            List<String> serials = selection == null ? null : selection.getSerialNumbers();
+            if (serials == null || serials.size() != compQty.intValue()) {
+                throw new BusinessRuleViolationException(
+                        "Kit bileseni '" + component.getProductName() + "' icin iade edilen Seri No secimi zorunludur (gereken: "
+                                + compQty + " adet).");
+            }
+            for (String serial : serials) {
+                if (!kitComponentConsumptionRepository.existsByKitProductIdAndComponentProductIdAndSerialNoAndSourceType(
+                        kitProductId, component.getId(), serial, "SALES_INVOICE")) {
+                    throw new BusinessRuleViolationException(
+                            "'" + serial + "' seri no'lu birim bu kit'in bir satisinda tuketilmemis - iade edilemez.");
+                }
+                StockLot restored = stockLotService.receive(companyId, component, warehouseId, BigDecimal.ONE, null, serial,
+                        null, null, null);
+                recordRestoration(companyId, sourceType, sourceItemId, kitProductId, component.getId(),
+                        restored.getLotNo(), restored.getSerialNo(), restored.getExpiryDate(), BigDecimal.ONE);
+            }
+        } else {
+            String lotNo = selection == null ? null : selection.getLotNo();
+            if (lotNo == null || lotNo.isBlank()) {
+                throw new BusinessRuleViolationException(
+                        "Kit bileseni '" + component.getProductName() + "' icin iade edilen Lot/Parti No secimi zorunludur.");
+            }
+            LocalDate expiryDate = null;
+            if ("LOT_EXPIRY".equals(type)) {
+                expiryDate = stockLotRepository.findIdentity(companyId, component.getId(), warehouseId, lotNo, null)
+                        .map(StockLot::getExpiryDate)
+                        .orElseThrow(() -> new BusinessRuleViolationException(
+                                "'" + lotNo + "' lotu bulunamadi - SKT takipli bileşende var olmayan bir lota iade yapilamaz."));
+            }
+            StockLot restored = stockLotService.receive(companyId, component, warehouseId, compQty, lotNo, null,
+                    null, expiryDate, null);
+            recordRestoration(companyId, sourceType, sourceItemId, kitProductId, component.getId(),
+                    restored.getLotNo(), restored.getSerialNo(), restored.getExpiryDate(), compQty);
+        }
+    }
+
+    private void recordRestoration(Long companyId, String sourceType, Long sourceItemId, Long kitProductId,
+            Long componentProductId, String lotNo, String serialNo, LocalDate expiryDate, BigDecimal quantity) {
+        KitComponentConsumption row = new KitComponentConsumption();
+        row.setCompanyId(companyId);
+        row.setSourceType(sourceType);
+        row.setSourceItemId(sourceItemId);
+        row.setKitProductId(kitProductId);
+        row.setComponentProductId(componentProductId);
+        row.setLotNo(lotNo);
+        row.setSerialNo(serialNo);
+        row.setExpiryDate(expiryDate);
+        row.setQuantity(quantity);
+        kitComponentConsumptionRepository.save(row);
     }
 
     private void consumeComponentLots(Long companyId, Long warehouseId, Product component, BigDecimal compQty,

@@ -14,4 +14,6 @@ public class CreditNoteItemDto {
     private BigDecimal unitPrice;
     private BigDecimal vatRate;
     private BigDecimal lineTotal;
+    /** bkz. PROGRESS madde 185 - kit/BOM kalemi iadesinde bileşen başına lot/seri seçimi. */
+    private java.util.List<ComponentSerialSelectionDto> componentSerialSelections;
 }

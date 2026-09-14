@@ -35,4 +35,9 @@ public class CreditNoteItem {
 
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
+
+    /** bkz. PROGRESS madde 185 - kit/BOM kalemi iadesinde bileşen başına lot/seri seçimi (bkz.
+     * InvoiceItem'daki aynı alan, madde 184). */
+    @Column(name = "component_serial_selections_json", columnDefinition = "TEXT")
+    private String componentSerialSelectionsJson;
 }

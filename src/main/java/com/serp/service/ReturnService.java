@@ -72,6 +72,10 @@ public class ReturnService {
     // 163) birebir aynısı, dördüncü bir belge türünde. Lokasyon senkronu da (madde 171) yoktu.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final WarehouseLocationService warehouseLocationService;
+    // bkz. PROGRESS madde 185 - canlı bulgu (bug-hunting fork'u): kit/BOM satırı iadesinde bu
+    // servis kit'in KENDİ (her zaman 0 olması gereken) stok alanına doğrudan giriş yazıyordu ve
+    // bileşenler asla geri yüklenmiyordu (madde 184'ün consumeOutbound'unun simetriği hiç yoktu).
+    private final KitComponentService kitComponentService;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
@@ -88,9 +92,11 @@ public class ReturnService {
             com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository,
             SystemParameterService systemParameterService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
-            WarehouseLocationService warehouseLocationService) {
+            WarehouseLocationService warehouseLocationService,
+            KitComponentService kitComponentService) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
+        this.kitComponentService = kitComponentService;
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
@@ -144,11 +150,21 @@ public class ReturnService {
                 // maliyeti, iadenin (satış/kredi) fiyatı DEĞİL, ürünün GERÇEK maliyetidir.
                 BigDecimal unitCost = resolveSalesReturnUnitCost(item.getProductId(), originalUnitCostByProduct);
                 if (!deferredToWms) {
-                    stockMovementService.recordIn(
-                            creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
-                            creditNote.getId(), item.getQuantity(), unitCost);
-                    warehouseLocationService.adjustBalanceIfLocationRequired(
-                            creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity());
+                    Product returnedProduct = productRepository.findById(item.getProductId()).orElse(null);
+                    if (kitComponentService.isKit(returnedProduct)) {
+                        // bkz. sınıf yorumu (madde 185) - kit'in KENDİ stok alanına DOKUNULMAZ;
+                        // bileşenler BOM'a göre geri yüklenir (madde 184'ün consumeOutbound'unun
+                        // tam simetriği).
+                        kitComponentService.restoreInbound(creditNote.getCompanyId(), item.getProductId(), item.getQuantity(),
+                                creditNote.getWarehouseId(), movementType, creditNote.getId(), "CREDIT_NOTE", item.getId(),
+                                item.getComponentSerialSelectionsJson());
+                    } else {
+                        stockMovementService.recordIn(
+                                creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
+                                creditNote.getId(), item.getQuantity(), unitCost);
+                        warehouseLocationService.adjustBalanceIfLocationRequired(
+                                creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity());
+                    }
                 }
                 lineCost = item.getQuantity().multiply(unitCost);
                 costTotal = costTotal.add(lineCost);
