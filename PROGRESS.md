@@ -4176,6 +4176,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     reddediliyor; aynı seri no ikinci kez (qtyOnHand>0 iken) reddediliyor; qtyOnHand=0'a düşmüş bir
     seriye tekrar giriş hâlâ izinli. Tam test suite yeşil (639 test, sıfır regresyon).
 
+- [x] **madde 183 — bug-hunting fork'u (13. tur): seri no takipli üründe çıkışta kullanıcının
+      seçtiği seri no sessizce başkasıyla değiştiriliyordu + pasif ürünün Sayım farkı, sayımı
+      kalıcı olarak kilitliyordu** — **KAPANDI** (kullanıcı önerilen düzeltmeleri onayladı).
+  - **BUG 1 — `StockLotService.issue()` seri no takipli üründe hiç `serialNo` parametresi almıyordu
+    - tüm çağıranlar yalnızca `lotNo`'yu geçiyordu, bu alan SERIAL üründe her zaman null olduğundan
+    metod her seferinde FEFO'ya (en eski alınan lot) düşüyordu.** Canlı kanıt (fork): iki seri
+    (`SN-OLD`, `SN-NEW`) alındı; İrsaliye'de AÇIKÇA `SN-NEW` seçilip onaylandı; belge sessizce
+    `SN-OLD`'a güncellendi (`stock_lots` id 552 `DEPLETED`, id 553 `SN-NEW` hâlâ `ACTIVE` - talep
+    edilen birim hiç düşülmedi). Garanti/izlenebilirlik kaydı yanlış fiziksel birime bağlanıyordu.
+  - **BUG 2 — `StockVoucherService.createFromCountDiffs()`, madde 181'in pasif ürün korumasından
+    (`create()` içindeki `requireProducts`) geçiyordu - ama bu çağrı KULLANICININ değil SİSTEMİN
+    ürettiği bir mutabakat fişiydi.** Canlı kanıt (fork): 10 adet stoklu bir ürün pasife çekildi,
+    sayımda -3 fark bulundu, `complete()` başarılı ama `approve()` 409 ile reddetti - sayım
+    `ONAY_BEKLIYOR`'da KALICI OLARAK sıkıştı (aynı oturumdaki DİĞER doğru ürünler de dahil, çünkü
+    fiş oluşturma tek bir atomik işlem), tek çıkış yolu ürünü yeniden aktifleştirmekti.
+  - **Düzeltme**: (1) `StockLotService.issue()` yeni bir `explicitSerialNo` parametresi alan
+    overload'a taşındı (eski 5-parametreli imza `@Deprecated` olarak `explicitSerialNo=null` ile
+    delege eder); SERIAL tipinde FEFO tamamen DEVRE DIŞI - `explicitSerialNo` yoksa (seri tek bir
+    fiziksel birimi temsil eder, "herhangi biri" anlamsızdır) `BusinessRuleViolationException`,
+    varsa YALNIZCA o seri no'lu lot tüketilir (bulunamazsa yine hata). 4 çağıran (`WmsOutboundService`,
+    `DeliveryNoteService`, `SalesInvoiceService` zaten `item.getSerialNo()` alanına sahipti - direkt
+    geçirildi; `StockVoucherService` kaleminde seri no alanı hiç yok - eski/deprecated overload'u
+    kullanmaya devam eder, yani bir SERIAL ürün API'den zorlanırsa artık sessizce yanlış lot yerine
+    AÇIK hata verir - madde 176'daki "desteklenmiyor" kararıyla tutarlı). NOT: WMS Sevkiyat
+    ekranında seri no seçim arayüzü henüz YOK (bilinen, kasıtlı olarak kapsam dışı bırakılan takip
+    maddesi - bkz. madde 178 emsali) - bu düzeltmeden sonra SERIAL ürünün WMS Sevkiyat'ı seri no
+    sağlanana kadar AÇIK hata ile durur (önceki sessiz veri bozulmasından daha iyi bir durum).
+    (2) `StockVoucherService.create()` yeni bir `enforceActiveProductGuard` (varsayılan `true`)
+    parametresi alan overload'a bölündü; `createFromCountDiffs()` bu overload'u `false` ile çağırır
+    - fiziksel sayım gerçeği ürünün aktiflik durumundan bağımsızdır, madde 181'in koruması yalnızca
+    kullanıcının YENİ bir belgeye BİLİNÇLİ pasif ürün eklemesini (BUG-C-005) hedefler.
+  - Yeni test (`Madde183SerialIssueAndCountGuardTest`, 4 senaryo): açıkça seçilen seri no doğru
+    lotu tüketiyor + diğer seriye dokunmuyor; seri no verilmeden çağrı reddediliyor; var olmayan
+    seri no reddediliyor; pasif ürünün Sayım farkı fişi artık engellenmiyor. Tam test suite yeşil
+    (643 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

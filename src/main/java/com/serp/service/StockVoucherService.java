@@ -131,6 +131,18 @@ public class StockVoucherService {
 
     @Transactional
     public StockVoucher create(Long companyId, Long userId, StockVoucher draft, List<StockVoucherItem> items) {
+        return create(companyId, userId, draft, items, true);
+    }
+
+    /** bkz. PROGRESS madde 183 - canlı bulgu: {@code createFromCountDiffs} (Sayım onayının
+     * ürettiği sistem-kaynaklı mutabakat fişi) {@code enforceActiveProductGuard=false} ile
+     * çağrılır - madde 181'in korumasının amacı kullanıcının YENİ bir belgeye BİLİNÇLİ olarak
+     * pasif ürün eklemesini engellemektir (BUG-C-005); burada ürün zaten fiilen depoda vardı ve
+     * fiziksel sayım gerçeği ürünün aktiflik durumundan bağımsızdır - koruma bu senaryoda sayımı
+     * kalıcı olarak kilitleyen bir engelden başka bir şey üretmezdi. */
+    @Transactional
+    public StockVoucher create(Long companyId, Long userId, StockVoucher draft, List<StockVoucherItem> items,
+            boolean enforceActiveProductGuard) {
         draft.setId(null);
         draft.setCompanyId(companyId);
         draft.setCreatedBy(userId);
@@ -152,7 +164,9 @@ public class StockVoucherService {
             throw new BusinessRuleViolationException("Bu fiş numarası zaten var: " + draft.getVoucherNo());
         }
         validateHeader(draft);
-        orderReferenceValidator.requireProducts(companyId, items.stream().map(StockVoucherItem::getProductId).toList());
+        if (enforceActiveProductGuard) {
+            orderReferenceValidator.requireProducts(companyId, items.stream().map(StockVoucherItem::getProductId).toList());
+        }
         draft.getItems().clear();
         StockVoucher saved = repository.save(draft);
         attachItems(saved, items);
@@ -458,7 +472,7 @@ public class StockVoucherService {
             d.setInventoryCountId(inventoryCountId);
             d.setVoucherDate(voucherDate);
             d.setNotes("Sayım Eksiği - " + countingNumber);
-            created.add(create(companyId, userId, d, toItems(deficits)));
+            created.add(create(companyId, userId, d, toItems(deficits), false));
         }
         if (!surpluses.isEmpty()) {
             StockVoucher s = new StockVoucher();
@@ -469,7 +483,7 @@ public class StockVoucherService {
             s.setInventoryCountId(inventoryCountId);
             s.setVoucherDate(voucherDate);
             s.setNotes("Sayım Fazlası - " + countingNumber);
-            created.add(create(companyId, userId, s, toItems(surpluses)));
+            created.add(create(companyId, userId, s, toItems(surpluses), false));
         }
         return created;
     }

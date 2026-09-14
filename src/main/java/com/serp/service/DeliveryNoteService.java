@@ -276,7 +276,7 @@ public class DeliveryNoteService {
             if (stockLotService.isTracked(prod)) {
                 if (saved.getDirection() == Direction.SALES) {
                     var consumed = stockLotService.issue(saved.getCompanyId(), prod, saved.getWarehouseId(),
-                            baseUnitQuantity(item), item.getLotNo());
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
                     if (!consumed.isEmpty()) {
                         item.setLotNo(consumed.get(0).lotNo());
                         item.setSerialNo(consumed.get(0).serialNo());

@@ -298,7 +298,7 @@ public class SalesInvoiceService {
                 Product prod = productRepository.findById(item.getProductId()).orElse(null);
                 if (stockLotService.isTracked(prod)) {
                     var consumed = stockLotService.issue(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
-                            baseUnitQuantity(item), item.getLotNo());
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
                     if (!consumed.isEmpty()) {
                         item.setLotNo(consumed.get(0).lotNo());
                         item.setSerialNo(consumed.get(0).serialNo());

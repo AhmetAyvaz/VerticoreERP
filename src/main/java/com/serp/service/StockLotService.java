@@ -91,19 +91,47 @@ public class StockLotService {
         return stockLotRepository.save(lot);
     }
 
-    /** Çıkışta lotları düşer. {@code explicitLotNo} verilmezse FEFO. Döndürülen liste
-     * (lotNo, miktar) kırılımı - yevmiye/izlenebilirlik için. */
+    /** Çıkışta lotları düşer. {@code explicitLotNo} verilmezse FEFO (yalnız LOT/LOT_EXPIRY).
+     * Döndürülen liste (lotNo, miktar) kırılımı - yevmiye/izlenebilirlik için.
+     * @deprecated bkz. {@link #issue(Long, Product, Long, BigDecimal, String, String)} - SERIAL
+     * takipli ürünlerde seri no'suz çağrı artık FEFO ile rastgele bir birim seçip sessizce
+     * yanlış birimi düşürüyordu (PROGRESS madde 183 - canlı bulgu). */
+    @Deprecated
     @Transactional
     public List<Consumption> issue(Long companyId, Product product, Long warehouseId, BigDecimal qty, String explicitLotNo) {
+        return issue(companyId, product, warehouseId, qty, explicitLotNo, null);
+    }
+
+    /** Çıkışta lotları düşer. LOT/LOT_EXPIRY'de {@code explicitLotNo} verilmezse FEFO uygulanır.
+     * SERIAL'de {@code explicitSerialNo} HER ZAMAN zorunludur - bir seri no TEK bir fiziksel
+     * birimi temsil eder, FEFO/rastgele seçim burada anlamsız ve yanıltıcıdır (bkz. PROGRESS
+     * madde 183 - canlı bulgu: kullanıcının seçtiği seri no sessizce başka bir birimle
+     * değiştiriliyordu). Döndürülen liste (lotNo, miktar) kırılımı - yevmiye/izlenebilirlik için. */
+    @Transactional
+    public List<Consumption> issue(Long companyId, Product product, Long warehouseId, BigDecimal qty,
+            String explicitLotNo, String explicitSerialNo) {
         if (!isTracked(product) || qty == null || qty.signum() <= 0) {
             return List.of();
         }
+        String type = product.getTrackingType();
         boolean blockExpired = systemParameterService.getBoolean(companyId, "INV_BLOCK_EXPIRED_SALE", true);
         boolean fefo = systemParameterService.getBoolean(companyId, "INV_FEFO_ENFORCE", true);
         LocalDate today = LocalDate.now();
 
         List<StockLot> candidates;
-        if (explicitLotNo != null && !explicitLotNo.isBlank()) {
+        if ("SERIAL".equals(type)) {
+            if (explicitSerialNo == null || explicitSerialNo.isBlank()) {
+                throw new BusinessRuleViolationException(
+                        product.getProductName() + ": seri no takipli ürün - çıkışta Seri No seçilmeli.");
+            }
+            candidates = stockLotRepository.findFefo(companyId, product.getId(), warehouseId).stream()
+                    .filter(l -> explicitSerialNo.equals(l.getSerialNo()))
+                    .toList();
+            if (candidates.isEmpty()) {
+                throw new BusinessRuleViolationException(
+                        product.getProductName() + ": '" + explicitSerialNo + "' seri no'lu birim stokta bulunamadı.");
+            }
+        } else if (explicitLotNo != null && !explicitLotNo.isBlank()) {
             candidates = stockLotRepository.findFefo(companyId, product.getId(), warehouseId).stream()
                     .filter(l -> explicitLotNo.equals(l.getLotNo()))
                     .toList();

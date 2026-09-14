@@ -180,7 +180,8 @@ public class WmsOutboundService {
             // İrsaliye/Fatura kalemleriyle AYNI "FEFO + ilk tüketilen lotu kaleme yaz" deseni.
             Product product = productRepository.findById(it.getProductId()).orElse(null);
             if (stockLotService.isTracked(product)) {
-                var consumed = stockLotService.issue(companyId, product, h.getWarehouseId(), it.getShippedQty(), it.getLotNo());
+                var consumed = stockLotService.issue(companyId, product, h.getWarehouseId(), it.getShippedQty(),
+                        it.getLotNo(), it.getSerialNo());
                 if (!consumed.isEmpty()) {
                     it.setLotNo(consumed.get(0).lotNo());
                     it.setSerialNo(consumed.get(0).serialNo());
