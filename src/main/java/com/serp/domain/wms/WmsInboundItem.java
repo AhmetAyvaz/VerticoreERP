@@ -57,4 +57,11 @@ public class WmsInboundItem {
 
     @Column(name = "supplier_batch_ref", length = 60)
     private String supplierBatchRef;
+
+    /** bkz. PROGRESS madde 196 - {@code DeliveryNoteItem.sourceOrderItemId} ile AYNI: bu kalem bir
+     * Satın Alma Siparişi kalemine bağlıysa, fiili mal kabul ({@link WmsInboundService#complete})
+     * anında sipariş {@code received_quantity}/{@code qty_on_way}'ini GERÇEK fiziksel harekete
+     * göre günceller (İrsaliye onayında DEĞİL - staging açık depoda ikisi farklı anlardır). */
+    @Column(name = "source_order_item_id")
+    private Long sourceOrderItemId;
 }

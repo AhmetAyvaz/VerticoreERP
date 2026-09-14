@@ -47,4 +47,12 @@ public class WmsOutboundItem {
 
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
+
+    /** bkz. PROGRESS madde 196 - {@code DeliveryNoteItem.sourceOrderItemId} ile AYNI: bu kalem bir
+     * Satış Siparişi kalemine bağlıysa (WmsAutoDraftListener taslağı doğururken kaynak İrsaliye
+     * kaleminden taşır), fiili sevkiyat ({@link WmsOutboundService#dispatch}) anında sipariş
+     * rezervasyonunu/dispatched_quantity'sini GERÇEK fiziksel harekete göre günceller (İrsaliye
+     * onayında DEĞİL - staging açık depoda ikisi farklı anlardır). */
+    @Column(name = "source_order_item_id")
+    private Long sourceOrderItemId;
 }

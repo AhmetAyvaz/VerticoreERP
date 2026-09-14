@@ -11,6 +11,10 @@ import com.serp.domain.purchase.PurchaseInvoice;
 import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
+import com.serp.domain.wms.WmsInboundHeader;
+import com.serp.domain.wms.WmsInboundItem;
+import com.serp.domain.wms.WmsOutboundHeader;
+import com.serp.domain.wms.WmsOutboundItem;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.InvoiceDeliveryNoteRepository;
 import com.serp.repository.PurchaseInvoiceDeliveryNoteRepository;
@@ -20,6 +24,7 @@ import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SalesOrderDeliveryNoteRepository;
 import com.serp.repository.SalesOrderInvoiceRepository;
 import com.serp.repository.SalesOrderRepository;
+import com.serp.repository.WmsDocumentRelationRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -57,6 +62,7 @@ public class OrderFulfillmentService {
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final KitComponentService kitComponentService;
+    private final WmsDocumentRelationRepository wmsDocumentRelationRepository;
 
     public OrderFulfillmentService(
             SalesOrderRepository salesOrderRepository,
@@ -71,7 +77,8 @@ public class OrderFulfillmentService {
             DeliveryNoteRepository deliveryNoteRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
             PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
-            KitComponentService kitComponentService) {
+            KitComponentService kitComponentService,
+            WmsDocumentRelationRepository wmsDocumentRelationRepository) {
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
@@ -85,6 +92,7 @@ public class OrderFulfillmentService {
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
         this.kitComponentService = kitComponentService;
+        this.wmsDocumentRelationRepository = wmsDocumentRelationRepository;
     }
 
     /** bkz. bölüm 10/18 - İrsaliye {@link DeliveryNoteService#approve} ONAYLANDI'ya geçtikten SONRA. */
@@ -156,6 +164,142 @@ public class OrderFulfillmentService {
                 });
             }
         }
+    }
+
+    // ==================================================================
+    // bkz. PROGRESS madde 196 - canlı bulgu (bug-hunting fork'u, 25. tur): WMS Sevkiyat/Mal Kabul
+    // Zemini (staging) açık depolarda, DeliveryNoteService#approve staging'den BAĞIMSIZ olarak
+    // (applyStock no-op geçse bile) yukarıdaki applyDeliveryNoteEffect'i KOŞULSUZ çağırıyordu -
+    // fiziksel sevkiyat/kabul WMS'te henüz PENDING'ken sipariş rezervasyonu/qty_on_way ZATEN
+    // çözülüyordu (kanıtlanmış aşırı satış riski). Artık bu köprü, staging açık depolarda
+    // İrsaliye onayından WMS'in GERÇEK fiziksel Sevkiyat/Mal Kabul anına taşınır - aşağıdaki dört
+    // metod DeliveryNoteService yerine WmsOutboundService#dispatch/#cancel ve
+    // WmsInboundService#complete/#cancel'den çağrılır (DeliveryNoteService artık bu köprüyü
+    // yalnızca staging KAPALIYKEN kullanır, bkz. DeliveryNoteService#isStockDeferredToWms gate'i).
+    // ==================================================================
+
+    /** bkz. yukarıdaki madde 196 notu - {@link #applySalesOrder} ile AYNI etki, ancak DN'nin
+     * nominal miktarı yerine WMS'in GERÇEKTEN sevk ettiği miktar (`shippedQty`) kullanılır ve
+     * tetikleyici GERÇEK sevkiyat anıdır. */
+    @Transactional
+    public void onWmsOutboundDispatched(WmsOutboundHeader header) {
+        applyWmsOutboundEffect(header, +1);
+    }
+
+    /** bkz. {@link #onWmsOutboundDispatched} - simetriği: sevk edilmiş bir Sevkiyat Fişi iptal
+     * edilince (WmsOutboundService#cancel) sipariş rezervasyonu geri kurulur. */
+    @Transactional
+    public void onWmsOutboundCancelled(WmsOutboundHeader header) {
+        applyWmsOutboundEffect(header, -1);
+    }
+
+    /** bkz. yukarıdaki madde 196 notu - {@link #applyPurchaseOrder} ile AYNI etki, ancak DN'nin
+     * nominal miktarı yerine WMS'in GERÇEKTEN kabul ettiği miktar (`acceptedQty` - PARTIAL/
+     * OVER_RECEIVED'da DN'nin nominal miktarından FARKLI olabilir) kullanılır. */
+    @Transactional
+    public void onWmsInboundCompleted(WmsInboundHeader header) {
+        applyWmsInboundEffect(header, +1);
+    }
+
+    /** bkz. {@link #onWmsInboundCompleted} - simetriği. */
+    @Transactional
+    public void onWmsInboundCancelled(WmsInboundHeader header) {
+        applyWmsInboundEffect(header, -1);
+    }
+
+    private void applyWmsOutboundEffect(WmsOutboundHeader header, int sign) {
+        Long orderId = linkedSalesOrderId(header.getId());
+        if (orderId == null) {
+            return;
+        }
+        salesOrderRepository.findById(orderId).ifPresent(order -> {
+            for (WmsOutboundItem it : header.getItems()) {
+                if (it.getSourceOrderItemId() == null) {
+                    continue;
+                }
+                BigDecimal qty = nz(it.getShippedQty());
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                SalesOrderItem oi = order.getItems().stream()
+                        .filter(x -> x.getId().equals(it.getSourceOrderItemId()))
+                        .findFirst().orElse(null);
+                if (oi == null) {
+                    continue;
+                }
+                if (sign > 0) {
+                    oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
+                    kitComponentService.release(oi.getProductId(), qty);
+                } else {
+                    oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
+                    kitComponentService.reserveForReversal(oi.getProductId(), qty);
+                }
+            }
+            salesOrderService.recomputeFulfillmentStatus(order);
+            salesOrderRepository.save(order);
+        });
+    }
+
+    private void applyWmsInboundEffect(WmsInboundHeader header, int sign) {
+        Long orderId = linkedPurchaseOrderId(header.getId());
+        if (orderId == null) {
+            return;
+        }
+        purchaseOrderRepository.findById(orderId).ifPresent(order -> {
+            for (WmsInboundItem it : header.getItems()) {
+                if (it.getSourceOrderItemId() == null) {
+                    continue;
+                }
+                BigDecimal qty = nz(it.getAcceptedQty());
+                if (qty.signum() <= 0) {
+                    continue;
+                }
+                PurchaseOrderItem oi = order.getItems().stream()
+                        .filter(x -> x.getId().equals(it.getSourceOrderItemId()))
+                        .findFirst().orElse(null);
+                if (oi == null) {
+                    continue;
+                }
+                if (sign > 0) {
+                    oi.setReceivedQuantity(clamp(nz(oi.getReceivedQuantity()).add(qty), oi.getQuantity()));
+                    stockReservationService.releaseOnWay(oi.getProductId(), qty);
+                } else {
+                    oi.setReceivedQuantity(max0(nz(oi.getReceivedQuantity()).subtract(qty)));
+                    stockReservationService.addOnWay(oi.getProductId(), qty);
+                }
+            }
+            purchaseOrderService.recomputeFulfillmentStatus(order);
+            purchaseOrderRepository.save(order);
+        });
+    }
+
+    /** bkz. WmsAutoDraftListener - bir WMS Sevkiyat fişi {@code wms_document_relations} üzerinden
+     * DAİMA bir İrsaliye'ye bağlıdır (`relatedDocumentType=DELIVERY_NOTE`); o İrsaliye'nin bağlı
+     * olduğu Satış Siparişi (varsa) buradan bulunur. Sipariş bağı yoksa (doğrudan/İrsaliyesiz
+     * satış) {@code null} - no-op. */
+    private Long linkedSalesOrderId(Long wmsOutboundHeaderId) {
+        Long deliveryNoteId = linkedDeliveryNoteId(wmsDocumentRelationRepository.findByOutboundId(wmsOutboundHeaderId));
+        if (deliveryNoteId == null) {
+            return null;
+        }
+        return salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(deliveryNoteId).stream()
+                .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+    }
+
+    private Long linkedPurchaseOrderId(Long wmsInboundHeaderId) {
+        Long deliveryNoteId = linkedDeliveryNoteId(wmsDocumentRelationRepository.findByInboundId(wmsInboundHeaderId));
+        if (deliveryNoteId == null) {
+            return null;
+        }
+        return purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(deliveryNoteId).stream()
+                .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+    }
+
+    private Long linkedDeliveryNoteId(List<com.serp.domain.wms.WmsDocumentRelation> relations) {
+        return relations.stream()
+                .filter(r -> DocumentChainService.DELIVERY_NOTE.equals(r.getRelatedDocumentType()))
+                .map(com.serp.domain.wms.WmsDocumentRelation::getRelatedDocumentId)
+                .findFirst().orElse(null);
     }
 
     // ==================================================================

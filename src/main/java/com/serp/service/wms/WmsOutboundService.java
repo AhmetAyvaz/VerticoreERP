@@ -19,6 +19,7 @@ import com.serp.repository.WmsOutboundHeaderRepository;
 import com.serp.repository.WmsOutboundItemRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.OrderFulfillmentService;
 import com.serp.service.OrderReferenceValidator;
 import com.serp.service.StockLotService;
 import com.serp.service.StockMovementService;
@@ -53,6 +54,7 @@ public class WmsOutboundService {
     private final ProductRepository productRepository;
     private final StockLotService stockLotService;
     private final OrderReferenceValidator orderReferenceValidator;
+    private final OrderFulfillmentService orderFulfillmentService;
 
     public WmsOutboundService(
             WmsOutboundHeaderRepository headerRepository,
@@ -66,7 +68,8 @@ public class WmsOutboundService {
             DocumentNumberGenerator documentNumberGenerator,
             ProductRepository productRepository,
             StockLotService stockLotService,
-            OrderReferenceValidator orderReferenceValidator) {
+            OrderReferenceValidator orderReferenceValidator,
+            OrderFulfillmentService orderFulfillmentService) {
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -79,6 +82,7 @@ public class WmsOutboundService {
         this.productRepository = productRepository;
         this.stockLotService = stockLotService;
         this.orderReferenceValidator = orderReferenceValidator;
+        this.orderFulfillmentService = orderFulfillmentService;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -195,7 +199,13 @@ public class WmsOutboundService {
         }
         h.setStatus(WmsOutboundStatus.DISPATCHED);
         h.setDispatchedAt(LocalDateTime.now());
-        return headerRepository.save(h);
+        WmsOutboundHeader saved = headerRepository.save(h);
+        // bkz. PROGRESS madde 196 - canlı bulgu (bug-hunting fork'u, 25. tur): bağlı bir Satış
+        // Siparişi varsa, rezervasyon/dispatched_quantity artık İrsaliye onayında DEĞİL, TAM
+        // BURADA (GERÇEK fiziksel sevkiyat anında) çözülür - DeliveryNoteService#approve staging
+        // açık depolarda bu köprüyü artık çağırmıyor (bkz. isStockDeferredToWms gate'i).
+        orderFulfillmentService.onWmsOutboundDispatched(saved);
+        return saved;
     }
 
     @Transactional
@@ -230,6 +240,9 @@ public class WmsOutboundService {
                     warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getShippedQty());
                 }
             }
+            // bkz. PROGRESS madde 196 - dispatch()'in onWmsOutboundDispatched()'ıyla SİMETRİK
+            // geri alma: bağlı Satış Siparişi varsa rezervasyon geri kurulur.
+            orderFulfillmentService.onWmsOutboundCancelled(h);
         }
         h.setStatus(WmsOutboundStatus.CANCELLED);
         return headerRepository.save(h);

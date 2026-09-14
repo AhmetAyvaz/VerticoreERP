@@ -19,6 +19,7 @@ import com.serp.repository.WmsInboundHeaderRepository;
 import com.serp.repository.WmsInboundItemRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.OrderFulfillmentService;
 import com.serp.service.OrderReferenceValidator;
 import com.serp.service.StockLotService;
 import com.serp.service.StockMovementService;
@@ -58,6 +59,7 @@ public class WmsInboundService {
     private final ProductRepository productRepository;
     private final StockLotService stockLotService;
     private final OrderReferenceValidator orderReferenceValidator;
+    private final OrderFulfillmentService orderFulfillmentService;
 
     public WmsInboundService(
             WmsInboundHeaderRepository headerRepository,
@@ -71,7 +73,8 @@ public class WmsInboundService {
             DocumentNumberGenerator documentNumberGenerator,
             ProductRepository productRepository,
             StockLotService stockLotService,
-            OrderReferenceValidator orderReferenceValidator) {
+            OrderReferenceValidator orderReferenceValidator,
+            OrderFulfillmentService orderFulfillmentService) {
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -84,6 +87,7 @@ public class WmsInboundService {
         this.productRepository = productRepository;
         this.stockLotService = stockLotService;
         this.orderReferenceValidator = orderReferenceValidator;
+        this.orderFulfillmentService = orderFulfillmentService;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -295,7 +299,12 @@ public class WmsInboundService {
         h.setStatus(anyOverReceived ? WmsInboundStatus.OVER_RECEIVED
                 : fullyMatched ? WmsInboundStatus.COMPLETED : WmsInboundStatus.PARTIAL);
         h.setCompletedAt(LocalDateTime.now());
-        return headerRepository.save(h);
+        WmsInboundHeader saved = headerRepository.save(h);
+        // bkz. PROGRESS madde 196 - canlı bulgu (bug-hunting fork'u, 25. tur): bağlı bir Satın
+        // Alma Siparişi varsa, received_quantity/qty_on_way artık İrsaliye onayında DEĞİL, TAM
+        // BURADA (GERÇEK fiziksel mal kabul anında, GERÇEKTEN kabul edilen miktarla) güncellenir.
+        orderFulfillmentService.onWmsInboundCompleted(saved);
+        return saved;
     }
 
     @Transactional
@@ -342,6 +351,9 @@ public class WmsInboundService {
                     warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty().negate());
                 }
             }
+            // bkz. PROGRESS madde 196 - complete()'in onWmsInboundCompleted()'ıyla SİMETRİK geri
+            // alma: bağlı Satın Alma Siparişi varsa received_quantity/qty_on_way geri alınır.
+            orderFulfillmentService.onWmsInboundCancelled(h);
         }
         h.setStatus(WmsInboundStatus.CANCELLED);
         return headerRepository.save(h);

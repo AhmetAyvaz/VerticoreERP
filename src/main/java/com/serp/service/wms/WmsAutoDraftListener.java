@@ -143,6 +143,9 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         it.setLotNo(src.getLotNo());
         it.setSerialNo(src.getSerialNo());
         it.setExpiryDate(src.getExpiryDate());
+        // bkz. PROGRESS madde 196 - fiili mal kabul anında sipariş rezervasyonunu/qty_on_way'ini
+        // güncellemek için (İrsaliye onayında DEĞİL, staging açık depoda).
+        it.setSourceOrderItemId(src.getSourceOrderItemId());
         return it;
     }
 
@@ -153,6 +156,9 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         // bkz. PROGRESS madde 168 - kullanıcı önceden Lot No belirttiyse taşınır; boşsa dispatch()
         // FEFO uygular.
         it.setLotNo(src.getLotNo());
+        // bkz. PROGRESS madde 196 - fiili sevkiyat anında sipariş rezervasyonunu güncellemek için
+        // (İrsaliye onayında DEĞİL, staging açık depoda).
+        it.setSourceOrderItemId(src.getSourceOrderItemId());
         return it;
     }
 

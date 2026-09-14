@@ -4616,6 +4616,55 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     BİR siparişin iptali, AYNI ürünü rezerve eden BAŞKA bir siparişin rezervasyonuna dokunmuyor
     (double-release guard). Tam test suite doğrulandı, sıfır regresyon.
 
+- [x] **madde 196 — bug-hunting fork'u (25. tur): WMS Sevkiyat/Mal Kabul Zemini (staging) açık
+      depolarda, İrsaliye onayı fiziksel sevkiyat/kabul GERÇEKLEŞMEDEN ÖNCE sipariş rezervasyonunu/
+      qty_on_way'i koşulsuz çözüyordu - kanıtlanmış, ölçülebilir aşırı satış riski** — **KAPANDI**
+      (kullanıcı onayıyla "tam mimari": rezervasyon çözümü İrsaliye onayından WMS'in GERÇEK
+      fiziksel Sevkiyat/Mal Kabul anına taşındı).
+  - **BUG (KRİTİK) — `DeliveryNoteService.approve()`, `applyStock()`'un (fiziksel stok) AKSİNE,
+    `orderFulfillmentService.onDeliveryNoteApproved()`'ı staging'den BAĞIMSIZ HER ZAMAN koşulsuz
+    çağırıyordu** - bu, WMS fişi hâlâ PENDING'ken (depo görevlisi malı fiilen toplamadan/kabul
+    etmeden) sipariş rezervasyonunun/qty_on_way'in çözülmesi anlamına geliyordu. Bu davranış
+    ÖNCEKİ bir oturumda BİLİNÇLİ bırakılmıştı (kod yorumu: "staging'e göre koşullandırılırsa
+    sipariş hiç serbest kalmaz" - o zaman WMS servisleri sipariş-bağlantısına hiç dokunmuyordu, bu
+    yüzden gate etmek DN iptalinde siparişi sonsuza kadar askıda bırakırdı). Canlı kanıt (fork):
+    depoda staging açık, ürün X için sipariş A (10 birim) onaylandı (`qty_reserved=10`), İrsaliye
+    onaylandı → WMS Sevkiyat fişi hâlâ PENDING olmasına rağmen `qty_reserved` **0'a düştü**; İKİNCİ
+    bir sipariş (B, 35 birim, toplam stok 40) bu "boş görünen" rezervasyona güvenerek SORUNSUZ
+    onaylandı; ilk siparişin WMS fişi fiilen sevk edilince `current_stock` 40→30 düştü ve
+    **`availableStock = -5`** oluştu - 5 birim fiilen mevcut olmayan stok ikinci müşteriye taahhüt
+    edilmiş durumdaydı. `INV_ALLOW_NEGATIVE_STOCK=BLOCK` politikası bile bunu YAKALAYAMAZ (rezervasyon
+    zaten erken çözüldüğünden "yeterli stok var" sanılır). Satın alma tarafında (daha düşük
+    ciddiyette): mal fiilen depoya girmeden PO doğrudan `FULFILLED`'a atlıyor, `qty_on_way` erken
+    sıfırlanıyordu (planlama/maks-stok projeksiyonunu yanıltıyor).
+  - **Düzeltme**: `WmsOutboundItem`/`WmsInboundItem`'a `sourceOrderItemId` eklendi (V181 -
+    `DeliveryNoteItem.sourceOrderItemId` ile AYNI desen, `WmsAutoDraftListener` taslağı doğururken
+    zaten elindeki bu bilgiyi artık taşıyor). `OrderFulfillmentService`'e dört yeni köprü metodu
+    eklendi: `onWmsOutboundDispatched`/`onWmsOutboundCancelled` (bağlı Satış Siparişi'ni WMS
+    Sevkiyat fişinden - `wms_document_relations` → İrsaliye → Sipariş zinciriyle - bulur,
+    `applySalesOrder` ile AYNI etkiyi ama İrsaliye'nin nominal miktarı yerine WMS'in GERÇEKTEN
+    sevk ettiği (`shippedQty`) miktarla uygular) ve `onWmsInboundCompleted`/`onWmsInboundCancelled`
+    (aynısı satın alma için, GERÇEKTEN kabul edilen `acceptedQty` ile - PARTIAL/OVER_RECEIVED'da
+    İrsaliye'nin nominal miktarından FARKLI olabilir, bu artık doğru yansıtılıyor).
+    `WmsOutboundService.dispatch()`/`cancel()` ve `WmsInboundService.complete()`/`cancel()` artık
+    bu yeni köprüyü çağırıyor - `DeliveryNoteService.approve()`/`cancel()`/`rejectApprovalInternal()`
+    ise artık `applyStock()`/`reverseStock()` ile AYNI `isStockDeferredToWms` gate'ini kullanıyor
+    (staging açık depolarda sorumluluk tamamen WMS dispatch/complete/cancel'e devredildi - önceki
+    oturumun "gate edilirse sipariş hiç serbest kalmaz" endişesi artık geçerli değil, çünkü WMS
+    cancel() zaten bu sorumluluğu üstleniyor).
+  - **Doğrulama sırasında bulunan ek kanıt**: mevcut bir test
+    (`OrderFulfillmentFlowTest#deliveryNoteCancelled_onOutboundStagingWarehouse_stillReleasesLinkedOrder`)
+    tam olarak bu bug'ın ESKİ (hatalı) davranışını doğru varsayıyordu - DN onayı sonrası siparişin
+    HEMEN "TAMAMLANDI" olmasını bekliyordu. Bu test `...neverTouchesLinkedOrder` olarak güncellendi
+    (artık DN onayının rezervasyona/sipariş durumuna HİÇ dokunmadığını, iptalin de simetrik olarak
+    hiçbir şey değiştirmediğini doğruluyor) - bu, düzeltmenin doğru mekanizmayı hedeflediğinin
+    bağımsız bir kanıtı.
+  - Yeni test (`Madde196WmsOrderFulfillmentBridgeTest`, 2 senaryo): WMS Sevkiyat'ın GERÇEK
+    dispatch anında rezervasyonu çözüp siparişi FULFILLED yaptığı, DN onayının bu etkiye HİÇ
+    dokunmadığı, iptalin simetrik geri aldığı (satış); WMS Mal Kabul'ün KISMİ kabulde GERÇEK
+    kabul miktarını (İrsaliye'nin nominal miktarı DEĞİL) kullandığı (satın alma). Tam test suite
+    doğrulandı, sıfır regresyon (OrderFulfillmentFlowTest'in 7 testi dahil).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

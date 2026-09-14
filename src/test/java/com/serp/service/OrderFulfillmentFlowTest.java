@@ -260,10 +260,17 @@ class OrderFulfillmentFlowTest {
     /** bkz. PROGRESS madde 163'teki WMS staging düzeltmesinin YAN ETKİSİ - `DeliveryNoteService
      * #cancel`'daki `stockWasApplied` bayrağına `!isStockDeferredToWms(...)` eklenince
      * `orderFulfillmentService.onDeliveryNoteReversed` de YANLIŞLIKLA aynı bayrağa bağlanmıştı;
-     * staging açık depoda (stok WMS'e ertelendiği için) reversal HİÇ çalışmıyordu - oysa
-     * dispatchedQuantity #approve()'da staging'den BAĞIMSIZ HER ZAMAN artırılmıştı. */
+     * staging açık depoda (stok WMS'e ertelendiği için) reversal HİÇ çalışmıyordu.
+     *
+     * <p>bkz. PROGRESS madde 196 - canlı bulgu (bug-hunting fork'u, 25. tur): bu testin KENDİSİ
+     * madde 196'nın düzelttiği hatayı doğru varsayıyordu - "dispatchedQuantity #approve()'da
+     * staging'den BAĞIMSIZ HER ZAMAN artırılmıştı" iddiası aslında KANITLANMIŞ bir aşırı satış
+     * riskiydi (fiziksel sevkiyat WMS'te henüz PENDING'ken sipariş "TAMAMLANDI" sayılıyor, aynı
+     * ürün başka bir siparişe yeniden rezerve edilebiliyordu). Artık dispatchedQuantity/rezervasyon
+     * çözümü İrsaliye onayında DEĞİL, WMS'in GERÇEK fiziksel Sevkiyatında gerçekleşir - bu test
+     * güncellendi, yeni tam senaryo (WMS dispatch + cancel) Madde196WmsOrderFulfillmentBridgeTest'te. */
     @Test
-    void deliveryNoteCancelled_onOutboundStagingWarehouse_stillReleasesLinkedOrder() {
+    void deliveryNoteApprovedThenCancelled_onOutboundStagingWarehouse_neverTouchesLinkedOrder() {
         Customer c = customer("MUS-B164W");
         Product p = product("URN-B164W");
         Warehouse w = warehouse();
@@ -282,15 +289,21 @@ class OrderFulfillmentFlowTest {
         boundary();
         // staging açık - stok DN onayında DEĞİL, WMS Sevkiyat tamamlanınca düşer (madde 163).
         assertThat(fresh(p.getId()).getCurrentStock()).isEqualByComparingTo("100");
+        // BUG fixed (madde 196): sipariş artık DN onayında ERKEN "TAMAMLANDI" olmaz - fiziksel
+        // sevkiyat WMS'te henüz gerçekleşmedi, rezervasyon HÂLÂ tutuluyor olmalı.
         assertThat(salesOrderRepository.findById(order.getId()).orElseThrow().getStatus())
-                .isEqualTo(SalesOrderStatus.FULFILLED);
+                .isEqualTo(SalesOrderStatus.APPROVED);
+        assertThat(fresh(p.getId()).getQtyReserved()).isEqualByComparingTo("25");
 
         deliveryNoteService.cancel(dn.getId());
         boundary();
 
+        // DN onayında hiçbir şey uygulanmadığından iptalde de hiçbir şey DEĞİŞMEMELİ (çift
+        // rezervasyon YOK) - rezervasyon hâlâ 25, sipariş hâlâ APPROVED.
         SalesOrder after = salesOrderRepository.findById(order.getId()).orElseThrow();
         assertThat(after.getItems().get(0).getDispatchedQuantity()).isEqualByComparingTo("0");
         assertThat(after.getStatus()).isEqualTo(SalesOrderStatus.APPROVED);
+        assertThat(fresh(p.getId()).getQtyReserved()).isEqualByComparingTo("25");
     }
 
     // ─────────────────────────────────────────── helpers ───────────────────────────────────
