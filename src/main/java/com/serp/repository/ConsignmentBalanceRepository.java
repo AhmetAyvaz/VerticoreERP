@@ -11,4 +11,8 @@ public interface ConsignmentBalanceRepository extends JpaRepository<ConsignmentB
             Long companyId, String direction, String partyType, Long partyId);
     Optional<ConsignmentBalance> findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
             Long companyId, String direction, String partyType, Long partyId, Long productId);
+
+    /** bkz. PROGRESS madde 177 - ürün silinirken açık (herhangi bir taraftaki) konsinye bakiyesi
+     * var mı kontrolü için. */
+    List<ConsignmentBalance> findByCompanyIdAndProductId(Long companyId, Long productId);
 }

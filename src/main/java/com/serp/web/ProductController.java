@@ -46,6 +46,7 @@ public class ProductController {
     private final com.serp.service.SystemParameterService systemParameterService;
     private final com.serp.repository.ProductUnitRepository productUnitRepository;
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
+    private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
 
     public ProductController(
             ProductRepository productRepository,
@@ -58,8 +59,10 @@ public class ProductController {
             ProductBarcodeUpsertService productBarcodeUpsertService,
             com.serp.service.SystemParameterService systemParameterService,
             com.serp.repository.ProductUnitRepository productUnitRepository,
-            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository,
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
         this.warehouseStockRepository = warehouseStockRepository;
+        this.consignmentBalanceRepository = consignmentBalanceRepository;
         this.productUnitRepository = productUnitRepository;
         this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
@@ -471,6 +474,26 @@ public class ProductController {
         return productRepository
                 .findById(id)
                 .map(product -> {
+                    // bkz. PROGRESS madde 177 - canlı bulgu (bug-hunting fork'u): bu kontrol
+                    // eskiden yalnızca "hareket geçmişi var mı" bakıyordu - GERÇEK (sıfır olmayan)
+                    // stoğu, açık stock_lots'u veya açık konsinye bakiyesi olan bir ürün bile
+                    // force=true ile TEK tıkla silinebiliyordu; ürün 404/görünmez olurken stoğu
+                    // DB'de sonsuza kadar "hayalet" (yönetilemez, StockCostService#valuation
+                    // raporundan da sessizce düşen) kalıyordu. Bu, şirket politikasından
+                    // (WARN_AND_ALLOW/ALLOW) BAĞIMSIZ, force ile bile AŞILAMAYAN koşulsuz bir
+                    // engel - "ilişkili hareket var" uyarısından farklı, gerçek bir veri
+                    // bütünlüğü kuralı.
+                    if (product.getCurrentStock() != null && product.getCurrentStock().signum() != 0) {
+                        throw new BusinessRuleViolationException(
+                                product.getProductName() + ": bu üründe hâlâ " + product.getCurrentStock()
+                                        + " birim stok var - silinemez. Önce bir Fire/Zayi veya Stok Çıkış Fişiyle stoğu sıfırlayın.");
+                    }
+                    boolean hasOpenConsignment = consignmentBalanceRepository.findByCompanyIdAndProductId(product.getCompanyId(), id)
+                            .stream().anyMatch(b -> b.getQtyOnHand() != null && b.getQtyOnHand().signum() != 0);
+                    if (hasOpenConsignment) {
+                        throw new BusinessRuleViolationException(
+                                product.getProductName() + ": bu üründe müşteride/tedarikçide bekleyen açık konsinye bakiyesi var - silinemez.");
+                    }
                     boolean hasRelatedRecords = stockMovementRepository.existsByProductId(id);
                     deletePolicyService.checkDeletable(
                             product.getCompanyId(), "INV_PRODUCT_DELETE_WITH_MOVEMENT_ACTION", hasRelatedRecords, force);

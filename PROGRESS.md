@@ -4020,6 +4020,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     tablosuna doğru satır (lot no + SKT + miktar) düşüyor. Backend kodu DEĞİŞMEDİ (alanlar
     zaten DTO'da vardı), `tsc` temiz.
 
+- [x] **madde 177 — bug-hunting fork'u (8. tur): gerçek stoku olan bir ürün force-delete ile
+      kalıcı olarak "hayalet" stok bırakıyordu** — **KAPANDI** (bu turun sistematik "form alanı
+      eksik" taraması TEMİZ çıktı - madde 174/175/176 ailesinden yeni bulgu yok; bunun yerine
+      farklı bir sınıf bug bulundu).
+  - **BUG — `ProductController.softDelete()` yalnızca "hareket geçmişi var mı" bakıyordu**,
+    `current_stock != 0`, açık `stock_lots` veya açık `consignment_balances`'a HİÇ bakmıyordu.
+    Varsayılan `WARN_AND_ALLOW` politikasıyla tek bir `force=true` tıklamasıyla siliniyordu.
+    Canlı kanıt: 25 birim gerçek stoklu bir ürün `force=true` ile silindi → `204` başarılı;
+    sonrasında ürün her yerde görünmez/404 ama DB'de `current_stock=25`, `is_deleted=true`
+    olarak SONSUZA KADAR kaldı - bu stok artık hiçbir ekrandan yönetilemez/satılamaz/sayılamaz
+    VE `StockCostService.valuation()`'dan (yalnızca `isDeleted=false` ürünleri tarıyor) sessizce
+    düşerek toplam envanter değerini bu kadar eksik gösterir.
+  - **Düzeltme**: `softDelete()`'e, şirketin `INV_PRODUCT_DELETE_WITH_MOVEMENT_ACTION` politikasından
+    (BLOCK/WARN_AND_ALLOW/ALLOW) TAMAMEN BAĞIMSIZ, `force` ile bile AŞILAMAYAN koşulsuz iki kontrol
+    eklendi: (1) `product.currentStock != 0` ise `BusinessRuleViolationException` ("önce Fire/Zayi
+    veya Stok Çıkış Fişiyle stoğu sıfırlayın"), (2) yeni `ConsignmentBalanceRepository
+    #findByCompanyIdAndProductId` ile herhangi bir tarafta açık (`qtyOnHand != 0`) konsinye bakiyesi
+    varsa reddedilir. Bu, "ilişkili hareket var" genel uyarısından FARKLI bir kategori - şirket
+    ayarıyla kapatılabilen yumuşak bir politika değil, veri bütünlüğü kuralı.
+  - Yeni testler (`ProductDeleteStockGuardTest`, 3 senaryo): gerçek stoklu ürün force ile bile
+    silinemiyor + ürün/stok bozulmadan kalıyor; sıfır stoklu ürün normal siliniyor; açık konsinye
+    bakiyeli ürün silinemiyor. Tam test suite yeşil.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
