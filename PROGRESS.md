@@ -3877,6 +3877,30 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     uçtan uca OPENING→SCRAP→iptal ile `stock_by_location` toplamının `current_stock` ile her
     adımda eşleştiğini doğrular). Tam test suite 614 → 618 yeşil.
 
+- [x] **madde 172 — bug-hunting fork'u (3. tur): WmsInboundService.cancel(), putaway edilmiş bir
+      Mal Kabul fişini iptal ederken depo başına PAYLAŞILAN STAGING-IN havuzunu yanlış hedefe
+      düşürüyordu** — **KAPANDI**.
+  - **BUG — `cancel()`, `targetLocationId`'ye (putaway edilip edilmediğine) hiç bakmadan HER ZAMAN
+    STAGING-IN'i düşürüyordu.** `STAGING-IN`, header'a özel değil DEPO BAŞINA tek paylaşılan bir
+    havuz (`WmsInboundService.putaway()` ile AYNI kod). Bir fişin kalemi zaten `putaway()` ile
+    gerçek bir rafa taşınmışsa, `STAGING-IN`'de o kalem için ZATEN hiç stok yoktu - `cancel()`
+    yine de oradan düşmeye çalışınca ya (o an havuzda başka stok yoksa) "Lokasyon stoğu negatife
+    düşemez" hatasıyla GEÇERLİ bir iptali engelliyordu, ya da (havuzda AYNI ürünün BAŞKA, henüz
+    putaway edilmemiş bir fişinin GERÇEK stoğu varsa) o stoğu SESSİZCE tüketip hem `current_stock`
+    hem lokasyon tutarlılığını bozuyordu (ve o başka fişin kendi putaway'ini de sonradan aynı
+    yanlış-negatif hatasıyla engelliyordu). Canlı kanıt (fork): 10 birim kabul + putaway → iptal
+    "409 negatife düşemez" ile REDDEDİLDİ; aynı ürün için 7+3 birimlik iki BAŞKA (putaway
+    edilmemiş) fiş tamamlanınca STAGING-IN=10 oldu; ilk fişin iptali bu SEFER "başarılı" oldu
+    ama aslında kendi stoğunu değil o iki başka fişin stoğunu tüketti - current_stock 20→10
+    (olması gereken: hâlâ 20, raftaki 10 + staging'deki 10) ve o iki fişin putaway'i artık
+    yanlışlıkla engelleniyordu. `WmsOutboundService`'te bu sorun YOK (putaway benzeri bir ara
+    adımı yok, STAGING-OUT çifti her zaman header-simetrik kalıyor). **Düzeltme**: `cancel()`
+    artık her kalem için `targetLocationId` doluysa (putaway edilmişse) o GERÇEK raf
+    lokasyonundan geri alıyor, boşsa (hâlâ staging'de bekliyorsa) eskisi gibi `STAGING-IN`'den.
+  - Yeni testler (`Madde141WmsInboundTest`): putaway edilmiş bir kalemin iptalinin artık hatasız
+    çalıştığını VE aynı üründeki BAŞKA (putaway edilmemiş) bir fişin `STAGING-IN` bakiyesine
+    dokunmadığını doğrular. Tam test suite 618 → 620 yeşil.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

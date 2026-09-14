@@ -180,6 +180,72 @@ class Madde141WmsInboundTest {
         assertThat(service.pendingPutaway(COMPANY)).noneMatch(it -> it.getId().equals(itemId));
     }
 
+    /** bkz. PROGRESS madde 172 - canlı bulgu (bug-hunting fork'u): STAGING-IN depo başına tek
+     * paylaşılan bir havuz - cancel() eskiden targetLocationId'ye bakmaksızın HER ZAMAN bu havuzu
+     * düşürüyordu. Kalem zaten putaway() ile gerçek bir rafa taşınmışsa, STAGING-IN o kalem için
+     * zaten sıfırlanmıştı - iptal bu YÜZDEN yanlışlıkla negatife düşüp engelleniyordu (BUG).
+     * Düzeltme sonrası iptal gerçek raf lokasyonundan geri almalı. */
+    @Test
+    void cancel_afterPutaway_reversesFromRealShelfNotStagingPool() {
+        Product p = product();
+        Warehouse w = warehouse(true);
+        WmsInboundHeader h = draft(w.getId(), p.getId(), "10");
+        Long itemId = h.getItems().get(0).getId();
+        service.setAcceptedQuantity(COMPANY, h.getId(), itemId, new BigDecimal("10"));
+        service.complete(COMPANY, h.getId());
+
+        com.serp.domain.inventory.WarehouseLocation shelf = new com.serp.domain.inventory.WarehouseLocation();
+        shelf.setCompanyId(COMPANY);
+        shelf.setWarehouseId(w.getId());
+        shelf.setCode("RAF-M172-" + (seq++));
+        shelf.setLocationType("BIN");
+        shelf = warehouseLocationRepository.save(shelf);
+        service.putaway(COMPANY, itemId, shelf.getId());
+
+        // BUG fixed: eskiden burada "Lokasyon stoğu negatife düşemez (STAGING-IN, kalan: 0)"
+        // fırlatırdı - kalem zaten putaway edilmişti, STAGING-IN'de bu kalem için hiç stok yoktu.
+        WmsInboundHeader cancelled = service.cancel(COMPANY, h.getId());
+        assertThat(cancelled.getStatus()).isEqualTo(WmsInboundStatus.CANCELLED);
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("0");
+        assertThat(stockByLocationRepository.findByCompanyIdAndLocationIdAndProductId(COMPANY, shelf.getId(), p.getId())
+                .map(StockByLocation::getQuantity).orElse(BigDecimal.ZERO)).isEqualByComparingTo("0");
+    }
+
+    /** bkz. sınıf yorumu üstteki test - aynı zamanda BAŞKA bir fişin (henüz putaway edilmemiş)
+     * STAGING-IN'deki GERÇEK stoğunun yanlışlıkla tüketilmediğini doğrular. */
+    @Test
+    void cancel_afterPutaway_doesNotDrainOtherHeadersStagingBalance() {
+        Product p = product();
+        Warehouse w = warehouse(true);
+
+        WmsInboundHeader h1 = draft(w.getId(), p.getId(), "10");
+        Long item1Id = h1.getItems().get(0).getId();
+        service.setAcceptedQuantity(COMPANY, h1.getId(), item1Id, new BigDecimal("10"));
+        service.complete(COMPANY, h1.getId());
+        com.serp.domain.inventory.WarehouseLocation shelf = new com.serp.domain.inventory.WarehouseLocation();
+        shelf.setCompanyId(COMPANY);
+        shelf.setWarehouseId(w.getId());
+        shelf.setCode("RAF-M172B-" + (seq++));
+        shelf.setLocationType("BIN");
+        shelf = warehouseLocationRepository.save(shelf);
+        service.putaway(COMPANY, item1Id, shelf.getId());
+
+        // İkinci, tamamen bağımsız bir fiş - AYNI ürün, henüz putaway edilmemiş (STAGING-IN'de bekliyor).
+        WmsInboundHeader h2 = draft(w.getId(), p.getId(), "7");
+        Long item2Id = h2.getItems().get(0).getId();
+        service.setAcceptedQuantity(COMPANY, h2.getId(), item2Id, new BigDecimal("7"));
+        service.complete(COMPANY, h2.getId());
+
+        service.cancel(COMPANY, h1.getId());
+
+        // BUG fixed: eskiden h1'in iptali h2'nin STAGING-IN'deki GERÇEK 7 birimlik stoğunu
+        // yanlışlıkla tüketirdi (aynı paylaşılan havuz) - h2 hâlâ COMPLETED ve dokunulmamış olmalı.
+        var stagingLoc = warehouseLocationRepository.findByCompanyIdAndWarehouseIdAndCode(COMPANY, w.getId(), "STAGING-IN").orElseThrow();
+        assertThat(stockByLocationRepository.findByCompanyIdAndLocationIdAndProductId(COMPANY, stagingLoc.getId(), p.getId())
+                .map(StockByLocation::getQuantity).orElse(BigDecimal.ZERO)).isEqualByComparingTo("7");
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("7");
+    }
+
     @Test
     void complete_withoutAnyAcceptedQuantity_blocked() {
         Product p = product();

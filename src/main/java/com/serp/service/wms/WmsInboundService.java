@@ -277,7 +277,16 @@ public class WmsInboundService {
                 }
                 stockMovementService.recordOut(companyId, it.getProductId(), h.getWarehouseId(),
                         StockMovementType.WMS_IPTAL, h.getId(), it.getAcceptedQty(), BigDecimal.ZERO);
-                if (stagingLocationId != null) {
+                // bkz. PROGRESS madde 172 - canlı bulgu: STAGING-IN, depo başına TEK PAYLAŞILAN bir
+                // havuz (header'a özel değil). Bu kalem putaway() ile zaten GERÇEK bir rafa
+                // taşınmışsa (targetLocationId dolu), STAGING-IN'den bu kalem için zaten düşülmüştü
+                // - iptalde STAGING-IN'i TEKRAR düşürmek ya yanlışlıkla negatife düşüp geçerli bir
+                // iptali engeller ya da (havuzda BAŞKA fişlerin henüz yerleştirilmemiş stoğu varsa)
+                // o stoğu sessizce tüketip current_stock/lokasyon tutarlılığını bozar. Putaway
+                // edilmiş kalem GERÇEK raf lokasyonundan geri alınmalı, STAGING-IN'den değil.
+                if (it.getTargetLocationId() != null) {
+                    warehouseLocationService.adjustBalance(companyId, it.getTargetLocationId(), it.getProductId(), it.getAcceptedQty().negate());
+                } else if (stagingLocationId != null) {
                     warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty().negate());
                 }
             }
