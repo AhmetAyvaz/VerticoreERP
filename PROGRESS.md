@@ -4715,6 +4715,45 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     iptalin simetrik geri aldığı. Tam test suite doğrulandı (madde 196'nın testleri dahil sıfır
     regresyon).
 
+- [x] **madde 198 — bug-hunting fork'u (27. tur): madde 196/197'nin satış tarafında kapattığı
+      "WMS staging'de köprü fiziksel olaydan ÖNCE koşulsuz çalışıyor" hatasının satın alma
+      tarafındaki simetriği - ama TERS yönde hasarlıydı (erken serbest bırakma değil, erken kalıcı
+      sabitleme)** — **KAPANDI**.
+  - **BUG (YÜKSEK) — `PurchaseInvoiceService.approve()`'daki `orderFulfillmentService
+    .onPurchaseInvoiceApproved(...)` çağrısı, GİB'e gönderilmeden/`confirmEfatura` çağrılmadan,
+    hatta WMS taslağı DOĞMADAN ÖNCE `receivedQuantity`'yi tam fatura miktarına kalıcı olarak
+    sabitliyordu - WMS Mal Kabul'ün GERÇEK sonucu (kısmi kabul, iptal) bu değeri BİR DAHA HİÇ
+    düzeltmiyordu (sipariş zaten "FULFILLED" kilitli).** Madde 197'nin bu alanı "satın alma
+    tarafının sipariş-köprüsü TASARIM GEREĞİ fatura onayında çalışır" diye bilinçli kapsam dışı
+    bırakmasının gerekçesi (WMS tamamlanma anında AYRICA tetiklenirse çift sayım riski) YANLIŞ
+    bulundu - yalnızca TAM kabul senaryosunu düşünmüştü, kısmi kabul/iptal senaryolarında gerçek
+    bir veri bütünlüğü hatası oluşuyordu. Canlı kanıt (fork): staging açık Mal Kabul deposunda
+    (id=15535) PO→doğrudan Fatura, fatura onaylandı (GİB'e gönderilmeden) → `received_quantity`
+    0→10 (WMS taslağı henüz YOK); WMS Mal Kabul taslağı sonradan oluşup **0 kabulle iptal edildi**
+    → `received_quantity` hâlâ **10** (hayalet "tam teslim alındı", sipariş FULFILLED, kalıcı).
+    İkinci senaryo: aynı akış ama WMS **KISMİ kabul** (10 beklenen, yalnızca 6 fiilen kabul) ile
+    tamamlandı → gerçek depo stoğu doğru 6 oldu ama `received_quantity` hâlâ **10** kaldı (4
+    birimlik hayalet fazla "alım", düzeltme mekanizması yok).
+  - **Düzeltme**: Madde 197'nin satışta kurduğu AYNI mimari satın almaya da uygulandı.
+    `WmsStagingGateService.InvoiceStagingLine`'ın `sourceOrderItemId` alanı artık
+    `PurchaseInvoiceService`'in `ensureInboundDraftForInvoice` çağrısında da (önceden bilinçli
+    `null` bırakılıyordu) `PurchaseInvoiceItem.sourceOrderItemId`'den doldurulur.
+    `OrderFulfillmentService.onPurchaseInvoiceApproved/Reversed`'e `deferredToWms` parametresi
+    eklendi - `receivedQuantity`/`qty_on_way` kısmı artık `!fromDeliveryNote && !deferredToWms`
+    iken uygulanır (`invoiced_quantity` her durumda güncellenir). `linkedPurchaseOrderId` (madde
+    196'da yalnızca `DELIVERY_NOTE` ilişkisini biliyordu) artık `PURCHASE_INVOICE` ilişkisini de
+    tanıyor - `WmsInboundService.complete/cancel`'ın çağırdığı `onWmsInboundCompleted/Cancelled`
+    artık doğrudan-fatura kaynaklı WMS taslaklarında da bağlı Siparişi GERÇEK kabul edilen
+    miktarla (`acceptedQty` - kısmi kabulde nominal miktardan farklı olabilir) doğru buluyor. Yeni
+    `PurchaseInvoiceService.isInboundStockDeferredToWms` yardımcı metodu 4 çağrı noktasını
+    (approve/rejectEfatura/cancelBeforeGibSend/cancelApproved) tutarlı besliyor.
+  - Yeni test (`Madde198PurchaseInvoiceWmsBridgeTest`, 1 senaryo): doğrudan fatura onayının
+    staging açık depoda `receivedQuantity`'ye hiç dokunmadığı, GİB onayı sonrası oluşan WMS
+    taslağının doğru `sourceOrderItemId` taşıdığı, WMS'in KISMİ kabulünün GERÇEK miktarı (nominal
+    değil) yansıttığı, iptalin sıfıra döndürdüğü. Mevcut `PurchaseInvoiceRejectReleasesOrderTest`
+    (staging KAPALI depo) sıfır regresyonla geçmeye devam ediyor - normal depoda davranış
+    değişmedi. Tam test suite doğrulandı.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

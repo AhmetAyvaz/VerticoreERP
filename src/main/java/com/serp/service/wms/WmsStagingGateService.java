@@ -90,6 +90,8 @@ public class WmsStagingGateService {
                     it.setProductionDate(l.productionDate());
                     it.setExpiryDate(l.expiryDate());
                     it.setSupplierBatchRef(l.supplierBatchRef());
+                    // bkz. PROGRESS madde 198 - GERÇEK mal kabul anında bağlı Sipariş'e ulaşmak için.
+                    it.setSourceOrderItemId(l.sourceOrderItemId());
                     return it;
                 })
                 .toList();
@@ -171,15 +173,17 @@ public class WmsStagingGateService {
      * çağrılar - {@code sourceOrderItemId} `null` kalır, {@link OrderFulfillmentService}'in WMS
      * köprüsü bu kalemi sessizce atlar).
      *
-     * <p>bkz. PROGRESS madde 197 - canlı bulgu (bug-hunting fork'u, 26. tur): {@code
+     * <p>bkz. PROGRESS madde 197/198 - canlı bulgu (bug-hunting fork'u, 26/27. tur): {@code
      * sourceOrderItemId} - madde 196'nın İrsaliye→WMS yolunda ({@link
      * com.serp.service.wms.WmsAutoDraftListener}) zaten taşıdığı bilgi, DOĞRUDAN (İrsaliyesiz)
      * Fatura→WMS yolunda hiç taşınmıyordu - bu yüzden gerçek WMS Sevkiyat/Mal Kabul anında bağlı
-     * Sipariş'e HİÇ ulaşılamıyordu (köprü kopuktu). Yalnızca {@link SalesInvoiceService} bu alanı
-     * doldurur (satış tarafının sipariş-köprüsü artık staging açık depolarda WMS'in GERÇEK anına
-     * taşındı, bkz. madde 197); {@link PurchaseInvoiceService} BİLİNÇLİ olarak `null` bırakır -
-     * satın alma tarafının sipariş-köprüsü TASARIM GEREĞİ hâlâ fatura onayında (staging'den
-     * bağımsız) çalışır, WMS Mal Kabul anında AYRICA tetiklenirse çift sayım olurdu. */
+     * Sipariş'e HİÇ ulaşılamıyordu (köprü kopuktu). Hem {@link SalesInvoiceService} (madde 197)
+     * hem {@link PurchaseInvoiceService} (madde 198) artık bu alanı doldurur - her iki tarafın
+     * sipariş-köprüsü de staging açık depolarda WMS'in GERÇEK fiziksel anına taşındı (bkz.
+     * `PurchaseInvoiceService#approve`'un artık `deferredToWms` iken bu köprüyü UYGULAMAMASI -
+     * madde 197'nin burada bıraktığı "satın alma tasarım gereği fatura onayında kalır" kararı
+     * madde 198'de YANLIŞ bulundu: gerekçesi yalnızca TAM WMS kabulünü kapsıyordu, kısmi kabul/
+     * iptal senaryolarında `receivedQuantity` kalıcı olarak yanlış sabitleniyordu). */
     public record InvoiceStagingLine(Long productId, BigDecimal quantity, String lotNo, String serialNo,
             java.time.LocalDate productionDate, java.time.LocalDate expiryDate, String supplierBatchRef,
             Long sourceOrderItemId) {

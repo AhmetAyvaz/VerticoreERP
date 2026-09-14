@@ -236,7 +236,8 @@ public class PurchaseInvoiceService {
         // (irsaliyesiz doğrudan sipariş→fatura ise received_quantity + qty_on_way de) güncellenir.
         boolean fromOrderDeliveryNote =
                 !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(invoice.getId()).isEmpty();
-        orderFulfillmentService.onPurchaseInvoiceApproved(invoice, fromOrderDeliveryNote);
+        orderFulfillmentService.onPurchaseInvoiceApproved(invoice, fromOrderDeliveryNote,
+                isInboundStockDeferredToWms(invoice, fromOrderDeliveryNote));
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -494,7 +495,7 @@ public class PurchaseInvoiceService {
             var lines = invoice.getItems().stream()
                     .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
                             it.getProductId(), baseUnitQuantity(it), it.getLotNo(), it.getSerialNo(),
-                            it.getProductionDate(), it.getExpiryDate(), it.getSupplierBatchRef()))
+                            it.getProductionDate(), it.getExpiryDate(), it.getSupplierBatchRef(), it.getSourceOrderItemId()))
                     .toList();
             wmsStagingGateService.ensureInboundDraftForInvoice(invoice.getCompanyId(), confirmedByUserId, warehouse,
                     DocumentChainService.PURCHASE_INVOICE, invoice.getId(),
@@ -586,7 +587,7 @@ public class PurchaseInvoiceService {
         // bağlı Sipariş serbest kalmaz.
         boolean fromDeliveryNote =
                 !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
-        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote, isInboundStockDeferredToWms(invoice, fromDeliveryNote));
 
         // bkz. SalesInvoiceService#rejectEfatura ile AYNI (E-Dönüşüm master promptu bölüm 3) -
         // GIB_REDDEDILDI artık kalıcı/terminal; status BİLİNÇLİ olarak DRAFT'a SIFIRLANMAZ.
@@ -617,7 +618,7 @@ public class PurchaseInvoiceService {
         // serbest kalmaz.
         boolean fromDeliveryNote =
                 !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
-        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote, isInboundStockDeferredToWms(invoice, fromDeliveryNote));
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
@@ -661,7 +662,7 @@ public class PurchaseInvoiceService {
         boolean fromDeliveryNote =
                 !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
         // bkz. PROGRESS madde 116 - bağlı Satın Alma Siparişi karşılanma sayaçları geri alınır.
-        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote, isInboundStockDeferredToWms(invoice, fromDeliveryNote));
         boolean autoStockEntry = systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
         // bkz. #confirmEfatura'daki AYNI karar - deferredToWms ise stok bu faturanın kendi
         // FATURA_GIRIS hareketiyle değil, ilişkili WMS Mal Kabul fişiyle artmıştı (veya taslak
@@ -830,6 +831,22 @@ public class PurchaseInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 198 - {@link SalesInvoiceService#isOutboundStockDeferredToWms} ile AYNI
+     * desen (satın alma/giriş yönü): `orderFulfillmentService.onPurchaseInvoiceApproved/Reversed`'i
+     * çağıran DÖRT noktanın (approve/rejectEfatura/cancelBeforeGibSend/cancelApproved) her biri bu
+     * AYNI kararı kullanmalı - aksi halde staging açık depoda hiç uygulanmamış bir receivedQuantity
+     * etkisi TERS yönde de tutarsız kalır. `invoice.getWarehouseId()` henüz atanmamışsa (approve()
+     * confirmEfatura'dan ÖNCEdir, "Hedef Depo" o adımda seçilebilir) staging durumu BİLİNEMEZ -
+     * bu durumda `false` (ertelenmemiş, mevcut/eski davranış) döner; depo atandıktan sonraki
+     * confirmEfatura'nın KENDİ `deferredToWms` hesaplaması zaten doğru çalışır. */
+    private boolean isInboundStockDeferredToWms(PurchaseInvoice invoice, boolean fromDeliveryNote) {
+        if (fromDeliveryNote || invoice.getWarehouseId() == null) {
+            return false;
+        }
+        return wmsStagingGateService.isInboundDeferred(
+                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
     }
 
     /** bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - alış faturası kalemlerini KDV oranına

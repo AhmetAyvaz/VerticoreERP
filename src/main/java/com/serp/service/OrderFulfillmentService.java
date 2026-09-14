@@ -297,19 +297,29 @@ public class OrderFulfillmentService {
         return null;
     }
 
-    /** bkz. {@link #linkedSalesOrderId} - simetriği, Mal Kabul için. bkz. madde 197 yorumu -
-     * doğrudan/İrsaliyesiz Satın Alma Faturası akışında ({@code ensureInboundDraftForInvoice})
-     * `sourceOrderItemId` BİLİNÇLİ olarak taşınmaz (satın alma sipariş-köprüsü TASARIM GEREĞİ
-     * fatura onayında çalışır, WMS anında AYRICA tetiklenirse çift sayım olur) - bu yüzden
-     * PURCHASE_INVOICE dalı burada YOK, yalnızca DELIVERY_NOTE (madde 196'nın İrsaliye yolu). */
+    /** bkz. {@link #linkedSalesOrderId} - simetriği, Mal Kabul için. bkz. PROGRESS madde 198 -
+     * canlı bulgu (bug-hunting fork'u, 27. tur): madde 197'nin burada bilinçli bıraktığı
+     * "PURCHASE_INVOICE dalı yok" kararı YANLIŞTI - gerekçesi (WMS tamamlanma anında çift sayım
+     * riski) yalnızca TAM kabul senaryosunu kapsıyordu, kısmi kabul/iptal senaryolarında
+     * {@code receivedQuantity} fatura onayında kalıcı olarak YANLIŞ sabitleniyor, WMS'in gerçek
+     * sonucu (PARTIAL/iptal) hiçbir zaman düzeltmiyordu. Artık `PURCHASE_INVOICE` dalı da DN
+     * yoluyla AYNI şekilde çözülür - çift sayım riski, `PurchaseInvoiceService#approve`'un artık
+     * `deferredToWms` iken bu köprüyü hiç UYGULAMAMASIYLA (bkz. {@link #applyPurchaseInvoiceEffect})
+     * ortadan kalkar. */
     private Long linkedPurchaseOrderId(Long wmsInboundHeaderId) {
         for (com.serp.domain.wms.WmsDocumentRelation rel : wmsDocumentRelationRepository.findByInboundId(wmsInboundHeaderId)) {
+            Long orderId;
             if (DocumentChainService.DELIVERY_NOTE.equals(rel.getRelatedDocumentType())) {
-                Long orderId = purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(rel.getRelatedDocumentId()).stream()
+                orderId = purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(rel.getRelatedDocumentId()).stream()
                         .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
-                if (orderId != null) {
-                    return orderId;
-                }
+            } else if (DocumentChainService.PURCHASE_INVOICE.equals(rel.getRelatedDocumentType())) {
+                orderId = purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(rel.getRelatedDocumentId()).stream()
+                        .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+            } else {
+                orderId = null;
+            }
+            if (orderId != null) {
+                return orderId;
             }
         }
         return null;
@@ -346,14 +356,26 @@ public class OrderFulfillmentService {
         applySalesInvoiceEffect(invoice, fromDeliveryNote, deferredToWms, -1);
     }
 
+    /** bkz. PROGRESS madde 198 - canlı bulgu (bug-hunting fork'u, 27. tur): madde 196/197'nin
+     * satış tarafında kapattığı "staging açık depoda köprü fiziksel olaydan ÖNCE koşulsuz çalışıyor"
+     * hatasının satın alma tarafındaki simetriği - ama TERS yönde bir hasar veriyordu: satışta
+     * "erken serbest bırakma" aşırı satışa yol açarken, burada "erken sabitleme"
+     * ({@code receivedQuantity}'nin fatura onayında, WMS Mal Kabul TAMAMLANMADAN/kısmi kabul
+     * edilmeden/iptal edilmeden ÖNCE tam miktara yazılması) kalıcı, asla düzelmeyen bir hayalet
+     * "tam teslim alındı" durumuna yol açıyordu - WMS'te kısmi kabul (PARTIAL) veya iptal
+     * olsa bile sipariş zaten FULFILLED'a kilitlenmiş oluyordu. {@code deferredToWms} ise
+     * {@code receivedQuantity}/{@code qty_on_way} kısmı ATLANIR - bu sorumluluk artık {@link
+     * com.serp.service.wms.WmsInboundService#complete}'in çağırdığı {@link
+     * #onWmsInboundCompleted}'e taşınmıştır (GERÇEK kabul edilen miktarla, PARTIAL'da nominal
+     * miktardan FARKLI olabilir). */
     @Transactional
-    public void onPurchaseInvoiceApproved(PurchaseInvoice invoice, boolean fromDeliveryNote) {
-        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, +1);
+    public void onPurchaseInvoiceApproved(PurchaseInvoice invoice, boolean fromDeliveryNote, boolean deferredToWms) {
+        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, deferredToWms, +1);
     }
 
     @Transactional
-    public void onPurchaseInvoiceReversed(PurchaseInvoice invoice, boolean fromDeliveryNote) {
-        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, -1);
+    public void onPurchaseInvoiceReversed(PurchaseInvoice invoice, boolean fromDeliveryNote, boolean deferredToWms) {
+        applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, deferredToWms, -1);
     }
 
     private void applySalesInvoiceEffect(Invoice invoice, boolean fromDeliveryNote, boolean deferredToWms, int sign) {
@@ -394,8 +416,11 @@ public class OrderFulfillmentService {
         }
     }
 
-    private void applyPurchaseInvoiceEffect(PurchaseInvoice invoice, boolean fromDeliveryNote, int sign) {
+    private void applyPurchaseInvoiceEffect(PurchaseInvoice invoice, boolean fromDeliveryNote, boolean deferredToWms, int sign) {
         applyPurchaseDeliveryNoteInvoiceTracking(invoice, sign);
+        // bkz. PROGRESS madde 198 - staging açık depoda (deferredToWms) receivedQuantity/
+        // qty_on_way GERÇEK WMS Mal Kabul anına ertelenir (bkz. onWmsInboundCompleted/Cancelled).
+        boolean applyReceiptAndOnWay = !fromDeliveryNote && !deferredToWms;
         for (var link : purchaseOrderInvoiceRepository.findByIdPurchaseInvoiceId(invoice.getId())) {
             purchaseOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
                 for (PurchaseInvoiceItem inv : invoice.getItems()) {
@@ -411,13 +436,13 @@ public class OrderFulfillmentService {
                     BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
                     if (sign > 0) {
                         oi.setInvoicedQuantity(clamp(nz(oi.getInvoicedQuantity()).add(qty), oi.getQuantity()));
-                        if (!fromDeliveryNote) {
+                        if (applyReceiptAndOnWay) {
                             oi.setReceivedQuantity(clamp(nz(oi.getReceivedQuantity()).add(qty), oi.getQuantity()));
                             stockReservationService.releaseOnWay(oi.getProductId(), qty);
                         }
                     } else {
                         oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
-                        if (!fromDeliveryNote) {
+                        if (applyReceiptAndOnWay) {
                             oi.setReceivedQuantity(max0(nz(oi.getReceivedQuantity()).subtract(qty)));
                             stockReservationService.addOnWay(oi.getProductId(), qty);
                         }
