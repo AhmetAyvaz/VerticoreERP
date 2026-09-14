@@ -53,6 +53,19 @@ public class StockVoucherItem {
     @Column(name = "expiry_date")
     private LocalDate expiryDate;
 
+    /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi, JSON olarak
+     * saklanır (bkz. InvoiceItem'daki aynı alan). StockVoucher'da kit-dışı SERIAL desteklenmediği
+     * için (madde 176) bunun eşleniği yok - yalnızca kit-bileşen SERIAL'i içindir. */
+    @Column(name = "component_serial_selections_json", columnDefinition = "TEXT")
+    private String componentSerialSelectionsJson;
+
+    /** bkz. PROGRESS madde 184 - StockVoucherItem DTO katmanı olmadan doğrudan JSON istek
+     * gövdesinden deserialize edildiği için (bkz. StockVoucherController.VoucherRequest), bu alan
+     * Jackson'ın isteği doğrudan entity'ye yazdığı köprü - persist EDİLMEZ, yalnız {@code
+     * StockVoucherService#attachItems}'da JSON'a serialize edilip yukarıdaki kalıcı kolona yazılır. */
+    @Transient
+    private java.util.List<com.serp.web.dto.ComponentSerialSelectionDto> componentSerialSelections;
+
     @Column(name = "line_note", length = 300)
     private String lineNote;
 }

@@ -14,11 +14,27 @@ public class InvoiceMapper {
 
     private final com.serp.service.DocumentChainService documentChainService;
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     public InvoiceMapper(com.serp.service.DocumentChainService documentChainService,
-            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService) {
+            com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
         this.documentChainService = documentChainService;
         this.eDocumentDetailService = eDocumentDetailService;
+        this.objectMapper = objectMapper;
+    }
+
+    /** bkz. PROGRESS madde 184 - edit-reload için kalemin JSON kit-bileşen seçimini geri çözer. */
+    private List<com.serp.web.dto.ComponentSerialSelectionDto> parseComponentSerialSelections(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json,
+                    new com.fasterxml.jackson.core.type.TypeReference<List<com.serp.web.dto.ComponentSerialSelectionDto>>() {});
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public InvoiceDto toDto(Invoice invoice) {
@@ -113,6 +129,9 @@ public class InvoiceMapper {
             itemDto.setLotNo(item.getLotNo());
             itemDto.setSerialNo(item.getSerialNo());
             itemDto.setExpiryDate(item.getExpiryDate());
+            itemDto.setComponentSerialSelections(parseComponentSerialSelections(item.getComponentSerialSelectionsJson()));
+            itemDto.setSerialNumbers(item.getSerialNumbers() == null || item.getSerialNumbers().isBlank()
+                    ? null : List.of(item.getSerialNumbers().split(",")));
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setSpecialTaxAmount(item.getSpecialTaxAmount());
             itemDto.setUnitMultiplier(item.getUnitMultiplier());

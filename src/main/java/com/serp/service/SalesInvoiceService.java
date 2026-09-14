@@ -102,6 +102,7 @@ public class SalesInvoiceService {
     private final StockCostService stockCostService;
     private final WarehouseLocationService warehouseLocationService;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
+    private final KitComponentService kitComponentService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -134,7 +135,9 @@ public class SalesInvoiceService {
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             StockCostService stockCostService,
             WarehouseLocationService warehouseLocationService,
-            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
+            KitComponentService kitComponentService) {
+        this.kitComponentService = kitComponentService;
         this.wmsStagingGateService = wmsStagingGateService;
         this.stockCostService = stockCostService;
         this.warehouseLocationService = warehouseLocationService;
@@ -233,6 +236,14 @@ public class SalesInvoiceService {
                     // siparişten gelen kalem (sourceOrderItemId dolu) zaten kendi rezervasyonunu
                     // taşıdığından fiziksel stok yeterliliği bakılır (çift-sayım önlenir).
                     boolean fromOrder = item.getSourceOrderItemId() != null;
+                    // bkz. PROGRESS madde 184 - canlı bulgu: kit (BOM/set ürün) kaleminin KENDİ
+                    // stok alanı tasarım gereği HER ZAMAN 0'dır (kit'in kendisi stoktan düşmez,
+                    // bileşenleri düşer - bkz. aşağıdaki kit dalı); bu kontrol eskiden kit'in kendi
+                    // stoğunu okuyup HER kit satışını (bileşenler yeterli olsa bile) reddediyordu.
+                    if (kitComponentService.isKit(product)) {
+                        kitComponentService.checkSufficiency(invoice.getCompanyId(), product.getId(), need, fromOrder);
+                        continue;
+                    }
                     BigDecimal reserved = product.getQtyReserved() == null ? BigDecimal.ZERO : product.getQtyReserved();
                     BigDecimal effective = fromOrder ? nz(product.getCurrentStock())
                             : nz(product.getCurrentStock()).subtract(reserved);
@@ -257,20 +268,15 @@ public class SalesInvoiceService {
                 }
                 // bkz. PROGRESS madde 135 ([TC-DEPO-011]) - set/paket ürün: kit'in KENDİSİ stoktan
                 // düşmez; BİLEŞENLERİ (BOM) düşer. Maliyet = bileşenlerin toplam maliyeti.
+                // bkz. PROGRESS madde 184 - canlı bulgu: bu dal eskiden lot/seri takipli
+                // bileşenlerde stockLotService.issue() HİÇ çağırmıyordu (aşağıdaki bloğun dışında
+                // kalıp `continue` ediyordu) - stock_lots kalıcı olarak senkron dışı kalıyordu.
+                // Artık ortak KitComponentService bileşen bazında lot/seri düşümünü de yapar.
                 Product kitProd = productRepository.findById(item.getProductId()).orElse(null);
-                if (kitProd != null && Boolean.TRUE.equals(kitProd.getIsKit())) {
-                    BigDecimal kitCost = BigDecimal.ZERO;
-                    for (var comp : productKitComponentRepository.findByCompanyIdAndKitProductId(
-                            invoice.getCompanyId(), item.getProductId())) {
-                        BigDecimal compQty = comp.getQuantity().multiply(baseUnitQuantity(item));
-                        var m = stockMovementService.recordOut(invoice.getCompanyId(), comp.getComponentProductId(),
-                                invoice.getWarehouseId(), StockMovementType.FATURA_CIKIS, invoice.getId(), compQty, null);
-                        warehouseLocationService.adjustBalanceIfLocationRequired(
-                                invoice.getCompanyId(), invoice.getWarehouseId(), comp.getComponentProductId(), compQty.negate());
-                        if (m != null && m.getUnitCost() != null) {
-                            kitCost = kitCost.add(compQty.multiply(m.getUnitCost()));
-                        }
-                    }
+                if (kitComponentService.isKit(kitProd)) {
+                    BigDecimal kitCost = kitComponentService.consumeOutbound(invoice.getCompanyId(), item.getProductId(),
+                            baseUnitQuantity(item), invoice.getWarehouseId(), StockMovementType.FATURA_CIKIS,
+                            invoice.getId(), "SALES_INVOICE", item.getId(), item.getComponentSerialSelectionsJson());
                     if (baseUnitQuantity(item).signum() > 0) {
                         item.setUnitCost(kitCost.divide(baseUnitQuantity(item), 2, java.math.RoundingMode.HALF_UP));
                     }
@@ -297,12 +303,30 @@ public class SalesInvoiceService {
                 // çıkış + SKT geçmiş parti blokajı; seçilen lot(lar) kaleme yazılır.
                 Product prod = productRepository.findById(item.getProductId()).orElse(null);
                 if (stockLotService.isTracked(prod)) {
-                    var consumed = stockLotService.issue(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
-                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
-                    if (!consumed.isEmpty()) {
-                        item.setLotNo(consumed.get(0).lotNo());
-                        item.setSerialNo(consumed.get(0).serialNo());
-                        item.setExpiryDate(consumed.get(0).expiryDate());
+                    // bkz. PROGRESS madde 184 - canlı bulgu: SERIAL takipli kalemde miktar>1 ise
+                    // tekil serialNo alanı yetersiz - madde 183'ten beri issue() tek çağrıda TEK
+                    // seri tüketir; burada kullanıcının seçtiği listedeki HER seri için AYRI
+                    // çağrı yapılır (StockLotService'in imzası değişmedi - döngü burada).
+                    List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                    if (!serials.isEmpty()) {
+                        java.time.LocalDate lastExpiry = null;
+                        for (String serial : serials) {
+                            var consumed = stockLotService.issue(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
+                                    BigDecimal.ONE, null, serial);
+                            if (!consumed.isEmpty()) {
+                                lastExpiry = consumed.get(0).expiryDate();
+                            }
+                        }
+                        item.setSerialNo(serials.get(0));
+                        item.setExpiryDate(lastExpiry);
+                    } else {
+                        var consumed = stockLotService.issue(invoice.getCompanyId(), prod, invoice.getWarehouseId(),
+                                baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
+                        if (!consumed.isEmpty()) {
+                            item.setLotNo(consumed.get(0).lotNo());
+                            item.setSerialNo(consumed.get(0).serialNo());
+                            item.setExpiryDate(consumed.get(0).expiryDate());
+                        }
                     }
                 }
             }
@@ -1226,6 +1250,18 @@ public class SalesInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için virgülle ayrılmış
+     * seri no listesi (InvoiceItem.serialNumbers) ayrıştırılır. */
+    private static List<String> parseSerialNumbers(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 
     /** bkz. PROGRESS madde 143 FAZ 3 - belgede kullanılan her AYRI kampanyanın (satır kalemlerinin

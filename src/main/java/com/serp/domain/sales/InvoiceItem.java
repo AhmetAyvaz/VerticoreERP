@@ -103,6 +103,18 @@ public class InvoiceItem {
     @Column(name = "expiry_date")
     private java.time.LocalDate expiryDate;
 
+    /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi, JSON
+     * ({@code List<ComponentSerialSelectionDto>}) olarak saklanır (params_json/progress_json
+     * kalıbı - bkz. EdefterJob). approve() anında {@link com.serp.service.KitComponentService}
+     * tarafından çözülür. */
+    @Column(name = "component_serial_selections_json", columnDefinition = "TEXT")
+    private String componentSerialSelectionsJson;
+
+    /** bkz. PROGRESS madde 184 - kit-dışı (plain) SERIAL takipli kalemde miktar>1 iken seçilen
+     * seri no listesi, virgülle ayrılmış. Boşsa ve miktar==1 ise tekil {@link #serialNo} kullanılır. */
+    @Column(name = "serial_numbers", columnDefinition = "TEXT")
+    private String serialNumbers;
+
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - bu kaleme isabet eden ÖTV (KDV matrahına dahil). */
     @Column(name = "special_tax_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal specialTaxAmount = BigDecimal.ZERO;

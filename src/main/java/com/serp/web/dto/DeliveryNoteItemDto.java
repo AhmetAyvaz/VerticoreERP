@@ -28,6 +28,11 @@ public class DeliveryNoteItemDto {
     private String lotNo;
     private String serialNo;
     private java.time.LocalDate expiryDate;
+    /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi (bkz.
+     * InvoiceItemDto'daki aynı alan). */
+    private java.util.List<ComponentSerialSelectionDto> componentSerialSelections;
+    /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için seri no listesi. */
+    private java.util.List<String> serialNumbers;
 
     /** bkz. GÖREV bölüm 3 (madde 48) - satır tablosundaki ham `productId` gösterimi kaldırıldı;
      * salt-okunur, sunucu tarafında (N+1-önleyici toplu sorgu ile) çözülür. */

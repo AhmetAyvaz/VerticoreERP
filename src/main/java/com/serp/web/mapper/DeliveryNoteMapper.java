@@ -13,9 +13,25 @@ import org.springframework.stereotype.Component;
 public class DeliveryNoteMapper {
 
     private final com.serp.service.DocumentChainService documentChainService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
-    public DeliveryNoteMapper(com.serp.service.DocumentChainService documentChainService) {
+    public DeliveryNoteMapper(com.serp.service.DocumentChainService documentChainService,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
         this.documentChainService = documentChainService;
+        this.objectMapper = objectMapper;
+    }
+
+    /** bkz. PROGRESS madde 184 - edit-reload için kalemin JSON kit-bileşen seçimini geri çözer. */
+    private List<com.serp.web.dto.ComponentSerialSelectionDto> parseComponentSerialSelections(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json,
+                    new com.fasterxml.jackson.core.type.TypeReference<List<com.serp.web.dto.ComponentSerialSelectionDto>>() {});
+        } catch (Exception e) {
+            return null;
+        }
     }
 
 
@@ -68,6 +84,9 @@ public class DeliveryNoteMapper {
             itemDto.setLotNo(item.getLotNo());
             itemDto.setSerialNo(item.getSerialNo());
             itemDto.setExpiryDate(item.getExpiryDate());
+            itemDto.setComponentSerialSelections(parseComponentSerialSelections(item.getComponentSerialSelectionsJson()));
+            itemDto.setSerialNumbers(item.getSerialNumbers() == null || item.getSerialNumbers().isBlank()
+                    ? null : List.of(item.getSerialNumbers().split(",")));
             itemDto.setIsSecondaryUnit(item.getIsSecondaryUnit());
             itemDto.setAcceptedQuantity(item.getAcceptedQuantity());
             itemDto.setRejectedQuantity(item.getRejectedQuantity());

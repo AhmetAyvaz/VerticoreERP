@@ -102,6 +102,16 @@ public class DeliveryNoteItem {
     @Column(name = "expiry_date")
     private java.time.LocalDate expiryDate;
 
+    /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi, JSON olarak
+     * saklanır (bkz. InvoiceItem'daki aynı alan). */
+    @Column(name = "component_serial_selections_json", columnDefinition = "TEXT")
+    private String componentSerialSelectionsJson;
+
+    /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için seçilen seri no
+     * listesi, virgülle ayrılmış. */
+    @Column(name = "serial_numbers", columnDefinition = "TEXT")
+    private String serialNumbers;
+
     /** Faturalanabilir taban miktar: kabul edilen (varsa) yoksa irsaliye miktarı. */
     @Transient
     public BigDecimal getInvoiceableQuantity() {

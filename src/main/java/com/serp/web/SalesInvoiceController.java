@@ -65,6 +65,7 @@ public class SalesInvoiceController {
     private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
     private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
     private final com.serp.service.SourceDocLabelResolver sourceDocLabelResolver;
+    private final com.serp.service.KitComponentService kitComponentService;
 
     public SalesInvoiceController(
             InvoiceRepository invoiceRepository,
@@ -91,7 +92,9 @@ public class SalesInvoiceController {
             com.serp.service.pricing.CampaignEngine campaignEngine,
             com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
             com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
-            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver) {
+            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver,
+            com.serp.service.KitComponentService kitComponentService) {
+        this.kitComponentService = kitComponentService;
         this.orderInvoiceLinkService = orderInvoiceLinkService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.sourceDocLabelResolver = sourceDocLabelResolver;
@@ -619,6 +622,11 @@ public class SalesInvoiceController {
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - çıkışta seçilen lot (boşsa onayda FEFO).
             item.setLotNo(blankNull(itemDto.getLotNo()));
             item.setSerialNo(blankNull(itemDto.getSerialNo()));
+            // bkz. PROGRESS madde 184 - kit/BOM bileşen seçimi + kit-dışı çoklu-seri; create()/
+            // update() anında JSON/CSV olarak kalemin üzerine yazılır, approve() bunu okur.
+            item.setComponentSerialSelectionsJson(kitComponentService.serializeSelections(itemDto.getComponentSerialSelections()));
+            item.setSerialNumbers(itemDto.getSerialNumbers() == null || itemDto.getSerialNumbers().isEmpty()
+                    ? null : String.join(",", itemDto.getSerialNumbers()));
             item.setLineNote(blankNull(itemDto.getLineNote())); // bkz. PROGRESS madde 155 FAZ 4
             item.setUnitMultiplier(unitMultiplier);
             item.setUnitCode(blankNull(itemDto.getUnitCode()));

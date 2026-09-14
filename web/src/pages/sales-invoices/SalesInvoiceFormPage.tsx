@@ -3,7 +3,18 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
-import type { Customer, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product, Warehouse } from '../../api/types'
+import type {
+  ComponentSerialSelection,
+  Customer,
+  Invoice,
+  InvoiceItem,
+  PartyAddress,
+  PricingLineResult,
+  Product,
+  ProductKitComponent,
+  Warehouse,
+} from '../../api/types'
+import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
 import { PricingBadges } from '../../components/pricing/PricingBadges'
 import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -187,6 +198,9 @@ export function SalesInvoiceFormPage() {
   const [currency, setCurrency] = useState('TRY')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<FormItem[]>([{ ...emptyItem }])
+  // bkz. PROGRESS madde 184 - kit/BOM bileşen lot/seri seçimi + kit-dışı çoklu-seri modalı.
+  const [serialModalIndex, setSerialModalIndex] = useState<number | null>(null)
+  const [serialModalSlots, setSerialModalSlots] = useState<SerialSlot[]>([])
   // bkz. PROGRESS madde 143 FAZ 4 - hediye ürün stoğu yetersizse açılan 3 seçenekli modal.
   const [giftShortageModal, setGiftShortageModal] = useState<PricingLineResult[] | null>(null)
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
@@ -419,6 +433,70 @@ export function SalesInvoiceFormPage() {
         return next
       }),
     )
+  }
+
+  // bkz. PROGRESS madde 184 - kit satırında bileşenlerin lot/seri seçimi (yalnızca lot/seri
+  // takipli bileşenler için slot açılır); kit-dışı SERIAL kalemde miktar>1 ise tek slot.
+  const openSerialModal = async (index: number) => {
+    const item = items[index]
+    const product = products.find((p) => p.id === item.productId)
+    if (!product) return
+    if (product.isKit) {
+      const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
+      const slots: SerialSlot[] = res.data
+        .map((c) => {
+          const compProduct = products.find((p) => p.id === c.componentProductId)
+          if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
+          const existing = item.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
+          return {
+            key: String(c.componentProductId),
+            label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
+            requiredQty: c.quantity * (item.quantity || 0),
+            trackingType: compProduct.trackingType as SerialSlot['trackingType'],
+            initialLotNo: existing?.lotNo,
+            initialSerialNumbers: existing?.serialNumbers,
+          } satisfies SerialSlot
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null)
+      if (slots.length === 0) {
+        showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+        return
+      }
+      setServiceSlotsAndOpen(index, slots)
+    } else if (product.trackingType === 'SERIAL' && (item.quantity || 0) > 1) {
+      setServiceSlotsAndOpen(index, [
+        {
+          key: 'self',
+          label: product.productName ?? 'Ürün',
+          requiredQty: item.quantity || 0,
+          trackingType: 'SERIAL',
+          initialSerialNumbers: item.serialNumbers,
+        },
+      ])
+    }
+  }
+
+  const setServiceSlotsAndOpen = (index: number, slots: SerialSlot[]) => {
+    setSerialModalSlots(slots)
+    setSerialModalIndex(index)
+  }
+
+  const handleSerialModalSave = (results: SerialSelectionResult[]) => {
+    if (serialModalIndex === null) return
+    const item = items[serialModalIndex]
+    const product = products.find((p) => p.id === item.productId)
+    if (product?.isKit) {
+      const selections: ComponentSerialSelection[] = results.map((r) => ({
+        componentProductId: Number(r.key),
+        lotNo: r.lotNo ?? undefined,
+        serialNumbers: r.serialNumbers ?? undefined,
+      }))
+      updateItem(serialModalIndex, { componentSerialSelections: selections })
+    } else {
+      updateItem(serialModalIndex, { serialNumbers: results[0]?.serialNumbers ?? undefined })
+    }
+    setSerialModalIndex(null)
+    setSerialModalSlots([])
   }
 
   const onProductChange = (index: number, productId: number) => {
@@ -1287,7 +1365,29 @@ export function SalesInvoiceFormPage() {
                       </td>
                     )}
                     <td>
-                      {product?.trackingType && product.trackingType !== 'NONE' ? (
+                      {/* bkz. PROGRESS madde 184 - kit satırında bileşen lot/seri seçimi modal
+                          üzerinden yapılır (tek bir skaler alan yeterli değil, N bileşen olabilir). */}
+                      {product?.isKit ? (
+                        <>
+                          <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                            onClick={() => openSerialModal(index)} disabled={locked}>
+                            Bileşen Seri/Lot Seç
+                          </button>
+                          {(item.componentSerialSelections?.length ?? 0) > 0 && (
+                            <div className="form-hint">{item.componentSerialSelections!.length} bileşen seçildi</div>
+                          )}
+                        </>
+                      ) : product?.trackingType === 'SERIAL' && (item.quantity || 0) > 1 ? (
+                        <>
+                          <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                            onClick={() => openSerialModal(index)} disabled={locked}>
+                            Seri No(lar)ı Seç ({item.quantity} adet)
+                          </button>
+                          {(item.serialNumbers?.length ?? 0) > 0 && (
+                            <div className="form-hint">{item.serialNumbers!.length} seri seçildi</div>
+                          )}
+                        </>
+                      ) : product?.trackingType && product.trackingType !== 'NONE' ? (
                         <input
                           placeholder={product.trackingType === 'SERIAL' ? 'Seri No' : 'Lot No (boş = FEFO)'}
                           value={(product.trackingType === 'SERIAL' ? item.serialNo : item.lotNo) ?? ''}
@@ -1476,6 +1576,18 @@ export function SalesInvoiceFormPage() {
           </fieldset>
 
         </form>
+
+      {serialModalIndex !== null && (
+        <SerialSelectionModal
+          title="Lot / Seri No Seçimi"
+          slots={serialModalSlots}
+          onClose={() => {
+            setSerialModalIndex(null)
+            setSerialModalSlots([])
+          }}
+          onSave={handleSerialModalSave}
+        />
+      )}
 
       {pricingModalIndex !== null && items[pricingModalIndex]?.pricing && (
         <PricingDetailModal

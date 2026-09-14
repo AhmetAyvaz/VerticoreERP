@@ -39,6 +39,12 @@ public class InvoiceItemDto {
     private String lotNo;
     private String serialNo;
     private java.time.LocalDate expiryDate;
+    /** bkz. PROGRESS madde 184 - kit/BOM kalemi (isKit=true) için bileşen başına lot/seri seçimi.
+     * LOT/LOT_EXPIRY bileşende opsiyonel (boşsa FEFO); SERIAL bileşende serialNumbers ZORUNLU. */
+    private java.util.List<ComponentSerialSelectionDto> componentSerialSelections;
+    /** bkz. PROGRESS madde 184 - kit-dışı (plain) SERIAL takipli kalemde miktar>1 iken seçilen
+     * seri no listesi; boşsa ve miktar==1 ise tekil {@code serialNo} kullanılır. */
+    private java.util.List<String> serialNumbers;
     /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - kaleme isabet eden ÖTV (salt-okunur, sunucu). */
     private BigDecimal specialTaxAmount;
     private BigDecimal lineTotal;

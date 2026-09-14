@@ -74,6 +74,7 @@ public class DeliveryNoteController {
     private final com.serp.service.edocument.EDocumentDetailService eDocumentDetailService;
     private final com.serp.service.OrderDeliveryNoteLinkService orderDeliveryNoteLinkService;
     private final com.serp.service.SourceDocLabelResolver sourceDocLabelResolver;
+    private final com.serp.service.KitComponentService kitComponentService;
 
     public DeliveryNoteController(
             DeliveryNoteRepository deliveryNoteRepository,
@@ -98,7 +99,9 @@ public class DeliveryNoteController {
             com.serp.repository.PurchaseOrderDeliveryNoteRepository purchaseOrderDeliveryNoteRepository,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             com.serp.service.OrderDeliveryNoteLinkService orderDeliveryNoteLinkService,
-            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver) {
+            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver,
+            com.serp.service.KitComponentService kitComponentService) {
+        this.kitComponentService = kitComponentService;
         this.sourceDocLabelResolver = sourceDocLabelResolver;
         this.orderDeliveryNoteLinkService = orderDeliveryNoteLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
@@ -386,6 +389,10 @@ public class DeliveryNoteController {
             item.setLotNo(itemDto.getLotNo() == null || itemDto.getLotNo().isBlank() ? null : itemDto.getLotNo().trim());
             item.setSerialNo(itemDto.getSerialNo() == null || itemDto.getSerialNo().isBlank() ? null : itemDto.getSerialNo().trim());
             item.setExpiryDate(itemDto.getExpiryDate());
+            // bkz. PROGRESS madde 184 - kit/BOM bileşen seçimi + kit-dışı çoklu-seri.
+            item.setComponentSerialSelectionsJson(kitComponentService.serializeSelections(itemDto.getComponentSerialSelections()));
+            item.setSerialNumbers(itemDto.getSerialNumbers() == null || itemDto.getSerialNumbers().isEmpty()
+                    ? null : String.join(",", itemDto.getSerialNumbers()));
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - iskonto/KDV/fiyat kaynağı korunur
             // (İrsaliye UI'da tutar gizli olsa da veri kaydedilir → İrsaliye→Fatura'da kayıp YOK).

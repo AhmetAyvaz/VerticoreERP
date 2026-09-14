@@ -314,6 +314,23 @@ export interface Numerator {
   isEan13: boolean
 }
 
+/** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi (çalışma-zamanı;
+ * BOM tanımı `ProductKitComponent`'ten AYRI). LOT/LOT_EXPIRY bileşende `lotNo` opsiyonel (boş =
+ * FEFO); SERIAL bileşende `serialNumbers` ZORUNLU, uzunluğu bileşen ihtiyacına eşit olmalıdır. */
+export interface ComponentSerialSelection {
+  componentProductId: number
+  lotNo?: string | null
+  serialNumbers?: string[] | null
+}
+
+/** bkz. PROGRESS madde 135 - kit/BOM tanımı satırı (`GET /api/inventory/products/{kitProductId}/components`). */
+export interface ProductKitComponent {
+  id?: number
+  kitProductId: number
+  componentProductId: number
+  quantity: number
+}
+
 export interface InvoiceItem {
   productId: number
   quantity: number
@@ -342,6 +359,10 @@ export interface InvoiceItem {
   expiryDate?: string
   productionDate?: string
   supplierBatchRef?: string
+  /** bkz. PROGRESS madde 184 - kit/BOM kalemi bileşen seçimi + kit-dışı SERIAL kalemde miktar>1
+   * için seri no listesi (boşsa ve miktar==1 ise tekil serialNo kullanılır). */
+  componentSerialSelections?: ComponentSerialSelection[]
+  serialNumbers?: string[]
   /** bkz. PROGRESS madde 135 ([TC-VERGI-050]) - kaleme isabet eden ÖTV (salt-okunur). */
   specialTaxAmount?: number
   lineTotal?: number
@@ -685,6 +706,9 @@ export interface StockVoucherItem {
   lotNo?: string
   expiryDate?: string
   lineNote?: string
+  /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi (kit-dışı
+   * SERIAL kalem StockVoucher'da madde 176'dan beri desteklenmediği için burada yok). */
+  componentSerialSelections?: ComponentSerialSelection[]
 }
 
 // bkz. PROGRESS madde 138 - adresli depo lokasyonu.
@@ -772,6 +796,10 @@ export interface DeliveryNoteItem {
   lotNo?: string
   serialNo?: string
   expiryDate?: string
+  /** bkz. PROGRESS madde 184 - kit/BOM kalemi bileşen seçimi + kit-dışı SERIAL kalemde miktar>1
+   * için seri no listesi. */
+  componentSerialSelections?: ComponentSerialSelection[]
+  serialNumbers?: string[]
   // bkz. PROGRESS madde 155 FAZ 4 (DATA INTEGRITY) - İrsaliye UI'da gizli, veri korunur.
   discount1?: number
   discount2?: number

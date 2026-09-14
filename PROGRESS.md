@@ -4212,6 +4212,56 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     seri no reddediliyor; pasif ürünün Sayım farkı fişi artık engellenmiyor. Tam test suite yeşil
     (643 test, sıfır regresyon).
 
+- [x] **madde 184 — bug-hunting fork'u (14. tur): kit/BOM (set/paket ürün) satışında bileşen lot/
+      seri deftrei senkron değildi + BLOCK politikasında hiçbir kit satılamıyordu** — **KAPANDI**
+      (kullanıcı geçici engelleme yerine tam kurumsal mimari istedi: kit-bileşen stok düşürme
+      SalesInvoiceService/DeliveryNoteService/StockVoucherService'in ÜÇÜNDE de tutarlı hale
+      getirildi, bileşen bazında LOT FEFO + SERIAL açık seçim + izlenebilirlik kaydı eklendi).
+  - **BUG 1 — `SalesInvoiceService`'in kit dalı, bileşenleri `stockMovementService.recordOut(...)`
+    ile düşürüp `continue` ediyordu - `stockLotService.issue(...)` HİÇ çağrılmıyordu.**
+    `products.current_stock` doğru düşüyor, `stock_lots.qty_on_hand` kalıcı olarak yanlış
+    kalıyordu (lot/seri takipli bir bileşen içeren HER kit satışında).
+  - **BUG 2 — BLOCK politikası ön-kontrolü kit kaleminin KENDİ (madde 135 tasarımı gereği her
+    zaman 0 olan) stok alanını okuyordu** - `INV_ALLOW_NEGATIVE_STOCK=BLOCK` açık bir şirkette
+    bileşenler yeterli olsa bile HİÇBİR kit satılamıyordu.
+  - **Ek bulgu (kod incelemesi, canlı fork'un kapsamı dışında ama AYNI kökten)**:
+    `DeliveryNoteService` ve `StockVoucherService`'de kit-bileşen düşürme mantığı HİÇ yoktu - kit
+    satırı yalnızca kendi (her zaman 0 olan) stok alanına doğrudan hareket görüyordu, bileşenlere
+    hiç dokunulmuyordu.
+  - **Düzeltme**: Yeni ortak `KitComponentService` - `checkSufficiency(...)` (BLOCK ön-kontrolü
+    artık bileşenlerin gerçek müsaitliğine bakar, Bug 2'yi düzeltir) + `consumeOutbound(...)`
+    (her bileşen için stok/lokasyon hareketi + LOT/LOT_EXPIRY'de FEFO/opsiyonel lot no + SERIAL'de
+    kullanıcının seçtiği seri no listesi ZORUNLU, eksikse `BusinessRuleViolationException`, Bug
+    1'i düzeltir). Üç servisin kit dalı da (SalesInvoiceService'in var olanı sadeleşti,
+    DeliveryNoteService SALES yönünde ve StockVoucherService OUT yönlü tiplerde YENİ olarak)
+    bu TEK metodu çağırır. Yeni `kit_component_consumptions` tablosu (V176) - normal kalemde
+    "hangi lot/seri kullanıldı" doğrudan kalem üzerine yazılırken, kit satırı TEK kalem N bileşene
+    karşılık geldiğinden bu izlenebilirlik kaydı ayrı bir tabloda tutulur (DocumentChainService'in
+    "RAW string tip ayracı" kalıbıyla, üç belge türü için tek tablo). Yeni `componentSerialSelections`
+    (nested DTO, `SourceDocumentTransferRequest.Selection/Line` kalıbını izler) alanı Invoice/
+    DeliveryNote kalemlerine + (yalnız kit için, `@Transient` köprü ile) StockVoucherItem'a eklendi,
+    JSON olarak kalıcı kolonda saklanır (approve() ayrı bir istekte çok sonra çağrılabildiğinden).
+    Ayrıca (aynı kökten, "SERIAL FEFO'suz tek seferde bir tek seri tüketir" madde 183 kuralının
+    doğal sonucu): kit-dışı SERIAL takipli kalemde miktar>1 için de artık `serialNumbers` listesi
+    ile çoklu seri seçimi destekleniyor (Invoice/DeliveryNote'ta; StockVoucher'da madde 176 kararı
+    gereği plain SERIAL hâlâ desteklenmiyor, yalnız kit-bileşen SERIAL'i eklendi).
+  - **Frontend**: Var olan hiçbir ekranda kit-farkındalığı ya da çoklu-seri toplama arayüzü yoktu
+    (üç formda da tek skaler lot/seri input'u, miktar>1 SERIAL'de bile) - önce mevcut ekranlar
+    incelendi, tekrar üretmemek için TEK yeni genel bileşen (`SerialSelectionModal.tsx`, `Modal`
+    üzerine kurulu) hem kit-bileşen seçimini hem kit-dışı çoklu-seri girişini kapsar; üç forma da
+    (Satış Faturası/İrsaliye/Stok Fişi) aynı buton+modal deseni eklendi (StockVoucher'da yalnız kit
+    kullanımı, plain SERIAL kapsam dışı kalmaya devam eder).
+  - **Kapsam dışı bırakılanlar (kasıtlı, gerekçeli)**: WMS'e ertelenen (staging) kit satışlarının
+    bileşen bazında WMS'e taşınması (kit satırı hâlâ kendi ürün id'siyle stage ediliyor); PURCHASE
+    yönlü DeliveryNote / IN yönlü StockVoucher'da bir kit ürününün DOĞRUDAN alınması/sayılması
+    (madde 135'in kendi tasarımı bunu hiç ele almamış, ayrı bir iş kuralı kararı gerektirir).
+  - Yeni test (`Madde184KitComponentTest`, 7 senaryo): kit satışında LOT bileşende `stock_lots`
+    artık senkron; SERIAL bileşende seçim eksikse reddediliyor, doğru seçimle tam istenen seri
+    tüketiliyor; BLOCK politikasında bileşen yeterliyse kabul/yetersizse ret; DeliveryNote SALES
+    kit satırı bileşenlere iniyor, kit'in kendi stoğu hareket etmiyor; StockVoucher SCRAP kit
+    satırı bileşenlere iniyor. Tam test suite yeşil (650 test, sıfır regresyon), frontend `tsc -b`
+    + `vite build` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

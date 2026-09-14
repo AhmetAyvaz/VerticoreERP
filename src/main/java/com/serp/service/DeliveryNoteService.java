@@ -25,6 +25,7 @@ import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.UblXmlBuilder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,6 +75,7 @@ public class DeliveryNoteService {
     // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - İrsaliye bundan tamamen
     // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir irsaliye oluşturulabiliyordu.
     private final OrderReferenceValidator orderReferenceValidator;
+    private final KitComponentService kitComponentService;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -96,7 +98,9 @@ public class DeliveryNoteService {
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
-            OrderReferenceValidator orderReferenceValidator) {
+            OrderReferenceValidator orderReferenceValidator,
+            KitComponentService kitComponentService) {
+        this.kitComponentService = kitComponentService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
@@ -256,6 +260,18 @@ public class DeliveryNoteService {
                 saved.getDirection() == Direction.SALES ? StockMovementType.IRSALIYE_CIKIS : StockMovementType.IRSALIYE_GIRIS;
         for (DeliveryNoteItem item : saved.getItems()) {
             if (saved.getDirection() == Direction.SALES) {
+                // bkz. PROGRESS madde 184 - canlı bulgu: kit (BOM/set ürün) kalemi burada eskiden
+                // yalnızca kit'in KENDİ (her zaman 0 olan) stok alanına doğrudan `recordOut`
+                // uyguluyordu - bileşenlere hiç dokunulmuyordu (SalesInvoiceService'in AKSİNE, o
+                // serviste madde 135'ten beri kit desteği vardı, burada hiç yoktu). Ortak
+                // KitComponentService artık bileşen bazında stok/lokasyon/lot-seri düşümünü yapar.
+                var prodForKitCheck = productRepository.findById(item.getProductId()).orElse(null);
+                if (kitComponentService.isKit(prodForKitCheck)) {
+                    kitComponentService.consumeOutbound(saved.getCompanyId(), item.getProductId(), baseUnitQuantity(item),
+                            saved.getWarehouseId(), movementType, saved.getId(), "DELIVERY_NOTE", item.getId(),
+                            item.getComponentSerialSelectionsJson());
+                    continue;
+                }
                 stockMovementService.recordOut(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
                         baseUnitQuantity(item), item.getUnitPrice());
@@ -275,12 +291,29 @@ public class DeliveryNoteService {
             var prod = productRepository.findById(item.getProductId()).orElse(null);
             if (stockLotService.isTracked(prod)) {
                 if (saved.getDirection() == Direction.SALES) {
-                    var consumed = stockLotService.issue(saved.getCompanyId(), prod, saved.getWarehouseId(),
-                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
-                    if (!consumed.isEmpty()) {
-                        item.setLotNo(consumed.get(0).lotNo());
-                        item.setSerialNo(consumed.get(0).serialNo());
-                        item.setExpiryDate(consumed.get(0).expiryDate());
+                    // bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için
+                    // seçilen seri listesindeki HER seri ayrı tüketilir (bkz. SalesInvoiceService
+                    // eşleniği).
+                    List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                    if (!serials.isEmpty()) {
+                        LocalDate lastExpiry = null;
+                        for (String serial : serials) {
+                            var consumed = stockLotService.issue(saved.getCompanyId(), prod, saved.getWarehouseId(),
+                                    BigDecimal.ONE, null, serial);
+                            if (!consumed.isEmpty()) {
+                                lastExpiry = consumed.get(0).expiryDate();
+                            }
+                        }
+                        item.setSerialNo(serials.get(0));
+                        item.setExpiryDate(lastExpiry);
+                    } else {
+                        var consumed = stockLotService.issue(saved.getCompanyId(), prod, saved.getWarehouseId(),
+                                baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
+                        if (!consumed.isEmpty()) {
+                            item.setLotNo(consumed.get(0).lotNo());
+                            item.setSerialNo(consumed.get(0).serialNo());
+                            item.setExpiryDate(consumed.get(0).expiryDate());
+                        }
                     }
                 } else {
                     stockLotService.receive(saved.getCompanyId(), prod, saved.getWarehouseId(),
@@ -318,6 +351,18 @@ public class DeliveryNoteService {
         }
         BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
         return item.getQuantity().multiply(multiplier);
+    }
+
+    /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için virgülle ayrılmış
+     * seri no listesi (bkz. SalesInvoiceService'deki aynı yardımcı). */
+    private static List<String> parseSerialNumbers(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 
     // =========================================================================================

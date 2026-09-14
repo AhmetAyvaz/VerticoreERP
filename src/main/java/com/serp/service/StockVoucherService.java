@@ -76,6 +76,7 @@ public class StockVoucherService {
     // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - Stok Fişi bundan tamamen
     // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir fiş oluşturulabiliyordu.
     private final OrderReferenceValidator orderReferenceValidator;
+    private final KitComponentService kitComponentService;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
@@ -83,7 +84,9 @@ public class StockVoucherService {
             ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
             DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService,
-            StockLotService stockLotService, OrderReferenceValidator orderReferenceValidator) {
+            StockLotService stockLotService, OrderReferenceValidator orderReferenceValidator,
+            KitComponentService kitComponentService) {
+        this.kitComponentService = kitComponentService;
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -518,6 +521,12 @@ public class StockVoucherService {
             if (it.getVatRate() == null) {
                 it.setVatRate(BigDecimal.ZERO);
             }
+            // bkz. PROGRESS madde 184 - kit/BOM bileşen seçimi: Jackson istek gövdesinden gelen
+            // @Transient alanı (componentSerialSelections), JSON olarak kalıcı kolona yazılır
+            // (approve() ÇOK SONRA, ayrı bir istekte çağrılabildiğinden bu veri kalıcı olmalı).
+            if (it.getComponentSerialSelections() != null) {
+                it.setComponentSerialSelectionsJson(kitComponentService.serializeSelections(it.getComponentSerialSelections()));
+            }
             itemRepository.save(it);
             // İlişkinin her iki ucunu da güncel tut - aynı persistence context içinde (tek
             // transaction'lık akışlar + testler) get() birinci-seviye önbellekten döndüğünde
@@ -528,6 +537,15 @@ public class StockVoucherService {
 
     private BigDecimal applyOut(Long companyId, StockVoucherItem it, Product product, Long warehouseId, StockMovementType type,
             Long sourceId, BigDecimal fallbackCost) {
+        // bkz. PROGRESS madde 184 - canlı bulgu: kit (BOM/set ürün) kalemi bu fişte eskiden
+        // yalnızca kit'in KENDİ (her zaman 0 olan) stok alanına doğrudan `recordOut` uyguluyordu -
+        // bileşenlere hiç dokunulmuyordu (StockVoucherService'de kit desteği hiç yoktu). Ortak
+        // KitComponentService artık bileşen bazında stok/lokasyon/lot-seri düşümünü yapar.
+        if (kitComponentService.isKit(product)) {
+            BigDecimal kitCost = kitComponentService.consumeOutbound(companyId, it.getProductId(), it.getQuantity(),
+                    warehouseId, type, sourceId, "STOCK_VOUCHER", it.getId(), it.getComponentSerialSelectionsJson());
+            return it.getQuantity().signum() > 0 ? kitCost.divide(it.getQuantity(), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        }
         StockMovement mv = stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type,
                 sourceId, it.getQuantity(), fallbackCost);
         // bkz. PROGRESS madde 169 - canlı bulgu: lot/seri/SKT takipli üründe bu çağrı eskiden hiç

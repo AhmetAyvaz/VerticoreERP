@@ -4,7 +4,18 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch } from '../../api/pricing'
 import { useNotification } from '../../layout/NotificationContext'
-import type { Customer, DeliveryNote, Driver, PartyAddress, Product, Supplier, Warehouse } from '../../api/types'
+import type {
+  ComponentSerialSelection,
+  Customer,
+  DeliveryNote,
+  Driver,
+  PartyAddress,
+  Product,
+  ProductKitComponent,
+  Supplier,
+  Warehouse,
+} from '../../api/types'
+import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { todayLocalDate } from '../../utils/date'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
@@ -29,6 +40,10 @@ interface Line {
   lotNo?: string
   serialNo?: string
   expiryDate?: string
+  /** bkz. PROGRESS madde 184 - kit/BOM kalemi bileşen seçimi + kit-dışı SERIAL kalemde miktar>1
+   * için seri no listesi. */
+  componentSerialSelections?: ComponentSerialSelection[]
+  serialNumbers?: string[]
   /** bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde fiili toplam ağırlık. */
   catchWeight?: string
   /** bkz. PROGRESS madde 155 FAZ 8/9 - Fiyat Motoru / kaynak belge iskontoları (İSK 1/2/3 %). */
@@ -211,6 +226,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           lotNo: it.lotNo,
           serialNo: it.serialNo,
           expiryDate: it.expiryDate,
+          componentSerialSelections: it.componentSerialSelections,
+          serialNumbers: it.serialNumbers,
           catchWeight: it.catchWeight != null ? String(it.catchWeight) : undefined,
           // bkz. PROGRESS madde 162 FAZ 3 - eskiden düzenleme modunda kaynak sipariş bilgisi hiç
           // geri yüklenmiyordu ("Bağlı Belgeler" rozeti ve satır kilidi kayboluyordu); artık
@@ -278,6 +295,71 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   }
   const addLine = () => setLines((prev) => [...prev, emptyLine()])
   const removeLine = (index: number) => setLines((prev) => prev.filter((_, i) => i !== index))
+
+  // bkz. PROGRESS madde 184 - kit satırında bileşenlerin lot/seri seçimi + kit-dışı SERIAL
+  // kalemde miktar>1 için çoklu seri no modalı (bkz. SalesInvoiceFormPage'deki AYNI desen).
+  const [serialModalIndex, setSerialModalIndex] = useState<number | null>(null)
+  const [serialModalSlots, setSerialModalSlots] = useState<SerialSlot[]>([])
+
+  const openSerialModal = async (index: number) => {
+    const line = lines[index]
+    const product = products.find((p) => p.id === Number(line.productId))
+    if (!product) return
+    if (product.isKit) {
+      const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
+      const qty = Number(line.quantity) || 0
+      const slots: SerialSlot[] = res.data
+        .map((c) => {
+          const compProduct = products.find((p) => p.id === c.componentProductId)
+          if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
+          const existing = line.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
+          return {
+            key: String(c.componentProductId),
+            label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
+            requiredQty: c.quantity * qty,
+            trackingType: compProduct.trackingType as SerialSlot['trackingType'],
+            initialLotNo: existing?.lotNo,
+            initialSerialNumbers: existing?.serialNumbers,
+          } satisfies SerialSlot
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null)
+      if (slots.length === 0) {
+        showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+        return
+      }
+      setSerialModalSlots(slots)
+      setSerialModalIndex(index)
+    } else if (product.trackingType === 'SERIAL' && (Number(line.quantity) || 0) > 1) {
+      setSerialModalSlots([
+        {
+          key: 'self',
+          label: product.productName ?? 'Ürün',
+          requiredQty: Number(line.quantity) || 0,
+          trackingType: 'SERIAL',
+          initialSerialNumbers: line.serialNumbers,
+        },
+      ])
+      setSerialModalIndex(index)
+    }
+  }
+
+  const handleSerialModalSave = (results: SerialSelectionResult[]) => {
+    if (serialModalIndex === null) return
+    const line = lines[serialModalIndex]
+    const product = products.find((p) => p.id === Number(line.productId))
+    if (product?.isKit) {
+      const selections: ComponentSerialSelection[] = results.map((r) => ({
+        componentProductId: Number(r.key),
+        lotNo: r.lotNo ?? undefined,
+        serialNumbers: r.serialNumbers ?? undefined,
+      }))
+      updateLine(serialModalIndex, { componentSerialSelections: selections })
+    } else {
+      updateLine(serialModalIndex, { serialNumbers: results[0]?.serialNumbers ?? undefined })
+    }
+    setSerialModalIndex(null)
+    setSerialModalSlots([])
+  }
 
   // bkz. PROGRESS madde 162 FAZ 3 - "Bağlı Belgeler" rozet barı: her farklı kaynak sipariş için
   // (etiketine göre gruplu) tek bir rozet. TASLAK'ta (isReadOnly=false) ✕ ile kaldırılabilir;
@@ -423,6 +505,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             lotNo: l.lotNo,
             serialNo: l.serialNo,
             expiryDate: l.expiryDate,
+            componentSerialSelections: l.componentSerialSelections,
+            serialNumbers: l.serialNumbers,
             catchWeight: l.catchWeight ? Number(l.catchWeight) : undefined,
             // bkz. PROGRESS madde 155 FAZ 8 - Fiyat Motoru'nun çözdüğü anlaşma iskontoları
             // (UI'da gizli; fatura dönüşümünde matraha yansır).
@@ -487,6 +571,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           </>
         }
       />
+      {serialModalIndex !== null && (
+        <SerialSelectionModal
+          title="Lot / Seri No Seçimi"
+          slots={serialModalSlots}
+          onClose={() => {
+            setSerialModalIndex(null)
+            setSerialModalSlots([])
+          }}
+          onSave={handleSerialModalSave}
+        />
+      )}
       {belgeCagirOpen && (
         <BelgeCagirModal
           targetType="DELIVERY_NOTE"
@@ -822,7 +917,29 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                     </td>
                   )}
                   <td>
-                    {lineProduct?.trackingType && lineProduct.trackingType !== 'NONE' ? (
+                    {/* bkz. PROGRESS madde 184 - kit satırı (yalnızca SALES yönünde - bkz. plan
+                        "Kapsam Dışı") bileşen lot/seri seçimi modal üzerinden yapılır. */}
+                    {lineProduct?.isKit && direction === 'SALES' ? (
+                      <>
+                        <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                          onClick={() => openSerialModal(index)} disabled={isReadOnly}>
+                          Bileşen Seri/Lot Seç
+                        </button>
+                        {(line.componentSerialSelections?.length ?? 0) > 0 && (
+                          <div className="form-hint">{line.componentSerialSelections!.length} bileşen seçildi</div>
+                        )}
+                      </>
+                    ) : lineProduct?.trackingType === 'SERIAL' && direction === 'SALES' && (Number(line.quantity) || 0) > 1 ? (
+                      <>
+                        <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                          onClick={() => openSerialModal(index)} disabled={isReadOnly}>
+                          Seri No(lar)ı Seç ({line.quantity} adet)
+                        </button>
+                        {(line.serialNumbers?.length ?? 0) > 0 && (
+                          <div className="form-hint">{line.serialNumbers!.length} seri seçildi</div>
+                        )}
+                      </>
+                    ) : lineProduct?.trackingType && lineProduct.trackingType !== 'NONE' ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '140px' }}>
                         {lineProduct.trackingType !== 'SERIAL' && (
                           <input

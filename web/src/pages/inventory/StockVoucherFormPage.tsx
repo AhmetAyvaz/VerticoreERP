@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type {
+  ComponentSerialSelection,
   Customer,
   Product,
+  ProductKitComponent,
   StockVoucher,
   StockVoucherType,
   Supplier,
@@ -11,6 +13,7 @@ import type {
   WarehouseLocation,
 } from '../../api/types'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 import { todayLocalDate } from '../../utils/date'
@@ -69,6 +72,9 @@ interface Row {
   lotNo: string
   expiryDate: string
   lineNote: string
+  /** bkz. PROGRESS madde 184 - kit/BOM kalemi için bileşen başına lot/seri seçimi (yalnız OUT
+   * yönlü fiş tiplerinde anlamlı - bkz. plan "Kapsam Dışı"). */
+  componentSerialSelections?: ComponentSerialSelection[]
 }
 
 const emptyRow: Row = {
@@ -183,6 +189,7 @@ export function StockVoucherFormPage() {
               lotNo: it.lotNo ?? '',
               expiryDate: it.expiryDate ?? '',
               lineNote: it.lineNote ?? '',
+              componentSerialSelections: it.componentSerialSelections,
             }))
           : [{ ...emptyRow }],
       )
@@ -223,6 +230,53 @@ export function StockVoucherFormPage() {
   const updateRow = (i: number, patch: Partial<Row>) => setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
   const addRow = () => setRows((prev) => [...prev, { ...emptyRow }])
   const removeRow = (i: number) => setRows((prev) => (prev.length === 1 ? prev : prev.filter((_, idx) => idx !== i)))
+
+  // bkz. PROGRESS madde 184 - kit satırında (yalnız OUT yönlü fiş tiplerinde - bkz. plan "Kapsam
+  // Dışı") bileşenlerin lot/seri seçimi. Kit-dışı SERIAL kalem burada madde 176 kararı gereği hâlâ
+  // desteklenmiyor - bu yüzden yalnızca kit slot'u açılır.
+  const [serialModalIndex, setSerialModalIndex] = useState<number | null>(null)
+  const [serialModalSlots, setSerialModalSlots] = useState<SerialSlot[]>([])
+
+  const openSerialModal = async (i: number) => {
+    const row = rows[i]
+    const product = products.find((p) => p.id === row.productId)
+    if (!product?.isKit) return
+    const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
+    const qty = Number(row.quantity) || 0
+    const slots: SerialSlot[] = res.data
+      .map((c) => {
+        const compProduct = products.find((p) => p.id === c.componentProductId)
+        if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
+        const existing = row.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
+        return {
+          key: String(c.componentProductId),
+          label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
+          requiredQty: c.quantity * qty,
+          trackingType: compProduct.trackingType as SerialSlot['trackingType'],
+          initialLotNo: existing?.lotNo,
+          initialSerialNumbers: existing?.serialNumbers,
+        } satisfies SerialSlot
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null)
+    if (slots.length === 0) {
+      showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+      return
+    }
+    setSerialModalSlots(slots)
+    setSerialModalIndex(i)
+  }
+
+  const handleSerialModalSave = (results: SerialSelectionResult[]) => {
+    if (serialModalIndex === null) return
+    const selections: ComponentSerialSelection[] = results.map((r) => ({
+      componentProductId: Number(r.key),
+      lotNo: r.lotNo ?? undefined,
+      serialNumbers: r.serialNumbers ?? undefined,
+    }))
+    updateRow(serialModalIndex, { componentSerialSelections: selections })
+    setSerialModalIndex(null)
+    setSerialModalSlots([])
+  }
 
   const onProductChange = (i: number, productId: number) => {
     const p = products.find((x) => x.id === productId)
@@ -287,6 +341,7 @@ export function StockVoucherFormPage() {
       lotNo: lotRelevant && r.lotNo ? r.lotNo : undefined,
       expiryDate: lotRelevant && r.expiryDate ? r.expiryDate : undefined,
       lineNote: r.lineNote || undefined,
+      componentSerialSelections: r.componentSerialSelections,
     }))
     return { header, items }
   }
@@ -630,7 +685,17 @@ export function StockVoucherFormPage() {
                       )}
                       {lotRelevant && (
                         <td>
-                          {!product || !product.trackingType || product.trackingType === 'NONE' ? (
+                          {product?.isKit && direction === 'OUT' ? (
+                            <>
+                              <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                                onClick={() => openSerialModal(i)}>
+                                Bileşen Seri/Lot Seç
+                              </button>
+                              {(row.componentSerialSelections?.length ?? 0) > 0 && (
+                                <div className="form-hint">{row.componentSerialSelections!.length} bileşen seçildi</div>
+                              )}
+                            </>
+                          ) : !product || !product.trackingType || product.trackingType === 'NONE' ? (
                             <span className="form-hint">-</span>
                           ) : product.trackingType === 'SERIAL' ? (
                             <span className="form-hint" title="Seri No takipli ürünler bu ekrandan işlenemez - WMS Mal Kabul/Sevkiyat ekranını kullanın.">
@@ -716,6 +781,17 @@ export function StockVoucherFormPage() {
           </div>
         </fieldset>
       </div>
+      {serialModalIndex !== null && (
+        <SerialSelectionModal
+          title="Kit Bileşen Lot / Seri No Seçimi"
+          slots={serialModalSlots}
+          onClose={() => {
+            setSerialModalIndex(null)
+            setSerialModalSlots([])
+          }}
+          onSave={handleSerialModalSave}
+        />
+      )}
     </div>
   )
 }
