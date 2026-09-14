@@ -2796,7 +2796,7 @@ export interface WmsInboundHeader {
   partyType?: 'CUSTOMER' | 'SUPPLIER'
   partyId?: number
   partyName?: string
-  status?: 'PENDING' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED'
+  status?: 'PENDING' | 'PARTIAL' | 'COMPLETED' | 'OVER_RECEIVED' | 'CANCELLED'
   entryType?: 'MANUAL' | 'BARCODE'
   notes?: string
   createdAt?: string

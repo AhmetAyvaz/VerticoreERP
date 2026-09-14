@@ -136,6 +136,55 @@ class Madde141WmsInboundTest {
         assertThat(h2.getItems().get(0).getAcceptedQty()).isEqualByComparingTo("2");
     }
 
+    /** bkz. PROGRESS madde 180 - canlı bulgu (bug-hunting fork'u): barkod okutmanın
+     * {@code expectedQty}'ye karşı üst sınırı hiç yoktu - bir sensör/tarayıcı çift tetiklemesi
+     * sessizce gerçek stoğu şişiriyordu. Varsayılan (override yok) çağrı artık beklenen miktarı
+     * aşan okutmayı reddeder. */
+    @Test
+    void barcodeMode_scanBeyondExpectedQty_isRejectedByDefault() {
+        Product p = product();
+        var barcodeRepo = productBarcode(p.getId());
+        Warehouse w = warehouse(false);
+        w.setInboundEntryType(WmsEntryType.BARCODE);
+        warehouseRepository.save(w);
+        WmsInboundHeader h = draft(w.getId(), p.getId(), "3");
+        Long itemId = h.getItems().get(0).getId();
+
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        // BUG fixed: eskiden burada 8. okutmaya kadar sessizce artardı.
+        assertThrows(BusinessRuleViolationException.class,
+                () -> service.scanBarcode(COMPANY, h.getId(), barcodeRepo));
+        assertThat(service.get(COMPANY, h.getId()).getItems().stream()
+                .filter(it -> it.getId().equals(itemId)).findFirst().orElseThrow().getAcceptedQty())
+                .isEqualByComparingTo("3");
+    }
+
+    /** bkz. sınıf yorumu üstteki test - `allowOverReceipt=true` ile depo görevlisi bilerek fazla
+     * kabulü onaylayabilir; fiş complete()'te COMPLETED yerine OVER_RECEIVED işaretlenir. */
+    @Test
+    void barcodeMode_scanBeyondExpectedQty_withOverrideMarksHeaderOverReceived() {
+        Product p = product();
+        var barcodeRepo = productBarcode(p.getId());
+        Warehouse w = warehouse(false);
+        w.setInboundEntryType(WmsEntryType.BARCODE);
+        warehouseRepository.save(w);
+        WmsInboundHeader h = draft(w.getId(), p.getId(), "3");
+
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
+        service.scanBarcode(COMPANY, h.getId(), barcodeRepo, true);
+        WmsInboundHeader afterScan = service.get(COMPANY, h.getId());
+        assertThat(afterScan.getItems().get(0).getAcceptedQty()).isEqualByComparingTo("4");
+
+        WmsInboundHeader completed = service.complete(COMPANY, h.getId());
+        assertThat(completed.getStatus()).isEqualTo(WmsInboundStatus.OVER_RECEIVED);
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock())
+                .isEqualByComparingTo("4");
+    }
+
     @Test
     void cancel_afterComplete_reversesStock() {
         Product p = product();

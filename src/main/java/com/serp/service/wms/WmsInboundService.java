@@ -194,10 +194,25 @@ public class WmsInboundService {
         return get(companyId, headerId);
     }
 
-    /** BARKOD modda her okutma: ürünü barkoddan çözer, o kalemin kabul miktarını +1 artırır (bkz.
-     * "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master promptundaki AYNI "okutma = +1" ilkesi). */
+    /** bkz. PROGRESS madde 180 - canlı bulgu: barkod okutmanın {@code expectedQty}'ye karşı ÜST
+     * SINIRI hiç yoktu - bir sensör/tarayıcı çift tetiklemesi (yaygın donanım artefaktı) sessizce
+     * gerçek stoğu şişiriyordu. Varsayılan çağrı (override YOK) bu overload'a düşer - sert engel
+     * uygulanır. */
     @Transactional
     public WmsInboundHeader scanBarcode(Long companyId, Long headerId, String barcode) {
+        return scanBarcode(companyId, headerId, barcode, false);
+    }
+
+    /** BARKOD modda her okutma: ürünü barkoddan çözer, o kalemin kabul miktarını +1 artırır (bkz.
+     * "ÇOKLU PERSONEL DESTEKLİ STOK SAYIM MODÜLÜ" master promptundaki AYNI "okutma = +1" ilkesi).
+     * bkz. PROGRESS madde 180 - {@code allowOverReceipt=false} (varsayılan) iken kalemin kabul
+     * edilen miktarı beklenen miktarı AŞACAKSA reddedilir (sert engel - yanlışlıkla fazla okutmayı
+     * KAYNAĞINDA engeller). Depoya GERÇEKTEN fazla mal geldiyse, depo görevlisi bunu bilerek
+     * {@code allowOverReceipt=true} ile açıkça onaylayıp devam edebilir - bu durumda fiş
+     * {@link #complete}'te COMPLETED yerine {@link WmsInboundStatus#OVER_RECEIVED} olarak
+     * işaretlenir (PARTIAL'ın - eksik teslimat - simetriği, sessizce COMPLETED'a katılmaz). */
+    @Transactional
+    public WmsInboundHeader scanBarcode(Long companyId, Long headerId, String barcode, boolean allowOverReceipt) {
         WmsInboundHeader h = get(companyId, headerId);
         requirePending(h);
         if (h.getEntryType() != WmsEntryType.BARCODE) {
@@ -207,8 +222,19 @@ public class WmsInboundService {
                 .orElseThrow(() -> new BusinessRuleViolationException("Barkod tanımlı değil: " + barcode));
         WmsInboundItem item = h.getItems().stream().filter(it -> it.getProductId().equals(pb.getProductId())).findFirst()
                 .orElseThrow(() -> new BusinessRuleViolationException("Bu ürün fişte tanımlı değil: " + barcode));
-        item.setAcceptedQty(item.getAcceptedQty().add(BigDecimal.ONE));
+        BigDecimal next = item.getAcceptedQty().add(BigDecimal.ONE);
+        if (!allowOverReceipt && next.compareTo(item.getExpectedQty()) > 0) {
+            throw new BusinessRuleViolationException(
+                    "Beklenen miktar zaten karşılandı - fazla okutma engellendi (beklenen: " + item.getExpectedQty()
+                            + "). Depoya gerçekten fazla mal geldiyse 'Fazla Kabul' onayıyla devam edin.");
+        }
+        item.setAcceptedQty(next);
         itemRepository.save(item);
+        if (allowOverReceipt && next.compareTo(item.getExpectedQty()) > 0) {
+            h.setNotes((h.getNotes() == null ? "" : h.getNotes() + " | ")
+                    + "Fazla Kabul onayı: " + pb.getProductId() + " ürünü için beklenenden fazla okutuldu (" + next + "/" + item.getExpectedQty() + ").");
+            headerRepository.save(h);
+        }
         return get(companyId, headerId);
     }
 
@@ -227,6 +253,11 @@ public class WmsInboundService {
                 ? getOrCreateStagingLocation(companyId, warehouse.getId(), STAGING_CODE) : null;
 
         boolean fullyMatched = true;
+        // bkz. PROGRESS madde 180 - canlı bulgu: PARTIAL'ın (eksik teslimat) simetriği - en az bir
+        // kalemde kabul edilen miktar beklenen miktarı AŞTIYSA (yalnızca allowOverReceipt=true ile
+        // scanBarcode'dan veya MANUAL modda elle girilen bir değerden gelebilir) fiş COMPLETED'a
+        // sessizce katılmaz, ayrı ve görünür bir durumda (OVER_RECEIVED) kalır.
+        boolean anyOverReceived = false;
         for (WmsInboundItem it : h.getItems()) {
             if (it.getAcceptedQty() == null || it.getAcceptedQty().signum() <= 0) {
                 if (it.getExpectedQty().signum() > 0) {
@@ -248,11 +279,15 @@ public class WmsInboundService {
             if (stagingLocationId != null) {
                 warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getAcceptedQty());
             }
-            if (it.getAcceptedQty().compareTo(it.getExpectedQty()) < 0) {
+            int cmp = it.getAcceptedQty().compareTo(it.getExpectedQty());
+            if (cmp < 0) {
                 fullyMatched = false;
+            } else if (cmp > 0) {
+                anyOverReceived = true;
             }
         }
-        h.setStatus(fullyMatched ? WmsInboundStatus.COMPLETED : WmsInboundStatus.PARTIAL);
+        h.setStatus(anyOverReceived ? WmsInboundStatus.OVER_RECEIVED
+                : fullyMatched ? WmsInboundStatus.COMPLETED : WmsInboundStatus.PARTIAL);
         h.setCompletedAt(LocalDateTime.now());
         return headerRepository.save(h);
     }
@@ -263,7 +298,8 @@ public class WmsInboundService {
         if (h.getStatus() == WmsInboundStatus.CANCELLED) {
             throw new BusinessRuleViolationException("Fiş zaten iptal edilmiş.");
         }
-        boolean stockWasApplied = h.getStatus() == WmsInboundStatus.COMPLETED || h.getStatus() == WmsInboundStatus.PARTIAL;
+        boolean stockWasApplied = h.getStatus() == WmsInboundStatus.COMPLETED || h.getStatus() == WmsInboundStatus.PARTIAL
+                || h.getStatus() == WmsInboundStatus.OVER_RECEIVED;
         if (stockWasApplied) {
             Warehouse warehouse = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(h.getWarehouseId(), companyId)
                     .orElse(null);
@@ -305,7 +341,8 @@ public class WmsInboundService {
         WmsInboundItem item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
         WmsInboundHeader h = get(companyId, item.getHeader().getId());
-        if (h.getStatus() != WmsInboundStatus.COMPLETED && h.getStatus() != WmsInboundStatus.PARTIAL) {
+        if (h.getStatus() != WmsInboundStatus.COMPLETED && h.getStatus() != WmsInboundStatus.PARTIAL
+                && h.getStatus() != WmsInboundStatus.OVER_RECEIVED) {
             throw new BusinessRuleViolationException("Yalnızca tamamlanmış Mal Kabul fişinin kalemleri yerleştirilebilir.");
         }
         if (item.getTargetLocationId() != null) {

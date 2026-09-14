@@ -110,10 +110,14 @@ public class WmsInboundController {
                 expiryDate, supplierBatchRef));
     }
 
+    // bkz. PROGRESS madde 180 - canlı bulgu: "allowOverReceipt" (opsiyonel) - depo görevlisi
+    // beklenen miktarı aşan bir okutmayı BİLEREK onaylamak isterse istemci bunu true gönderir
+    // (varsayılan false - sert engel uygulanır).
     @PostMapping("/{id}/scan")
-    public WmsInboundHeaderDto scan(@PathVariable Long id, @RequestBody Map<String, String> body) {
+    public WmsInboundHeaderDto scan(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Long companyId = CurrentUser.get().companyId();
-        return toDto(service.scanBarcode(companyId, id, body.get("barcode")));
+        boolean allowOverReceipt = Boolean.TRUE.equals(body.get("allowOverReceipt"));
+        return toDto(service.scanBarcode(companyId, id, String.valueOf(body.get("barcode")), allowOverReceipt));
     }
 
     @PostMapping("/{id}/complete")

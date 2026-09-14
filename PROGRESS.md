@@ -4102,6 +4102,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     üretiyor VE fişi onaylayınca nihai stok matematiksel olarak doğru (15) çıkıyor. Tam test
     suite yeşil (bu modülün bu oturuma kadar HİÇ testi yoktu).
 
+- [x] **madde 180 — bug-hunting fork'u (10. tur): WMS barkod Mal Kabul'de fazla okutmaya karşı
+      üst sınır yoktu - sensör çift tetiklemesi sessizce gerçek stoğu şişirebiliyordu** —
+      **KAPANDI** (kullanıcı hibrit bir kurumsal WMS tasarımı istedi: varsayılan sert engel +
+      açık "Fazla Kabul" override'ı + ayrı görünür durum).
+  - **BUG — `WmsInboundService.scanBarcode()`, her okutmada `acceptedQty`'yi `expectedQty`'ye
+    karşı HİÇBİR üst sınır olmadan +1 artırıyordu.** `complete()`'in `fullyMatched` mantığı
+    yalnızca EKSİK teslimatı (`acceptedQty &lt; expectedQty` → PARTIAL) yakalıyordu; FAZLA
+    teslimat (`acceptedQty &gt; expectedQty`) tam eşleşmeyle AYNI muameleyi görüp sessizce
+    COMPLETED oluyordu. Canlı kanıt (fork): `expectedQty=3` iken aynı barkod 8 kez okutuldu
+    (yaygın bir donanım artefaktı) → `acceptedQty=8`, hiçbir uyarı olmadan COMPLETED, gerçek stok
+    kaynak belgenin belirttiğinden 5 fazla arttı.
+  - **Düzeltme**: `scanBarcode()` artık VARSAYILAN olarak (override yok) `acceptedQty` beklenen
+    miktarı aşacaksa `BusinessRuleViolationException` ile REDDEDER (sert engel - kaynağında
+    engeller). Depo görevlisi GERÇEKTEN fazla teslimat olduğunu biliyorsa yeni
+    `allowOverReceipt=true` parametresiyle bilerek devam edebilir - bu durumda `complete()`
+    fişi `COMPLETED` yerine yeni `WmsInboundStatus.OVER_RECEIVED` ile işaretler (PARTIAL'ın
+    - eksik teslimat - simetriği, sessizce COMPLETED'a katılmaz) ve header notlarına iz düşer;
+    stok hareketi zaten `StockMovementType.WMS_KABUL` ile kaynağıyla birlikte kayıtlı (mevcut
+    "log" mekanizması). `cancel()`/`putaway()` OVER_RECEIVED durumunu COMPLETED/PARTIAL ile AYNI
+    şekilde işler (stok gerçekten uygulanmıştı/yerleştirilebilir). Frontend: yeni durum için
+    liste sayfasında rozet/etiket ("FAZLA KABUL", kırmızı) + iptal aksiyonu görünürlüğü; Mal
+    Kabul işleme ekranında engellenen okutmada kullanıcıya açık bir onay istemi (window.confirm)
+    ile `allowOverReceipt=true` yeniden denemesi sunulur.
+  - Yeni testler (`Madde141WmsInboundTest`, 2 senaryo): varsayılan çağrı beklenen miktarı aşan
+    okutmayı reddediyor + miktar bozulmadan kalıyor; `allowOverReceipt=true` ile devam edip
+    `complete()` sonrası fiş `OVER_RECEIVED` + gerçek stok doğru (4) artıyor. Tam test suite
+    yeşil, frontend `tsc` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

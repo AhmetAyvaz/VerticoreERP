@@ -9,11 +9,20 @@ import { PortalMenu } from '../../components/PortalMenu'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
-const STATUS_LABEL: Record<string, string> = { PENDING: 'BEKLEMEDE', PARTIAL: 'KISMİ TAMAMLANDI', COMPLETED: 'TAMAMLANDI', CANCELLED: 'İPTAL' }
+// bkz. PROGRESS madde 180 - canlı bulgu: PARTIAL'ın (eksik teslimat) simetriği OVER_RECEIVED
+// (fazla teslimat, yalnızca depo görevlisinin açık "Fazla Kabul" onayıyla oluşur).
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: 'BEKLEMEDE',
+  PARTIAL: 'KISMİ TAMAMLANDI',
+  COMPLETED: 'TAMAMLANDI',
+  OVER_RECEIVED: 'FAZLA KABUL',
+  CANCELLED: 'İPTAL',
+}
 const STATUS_BADGE: Record<string, string> = {
   PENDING: 'status-badge-amber',
   PARTIAL: 'status-badge-blue',
   COMPLETED: 'status-badge-green',
+  OVER_RECEIVED: 'status-badge-red',
   CANCELLED: 'status-badge-gray',
 }
 
@@ -151,7 +160,7 @@ export function WmsInboundListPage() {
                 </button>
               </>
             )}
-            {(h.status === 'COMPLETED' || h.status === 'PARTIAL') && (
+            {(h.status === 'COMPLETED' || h.status === 'PARTIAL' || h.status === 'OVER_RECEIVED') && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

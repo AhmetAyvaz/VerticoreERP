@@ -82,6 +82,10 @@ export function WmsInboundProcessPage() {
     if (header?.entryType === 'BARCODE' && header.status === 'PENDING') inputRef.current?.focus()
   }, [header?.entryType, header?.status])
 
+  // bkz. PROGRESS madde 180 - canlı bulgu: beklenen miktarı aşan bir okutma artık backend'de
+  // varsayılan olarak REDDEDİLİR (sensör/çift tetikleme koruması) - depo görevlisi bunun
+  // GERÇEKTEN fazla bir teslimat olduğunu biliyorsa açık bir onayla ("Fazla Kabul") devam
+  // edebilir; bu durumda fiş complete()'te ayrı, görünür bir durumda (OVER_RECEIVED) işaretlenir.
   const onScan = async (e: FormEvent) => {
     e.preventDefault()
     if (!barcodeInput.trim()) return
@@ -93,8 +97,21 @@ export function WmsInboundProcessPage() {
       playTone(880, 0.12)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      showNotification({ type: 'error', title: 'Barkod Okutulamadı', message: message ?? 'Barkod okutulamadı' })
-      playTone(220, 0.35)
+      const isOverReceipt = message?.includes('fazla okutma engellendi')
+      if (isOverReceipt && window.confirm(`${message}\n\nDepoya gerçekten fazla mal geldiyse "Tamam" ile fazla kabulü onaylayın.`)) {
+        try {
+          const res = await apiClient.post<WmsInboundHeader>(`/api/wms/inbound/${id}/scan`, { barcode, allowOverReceipt: true })
+          setHeader(res.data)
+          playTone(880, 0.12)
+        } catch (err2) {
+          const message2 = (err2 as { response?: { data?: { message?: string } } })?.response?.data?.message
+          showNotification({ type: 'error', title: 'Barkod Okutulamadı', message: message2 ?? 'Barkod okutulamadı' })
+          playTone(220, 0.35)
+        }
+      } else {
+        showNotification({ type: 'error', title: 'Barkod Okutulamadı', message: message ?? 'Barkod okutulamadı' })
+        playTone(220, 0.35)
+      }
     } finally {
       inputRef.current?.focus()
     }
