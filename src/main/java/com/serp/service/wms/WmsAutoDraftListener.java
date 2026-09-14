@@ -136,7 +136,7 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
     private WmsInboundItem toInboundItem(DeliveryNoteItem src) {
         WmsInboundItem it = new WmsInboundItem();
         it.setProductId(src.getProductId());
-        it.setExpectedQty(src.getQuantity() == null ? BigDecimal.ZERO : src.getQuantity());
+        it.setExpectedQty(baseUnitQuantity(src));
         // bkz. PROGRESS madde 168 - canlı bulgu: İrsaliye kaleminde zaten biliniyorsa (örn. Mal
         // Kabul irsaliyesinde tedarikçi lotu girilmişse) taşınır; depo görevlisi Mal Kabul
         // ekranında düzeltebilir/doldurabilir.
@@ -149,11 +149,27 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
     private WmsOutboundItem toOutboundItem(DeliveryNoteItem src) {
         WmsOutboundItem it = new WmsOutboundItem();
         it.setProductId(src.getProductId());
-        it.setExpectedQty(src.getQuantity() == null ? BigDecimal.ZERO : src.getQuantity());
+        it.setExpectedQty(baseUnitQuantity(src));
         // bkz. PROGRESS madde 168 - kullanıcı önceden Lot No belirttiyse taşınır; boşsa dispatch()
         // FEFO uygular.
         it.setLotNo(src.getLotNo());
         return it;
+    }
+
+    /** bkz. PROGRESS madde 170 - canlı bulgu: bu taslak eskiden İrsaliye kaleminin GİRİLEN birimdeki
+     * ({@code quantity}) ham değerini kullanıyordu - İkincil Birim (KOLİ vb, madde 46) veya değişken
+     * tartılı (madde 134) bir satırda depo görevlisine YANLIŞ (küçük) bir "beklenen miktar"
+     * gösteriyor, kabul edilirse gerçek stok GERÇEK miktarın 1/çarpan'ı kadar hatalı oluyordu.
+     * {@code DeliveryNoteService#baseUnitQuantity} ile AYNI mantık (stok DAİMA Ana Birim cinsinden
+     * hareket eder) - doğrudan Fatura kaynaklı taslaklar (PurchaseInvoiceService/SalesInvoiceService)
+     * bunu zaten uyguluyordu, yalnızca bu İrsaliye kaynaklı yol atlanmıştı. */
+    private static BigDecimal baseUnitQuantity(DeliveryNoteItem item) {
+        BigDecimal qty = item.getQuantity() == null ? BigDecimal.ZERO : item.getQuantity();
+        if (item.getCatchWeight() != null && item.getCatchWeight().signum() > 0) {
+            return item.getCatchWeight();
+        }
+        BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+        return qty.multiply(multiplier);
     }
 
     private static String safeNumber(DeliveryNote dn) {

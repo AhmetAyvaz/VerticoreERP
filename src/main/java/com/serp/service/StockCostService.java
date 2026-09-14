@@ -166,6 +166,38 @@ public class StockCostService {
         return positiveOr(nz(p.getMovingAvgCost()), nz(p.getPurchasePrice()));
     }
 
+    /** bkz. PROGRESS madde 170 - canlı bulgu: WMS staging'e ertelenen bir çıkışta ({@code
+     * SalesInvoiceService#approve}), gerçek {@link #consumeOutbound} bu anda ÇAĞRILMADIĞINDAN
+     * (fiziki çıkış Sevkiyat tamamlanınca olacak) kalemin {@code unitCost}'unu ONAY ANINDA en
+     * isabetli tahminle doldurmak için salt-okunur bir "şu an bu ürün/depo için maliyet ne olurdu"
+     * anlık görüntüsü döner - {@link #consumeOutbound}'un aksine FIFO katmanlarını TÜKETMEZ (gerçek
+     * tüketimi WMS tamamlandığında {@code consumeOutbound} zaten yapacak); FIFO yönteminde bu
+     * yüzden şirket-geneli ortalamaya düşülür (belgelenmiş yaklaşıklık - aynı madde 168 kısıtı:
+     * WMS'in faturaya geri dönüp bu alanı sonradan düzeltecek bir yolu yok). */
+    public BigDecimal peekOutboundCost(Long companyId, Long productId, Long warehouseId) {
+        Product p = productRepository.findById(productId).orElse(null);
+        if (p == null) {
+            return BigDecimal.ZERO;
+        }
+        String m = method(companyId);
+        boolean pw = perWarehouse(companyId) && warehouseId != null;
+        if (pw) {
+            var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
+            if (ws != null) {
+                if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m) && nz(ws.getLastCost()).signum() > 0) {
+                    return ws.getLastCost();
+                }
+                if (!"FIFO".equalsIgnoreCase(m) && nz(ws.getMovingAvgCost()).signum() > 0) {
+                    return ws.getMovingAvgCost();
+                }
+            }
+        }
+        if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m)) {
+            return positiveOr(nz(p.getLastCost()), nz(p.getPurchasePrice()));
+        }
+        return positiveOr(nz(p.getMovingAvgCost()), nz(p.getPurchasePrice()));
+    }
+
     /** Dönem-sonu / anlık stok değerleme (yöntem bazlı). */
     public List<ValuationRow> valuation(Long companyId) {
         String m = method(companyId);

@@ -3798,6 +3798,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     dolduruyor; SCRAP normal depoda mevcut lottan doğru düşüyor). Canlı backend+DB'de de
     doğrulandı (Stok Fişi → normal depo → `stock_lots` satırı; SCRAP → lot miktarı azalıyor).
 
+- [x] **madde 170 — bug-hunting fork'u 2 yeni açık buldu: madde 168'in COGS düzeltmesi depo-bazlı
+      maliyeti yok sayıyordu + WMS otomatik taslak İkincil Birim/değişken tartı çarpanını
+      atlıyordu** — **KAPANDI** (kullanıcının "düzelt sonra yine hata bulmaya odaklan" talimatıyla
+      başlatılan bug-hunting fork'unun raporu onaylanıp aynı oturumda düzeltildi).
+  - **BUG 1 — madde 168'in COGS düzeltmesi `INV_COST_PER_WAREHOUSE`'u yok sayıyordu.**
+    `SalesInvoiceService.approve()`'daki ilk düzeltme yalnızca şirket-geneli
+    `product.getMovingAvgCost()`'a bakıyordu; ancak depo-bazlı maliyetleme açık bir şirkette
+    gerçek maliyet kaynağı (`StockCostService.consumeOutbound`) depoya özel
+    `WarehouseStock.movingAvgCost`'u kullanıyor. Canlı kanıt: Depo A'ya 10 adet @100, Depo B'ye
+    10 adet @20 maliyetle giriş yapıldı (şirket-geneli karışık ortalama=60); Depo A'da (Sevkiyat-
+    ertelenen) 4 adet satış onaylandığında kalemin `unitCost`'u 60 yazıldı - olması gereken 100.
+    **Düzeltme**: `StockCostService`'e yeni `peekOutboundCost(companyId, productId, warehouseId)`
+    eklendi - gerçek `consumeOutbound()`'un AYNI öncelik mantığını (depo-bazlıysa depo ortalaması,
+    FIFO'da katmanları TÜKETMEDEN şirket-geneli ortalamaya yaklaşıklık) salt-okunur uygular; FIFO
+    katmanlarının bu "henüz gerçekleşmemiş" ön-izlemede tüketilmemesi kritik - WMS Sevkiyat
+    fiilen tamamlandığında `consumeOutbound()` katmanları GERÇEKTEN tüketecek, iki kez
+    tüketilmemeli. `SalesInvoiceService` artık bu metodu çağırıyor.
+  - **BUG 2 — WMS otomatik taslak (İrsaliye kaynaklı), İkincil Birim/değişken tartı çarpanını
+    yok sayıyordu.** `WmsAutoDraftListener.toInboundItem/toOutboundItem` (madde 141'den beri,
+    bu oturumun kapsamı dışında bir eski kod), taslağın `expectedQty`'sini İrsaliye kaleminin
+    GİRİLEN birimdeki ham `quantity`'siyle dolduruyordu - `unitMultiplier`/`catchWeight` ile
+    çarpmıyordu. Oysa `DeliveryNoteService.baseUnitQuantity()` (madde 46/134'ün yerleşik kuralı:
+    "stok DAİMA Ana Birim cinsinden hareket eder") bu çarpımı yapıyor ve gerçek stok hareketleri
+    hep bu değeri kullanıyor; doğrudan Fatura kaynaklı taslaklar (`PurchaseInvoiceService`/
+    `SalesInvoiceService`) zaten doğru yapıyordu - yalnızca İrsaliye kaynaklı otomatik taslak yolu
+    atlanmıştı. Sonuç: İkincil birimle (örn. 3 KOLİ, çarpan=12) girilen bir İrsaliye kalemi
+    staging'li bir depoya düşerse, depo görevlisi "beklenen miktar" olarak 3 (YANLIŞ) görürdü,
+    kabul edilirse gerçek stok girişi olması gerekenin (36) 1/12'si kadar eksik kalırdı.
+    **Düzeltme**: `WmsAutoDraftListener`'a `DeliveryNoteService.baseUnitQuantity()` ile AYNI
+    (kod tabanının yerleşik "her servis kendi item tipine özel private baseUnitQuantity"
+    kalıbıyla) statik bir yardımcı eklendi, her iki `toXxxItem()` metodu artık bunu kullanıyor.
+  - Yeni testler: `Madde134CatchWeightTest#deferredOutboundInvoice_approveUsesPerWarehouseCost_notCompanyWideMixedAverage`
+    (Bug 1), `WmsAutoDraftUnitMultiplierTest` (Bug 2). Canlı backend+DB'de doğrulanmadı (fork'un
+    kapsamı test/kanıt toplamaktı, düzeltme sonrası ayrı bir canlı doğrulama yapılmadı) - tam test
+    suite yeşil, bu yeterli görüldü.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

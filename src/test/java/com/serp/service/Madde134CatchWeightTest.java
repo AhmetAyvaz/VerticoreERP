@@ -190,4 +190,78 @@ class Madde134CatchWeightTest {
             setParam("INV_COST_PER_WAREHOUSE", "false");
         }
     }
+
+    /** bkz. PROGRESS madde 170 - canlı bulgu (bug-hunting fork'u, madde 168'in doğrulaması
+     * sırasında): madde 168'in ilk COGS düzeltmesi yalnızca şirket-geneli {@code
+     * product.movingAvgCost}'a bakıyordu - {@code INV_COST_PER_WAREHOUSE} açık bir şirkette
+     * depolar farklı ortalama maliyete sahip olabildiğinden bu YANLIŞ (karışık) maliyeti
+     * kullanabiliyordu. {@code StockCostService#peekOutboundCost} ile düzeltildi. */
+    @Test
+    void deferredOutboundInvoice_approveUsesPerWarehouseCost_notCompanyWideMixedAverage() {
+        setParam("INV_VALUATION_METHOD", "WEIGHTED_AVERAGE");
+        setParam("INV_COST_PER_WAREHOUSE", "true");
+        lenient().when(eInvoiceIntegratorClient.send(anyLong(), any(), any(), any()))
+                .thenReturn(new EInvoiceIntegratorClient.IntegratorSendResult(true, 200, "<ok/>", null));
+        try {
+            Product p = product(false);
+            Warehouse wA = warehouse();
+            wA.setHasOutboundStaging(true);
+            wA = warehouseRepository.save(wA);
+            Warehouse wB = warehouse();
+
+            // Depo A: 10 adet @ 100 TL ; Depo B: 10 adet @ 20 TL - şirket geneli karışık ortalama = 60.
+            stockMovementService.recordIn(COMPANY, p.getId(), wA.getId(), StockMovementType.ACILIS, 1L,
+                    new BigDecimal("10"), new BigDecimal("100"));
+            stockMovementService.recordIn(COMPANY, p.getId(), wB.getId(), StockMovementType.ACILIS, 2L,
+                    new BigDecimal("10"), new BigDecimal("20"));
+            assertThat(productRepository.findById(p.getId()).orElseThrow().getMovingAvgCost())
+                    .isEqualByComparingTo("60.0000");
+
+            User u = new User();
+            u.setCompanyId(COMPANY);
+            u.setUsername("m170pw." + (seq++));
+            u.setFullName("M170PW");
+            u.setRole(UserRole.MUHASEBECI);
+            Long userId = userRepository.save(u).getId();
+
+            Customer c = new Customer();
+            c.setCompanyId(COMPANY);
+            c.setCustomerCode("M170PW-" + (seq++));
+            c.setCompanyName("Musteri");
+            c = customerRepository.save(c);
+
+            Invoice inv = new Invoice();
+            inv.setCompanyId(COMPANY);
+            inv.setInvoiceNumber("FAT-M170PW-" + (seq++));
+            inv.setCustomerId(c.getId());
+            inv.setWarehouseId(wA.getId());
+            inv.setInvoiceDate(LocalDate.now());
+            inv.setPaymentType(PaymentType.CREDIT);
+            inv.setSource(DocumentSource.STANDARD);
+            inv.setInvoiceProfile("TEMEL_FATURA");
+            inv.setInvoiceType("SATIS");
+            inv.setNetTotal(new BigDecimal("200.00"));
+            inv.setVatTotal(new BigDecimal("40.00"));
+            inv.setGrandTotal(new BigDecimal("240.00"));
+
+            InvoiceItem it = new InvoiceItem();
+            it.setProductId(p.getId());
+            it.setQuantity(new BigDecimal("4"));
+            it.setUnitPrice(new BigDecimal("50.00"));
+            it.setVatRate(new BigDecimal("20"));
+            it.setLineTotal(new BigDecimal("240.00"));
+            it.setInvoice(inv);
+            inv.getItems().add(it);
+            Long invId = invoiceRepository.save(inv).getId();
+
+            salesInvoiceService.approve(invId, userId);
+
+            Invoice approved = invoiceRepository.findById(invId).orElseThrow();
+            // BUG fixed: eskiden burada 60 (şirket-geneli karışık) olurdu; doğrusu Depo A'nın
+            // kendi ortalaması olan 100.
+            assertThat(approved.getItems().get(0).getUnitCost()).isEqualByComparingTo("100");
+        } finally {
+            setParam("INV_COST_PER_WAREHOUSE", "false");
+        }
+    }
 }

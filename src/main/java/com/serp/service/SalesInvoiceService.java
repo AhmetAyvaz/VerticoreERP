@@ -99,6 +99,7 @@ public class SalesInvoiceService {
     // bkz. WmsStagingGateService sınıf yorumu - "Sevkiyat Zemini" checkbox'ı açıkken doğrudan
     // (İrsaliyesiz) fatura da stok azalışını KENDİSİ üretmez, WMS Sevkiyat taslağına yönlendirir.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
+    private final StockCostService stockCostService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -128,8 +129,10 @@ public class SalesInvoiceService {
             com.serp.repository.CampaignRepository campaignRepository,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
-            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
+            StockCostService stockCostService) {
         this.wmsStagingGateService = wmsStagingGateService;
+        this.stockCostService = stockCostService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
@@ -278,19 +281,19 @@ public class SalesInvoiceService {
             // bkz. canlı bulgu (kullanıcı) - COGS (aşağıdaki postCogs) item.getUnitCost()'a bakar;
             // recordOut() burada HİÇ çağrılmadığından (Sevkiyat'a ertelendi) bu alan normalde
             // olduğu gibi GERÇEK maliyetle üzerine YAZILMIYORDU, satırın oluşturulduğu andaki
-            // durgun product.purchasePrice snapshot'ında (StockVoucherService#positive ile AYNI
-            // güncel-hareketli-ortalama-öncelikli mantık) kalıp COGS'u yanlış tutarla kesiyordu.
+            // durgun product.purchasePrice snapshot'ında kalıp COGS'u yanlış tutarla kesiyordu.
             // Sevkiyat GERÇEKTEN tamamlandığında bile bu alana geri dönüp düzeltmenin bir yolu
             // olmadığından (WmsOutboundService'in fatura kalemine geri bağı yok), en isabetli an
-            // burasıdır - ONAY ANINDAKİ güncel hareketli ortalama maliyet kullanılır.
+            // burasıdır. bkz. PROGRESS madde 170 - canlı bulgu: ilk düzeltme (madde 168) yalnızca
+            // şirket-geneli product.movingAvgCost'a bakıyordu; INV_COST_PER_WAREHOUSE açık bir
+            // şirkette depolar farklı ortalama maliyete sahip olabildiğinden bu YANLIŞ depo
+            // maliyetini kullanabiliyordu - StockCostService#peekOutboundCost gerçek
+            // consumeOutbound()'un (depo-bazlı öncelikli) AYNI mantığını, FIFO katmanlarını
+            // tüketmeden salt-okunur uygular.
             for (InvoiceItem item : invoice.getItems()) {
-                Product costProduct = productRepository.findById(item.getProductId()).orElse(null);
-                if (costProduct != null) {
-                    BigDecimal current = costProduct.getMovingAvgCost() != null && costProduct.getMovingAvgCost().signum() > 0
-                            ? costProduct.getMovingAvgCost() : costProduct.getPurchasePrice();
-                    if (current != null && current.signum() > 0) {
-                        item.setUnitCost(current);
-                    }
+                BigDecimal current = stockCostService.peekOutboundCost(invoice.getCompanyId(), item.getProductId(), invoice.getWarehouseId());
+                if (current != null && current.signum() > 0) {
+                    item.setUnitCost(current);
                 }
             }
             // bkz. PROGRESS madde 168 - kullanıcı fatura kaleminde önceden Lot No belirttiyse
