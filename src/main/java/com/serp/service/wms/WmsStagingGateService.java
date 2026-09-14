@@ -119,6 +119,8 @@ public class WmsStagingGateService {
                     // bkz. PROGRESS madde 168 - kullanıcı önceden Lot No belirttiyse taşınır; boşsa
                     // WmsOutboundService#dispatch FEFO uygular.
                     it.setLotNo(l.lotNo());
+                    // bkz. PROGRESS madde 197 - GERÇEK sevkiyat anında bağlı Sipariş'e ulaşmak için.
+                    it.setSourceOrderItemId(l.sourceOrderItemId());
                     return it;
                 })
                 .toList();
@@ -164,12 +166,30 @@ public class WmsStagingGateService {
     }
 
     /** bkz. PROGRESS madde 168 - lot/seri/SKT alanları opsiyoneldir; kaynak belge tipine göre
-     * hangileri doluyor değişir (bkz. çağrı noktaları). 2 argümanlı kurucu geriye dönük uyumluluk
-     * için korunur (lot bilgisi olmayan/uygulanamayan çağrılar). */
+     * hangileri doluyor değişir (bkz. çağrı noktaları). 2/7 argümanlı kurucular geriye dönük
+     * uyumluluk için korunur (lot bilgisi ve/veya {@code sourceOrderItemId} olmayan/uygulanamayan
+     * çağrılar - {@code sourceOrderItemId} `null` kalır, {@link OrderFulfillmentService}'in WMS
+     * köprüsü bu kalemi sessizce atlar).
+     *
+     * <p>bkz. PROGRESS madde 197 - canlı bulgu (bug-hunting fork'u, 26. tur): {@code
+     * sourceOrderItemId} - madde 196'nın İrsaliye→WMS yolunda ({@link
+     * com.serp.service.wms.WmsAutoDraftListener}) zaten taşıdığı bilgi, DOĞRUDAN (İrsaliyesiz)
+     * Fatura→WMS yolunda hiç taşınmıyordu - bu yüzden gerçek WMS Sevkiyat/Mal Kabul anında bağlı
+     * Sipariş'e HİÇ ulaşılamıyordu (köprü kopuktu). Yalnızca {@link SalesInvoiceService} bu alanı
+     * doldurur (satış tarafının sipariş-köprüsü artık staging açık depolarda WMS'in GERÇEK anına
+     * taşındı, bkz. madde 197); {@link PurchaseInvoiceService} BİLİNÇLİ olarak `null` bırakır -
+     * satın alma tarafının sipariş-köprüsü TASARIM GEREĞİ hâlâ fatura onayında (staging'den
+     * bağımsız) çalışır, WMS Mal Kabul anında AYRICA tetiklenirse çift sayım olurdu. */
     public record InvoiceStagingLine(Long productId, BigDecimal quantity, String lotNo, String serialNo,
-            java.time.LocalDate productionDate, java.time.LocalDate expiryDate, String supplierBatchRef) {
+            java.time.LocalDate productionDate, java.time.LocalDate expiryDate, String supplierBatchRef,
+            Long sourceOrderItemId) {
         public InvoiceStagingLine(Long productId, BigDecimal quantity) {
-            this(productId, quantity, null, null, null, null, null);
+            this(productId, quantity, null, null, null, null, null, null);
+        }
+
+        public InvoiceStagingLine(Long productId, BigDecimal quantity, String lotNo, String serialNo,
+                java.time.LocalDate productionDate, java.time.LocalDate expiryDate, String supplierBatchRef) {
+            this(productId, quantity, lotNo, serialNo, productionDate, expiryDate, supplierBatchRef, null);
         }
     }
 }

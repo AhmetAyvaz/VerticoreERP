@@ -274,32 +274,45 @@ public class OrderFulfillmentService {
     }
 
     /** bkz. WmsAutoDraftListener - bir WMS Sevkiyat fişi {@code wms_document_relations} üzerinden
-     * DAİMA bir İrsaliye'ye bağlıdır (`relatedDocumentType=DELIVERY_NOTE`); o İrsaliye'nin bağlı
-     * olduğu Satış Siparişi (varsa) buradan bulunur. Sipariş bağı yoksa (doğrudan/İrsaliyesiz
-     * satış) {@code null} - no-op. */
+     * bir İrsaliye'ye (`relatedDocumentType=DELIVERY_NOTE`) YA DA (madde 197 - doğrudan/İrsaliyesiz
+     * Satış Faturası akışı, bkz. {@code WmsStagingGateService#ensureOutboundDraftForInvoice})
+     * doğrudan bir Satış Faturası'na (`SALES_INVOICE`) bağlı olabilir; her iki durumda da bağlı
+     * Satış Siparişi (varsa) buradan bulunur. Sipariş bağı yoksa {@code null} - no-op. */
     private Long linkedSalesOrderId(Long wmsOutboundHeaderId) {
-        Long deliveryNoteId = linkedDeliveryNoteId(wmsDocumentRelationRepository.findByOutboundId(wmsOutboundHeaderId));
-        if (deliveryNoteId == null) {
-            return null;
+        for (com.serp.domain.wms.WmsDocumentRelation rel : wmsDocumentRelationRepository.findByOutboundId(wmsOutboundHeaderId)) {
+            Long orderId;
+            if (DocumentChainService.DELIVERY_NOTE.equals(rel.getRelatedDocumentType())) {
+                orderId = salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(rel.getRelatedDocumentId()).stream()
+                        .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+            } else if (DocumentChainService.SALES_INVOICE.equals(rel.getRelatedDocumentType())) {
+                orderId = salesOrderInvoiceRepository.findByIdInvoiceId(rel.getRelatedDocumentId()).stream()
+                        .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+            } else {
+                orderId = null;
+            }
+            if (orderId != null) {
+                return orderId;
+            }
         }
-        return salesOrderDeliveryNoteRepository.findByIdDeliveryNoteId(deliveryNoteId).stream()
-                .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+        return null;
     }
 
+    /** bkz. {@link #linkedSalesOrderId} - simetriği, Mal Kabul için. bkz. madde 197 yorumu -
+     * doğrudan/İrsaliyesiz Satın Alma Faturası akışında ({@code ensureInboundDraftForInvoice})
+     * `sourceOrderItemId` BİLİNÇLİ olarak taşınmaz (satın alma sipariş-köprüsü TASARIM GEREĞİ
+     * fatura onayında çalışır, WMS anında AYRICA tetiklenirse çift sayım olur) - bu yüzden
+     * PURCHASE_INVOICE dalı burada YOK, yalnızca DELIVERY_NOTE (madde 196'nın İrsaliye yolu). */
     private Long linkedPurchaseOrderId(Long wmsInboundHeaderId) {
-        Long deliveryNoteId = linkedDeliveryNoteId(wmsDocumentRelationRepository.findByInboundId(wmsInboundHeaderId));
-        if (deliveryNoteId == null) {
-            return null;
+        for (com.serp.domain.wms.WmsDocumentRelation rel : wmsDocumentRelationRepository.findByInboundId(wmsInboundHeaderId)) {
+            if (DocumentChainService.DELIVERY_NOTE.equals(rel.getRelatedDocumentType())) {
+                Long orderId = purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(rel.getRelatedDocumentId()).stream()
+                        .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
+                if (orderId != null) {
+                    return orderId;
+                }
+            }
         }
-        return purchaseOrderDeliveryNoteRepository.findByIdDeliveryNoteId(deliveryNoteId).stream()
-                .findFirst().map(link -> link.getId().getOrderId()).orElse(null);
-    }
-
-    private Long linkedDeliveryNoteId(List<com.serp.domain.wms.WmsDocumentRelation> relations) {
-        return relations.stream()
-                .filter(r -> DocumentChainService.DELIVERY_NOTE.equals(r.getRelatedDocumentType()))
-                .map(com.serp.domain.wms.WmsDocumentRelation::getRelatedDocumentId)
-                .findFirst().orElse(null);
+        return null;
     }
 
     // ==================================================================
@@ -312,15 +325,25 @@ public class OrderFulfillmentService {
      * artırılır. {@code false} (doğrudan sipariş→fatura) ise stok düşümü {@link
      * SalesInvoiceService#approve}'ta yapıldı, burada rezervasyon çözülür + {@code
      * dispatched_quantity} da artırılır (rezervasyon = quantity - dispatched invaryantı korunur).
-     */
+     *
+     * <p>bkz. PROGRESS madde 197 - canlı bulgu (bug-hunting fork'u, 26. tur): {@code
+     * deferredToWms} - madde 196'nın İrsaliye yolunda kapattığı AYNI hata, DOĞRUDAN (İrsaliyesiz)
+     * Fatura yolunda da vardı: staging açık bir depoda, fiziksel sevkiyat WMS'te henüz PENDING'ken
+     * bu köprü koşulsuz çalışıp rezervasyonu ERKEN çözüyordu (kanıtlanmış aşırı satış riski).
+     * {@code fromDeliveryNote=false && deferredToWms} ise dispatched_quantity/rezervasyon kısmı
+     * ATLANIR - bu sorumluluk artık {@link com.serp.service.wms.WmsOutboundService#dispatch}'in
+     * çağırdığı {@link #onWmsOutboundDispatched}'e taşınmıştır (bkz. {@code
+     * WmsStagingGateService.InvoiceStagingLine.sourceOrderItemId} - bu köprünün WMS ucu). {@code
+     * invoiced_quantity} her durumda (fiziksel harekete bakmaksızın) güncellenir - faturalama
+     * fiili sevkiyattan BAĞIMSIZ bir muhasebe/takip kavramıdır. */
     @Transactional
-    public void onSalesInvoiceApproved(Invoice invoice, boolean fromDeliveryNote) {
-        applySalesInvoiceEffect(invoice, fromDeliveryNote, +1);
+    public void onSalesInvoiceApproved(Invoice invoice, boolean fromDeliveryNote, boolean deferredToWms) {
+        applySalesInvoiceEffect(invoice, fromDeliveryNote, deferredToWms, +1);
     }
 
     @Transactional
-    public void onSalesInvoiceReversed(Invoice invoice, boolean fromDeliveryNote) {
-        applySalesInvoiceEffect(invoice, fromDeliveryNote, -1);
+    public void onSalesInvoiceReversed(Invoice invoice, boolean fromDeliveryNote, boolean deferredToWms) {
+        applySalesInvoiceEffect(invoice, fromDeliveryNote, deferredToWms, -1);
     }
 
     @Transactional
@@ -333,8 +356,11 @@ public class OrderFulfillmentService {
         applyPurchaseInvoiceEffect(invoice, fromDeliveryNote, -1);
     }
 
-    private void applySalesInvoiceEffect(Invoice invoice, boolean fromDeliveryNote, int sign) {
+    private void applySalesInvoiceEffect(Invoice invoice, boolean fromDeliveryNote, boolean deferredToWms, int sign) {
         applyDeliveryNoteInvoiceTracking(invoice, sign);
+        // bkz. PROGRESS madde 197 - staging açık depoda (deferredToWms) dispatched_quantity/
+        // rezervasyon GERÇEK WMS Sevkiyat anına ertelenir (bkz. onWmsOutboundDispatched/Cancelled).
+        boolean applyDispatchAndReservation = !fromDeliveryNote && !deferredToWms;
         for (var link : salesOrderInvoiceRepository.findByIdInvoiceId(invoice.getId())) {
             salesOrderRepository.findById(link.getId().getOrderId()).ifPresent(order -> {
                 for (InvoiceItem inv : invoice.getItems()) {
@@ -350,13 +376,13 @@ public class OrderFulfillmentService {
                     BigDecimal qty = invBaseQty(inv.getQuantity(), inv.getUnitMultiplier());
                     if (sign > 0) {
                         oi.setInvoicedQuantity(clamp(nz(oi.getInvoicedQuantity()).add(qty), oi.getQuantity()));
-                        if (!fromDeliveryNote) {
+                        if (applyDispatchAndReservation) {
                             oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
                             kitComponentService.release(oi.getProductId(), qty);
                         }
                     } else {
                         oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
-                        if (!fromDeliveryNote) {
+                        if (applyDispatchAndReservation) {
                             oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
                             kitComponentService.reserveForReversal(oi.getProductId(), qty);
                         }

@@ -354,7 +354,7 @@ public class SalesInvoiceService {
             var lines = invoice.getItems().stream()
                     .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(
                             it.getProductId(), baseUnitQuantity(it), it.getLotNo(), it.getSerialNo(),
-                            null, it.getExpiryDate(), null))
+                            null, it.getExpiryDate(), null, it.getSourceOrderItemId()))
                     .toList();
             wmsStagingGateService.ensureOutboundDraftForInvoice(invoice.getCompanyId(), approvedByUserId, wmsWarehouse,
                     DocumentChainService.SALES_INVOICE, invoice.getId(),
@@ -421,7 +421,7 @@ public class SalesInvoiceService {
 
         // bkz. PROGRESS madde 116 bölüm 14/15 - bağlı Satış Siparişi varsa invoiced_quantity
         // güncellenir; irsaliyesiz doğrudan sipariş→fatura ise rezervasyon da tüketilir.
-        orderFulfillmentService.onSalesInvoiceApproved(invoice, fromDeliveryNote);
+        orderFulfillmentService.onSalesInvoiceApproved(invoice, fromDeliveryNote, deferredToWms);
 
         // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
         // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
@@ -866,7 +866,7 @@ public class SalesInvoiceService {
         // efaturaStatus=PENDING'den geçer), reddedilince geri alınmazsa sipariş "TAMAMLANDI"da
         // sıkışıp kalır ve kullanıcı aynı siparişi yeni bir faturaya bağlayamaz.
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
-        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote, isOutboundStockDeferredToWms(invoice, fromDeliveryNote));
 
         // bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "GIB_REDDEDILDI: [Hata Mesajı
         // Gör], [Kopyala/Yenile]" - artık KALICI/TERMİNAL bir durumdur (eskiden burada status
@@ -953,7 +953,7 @@ public class SalesInvoiceService {
         reverseBusinessEffects(invoice);
         // bkz. PROGRESS madde 116 - bağlı Satış Siparişi karşılanma sayaçları geri alınır.
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
-        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote, isOutboundStockDeferredToWms(invoice, fromDeliveryNote));
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         Invoice saved = invoiceRepository.save(invoice);
@@ -1010,7 +1010,7 @@ public class SalesInvoiceService {
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
         reverseBusinessEffects(invoice);
         // bkz. PROGRESS madde 116 - bağlı Satış Siparişi karşılanma sayaçları geri alınır.
-        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote);
+        orderFulfillmentService.onSalesInvoiceReversed(invoice, fromDeliveryNote, isOutboundStockDeferredToWms(invoice, fromDeliveryNote));
 
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
@@ -1280,6 +1280,17 @@ public class SalesInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 197 - {@link #reverseBusinessEffects}'teki AYNI "deferredToWms" formülü
+     * (satır ~1116) - üç reversal çağrı noktasının (rejectEfatura/cancelBeforeGibSend/
+     * cancelApproved) her biri, {@code orderFulfillmentService.onSalesInvoiceReversed}'i
+     * {@code reverseBusinessEffects}'in KULLANDIĞI AYNI staging kararıyla çağırmalı - aksi halde
+     * staging açık depoda hiç serbest bırakılmamış bir rezervasyon üzerine fazladan bir tane daha
+     * eklenir (çift rezervasyon). */
+    private boolean isOutboundStockDeferredToWms(Invoice invoice, boolean fromDeliveryNote) {
+        return !fromDeliveryNote && wmsStagingGateService.isOutboundDeferred(
+                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
     }
 
     /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için virgülle ayrılmış

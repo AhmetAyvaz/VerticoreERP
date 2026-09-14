@@ -4665,6 +4665,56 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     kabul miktarını (İrsaliye'nin nominal miktarı DEĞİL) kullandığı (satın alma). Tam test suite
     doğrulandı, sıfır regresyon (OrderFulfillmentFlowTest'in 7 testi dahil).
 
+- [x] **madde 197 — bug-hunting fork'u (26. tur): madde 196'nın İrsaliye yolunda kapattığı "WMS
+      staging açık depoda rezervasyon fiziksel sevkiyattan ÖNCE koşulsuz çözülüyor" hatasının
+      AYNISI, DOĞRUDAN (İrsaliyesiz) Satış Faturası yolunda da vardı** — **KAPANDI**.
+  - **BUG (YÜKSEK) — `SalesInvoiceService.approve()`'daki `orderFulfillmentService
+    .onSalesInvoiceApproved(invoice, fromDeliveryNote)` çağrısı, `DeliveryNoteService.approve()`'un
+    madde 196'da aldığı `isStockDeferredToWms` gate'inin AKSİNE, staging'den bağımsız çalışıyordu -
+    PLUS bağımsız, ikinci bir kırılma: `WmsStagingGateService.ensureOutboundDraftForInvoice`'ın
+    oluşturduğu WMS kalemleri `sourceOrderItemId` HİÇ taşımıyordu, bu yüzden gate düzeltilse bile
+    GERÇEK WMS sevkiyatı sipariş köprüsüne hiç ulaşamazdı (rezervasyon sonsuza dek askıda kalırdı -
+    tam olarak önceki oturumun madde 196'da endişelendiği "gate edilirse sipariş hiç serbest
+    kalmaz" senaryosu, bu sefer gerçekten gerçekleşirdi).** Canlı kanıt (fork): depo id=16722
+    (staging açık), ürün X (stok 40): sipariş A (5 birim) onaylandı (`qty_reserved=5`), DOĞRUDAN
+    (İrsaliyesiz) Fatura'ya dönüştürülüp onaylandı → WMS Sevkiyat taslağı hâlâ PENDING olmasına
+    rağmen `qty_reserved` **0'a düştü**, sipariş kalemi `dispatched_quantity=5` oldu (fiziksel mal
+    hâlâ depoda). İkinci sipariş B (40 birim) bu "boş" rezervasyona güvenerek onaylandı
+    (`qty_reserved=40`). WMS taslağı fiilen sevk edilince `current_stock` 40→35 düştü ve
+    **`availableStock=-5`** oluştu - madde 196 ile BİREBİR aynı, canlı kanıtlanmış aşırı satış.
+  - **Düzeltme**: `WmsStagingGateService.InvoiceStagingLine` record'una `sourceOrderItemId` eklendi
+    (2/7 argümanlı eski kurucular geriye dönük uyumlu kalır, `null` bırakır); `SalesInvoiceService`
+    `ensureOutboundDraftForInvoice`'a bu alanı `InvoiceItem.sourceOrderItemId`'den doldurarak
+    geçirir - `PurchaseInvoiceService`/`StockVoucherService`/`ReturnService`'in çağrıları BİLİNÇLİ
+    olarak `null` bırakılır (satın alma tarafının sipariş-köprüsü TASARIM GEREĞİ hâlâ fatura
+    onayında çalışır - fork'un ayrıca doğruladığı gibi bu YENİ bir hata değil, tutarlı bir tasarım;
+    `null` bırakmak WMS anında çift-sayımı önler). `OrderFulfillmentService.onSalesInvoiceApproved
+    /onSalesInvoiceReversed`'e `deferredToWms` parametresi eklendi - `dispatched_quantity`/
+    rezervasyon kısmı artık `!fromDeliveryNote && !deferredToWms` iken uygulanır (`invoiced_quantity`
+    her durumda güncellenir - faturalama fiziksel hareketten bağımsız). `OrderFulfillmentService
+    .linkedSalesOrderId` (madde 196'da yalnızca `DELIVERY_NOTE` ilişkisini biliyordu) artık
+    `SALES_INVOICE` ilişkisini de tanıyor - `WmsOutboundService.dispatch/cancel`'ın çağırdığı
+    `onWmsOutboundDispatched/Cancelled` artık doğrudan-fatura kaynaklı WMS taslaklarında da bağlı
+    Siparişi doğru buluyor (bu, geliştirme sırasında yazılan testin YAKALADIĞI, ilk taslak
+    düzeltmede eksik kalmış bir parça - ilk yazımda `linkedSalesOrderId` yalnızca İrsaliye
+    ilişkisini biliyordu, doğrudan-fatura testi `qty_reserved`'in hâlâ 8'de kaldığını göstererek
+    bunu ortaya çıkardı).
+  - **Bilinçli kapsam dışı (fork'un ikinci, canlı doğrulanamayan bulgusu)**: `DeliveryNoteService`'in
+    GİB-simülasyon yolları (`resolveRejected`/`applyPartialAcceptance`, TAM/KISMİ RED webhook'u)
+    da `onDeliveryNoteReversed`/`onDeliveryNotePartiallyRejected`'ı staging gate'siz çağırıyor -
+    ancak bu iki metodun DOĞRU düzeltmesi basit bir gate DEĞİL (staging açık depoda GİB reddi
+    geldiğinde bağlı WMS Sevkiyatı ZATEN dispatch edilmiş OLABİLİR de OLMAYABİLİR de - salt depo
+    yapılandırmasına bakan bir gate, "zaten dispatch edilmiş" durumunda yanlışlıkla reversal'ı
+    ATLAR). Fork canlı doğrulayamadı (gerçek Uyumsoft sandbox entegrasyonu aktif, deterministik
+    RED/KISMİ RED tetiklenemiyor; entegrasyon config'ini değiştirme girişimi sandbox politikası
+    tarafından reddedildi - dokunulmadı). Bu, gerçek WMS draft durumuna bakan daha kapsamlı bir
+    çözüm gerektiren, ayrı bir takip maddesi olarak AÇIK bırakıldı.
+  - Yeni test (`Madde197DirectInvoiceWmsBridgeTest`, 1 senaryo): doğrudan fatura onayının staging
+    açık depoda rezervasyona/sipariş durumuna hiç dokunmadığı, WMS taslağının artık doğru
+    `sourceOrderItemId` taşıdığı, GERÇEK sevkiyatın rezervasyonu çözüp siparişi FULFILLED yaptığı,
+    iptalin simetrik geri aldığı. Tam test suite doğrulandı (madde 196'nın testleri dahil sıfır
+    regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
