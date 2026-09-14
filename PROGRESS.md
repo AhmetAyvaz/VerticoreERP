@@ -4348,6 +4348,28 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     ikisinde de kit'in kendi stoğu 0'da kalıyor, bileşen (ve `stock_lots`) tam geri yükleniyor. Tam
     test suite yeşil (657 test, sıfır regresyon).
 
+- [x] **madde 188 — bug-hunting fork'u (18. tur): depolar arası TRANSFER fişi iptal edilince lot
+      takipli üründe `stock_lots` depo-bazlı kırılımı kalıcı olarak yanlış kalıyordu** — **KAPANDI**.
+  - **BUG — `StockVoucherService.cancel()`'in `TRANSFER` dalı, onay anındaki `applyOut`/`applyIn`'in
+    lotu kaynak depodan hedef depoya TAŞIYAN `stockLotService.issue()`/`receive()` çağrılarının
+    simetriğini hiç yapmıyordu** - yalnızca `stockMovementService.recordIn/recordOut` (şirket
+    geneli toplam) ile `warehouseLocationService` (adresli lokasyon) çağrılıyordu. Canlı kanıt
+    (fork): lot takipli üründe 10 birim kaynak depoda, 4 birim TRANSFER ile hedef depoya taşındı
+    (`stock_lots`: kaynak 6, hedef 4 - onay doğru); TRANSFER iptal edilince `products.current_stock`
+    doğru 10'a döndü (şirket geneli toplam yanıltıcı şekilde doğru göründüğünden bug gizli
+    kalıyordu) AMA `stock_lots` HİÇ DEĞİŞMEDİ - kaynak hâlâ 6, hedef hâlâ 4 görünüyordu (hangi
+    depoda hangi parti var sorusunun cevabı kalıcı olarak yanlış).
+  - **Düzeltme**: TRANSFER iptal dalına, `applyOut`/`applyIn`'in AYNI mantığı eklendi - lot takipli
+    üründe `stockLotService.issue(...)` ile hedef depodan (onayda oraya taşınan) parti geri
+    çekilir, `stockLotService.receive(...)` ile AYNI parti kaynak depoya geri yazılır (onay anında
+    `it.getLotNo()`/`it.getExpiryDate()`'e zaten yazılmış olan GERÇEKTEN taşınan parti bilgisi
+    kullanılır - madde 169'un applyOut/applyIn deseniyle birebir tutarlı). SERIAL takipli ürünler
+    StockVoucher'da madde 176'dan beri zaten desteklenmediğinden (onay anında bile reddediliyor)
+    bu düzeltmenin kapsamı LOT/LOT_EXPIRY ile sınırlı - ayrıca bir engelleme gerekmedi.
+  - Yeni test (`Madde188TransferCancelLotTest`, 1 senaryo): TRANSFER onayı sonrası lot iki depo
+    arasında doğru bölünüyor, iptal sonrası lot TAMAMEN kaynak depoya geri dönüyor, hedef depoda
+    hiç kalmıyor. Tam test suite yeşil (658 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

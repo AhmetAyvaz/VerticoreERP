@@ -387,6 +387,20 @@ public class StockVoucherService {
                             StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
                     warehouseLocationService.adjustBalanceIfLocationRequired(companyId, v.getTargetWarehouseId(),
                             it.getProductId(), it.getQuantity().negate());
+                    // bkz. PROGRESS madde 188 - canlı bulgu (bug-hunting fork'u, 18. tur): applyOut/
+                    // applyIn (onay anında) lot takipli üründe stockLotService.issue/receive
+                    // çağırıp lotu kaynaktan hedefe TAŞIYORDU (it.getLotNo() o an hangi parti
+                    // taşındığını tutar); bu iptal dalı bunun simetriğini hiç yapmıyordu -
+                    // company-wide toplam doğru kalsa da stock_lots depo-bazlı kırılımda hedef
+                    // depoda kalıcı hayalet bakiye, kaynak depoda kalıcı eksik bakiye bırakıyordu.
+                    Product transferredProduct = productRepository.findById(it.getProductId()).orElse(null);
+                    if (stockLotService.isTracked(transferredProduct)) {
+                        var movedBack = stockLotService.issue(companyId, transferredProduct, v.getTargetWarehouseId(),
+                                it.getQuantity(), it.getLotNo());
+                        String restoredLotNo = !movedBack.isEmpty() ? movedBack.get(0).lotNo() : it.getLotNo();
+                        stockLotService.receive(companyId, transferredProduct, v.getSourceWarehouseId(), it.getQuantity(),
+                                restoredLotNo, null, null, it.getExpiryDate(), null);
+                    }
                 }
                 case LOCATION_TRANSFER -> {
                     // ters: hedef lokasyondan düş, kaynak lokasyona geri ekle
