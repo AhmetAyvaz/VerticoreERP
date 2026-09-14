@@ -2,7 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier } from '../../api/types'
+import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
@@ -54,6 +54,13 @@ export function PurchaseInvoiceFormPage() {
   const [products, setProducts] = useState<Product[]>([])
 
   const [supplierId, setSupplierId] = useState<number | ''>('')
+  // bkz. PROGRESS madde 175 - canlı bulgu (bug-hunting fork'u, madde 174'ün Satın Alma
+  // karşılığı): bu formda depo seçimi hiç yoktu - warehouse_id=NULL kaydedilen doğrudan
+  // faturalar GİB onayında `confirmEfatura`'nın "Bu fatura henüz bir depoya bağlı değil"
+  // 409'una TAKILIP KALIYORDU (çözecek hiçbir alan/ekran yoktu - Satış tarafındaki sessiz veri
+  // bozulmasının aksine burada TAM BİR TIKANIKLIK).
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [warehouseId, setWarehouseId] = useState<number | ''>('')
   const [invoiceDate, setInvoiceDate] = useState(() => todayLocalDate())
   const [dueDate, setDueDate] = useState('')
   // bkz. SalesInvoiceFormPage.tsx ile AYNI "cari kartındaki vade bilgisi" otomatik doldurma.
@@ -84,6 +91,7 @@ export function PurchaseInvoiceFormPage() {
       return
     }
     setSupplierId(prefill.supplierId ?? '')
+    setWarehouseId(prefill.warehouseId ?? '')
     setInvoiceDate(prefill.invoiceDate || todayLocalDate())
     setInvoiceProfile(prefill.invoiceProfile ?? '')
     setInvoiceType(prefill.invoiceType ?? '')
@@ -116,6 +124,7 @@ export function PurchaseInvoiceFormPage() {
 
   useEffect(() => {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
   }, [])
 
@@ -124,6 +133,7 @@ export function PurchaseInvoiceFormPage() {
     apiClient.get<PurchaseInvoice>(`/api/purchases/invoices/${editId}`).then((res) => {
       const inv = res.data
       setSupplierId(inv.supplierId ?? '')
+      setWarehouseId(inv.warehouseId ?? '')
       setInvoiceDate(inv.invoiceDate)
       setDueDate(inv.dueDate ?? '')
       setInvoiceProfile(inv.invoiceProfile ?? '')
@@ -254,6 +264,7 @@ export function PurchaseInvoiceFormPage() {
     try {
       const payload = {
         supplierId: supplierIdActive ? supplierId || undefined : undefined,
+        warehouseId: warehouseId || undefined,
         invoiceDate,
         dueDate: dueDate || undefined,
         invoiceProfile: invoiceProfileActive ? invoiceProfile || undefined : undefined,
@@ -400,6 +411,25 @@ export function PurchaseInvoiceFormPage() {
                 </select>
               </label>
             )}
+            {/* bkz. PROGRESS madde 175 - canlı bulgu: PurchaseInvoiceService#confirmEfatura HER
+             * ZAMAN depo bekler (admin field_definitions'tan kapatamaz - şirket ayarına bağlı
+             * DEĞİL, "Fatura Tarihi" gibi koşulsuz zorunlu); alan bu yüzden diğerlerinin aksine
+             * bir xxxActive gate'i OLMADAN, doğrudan zorunlu render edilir. */}
+            <label>
+              Depo<span style={{ color: 'var(--color-danger)' }}> *</span>
+              <select
+                value={warehouseId}
+                onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}
+                required
+              >
+                <option value="">Seciniz</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.warehouseName}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               Fatura Tarihi
               <DateField value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required />

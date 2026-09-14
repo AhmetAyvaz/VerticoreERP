@@ -3969,6 +3969,32 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Chrome uzantısı bağlı olmadığından yeni Depo seçicisi tarayıcıda GÖRSEL olarak
     doğrulanamadı - kullanıcının Satış Faturası formunu açıp kontrol etmesi önerilir.
 
+- [x] **madde 175 — bug-hunting fork'u (6. tur): madde 174'ün Satın Alma karşılığı - depo
+      seçimi hiç yoktu, ama burada sessiz bozulma değil TAM BİR TIKANIKLIK vardı** — **KAPANDI**.
+  - **BUG — `PurchaseInvoiceFormPage.tsx`'te de depo seçimi hiç yoktu, ama `PurchaseInvoiceService
+    .confirmEfatura()` (madde 168'den beri) depo boşsa HER ZAMAN 409 fırlatıyor** ("Bu fatura
+    henüz bir depoya bağlı değil - GİB onayı için Hedef Depo seçilmelidir"). Canlı kanıt (fork):
+    gerçek formun gönderdiği AYNI payload ile (warehouseId YOK) fatura oluşturuldu → onaylandı
+    → GİB'e gönderildi (PENDING) → confirm → 409, ÇÖZECEK hiçbir ekran/alan yok - kullanıcı
+    kalıcı olarak sıkışıyor. DB doğrulaması: COMPANY=1'in CONFIRMED 12 doğrudan Satın Alma
+    Faturasının 12'si de yalnızca bu OTURUMDA elle (curl ile) `warehouseId` verildiği için
+    CONFIRMED olabilmiş - gerçek UI'dan (form→onayla→GİB'e gönder→sorgula) geçen hiçbir fatura
+    asla tamamlanamıyordu.
+  - **Düzeltme**: madde 174 ile AYNI desen (Depo seçici, `apiClient.get('/api/inventory/warehouses')`,
+    editId/prefill akışlarında da okunuyor) - ama BURADA alan `useFieldDefinitions`
+    `isFieldActive`/`isFieldRequired` ile KOŞULLU DEĞİL: backend bunu şirket ayarından bağımsız
+    HER ZAMAN zorunlu kıldığından ("Fatura Tarihi" gibi) koşulsuz render edilip `required`
+    işaretlendi - admin field_definitions'tan kapatıp formu tekrar tıkanık hale getiremez.
+  - **Kapsam kararı**: geçmişte zaten PENDING'de sıkışmış Satın Alma faturaları için bir kurtarma
+    ekranı (var olan `targetWarehouseId` backend parametresini tetikleyecek bir modal)
+    YAPILMADI - yalnızca yeni faturalar için ileriye dönük düzeltildi (madde 174 ile aynı kapsam
+    kararı). Doğrulanan TEMİZ alanlar (fork): `DeliveryNoteFormPage.tsx` zaten doğru kurulu;
+    `StockCountingService` mimarisi sağlam (WMS'e ertelenen tamamlanmamış hareketleri doğru
+    şekilde hariç tutuyor).
+  - Backend kodu DEĞİŞMEDİ (alan zaten `PurchaseInvoiceDto`'da vardı, yalnızca FE hiç
+    göndermiyordu), `tsc` temiz. **Not**: Chrome uzantısı bu oturumda bağlı olmadığından yeni
+    Depo alanı tarayıcıda görsel doğrulanamadı.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
