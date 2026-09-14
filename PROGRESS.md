@@ -4043,6 +4043,65 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     silinemiyor + ürün/stok bozulmadan kalıyor; sıfır stoklu ürün normal siliniyor; açık konsinye
     bakiyeli ürün silinemiyor. Tam test suite yeşil.
 
+- [x] **madde 178 — bug-hunting fork'u (9. tur): İade/CreditNote, madde 163/171'in WMS staging
+      gate + lokasyon senkronundan TAMAMEN habersizdi** — **KAPANDI**.
+  - **BUG — `ReturnService.java`'da `WmsStagingGateService`/`WarehouseLocationService`'e SIFIR
+    referans vardı.** `approve()` doğrudan `stockMovementService.recordIn/recordOut` çağırıyordu.
+    Canlı kanıt (fork): Mal Kabul zemini açık bir depoda SALES-yönlü bir iade onaylandığında
+    stok DOĞRUDAN arttı, hiçbir WMS Mal Kabul taslağı doğmadı - oturumun EN İLK bugının (madde
+    163) birebir aynısı, dördüncü, hiç dokunulmamış bir belge türünde.
+  - **Düzeltme**: madde 163/171'in AYNI iki deseni taşındı - `wmsStagingGateService
+    .isInboundDeferred/isOutboundDeferred` kontrolü (yön belge düzeyinde sabit, tek seferde
+    çözülür), ertelenmişse `ensureInboundDraftForInvoice`/`ensureOutboundDraftForInvoice`
+    ("CREDIT_NOTE" ilişki tipi, `StockVoucherService`'in "STOCK_VOUCHER" deseniyle AYNI - tam
+    `DocumentChainService` grafiğine kasıtlı bağlanmadı); ertelenmemişse `warehouseLocationService
+    .adjustBalanceIfLocationRequired` ile lokasyon senkronu.
+  - **Kapsam kararı**: lot/SKT takibi (madde 168/169) bilinçli olarak KAPSAM DIŞI bırakıldı -
+    `CreditNoteItem`'da hiç lot alanı yok; `StockLotService.receive()`'i null lot ile çağırmak
+    (form alanı olmadan) SALES iadelerini TAMAMEN bloke ederdi (mevcut sessiz-kayıp davranışından
+    DAHA KÖTÜ bir regresyon olurdu) - bu, ayrı bir FAZ olarak (CreditNoteItem'a lot alanı +
+    form UI eklenerek) ele alınmalı.
+  - Yeni testler (`ReturnServiceWmsGateTest`, 2 senaryo): staging açık depoda iade stoğu
+    ertelenip WMS Mal Kabul taslağı doğuruyor + tamamlanınca doğru uygulanıyor; normal depoda
+    eski davranış (doğrudan uygulama + lokasyon senkronu) korunuyor. Mevcut
+    `CampaignReturnThresholdFaz5Test` de yeşil kaldı (regresyon yok).
+
+- [x] **madde 179 — bug-hunting fork'u (9. tur): Sayım (Inventory Count), complete() anındaki
+      CANLI bakiyeyi referans aldığından, sayım sırasında gerçek bir hareket olursa fark YÖN
+      DAHİL yanlış çıkabiliyordu** — **KAPANDI** (kullanıcı somut bir tasarım önerdi - "sayım
+      başlarken de referans al, complete()'te delta ekleyip kıyasla"; bu formül matematiksel
+      olarak BUGÜNKÜ hatalı davranışla AYNI sonucu ürettiğinden (ara hareketler telafi ederek
+      iptal oluyor), yerine matematiksel olarak doğru bir alternatif uygulandı - aşağıda
+      açıklanıyor).
+  - **BUG — `StockCountingService.complete()`, "sistem miktarı"nı complete() TIKLANDIĞI anda
+    dondurüyordu, fiziksel sayımın YAPILDIĞI an DEĞİL.** Sayım (scan/adjust) ile complete()
+    arasında ürün GERÇEKTEN hareket ederse (örn. bir SCRAP), fark hesaplaması (`approve()`) iki
+    farklı zaman noktasını kıyaslayıp yanlış sonuç üretiyordu. Canlı kanıt (fork): 20 birim →
+    sayımda 18 (gerçek 2 eksik) → complete() ÖNCESİ 3 birimlik GERÇEK SCRAP (sistem 20→17) →
+    complete() referansı 17 dondurdu → fark = 18-17 = **+1 (SAYIM FAZLASI, YANLIŞ YÖN)** - doğrusu
+    -2 (SAYIM EKSİĞİ) idi; yanlış fiş onaylanınca nihai stok 16 oldu, olması gereken 15'ti.
+  - **Neden kullanıcının önerdiği formül işe yaramıyordu**: "opening_snapshot + sayım süresindeki
+    hareketlerin deltası = Düzeltilmiş Sistem Stoğu" matematiksel olarak HER ZAMAN complete()
+    anındaki canlı bakiyeye eşittir (ledger'ın tanımı gereği) - yani bu formül bugünkü (hatalı)
+    hesaplamayla BİREBİR AYNI sayıyı üretir. Cebirsel çözüm: nihai düzeltme fişi zaten O ANKİ
+    (cari) stoğa göre RELATİF uygulandığından, aradaki GERÇEK hareketler hem "gerçek fiziki
+    durumu" hem "sistem durumunu" AYNI miktarda değiştirir - fark hesabından TAMAMEN sadeleşirler.
+    Doğru formül: `Fark = Fiziksel Sayım − Sayım BAŞLANGICINDAKİ Bakiye` (ara hareketleri
+    TAMAMEN yok sayarak) - kullanıcıya bu cebirsel gerekçeyle bildirilip onaylandı.
+  - **Düzeltme**: yeni `stock_counting_opening_balances` tablosu (migration V175) + `
+    StockCountingOpeningBalance` entity - `create()`'te (sayım başlarken) o depodaki TÜM ürünlerin
+    bakiyesi TEK SEFERDE dondurulur (hangi ürünlerin sayılacağı henüz bilinmediğinden). `approve()`
+    artık fark hesaplamasında bunu kullanır (complete()'teki canlı `sumBalanceByWarehouse`
+    sorgusu yerine). Mevcut `stock_counting_snapshots` (complete() anında dondurulan, salt-okunur
+    GÖSTERİM/"Açık Sayım" canlı referans amaçlı) BİLİNÇLİ OLARAK dokunulmadı - ayrı, tamamlayıcı
+    bir kavram, UX'i etkilemez. Ayrıca (kullanıcının 3. maddesi): sonuçtaki Sayım Farkı fişinin
+    tarihi artık sayım BAŞLANGICINI (`createdAt`) baz alıyor, onay anını değil (yeni
+    `createFromCountDiffs` overload'u, eski imza geriye-uyumlu `@Deprecated` olarak korunur).
+  - Yeni testler (`StockCountingTimingTest`, 2 senaryo): ara hareket YOKKEN temel akış hâlâ doğru
+    + fişin tarihi sayım başlangıcı; fork'un TAM senaryosu (ara SCRAP) artık doğru yönde (-2) fark
+    üretiyor VE fişi onaylayınca nihai stok matematiksel olarak doğru (15) çıkıyor. Tam test
+    suite yeşil (bu modülün bu oturuma kadar HİÇ testi yoktu).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

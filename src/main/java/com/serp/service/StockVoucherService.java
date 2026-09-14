@@ -417,10 +417,24 @@ public class StockVoucherService {
     // ─────────────────────────────── Sayım entegrasyonu ───────────────────────────────
 
     /** bkz. PROGRESS madde 137 bölüm 5 - Sayım Panelinden fişe dönüşüm: fark eksik → SCRAP(OUT),
-     * fark fazla → COUNT_DIFF(IN); ikisi de TASLAK olarak Merkezi Konsola düşer. */
+     * fark fazla → COUNT_DIFF(IN); ikisi de TASLAK olarak Merkezi Konsola düşer.
+     * @deprecated bkz. PROGRESS madde 179 - {@code voucherDate} argümanlı overload'ı kullanın;
+     *     bu geriye-dönük uyumluluk için korunur, fişin tarihini sayım BAŞLANGICI yerine
+     *     bugüne (LocalDate.now()) düşürür. */
+    @Deprecated
     @Transactional
     public List<StockVoucher> createFromCountDiffs(Long companyId, Long userId, Long inventoryCountId,
             Long warehouseId, String countingNumber,
+            List<CountDiffLine> deficits, List<CountDiffLine> surpluses) {
+        return createFromCountDiffs(companyId, userId, inventoryCountId, warehouseId, countingNumber, null, deficits, surpluses);
+    }
+
+    /** bkz. PROGRESS madde 179 - canlı bulgu: fişin tarihi artık sayım BAŞLANGICINI
+     * ({@code voucherDate}, çağıran {@code StockCountingService#approve}'dan sayımın
+     * {@code createdAt}'i geçirilir) baz alır - farkın hangi ana ait olduğunu doğru yansıtır. */
+    @Transactional
+    public List<StockVoucher> createFromCountDiffs(Long companyId, Long userId, Long inventoryCountId,
+            Long warehouseId, String countingNumber, java.time.LocalDate voucherDate,
             List<CountDiffLine> deficits, List<CountDiffLine> surpluses) {
         List<StockVoucher> created = new java.util.ArrayList<>();
         // aynı sayım için mevcut TASLAK fişler varsa yenilenir (idempotent tekrar-analiz)
@@ -435,6 +449,7 @@ public class StockVoucherService {
             d.setWarehouseId(warehouseId);
             d.setReasonCode("SAYIM_EKSIGI");
             d.setInventoryCountId(inventoryCountId);
+            d.setVoucherDate(voucherDate);
             d.setNotes("Sayım Eksiği - " + countingNumber);
             created.add(create(companyId, userId, d, toItems(deficits)));
         }
@@ -445,6 +460,7 @@ public class StockVoucherService {
             s.setWarehouseId(warehouseId);
             s.setReasonCode("SAYIM_FAZLASI");
             s.setInventoryCountId(inventoryCountId);
+            s.setVoucherDate(voucherDate);
             s.setNotes("Sayım Fazlası - " + countingNumber);
             created.add(create(companyId, userId, s, toItems(surpluses)));
         }

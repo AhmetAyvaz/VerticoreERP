@@ -5,6 +5,7 @@ import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.ProductBarcode;
 import com.serp.domain.inventory.StockCounting;
 import com.serp.domain.inventory.StockCountingItem;
+import com.serp.domain.inventory.StockCountingOpeningBalance;
 import com.serp.domain.inventory.StockCountingSnapshot;
 import com.serp.domain.inventory.StockCountingStatus;
 import com.serp.domain.inventory.StockMovementType;
@@ -12,6 +13,7 @@ import com.serp.engine.PostingContext;
 import com.serp.repository.ProductBarcodeRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StockCountingItemRepository;
+import com.serp.repository.StockCountingOpeningBalanceRepository;
 import com.serp.repository.StockCountingRepository;
 import com.serp.repository.StockCountingSnapshotRepository;
 import com.serp.repository.StockMovementRepository;
@@ -40,6 +42,7 @@ public class StockCountingService {
     private final StockCountingRepository stockCountingRepository;
     private final StockCountingItemRepository stockCountingItemRepository;
     private final StockCountingSnapshotRepository stockCountingSnapshotRepository;
+    private final StockCountingOpeningBalanceRepository stockCountingOpeningBalanceRepository;
     private final ProductRepository productRepository;
     private final ProductBarcodeRepository productBarcodeRepository;
     private final StockMovementRepository stockMovementRepository;
@@ -53,6 +56,7 @@ public class StockCountingService {
             StockCountingRepository stockCountingRepository,
             StockCountingItemRepository stockCountingItemRepository,
             StockCountingSnapshotRepository stockCountingSnapshotRepository,
+            StockCountingOpeningBalanceRepository stockCountingOpeningBalanceRepository,
             ProductRepository productRepository,
             ProductBarcodeRepository productBarcodeRepository,
             StockMovementRepository stockMovementRepository,
@@ -65,6 +69,7 @@ public class StockCountingService {
         this.stockCountingRepository = stockCountingRepository;
         this.stockCountingItemRepository = stockCountingItemRepository;
         this.stockCountingSnapshotRepository = stockCountingSnapshotRepository;
+        this.stockCountingOpeningBalanceRepository = stockCountingOpeningBalanceRepository;
         this.productRepository = productRepository;
         this.productBarcodeRepository = productBarcodeRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -92,7 +97,24 @@ public class StockCountingService {
         counting.setIsBlindCounting(isBlindCounting);
         counting.setCreatedBy(userId);
         counting.setCreatedAt(LocalDateTime.now());
-        return stockCountingRepository.save(counting);
+        StockCounting saved = stockCountingRepository.save(counting);
+        // bkz. PROGRESS madde 179 - canlı bulgu: sayım OLUŞTURULDUĞU andaki depo bakiyesi (ürün
+        // başına) burada, TEK SEFERDE dondurulur - approve()'daki fark hesaplaması bunu kullanır,
+        // complete() TIKLANDIĞI andaki (aradaki gerçek hareketlerle "kirlenmiş") canlı bakiyeyi
+        // DEĞİL. Hangi ürünlerin sayılacağı henüz bilinmediğinden, o depoda hareket geçmişi olan
+        // TÜM ürünler için (StockMovementRepository#sumBalanceByWarehouse zaten bunları döner)
+        // dondurulur - sayılmayanlar approve()'da hiç kullanılmaz, zararsız kalır.
+        LocalDateTime capturedAt = LocalDateTime.now();
+        for (Object[] row : stockMovementRepository.sumBalanceByWarehouse(companyId, warehouseId)) {
+            StockCountingOpeningBalance opening = new StockCountingOpeningBalance();
+            opening.setCompanyId(companyId);
+            opening.setStockCountingId(saved.getId());
+            opening.setProductId((Long) row[0]);
+            opening.setSystemQuantity((BigDecimal) row[1]);
+            opening.setCapturedAt(capturedAt);
+            stockCountingOpeningBalanceRepository.save(opening);
+        }
+        return saved;
     }
 
     public StockCounting getById(Long companyId, Long id) {
@@ -299,28 +321,44 @@ public class StockCountingService {
         }
 
         Map<Long, BigDecimal> consolidated = consolidatedQuantities(id);
+        // bkz. PROGRESS madde 179 - canlı bulgu: fark artık complete()-anındaki (aradaki gerçek
+        // hareketlerle kirlenmiş) `stock_counting_snapshots` yerine, create()'te dondurulmuş
+        // `stock_counting_opening_balances`'a göre hesaplanır - matematiksel olarak, aradaki
+        // GERÇEK hareketler nihai düzeltme fişi CARİ (o anki) stoğa göre relatif uygulandığından
+        // farka hiç girmemeli (devreye giren hareket hem "gerçek fiziki durumu" hem "sistem
+        // durumunu" AYNI miktarda değiştirir - ikisi arasındaki farkı etkilemez). Sayılmayan
+        // ürünler (opening balance'ı olup da consolidated'da olmayan) zaten hiç işlenmiyor.
+        Map<Long, BigDecimal> openingByProduct = new HashMap<>();
+        for (com.serp.domain.inventory.StockCountingOpeningBalance ob : stockCountingOpeningBalanceRepository.findByStockCountingId(id)) {
+            openingByProduct.put(ob.getProductId(), ob.getSystemQuantity());
+        }
         List<StockVoucherService.CountDiffLine> deficits = new java.util.ArrayList<>();
         List<StockVoucherService.CountDiffLine> surpluses = new java.util.ArrayList<>();
-        for (StockCountingSnapshot snapshot : stockCountingSnapshotRepository.findByStockCountingId(id)) {
-            BigDecimal countedQty = consolidated.getOrDefault(snapshot.getProductId(), BigDecimal.ZERO);
-            BigDecimal diff = countedQty.subtract(snapshot.getSystemQuantity());
+        for (Map.Entry<Long, BigDecimal> entry : consolidated.entrySet()) {
+            Long productId = entry.getKey();
+            BigDecimal countedQty = entry.getValue();
+            BigDecimal systemQty = openingByProduct.getOrDefault(productId, BigDecimal.ZERO);
+            BigDecimal diff = countedQty.subtract(systemQty);
             if (diff.signum() == 0) {
                 continue;
             }
-            Product product = productRepository.findById(snapshot.getProductId()).orElse(null);
+            Product product = productRepository.findById(productId).orElse(null);
             BigDecimal unitCost = product == null ? BigDecimal.ZERO
                     : (product.getMovingAvgCost() != null && product.getMovingAvgCost().signum() > 0
                             ? product.getMovingAvgCost() : product.getPurchasePrice());
             if (diff.signum() < 0) {
-                deficits.add(new StockVoucherService.CountDiffLine(snapshot.getProductId(), diff.abs(), unitCost));
+                deficits.add(new StockVoucherService.CountDiffLine(productId, diff.abs(), unitCost));
             } else {
-                surpluses.add(new StockVoucherService.CountDiffLine(snapshot.getProductId(), diff, unitCost));
+                surpluses.add(new StockVoucherService.CountDiffLine(productId, diff, unitCost));
             }
         }
 
         // bkz. madde 137 - stok/muhasebe DOĞRUDAN uygulanmaz; TASLAK fişler üretilir.
+        // bkz. PROGRESS madde 179 - fişin tarihi sayım BAŞLANGICINI (createdAt) baz alır, onay
+        // anını değil - farkın "hangi ana ait" olduğunu doğru yansıtır.
         stockVoucherService.createFromCountDiffs(companyId, userId,
-                counting.getId(), counting.getWarehouseId(), counting.getCountingNumber(), deficits, surpluses);
+                counting.getId(), counting.getWarehouseId(), counting.getCountingNumber(),
+                counting.getCreatedAt().toLocalDate(), deficits, surpluses);
 
         counting.setStatus(StockCountingStatus.TAMAMLANDI);
         counting.setApprovedAt(LocalDateTime.now());

@@ -66,6 +66,12 @@ public class ReturnService {
     private final com.serp.repository.CampaignRewardRepository campaignRewardRepository;
     private final com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository;
     private final SystemParameterService systemParameterService;
+    // bkz. PROGRESS madde 178 - canlı bulgu (bug-hunting fork'u): bu servis madde 163/171'ten
+    // TAMAMEN habersizdi - Mal Kabul/Sevkiyat zemini açık bir depoda iade onaylanınca stoğu
+    // KENDİSİ doğrudan uyguluyordu (WMS taslağı hiç doğmadan) - oturumun EN İLK bugının (madde
+    // 163) birebir aynısı, dördüncü bir belge türünde. Lokasyon senkronu da (madde 171) yoktu.
+    private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
@@ -80,7 +86,11 @@ public class ReturnService {
             com.serp.repository.CampaignConditionRepository campaignConditionRepository,
             com.serp.repository.CampaignRewardRepository campaignRewardRepository,
             com.serp.repository.PricingAuditLogRepository pricingAuditLogRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
+            WarehouseLocationService warehouseLocationService) {
+        this.wmsStagingGateService = wmsStagingGateService;
+        this.warehouseLocationService = warehouseLocationService;
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
@@ -114,6 +124,13 @@ public class ReturnService {
         StockMovementType movementType =
                 creditNote.getDirection() == Direction.SALES ? StockMovementType.IADE_GIRIS : StockMovementType.IADE_CIKIS;
         BigDecimal costTotal = BigDecimal.ZERO;
+        // bkz. PROGRESS madde 178 - WmsStagingGateService sınıf yorumundaki AYNI karar: Mal
+        // Kabul/Sevkiyat zemini açık bir depoda iade bile stoğu KENDİSİ üretmez, WMS taslağına
+        // yönlendirilir. Yön, belge düzeyinde SABİT (kalem başına değişmez) - tek seferde çözülür.
+        var wmsWarehouse = wmsStagingGateService.findWarehouse(creditNote.getCompanyId(), creditNote.getWarehouseId());
+        boolean deferredToWms = creditNote.getDirection() == Direction.SALES
+                ? wmsStagingGateService.isInboundDeferred(wmsWarehouse)
+                : wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
         // bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - iade kalemlerini KDV oranına göre
         // gruplayıp matrah/KDV/maliyet kırılımı üretilir (VatRateAccountRouter: 610.xx / 391.xx /
         // 153.xx satırları doğru KDV alt hesabına bölünür). Satış ve alış iadesi AYNI yardımcı.
@@ -126,18 +143,42 @@ public class ReturnService {
                 // bkz. GÖREV bölüm 2 "Envanter Giriş Maliyeti Kuralları" - stoğa DÖNEN malın
                 // maliyeti, iadenin (satış/kredi) fiyatı DEĞİL, ürünün GERÇEK maliyetidir.
                 BigDecimal unitCost = resolveSalesReturnUnitCost(item.getProductId(), originalUnitCostByProduct);
-                stockMovementService.recordIn(
-                        creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
-                        creditNote.getId(), item.getQuantity(), unitCost);
+                if (!deferredToWms) {
+                    stockMovementService.recordIn(
+                            creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
+                            creditNote.getId(), item.getQuantity(), unitCost);
+                    warehouseLocationService.adjustBalanceIfLocationRequired(
+                            creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity());
+                }
                 lineCost = item.getQuantity().multiply(unitCost);
                 costTotal = costTotal.add(lineCost);
             } else {
-                stockMovementService.recordOut(
-                        creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
-                        creditNote.getId(), item.getQuantity(), item.getUnitPrice());
+                if (!deferredToWms) {
+                    stockMovementService.recordOut(
+                            creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,
+                            creditNote.getId(), item.getQuantity(), item.getUnitPrice());
+                    warehouseLocationService.adjustBalanceIfLocationRequired(
+                            creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity().negate());
+                }
             }
             breakdownLines.add(new VatBreakdownFactory.Line(
                     item.getVatRate(), lineTotals.net(), lineTotals.vat(), lineCost));
+        }
+        if (deferredToWms) {
+            // bkz. PROGRESS madde 178 - CreditNoteItem'da lot/seri/SKT alanı henüz yok (bilinçli
+            // kapsam sınırı - bkz. sınıf yorumu); yalnızca miktar taşınır, 2 argümanlı kurucu.
+            var lines = creditNote.getItems().stream()
+                    .map(it -> new com.serp.service.wms.WmsStagingGateService.InvoiceStagingLine(it.getProductId(), it.getQuantity()))
+                    .toList();
+            if (creditNote.getDirection() == Direction.SALES) {
+                wmsStagingGateService.ensureInboundDraftForInvoice(creditNote.getCompanyId(), approvedByUserId, wmsWarehouse,
+                        "CREDIT_NOTE", creditNote.getId(), creditNote.getPartyType(), creditNote.getPartyId(),
+                        creditNote.getCreditNoteNumber(), lines);
+            } else {
+                wmsStagingGateService.ensureOutboundDraftForInvoice(creditNote.getCompanyId(), approvedByUserId, wmsWarehouse,
+                        "CREDIT_NOTE", creditNote.getId(), creditNote.getPartyType(), creditNote.getPartyId(),
+                        creditNote.getCreditNoteNumber(), lines);
+            }
         }
 
         creditNote.setStatus(DocumentStatus.APPROVED);
