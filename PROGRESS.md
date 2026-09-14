@@ -3995,6 +3995,31 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     göndermiyordu), `tsc` temiz. **Not**: Chrome uzantısı bu oturumda bağlı olmadığından yeni
     Depo alanı tarayıcıda görsel doğrulanamadı.
 
+- [x] **madde 176 — bug-hunting fork'u (7. tur): Stok Fişi formunda Lot No/SKT alanı hiç yoktu -
+      madde 169'dan beri lot takipli üründe HER fiş 409 ile reddediliyordu** — **KAPANDI**.
+  - **BUG — `StockVoucherFormPage.tsx`'te `lotNo`/`expiryDate` alanına hiç dokunulmuyordu**
+    (`Row` tipinde, `buildPayload()`'da, hiçbir yerde) - `StockVoucherItem`de bu alanlar madde
+    132'den beri VARDI ve madde 169 (bu oturum) `StockVoucherService.applyIn/applyOut`'u
+    GERÇEKTEN `StockLotService.receive()/issue()` çağıracak şekilde düzelttiğinden, bu form
+    artık lot/parti takipli HER üründe (Stok Açılış, Fire/Zayi, Konsinye, Transfer - hepsi bu
+    TEK formdan geçiyor) 409 ile reddediliyordu. Canlı kanıt (fork): gerçek formun payload
+    şekliyle (lotNo YOK) bir OPENING/IN fişi onayı → 409 "lot/parti takipli ürün - mal kabulünde
+    Lot/Parti No zorunlu." Madde 174/175 ile AYNI aile bug - bu kez madde 169'un KENDİ
+    düzeltmesinin dolaylı sonucu (eskiden sessizce atlanan kontrol artık gerçekten çalışıyor,
+    ama veriyi girecek arayüz hiç yoktu).
+  - **Düzeltme**: `WmsInboundProcessPage.tsx`'teki (madde 168) HAZIR desen (satır bazlı,
+    `product.trackingType`'a göre koşullu giriş) taşındı - `LOCATION_TRANSFER` HARİÇ tüm fiş
+    türlerinde (`StockVoucherService`'te LOCATION_TRANSFER dışındaki TÜM türler `applyOut`/
+    `applyIn` üzerinden gerçek stok hareketi ürettiğinden, madde 169'un kapsamı tam olarak bu)
+    "Lot/Parti No / SKT" kolonu eklendi: NONE→"-", LOT/LOT_EXPIRY→Lot No (+ LOT_EXPIRY'de SKT
+    tarih alanı), SERIAL→backend'de zaten karşılığı olmadığından ("StockVoucherItem"de
+    `serialNo` alanı hiç yok) açık bir "desteklenmiyor" notu (WMS Mal Kabul/Sevkiyat'a
+    yönlendirir) - sessizce veri kaybettirmek yerine.
+  - Canlı doğrulandı: LOT_EXPIRY takipli ürün + düzeltilmiş formun ürettiği AYNI payload
+    şekliyle (`lotNo`+`expiryDate` dolu) OPENING/IN fişi onayı artık BAŞARILI, `stock_lots`
+    tablosuna doğru satır (lot no + SKT + miktar) düşüyor. Backend kodu DEĞİŞMEDİ (alanlar
+    zaten DTO'da vardı), `tsc` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

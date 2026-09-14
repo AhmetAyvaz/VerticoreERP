@@ -63,10 +63,25 @@ interface Row {
   vatRate: string
   sourceLocationId: number | ''
   targetLocationId: number | ''
+  // bkz. PROGRESS madde 176 - canlı bulgu (bug-hunting fork'u): bu form lot/parti/SKT alanlarını
+  // hiç toplamıyordu - madde 169'dan beri StockVoucherService lot takipli üründe bunu GERÇEKTEN
+  // zorunlu kıldığından (StockLotService), lot takipli üründe HER fiş 409 ile reddediliyordu.
+  lotNo: string
+  expiryDate: string
   lineNote: string
 }
 
-const emptyRow: Row = { productId: '', quantity: '', unitCost: '', vatRate: '', sourceLocationId: '', targetLocationId: '', lineNote: '' }
+const emptyRow: Row = {
+  productId: '',
+  quantity: '',
+  unitCost: '',
+  vatRate: '',
+  sourceLocationId: '',
+  targetLocationId: '',
+  lotNo: '',
+  expiryDate: '',
+  lineNote: '',
+}
 
 export function StockVoucherFormPage() {
   const { id: idParam } = useParams()
@@ -165,6 +180,8 @@ export function StockVoucherFormPage() {
               vatRate: it.vatRate ? String(it.vatRate) : '',
               sourceLocationId: it.sourceLocationId ?? '',
               targetLocationId: it.targetLocationId ?? '',
+              lotNo: it.lotNo ?? '',
+              expiryDate: it.expiryDate ?? '',
               lineNote: it.lineNote ?? '',
             }))
           : [{ ...emptyRow }],
@@ -196,6 +213,10 @@ export function StockVoucherFormPage() {
   const isLocationTransfer = voucherType === 'LOCATION_TRANSFER'
   const isWarehouseTransfer = voucherType === 'TRANSFER'
   const costRelevant = voucherType === 'SCRAP' || voucherType === 'CONSIGNMENT' || voucherType === 'OPENING'
+  // bkz. PROGRESS madde 176 - LOCATION_TRANSFER hariç TÜM fiş türleri StockVoucherService'te
+  // applyOut/applyIn üzerinden gerçek stok hareketi üretir (madde 169) - lot takipli üründe bu
+  // yüzden lot/SKT hepsinde geçerli (LOCATION_TRANSFER genel depo stoğunu hiç etkilemiyor).
+  const lotRelevant = !isLocationTransfer
   const unitCostEditable = voucherType === 'OPENING'
   const showVat = voucherType === 'SCRAP' && vatAdjustment
 
@@ -263,6 +284,8 @@ export function StockVoucherFormPage() {
       vatRate: showVat && r.vatRate ? Number(r.vatRate) : undefined,
       sourceLocationId: isLocationTransfer && r.sourceLocationId !== '' ? Number(r.sourceLocationId) : undefined,
       targetLocationId: isLocationTransfer && r.targetLocationId !== '' ? Number(r.targetLocationId) : undefined,
+      lotNo: lotRelevant && r.lotNo ? r.lotNo : undefined,
+      expiryDate: lotRelevant && r.expiryDate ? r.expiryDate : undefined,
       lineNote: r.lineNote || undefined,
     }))
     return { header, items }
@@ -503,7 +526,7 @@ export function StockVoucherFormPage() {
           {/* bkz. JournalEntryForm.tsx kalem tablosu ile AYNI standart: table-layout:fixed, tek
               `✕` sil butonu, "+ Satır Ekle" metin butonu. */}
           <div style={{ width: '100%', overflowX: 'auto' }}>
-            <table className="items-table" style={{ tableLayout: 'fixed', minWidth: isLocationTransfer ? '1000px' : '820px' }}>
+            <table className="items-table" style={{ tableLayout: 'fixed', minWidth: isLocationTransfer ? '1000px' : lotRelevant ? '980px' : '820px' }}>
               <thead>
                 <tr>
                   <th style={{ width: isLocationTransfer ? '24%' : '30%' }}>Stok Kodu / Adı</th>
@@ -514,6 +537,7 @@ export function StockVoucherFormPage() {
                   {showVat && <th style={{ width: '8%' }}>KDV %</th>}
                   {isLocationTransfer && <th style={{ width: '17%' }}>Kaynak Lokasyon</th>}
                   {isLocationTransfer && <th style={{ width: '17%' }}>Hedef Lokasyon</th>}
+                  {lotRelevant && <th style={{ width: '16%' }}>Lot/Parti No / SKT</th>}
                   <th>Açıklama</th>
                   <th style={{ width: '3%' }} />
                 </tr>
@@ -602,6 +626,34 @@ export function StockVoucherFormPage() {
                               </option>
                             ))}
                           </select>
+                        </td>
+                      )}
+                      {lotRelevant && (
+                        <td>
+                          {!product || !product.trackingType || product.trackingType === 'NONE' ? (
+                            <span className="form-hint">-</span>
+                          ) : product.trackingType === 'SERIAL' ? (
+                            <span className="form-hint" title="Seri No takipli ürünler bu ekrandan işlenemez - WMS Mal Kabul/Sevkiyat ekranını kullanın.">
+                              Seri No takipli - desteklenmiyor
+                            </span>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                              <input
+                                type="text"
+                                placeholder="Lot/Parti No *"
+                                value={row.lotNo}
+                                onChange={(e) => updateRow(i, { lotNo: e.target.value })}
+                              />
+                              {product.trackingType === 'LOT_EXPIRY' && (
+                                <input
+                                  type="date"
+                                  title="Son Kullanma Tarihi *"
+                                  value={row.expiryDate}
+                                  onChange={(e) => updateRow(i, { expiryDate: e.target.value })}
+                                />
+                              )}
+                            </div>
+                          )}
                         </td>
                       )}
                       <td>
