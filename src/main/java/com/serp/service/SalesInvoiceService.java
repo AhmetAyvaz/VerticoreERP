@@ -100,6 +100,7 @@ public class SalesInvoiceService {
     // (İrsaliyesiz) fatura da stok azalışını KENDİSİ üretmez, WMS Sevkiyat taslağına yönlendirir.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final StockCostService stockCostService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -130,9 +131,11 @@ public class SalesInvoiceService {
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
-            StockCostService stockCostService) {
+            StockCostService stockCostService,
+            WarehouseLocationService warehouseLocationService) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.stockCostService = stockCostService;
+        this.warehouseLocationService = warehouseLocationService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
@@ -242,6 +245,8 @@ public class SalesInvoiceService {
                         BigDecimal compQty = comp.getQuantity().multiply(baseUnitQuantity(item));
                         var m = stockMovementService.recordOut(invoice.getCompanyId(), comp.getComponentProductId(),
                                 invoice.getWarehouseId(), StockMovementType.FATURA_CIKIS, invoice.getId(), compQty, null);
+                        warehouseLocationService.adjustBalanceIfLocationRequired(
+                                invoice.getCompanyId(), invoice.getWarehouseId(), comp.getComponentProductId(), compQty.negate());
                         if (m != null && m.getUnitCost() != null) {
                             kitCost = kitCost.add(compQty.multiply(m.getUnitCost()));
                         }
@@ -259,6 +264,10 @@ public class SalesInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
+                // bkz. PROGRESS madde 171 - canlı bulgu: lokasyon takipli ama staging KAPALI bir
+                // depoda bu çağrı eskiden hiç yapılmıyordu - stock_by_location hiç güncellenmiyordu.
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
                 // bkz. PROGRESS madde 133 FAZ B ([TC-MIZAN-009]) - SMM için gerçek maliyet
                 // (FIFO / hareketli ortalama) satır snapshot'ına yazılır.
                 if (outMovement != null && outMovement.getUnitCost() != null) {
@@ -1072,6 +1081,8 @@ public class SalesInvoiceService {
                         invoice.getId(),
                         baseUnitQuantity(item),
                         item.getUnitPrice());
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
             }
         } else if (deferredToWms) {
             wmsStagingGateService.cancelLinkedWmsDrafts(

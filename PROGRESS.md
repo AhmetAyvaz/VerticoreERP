@@ -3838,6 +3838,45 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     şekilde 36 (3 değil). Test sırasında geçici değiştirilen `INV_COST_PER_WAREHOUSE` parametresi
     doğrulama sonunda `false`'a geri alındı.
 
+- [x] **madde 171 — bug-hunting fork'u 2 yeni açık buldu: dövizli Satın Alma Faturası stok
+      maliyetini TRY'ye çevirmiyordu + lokasyon takipli/staging kapalı depolarda stock_by_location
+      hiç güncellenmiyordu** — **KAPANDI** (2. bug-hunting fork'unun raporu onaylanıp aynı
+      oturumda düzeltildi).
+  - **BUG 1 — Dövizli Satın Alma Faturası, stok maliyetini DÖVİZ tutarıyla kaydediyordu.**
+    `PurchaseInvoiceService`'te `confirmEfatura` (mal girişi), reversal (`FATURA_IPTAL`) ve
+    `updateProductBuyPrice` (ürün alış fiyatı güncelleme) üçü de `item.getUnitPrice()`'ı
+    (`PurchaseInvoiceItem` sınıf yorumunda BELGELENDİĞİ gibi - faturanın KENDİ para biriminde)
+    doğrudan `stockMovementService.recordIn/recordOut`'a veya `product.purchasePrice`'a
+    veriyordu; `tlEquivalent()` yalnızca fatura TOPLAMI (cari bakiye) için bu dönüşümü
+    uyguluyordu, kalem-bazlı maliyet hiç görmüyordu. Canlı kanıt: USD fatura, $10/adet (gerçek
+    kur ~48.52) sonrası `product.movingAvgCost=10.0` çıktı - olması gereken ~485. Bu,
+    `movingAvgCost`'u kalıcı olarak bozuyor ve madde 168/170'in COGS düzeltmesi de (aynı alanı
+    okuduğundan) dövizli alınan her ürün için yanlış COGS üretiyordu. **Düzeltme**: yeni
+    `lineUnitCostInTry(invoice, item)` yardımcı metodu (`tlEquivalent` ile AYNI
+    `exchangeRateService.sellingRateInTry` mantığı, kalem düzeyinde) 3 çağrı noktasına da
+    bağlandı.
+  - **BUG 2 — "Lokasyon Takibi Gerekli mi?" açık ama staging KAPALI bir depoda `stock_by_location`
+    hiç dolmuyordu.** `isLocationRequired` (madde 166) ve `hasInboundStaging`/`hasOutboundStaging`
+    (madde 163) tamamen bağımsız checkbox'lar; `WarehouseLocationService.adjustBalance()`'ı
+    çağıran TEK yerler WMS Mal Kabul/Sevkiyat tamamlanması ve `LOCATION_TRANSFER` fişiydi -
+    normal (staged olmayan) İrsaliye/Fatura/Fiş akışlarının hiçbirinde kalem düzeyinde bir
+    lokasyon alanı yok, dolayısıyla hiçbiri `stock_by_location`'a hiç dokunmuyordu. Canlı kanıt:
+    lokasyon takipli, staging kapalı bir depoda normal bir OPENING fişiyle 25 adet giriş
+    yapıldı → `current_stock=25` doğru ama `stock_by_location`'da bu ürün için 0 satır - Depo
+    Lokasyon Envanteri/Kapasite raporları hep boş/%0 görünüyordu. **Düzeltme**: `WmsInboundService`/
+    `WmsOutboundService`'in STAGING-IN/STAGING-OUT sentetik lokasyon deseniyle AYNI mantıkla,
+    `WarehouseLocationService`'e yeni `adjustBalanceIfLocationRequired(companyId, warehouseId,
+    productId, delta)` eklendi - depo lokasyon takipliyse bakiyeyi sentetik "GENEL" (seçilemez)
+    bir lokasyona yazar, değilse no-op. `DeliveryNoteService`, `SalesInvoiceService` (kit/BOM
+    bileşenleri dahil), `PurchaseInvoiceService` ve `StockVoucherService`'in (madde 169'da
+    kurulan merkezi `applyOut`/`applyIn` + yeni `reverseIn`) TÜM doğrudan (staged olmayan)
+    stok hareketi noktalarına bağlandı - onay VE iptal/reversal simetrik (aksi halde
+    `current_stock` sıfıra dönerken `stock_by_location`'da hayalet kalıntı birikirdi).
+  - Yeni testler: `PurchaseInvoiceForeignCurrencyCostTest` (Bug 1, gerçek TCMB kuruyla),
+    `WarehouseLocationBalanceSyncTest` (Bug 2, doğrudan `adjustBalanceIfLocationRequired` +
+    uçtan uca OPENING→SCRAP→iptal ile `stock_by_location` toplamının `current_stock` ile her
+    adımda eşleştiğini doğrular). Tam test suite 614 → 618 yeşil.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

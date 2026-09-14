@@ -342,8 +342,7 @@ public class StockVoucherService {
                     if (isOut(v)) {
                         reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
                     } else {
-                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.SAYIM, v.getId(), it.getQuantity(), cost);
+                        reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.SAYIM);
                     }
                 }
                 case OPENING -> {
@@ -352,15 +351,18 @@ public class StockVoucherService {
                             reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
                         }
                     } else if (!deferInbound) {
-                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.VOUCHER_IPTAL, v.getId(), it.getQuantity(), cost);
+                        reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.VOUCHER_IPTAL);
                     }
                 }
                 case TRANSFER -> {
                     stockMovementService.recordIn(companyId, it.getProductId(), v.getSourceWarehouseId(),
                             StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
+                    warehouseLocationService.adjustBalanceIfLocationRequired(companyId, v.getSourceWarehouseId(),
+                            it.getProductId(), it.getQuantity());
                     stockMovementService.recordOut(companyId, it.getProductId(), v.getTargetWarehouseId(),
                             StockMovementType.TRANSFER_IPTAL, v.getId(), it.getQuantity(), cost);
+                    warehouseLocationService.adjustBalanceIfLocationRequired(companyId, v.getTargetWarehouseId(),
+                            it.getProductId(), it.getQuantity().negate());
                 }
                 case LOCATION_TRANSFER -> {
                     // ters: hedef lokasyondan düş, kaynak lokasyona geri ekle
@@ -371,8 +373,7 @@ public class StockVoucherService {
                     if (isOut(v)) {
                         reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
                     } else {
-                        stockMovementService.recordOut(companyId, it.getProductId(), v.getWarehouseId(),
-                                StockMovementType.VOUCHER_IPTAL, v.getId(), it.getQuantity(), cost);
+                        reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.VOUCHER_IPTAL);
                     }
                     adjustConsignmentBalance(companyId, v, it, it.getQuantity().negate());
                 }
@@ -502,6 +503,9 @@ public class StockVoucherService {
                 it.setExpiryDate(consumed.get(0).expiryDate());
             }
         }
+        // bkz. PROGRESS madde 171 - canlı bulgu: lokasyon takipli ama staging KAPALI bir depoda
+        // bu çağrı eskiden hiç yapılmıyordu - stock_by_location hiç güncellenmiyordu.
+        warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity().negate());
         return mv != null && mv.getUnitCost() != null && mv.getUnitCost().signum() > 0 ? mv.getUnitCost() : fallbackCost;
     }
 
@@ -514,11 +518,26 @@ public class StockVoucherService {
             stockLotService.receive(companyId, product, warehouseId, it.getQuantity(), it.getLotNo(), null, null,
                     it.getExpiryDate(), null);
         }
+        // bkz. PROGRESS madde 171 - canlı bulgu: AYNI eksiklik, giriş yönünde.
+        warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity());
     }
 
     private void reverseOut(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost) {
         stockMovementService.recordIn(companyId, it.getProductId(), warehouseId,
                 StockMovementType.VOUCHER_IPTAL, sourceId, it.getQuantity(), cost);
+        // bkz. PROGRESS madde 171 - applyOut'ta düşülen "GENEL" lokasyon bakiyesi, iptalde
+        // simetrik olarak geri eklenir (aksi halde current_stock sıfıra dönerken
+        // stock_by_location'da hayalet kalıntı birikir - bu fix'in kurduğu "toplamlar eşit
+        // kalır" garantisi bozulur).
+        warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity());
+    }
+
+    /** bkz. {@link #reverseOut} - simetriği, bir IN hareketinin (COUNT_DIFF/OPENING/CONSIGNMENT'ın
+     * IN dalı) iptali için. */
+    private void reverseIn(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost,
+            StockMovementType type) {
+        stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity().negate());
     }
 
     private void adjustConsignmentBalance(Long companyId, StockVoucher v, StockVoucherItem it, BigDecimal delta) {

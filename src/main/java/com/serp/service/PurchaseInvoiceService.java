@@ -82,6 +82,7 @@ public class PurchaseInvoiceService {
     // bkz. WmsStagingGateService sınıf yorumu - "Mal Kabul Zemini" checkbox'ı açıkken doğrudan
     // (İrsaliyesiz) fatura da stok artışını KENDİSİ üretmez, WMS Kabul taslağına yönlendirir.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -103,8 +104,10 @@ public class PurchaseInvoiceService {
             StockLotService stockLotService,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
-            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
+            WarehouseLocationService warehouseLocationService) {
         this.wmsStagingGateService = wmsStagingGateService;
+        this.warehouseLocationService = warehouseLocationService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.stockLotService = stockLotService;
@@ -133,6 +136,23 @@ public class PurchaseInvoiceService {
         }
         BigDecimal rate = exchangeRateService.sellingRateInTry(invoice.getCurrency(), invoice.getInvoiceDate());
         return invoice.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** bkz. PROGRESS madde 171 - canlı bulgu: {@code item.getUnitPrice()} faturanın KENDİ para
+     * biriminde tutulur (bkz. {@code PurchaseInvoiceItem} sınıf yorumu - "hedef para birimine
+     * ÇEVRİLMİŞ tutar", yani faturanın kendi para birimi); ama {@code
+     * stockMovementService.recordIn/recordOut} ve {@code product.purchasePrice} HER ZAMAN TRY
+     * varsayar ({@code Product.movingAvgCost} ile aynı ölçekte karşılaştırılabilir olmak zorunda -
+     * {@link #tlEquivalent} yalnızca fatura TOPLAMI için bu dönüşümü uyguluyordu, kalem-bazlı
+     * maliyet hiç görmüyordu). Dövizli bir faturada bu, {@code movingAvgCost}'u kalıcı olarak
+     * yanlış (döviz tutarı kadar küçük) bir değere sabitliyordu. */
+    private BigDecimal lineUnitCostInTry(PurchaseInvoice invoice, PurchaseInvoiceItem item) {
+        BigDecimal unitPrice = item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice();
+        if (invoice.getCurrency() == null || "TRY".equalsIgnoreCase(invoice.getCurrency())) {
+            return unitPrice;
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(invoice.getCurrency(), invoice.getInvoiceDate());
+        return unitPrice.multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP);
     }
 
     /** bkz. AUDIT_REPORT.md bulgu 1.2 - SalesInvoiceService#reverseBusinessEffects'teki AYNI
@@ -441,7 +461,11 @@ public class PurchaseInvoiceService {
                         StockMovementType.FATURA_GIRIS,
                         invoice.getId(),
                         baseUnitQuantity(item),
-                        item.getUnitPrice());
+                        lineUnitCostInTry(invoice, item));
+                // bkz. PROGRESS madde 171 - canlı bulgu: lokasyon takipli ama staging KAPALI bir
+                // depoda bu çağrı eskiden hiç yapılmıyordu - stock_by_location hiç güncellenmiyordu.
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
                 // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - lot/seri/SKT takipli üründe
                 // mal kabulde parti kaydı (lot/seri/SKT zorunlu kontrolü servis içinde).
                 Product prod = productRepository.findById(item.getProductId()).orElse(null);
@@ -471,7 +495,7 @@ public class PurchaseInvoiceService {
         // gelse de gelmese de, parametre açıksa GÜNCEL fatura fiyatı ürün kartına yazılır.
         if (updateBuyPrice) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
-                updateProductBuyPrice(item);
+                updateProductBuyPrice(invoice, item);
             }
         }
 
@@ -641,7 +665,9 @@ public class PurchaseInvoiceService {
                         StockMovementType.FATURA_IPTAL,
                         invoice.getId(),
                         baseUnitQuantity(item),
-                        item.getUnitPrice());
+                        lineUnitCostInTry(invoice, item));
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
             }
         } else if (deferredToWms) {
             wmsStagingGateService.cancelLinkedWmsDrafts(
@@ -708,11 +734,11 @@ public class PurchaseInvoiceService {
         return invoice;
     }
 
-    private void updateProductBuyPrice(PurchaseInvoiceItem item) {
+    private void updateProductBuyPrice(PurchaseInvoice invoice, PurchaseInvoiceItem item) {
         Product product = productRepository
                 .findById(item.getProductId())
                 .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
-        product.setPurchasePrice(item.getUnitPrice());
+        product.setPurchasePrice(lineUnitCostInTry(invoice, item));
         productRepository.save(product);
     }
 

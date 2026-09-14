@@ -69,6 +69,7 @@ public class DeliveryNoteService {
     // bkz. WmsStagingGateService sınıf yorumu - "Mal Kabul Zemini"/"Sevkiyat Zemini" checkbox'ları
     // açıkken bu İrsaliye'nin KENDİ stok hareketini üretmesini engelleyen TEK karar noktası.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
+    private final WarehouseLocationService warehouseLocationService;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -89,7 +90,8 @@ public class DeliveryNoteService {
             DomainEventDispatcher domainEventDispatcher,
             WorkflowEngine workflowEngine,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
-            com.serp.service.wms.WmsStagingGateService wmsStagingGateService) {
+            com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
+            WarehouseLocationService warehouseLocationService) {
         this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
@@ -107,6 +109,7 @@ public class DeliveryNoteService {
         this.eInvoiceIntegratorClient = eInvoiceIntegratorClient;
         this.orderFulfillmentService = orderFulfillmentService;
         this.wmsStagingGateService = wmsStagingGateService;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
@@ -246,10 +249,16 @@ public class DeliveryNoteService {
                 stockMovementService.recordOut(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
                         baseUnitQuantity(item), item.getUnitPrice());
+                // bkz. PROGRESS madde 171 - canlı bulgu: lokasyon takipli ama staging KAPALI bir
+                // depoda bu çağrı eskiden hiç yapılmıyordu - stock_by_location hiç güncellenmiyordu.
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        saved.getCompanyId(), saved.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
             } else {
                 stockMovementService.recordIn(
                         saved.getCompanyId(), item.getProductId(), saved.getWarehouseId(), movementType, saved.getId(),
                         baseUnitQuantity(item), item.getUnitPrice());
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        saved.getCompanyId(), saved.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
             }
             // bkz. PROGRESS madde 133 FAZ B ([TC-DEPO-001] carryover) - lot/seri takipli üründe
             // irsaliye çıkışında FEFO + SKT blokajı; girişte parti kaydı.
@@ -278,10 +287,14 @@ public class DeliveryNoteService {
                 stockMovementService.recordIn(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        deliveryNote.getCompanyId(), deliveryNote.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
             } else {
                 stockMovementService.recordOut(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
+                warehouseLocationService.adjustBalanceIfLocationRequired(
+                        deliveryNote.getCompanyId(), deliveryNote.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
             }
         }
     }

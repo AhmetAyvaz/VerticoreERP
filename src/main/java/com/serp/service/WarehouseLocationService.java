@@ -25,6 +25,10 @@ public class WarehouseLocationService {
     /** Toplu sihirbazın tek çağrıda üretebileceği azami kombinasyon. */
     private static final int BULK_MAX = 2000;
 
+    /** bkz. {@link #adjustBalanceIfLocationRequired} - normal (staged olmayan) belge akışlarının
+     * gerçek bir lokasyon bilmediği durumda düştüğü sentetik "genel" lokasyon kodu. */
+    private static final String DEFAULT_LOCATION_CODE = "GENEL";
+
     /** bkz. canlı bulgu (kullanıcı) - ZONE → AISLE → RACK → CABINET/DRAWER (aynı derinlik,
      * ikisi de RACK-altı kap) → BIN (yaprak) hiyerarşisi; bir çocuğun derinliği ebeveyninden
      * KESİN OLARAK büyük olmalı (döngü de bu sayede otomatik engellenir - bir düğüm hiçbir
@@ -110,6 +114,43 @@ public class WarehouseLocationService {
         return stockRepository.findByCompanyIdAndLocationIdAndProductId(companyId, locationId, productId)
                 .map(StockByLocation::getQuantity)
                 .orElse(BigDecimal.ZERO);
+    }
+
+    /** bkz. PROGRESS madde 171 - canlı bulgu: "Lokasyon Takibi Gerekli mi?" açık ama Mal Kabul/
+     * Sevkiyat zemini KAPALI bir depoda, normal (staged olmayan) belge akışları (İrsaliye/Fatura/
+     * Fiş) hiçbir zaman bir lokasyon seçmiyor - kalemlerinde lokasyon alanı hiç yok - dolayısıyla
+     * {@code stock_by_location} hiç güncellenmiyordu ({@code current_stock} doğruydu ama lokasyon
+     * envanteri/kapasite raporları hep boş/%0 görünüyordu). {@code WmsInboundService}/{@code
+     * WmsOutboundService}'in STAGING-IN/STAGING-OUT sentetik lokasyon deseniyle AYNI mantık: depo
+     * lokasyon takipli ama kalem düzeyinde gerçek bir lokasyon bilinmiyorsa, bakiye genel bir
+     * "GENEL" (sentetik, seçilemez/{@code isPickable=false}) lokasyona yazılır - en azından toplam
+     * DOĞRU kalır, depo görevlisi sonradan Lokasyon Transferi ile fiili rafa dağıtabilir. Depo
+     * lokasyon takipli DEĞİLSE hiçbir şey yapılmaz (no-op, mevcut davranış korunur). */
+    @Transactional
+    public void adjustBalanceIfLocationRequired(Long companyId, Long warehouseId, Long productId, BigDecimal delta) {
+        if (warehouseId == null || delta == null || delta.signum() == 0) {
+            return;
+        }
+        Warehouse w = warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(warehouseId, companyId).orElse(null);
+        if (w == null || !Boolean.TRUE.equals(w.getIsLocationRequired())) {
+            return;
+        }
+        Long locationId = getOrCreateNamedLocation(companyId, warehouseId, DEFAULT_LOCATION_CODE);
+        adjustBalance(companyId, locationId, productId, delta);
+    }
+
+    private Long getOrCreateNamedLocation(Long companyId, Long warehouseId, String code) {
+        return locationRepository.findByCompanyIdAndWarehouseIdAndCode(companyId, warehouseId, code)
+                .map(WarehouseLocation::getId)
+                .orElseGet(() -> {
+                    WarehouseLocation loc = new WarehouseLocation();
+                    loc.setCompanyId(companyId);
+                    loc.setWarehouseId(warehouseId);
+                    loc.setCode(code);
+                    loc.setLocationType("ZONE");
+                    loc.setIsPickable(false);
+                    return locationRepository.save(loc).getId();
+                });
     }
 
     // ─────────────────────────── tekil oluşturma/düzenleme ───────────────────────────
