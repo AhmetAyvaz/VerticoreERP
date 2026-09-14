@@ -70,6 +70,10 @@ public class DeliveryNoteService {
     // açıkken bu İrsaliye'nin KENDİ stok hareketini üretmesini engelleyen TEK karar noktası.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final WarehouseLocationService warehouseLocationService;
+    // bkz. PROGRESS madde 181 - canlı bulgu (bug-hunting fork'u): pasif (is_active=false) ürün
+    // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - İrsaliye bundan tamamen
+    // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir irsaliye oluşturulabiliyordu.
+    private final OrderReferenceValidator orderReferenceValidator;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -91,7 +95,8 @@ public class DeliveryNoteService {
             WorkflowEngine workflowEngine,
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
-            WarehouseLocationService warehouseLocationService) {
+            WarehouseLocationService warehouseLocationService,
+            OrderReferenceValidator orderReferenceValidator) {
         this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
@@ -110,6 +115,7 @@ public class DeliveryNoteService {
         this.orderFulfillmentService = orderFulfillmentService;
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     /** Yeni irsaliye HER ZAMAN {@code TASLAK} olarak doğar ve stok HİÇ hareket ETMEZ - stok,
@@ -122,6 +128,8 @@ public class DeliveryNoteService {
             salesRuleValidationService.validateDeliveryNoteDeadline(
                     deliveryNote.getCompanyId(), deliveryNote.getPartyId(), Direction.SALES);
         }
+        orderReferenceValidator.requireProducts(deliveryNote.getCompanyId(),
+                deliveryNote.getItems().stream().map(DeliveryNoteItem::getProductId).toList());
         deliveryNote.setStatus(DeliveryNoteStatus.OPEN);
         deliveryNote.setState(DeliveryNoteState.TASLAK);
         deliveryNote.setCreatedAt(LocalDateTime.now());
@@ -207,6 +215,8 @@ public class DeliveryNoteService {
         if (existing.getState() != DeliveryNoteState.TASLAK) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Yalnızca Taslak durumundaki irsaliye düzenlenebilir: id=" + deliveryNoteId);
         }
+        orderReferenceValidator.requireProducts(existing.getCompanyId(),
+                updated.getItems().stream().map(DeliveryNoteItem::getProductId).toList());
 
         existing.setPartyType(updated.getPartyType());
         existing.setPartyId(updated.getPartyId());

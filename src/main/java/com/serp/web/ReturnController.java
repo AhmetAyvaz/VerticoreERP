@@ -62,6 +62,10 @@ public class ReturnController {
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
+    // bkz. PROGRESS madde 181 - canlı bulgu (bug-hunting fork'u): pasif (is_active=false) ürün
+    // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - İade bundan tamamen
+    // habersizdi.
+    private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
 
     public ReturnController(
             CreditNoteRepository creditNoteRepository,
@@ -72,7 +76,8 @@ public class ReturnController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            com.serp.service.OrderReferenceValidator orderReferenceValidator) {
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
         this.documentNumberingService = documentNumberingService;
@@ -82,6 +87,7 @@ public class ReturnController {
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     @GetMapping
@@ -196,6 +202,9 @@ public class ReturnController {
     public CreditNoteDto create(@RequestBody CreditNoteDto request) {
         Long companyId = CurrentUser.get().companyId();
         Direction direction = Direction.valueOf(request.getDirection());
+
+        orderReferenceValidator.requireProducts(companyId,
+                request.getItems().stream().map(CreditNoteItemDto::getProductId).toList());
 
         // bkz. sınıf yorumu (b) - Çift Katmanlı Miktar Validasyonu'nun BACKEND katmanı:
         // UI anlık kontrol eder ama iki kullanıcı AYNI ANDA aynı faturaya iade girerse UI'nin

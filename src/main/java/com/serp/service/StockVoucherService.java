@@ -72,6 +72,10 @@ public class StockVoucherService {
     // (staged/normal fark etmeksizin) - lot/seri/SKT takipli üründe Stok Fişi ile giriş/çıkış
     // yapıldığında stock_lots hiç güncellenmiyordu (İrsaliye/Fatura'nın aksine).
     private final StockLotService stockLotService;
+    // bkz. PROGRESS madde 181 - canlı bulgu (bug-hunting fork'u): pasif (is_active=false) ürün
+    // kontrolü (madde 130 BUG-C-005) yalnızca Sipariş/Fatura'da vardı - Stok Fişi bundan tamamen
+    // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir fiş oluşturulabiliyordu.
+    private final OrderReferenceValidator orderReferenceValidator;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
@@ -79,7 +83,7 @@ public class StockVoucherService {
             ConsignmentBalanceRepository consignmentBalanceRepository, DeliveryNoteRepository deliveryNoteRepository,
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
             DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService, OrderReferenceValidator orderReferenceValidator) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -93,6 +97,7 @@ public class StockVoucherService {
         this.domainEventDispatcher = domainEventDispatcher;
         this.wmsStagingGateService = wmsStagingGateService;
         this.stockLotService = stockLotService;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     /** bkz. sınıf yorumu - yalnızca OPENING için (SCRAP/COUNT_DIFF/TRANSFER/LOCATION_TRANSFER
@@ -147,6 +152,7 @@ public class StockVoucherService {
             throw new BusinessRuleViolationException("Bu fiş numarası zaten var: " + draft.getVoucherNo());
         }
         validateHeader(draft);
+        orderReferenceValidator.requireProducts(companyId, items.stream().map(StockVoucherItem::getProductId).toList());
         draft.getItems().clear();
         StockVoucher saved = repository.save(draft);
         attachItems(saved, items);
@@ -171,6 +177,7 @@ public class StockVoucherService {
         v.setInventoryCountId(patch.getInventoryCountId());
         v.setNotes(patch.getNotes());
         validateHeader(v);
+        orderReferenceValidator.requireProducts(companyId, items.stream().map(StockVoucherItem::getProductId).toList());
         itemRepository.deleteByVoucherId(v.getId());
         v.getItems().clear();
         repository.save(v);

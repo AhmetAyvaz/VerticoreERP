@@ -4130,6 +4130,28 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `complete()` sonrası fiş `OVER_RECEIVED` + gerçek stok doğru (4) artıyor. Tam test suite
     yeşil, frontend `tsc` temiz.
 
+- [x] **madde 181 — bug-hunting fork'u (11. tur): pasif ürün, Sipariş/Fatura dışındaki stok
+      belgelerinde denetlenmiyordu** — **KAPANDI** (kullanıcı önerilen tek yolu onayladı: aynı
+      validator'ın üç servise de bağlanması).
+  - **BUG — `OrderReferenceValidator.requireProducts(...)` (madde 130/BUG-C-005'te eklenen,
+    "Pasif ürün sipariş/fatura kalemine eklenemez" kontrolü) yalnızca `SalesOrderService` ve
+    `PurchaseOrderService`'ten (ve dolaylı olarak Fatura'lardan) çağrılıyordu.** `StockVoucherService
+    .create()/update()`, `DeliveryNoteService.create()/update()` ve `ReturnController.create()`
+    bundan tamamen habersizdi — `is_active=false` bir ürün doğrudan Stok Fişi'ne, İrsaliye'ye veya
+    İade'ye eklenip onaylanabiliyordu (fiyatı/stoğu artık güncel takip edilmeyen bir ürünle gerçek
+    stok hareketi/muhasebe etkisi üretilebiliyordu).
+  - **Düzeltme**: Aynı `OrderReferenceValidator.requireProducts(companyId, productIds)` çağrısı,
+    Sipariş/Fatura'daki AYNI hata mesajıyla ("Pasif ürün sipariş/fatura kalemine eklenemez: ...")
+    üç yeni giriş noktasına eklendi: `StockVoucherService.create()`/`update()` (`validateHeader`
+    sonrası), `DeliveryNoteService.create()`/`update()` (SALES-vade kontrolü/TASLAK-durum guard'ı
+    sonrası), `ReturnController.create()` (yön çözümlemesi sonrası — İade için kontrol servis değil
+    controller katmanında, madde 173/178 ile aynı konumda; `ReturnService.approve()` doğrudan
+    çağrıldığında hâlâ çalışır, engelleme yalnızca yeni oluşturma giriş noktasında).
+  - Yeni test (`InactiveProductStockDocumentGuardTest`, 3 senaryo): Stok Fişi ve İrsaliye pasif
+    ürünle reddediliyor; `ReturnService.approve()`'un controller-guard'ını atlayarak hâlâ
+    çalıştığı (regresyon olmadığı) doğrulandı. `ReturnController.create()`'in canlı reddi ayrıca
+    gerçek backend'e karşı curl ile doğrulandı. Tam test suite yeşil (635 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
