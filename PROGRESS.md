@@ -4545,6 +4545,47 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     partisini düşüyor. Tam test suite yeşil (669 test, madde 192 ile birlikte doğrulandı, sıfır
     regresyon).
 
+- [x] **madde 194 — bug-hunting fork'u (23. tur): Konsinye modülünün GİRİŞ (tedarikçi konsinyesi)
+      yönü hiç kapatılamıyordu - madde 173'ün SALES/OUT için kurduğu tam mimarinin PURCHASE/IN
+      simetriği hiç yoktu** — **KAPANDI** (kullanıcı onayıyla "tam mimari": madde 173'teki OUT
+      yön mimarisinin PURCHASE/IN yönünde birebir simetriği).
+  - **BUG (ORTA-YÜKSEK) — `StockVoucherFormPage.tsx`'te CONSIGNMENT+Giriş (IN) tam işlevsel,
+    keşfedilebilir bir seçenekti (partyType otomatik SUPPLIER); onaylandığında `StockVoucherService
+    .applyIn` gerçek depo stoğunu artırıyor VE bir `ConsignmentBalance(direction=IN)` satırı
+    oluşturuyordu - ama bu bakiyeyi kapatacak HİÇBİR canlı kod yolu yoktu (`PurchaseInvoiceService`'te
+    konsinye farkındalığı sıfırdı, tek eski yol `@Deprecated ConsignmentController#consume`
+    frontend'den hiç çağrılmıyordu).** Canlı kanıt (fork): CONSIGNMENT/IN fişi ile 10 birim
+    "alındı" (`consignment_balances`: direction=IN, qty=10; `products.current_stock` gerçekten
+    +10 arttı). Bu bakiye kalıcı olarak sıkışık kalıyordu VE kullanıcı tedarikçinin gerçek
+    faturasını normal bir Satın Alma Faturası ile işlerse `confirmEfatura` stoğu İKİNCİ KEZ
+    artırıyordu (hayalet fazla stok) - madde 173'ün OUT yönünde "stok ikinci kez düşüyor" olarak
+    belgelediği hatanın birebir aynası, alış tarafında hiç ele alınmamış hâliyle.
+  - **Düzeltme (V180 migration)**: `PurchaseInvoiceItem`'a `InvoiceItem.isConsignmentSettlement`
+    (madde 173) ile AYNI `isConsignmentSettlement` bayrağı eklendi. `PurchaseInvoiceService
+    .confirmEfatura()`'nın stok döngüsü bu kalemlerde `stockMovementService.recordIn`'i ATLAR,
+    yerine yeni `settleConsignmentItem` çağrılır - depo stoğuna DOKUNULMAZ (mal zaten CONSIGNMENT/IN
+    mal kabulünde depoya girmişti), yalnızca `ConsignmentBalance(IN, SUPPLIER)` kapatılan miktar
+    kadar düşer (yetersizse `BusinessRuleViolationException`). `cancelApproved()`'a simetrik
+    `reverseConsignmentSettlement` eklendi (iptalde depoya dokunulmaz, bakiye geri eklenir) -
+    `SalesInvoiceService.settleConsignmentItem`/`reverseConsignmentSettlement` ile BİREBİR aynı
+    mimari, yalnızca yön (IN/SUPPLIER) ve tetikleme noktası (approve() değil confirmEfatura() -
+    satın alma tarafının kendi stok zamanlaması) farklı.
+  - **Frontend**: Kullanıcının "iki benzer ekran istemiyorum" ilkesine (madde 184'ten beri) sadık
+    kalınarak AYRI bir ekran açılmadı - `ConsignmentSettlementPage.tsx` artık bir `direction: 'OUT'
+    | 'IN'` prop'u alıyor; aynı component hem "Konsinye Sat" (`/inventory/consignment-settlement`,
+    müşteri/Satış Faturası) hem "Konsinye Al" (`/inventory/consignment-settlement-purchase`,
+    tedarikçi/Satın Alma Faturası) rotalarını render ediyor - tablo başlıkları/parti seçici/hedef
+    form yöne göre değişir, geri kalan mantık (bekleyen kalemleri listele/seç/taslak oluştur)
+    BİREBİR aynı. `PurchaseInvoiceFormPage.tsx`'in zaten var olan `location.state.prefillInvoice`
+    desteği (Satış tarafıyla zaten simetrikmiş, ek değişiklik gerekmedi) kullanıldı.
+    `ConsignmentBalanceController`'a `purchasePrice`/`purchaseVatRate` alanları eklendi (var olan
+    `salesPrice`/`salesVatRate` ile simetrik). `StockVouchersPage.tsx`'e "Konsinye Al" butonu +
+    `MenuService.java`'ya menü girişi eklendi.
+  - Yeni test (`Madde194PurchaseConsignmentSettlementTest`, 3 senaryo): tedarikçi konsinyesi
+    kapatılınca depo stoğu İKİNCİ KEZ artmıyor + bakiye doğru kapanıyor; mevcut bakiyeden fazlası
+    reddediliyor; fatura iptalinde depo stoğuna dokunulmadan bakiye geri ekleniyor. Tam test suite
+    yeşil (madde 192/193'ten devam, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

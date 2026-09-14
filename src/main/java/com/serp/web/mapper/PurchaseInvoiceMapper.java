@@ -91,6 +91,8 @@ public class PurchaseInvoiceMapper {
             itemDto.setSourceDeliveryNoteItemId(item.getSourceDeliveryNoteItemId());
             itemDto.setOriginalCurrency(item.getOriginalCurrency());
             itemDto.setOriginalUnitPrice(item.getOriginalUnitPrice());
+            // bkz. PROGRESS madde 194 - "Konsinye Al" - InvoiceMapper ile AYNI desen.
+            itemDto.setIsConsignmentSettlement(item.getIsConsignmentSettlement());
             // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.
             com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
                     item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),

@@ -160,6 +160,11 @@ export function StockVouchersPage() {
             <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/consignment-settlement')}>
               Konsinye Sat
             </button>
+            {/* bkz. PROGRESS madde 194 - simetriği: tedarikçi konsinyesinin (CONSIGNMENT/Giriş ile
+                fiilen depoya alınmış mal) faturalaşması. */}
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/consignment-settlement-purchase')}>
+              Konsinye Al
+            </button>
             <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
               <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/vouchers/new')}>
                 Yeni Fiş Ekle

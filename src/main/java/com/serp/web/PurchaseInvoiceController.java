@@ -401,6 +401,8 @@ public class PurchaseInvoiceController {
             // hesaplanmış, istemciden AYNEN taşınır; sunucu burada yeniden HESAPLAMAZ).
             item.setOriginalCurrency(itemDto.getOriginalCurrency());
             item.setOriginalUnitPrice(itemDto.getOriginalUnitPrice());
+            // bkz. PROGRESS madde 194 - "Konsinye Al" - SalesInvoiceController ile AYNI desen.
+            item.setIsConsignmentSettlement(Boolean.TRUE.equals(itemDto.getIsConsignmentSettlement()));
             item.setPurchaseInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);

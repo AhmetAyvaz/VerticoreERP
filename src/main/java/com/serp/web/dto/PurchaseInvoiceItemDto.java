@@ -55,4 +55,8 @@ public class PurchaseInvoiceItemDto {
      * javadoc'u ile AYNI). */
     private String originalCurrency;
     private BigDecimal originalUnitPrice;
+
+    /** bkz. PROGRESS madde 194 - "Konsinye Al": InvoiceItemDto.isConsignmentSettlement ile AYNI
+     * (madde 173), PURCHASE/IN yönünde simetriği. */
+    private Boolean isConsignmentSettlement;
 }

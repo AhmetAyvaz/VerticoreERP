@@ -102,4 +102,12 @@ public class PurchaseInvoiceItem {
 
     @Column(name = "original_unit_price", precision = 18, scale = 4)
     private java.math.BigDecimal originalUnitPrice;
+
+    /** bkz. PROGRESS madde 194 - "Konsinye Al": bu kalem, tedarikçide daha önce CONSIGNMENT/IN
+     * Stok Fişi ile fiilen depoya ALINMIŞ malın mülkiyet devrini (fatura) temsil eder - depo
+     * stoğu zaten oradaydı, bu faturanın onayı/GİB'i {@code ConsignmentBalance}'ı kapatıyor -
+     * onayda depo stoğuna DOKUNULMAZ, yalnızca {@code ConsignmentBalance} düşer (madde 173'teki
+     * InvoiceItem.isConsignmentSettlement ile AYNI mimari, PURCHASE/IN yönünde simetriği). */
+    @Column(name = "is_consignment_settlement", nullable = false)
+    private Boolean isConsignmentSettlement = false;
 }

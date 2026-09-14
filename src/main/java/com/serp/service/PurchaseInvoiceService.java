@@ -83,6 +83,7 @@ public class PurchaseInvoiceService {
     // (İrsaliyesiz) fatura da stok artışını KENDİSİ üretmez, WMS Kabul taslağına yönlendirir.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final WarehouseLocationService warehouseLocationService;
+    private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -105,9 +106,11 @@ public class PurchaseInvoiceService {
             com.serp.service.edocument.EDocumentDetailService eDocumentDetailService,
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
-            WarehouseLocationService warehouseLocationService) {
+            WarehouseLocationService warehouseLocationService,
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
+        this.consignmentBalanceRepository = consignmentBalanceRepository;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.stockLotService = stockLotService;
@@ -454,6 +457,16 @@ public class PurchaseInvoiceService {
 
         if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
+                // bkz. PROGRESS madde 194 - canlı bulgu (bug-hunting fork'u, 23. tur): "Konsinye
+                // Al" - bu kalem, tedarikçide daha önce CONSIGNMENT/IN Stok Fişi ile fiilen depoya
+                // ALINMIŞ malın mülkiyet devrini temsil eder - depo stoğu zaten ORADAYDI
+                // (StockVoucherService#applyIn); burada TEKRAR recordIn edilirse hayalet fazla
+                // stok oluşur (madde 173'ün OUT yönünde düzelttiği "stok ikinci kez düşüyor"
+                // hatasının simetriği). SalesInvoiceService#settleConsignmentItem ile AYNI mimari.
+                if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                    settleConsignmentItem(invoice, item);
+                    continue;
+                }
                 stockMovementService.recordIn(
                         invoice.getCompanyId(),
                         item.getProductId(),
@@ -658,6 +671,14 @@ public class PurchaseInvoiceService {
                         wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
         if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
+                // bkz. PROGRESS madde 194 - "Konsinye Al" simetriği: bu kalemde depo stoğuna hiç
+                // DOKUNULMAMIŞTI (settleConsignmentItem), iptalde de dokunulmaz - yalnızca
+                // konsinye bakiyesi geri eklenir (SalesInvoiceService#reverseConsignmentSettlement
+                // ile AYNI).
+                if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                    reverseConsignmentSettlement(invoice, item);
+                    continue;
+                }
                 stockMovementService.recordOut(
                         invoice.getCompanyId(),
                         item.getProductId(),
@@ -750,6 +771,51 @@ public class PurchaseInvoiceService {
                 .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
         product.setPurchasePrice(lineUnitCostInTry(invoice, item));
         productRepository.save(product);
+    }
+
+    /** bkz. PROGRESS madde 194 - "Konsinye Al" (SalesInvoiceService#settleConsignmentItem ile
+     * SİMETRİK, PURCHASE/IN yönünde): "Konsinye Al" akışıyla işaretlenmiş bir kalemi kapatır -
+     * gerçek depo stoğuna DOKUNULMAZ (mal zaten CONSIGNMENT/IN mal kabulünde depoya girmişti,
+     * {@code StockVoucherService#applyIn}), yalnızca {@code ConsignmentBalance.qtyOnHand}
+     * kapatılan miktar kadar düşer. */
+    private void settleConsignmentItem(PurchaseInvoice invoice, PurchaseInvoiceItem item) {
+        BigDecimal need = baseUnitQuantity(item);
+        Product product = productRepository.findById(item.getProductId()).orElse(null);
+        String productName = product != null ? product.getProductName() : ("Ürün #" + item.getProductId());
+        var balance = consignmentBalanceRepository
+                .findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
+                        invoice.getCompanyId(), "IN", "SUPPLIER", invoice.getSupplierId(), item.getProductId())
+                .orElse(null);
+        BigDecimal available = balance == null ? BigDecimal.ZERO : nz(balance.getQtyOnHand());
+        if (balance == null || available.compareTo(need) < 0) {
+            throw new BusinessRuleViolationException(
+                    productName + " için bu tedarikçide yeterli konsinye bakiyesi yok (mevcut: " + available + ", istenen: " + need + ").");
+        }
+        balance.setQtyOnHand(available.subtract(need));
+        balance.setUpdatedAt(LocalDateTime.now());
+        consignmentBalanceRepository.save(balance);
+    }
+
+    /** bkz. {@link #settleConsignmentItem} - simetriği: fatura iptal edilince kapatılan miktar
+     * konsinye bakiyesine GERİ eklenir (depoya değil - hiç oradan çıkmamıştı/depoya hiç TEKRAR
+     * girmemişti). */
+    private void reverseConsignmentSettlement(PurchaseInvoice invoice, PurchaseInvoiceItem item) {
+        BigDecimal qty = baseUnitQuantity(item);
+        var balance = consignmentBalanceRepository
+                .findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
+                        invoice.getCompanyId(), "IN", "SUPPLIER", invoice.getSupplierId(), item.getProductId())
+                .orElseGet(() -> {
+                    var b = new com.serp.domain.inventory.ConsignmentBalance();
+                    b.setCompanyId(invoice.getCompanyId());
+                    b.setDirection("IN");
+                    b.setPartyType("SUPPLIER");
+                    b.setPartyId(invoice.getSupplierId());
+                    b.setProductId(item.getProductId());
+                    return b;
+                });
+        balance.setQtyOnHand(nz(balance.getQtyOnHand()).add(qty));
+        balance.setUpdatedAt(LocalDateTime.now());
+        consignmentBalanceRepository.save(balance);
     }
 
     /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */

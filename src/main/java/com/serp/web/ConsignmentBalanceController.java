@@ -58,6 +58,10 @@ public class ConsignmentBalanceController {
             dto.setUnit(p.getUnit());
             dto.setSalesPrice(p.getSalesPrice());
             dto.setSalesVatRate(p.getSalesVatRate());
+            // bkz. PROGRESS madde 194 - "Konsinye Al" (PURCHASE/IN yön) ekranı bu alanları
+            // kullanır - salesPrice/salesVatRate ile AYNI, yalnızca yön farklı.
+            dto.setPurchasePrice(p.getPurchasePrice());
+            dto.setPurchaseVatRate(p.getPurchaseVatRate());
         }
         return dto;
     }
@@ -73,5 +77,7 @@ public class ConsignmentBalanceController {
         private BigDecimal qtyOnHand;
         private BigDecimal salesPrice;
         private BigDecimal salesVatRate;
+        private BigDecimal purchasePrice;
+        private BigDecimal purchaseVatRate;
     }
 }

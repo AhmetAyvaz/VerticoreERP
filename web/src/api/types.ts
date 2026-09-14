@@ -424,6 +424,9 @@ export interface ConsignmentBalanceLine {
   qtyOnHand: number
   salesPrice?: number
   salesVatRate?: number
+  /** bkz. PROGRESS madde 194 - "Konsinye Al" (PURCHASE/IN yön) ekranı bu alanları kullanır. */
+  purchasePrice?: number
+  purchaseVatRate?: number
 }
 
 /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 2/3 (V55 migration) - `displayTitle`/
@@ -1395,6 +1398,9 @@ export interface PurchaseInvoiceItem {
   originalUnitPrice?: number
   /** bkz. PROGRESS madde 162 FAZ 4 - "Bağlı Belgeler" rozet barının etiketi, salt-okunur. */
   sourceDocLabel?: string
+  /** bkz. PROGRESS madde 194 - "Konsinye Al": InvoiceItem.isConsignmentSettlement ile AYNI
+   * (madde 173), PURCHASE/IN yönünde simetriği. */
+  isConsignmentSettlement?: boolean
 }
 
 export interface PurchaseInvoice {

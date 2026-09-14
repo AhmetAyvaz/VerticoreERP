@@ -328,7 +328,10 @@ function App() {
           <Route path="inventory/consignment" element={<Navigate to="/inventory/vouchers" replace />} />
           {/* bkz. PROGRESS madde 173 - "Konsinye Sat": müşteride bekleyen konsinye malının
               faturalaşması, depo stoğunu ikinci kez düşürmeden. */}
-          <Route path="inventory/consignment-settlement" element={<ConsignmentSettlementPage />} />
+          <Route path="inventory/consignment-settlement" element={<ConsignmentSettlementPage direction="OUT" />} />
+          {/* bkz. PROGRESS madde 194 - "Konsinye Al": tedarikçi konsinyesinin (CONSIGNMENT/Giriş
+              ile fiilen depoya alınmış mal) faturalaşması - madde 173'ün simetriği, AYNI component. */}
+          <Route path="inventory/consignment-settlement-purchase" element={<ConsignmentSettlementPage direction="IN" />} />
           <Route path="inventory/scrap" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
           {/* bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2 - Mal Kabul. */}
