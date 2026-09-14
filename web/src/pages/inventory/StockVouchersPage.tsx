@@ -154,11 +154,18 @@ export function StockVouchersPage() {
         title="Stok Fişleri Konsolu"
         subtitle={`${counts.draft} taslak · ${counts.approved} onaylı`}
         actions={
-          <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/vouchers/new')}>
-              Yeni Fiş Ekle
+          <>
+            {/* bkz. PROGRESS madde 173 - konsinye ile sevk edilen malın faturalaşması buradan
+                başlar (depo stoğunu ikinci kez düşürmeden, konsinye bakiyesini kapatarak). */}
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/consignment-settlement')}>
+              Konsinye Sat
             </button>
-          </PermissionGuard>
+            <PermissionGuard permission="INVENTORY.PRODUCTS.CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/inventory/vouchers/new')}>
+                Yeni Fiş Ekle
+              </button>
+            </PermissionGuard>
+          </>
         }
       />
 

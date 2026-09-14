@@ -24,6 +24,7 @@ import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
 import { PurchaseRequisitionListPage } from './pages/purchases/PurchaseRequisitionListPage'
 import { PurchaseRequisitionFormPage } from './pages/purchases/PurchaseRequisitionFormPage'
 import { StockVouchersPage } from './pages/inventory/StockVouchersPage'
+import { ConsignmentSettlementPage } from './pages/inventory/ConsignmentSettlementPage'
 // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
 import { WmsInboundListPage } from './pages/wms/WmsInboundListPage'
 import { WmsInboundProcessPage } from './pages/wms/WmsInboundProcessPage'
@@ -325,6 +326,9 @@ function App() {
           <Route path="inventory/vouchers/new" element={<StockVoucherFormPage />} />
           <Route path="inventory/vouchers/edit/:id" element={<StockVoucherFormPage />} />
           <Route path="inventory/consignment" element={<Navigate to="/inventory/vouchers" replace />} />
+          {/* bkz. PROGRESS madde 173 - "Konsinye Sat": müşteride bekleyen konsinye malının
+              faturalaşması, depo stoğunu ikinci kez düşürmeden. */}
+          <Route path="inventory/consignment-settlement" element={<ConsignmentSettlementPage />} />
           <Route path="inventory/scrap" element={<Navigate to="/inventory/vouchers" replace />} />
           <Route path="inventory/warehouse-locations" element={<WarehouseLocationsPage />} />
           {/* bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi) FAZ 2 - Mal Kabul. */}

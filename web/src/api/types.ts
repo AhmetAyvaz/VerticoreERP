@@ -388,6 +388,21 @@ export interface InvoiceItem {
   // bkz. PROGRESS madde 143 - Kampanya alanları (additive).
   appliedCampaignId?: number
   isPromotionalGift?: boolean
+  /** bkz. PROGRESS madde 173 - "Konsinye Sat" akışı: bu kalem müşteride bekleyen konsinye malı
+   * kapatıyor - onayda depo stoğuna dokunulmaz, yalnızca konsinye bakiyesi düşer. */
+  isConsignmentSettlement?: boolean
+}
+
+/** bkz. PROGRESS madde 173 - GET /api/inventory/consignment-balances sonucu: bir müşteride
+ * bekleyen (faturalanmamış) konsinye kalemi. */
+export interface ConsignmentBalanceLine {
+  productId: number
+  productName?: string
+  stockCode?: string
+  unit?: string
+  qtyOnHand: number
+  salesPrice?: number
+  salesVatRate?: number
 }
 
 /** bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 2/3 (V55 migration) - `displayTitle`/

@@ -652,6 +652,10 @@ public class SalesInvoiceController {
             // bkz. PROGRESS madde 143 - Kampanya (additive - "Fiyat ve İndirimler" ek katmanı).
             item.setAppliedCampaignId(serverPriced ? lp.appliedCampaignId : itemDto.getAppliedCampaignId());
             item.setIsPromotionalGift(Boolean.TRUE.equals(itemDto.getIsPromotionalGift()));
+            // bkz. PROGRESS madde 173 - "Konsinye Sat" akışı bu bayrağı önceden doldurulmuş
+            // fatura taslağında işaretli gönderir; SalesInvoiceService#approve bunu görüp depo
+            // stoğu yerine ConsignmentBalance'ı kapatır.
+            item.setIsConsignmentSettlement(Boolean.TRUE.equals(itemDto.getIsConsignmentSettlement()));
             item.setInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);

@@ -91,4 +91,7 @@ public class InvoiceItemDto {
     // bkz. PROGRESS madde 143 - Kampanya alanları (additive).
     private Long appliedCampaignId;
     private Boolean isPromotionalGift;
+    /** bkz. PROGRESS madde 173 - "Konsinye Sat" akışı: bu kalem müşteride bekleyen konsinye
+     * malı kapatıyor - onayda depo stoğuna dokunulmaz. */
+    private Boolean isConsignmentSettlement;
 }

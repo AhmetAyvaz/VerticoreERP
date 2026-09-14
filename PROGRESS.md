@@ -3901,6 +3901,39 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     çalıştığını VE aynı üründeki BAŞKA (putaway edilmemiş) bir fişin `STAGING-IN` bakiyesine
     dokunmadığını doğrular. Tam test suite 618 → 620 yeşil.
 
+- [x] **madde 173 — bug-hunting fork'u (4. tur): Konsinye faturalama, gerçek Satış Faturası'na hiç
+      bağlı değildi - depo stoğu ikinci kez düşüyor, ConsignmentBalance hiç kapanmıyordu** —
+      **KAPANDI** (kullanıcı 3 yaklaşım (A/otomatik, B/checkbox, C/ayrı akış) arasından **C**'yi
+      seçti - "Konsinye Sat" adında yeni, ayrı bir ekran/akış).
+  - **BUG — Konsinye satışını faturalamanın hiçbir gerçek yolu yoktu.** `StockVoucherService`
+    CONSIGNMENT/OUT ile müşteriye sevk edilen mal, sevk anında GERÇEKTEN depodan çıkar (doğru -
+    `ConsignmentBalance` bu malın müşteride bekleyen, henüz satılmamış kısmını izler). Ama
+    `SalesInvoiceService`/`PurchaseInvoiceService`'te `ConsignmentBalance`'a HİÇ referans yoktu -
+    eski `/consume` ucu (`@Deprecated ConsignmentController`) da hiç stoğa dokunmuyordu ve hiçbir
+    faturaya bağlı değildi. Tek yol normal bir Satış Faturası kesmekti - bu hem gerçek stoğu
+    İKİNCİ KEZ düşürüyordu (hayalet kayıp) hem konsinye bakiyesini hiç kapatmıyordu (kalıcı
+    olarak yanlış kalıyordu). Canlı kanıt: stok 20 → 8 adet konsinye sevk → stok doğru 12,
+    bakiye doğru 8; normal fatura ile 5 adet "satıldığında" stok YANLIŞ 12→7'ye düştü, bakiye
+    8'de SIKIŞIP kaldı.
+  - **Çözüm — "Konsinye Sat" akışı (yeni ekran):** `InvoiceItem`e yeni `isConsignmentSettlement`
+    bayrağı eklendi (migration V174, `isPromotionalGift` ile AYNI kalıp). `SalesInvoiceService
+    .approve()` bu işaretli kalemlerde depo yeterlilik kontrolünü VE `recordOut`'u tamamen atlar,
+    bunun yerine yeni `settleConsignmentItem()` ile `ConsignmentBalance`'ı kapatılan miktar kadar
+    düşürür (yetersizse `BusinessRuleViolationException`); maliyet için (hangi spesifik sevkten
+    geldiği izlenmediğinden, tek toplam bakiye) ürünün GÜNCEL hareketli ortalaması kullanılır
+    (madde 168/170'teki AYNI yaklaşıklık ilkesi). İptal/red simetrik: yeni
+    `reverseConsignmentSettlement()` depoya DOKUNMADAN kapatılan miktarı bakiyeye geri ekler.
+    Yeni salt-okunur `GET /api/inventory/consignment-balances` ucu (`ConsignmentBalanceController`,
+    eskinin @Deprecated olanıyla KARIŞTIRILMASIN) bir müşteride bekleyen konsinye kalemlerini
+    listeler. Yeni `web/src/pages/inventory/ConsignmentSettlementPage.tsx` ("Stok Fiş Listesi"
+    ekranından "Konsinye Sat" butonu + sidebar menü kaydı): müşteri seçilir, bekleyen kalemler
+    işaretlenir/miktar-fiyat düzenlenir, `DeliveryNoteListPage.tsx`'in "📄 Faturalaştır"
+    prefill deseniyle (state: prefillInvoice) AYNI şekilde önceden doldurulmuş bir Satış Faturası
+    taslağına yönlendirilir - onay/gözden geçirme normal fatura formundan geçer.
+  - Yeni testler: `ConsignmentSettlementTest` (3 senaryo: kapatma depo stoğunu ikinci kez
+    düşürmüyor + bakiyeyi doğru kapatıyor; yetersiz bakiye reddediliyor; iptal depoya değil
+    bakiyeye geri dönüyor). Tam test suite 620 → 623 yeşil, frontend `tsc` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

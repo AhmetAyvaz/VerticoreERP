@@ -141,6 +141,9 @@ public class MenuService {
             // Fire/Zayi + Konsinye + Depo Transfer + Sayım Farkı + Açılış/Manuel Düzeltme buraya birleşti.
             // bkz. PROGRESS madde 142 - "Stok Fişleri" → "Stok Fiş Listesi" olarak yeniden adlandırıldı.
             MenuEntryDefinition.always("/inventory/vouchers", "Stok Fiş Listesi", "INVENTORY"),
+            // bkz. PROGRESS madde 173 - "Konsinye Sat": müşteride bekleyen konsinye malının
+            // (CONSIGNMENT/OUT ile sevk edilmiş, henüz faturalanmamış) faturalaşması.
+            MenuEntryDefinition.always("/inventory/consignment-settlement", "Konsinye Sat", "INVENTORY"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok

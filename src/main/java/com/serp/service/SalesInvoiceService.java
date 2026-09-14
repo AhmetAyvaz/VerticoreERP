@@ -101,6 +101,7 @@ public class SalesInvoiceService {
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final StockCostService stockCostService;
     private final WarehouseLocationService warehouseLocationService;
+    private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -132,10 +133,12 @@ public class SalesInvoiceService {
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             StockCostService stockCostService,
-            WarehouseLocationService warehouseLocationService) {
+            WarehouseLocationService warehouseLocationService,
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.stockCostService = stockCostService;
         this.warehouseLocationService = warehouseLocationService;
+        this.consignmentBalanceRepository = consignmentBalanceRepository;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.campaignRepository = campaignRepository;
@@ -215,6 +218,12 @@ public class SalesInvoiceService {
             String stockPolicy = systemParameterService.getString(invoice.getCompanyId(), "INV_ALLOW_NEGATIVE_STOCK", "ALLOW");
             if ("BLOCK".equals(stockPolicy)) {
                 for (InvoiceItem item : invoice.getItems()) {
+                    // bkz. PROGRESS madde 173 - Konsinye Sat: bu kalem depo stoğundan DEĞİL,
+                    // müşteride bekleyen konsinye bakiyesinden kapanıyor - depo yeterlilik
+                    // kontrolüne dahil edilmez (kendi ayrı, konsinye-bakiyesi kontrolü var).
+                    if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                        continue;
+                    }
                     Product product = productRepository
                             .findById(item.getProductId())
                             .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
@@ -235,6 +244,17 @@ public class SalesInvoiceService {
                 }
             }
             for (InvoiceItem item : invoice.getItems()) {
+                // bkz. PROGRESS madde 173 - canlı bulgu: Konsinye ("CONSIGNMENT"/OUT Stok Fişi ile
+                // müşteriye sevk edilen) mal fiilen sevk anında zaten depodan ÇIKMIŞTI
+                // (StockVoucherService#applyOut → gerçek stok hareketi); eskiden bu malı satmak
+                // için TEK yol normal bir Satış Faturası kesmekti, bu da stoğu İKİNCİ KEZ
+                // düşürüyordu (hayalet kayıp) VE ConsignmentBalance'ı hiç kapatmıyordu (kalıcı
+                // olarak yanlış kalıyordu). "Konsinye Sat" akışı artık bu kalemleri açıkça
+                // işaretliyor - burada depo stoğuna DOKUNULMAZ, yalnızca konsinye bakiyesi kapatılır.
+                if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                    settleConsignmentItem(invoice, item);
+                    continue;
+                }
                 // bkz. PROGRESS madde 135 ([TC-DEPO-011]) - set/paket ürün: kit'in KENDİSİ stoktan
                 // düşmez; BİLEŞENLERİ (BOM) düşer. Maliyet = bileşenlerin toplam maliyeti.
                 Product kitProd = productRepository.findById(item.getProductId()).orElse(null);
@@ -1073,6 +1093,13 @@ public class SalesInvoiceService {
                 wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
         if (!fromDeliveryNote && !deferredToWms) {
             for (InvoiceItem item : invoice.getItems()) {
+                // bkz. PROGRESS madde 173 - Konsinye Sat kalemi iptalde depoya GERİ ALINMAZ (hiç
+                // oradan çıkmamıştı) - kapatılan miktar konsinye bakiyesine geri eklenir (müşteride
+                // yine bekliyor, satış geri alındı).
+                if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                    reverseConsignmentSettlement(invoice, item);
+                    continue;
+                }
                 stockMovementService.recordIn(
                         invoice.getCompanyId(),
                         item.getProductId(),
@@ -1132,6 +1159,59 @@ public class SalesInvoiceService {
                         paymentRepository.save(payment);
                     });
         }
+    }
+
+    /** bkz. PROGRESS madde 173 - "Konsinye Sat" akışıyla işaretlenmiş bir kalemi kapatır: gerçek
+     * depo stoğuna DOKUNULMAZ (mal zaten CONSIGNMENT sevkinde depodan çıkmıştı,
+     * {@code StockVoucherService#applyOut}), yalnızca {@code ConsignmentBalance.qtyOnHand}
+     * kapatılan miktar kadar düşer. Maliyet, ConsignmentBalance'ın hangi spesifik sevkiyattan
+     * geldiğini izlemediğinden (tek toplam bakiye - lot/parti bazlı değil) GERÇEK sevk anındaki
+     * maliyete birebir geri dönülemiyor - en isabetli yaklaşıklık olarak ürünün GÜNCEL hareketli
+     * ortalama maliyeti (yoksa alış fiyatı) kullanılır (madde 168/170'teki AYNI yaklaşıklık ilkesi). */
+    private void settleConsignmentItem(Invoice invoice, InvoiceItem item) {
+        BigDecimal need = baseUnitQuantity(item);
+        Product product = productRepository.findById(item.getProductId()).orElse(null);
+        String productName = product != null ? product.getProductName() : ("Ürün #" + item.getProductId());
+        var balance = consignmentBalanceRepository
+                .findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
+                        invoice.getCompanyId(), "OUT", "CUSTOMER", invoice.getCustomerId(), item.getProductId())
+                .orElse(null);
+        BigDecimal available = balance == null ? BigDecimal.ZERO : nz(balance.getQtyOnHand());
+        if (balance == null || available.compareTo(need) < 0) {
+            throw new BusinessRuleViolationException(
+                    productName + " için müşteride yeterli konsinye bakiyesi yok (mevcut: " + available + ", istenen: " + need + ").");
+        }
+        balance.setQtyOnHand(available.subtract(need));
+        balance.setUpdatedAt(java.time.LocalDateTime.now());
+        consignmentBalanceRepository.save(balance);
+
+        if (product != null) {
+            BigDecimal cost = nz(product.getMovingAvgCost()).signum() > 0 ? product.getMovingAvgCost() : nz(product.getPurchasePrice());
+            if (cost.signum() > 0) {
+                item.setUnitCost(cost);
+            }
+        }
+    }
+
+    /** bkz. {@link #settleConsignmentItem} - simetriği: fatura iptal/reddedilince kapatılan miktar
+     * konsinye bakiyesine GERİ eklenir (depoya değil - hiç oradan çıkmamıştı). */
+    private void reverseConsignmentSettlement(Invoice invoice, InvoiceItem item) {
+        BigDecimal qty = baseUnitQuantity(item);
+        var balance = consignmentBalanceRepository
+                .findByCompanyIdAndDirectionAndPartyTypeAndPartyIdAndProductId(
+                        invoice.getCompanyId(), "OUT", "CUSTOMER", invoice.getCustomerId(), item.getProductId())
+                .orElseGet(() -> {
+                    var b = new com.serp.domain.inventory.ConsignmentBalance();
+                    b.setCompanyId(invoice.getCompanyId());
+                    b.setDirection("OUT");
+                    b.setPartyType("CUSTOMER");
+                    b.setPartyId(invoice.getCustomerId());
+                    b.setProductId(item.getProductId());
+                    return b;
+                });
+        balance.setQtyOnHand(nz(balance.getQtyOnHand()).add(qty));
+        balance.setUpdatedAt(java.time.LocalDateTime.now());
+        consignmentBalanceRepository.save(balance);
     }
 
     /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */

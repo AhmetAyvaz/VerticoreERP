@@ -203,4 +203,10 @@ public class InvoiceItem {
 
     @Column(name = "is_promotional_gift", nullable = false)
     private Boolean isPromotionalGift = false;
+
+    /** bkz. PROGRESS madde 173 - "Konsinye Sat" akışı: bu kalem, müşteride konsinye olarak bekleyen
+     * (daha önce {@code StockVoucherService} CONSIGNMENT/OUT ile fiilen sevk edilmiş) malı
+     * kapatıyor - onayda depo stoğuna DOKUNULMAZ, yalnızca {@code ConsignmentBalance} düşer. */
+    @Column(name = "is_consignment_settlement", nullable = false)
+    private Boolean isConsignmentSettlement = false;
 }
