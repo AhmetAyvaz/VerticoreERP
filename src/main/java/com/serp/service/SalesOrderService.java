@@ -42,7 +42,6 @@ public class SalesOrderService {
 
     private final SalesOrderRepository orderRepository;
     private final ProductRepository productRepository;
-    private final StockReservationService stockReservationService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
@@ -52,13 +51,13 @@ public class SalesOrderService {
     private final ApprovalWorkflowService approvalWorkflowService;
     private final WorkflowEngine workflowEngine;
     private final OfferOrderLinkService offerOrderLinkService;
+    private final KitComponentService kitComponentService;
 
     private static final String DOC_TYPE = "SALES_ORDER";
 
     public SalesOrderService(
             SalesOrderRepository orderRepository,
             ProductRepository productRepository,
-            StockReservationService stockReservationService,
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
             SalesOrderInvoiceRepository orderInvoiceRepository,
@@ -67,19 +66,20 @@ public class SalesOrderService {
             DocumentPricingService documentPricingService,
             ApprovalWorkflowService approvalWorkflowService,
             WorkflowEngine workflowEngine,
-            OfferOrderLinkService offerOrderLinkService) {
+            OfferOrderLinkService offerOrderLinkService,
+            KitComponentService kitComponentService) {
         this.offerOrderLinkService = offerOrderLinkService;
         this.workflowEngine = workflowEngine;
         this.approvalWorkflowService = approvalWorkflowService;
         this.documentPricingService = documentPricingService;
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
-        this.stockReservationService = stockReservationService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.salesRuleValidationService = salesRuleValidationService;
         this.orderReferenceValidator = orderReferenceValidator;
+        this.kitComponentService = kitComponentService;
     }
 
     public List<SalesOrder> list(Long companyId) {
@@ -282,7 +282,11 @@ public class SalesOrderService {
         for (SalesOrderItem it : order.getItems()) {
             Product p = productById.get(it.getProductId());
             String label = p != null ? p.getProductName() : ("#" + it.getProductId());
-            stockReservationService.reserve(companyId, it.getProductId(), it.getQuantity(), label);
+            // bkz. PROGRESS madde 191 - canlı bulgu (bug-hunting fork'u, 21. tur): kit kalemi
+            // kit'in KENDİ (her zaman 0 olması gereken) stok alanına rezerve ediyordu - bileşenler
+            // hiç rezerve edilmiyordu (aşırı satış riski). kitComponentService.reserve() kit ise
+            // BOM'a göre bileşenlere uygular, değilse davranış AYNI kalır.
+            kitComponentService.reserve(companyId, it.getProductId(), it.getQuantity(), label);
         }
 
         order.setStatus(SalesOrderStatus.APPROVED);
@@ -307,7 +311,7 @@ public class SalesOrderService {
             for (SalesOrderItem it : order.getItems()) {
                 BigDecimal remaining = nz(it.getQuantity()).subtract(nz(it.getDispatchedQuantity()));
                 if (remaining.signum() > 0) {
-                    stockReservationService.release(it.getProductId(), remaining);
+                    kitComponentService.release(it.getProductId(), remaining);
                 }
             }
         }

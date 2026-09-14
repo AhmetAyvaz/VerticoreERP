@@ -42,6 +42,7 @@ public class KitComponentService {
     private final StockLotService stockLotService;
     private final StockLotRepository stockLotRepository;
     private final ObjectMapper objectMapper;
+    private final StockReservationService stockReservationService;
 
     public KitComponentService(
             ProductKitComponentRepository productKitComponentRepository,
@@ -51,7 +52,8 @@ public class KitComponentService {
             WarehouseLocationService warehouseLocationService,
             StockLotService stockLotService,
             StockLotRepository stockLotRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            StockReservationService stockReservationService) {
         this.productKitComponentRepository = productKitComponentRepository;
         this.kitComponentConsumptionRepository = kitComponentConsumptionRepository;
         this.productRepository = productRepository;
@@ -60,6 +62,51 @@ public class KitComponentService {
         this.stockLotService = stockLotService;
         this.stockLotRepository = stockLotRepository;
         this.objectMapper = objectMapper;
+        this.stockReservationService = stockReservationService;
+    }
+
+    /** bkz. PROGRESS madde 191 - canlı bulgu (bug-hunting fork'u, 21. tur): {@link
+     * StockReservationService}'in `reserve`/`release`/`reserveForReversal` metodları kit
+     * kalemlerinde KENDİ (her zaman 0 olması gereken) stok alanına yazılıyordu - iki farklı
+     * Sipariş aynı bileşeni çakışmadan tekrar rezerve edebiliyordu (aşırı satış riski). Bu üç
+     * metod {@link SalesOrderService}/{@code OrderFulfillmentService}'in TÜM SALES yönlü
+     * rezervasyon çağrı noktalarında `stockReservationService` YERİNE kullanılır - kit ise BOM'a
+     * göre bileşenlere (ölçeklenmiş miktarla) uygulanır, değilse doğrudan ürüne (davranış
+     * değişmez). PURCHASE yönü (addOnWay/releaseOnWay) bilinçli olarak KAPSAM DIŞI - kit'in IN
+     * yönünde alınması madde 184'ten beri zaten desteklenmiyor. */
+    public void reserve(Long companyId, Long productId, BigDecimal qty, String productLabel) {
+        Product product = productRepository.findById(productId).orElse(null);
+        if (!isKit(product)) {
+            stockReservationService.reserve(companyId, productId, qty, productLabel);
+            return;
+        }
+        for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(companyId, productId)) {
+            Product component = productRepository.findById(comp.getComponentProductId()).orElse(null);
+            String label = component != null ? component.getProductName() : ("#" + comp.getComponentProductId());
+            stockReservationService.reserve(companyId, comp.getComponentProductId(), comp.getQuantity().multiply(qty), label);
+        }
+    }
+
+    public void release(Long productId, BigDecimal qty) {
+        Product product = productRepository.findById(productId).orElse(null);
+        if (!isKit(product)) {
+            stockReservationService.release(productId, qty);
+            return;
+        }
+        for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(product.getCompanyId(), productId)) {
+            stockReservationService.release(comp.getComponentProductId(), comp.getQuantity().multiply(qty));
+        }
+    }
+
+    public void reserveForReversal(Long productId, BigDecimal qty) {
+        Product product = productRepository.findById(productId).orElse(null);
+        if (!isKit(product)) {
+            stockReservationService.reserveForReversal(productId, qty);
+            return;
+        }
+        for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(product.getCompanyId(), productId)) {
+            stockReservationService.reserveForReversal(comp.getComponentProductId(), comp.getQuantity().multiply(qty));
+        }
     }
 
     /** bkz. sınıf yorumu - {@code componentSerialSelections} kalem üzerinde JSON olarak saklanır

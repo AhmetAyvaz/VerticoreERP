@@ -56,6 +56,7 @@ public class OrderFulfillmentService {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+    private final KitComponentService kitComponentService;
 
     public OrderFulfillmentService(
             SalesOrderRepository salesOrderRepository,
@@ -69,7 +70,8 @@ public class OrderFulfillmentService {
             PurchaseOrderService purchaseOrderService,
             DeliveryNoteRepository deliveryNoteRepository,
             InvoiceDeliveryNoteRepository invoiceDeliveryNoteRepository,
-            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository) {
+            PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository,
+            KitComponentService kitComponentService) {
         this.salesOrderRepository = salesOrderRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.salesOrderDeliveryNoteRepository = salesOrderDeliveryNoteRepository;
@@ -82,6 +84,7 @@ public class OrderFulfillmentService {
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.invoiceDeliveryNoteRepository = invoiceDeliveryNoteRepository;
         this.purchaseInvoiceDeliveryNoteRepository = purchaseInvoiceDeliveryNoteRepository;
+        this.kitComponentService = kitComponentService;
     }
 
     /** bkz. bölüm 10/18 - İrsaliye {@link DeliveryNoteService#approve} ONAYLANDI'ya geçtikten SONRA. */
@@ -125,7 +128,9 @@ public class OrderFulfillmentService {
                     BigDecimal qty = rejected.multiply(
                             dnItem.getUnitMultiplier() == null ? BigDecimal.ONE : dnItem.getUnitMultiplier());
                     oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
-                    stockReservationService.reserveForReversal(oi.getProductId(), qty);
+                    // bkz. PROGRESS madde 191 - kit kalemi bileşenlere göre rezerve edilir/serbest
+                    // bırakılır (bkz. KitComponentService.reserve/release/reserveForReversal).
+                    kitComponentService.reserveForReversal(oi.getProductId(), qty);
                 }
                 salesOrderService.recomputeFulfillmentStatus(order);
                 salesOrderRepository.save(order);
@@ -203,13 +208,13 @@ public class OrderFulfillmentService {
                         oi.setInvoicedQuantity(clamp(nz(oi.getInvoicedQuantity()).add(qty), oi.getQuantity()));
                         if (!fromDeliveryNote) {
                             oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
-                            stockReservationService.release(oi.getProductId(), qty);
+                            kitComponentService.release(oi.getProductId(), qty);
                         }
                     } else {
                         oi.setInvoicedQuantity(max0(nz(oi.getInvoicedQuantity()).subtract(qty)));
                         if (!fromDeliveryNote) {
                             oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
-                            stockReservationService.reserveForReversal(oi.getProductId(), qty);
+                            kitComponentService.reserveForReversal(oi.getProductId(), qty);
                         }
                     }
                 }
@@ -342,12 +347,12 @@ public class OrderFulfillmentService {
             BigDecimal qty = baseQty(dnItem);
             if (sign > 0) {
                 oi.setDispatchedQuantity(clamp(nz(oi.getDispatchedQuantity()).add(qty), oi.getQuantity()));
-                stockReservationService.release(oi.getProductId(), qty);
+                kitComponentService.release(oi.getProductId(), qty);
             } else {
                 oi.setDispatchedQuantity(max0(nz(oi.getDispatchedQuantity()).subtract(qty)));
                 // İrsaliye geri alındı → sipariş hâlâ karşılanmayı bekliyor: rezervasyon geri kurulur
                 // (bkz. PROGRESS madde 129 BUG-4 - taahhüt geri yüklemesi, BLOCK'ta bile koşulsuz).
-                stockReservationService.reserveForReversal(oi.getProductId(), qty);
+                kitComponentService.reserveForReversal(oi.getProductId(), qty);
             }
         }
     }

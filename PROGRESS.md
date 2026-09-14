@@ -4416,6 +4416,55 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğru bölünüyor, iptalde TAMAMEN kaynak depoya geri dönüyor. Tam test suite yeşil (660 test,
     sıfır regresyon).
 
+- [x] **madde 191 — bug-hunting fork'u (21. tur, iki ayrı bulgu): (1) kit satırının SALES yönlü
+      TÜM rezervasyon çağrı noktaları kit'in kendi (her zaman 0 olması gereken) stok alanını
+      rezerve ediyordu, bileşenler hiç rezerve edilmiyordu; (2) `VehicleReconciliationService`
+      lot/seri takipli üründe `stock_lots`'a hiç dokunmuyordu** — **KAPANDI**.
+  - **BUG 1 (KRİTİK) — `SalesOrderService.approve()`/`cancel()` ve `OrderFulfillmentService`'in
+    SALES yönlü 5 çağrı noktası (`applySalesOrder`, `applySalesInvoiceEffect`,
+    `onDeliveryNotePartiallyRejected`), kit kalemi için `StockReservationService.reserve/release/
+    reserveForReversal`'ı DOĞRUDAN kit'in kendi ürün id'sine uyguluyordu.** Kit'in kendi stok
+    alanı (`current_stock`/`qty_reserved`) tasarım gereği HER ZAMAN 0 kalır (madde 184'ten beri) -
+    bu yüzden rezervasyon fiilen HİÇBİR ŞEYE uygulanmıyordu: bileşenler hiç rezerve edilmiyor, iki
+    ayrı sipariş aynı fiziksel bileşeni çakışmadan tekrar tekrar rezerve edebiliyordu (aşırı satış
+    riski - klasik stok modülü/depo bug'ı, doğrudan bu maddenin öncelik alanında).
+  - **BUG 2 (KRİTİK) — `VehicleReconciliationService.reconcile()`, lot/seri takipli üründe
+    company-wide `stock_movements`/`current_stock` düzeltmesi yaparken `stockLotService`'e hiç
+    dokunmuyordu** - madde 185/186/187/188/189/190'ın kapattığı AYNI hata sınıfının van sales
+    (araç bazlı satış) tarafındaki karşılığı: toplam doğru görünse de parti/seri defteri kalıcı
+    olarak yanlış kalıyordu.
+  - **Düzeltme 1**: Yeni `KitComponentService.reserve/release/reserveForReversal(...)` - kit
+    kontrolü yapar, kit değilse `StockReservationService`'e doğrudan (davranış değişmeden) devreder,
+    kit ise BOM bileşenlerini `parentQty × comp.quantity` ile ölçekleyip HER BİRİNİ ayrı ayrı
+    rezerve/serbest bırakır. `SalesOrderService`'in ve `OrderFulfillmentService`'in TÜM SALES yönlü
+    (7) çağrı noktası `StockReservationService`'ten bu yeni sarmalayıcıya taşındı - sipariş
+    yaşam döngüsünün TAMAMI (onay, iptal, irsaliye/faturayla kısmi kapanış, GİB reddi geri alma)
+    boyunca simetri korunuyor, aksi halde bileşen rezervasyonu "sızabilir"di. PURCHASE yönlü 4 çağrı
+    noktası (`addOnWay`/`releaseOnWay`) BİLİNÇLİ olarak dokunulmadı - kit'in PURCHASE (IN) yönü
+    madde 184'ten beri zaten kapsam dışı (bir kit'in "satın alınması" ayrı, çözülmemiş bir iş
+    kuralı kararı gerektirir).
+  - **Düzeltme 2**: `VehicleReconciliationService.reconcile()`'a madde 183/185'in "rastgele seçim
+    yerine açık hata" ilkesiyle tutarlı, YÖN-ASİMETRİK bir çözüm eklendi: EKSİK (discrepancy>0,
+    stoktan düşülen) yönde hangi partiden düşüleceği belirsiz olsa da FEFO ile otomatik düşüm
+    güvenlidir (İrsaliye/Fatura'daki "seçilmezse FEFO" ile aynı ilke) - `stockLotService.issue(...,
+    null)` eklendi. FAZLA (discrepancy<0, stoğa eklenen) yönde ise hangi partiye/seriye ait olduğu
+    bilinmediğinden kaynaksız bir "hayalet" lot/seri OLUŞTURULMAZ - bunun yerine
+    `BusinessRuleViolationException` ile açık, yönlendirici bir hata fırlatılır (kullanıcı Stok
+    Fişi/Sayım Fazlası ekranından GERÇEK bir lot/seri belirterek düzeltmeye yönlendirilir).
+  - **Not (bilinçli kapsam dışı)**: `PosReceiptService` (`/api/sales/pos-receipts`) aynı
+    "`stockLotService` hiç kullanılmıyor" deseninin BAŞKA bir örneği olarak fork tarafından
+    işaretlendi, canlı frontend çağrıları da doğrulandı (`PosReceiptsPage.tsx`, `OkcPage.tsx`) -
+    henüz canlı tekrarlanmadı/kapatılmadı, sonraki bir tur için not düşüldü.
+  - Yeni test (`Madde191KitReservationAndVehicleLotTest`, 3 senaryo): kit siparişi onayında
+    kit'in kendi rezervasyonu 0 kalıyor, bileşen doğru ölçekle (3×2=6) rezerve ediliyor, iptalde
+    0'a dönüyor; lot takipli üründe araç mutabakatı eksiği FEFO ile `stock_lots`'a yansıyor; aynı
+    üründe fazlası `BusinessRuleViolationException` ile reddediliyor, `current_stock`/`stock_lots`
+    hiç değişmiyor. Tam test suite: 663 test, 1 hata (madde 191'in dokunduğu 4 dosyadan hiçbiriyle
+    ilgisiz, ortak dev DB'deki `INV_ALLOW_NEGATIVE_STOCK` parametresinin canlı değeri (`ALLOW`) ile
+    katalogdaki kodlanmış varsayılanı (`WARN_AND_ALLOW`) arasındaki önceden var olan bir ortam
+    farkı - `ParameterCatalogConsistencyTest`, bu maddenin kendi 3 yeni testi dahil sıfır
+    regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
