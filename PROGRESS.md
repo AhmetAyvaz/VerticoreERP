@@ -3934,6 +3934,41 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     düşürmüyor + bakiyeyi doğru kapatıyor; yetersiz bakiye reddediliyor; iptal depoya değil
     bakiyeye geri dönüyor). Tam test suite 620 → 623 yeşil, frontend `tsc` temiz.
 
+- [x] **madde 174 — bug-hunting fork'u (5. tur): Satış Faturası formunda depo seçimi hiç yoktu -
+      Sayım modülünü, depo-bazlı maliyeti ve lokasyon senkronunu sessizce bozuyordu** — **KAPANDI**.
+  - **BUG — `SalesInvoiceFormPage.tsx`'te `warehouseId` alanına hiç dokunulmuyordu** (tüm dosyada
+    sıfır referans) - doğrudan (İrsaliyesiz) oluşturulan HER fatura `warehouse_id=NULL`
+    kaydediyordu. Canlı DB kanıtı: COMPANY=1'in 116 Satış Faturasından 79'u `warehouse_id IS
+    NULL` (şirketin 30 gerçek deposu var, tek-depo varsayımı DEĞİL). `PurchaseInvoiceService`
+    bunun tersini yapıyor (GİB onayında depo boşsa reddediyor) - asimetrik, yalnızca Satış
+    tarafında. Sonuç zinciri: `stock_movements.warehouse_id=NULL` olan satırlar,
+    `StockCountingService.complete()`'in Sayım'daki "sistem miktarı"nı hesaplarken kullandığı
+    AYNI `StockMovementRepository#sumBalanceByWarehouse` sorgusuna hiç girmiyor (SQL eşitlik
+    filtresi NULL'ı hariç tutar) - yani bu satışlar depo-bazlı deftere HİÇ yansımıyordu.
+    Canlı kanıt: bir üründen depoya 20 adet açılış girildi, warehouse'suz bir fatura ile 10 adet
+    satıldı (current_stock doğru 20→10), ama o deponun sistem miktarı hâlâ 20 görünüyordu - bir
+    Sayım bu depoda şu an çalıştırılsa hayali 10 birimlik "Sayım Eksiği" bulur; onaylanırsa
+    (Sayım modülünün kendi tasarlanmış akışı, COUNT_DIFF fişiyle GERÇEK `recordOut`) doğru
+    10'u tekrar (10→0) düşürüp gerçek bakiyeyi hayali bir farkla bozardı. Aynı kök neden madde
+    171'in yeni depo-bazlı maliyet (`StockCostService.recordInbound`) ve lokasyon senkron
+    (`WarehouseLocationService.adjustBalanceIfLocationRequired`) kodunu da sessizce (çökmeden,
+    ama yanlış) atlıyordu - `warehouseId==null` guard'ları var ama bu satışlar hiç
+    hesaba katılmıyordu.
+  - **Düzeltme**: `SalesInvoiceFormPage.tsx`'e (kod tabanının her yerinde kurulu
+    `useFieldDefinitions`/`isFieldActive`/`isFieldRequired` deseniyle, varsayılan aktif+zorunlu-
+    değil - hiçbir şirketi kırmadan) bir Depo seçici eklendi; `editId` ile yüklemede VE
+    prefill akışında (`DeliveryNoteListPage.tsx`'in "Faturalaştır"ı zaten `prefillInvoice
+    .warehouseId` GÖNDERİYORDU ama form bunu hiç okumuyordu - bu da aynı kökten ikinci bir
+    sessiz kayıp; artık okunuyor) doğru şekilde doldurulup geri gönderiliyor.
+  - **Kapsam kararı**: geçmiş `warehouse_id=NULL` faturalar İÇİN geriye dönük bir düzeltme
+    YAPILMADI (hangi deponun doğru olduğu artık bilinemez - riskli bir tahmin olurdu); yalnızca
+    yeni oluşturulan faturalar için ileriye dönük düzeltildi. Satın Alma tarafı (zaten backend'de
+    ayrı bir zorunluluk mekanizması olduğundan) bu FAZ'ın kapsamı dışında bırakıldı.
+  - Backend kodu DEĞİŞMEDİ (alan zaten `InvoiceDto`/`SalesInvoiceController`'da vardı, yalnızca
+    FE hiç göndermiyordu) - yeni bir backend testi gerekmedi, `tsc` temiz. **Not**: bu oturumda
+    Chrome uzantısı bağlı olmadığından yeni Depo seçicisi tarayıcıda GÖRSEL olarak
+    doğrulanamadı - kullanıcının Satış Faturası formunu açıp kontrol etmesi önerilir.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

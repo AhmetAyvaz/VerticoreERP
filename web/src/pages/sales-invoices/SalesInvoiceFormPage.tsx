@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { calculatePricingBatch, pricingSnapshotFields } from '../../api/pricing'
-import type { Customer, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product } from '../../api/types'
+import type { Customer, Invoice, InvoiceItem, PartyAddress, PricingLineResult, Product, Warehouse } from '../../api/types'
 import { PricingBadges } from '../../components/pricing/PricingBadges'
 import { PricingDetailModal } from '../../components/pricing/PricingDetailModal'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
@@ -159,6 +159,14 @@ export function SalesInvoiceFormPage() {
   const [products, setProducts] = useState<Product[]>([])
 
   const [customerId, setCustomerId] = useState<number | ''>('')
+  // bkz. PROGRESS madde 174 - canlı bulgu (bug-hunting fork'u): bu formda depo seçimi hiç yoktu -
+  // her doğrudan fatura warehouse_id=NULL kaydediyordu; bu da Sayım modülünün depo-bazlı sistem
+  // miktarını (StockMovementRepository#sumBalanceByWarehouse), madde 171'in depo-bazlı maliyet ve
+  // lokasyon senkronunu SESSİZCE atlıyordu (current_stock doğru güncellenirken depo-bazlı
+  // defterler bu satışı hiç görmüyordu) - Sayım'da hayali fazlalık/eksik ve olası İKİNCİ bir
+  // stok düşümüne yol açabiliyordu.
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [warehouseId, setWarehouseId] = useState<number | ''>('')
   const [billingAddresses, setBillingAddresses] = useState<PartyAddress[]>([])
   const [billingAddressId, setBillingAddressId] = useState<number | ''>('')
   const [paymentType, setPaymentType] = useState<'CASH' | 'CREDIT'>('CREDIT')
@@ -216,6 +224,7 @@ export function SalesInvoiceFormPage() {
   useEffect(() => {
     if (!prefill) return
     setCustomerId(prefill.customerId ?? '')
+    setWarehouseId(prefill.warehouseId ?? '')
     setPaymentType(prefill.paymentType ?? 'CREDIT')
     setInvoiceDate(prefill.invoiceDate || todayLocalDate())
     setInvoiceProfile(prefill.invoiceProfile ?? '')
@@ -234,6 +243,7 @@ export function SalesInvoiceFormPage() {
 
   useEffect(() => {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     // bkz. GÖREV bölüm 3.C.2 - pasif kategorideki urunler YENI fatura olusturma
     // ekranindaki secimden gizlenir (gecmis kayitlar etkilenmez, ProductListPage
     // bu parametreyi hic gondermez).
@@ -257,6 +267,7 @@ export function SalesInvoiceFormPage() {
     apiClient.get<Invoice>(`/api/sales/invoices/${editId}`).then((res) => {
       const inv = res.data
       setCustomerId(inv.customerId ?? '')
+      setWarehouseId(inv.warehouseId ?? '')
       setBillingAddressId(inv.billingAddressId ?? '')
       setPaymentType(inv.paymentType ?? 'CREDIT')
       setInvoiceDate(inv.invoiceDate)
@@ -366,6 +377,8 @@ export function SalesInvoiceFormPage() {
 
   const customerIdActive = isFieldActive(fields, 'customer_id')
   const customerIdRequired = isFieldRequired(fields, 'customer_id')
+  const warehouseIdActive = isFieldActive(fields, 'warehouse_id')
+  const warehouseIdRequired = isFieldRequired(fields, 'warehouse_id')
   const paymentTypeActive = isFieldActive(fields, 'payment_type')
   const productIdActive = isFieldActive(fields, 'product_id')
   const productIdRequired = isFieldRequired(fields, 'product_id')
@@ -719,6 +732,7 @@ export function SalesInvoiceFormPage() {
     try {
       const payload = {
         customerId: customerIdActive ? customerId || undefined : undefined,
+        warehouseId: warehouseIdActive ? warehouseId || undefined : undefined,
         billingAddressId: billingAddressIdActive ? billingAddressId || undefined : undefined,
         invoiceDate,
         dueDate: dueDate || undefined,
@@ -912,6 +926,23 @@ export function SalesInvoiceFormPage() {
                       {customers.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.companyName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {warehouseIdActive && (
+                  <label>
+                    Depo{warehouseIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                    <select
+                      value={warehouseId}
+                      onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}
+                      required={warehouseIdRequired}
+                    >
+                      <option value="">Seciniz</option>
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.warehouseName}
                         </option>
                       ))}
                     </select>
