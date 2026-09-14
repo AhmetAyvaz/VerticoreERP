@@ -4390,6 +4390,32 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Satın Alma Faturası iptal edilince hem `current_stock` hem `stock_lots` sıfıra dönüyor. Tam
     test suite yeşil (659 test, sıfır regresyon).
 
+- [x] **madde 190 — bug-hunting fork'u (20. tur, sistematik grep taraması + canlı doğrulama):
+      (deprecated) "Depo Transfer Fişi" özelliği lot takipli üründe `stock_lots`'a HİÇ
+      dokunmuyordu - ne transfer anında ne iptalde** — **KAPANDI**.
+  - Bu turda önce sistematik bir tarama yapıldı: kod tabanındaki HER `stockMovementService
+    .recordIn(`/`recordOut(` çağrı noktası (34 adet), yanında bir `stockLotService` çağrısı olup
+    olmadığına göre kontrol edildi. Altı dosyada hiç `stockLotService` kullanımı yoktu; canlı en
+    öncelikli aday doğrulandı: `StockTransferService` - `StockVoucherService`'in `TRANSFER`
+    tipinden (madde 169/188'de zaten düzeltilmiş) TAMAMEN AYRI, paralel bir eski özellik
+    (`@Deprecated` - "yeni UI çağırmaz", Merkezi Stok Fişleri Konsolu'na taşınmış, yalnızca geriye
+    dönük uyumluluk için canlıda tutuluyor).
+  - **BUG — `StockTransferService.create()` VE `cancel()`'in ikisi de lot takipli üründe
+    `stockLotService`'e hiç referans vermiyordu.** Canlı kanıt (fork): lot takipli üründe 10 birim
+    kaynak depoda; `POST /api/inventory/stock-transfers` ile 4 birim hedef depoya transfer edildi
+    → `stock_movements`/`products.current_stock` doğru, ama `stock_lots` TEK bir satır olarak
+    kaynak depoda 10 kalmaya devam etti - hedef depoda parti için hiç satır oluşmadı (transferin
+    KENDİSİ zaten yanlıştı, iptal beklemeden).
+  - **Düzeltme**: `StockTransferItem`'a (yeni migration V178) `lotNo`/`expiryDate` alanları
+    eklendi (bu özellik daha önce hiç lot alanı taşımıyordu). `create()`'e `StockVoucherService`nin
+    `TRANSFER` deseniyle (madde 169/188) birebir aynı mantık eklendi: kaynaktan `stockLotService
+    .issue()` ile GERÇEKTEN tüketilen parti hedefe `receive()` ile aynen yazılır, hangi parti
+    taşındığı kalemde saklanır. `cancel()`'e de AYNI simetrik geri alma eklendi (madde 188'in
+    TRANSFER iptali deseniyle birebir).
+  - Yeni test (`Madde190StockTransferLotTest`, 1 senaryo): transfer ANINDA lot iki depo arasında
+    doğru bölünüyor, iptalde TAMAMEN kaynak depoya geri dönüyor. Tam test suite yeşil (660 test,
+    sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

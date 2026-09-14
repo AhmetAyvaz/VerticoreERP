@@ -15,4 +15,8 @@ public class StockTransferItemDto {
     private String unit;
     private BigDecimal quantity;
     private BigDecimal unitCost;
+    /** bkz. PROGRESS madde 190 - lot takipli üründe kullanıcının seçtiği Lot No (boş = FEFO);
+     * yanıtta GERÇEKTEN taşınan parti ile doldurulur (salt-okunur değil - girişte de kullanılır). */
+    private String lotNo;
+    private java.time.LocalDate expiryDate;
 }

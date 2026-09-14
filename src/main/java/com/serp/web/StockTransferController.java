@@ -122,6 +122,8 @@ public class StockTransferController {
             itemDto.setProductId(item.getProductId());
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitCost(item.getUnitCost());
+            itemDto.setLotNo(item.getLotNo());
+            itemDto.setExpiryDate(item.getExpiryDate());
             productRepository.findById(item.getProductId()).ifPresent(p -> {
                 itemDto.setStockCode(p.getStockCode());
                 itemDto.setProductName(p.getProductName());

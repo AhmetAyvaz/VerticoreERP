@@ -43,18 +43,21 @@ public class StockTransferService {
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
     private final DocumentNumberingService documentNumberingService;
+    private final StockLotService stockLotService;
 
     public StockTransferService(
             StockTransferRepository stockTransferRepository,
             WarehouseRepository warehouseRepository,
             ProductRepository productRepository,
             StockMovementService stockMovementService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            StockLotService stockLotService) {
         this.stockTransferRepository = stockTransferRepository;
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
         this.documentNumberingService = documentNumberingService;
+        this.stockLotService = stockLotService;
     }
 
     @Transactional
@@ -103,6 +106,7 @@ public class StockTransferService {
             item.setProductId(product.getId());
             item.setQuantity(itemDto.getQuantity());
             item.setUnitCost(unitCost);
+            item.setLotNo(itemDto.getLotNo());
             items.add(item);
         }
         transfer.getItems().addAll(items);
@@ -119,6 +123,22 @@ public class StockTransferService {
             stockMovementService.recordIn(
                     companyId, item.getProductId(), targetWarehouse.getId(), StockMovementType.TRANSFER_IN,
                     saved.getId(), item.getQuantity(), item.getUnitCost());
+            // bkz. PROGRESS madde 190 - canlı bulgu (bug-hunting fork'u, 20. tur): bu servis lot
+            // takipli üründe stock_lots'a hiç dokunmuyordu - şirket geneli toplam ve stok
+            // hareketleri doğru olsa da hangi depoda hangi partinin olduğu asla güncellenmiyordu
+            // (StockVoucherService'in TRANSFER tipinde madde 169/188'de zaten uygulanan deseni
+            // burada da uygular - kaynaktan tüketilen parti hedefe AYNEN yazılır).
+            Product transferredProduct = productRepository.findById(item.getProductId()).orElse(null);
+            if (stockLotService.isTracked(transferredProduct)) {
+                var consumed = stockLotService.issue(companyId, transferredProduct, sourceWarehouse.getId(),
+                        item.getQuantity(), item.getLotNo());
+                if (!consumed.isEmpty()) {
+                    item.setLotNo(consumed.get(0).lotNo());
+                    item.setExpiryDate(consumed.get(0).expiryDate());
+                }
+                stockLotService.receive(companyId, transferredProduct, targetWarehouse.getId(), item.getQuantity(),
+                        item.getLotNo(), null, null, item.getExpiryDate(), null);
+            }
         }
 
         return saved;
@@ -144,6 +164,17 @@ public class StockTransferService {
             stockMovementService.recordOut(
                     companyId, item.getProductId(), transfer.getTargetWarehouseId(), StockMovementType.TRANSFER_IPTAL,
                     transfer.getId(), item.getQuantity(), item.getUnitCost());
+            // bkz. PROGRESS madde 190 - canlı bulgu: create()'in AYNI eksikliği iptalde de vardı -
+            // GERÇEKTEN taşınan parti (item.getLotNo()/getExpiryDate(), create() anında yazıldı)
+            // hedeften geri çekilip kaynağa yazılır.
+            Product transferredProduct = productRepository.findById(item.getProductId()).orElse(null);
+            if (stockLotService.isTracked(transferredProduct)) {
+                var movedBack = stockLotService.issue(companyId, transferredProduct, transfer.getTargetWarehouseId(),
+                        item.getQuantity(), item.getLotNo());
+                String restoredLotNo = !movedBack.isEmpty() ? movedBack.get(0).lotNo() : item.getLotNo();
+                stockLotService.receive(companyId, transferredProduct, transfer.getSourceWarehouseId(), item.getQuantity(),
+                        restoredLotNo, null, null, item.getExpiryDate(), null);
+            }
         }
         transfer.setStatus(StockTransferStatus.CANCELLED);
         return stockTransferRepository.save(transfer);
