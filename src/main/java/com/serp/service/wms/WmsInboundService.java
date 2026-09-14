@@ -19,6 +19,7 @@ import com.serp.repository.WmsInboundHeaderRepository;
 import com.serp.repository.WmsInboundItemRepository;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.DocumentNumberGenerator;
+import com.serp.service.OrderReferenceValidator;
 import com.serp.service.StockLotService;
 import com.serp.service.StockMovementService;
 import com.serp.service.WarehouseLocationService;
@@ -56,6 +57,7 @@ public class WmsInboundService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ProductRepository productRepository;
     private final StockLotService stockLotService;
+    private final OrderReferenceValidator orderReferenceValidator;
 
     public WmsInboundService(
             WmsInboundHeaderRepository headerRepository,
@@ -68,7 +70,8 @@ public class WmsInboundService {
             ProductBarcodeRepository productBarcodeRepository,
             DocumentNumberGenerator documentNumberGenerator,
             ProductRepository productRepository,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            OrderReferenceValidator orderReferenceValidator) {
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -80,6 +83,7 @@ public class WmsInboundService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.productRepository = productRepository;
         this.stockLotService = stockLotService;
+        this.orderReferenceValidator = orderReferenceValidator;
     }
 
     // ─────────────────────────────── sorgular ───────────────────────────────
@@ -107,6 +111,8 @@ public class WmsInboundService {
         if (items == null || items.isEmpty()) {
             throw new BusinessRuleViolationException("Fişte en az bir kalem olmalıdır.");
         }
+        orderReferenceValidator.requireProducts(companyId,
+                items.stream().map(WmsInboundItem::getProductId).toList());
         draft.setId(null);
         draft.setCompanyId(companyId);
         draft.setCreatedBy(userId);

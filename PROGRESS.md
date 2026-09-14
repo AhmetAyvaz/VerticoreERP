@@ -4152,6 +4152,30 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     çalıştığı (regresyon olmadığı) doğrulandı. `ReturnController.create()`'in canlı reddi ayrıca
     gerçek backend'e karşı curl ile doğrulandı. Tam test suite yeşil (635 test, sıfır regresyon).
 
+- [x] **madde 182 — bug-hunting fork'u (12. tur): WMS Mal Kabul/Sevkiyat pasif ürün kontrolünden
+      habersizdi + seri no takipli üründe aynı seri no'ya mükerrer mal kabulü yapılabiliyordu** —
+      **KAPANDI** (kullanıcı önerilen düzeltmeleri onayladı).
+  - **BUG 1 — `WmsInboundService.create()`/`WmsOutboundService.create()` madde 181'de eklenen
+    `OrderReferenceValidator.requireProducts(...)` kontrolünü hiç çağırmıyordu.** Canlı kanıt
+    (fork): pasif bir ürün WMS Mal Kabul akışından (create→scan→complete) sorunsuzca geçti, gerçek
+    stok (`products.current_stock`) 0→5 arttı.
+  - **BUG 2 — `StockLotService.receive()`, seri no takipli (`trackingType=SERIAL`) üründe
+    LOT/LOT_EXPIRY'nin "aynı satıra topla" mantığını aynen uyguluyordu.** Bir seri no fiziksel TEK
+    bir birimi temsil eder; aynı seri no hâlâ stokta (`qtyOnHand>0`) iken tekrar mal kabulü
+    edilmesi mantıksal bir çelişkidir. Canlı kanıt (fork): aynı seri no iki ayrı WMS Mal Kabul
+    fişiyle okutuldu, `stock_lots.qty_on_hand=2` oluştu (fiziksel olarak imkânsız, seri bazlı
+    izlenebilirliği kırar).
+  - **Düzeltme**: (1) `OrderReferenceValidator` her iki WMS servisine de enjekte edildi,
+    `create()`'in kalem-boş kontrolünden hemen sonra aynı `requireProducts(...)` çağrısı eklendi
+    (Sipariş/Fatura/madde 181 ile AYNI hata mesajı). (2) `StockLotService.receive()`, SERIAL
+    tipinde `findIdentity(...)` sonucu mevcut bir lot bulunmuşsa VE `qtyOnHand>0` ise
+    `BusinessRuleViolationException` fırlatır ("seri no zaten stokta - mükerrer mal kabulü
+    yapılamaz"). Seri daha önce tamamen tüketilmişse (`qtyOnHand=0` — örn. satış sonrası iade ile
+    depoya dönüş) aynı seri no'ya tekrar giriş BİLİNÇLİ OLARAK hâlâ izinlidir (meşru senaryo).
+  - Yeni test (`Madde182WmsAndSerialGuardTest`, 4 senaryo): WMS Mal Kabul + Sevkiyat pasif ürünle
+    reddediliyor; aynı seri no ikinci kez (qtyOnHand>0 iken) reddediliyor; qtyOnHand=0'a düşmüş bir
+    seriye tekrar giriş hâlâ izinli. Tam test suite yeşil (639 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

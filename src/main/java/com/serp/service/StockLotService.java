@@ -58,8 +58,19 @@ public class StockLotService {
             throw new BusinessRuleViolationException(
                     product.getProductName() + ": SKT takipli ürün - mal kabulünde Son Kullanma Tarihi zorunlu.");
         }
-        StockLot lot = stockLotRepository
-                .findIdentity(companyId, product.getId(), warehouseId, blankToNull(lotNo), blankToNull(serialNo))
+        // bkz. PROGRESS madde 182 - canlı bulgu (bug-hunting fork'u): seri no tek bir fiziksel
+        // birimi temsil eder, LOT/LOT_EXPIRY'nin aksine "aynı satıra topla" davranışı burada
+        // YANLIŞ - aynı seri no hâlâ stokta (qtyOnHand>0) iken tekrar mal kabulü mükerrer fiziksel
+        // birim anlamına gelir ve reddedilir. Seri daha önce tüketilmişse (qtyOnHand=0, örn. satış
+        // sonrası iade ile depoya dönüş) aynı seri no'ya tekrar giriş MEŞRUDUR.
+        var existingLot = stockLotRepository
+                .findIdentity(companyId, product.getId(), warehouseId, blankToNull(lotNo), blankToNull(serialNo));
+        if ("SERIAL".equals(type) && existingLot.isPresent() && nz(existingLot.get().getQtyOnHand()).signum() > 0) {
+            throw new BusinessRuleViolationException(
+                    product.getProductName() + ": seri no '" + serialNo + "' zaten stokta - aynı seri no ile "
+                            + "mükerrer mal kabulü yapılamaz.");
+        }
+        StockLot lot = existingLot
                 .orElseGet(() -> {
                     StockLot l = new StockLot();
                     l.setCompanyId(companyId);
