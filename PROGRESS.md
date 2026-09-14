@@ -4586,6 +4586,36 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     reddediliyor; fatura iptalinde depo stoğuna dokunulmadan bakiye geri ekleniyor. Tam test suite
     yeşil (madde 192/193'ten devam, sıfır regresyon).
 
+- [x] **madde 195 — bug-hunting fork'u (24. tur): Short-Close (Kısa Kapama) fiziksel stoğa "etkisi
+      yoktur" diye belgelenmişti ama bu YANLIŞTI - onaylı bir siparişin kalemini kısa-kapamak
+      kalan rezervasyonu HİÇ serbest bırakmıyordu (kalıcı "hayalet rezervasyon")** — **KAPANDI**.
+  - **BUG (YÜKSEK) — `ShortCloseService.shortCloseOrderLine`/`shortCloseOrder`, `line.setShortClosed
+    (true)` yazıp `recomputeFulfillmentStatus`'u çağırıyordu ama `SalesOrderService.approve()`'un
+    onayda koyduğu rezervasyonu (`kitComponentService.reserve`) HİÇ geri almıyordu.** Sınıfın kendi
+    javadoc'u "Fiziksel stok ETKİSİ YOKTUR" diyordu - yanlış varsayım, madde 191'den beri her onaylı
+    sipariş kalemi sevk edilmemiş miktar kadar `qty_reserved`'ı bloke eder. Canlı kanıt (fork):
+    sipariş onaylandı (`qty_reserved` 0→10), hiç sevkiyat yapılmadan kalem kısa-kapatıldı → sipariş
+    "TAMAMLANDI" (FULFILLED) görünüyor, kalan miktar 0 gösteriliyor, ama `qty_reserved` **10'da
+    kalıcı sabit kaldı** - `availableStock = current_stock - qty_reserved` kalıcı olarak gerçek
+    durumdan düşük çıkıyor, başka siparişler gerçekte müsait olan stoğu "yetersiz" görebiliyordu.
+    Kurtarmanın tek (iş akışı dışı) yolu FULFILLED siparişi manuel `cancel()` etmekti.
+  - **Düzeltme**: `SalesOrderService.cancel()`'daki AYNI "remaining = quantity - dispatchedQuantity"
+    simetrisi eklendi - kısa-kapamada bu miktar `kitComponentService.release()` ile serbest
+    bırakılır (kit-farkındalığı madde 191'den miras); geri açmada (reopen, `close=false`) AYNI
+    miktar `kitComponentService.reserve()` ile yeniden rezerve edilir. İki koruma eklendi: (1)
+    sipariş hiç onaylanmamışsa (rezervasyon hiç yapılmamışsa) veya kalem zaten istenen durumdaysa
+    (idempotent - iki kez aynı yöne kısa-kapama/açma) hiç dokunulmaz - `qty_reserved` ürün-bazlı
+    TEK bir sayaç olduğundan (sipariş-bazlı değil) gereksiz bir release/reserve bu ürünü paylaşan
+    BAŞKA siparişlerin rezervasyonunu bozardı; (2) `SalesOrderService.cancel()` artık zaten
+    kısa-kapatılmış kalemleri (`it.isShortClosed()`) rezervasyon döngüsünde ATLAR - aksi halde
+    kısa-kapanmış BİR sipariş sonradan iptal edilirse aynı miktar İKİNCİ KEZ release edilir, bu da
+    (floor-at-zero koruması olsa bile) aynı ürünü paylaşan başka siparişlerin geçerli rezervasyonunu
+    yanlışlıkla düşürebilirdi.
+  - Yeni test (`Madde195ShortCloseReservationTest`, 3 senaryo): sevkiyatsız kısa-kapama tam
+    rezervasyonu serbest bırakıyor; geri açma aynı miktarı yeniden rezerve ediyor; kısa-kapatılmış
+    BİR siparişin iptali, AYNI ürünü rezerve eden BAŞKA bir siparişin rezervasyonuna dokunmuyor
+    (double-release guard). Tam test suite doğrulandı, sıfır regresyon.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

@@ -309,6 +309,13 @@ public class SalesOrderService {
                 || order.getStatus() == SalesOrderStatus.FULFILLED;
         if (hadReservation) {
             for (SalesOrderItem it : order.getItems()) {
+                // bkz. PROGRESS madde 195 - canlı bulgu: kısa-kapatılmış (shortClosed) bir kalemin
+                // kalan rezervasyonu ShortCloseService tarafından ZATEN serbest bırakılmıştı -
+                // burada TEKRAR release edilirse qty_reserved ürün-bazlı TEK sayaç olduğundan bu
+                // ürünü paylaşan BAŞKA siparişlerin GEÇERLİ rezervasyonu yanlışlıkla düşürülür.
+                if (it.isShortClosed()) {
+                    continue;
+                }
                 BigDecimal remaining = nz(it.getQuantity()).subtract(nz(it.getDispatchedQuantity()));
                 if (remaining.signum() > 0) {
                     kitComponentService.release(it.getProductId(), remaining);
