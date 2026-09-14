@@ -668,6 +668,16 @@ public class PurchaseInvoiceService {
                         lineUnitCostInTry(invoice, item));
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
+                // bkz. PROGRESS madde 189 - canlı bulgu (bug-hunting fork'u, 19. tur): madde 188'in
+                // TRANSFER iptalinde düzelttiği AYNI hata sınıfı burada da vardı - confirmEfatura()
+                // mal kabulde stockLotService.receive() ile parti KAYDEDİYORDU ama bu reversal
+                // (fatura iptali) bunun simetriğini (issue) hiç çağırmıyordu; company-wide toplam
+                // doğru düşse de stock_lots'ta hayalet bir parti kalıcı olarak kalıyordu.
+                Product cancelledProduct = productRepository.findById(item.getProductId()).orElse(null);
+                if (stockLotService.isTracked(cancelledProduct)) {
+                    stockLotService.issue(invoice.getCompanyId(), cancelledProduct, invoice.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
+                }
             }
         } else if (deferredToWms) {
             wmsStagingGateService.cancelLinkedWmsDrafts(

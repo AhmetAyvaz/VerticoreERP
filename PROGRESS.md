@@ -4370,6 +4370,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     arasında doğru bölünüyor, iptal sonrası lot TAMAMEN kaynak depoya geri dönüyor, hedef depoda
     hiç kalmıyor. Tam test suite yeşil (658 test, sıfır regresyon).
 
+- [x] **madde 189 — bug-hunting fork'u (19. tur): madde 188'in TRANSFER iptalinde düzelttiği AYNI
+      hata sınıfı - onaylı bir Satın Alma Faturası iptal edilince lot/seri takipli üründe
+      `stock_lots` hiç güncellenmiyordu** — **KAPANDI**.
+  - **BUG — `PurchaseInvoiceService.cancelApproved()`'ın reversal döngüsü, `confirmEfatura()`'ın
+    mal kabulde çağırdığı `stockLotService.receive(...)`'ın simetriğini (`issue`) hiç
+    çağırmıyordu** - yalnızca `stockMovementService.recordOut` (şirket geneli toplam) ve
+    `warehouseLocationService` (adresli lokasyon) geri alınıyordu. Canlı kanıt (fork): lot takipli
+    ürün için onaylı+GİB onaylı Satın Alma Faturası ile 10 birim mal kabul edildi (`stock_lots`
+    doğru 10), fatura iptal edilince `products.current_stock` doğru 0'a döndü (şirket geneli
+    toplam yanıltıcı şekilde doğru göründüğünden bug gizli kalıyordu) AMA `stock_lots` HİÇ
+    DEĞİŞMEDİ - hâlâ 10 gösteriyordu (satın alınmamış bir partinin hayalet olarak var olması).
+  - **Düzeltme**: `cancelApproved()`'ın reversal döngüsüne, lot/seri takipli üründe `stockLotService
+    .issue(companyId, product, warehouseId, qty, item.getLotNo(), item.getSerialNo())` çağrısı
+    eklendi (`confirmEfatura`'nın receive() çağrısının simetriği). `cancelBeforeGibSend()` (GİB
+    onayından ÖNCE iptal) ayrıca kontrol edildi - stok GİB onayına (confirmEfatura) ertelendiğinden
+    o yolda zaten hiç stok hareketi YOK, bu bug'dan etkilenmiyor (değişiklik gerekmedi).
+  - Yeni test (`Madde189PurchaseInvoiceCancelLotTest`, 1 senaryo): onaylı+GİB onaylı bir lot takipli
+    Satın Alma Faturası iptal edilince hem `current_stock` hem `stock_lots` sıfıra dönüyor. Tam
+    test suite yeşil (659 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
