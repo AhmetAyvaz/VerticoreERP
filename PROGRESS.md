@@ -3830,9 +3830,13 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     (kod tabanının yerleşik "her servis kendi item tipine özel private baseUnitQuantity"
     kalıbıyla) statik bir yardımcı eklendi, her iki `toXxxItem()` metodu artık bunu kullanıyor.
   - Yeni testler: `Madde134CatchWeightTest#deferredOutboundInvoice_approveUsesPerWarehouseCost_notCompanyWideMixedAverage`
-    (Bug 1), `WmsAutoDraftUnitMultiplierTest` (Bug 2). Canlı backend+DB'de doğrulanmadı (fork'un
-    kapsamı test/kanıt toplamaktı, düzeltme sonrası ayrı bir canlı doğrulama yapılmadı) - tam test
-    suite yeşil, bu yeterli görüldü.
+    (Bug 1), `WmsAutoDraftUnitMultiplierTest` (Bug 2). Tam test suite 612 → 614 yeşil. Canlı
+    backend+DB'de de doğrulandı: Depo A @100/Depo B @20 (karışık ortalama 60) senaryosunda Depo
+    A'dan doğrudan Fatura ile Sevkiyat'a ertelenen satış onaylandığında kalemin `unitCost`'u artık
+    doğru şekilde 100 (60 değil); 3 KOLİ (çarpan=12) ile girilen bir Satın Alma İrsaliyesi Mal
+    Kabul zorunlu bir depoya düşünce, doğan Mal Kabul taslağının `expectedQty`'si artık doğru
+    şekilde 36 (3 değil). Test sırasında geçici değiştirilen `INV_COST_PER_WAREHOUSE` parametresi
+    doğrulama sonunda `false`'a geri alındı.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
