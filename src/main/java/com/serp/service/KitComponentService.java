@@ -155,17 +155,26 @@ public class KitComponentService {
      * (SKT bilgisi oradan çözülür - yeni bir SKT'siz lot oluşturulmaz).
      *
      * <p>bkz. PROGRESS madde 186 - canlı bulgu (bug-hunting fork'u, 16. tur): fatura İPTALİ
-     * (kısmi değil, TAM tersine çevirme) kullanıcıdan yeni bir seçim istemeden - orijinal satışta
-     * {@code sourceItemId} AYNI kalemin id'siyle ({@code SALES_INVOICE}, invoice item id) kaydedilmiş
-     * {@link KitComponentConsumption} satırlarından OTOMATİK çözülür (FEFO'nun birden fazla lota
-     * böldüğü durumlar dahil - her kayıt ayrı ayrı geri yüklenir). Bu otomatik eşleşme yalnızca
-     * çağıranın {@code sourceItemId} olarak SATIŞ ANINDAKİ AYNI kalem id'sini geçtiği durumda
-     * (fatura iptali) bulunur - İade'de {@code sourceItemId} farklı bir tabloya (CreditNoteItem)
-     * ait olduğundan bu otomatik yol hiç eşleşmez, kullanıcı seçimi ZORUNLU kalmaya devam eder. */
+     * (kısmi değil, TAM tersine çevirme) kullanıcıdan yeni bir seçim istemeden - orijinal
+     * {@code consumeOutbound} çağrısının KENDİ kalem id'siyle ({@code originalSourceType},
+     * sourceItemId) kaydettiği {@link KitComponentConsumption} satırlarından OTOMATİK çözülür
+     * (FEFO'nun birden fazla lota böldüğü durumlar dahil - her kayıt ayrı ayrı geri yüklenir). Bu
+     * otomatik eşleşme yalnızca çağıranın {@code sourceItemId} olarak orijinal ÇIKIŞ anındaki AYNI
+     * kalem id'sini geçtiği durumda (belge iptali - fatura/irsaliye/stok fişi kendi kalemini iptal
+     * eder) bulunur - İade'de {@code sourceItemId} farklı bir tabloya (CreditNoteItem) ait
+     * olduğundan bu otomatik yol hiç eşleşmez, kullanıcı seçimi ZORUNLU kalmaya devam eder.
+     *
+     * <p>bkz. PROGRESS madde 187 - canlı bulgu (bug-hunting fork'u, 17. tur): bu otomatik eşleşme
+     * madde 186'da yalnızca {@code SALES_INVOICE} ile hardcode edilmişti - {@code
+     * DeliveryNoteService}/{@code StockVoucherService}'in kendi iptal/ters-kayıt yolları
+     * ({@code reverseStock}/{@code reverseOut}) da AYNI hata sınıfını taşıyordu ve kendi
+     * {@code consumeOutbound} çağrılarını (sırasıyla {@code DELIVERY_NOTE}/{@code STOCK_VOUCHER}
+     * etiketiyle) hiç geri alamıyordu. {@code originalSourceType} artık çağıran tarafından açıkça
+     * geçilir - her servis KENDİ consumeOutbound'unda kullandığı etiketi burada da kullanır. */
     @Transactional
     public void restoreInbound(Long companyId, Long kitProductId, BigDecimal parentQty, Long warehouseId,
             StockMovementType movementType, Long sourceDocumentId, String sourceType, Long sourceItemId,
-            String componentSerialSelectionsJson) {
+            String originalSourceType, String componentSerialSelectionsJson) {
         List<ComponentSerialSelectionDto> selections = parseSelections(componentSerialSelectionsJson);
         Map<Long, ComponentSerialSelectionDto> selectionByComponent = selections.stream()
                 .filter(s -> s.getComponentProductId() != null)
@@ -183,19 +192,20 @@ public class KitComponentService {
             if (stockLotService.isTracked(component)) {
                 ComponentSerialSelectionDto selection = selectionByComponent.get(component.getId());
                 restoreComponentLots(companyId, warehouseId, component, compQty, selection,
-                        sourceType, sourceItemId, kitProductId);
+                        sourceType, sourceItemId, kitProductId, originalSourceType);
             }
         }
     }
 
     private void restoreComponentLots(Long companyId, Long warehouseId, Product component, BigDecimal compQty,
-            ComponentSerialSelectionDto selection, String sourceType, Long sourceItemId, Long kitProductId) {
-        // bkz. sınıf yorumu (madde 186) - önce orijinal satışın KENDİ kalem id'siyle kaydettiği
-        // tüketim satırlarına otomatik eşleşme denenir (fatura iptalinde kullanıcı girdisi
-        // gerektirmez, FEFO'nun birden fazla lota bölmesi dahil doğru şekilde geri alınır).
+            ComponentSerialSelectionDto selection, String sourceType, Long sourceItemId, Long kitProductId,
+            String originalSourceType) {
+        // bkz. sınıf yorumu (madde 186/187) - önce orijinal ÇIKIŞ işleminin KENDİ kalem id'siyle
+        // kaydettiği tüketim satırlarına otomatik eşleşme denenir (belge iptalinde kullanıcı
+        // girdisi gerektirmez, FEFO'nun birden fazla lota bölmesi dahil doğru şekilde geri alınır).
         var exactOriginalConsumptions = kitComponentConsumptionRepository
                 .findBySourceTypeAndSourceItemIdAndKitProductIdAndComponentProductId(
-                        "SALES_INVOICE", sourceItemId, kitProductId, component.getId());
+                        originalSourceType, sourceItemId, kitProductId, component.getId());
         if (!exactOriginalConsumptions.isEmpty()) {
             for (KitComponentConsumption original : exactOriginalConsumptions) {
                 LocalDate expiryDate = null;

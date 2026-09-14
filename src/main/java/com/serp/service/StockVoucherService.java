@@ -578,6 +578,18 @@ public class StockVoucherService {
     }
 
     private void reverseOut(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost) {
+        // bkz. PROGRESS madde 187 - canlı bulgu (bug-hunting fork'u): madde 185/186'nın düzelttiği
+        // AYNI hata sınıfı burada da vardı - kit kalemli onaylı bir OUT yönlü fiş (SCRAP/
+        // COUNT_DIFF-OUT/CONSIGNMENT-OUT/...) iptal edilince kit'in KENDİ stok alanına hayalet
+        // giriş yazılıyor, bileşenler asla geri yüklenmiyordu (madde 184'ün applyOut'taki kit dalı
+        // buraya hiç yansımamıştı).
+        Product cancelledProduct = productRepository.findById(it.getProductId()).orElse(null);
+        if (kitComponentService.isKit(cancelledProduct)) {
+            kitComponentService.restoreInbound(companyId, it.getProductId(), it.getQuantity(), warehouseId,
+                    StockMovementType.VOUCHER_IPTAL, sourceId, "STOCK_VOUCHER_CANCEL", it.getId(), "STOCK_VOUCHER",
+                    it.getComponentSerialSelectionsJson());
+            return;
+        }
         stockMovementService.recordIn(companyId, it.getProductId(), warehouseId,
                 StockMovementType.VOUCHER_IPTAL, sourceId, it.getQuantity(), cost);
         // bkz. PROGRESS madde 171 - applyOut'ta düşülen "GENEL" lokasyon bakiyesi, iptalde

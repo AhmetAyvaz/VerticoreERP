@@ -327,6 +327,18 @@ public class DeliveryNoteService {
     private void reverseStock(DeliveryNote deliveryNote) {
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
             if (deliveryNote.getDirection() == Direction.SALES) {
+                // bkz. PROGRESS madde 187 - canlı bulgu (bug-hunting fork'u): madde 185/186'nın
+                // düzelttiği AYNI hata sınıfı burada da vardı - kit kalemli bir SALES irsaliyesi
+                // iptal/reddedilince kit'in KENDİ stok alanına hayalet giriş yazılıyor, bileşenler
+                // asla geri yüklenmiyordu (madde 184'ün applyStock'taki kit dalı buraya hiç
+                // yansımamıştı).
+                Product cancelledProduct = productRepository.findById(item.getProductId()).orElse(null);
+                if (kitComponentService.isKit(cancelledProduct)) {
+                    kitComponentService.restoreInbound(deliveryNote.getCompanyId(), item.getProductId(), baseUnitQuantity(item),
+                            deliveryNote.getWarehouseId(), StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(),
+                            "DELIVERY_NOTE_CANCEL", item.getId(), "DELIVERY_NOTE", item.getComponentSerialSelectionsJson());
+                    continue;
+                }
                 stockMovementService.recordIn(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());

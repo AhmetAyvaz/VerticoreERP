@@ -157,7 +157,7 @@ public class ReturnService {
                         // tam simetriği).
                         kitComponentService.restoreInbound(creditNote.getCompanyId(), item.getProductId(), item.getQuantity(),
                                 creditNote.getWarehouseId(), movementType, creditNote.getId(), "CREDIT_NOTE", item.getId(),
-                                item.getComponentSerialSelectionsJson());
+                                "SALES_INVOICE", item.getComponentSerialSelectionsJson());
                     } else {
                         stockMovementService.recordIn(
                                 creditNote.getCompanyId(), item.getProductId(), creditNote.getWarehouseId(), movementType,

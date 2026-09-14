@@ -4323,6 +4323,31 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     kendi stoğu 0'da kalıyor, bileşen (ve `stock_lots`) tam geri yükleniyor. Tam test suite yeşil
     (655 test, sıfır regresyon).
 
+- [x] **madde 187 — bug-hunting fork'u (17. tur): madde 185/186'nın düzelttiği AYNI hayalet stok/
+      kayıp bileşen hatası İKİ kardeş kod yolunda DAHA vardı** — **KAPANDI**.
+  - **BUG 1 (KRİTİK) — `DeliveryNoteService.reverseStock()` (hem `cancel()` hem
+    `rejectApprovalInternal()` tarafından çağrılır), SALES yönlü kit kalemli bir irsaliye iptal/
+    reddedilince `recordIn`'i doğrudan kit'in kendi ürün id'sine uyguluyordu.** Canlı kanıt (fork):
+    kit satıldı (bileşen 10→8), irsaliye iptal edildi → kit'in KENDİ stoğu 0→1 (hayalet), bileşen
+    8'de kaldı (2 birim kalıcı kayıp).
+  - **BUG 2 (KRİTİK) — `StockVoucherService.reverseOut()` (SCRAP/COUNT_DIFF-OUT/CONSIGNMENT-OUT
+    gibi OUT yönlü tiplerin `cancel()`'i tarafından çağrılır), AYNI şekilde `recordIn`'i doğrudan
+    kit'in kendi ürün id'sine uyguluyordu.** Canlı kanıt (fork): kit'li bir SCRAP fişi onaylandı
+    (bileşen 10→7), fiş iptal edildi → kit'in KENDİ stoğu 0→1 (hayalet), bileşen 7'de kaldı.
+  - **Düzeltme**: Her iki metoda da madde 185/186 ile AYNI kit kontrolü + `KitComponentService
+    .restoreInbound(...)` çağrısı eklendi. Bu vesileyle `restoreInbound`'un madde 186'da eklenen
+    otomatik-eşleşme mekanizması (kullanıcı girdisi olmadan orijinal tüketimi bulup birebir geri
+    yükleme) **genelleştirildi**: eskiden yalnızca `"SALES_INVOICE"` ile hardcode edilmişti (yalnız
+    fatura iptalinde çalışıyordu) - artık her çağıran KENDİ orijinal `consumeOutbound` etiketini
+    (`originalSourceType`: `SALES_INVOICE`/`DELIVERY_NOTE`/`STOCK_VOUCHER`) açıkça geçer, bu yüzden
+    İrsaliye ve Stok Fişi iptalleri de aynı otomatik-eşleşmeden (FEFO'nun birden fazla lota bölmesi
+    dahil, sıfır kullanıcı girdisiyle) yararlanır. İade akışı etkilenmedi (`CreditNoteItem` farklı
+    bir id uzayında olduğundan otomatik eşleşme orada hâlâ hiç tetiklenmez, kullanıcı seçimi
+    zorunlu kalır).
+  - Yeni test (`Madde187KitReversalTest`, 2 senaryo): SALES irsaliye iptali + SCRAP fişi iptali,
+    ikisinde de kit'in kendi stoğu 0'da kalıyor, bileşen (ve `stock_lots`) tam geri yükleniyor. Tam
+    test suite yeşil (657 test, sıfır regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

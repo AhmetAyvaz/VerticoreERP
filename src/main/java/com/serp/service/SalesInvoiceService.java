@@ -1133,7 +1133,7 @@ public class SalesInvoiceService {
                 if (kitComponentService.isKit(cancelledProduct)) {
                     kitComponentService.restoreInbound(invoice.getCompanyId(), item.getProductId(), baseUnitQuantity(item),
                             invoice.getWarehouseId(), StockMovementType.FATURA_IPTAL, invoice.getId(), "SALES_INVOICE_CANCEL",
-                            item.getId(), item.getComponentSerialSelectionsJson());
+                            item.getId(), "SALES_INVOICE", item.getComponentSerialSelectionsJson());
                     continue;
                 }
                 stockMovementService.recordIn(
