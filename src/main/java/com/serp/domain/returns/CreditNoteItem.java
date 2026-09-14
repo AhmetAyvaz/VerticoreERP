@@ -40,4 +40,21 @@ public class CreditNoteItem {
      * InvoiceItem'daki aynı alan, madde 184). */
     @Column(name = "component_serial_selections_json", columnDefinition = "TEXT")
     private String componentSerialSelectionsJson;
+
+    /** bkz. PROGRESS madde 193 - kit-DIŞI (plain) lot/seri takipli kalemde: SALES iadesinde
+     * geri yüklenecek parti (LOT/LOT_EXPIRY zorunlu, boşsa değil), PURCHASE iadesinde tedarikçiye
+     * geri gönderilecek parti. */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+
+    /** bkz. PROGRESS madde 193 - SERIAL takipli kalemde miktar>1 için virgülle ayrılmış seri no
+     * listesi (bkz. InvoiceItem.serialNumbers - madde 184/176 ile AYNI desen). */
+    @Column(name = "serial_numbers", columnDefinition = "TEXT")
+    private String serialNumbers;
 }

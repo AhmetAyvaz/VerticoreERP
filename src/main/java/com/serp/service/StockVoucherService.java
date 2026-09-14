@@ -611,6 +611,13 @@ public class StockVoucherService {
         // stock_by_location'da hayalet kalıntı birikir - bu fix'in kurduğu "toplamlar eşit
         // kalır" garantisi bozulur).
         warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity());
+        // bkz. PROGRESS madde 192 - canlı bulgu: madde 188'in yalnızca TRANSFER dalına eklediği
+        // stockLotService simetrisi diğer OUT yönlü fiş türlerinde (SCRAP/COUNT_DIFF-OUT/
+        // CONSIGNMENT-OUT) hiç genellenmemişti - applyOut'un issue()'ıyla SİMETRİK receive().
+        if (stockLotService.isTracked(cancelledProduct)) {
+            stockLotService.receive(companyId, cancelledProduct, warehouseId, it.getQuantity(), it.getLotNo(), null, null,
+                    it.getExpiryDate(), null);
+        }
     }
 
     /** bkz. {@link #reverseOut} - simetriği, bir IN hareketinin (COUNT_DIFF/OPENING/CONSIGNMENT'ın
@@ -619,6 +626,12 @@ public class StockVoucherService {
             StockMovementType type) {
         stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
         warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity().negate());
+        // bkz. PROGRESS madde 192 - AYNI genelleme, IN yönlü fiş türleri (COUNT_DIFF-IN/OPENING-IN/
+        // CONSIGNMENT-IN) için: applyIn'in receive()'ıyla SİMETRİK issue().
+        Product product = productRepository.findById(it.getProductId()).orElse(null);
+        if (stockLotService.isTracked(product)) {
+            stockLotService.issue(companyId, product, warehouseId, it.getQuantity(), it.getLotNo());
+        }
     }
 
     private void adjustConsignmentBalance(Long companyId, StockVoucher v, StockVoucherItem it, BigDecimal delta) {

@@ -247,6 +247,11 @@ public class ReturnController {
             item.setVatRate(itemDto.getVatRate());
             item.setLineTotal(totals.grand());
             item.setComponentSerialSelectionsJson(kitComponentService.serializeSelections(itemDto.getComponentSerialSelections()));
+            item.setLotNo(itemDto.getLotNo());
+            item.setSerialNo(itemDto.getSerialNo());
+            if (itemDto.getSerialNumbers() != null && !itemDto.getSerialNumbers().isEmpty()) {
+                item.setSerialNumbers(String.join(",", itemDto.getSerialNumbers()));
+            }
             item.setCreditNote(creditNote);
             creditNote.getItems().add(item);
             net = net.add(totals.net());
@@ -365,6 +370,13 @@ public class ReturnController {
             itemDto.setVatRate(item.getVatRate());
             itemDto.setLineTotal(item.getLineTotal());
             itemDto.setComponentSerialSelections(kitComponentService.parseSelections(item.getComponentSerialSelectionsJson()));
+            itemDto.setLotNo(item.getLotNo());
+            itemDto.setSerialNo(item.getSerialNo());
+            itemDto.setExpiryDate(item.getExpiryDate());
+            if (item.getSerialNumbers() != null && !item.getSerialNumbers().isBlank()) {
+                itemDto.setSerialNumbers(java.util.Arrays.stream(item.getSerialNumbers().split(","))
+                        .map(String::trim).filter(s -> !s.isEmpty()).toList());
+            }
             items.add(itemDto);
         }
         dto.setItems(items);

@@ -319,6 +319,16 @@ public class WmsInboundService {
                 }
                 stockMovementService.recordOut(companyId, it.getProductId(), h.getWarehouseId(),
                         StockMovementType.WMS_IPTAL, h.getId(), it.getAcceptedQty(), BigDecimal.ZERO);
+                // bkz. PROGRESS madde 192 - canlı bulgu: complete()'in receive()'ıyla SİMETRİK
+                // issue() burada hiç çağrılmıyordu - Mal Kabul iptalinde current_stock doğru
+                // geri düşse de stock_lots kalıcı olarak hayalet fazla stok göstermeye devam
+                // ediyordu (sistemde gerçekte var olmayan lot/seri satılabilir/sevk edilebilir
+                // durumda kalıyordu).
+                Product product = productRepository.findById(it.getProductId()).orElse(null);
+                if (stockLotService.isTracked(product)) {
+                    stockLotService.issue(companyId, product, h.getWarehouseId(), it.getAcceptedQty(),
+                            it.getLotNo(), it.getSerialNo());
+                }
                 // bkz. PROGRESS madde 172 - canlı bulgu: STAGING-IN, depo başına TEK PAYLAŞILAN bir
                 // havuz (header'a özel değil). Bu kalem putaway() ile zaten GERÇEK bir rafa
                 // taşınmışsa (targetLocationId dolu), STAGING-IN'den bu kalem için zaten düşülmüştü

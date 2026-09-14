@@ -326,13 +326,13 @@ public class DeliveryNoteService {
     /** Orijinal hareket SALES ise stok cikisiydi -> ters kayit giris; PURCHASE ise tam tersi. */
     private void reverseStock(DeliveryNote deliveryNote) {
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
+            Product cancelledProduct = productRepository.findById(item.getProductId()).orElse(null);
             if (deliveryNote.getDirection() == Direction.SALES) {
                 // bkz. PROGRESS madde 187 - canlı bulgu (bug-hunting fork'u): madde 185/186'nın
                 // düzelttiği AYNI hata sınıfı burada da vardı - kit kalemli bir SALES irsaliyesi
                 // iptal/reddedilince kit'in KENDİ stok alanına hayalet giriş yazılıyor, bileşenler
                 // asla geri yüklenmiyordu (madde 184'ün applyStock'taki kit dalı buraya hiç
                 // yansımamıştı).
-                Product cancelledProduct = productRepository.findById(item.getProductId()).orElse(null);
                 if (kitComponentService.isKit(cancelledProduct)) {
                     kitComponentService.restoreInbound(deliveryNote.getCompanyId(), item.getProductId(), baseUnitQuantity(item),
                             deliveryNote.getWarehouseId(), StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(),
@@ -344,12 +344,34 @@ public class DeliveryNoteService {
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         deliveryNote.getCompanyId(), deliveryNote.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
+                // bkz. PROGRESS madde 192 - canlı bulgu: kit-dışı (plain) lot/seri takipli SALES
+                // kalemde irsaliye iptali/reddi stockLotService'e HİÇ dokunmuyordu (madde 187
+                // yalnızca KIT dalını düzeltmişti) - applyStock'un issue()'ıyla SİMETRİK receive().
+                if (stockLotService.isTracked(cancelledProduct)) {
+                    List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                    if (!serials.isEmpty()) {
+                        for (String serial : serials) {
+                            stockLotService.receive(deliveryNote.getCompanyId(), cancelledProduct, deliveryNote.getWarehouseId(),
+                                    BigDecimal.ONE, null, serial, null, item.getExpiryDate(), null);
+                        }
+                    } else if (item.getLotNo() != null || item.getSerialNo() != null) {
+                        stockLotService.receive(deliveryNote.getCompanyId(), cancelledProduct, deliveryNote.getWarehouseId(),
+                                baseUnitQuantity(item), item.getLotNo(), item.getSerialNo(), null, item.getExpiryDate(), null);
+                    }
+                }
             } else {
                 stockMovementService.recordOut(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
                         StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         deliveryNote.getCompanyId(), deliveryNote.getWarehouseId(), item.getProductId(), baseUnitQuantity(item).negate());
+                // bkz. PROGRESS madde 192 - AYNI bug PURCHASE yönünde de vardı: applyStock'un
+                // receive()'ıyla SİMETRİK issue() ile alınan parti/seri geri düşülür.
+                if (stockLotService.isTracked(cancelledProduct)
+                        && (item.getLotNo() != null || item.getSerialNo() != null)) {
+                    stockLotService.issue(deliveryNote.getCompanyId(), cancelledProduct, deliveryNote.getWarehouseId(),
+                            baseUnitQuantity(item), item.getLotNo(), item.getSerialNo());
+                }
             }
         }
     }

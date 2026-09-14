@@ -217,6 +217,15 @@ public class WmsOutboundService {
                 }
                 stockMovementService.recordIn(companyId, it.getProductId(), h.getWarehouseId(),
                         StockMovementType.WMS_IPTAL, h.getId(), it.getShippedQty(), BigDecimal.ZERO);
+                // bkz. PROGRESS madde 192 - canlı bulgu: dispatch()'in issue()'ıyla SİMETRİK
+                // receive() burada hiç çağrılmıyordu - Sevkiyat iptalinde current_stock doğru geri
+                // artsa da stock_lots kalıcı olarak eksik kalıyordu (bu üründe sonraki FEFO çıkışı
+                // artık başarısız olabilir ya da yanlış partiden düşebilirdi).
+                Product product = productRepository.findById(it.getProductId()).orElse(null);
+                if (stockLotService.isTracked(product)) {
+                    stockLotService.receive(companyId, product, h.getWarehouseId(), it.getShippedQty(),
+                            it.getLotNo(), it.getSerialNo(), null, it.getExpiryDate(), null);
+                }
                 if (stagingLocationId != null) {
                     warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getShippedQty());
                 }

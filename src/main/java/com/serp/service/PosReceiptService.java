@@ -44,6 +44,7 @@ public class PosReceiptService {
     private final PosReceiptItemRepository posReceiptItemRepository;
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
+    private final StockLotService stockLotService;
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
     private final SystemParameterService systemParameterService;
@@ -56,6 +57,7 @@ public class PosReceiptService {
             PosReceiptItemRepository posReceiptItemRepository,
             ProductRepository productRepository,
             StockMovementService stockMovementService,
+            StockLotService stockLotService,
             DocumentSequenceService documentSequenceService,
             DocumentNumberingService documentNumberingService,
             SystemParameterService systemParameterService,
@@ -67,6 +69,7 @@ public class PosReceiptService {
         this.posReceiptItemRepository = posReceiptItemRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
+        this.stockLotService = stockLotService;
         this.documentSequenceService = documentSequenceService;
         this.documentNumberingService = documentNumberingService;
         this.systemParameterService = systemParameterService;
@@ -193,6 +196,13 @@ public class PosReceiptService {
             item.setNetAmount(netAmount);
             item.setVatAmount(vatAmount);
             item.setLineTotal(lineTotal);
+            // bkz. PROGRESS madde 193 - canlı bulgu: bu fişte lot/seri no tutacak alan HİÇ yoktu -
+            // İrsaliye/Fatura kalemleriyle AYNI desen (bkz. SalesInvoiceService).
+            item.setLotNo(line.getLotNo());
+            item.setSerialNo(line.getSerialNo());
+            if (line.getSerialNumbers() != null && !line.getSerialNumbers().isEmpty()) {
+                item.setSerialNumbers(String.join(",", line.getSerialNumbers()));
+            }
             items.add(item);
 
             netTotal = netTotal.add(netAmount);
@@ -230,6 +240,33 @@ public class PosReceiptService {
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
             stockMovementService.recordOut(
                     companyId, item.getProductId(), saved.getWarehouseId(), StockMovementType.POS_CIKIS, saved.getId(), item.getQuantity(), product.getPurchasePrice());
+            // bkz. PROGRESS madde 193 - canlı bulgu: lot/seri takipli üründe bu çağrı eskiden hiç
+            // yapılmıyordu - stock_lots kalıcı olarak senkron dışı kalıyordu. İrsaliye/Fatura
+            // kalemleriyle AYNI desen (bkz. SalesInvoiceService#approve).
+            if (stockLotService.isTracked(product)) {
+                List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                if (!serials.isEmpty()) {
+                    java.time.LocalDate lastExpiry = null;
+                    for (String serial : serials) {
+                        var consumed = stockLotService.issue(companyId, product, saved.getWarehouseId(),
+                                BigDecimal.ONE, null, serial);
+                        if (!consumed.isEmpty()) {
+                            lastExpiry = consumed.get(0).expiryDate();
+                        }
+                    }
+                    item.setSerialNo(serials.get(0));
+                    item.setExpiryDate(lastExpiry);
+                } else {
+                    var consumed = stockLotService.issue(companyId, product, saved.getWarehouseId(),
+                            item.getQuantity(), item.getLotNo(), item.getSerialNo());
+                    if (!consumed.isEmpty()) {
+                        item.setLotNo(consumed.get(0).lotNo());
+                        item.setSerialNo(consumed.get(0).serialNo());
+                        item.setExpiryDate(consumed.get(0).expiryDate());
+                    }
+                }
+                posReceiptItemRepository.save(item);
+            }
         }
 
         int order = 0;
@@ -352,6 +389,21 @@ public class PosReceiptService {
             Product product = productRepository.findById(item.getProductId()).orElseThrow();
             stockMovementService.recordIn(
                     companyId, item.getProductId(), receipt.getWarehouseId(), StockMovementType.POS_IPTAL, receipt.getId(), item.getQuantity(), product.getPurchasePrice());
+            // bkz. PROGRESS madde 193 - canlı bulgu: create()'in issue()'ıyla SİMETRİK receive()
+            // burada hiç çağrılmıyordu - fiş iptalinde current_stock doğru geri artsa da
+            // stock_lots kalıcı olarak eksik kalıyordu.
+            if (stockLotService.isTracked(product)) {
+                List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                if (!serials.isEmpty()) {
+                    for (String serial : serials) {
+                        stockLotService.receive(companyId, product, receipt.getWarehouseId(), BigDecimal.ONE,
+                                null, serial, null, item.getExpiryDate(), null);
+                    }
+                } else if (item.getLotNo() != null || item.getSerialNo() != null) {
+                    stockLotService.receive(companyId, product, receipt.getWarehouseId(), item.getQuantity(),
+                            item.getLotNo(), item.getSerialNo(), null, item.getExpiryDate(), null);
+                }
+            }
         }
         receipt.setStatus(PosReceiptStatus.IPTAL);
         return posReceiptRepository.save(receipt);
@@ -387,5 +439,17 @@ public class PosReceiptService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** bkz. PROGRESS madde 193 - SERIAL takipli kalemde miktar>1 için virgülle ayrılmış seri no
+     * listesi (bkz. SalesInvoiceService'deki aynı yardımcı). */
+    private static List<String> parseSerialNumbers(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 }

@@ -72,6 +72,7 @@ public class ReturnService {
     // 163) birebir aynısı, dördüncü bir belge türünde. Lokasyon senkronu da (madde 171) yoktu.
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final WarehouseLocationService warehouseLocationService;
+    private final StockLotService stockLotService;
     // bkz. PROGRESS madde 185 - canlı bulgu (bug-hunting fork'u): kit/BOM satırı iadesinde bu
     // servis kit'in KENDİ (her zaman 0 olması gereken) stok alanına doğrudan giriş yazıyordu ve
     // bileşenler asla geri yüklenmiyordu (madde 184'ün consumeOutbound'unun simetriği hiç yoktu).
@@ -93,10 +94,12 @@ public class ReturnService {
             SystemParameterService systemParameterService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
-            KitComponentService kitComponentService) {
+            KitComponentService kitComponentService,
+            StockLotService stockLotService) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
         this.kitComponentService = kitComponentService;
+        this.stockLotService = stockLotService;
         this.creditNoteRepository = creditNoteRepository;
         this.stockMovementService = stockMovementService;
         this.journalPostingService = journalPostingService;
@@ -164,6 +167,26 @@ public class ReturnService {
                                 creditNote.getId(), item.getQuantity(), unitCost);
                         warehouseLocationService.adjustBalanceIfLocationRequired(
                                 creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity());
+                        // bkz. PROGRESS madde 193 - canlı bulgu: kit-dışı (plain) lot/seri takipli
+                        // SALES iadesinde bu çağrı eskiden hiç yapılmıyordu (CreditNoteItem'da alan
+                        // dahi yoktu) - stock_lots kalıcı olarak senkron dışı kalıyordu. İrsaliye/
+                        // Fatura kalemleriyle AYNI desen: kullanıcının seçtiği parti/seri geri
+                        // yüklenir (SERIAL zorunlu, LOT/LOT_EXPIRY zorunlu - receive()'ın kendi
+                        // doğrulaması).
+                        if (stockLotService.isTracked(returnedProduct)) {
+                            List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                            if (!serials.isEmpty()) {
+                                for (String serial : serials) {
+                                    stockLotService.receive(creditNote.getCompanyId(), returnedProduct,
+                                            creditNote.getWarehouseId(), BigDecimal.ONE, null, serial, null,
+                                            item.getExpiryDate(), null);
+                                }
+                            } else if (item.getLotNo() != null || item.getSerialNo() != null) {
+                                stockLotService.receive(creditNote.getCompanyId(), returnedProduct,
+                                        creditNote.getWarehouseId(), item.getQuantity(), item.getLotNo(),
+                                        item.getSerialNo(), null, item.getExpiryDate(), null);
+                            }
+                        }
                     }
                 }
                 lineCost = item.getQuantity().multiply(unitCost);
@@ -175,6 +198,14 @@ public class ReturnService {
                             creditNote.getId(), item.getQuantity(), item.getUnitPrice());
                     warehouseLocationService.adjustBalanceIfLocationRequired(
                             creditNote.getCompanyId(), creditNote.getWarehouseId(), item.getProductId(), item.getQuantity().negate());
+                    // bkz. PROGRESS madde 193 - AYNI bug PURCHASE yönünde de vardı: tedarikçiye
+                    // geri gönderilen parti/seri stock_lots'tan hiç düşülmüyordu.
+                    Product returnedToSupplierProduct = productRepository.findById(item.getProductId()).orElse(null);
+                    if (stockLotService.isTracked(returnedToSupplierProduct)
+                            && (item.getLotNo() != null || item.getSerialNo() != null)) {
+                        stockLotService.issue(creditNote.getCompanyId(), returnedToSupplierProduct,
+                                creditNote.getWarehouseId(), item.getQuantity(), item.getLotNo(), item.getSerialNo());
+                    }
                 }
             }
             breakdownLines.add(new VatBreakdownFactory.Line(
@@ -467,5 +498,17 @@ public class ReturnService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** bkz. PROGRESS madde 193 - SERIAL takipli kalemde miktar>1 için virgülle ayrılmış seri no
+     * listesi (bkz. SalesInvoiceService'deki aynı yardımcı). */
+    private static List<String> parseSerialNumbers(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     }
 }

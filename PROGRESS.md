@@ -4465,6 +4465,86 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     farkı - `ParameterCatalogConsistencyTest`, bu maddenin kendi 3 yeni testi dahil sıfır
     regresyon).
 
+- [x] **madde 192 — bug-hunting fork'u (22. tur) + kod incelemesi sırasında bulunan ek bulgu:
+      "onay/uygulama anında `stockLotService` çağrılıyor ama iptal/ters-kayıt anında simetriği hiç
+      çağrılmıyor" hata sınıfının BEŞ AYRI kod yolunda daha (madde 185-190'ın düzelttiği kardeş
+      kod yollarına ek) tekrarı** — **KAPANDI**.
+  - **BUG 1 (KRİTİK, kod incelemesi bulgusu) — `SalesInvoiceService.reverseBusinessEffects()`'in
+    kit-DIŞI (plain) dalı, lot/seri takipli bir kalemde fatura iptalinde `stockLotService`'e hiç
+    dokunmuyordu.** Madde 186 bu metoda yalnızca KIT dalı için `restoreInbound` eklemişti - kit
+    OLMAYAN, çok daha sık kullanılan düz kalem dalı hiç ele alınmamıştı. Canlı doğrulama (test):
+    lot takipli üründe 10 birim, 4 birim satıldı (`stock_lots` 10→6), fatura GİB'e gönderilmeden
+    iptal edildi → `current_stock` doğru 10'a döndü (bu yüzden bug canlıda fark edilmemişti) AMA
+    `stock_lots` **6'da sabit kaldı**.
+  - **BUG 2 (KRİTİK, kod incelemesi bulgusu) — `DeliveryNoteService.reverseStock()`'un kit-dışı
+    dalı, HEM SALES HEM PURCHASE yönünde AYNI eksikliği taşıyordu** (madde 187 yalnızca KIT dalını
+    düzeltmişti). SALES: irsaliye iptalinde `stockLotService.receive()` hiç çağrılmıyordu.
+    PURCHASE: irsaliye iptalinde mal kabulde `receive()` ile eklenen partiyi geri düşecek
+    `stockLotService.issue()` hiç çağrılmıyordu - iptal edilen bir alışın partisi depoda "hayalet"
+    olarak kalıyordu.
+  - **BUG 3 (KRİTİK, fork bulgusu) — `StockVoucherService.reverseOut()`/`reverseIn()`, TRANSFER
+    DIŞINDAKİ fiş türlerinde (SCRAP, COUNT_DIFF, OPENING, CONSIGNMENT) `stockLotService`'e hiç
+    dokunmuyordu.** Madde 188 yalnızca TRANSFER dalına özel, elle bir düzeltme eklemişti; bu
+    düzeltme diğer OUT/IN yönlü fiş türlerine hiç genellenmemişti. Canlı kanıt (fork): lot takipli
+    üründe SCRAP fişi onaylandı (`stock_lots` 20→15), fiş iptal edildi → `current_stock` doğru
+    20'ye döndü ama `stock_lots` 15'te sabit kaldı.
+  - **BUG 4 (KRİTİK, fork bulgusu) — `WmsInboundService.cancel()`, tamamlanmış bir Mal Kabul'ü
+    iptal ederken `complete()`'in `stockLotService.receive()`'ının simetriği olan `issue()`'yu hiç
+    çağırmıyordu.** Canlı kanıt (fork): lot takipli üründe 8 birim Mal Kabul tamamlandı
+    (`stock_lots` 0→8), iptal edildi → `current_stock` doğru 0'a döndü ama `stock_lots` 8'de sabit
+    kaldı (sistemde gerçekte olmayan malın "var" görünmesi - en yüksek riskli hayalet stok yönü).
+  - **BUG 5 (KRİTİK, fork bulgusu) — `WmsOutboundService.cancel()`, sevk edilmiş bir fişi iptal
+    ederken `dispatch()`'in `stockLotService.issue()`'ının simetriği olan `receive()`'i hiç
+    çağırmıyordu.** Canlı kanıt (fork): lot takipli üründe 6 birim sevk edildi (`stock_lots`
+    6→0), iptal edildi → `current_stock` doğru 6'ya döndü ama `stock_lots` 0'da sabit kaldı.
+  - **Düzeltme**: Beşinde de, ilgili "apply" tarafının (issue/receive) AYNI simetriği "reverse"
+    tarafına eklendi - kalemde onay anında zaten yazılan lotNo/serialNo(lar)/expiryDate GERİ
+    kullanılır (SERIAL takipli kalemde miktar>1 için `serialNumbers` listesindeki HER seri ayrı
+    geri yüklenir/düşülür - madde 184'ün deseniyle birebir). Yeni bir kavram/mimari GEREKMEDİ -
+    her biri var olan `StockLotService.issue()/receive()` çağrılarının doğrudan simetriği.
+  - Yeni test (`Madde192LotReversalSymmetryTest`, 6 senaryo): Satış Faturası iptali, Satış/Satın
+    Alma İrsaliyesi iptali, SCRAP fişi iptali, WMS Mal Kabul iptali, WMS Sevkiyat iptali - hepsinde
+    `stock_lots` artık `current_stock` ile birlikte doğru senkron kalıyor. Tam test suite yeşil
+    (669 test = 663 + 6 yeni, sıfır regresyon; `ParameterCatalogConsistencyTest`'in madde 191'den
+    beri bilinen önceden var olan ortam farkı hâlâ tek, ilgisiz hata).
+
+- [x] **madde 193 — bug-hunting fork'u (22. tur): `PosReceiptItem` ve `CreditNoteItem` (kit-dışı
+      dal) satırlarında lot/seri no tutacak HİÇ alan yoktu - `StockLotService` bu iki servise hiç
+      enjekte edilmemişti** — **KAPANDI** (kullanıcı onayıyla "tam mimari": madde 184/185'teki kit
+      mimarisiyle AYNI standartta migration+DTO+servis+frontend).
+  - **BUG 1 (KRİTİK) — `PosReceiptService`, ne `create()`'te ne `cancel()`'de `stockLotService`'e
+    hiç dokunmuyordu; `PosReceiptItem`'da lot/seri alanı dahi yoktu.** Canlı kanıt (fork): lot
+    takipli üründe POS ile 3 adet satıldı → `warehouse_stock` doğru 10→7, `stock_lots` **10'da
+    sabit kaldı**; fiş iptal edilince aggregate geri 10'a döndü (net etkisiz görünse de fiş iptal
+    EDİLMEZSE kalıcı bir sapma oluşurdu).
+  - **BUG 2 (KRİTİK) — `ReturnService`'in kit-dışı SALES ve PURCHASE dallarının HİÇBİRİ
+    `stockLotService`'e dokunmuyordu; `CreditNoteItem`'da lot/seri alanı dahi yoktu** (madde
+    178'in sınıf yorumundaki "CreditNoteItem'da lot/seri/SKT alanı henüz yok" notu artık yalnızca
+    KİT-dışı dal için bilinçli kapsam dışı DEĞİL, gerçek bir gedikti). Canlı kanıt (fork): lot
+    takipli üründe SALES iadesi onaylandı → aggregate 10→12 (IADE_GİRİŞ), `stock_lots` **10'da
+    sabit kaldı**; PURCHASE iadesinde de aynı desen (aggregate 12→11, lot yine 10'da sabit) -
+    iki yönde de aggregate ile lot arasındaki fark kalıcı olarak büyüyordu.
+  - **Düzeltme (V179 migration)**: `sales_pos_receipt_items` ve `credit_note_items`'a
+    `lot_no`/`serial_no`/`expiry_date`/`serial_numbers` (SERIAL'de miktar>1 için virgüllü liste -
+    `InvoiceItem`'daki madde 184/176 deseniyle BİREBİR) eklendi. `PosReceiptService`'e
+    `StockLotService` enjekte edildi; `create()` İrsaliye/Fatura'daki AYNI "seçilmezse FEFO
+    (LOT), zorunlu seri (SERIAL)" mantığıyla `issue()` çağırır, `cancel()` simetrik `receive()`
+    çağırır. `ReturnService`'e de aynı şekilde enjekte edildi; SALES dalı `receive()` (iade edilen
+    parti/seri geri yüklenir - LOT/SERIAL ZORUNLU, FEFO YOK, "hangi birim geri geldiği" tahmin
+    edilmez), PURCHASE dalı `issue()` (tedarikçiye geri gönderilen parti düşülür) çağırır.
+  - **Frontend**: `PosTerminalPage.tsx`'in sepet satırına (LOT: opsiyonel Lot No input, boş=FEFO;
+    SERIAL: miktar kadar seri no'yu virgülle toplayan zorunlu input + "Satışı Tamamla" butonu
+    eksik/yetersiz seri girişinde devre dışı kalır) ve `ReturnFormPage.tsx`'e (var olan
+    `SerialSelectionModal` - kit bileşen seçimiyle AYNI bileşen, artık `PLAIN` modunda kit-dışı
+    ürünün kendisi için TEK slot ile de açılabiliyor) lot/seri girişi eklendi - iki ayrı ekran
+    inşa edilmedi (kullanıcının "önce sistemimi yokla, iki benzer ekran istemiyorum" talimatına -
+    madde 184'ten beri - sadık kalındı).
+  - Yeni test (`Madde193PosAndReturnLotSerialTest`, 4 senaryo): POS'ta LOT satışı FEFO ile düşüp
+    iptalde geri yükleniyor; POS'ta SERIAL satışı tam o fiziksel birimi tüketip iptalde ACTIVE'e
+    geri dönüyor; SALES iadesi kit-dışı LOT bileşeni geri yüklüyor; PURCHASE iadesi kit-dışı LOT
+    partisini düşüyor. Tam test suite yeşil (669 test, madde 192 ile birlikte doğrulandı, sıfır
+    regresyon).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

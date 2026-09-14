@@ -16,4 +16,9 @@ public class CreditNoteItemDto {
     private BigDecimal lineTotal;
     /** bkz. PROGRESS madde 185 - kit/BOM kalemi iadesinde bileşen başına lot/seri seçimi. */
     private java.util.List<ComponentSerialSelectionDto> componentSerialSelections;
+    /** bkz. PROGRESS madde 193 - kit-dışı (plain) lot/seri takipli kalem seçimi. */
+    private String lotNo;
+    private String serialNo;
+    private java.util.List<String> serialNumbers;
+    private java.time.LocalDate expiryDate;
 }

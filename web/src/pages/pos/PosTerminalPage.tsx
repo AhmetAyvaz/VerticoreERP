@@ -32,12 +32,33 @@ interface CartLine {
   vatRate: number
   discountType?: 'AMOUNT' | 'PERCENT'
   discountValue?: number
+  /** bkz. PROGRESS madde 193 - canlı bulgu: bu ekranda lot/seri no hiç sorulmuyordu, satılan
+   * ürün lot/seri takipliyse stock_lots kalıcı olarak senkron dışı kalıyordu. LOT/LOT_EXPIRY'de
+   * boş bırakılırsa satışta FEFO uygulanır (diğer ekranlarla AYNI ilke); SERIAL'de zorunludur. */
+  trackingType?: string
+  lotNo?: string
+  serialNumbersCsv?: string
 }
 
 interface Category {
   id?: number
   name: string
   parentId?: number | null
+}
+
+/** bkz. PROGRESS madde 193 - sepet satırını `/api/sales/pos-receipts` kalem gövdesine çevirir. */
+function cartLineToItemPayload(l: CartLine) {
+  const serials = (l.serialNumbersCsv ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  return {
+    productId: l.productId,
+    quantity: l.quantity,
+    unitPrice: l.unitPrice,
+    vatRate: l.vatRate,
+    discountType: l.discountType,
+    discountValue: l.discountValue,
+    lotNo: l.trackingType === 'LOT' || l.trackingType === 'LOT_EXPIRY' ? l.lotNo || undefined : undefined,
+    serialNumbers: l.trackingType === 'SERIAL' && serials.length > 0 ? serials : undefined,
+  }
 }
 
 function lineTotals(line: CartLine) {
@@ -251,10 +272,19 @@ export function PosTerminalPage() {
           quantity: qty,
           unitPrice: product.salesPrice ?? 0,
           vatRate: product.salesVatRate ?? 20,
+          trackingType: product.trackingType && product.trackingType !== 'NONE' ? product.trackingType : undefined,
         },
       ]
     })
     setPendingQty(1)
+  }
+
+  // bkz. PROGRESS madde 193 - lot/seri takipli kalemde kullanıcının girdiği seçim.
+  const setLineLot = (productId: number, lotNo: string) => {
+    setCart((prev) => prev.map((l) => (l.productId === productId ? { ...l, lotNo } : l)))
+  }
+  const setLineSerials = (productId: number, serialNumbersCsv: string) => {
+    setCart((prev) => prev.map((l) => (l.productId === productId ? { ...l, serialNumbersCsv } : l)))
   }
 
   const onProductClick = (product: Product) => addToCart(product, pendingQty)
@@ -306,11 +336,20 @@ export function PosTerminalPage() {
   const splitRemaining =
     totals.grand - (Number(splitCash) || 0) - (Number(splitCard) || 0) - (Number(splitMeal) || 0) - (Number(splitCredit) || 0)
 
+  // bkz. PROGRESS madde 193 - SERIAL takipli kalemde miktar kadar seri no girilmeden satış
+  // tamamlanamaz (backend zaten reddeder - bkz. StockLotService.issue - burada erken/anlık uyarı).
+  const cartLotSerialValid = cart.every((l) => {
+    if (l.trackingType !== 'SERIAL') return true
+    const serials = (l.serialNumbersCsv ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    return serials.length === l.quantity
+  })
+
   const canComplete =
     cart.length > 0 &&
     warehouseId != null &&
     customer?.id != null &&
     paymentMode != null &&
+    cartLotSerialValid &&
     (paymentMode !== 'NAKIT' || (Number(receivedCash) || 0) >= totals.grand) &&
     (paymentMode !== 'KREDI_KARTI' || cardAccountId != null) &&
     (paymentMode !== 'NAKIT' || cashAccountId != null) &&
@@ -358,14 +397,7 @@ export function PosTerminalPage() {
         cashAccountId: cashPortion > 0 ? cashAccountId : undefined,
         cardAccountId: cardPortion > 0 ? cardAccountId : undefined,
         payments: legs,
-        items: cart.map((l) => ({
-          productId: l.productId,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          vatRate: l.vatRate,
-          discountType: l.discountType,
-          discountValue: l.discountValue,
-        })),
+        items: cart.map(cartLineToItemPayload),
       })
       const receipt = receiptRes.data
 
@@ -582,6 +614,25 @@ export function PosTerminalPage() {
                       />
                     )}
                   </div>
+                  {/* bkz. PROGRESS madde 193 - canlı bulgu: lot/seri takipli üründe bu giriş hiç
+                      yoktu, stock_lots kalıcı olarak senkron dışı kalıyordu. */}
+                  {l.trackingType === 'SERIAL' ? (
+                    <input
+                      type="text"
+                      placeholder={l.quantity > 1 ? `${l.quantity} adet Seri No, virgülle ayırın (zorunlu)` : 'Seri No (zorunlu)'}
+                      value={l.serialNumbersCsv ?? ''}
+                      onChange={(e) => setLineSerials(l.productId, e.target.value)}
+                      style={{ marginTop: '0.3rem', fontSize: '0.8rem' }}
+                    />
+                  ) : (l.trackingType === 'LOT' || l.trackingType === 'LOT_EXPIRY') ? (
+                    <input
+                      type="text"
+                      placeholder="Lot/Parti No (boş = FEFO)"
+                      value={l.lotNo ?? ''}
+                      onChange={(e) => setLineLot(l.productId, e.target.value)}
+                      style={{ marginTop: '0.3rem', fontSize: '0.8rem' }}
+                    />
+                  ) : null}
                 </div>
               )
             })}
@@ -758,7 +809,7 @@ function CorporateEinvoiceModal({
         paymentType: 'NAKIT',
         cashAmount: 0,
         payments: [{ method: 'NAKIT', amount: cart.reduce((s, l) => s + l.quantity * l.unitPrice * (1 + l.vatRate / 100), 0) }],
-        items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+        items: cart.map(cartLineToItemPayload),
       })
       const invoiceRes = await apiClient.post<{ id: number; invoiceNumber: string }>('/api/sales/invoices', {
         customerId,
@@ -767,7 +818,10 @@ function CorporateEinvoiceModal({
         invoiceProfile: 'EARSIV',
         invoiceType: 'SATIS',
         notes: `Münferit e-Fatura (POS Fiş ${receiptRes.data.receiptNumber})`,
-        items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice, vatRate: l.vatRate })),
+        items: cart.map((l) => {
+          const p = cartLineToItemPayload(l)
+          return { productId: p.productId, quantity: p.quantity, unitPrice: p.unitPrice, vatRate: p.vatRate, lotNo: p.lotNo, serialNumbers: p.serialNumbers }
+        }),
       })
       await apiClient.post(`/api/sales/invoices/${invoiceRes.data.id}/approve`)
       await apiClient.post(`/api/sales/pos-receipts/${receiptRes.data.id}/link-invoice`, { invoiceId: invoiceRes.data.id })

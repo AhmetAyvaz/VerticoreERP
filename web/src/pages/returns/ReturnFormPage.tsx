@@ -22,6 +22,10 @@ interface Line {
   /** bkz. PROGRESS madde 185 - kit/BOM kalemi iadesinde bileşen başına lot/seri seçimi (hangi
    * fiziksel birim/lot geri geldiği - rastgele bir seri "iade edildi" denemez). */
   componentSerialSelections?: ComponentSerialSelection[]
+  /** bkz. PROGRESS madde 193 - kit-DIŞI (plain) lot/seri takipli kalemde seçim. */
+  lotNo?: string
+  serialNo?: string
+  serialNumbers?: string[]
 }
 
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -66,6 +70,9 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   const [products, setProducts] = useState<Product[]>([])
   const [serialModalIndex, setSerialModalIndex] = useState<number | null>(null)
   const [serialModalSlots, setSerialModalSlots] = useState<SerialSlot[]>([])
+  // bkz. PROGRESS madde 193 - aynı modal hem kit bileşen seçimi hem kit-dışı (plain) lot/seri
+  // seçimi için kullanılır; hangi moddayız bilmek gerekir (onSave farklı alanlara yazar).
+  const [serialModalMode, setSerialModalMode] = useState<'KIT' | 'PLAIN'>('KIT')
   const [reason, setReason] = useState('')
   const [creditNoteDate, setCreditNoteDate] = useState(() => todayLocalDate())
   const { showNotification } = useNotification()
@@ -107,41 +114,77 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   const openSerialModal = async (index: number) => {
     const line = lines[index]
     const product = products.find((p) => p.id === line.productId)
-    if (!product?.isKit) return
-    const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
     const qty = Number(line.returnQuantity) || 0
-    const slots: SerialSlot[] = res.data
-      .map((c) => {
-        const compProduct = products.find((p) => p.id === c.componentProductId)
-        if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
-        const existing = line.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
-        return {
-          key: String(c.componentProductId),
-          label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
-          requiredQty: c.quantity * qty,
-          trackingType: compProduct.trackingType as SerialSlot['trackingType'],
-          initialLotNo: existing?.lotNo,
-          initialSerialNumbers: existing?.serialNumbers,
-          lotRequired: true,
-        } satisfies SerialSlot
-      })
-      .filter((s): s is NonNullable<typeof s> => s !== null)
-    if (slots.length === 0) {
-      showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+    if (product?.isKit) {
+      const res = await apiClient.get<ProductKitComponent[]>(`/api/inventory/products/${product.id}/components`)
+      const slots: SerialSlot[] = res.data
+        .map((c) => {
+          const compProduct = products.find((p) => p.id === c.componentProductId)
+          if (!compProduct?.trackingType || compProduct.trackingType === 'NONE') return null
+          const existing = line.componentSerialSelections?.find((s) => s.componentProductId === c.componentProductId)
+          return {
+            key: String(c.componentProductId),
+            label: compProduct.productName ?? `Ürün #${c.componentProductId}`,
+            requiredQty: c.quantity * qty,
+            trackingType: compProduct.trackingType as SerialSlot['trackingType'],
+            initialLotNo: existing?.lotNo,
+            initialSerialNumbers: existing?.serialNumbers,
+            lotRequired: true,
+          } satisfies SerialSlot
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null)
+      if (slots.length === 0) {
+        showNotification({ type: 'info', title: 'Bileşen Seçimi Gerekmiyor', message: 'Bu kit içinde lot/seri takipli bileşen yok.' })
+        return
+      }
+      setSerialModalMode('KIT')
+      setSerialModalSlots(slots)
+      setSerialModalIndex(index)
       return
     }
+    // bkz. PROGRESS madde 193 - canlı bulgu: kit-DIŞI (plain) lot/seri takipli kalemde iade
+    // eskiden lot/seri hiç sormuyordu (alan dahi yoktu) - stock_lots kalıcı bayat kalıyordu.
+    if (!product?.trackingType || product.trackingType === 'NONE') return
+    const slots: SerialSlot[] = [
+      {
+        key: 'PLAIN',
+        label: line.productName,
+        requiredQty: qty,
+        trackingType: product.trackingType as SerialSlot['trackingType'],
+        initialLotNo: line.lotNo,
+        initialSerialNumbers: line.serialNumbers,
+        lotRequired: true,
+      },
+    ]
+    setSerialModalMode('PLAIN')
     setSerialModalSlots(slots)
     setSerialModalIndex(index)
   }
 
   const handleSerialModalSave = (results: SerialSelectionResult[]) => {
     if (serialModalIndex === null) return
-    const selections: ComponentSerialSelection[] = results.map((r) => ({
-      componentProductId: Number(r.key),
-      lotNo: r.lotNo ?? undefined,
-      serialNumbers: r.serialNumbers ?? undefined,
-    }))
-    setLines((prev) => prev.map((l, i) => (i === serialModalIndex ? { ...l, componentSerialSelections: selections } : l)))
+    if (serialModalMode === 'PLAIN') {
+      const r = results[0]
+      setLines((prev) =>
+        prev.map((l, i) =>
+          i === serialModalIndex
+            ? {
+                ...l,
+                lotNo: r.lotNo ?? undefined,
+                serialNo: r.serialNumbers?.[0] ?? undefined,
+                serialNumbers: r.serialNumbers ?? undefined,
+              }
+            : l,
+        ),
+      )
+    } else {
+      const selections: ComponentSerialSelection[] = results.map((r) => ({
+        componentProductId: Number(r.key),
+        lotNo: r.lotNo ?? undefined,
+        serialNumbers: r.serialNumbers ?? undefined,
+      }))
+      setLines((prev) => prev.map((l, i) => (i === serialModalIndex ? { ...l, componentSerialSelections: selections } : l)))
+    }
     setSerialModalIndex(null)
     setSerialModalSlots([])
   }
@@ -205,6 +248,9 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
             unitPrice: l.unitPrice,
             vatRate: l.vatRate,
             componentSerialSelections: l.componentSerialSelections,
+            lotNo: l.lotNo,
+            serialNo: l.serialNo,
+            serialNumbers: l.serialNumbers,
           })),
       })
       setSuccess({ id: createRes.data.id, creditNoteNumber: createRes.data.creditNoteNumber })
@@ -333,19 +379,37 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
                       )}
                     </td>
                     <td>
-                      {products.find((p) => p.id === line.productId)?.isKit ? (
-                        <>
-                          <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
-                            onClick={() => openSerialModal(idx)} disabled={!!success || Number(line.returnQuantity) <= 0}>
-                            Bileşen Seri/Lot Seç
-                          </button>
-                          {(line.componentSerialSelections?.length ?? 0) > 0 && (
-                            <div className="form-hint">{line.componentSerialSelections!.length} bileşen seçildi</div>
-                          )}
-                        </>
-                      ) : (
-                        <span className="form-hint">-</span>
-                      )}
+                      {(() => {
+                        const product = products.find((p) => p.id === line.productId)
+                        if (product?.isKit) {
+                          return (
+                            <>
+                              <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                                onClick={() => openSerialModal(idx)} disabled={!!success || Number(line.returnQuantity) <= 0}>
+                                Bileşen Seri/Lot Seç
+                              </button>
+                              {(line.componentSerialSelections?.length ?? 0) > 0 && (
+                                <div className="form-hint">{line.componentSerialSelections!.length} bileşen seçildi</div>
+                              )}
+                            </>
+                          )
+                        }
+                        // bkz. PROGRESS madde 193 - kit-dışı lot/seri takipli kalem seçimi.
+                        if (product?.trackingType && product.trackingType !== 'NONE') {
+                          return (
+                            <>
+                              <button type="button" className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: '0.8rem' }}
+                                onClick={() => openSerialModal(idx)} disabled={!!success || Number(line.returnQuantity) <= 0}>
+                                Lot/Seri Seç
+                              </button>
+                              {(line.lotNo || (line.serialNumbers?.length ?? 0) > 0) && (
+                                <div className="form-hint">{line.lotNo ?? `${line.serialNumbers!.length} seri no seçildi`}</div>
+                              )}
+                            </>
+                          )
+                        }
+                        return <span className="form-hint">-</span>
+                      })()}
                     </td>
                     <td>
                       {/* bkz. GÖREV bölüm 4.B "Değiştirilemez Alan Kısıtı" - KESİNLİKLE disabled. */}

@@ -48,4 +48,21 @@ public class PosReceiptItem {
 
     @Column(name = "line_total", nullable = false, precision = 18, scale = 2)
     private BigDecimal lineTotal;
+
+    /** bkz. PROGRESS madde 193 - lot/parti takipli üründe seçilen (boşsa satışta FEFO ile
+     * belirlenen) parti; SERIAL'de miktar==1 tekil birim (bkz. {@link #serialNumbers} miktar>1
+     * için). */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+
+    @Column(name = "serial_no", length = 80)
+    private String serialNo;
+
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
+
+    /** bkz. PROGRESS madde 193 - SERIAL takipli üründe miktar>1 için virgülle ayrılmış seri no
+     * listesi (bkz. InvoiceItem.serialNumbers - madde 184/176 ile AYNI desen). */
+    @Column(name = "serial_numbers", columnDefinition = "TEXT")
+    private String serialNumbers;
 }

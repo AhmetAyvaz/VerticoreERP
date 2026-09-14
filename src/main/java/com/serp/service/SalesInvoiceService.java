@@ -1146,6 +1146,24 @@ public class SalesInvoiceService {
                         item.getUnitPrice());
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
+                // bkz. PROGRESS madde 192 - canlı bulgu: kit-dışı (plain) lot/seri takipli kalemde
+                // fatura iptali stockLotService'e HİÇ dokunmuyordu - madde 186 yalnızca KIT dalını
+                // düzeltmişti, bu (çok daha sık kullanılan) düz kalem dalı hiç ele alınmamıştı.
+                // current_stock doğru geri dönüyordu ama stock_lots kalıcı olarak bayat kalıyordu.
+                // approve()'un issue() ile SİMETRİK: kalemde onay anında yazılan lotNo/serialNo(lar)/
+                // expiryDate GERİ kullanılır (aynı fiziksel parti/birime geri yazılır).
+                if (stockLotService.isTracked(cancelledProduct)) {
+                    List<String> serials = parseSerialNumbers(item.getSerialNumbers());
+                    if (!serials.isEmpty()) {
+                        for (String serial : serials) {
+                            stockLotService.receive(invoice.getCompanyId(), cancelledProduct, invoice.getWarehouseId(),
+                                    BigDecimal.ONE, null, serial, null, item.getExpiryDate(), null);
+                        }
+                    } else if (item.getLotNo() != null || item.getSerialNo() != null) {
+                        stockLotService.receive(invoice.getCompanyId(), cancelledProduct, invoice.getWarehouseId(),
+                                baseUnitQuantity(item), item.getLotNo(), item.getSerialNo(), null, item.getExpiryDate(), null);
+                    }
+                }
             }
         } else if (deferredToWms) {
             wmsStagingGateService.cancelLinkedWmsDrafts(
