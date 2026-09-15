@@ -5053,6 +5053,50 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     testin BAŞLANGIÇTAKİ orijinal değeri olan `ALLOW`'a geri döndürülmesinden kaynaklanıyor -
     katalog varsayılanı `WARN_AND_ALLOW` ile DB'deki `ALLOW` zaten bu turdan ÖNCE de farklıydı).
 
+- [x] **madde 208 — bug-hunting fork'u (37. tur): FEFO otomatik parti seçimi, sırada süresi
+      geçmiş bir partiyle karşılaşınca TÜM işlemi iptal ediyordu - sonraki (geçerli) partiler
+      talebi tek başına karşılayabilse bile** — **KAPANDI** (yüksek önem - etkilenen ürün
+      normal satış akışında tamamen "satılamaz" hale geliyordu).
+  - **BUG (YÜKSEK) — `StockLotService.issue()`'nin FEFO döngüsü (satır ~152-160), açık lot/seri
+    seçilmemiş (otomatik FEFO) bir çıkışta, erken-SKT sıralı aday listesinde süresi geçmiş bir
+    partiyle karşılaştığı AN `BusinessRuleViolationException` fırlatıp TÜM işlemi durduruyordu -
+    o partinin ARKASINDAKİ (daha geç SKT'li, geçerli) partiler talep edilen miktarı tek başına
+    fazlasıyla karşılayabilse bile hiç denenmiyordu.** Canlı kanıt (fork): LOT_EXPIRY takipli bir
+    üründe süresi geçmiş bir partide 5 adet, GEÇERLİ bir partide 10 adet varken, 8 adetlik (10
+    geçerli adetin İÇİNDE, süresi geçmiş partiye HİÇ dokunmayı gerektirmeyen) bir Satış Faturası
+    onayı `409 - '...' lotunun son kullanma tarihi geçmiş - çıkış engellendi` ile reddedildi -
+    ürün, gerçekte bol geçerli stoğu varken tamamen satılamaz hale geliyordu (kullanıcı bunu
+    "stok yok" sanıp gereksiz yere sayım/tedarik başlatabilirdi).
+  - **Düzeltme**: Döngü artık AÇIK seçim (`explicitLotNo`/`explicitSerialNo` - kullanıcı SPESİFİK
+    olarak o partiyi istemiştir) ile OTOMATİK FEFO seçimini ayırt ediyor - yalnızca AÇIK seçimde
+    süresi geçmiş bir parti hâlâ SERT biçimde engellenir (davranış AYNEN korunur); OTOMATİK
+    FEFO'da süresi geçmiş bir parti artık İŞLEMİ İPTAL ETMEDEN ATLANIR, sonraki geçerli partilerle
+    devam edilir. Talep, TÜM geçerli partiler tüketildikten sonra hâlâ karşılanamıyorsa (süresi
+    geçmiş parti(ler) hariç gerçekten yetersiz stok) mevcut "yetersiz stok" hatası (artık süresi
+    geçmiş parti(ler)in FEFO dışında bırakıldığını da belirten bir ek notla) hâlâ fırlatılır.
+  - **Bilinçli kapsam dışı / ayrı takip gerektiren ilgili bulgu (fork'un aynı kökten kanıtladığı
+    ikinci senaryo, bu maddede DÜZELTİLMEDİ)**: süresi geçmiş bir partiyi oluşturan ORİJİNAL
+    hareketin (ör. bir Stok Fişi/OPENING) kendisini İPTAL ETMEK de aynı `issue()` çağrısından
+    geçiyor - ama bu çağrı reversal/ters-kayıt olduğundan `explicitLotNo` (o partinin KENDİ
+    numarası) ile yapılıyor, dolayısıyla YUKARIDAKİ "açık seçim" dalına düşüp SERT biçimde
+    engelleniyor. Sonuç: süresi geçmiş bir partinin orijinal girişi, bir kez süresi geçtikten
+    sonra KALICI OLARAK iptal edilemez hale geliyor (normal kullanım hatası değil, gerçek bir veri
+    düzeltme engeli). Bu, "kullanıcı satış için AÇIKÇA süresi geçmiş bir parti seçti" (SERT engel
+    doğru) ile "sistem KENDİ geçmiş kaydını düzeltiyor" (SKT engeli hiç uygulanmamalı) arasındaki
+    semantik farkı `issue()`'nin şu anki imzasının ayırt edememesinden kaynaklanıyor - doğru çözüm
+    (`issue()`'ye "bu bir reversal, SKT engeli uygulama" bayrağı eklenip TÜM ters-kayıt çağrı
+    noktalarının - madde 190-201'de kataloglanan SalesInvoiceService/DeliveryNoteService/
+    StockVoucherService/PosReceiptService/WmsInboundService/WmsOutboundService/StockTransferService
+    reversal yolları - güncellenmesi) çok dosyalı, ayrı bir mimari değişiklik gerektiriyor - madde
+    196'nın "gerekçeli, şeffaf kapsam daraltma" emsaliyle tutarlı, AYRI bir maddeye bırakıldı.
+  - Yeni/güncellenmiş testler (`Madde132LotTrackingTest`, artık 6 senaryo): süresi geçmiş TEK bir
+    parti (alternatif YOK) hâlâ "yetersiz stok" ile reddediliyor; süresi geçmiş + geçerli parti
+    karışımında OTOMATİK FEFO'nun süresi geçmiş partiyi atlayıp geçerli partiyi (dokunulmadan
+    kalan süresi geçmiş partiyle) doğru kullandığı; AÇIKÇA seçilen süresi geçmiş bir partinin hâlâ
+    sert biçimde engellendiği. Tam test suite doğrulandı (701 test, sıfır gerçek regresyon - tek
+    "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

@@ -13,7 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001/002/003]) - Seri No / Lot-Parti / SKT takibi.
  * {@code product.trackingType} NONE dışındaysa stok giriş/çıkışları burada da lot bazında
  * işlenir; çıkışta lot verilmezse {@code INV_FEFO_ENFORCE} ile FEFO (ilk biten ilk çıkar)
- * uygulanır, {@code INV_BLOCK_EXPIRED_SALE} ile SKT'si geçmiş parti çıkışı engellenir.
+ * uygulanır, {@code INV_BLOCK_EXPIRED_SALE} ile SKT'si geçmiş parti çıkışı engellenir - bkz.
+ * PROGRESS madde 208: bu engel yalnızca AÇIKÇA seçilmiş (explicitLotNo/explicitSerialNo) bir
+ * partide sert biçimde uygulanır; OTOMATİK FEFO seçiminde süresi geçmiş bir parti sırayla
+ * karşılaşılsa bile İŞLEM İPTAL EDİLMEZ, o parti ATLANIR - sonraki geçerli partiler talep
+ * edilen miktarı karşılıyorsa çıkış normal devam eder.
  *
  * <p>Bu servis {@code currentStock}/{@code WarehouseStock} toplamlarını YÖNETMEZ (onu {@link
  * StockMovementService} yapar) - yalnızca aynı miktarın lot kırılımını tutar; iki toplam
@@ -118,6 +122,14 @@ public class StockLotService {
         boolean fefo = systemParameterService.getBoolean(companyId, "INV_FEFO_ENFORCE", true);
         LocalDate today = LocalDate.now();
 
+        // bkz. PROGRESS madde 208 - canlı bulgu: aşağıdaki döngüde süresi geçmiş bir parti
+        // ANCAK kullanıcı/çağıran o partiyi AÇIKÇA seçtiyse (explicitLotNo/explicitSerialNo)
+        // sert biçimde engellenir - o zaman "başka bir partiyle devam et" anlamsızdır, kullanıcı
+        // SPESİFİK olarak o süresi geçmiş partiyi istemiştir. Otomatik FEFO seçiminde (aşağıdaki
+        // autoFefo=true) ise süresi geçmiş bir parti FEFO sırasında karşılaşılsa bile İŞLEMİ
+        // İPTAL ETMEK yerine ATLANIR - sonraki (geçerli) partiler yetiyorsa satış/çıkış normal
+        // devam eder.
+        boolean autoFefo = !"SERIAL".equals(type) && (explicitLotNo == null || explicitLotNo.isBlank());
         List<StockLot> candidates;
         if ("SERIAL".equals(type)) {
             if (explicitSerialNo == null || explicitSerialNo.isBlank()) {
@@ -149,11 +161,17 @@ public class StockLotService {
 
         BigDecimal remaining = qty;
         java.util.List<Consumption> out = new java.util.ArrayList<>();
+        boolean anyExpiredSkipped = false;
         for (StockLot lot : candidates) {
             if (remaining.signum() <= 0) {
                 break;
             }
-            if (blockExpired && lot.getExpiryDate() != null && lot.getExpiryDate().isBefore(today)) {
+            boolean expired = lot.getExpiryDate() != null && lot.getExpiryDate().isBefore(today);
+            if (blockExpired && expired) {
+                if (autoFefo) {
+                    anyExpiredSkipped = true;
+                    continue;
+                }
                 throw new BusinessRuleViolationException(
                         product.getProductName() + ": '" + lot.getLotNo() + "' lotunun son kullanma tarihi geçmiş ("
                                 + lot.getExpiryDate() + ") - çıkış engellendi.");
@@ -169,7 +187,9 @@ public class StockLotService {
         }
         if (remaining.signum() > 0) {
             throw new BusinessRuleViolationException(
-                    product.getProductName() + ": lot bazlı kullanılabilir stok yetersiz (eksik: " + remaining + ").");
+                    product.getProductName() + ": lot bazlı kullanılabilir stok yetersiz (eksik: " + remaining + ")"
+                            + (anyExpiredSkipped ? " - süresi geçmiş parti(ler) FEFO dışında bırakıldı, göz ardı edildi." : "")
+                            + ".");
         }
         return out;
     }

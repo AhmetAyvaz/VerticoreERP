@@ -60,12 +60,55 @@ class Madde132LotTrackingTest {
         assertThat(lotARemaining).isEqualByComparingTo("5");
     }
 
+    /** bkz. PROGRESS madde 208 - yalnızca süresi geçmiş parti varken (geçerli alternatif YOK)
+     * FEFO otomatik seçimi hâlâ hata verir - "yetersiz stok" olarak (artık "son kullanma tarihi
+     * geçmiş" ile DEĞİL, çünkü otomatik seçim artık süresi geçmiş partiyi FIRLATMAK yerine
+     * ATLAR - bkz. issue_expiredLotAutoSkipped_validLotStillUsable). */
     @Test
-    void issue_blocksExpiredLot() {
+    void issue_onlyExpiredLotAvailable_stillFailsAsInsufficientStock() {
         Product p = trackedProduct();
         stockLotService.receive(COMPANY, p, 1L, new BigDecimal("10"), "LOT-EXP", null, null, LocalDate.now().minusDays(1), null);
 
         assertThatThrownBy(() -> stockLotService.issue(COMPANY, p, 1L, new BigDecimal("3"), null))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("yetersiz")
+                .hasMessageContaining("süresi geçmiş");
+    }
+
+    /** bkz. PROGRESS madde 208 - canlı bulgu (bug-hunting fork'u, 37. tur): FEFO otomatik
+     * seçiminde süresi geçmiş bir parti (erken SKT'si nedeniyle sırada İLK gelen) karşılaşılınca
+     * TÜM işlem eskiden iptal edilirdi - sonraki (geçerli) partiler talebi tek başına
+     * karşılayabilse bile. Artık süresi geçmiş parti ATLANIR, geçerli parti normal kullanılır. */
+    @Test
+    void issue_expiredLotAutoSkipped_validLotStillUsable() {
+        Product p = trackedProduct();
+        stockLotService.receive(COMPANY, p, 1L, new BigDecimal("5"), "LOT-EXP", null, null, LocalDate.now().minusDays(1), null);
+        stockLotService.receive(COMPANY, p, 1L, new BigDecimal("10"), "LOT-OK", null, null, LocalDate.now().plusDays(30), null);
+
+        // BUG fixed: eskiden burada "son kullanma tarihi geçmiş" hatasıyla TÜM işlem
+        // reddedilirdi - LOT-OK'taki 10 birim hiç denenmeden.
+        List<StockLotService.Consumption> consumed = stockLotService.issue(COMPANY, p, 1L, new BigDecimal("8"), null);
+
+        assertThat(consumed).hasSize(1);
+        assertThat(consumed.get(0).lotNo()).isEqualTo("LOT-OK");
+        assertThat(consumed.get(0).quantity()).isEqualByComparingTo("8");
+
+        BigDecimal expLotRemaining = stockLotRepository.findByCompanyIdAndProductIdOrderByExpiryDateAscIdAsc(COMPANY, p.getId())
+                .stream().filter(l -> "LOT-EXP".equals(l.getLotNo())).findFirst().orElseThrow().getQtyOnHand();
+        // Süresi geçmiş parti HİÇ dokunulmadan (5, olduğu gibi) kalmalı.
+        assertThat(expLotRemaining).isEqualByComparingTo("5");
+    }
+
+    /** bkz. PROGRESS madde 208 - AÇIKÇA seçilmiş (explicitLotNo) bir parti süresi geçmişse
+     * OTOMATİK-FEFO'nun aksine hâlâ SERT biçimde engellenir - kullanıcı SPESİFİK olarak o
+     * partiyi istemiştir, "başka bir partiyle devam et" burada anlamsızdır. */
+    @Test
+    void issue_explicitlySelectedExpiredLot_stillHardBlocked() {
+        Product p = trackedProduct();
+        stockLotService.receive(COMPANY, p, 1L, new BigDecimal("5"), "LOT-EXP", null, null, LocalDate.now().minusDays(1), null);
+        stockLotService.receive(COMPANY, p, 1L, new BigDecimal("10"), "LOT-OK", null, null, LocalDate.now().plusDays(30), null);
+
+        assertThatThrownBy(() -> stockLotService.issue(COMPANY, p, 1L, new BigDecimal("3"), "LOT-EXP", null))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("son kullanma tarihi geçmiş");
     }
