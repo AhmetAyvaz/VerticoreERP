@@ -5435,6 +5435,56 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Dosyalar**: `web/src/components/WmsPutawayScanModal.tsx`, `web/src/pages/pricing/
     CampaignFormPage.tsx`. Backend değişikliği yok - `tsc --noEmit` + `npm run build` temiz.
 
+- [x] **madde 224 — UI/UX Yeniden Tasarım Paketi'nin tamamlanmasının ardından kullanıcının canlı
+      kullanım sırasında bulduğu 8 ek geri bildirim** — **KAPANDI**.
+  1. Ürün formu Özel Vergiler bölümünde "Nispi Oran"/"Maktu Tutar" artık ayrı EDİTLENEBİLİR alan
+     DEĞİL - zaten Özel Vergi Tanımı seçilince otomatik snapshot'landığından salt-okunur bir bilgi
+     satırı olarak gösteriliyor (tanımın kendisini değiştirmek için Özel Vergi Listesi'ne
+     yönlendiren not eklendi). `ProductFormPage.tsx`.
+  2. Ürün resmi artık ürün KAYDEDİLMEDEN de eklenebiliyor - yeni üründe (henüz id yok) resimler
+     istemci-içi (data URI, geçici `tempId`) bekletilir, Kaydet'e basılınca ürün oluşturulur
+     oluşturulmaz AYNI akışta sunucuya yüklenir (ilk resim otomatik ana resim olur, kullanıcı
+     farklısını seçtiyse Kaydet sonunda `primary` çağrısı da yapılır). `ProductImageGallery.tsx`
+     (yeni `pending`/`onPendingChange` local-mode), `ProductFormPage.tsx`.
+  3. Ürün formundaki "Ana Birim" artık ayrı, admin-yapılandırılabilir bir liste (`field_definitions`
+     dropdown seçenekleri) veya serbest metin DEĞİL - "İkincil Birim" ile AYNI kaynaktan, Birim
+     Tanımlama (Stok > Tanımlamalar) katalogundan seçiliyor. `ProductFormPage.tsx`
+     (`getFieldConstraints`/`unitConstraints` kaldırıldı).
+  4. Birim Tanımlama: "Yeni Birim" formundaki "Sıra No" alanı kaldırıldı; liste tablosunun başına
+     otomatik üretilen (DB `id`) bir "ID" kolonu eklendi. `UnitListPage.tsx` (backend değişmedi -
+     yeni kayıtlar `sortOrder=0` ile oluşur, listede isim sırasına düşer).
+  5. "Konsinye Sat" ve "Konsinye Al" artık STOK modülü altında değil - iş akışı olarak sırasıyla
+     SATIŞ > İŞLEMLER ve SATIN ALMA > İŞLEMLER'e taşındı (yalnızca `MenuService.java`'daki
+     `module` etiketi değişti - rota `/inventory/**` ve RBAC'i AYNI kaldı, yalnızca sidebar
+     GRUPLAMASI değişti).
+  6. Fiyat Listeleri'nde "Kademe Ekle" artık satırın min/max alanlarını GİZLEMEK/GÖSTERMEK yerine
+     aynı ürün için KENDİ Birim Fiyatı olan YENİ bir kademe satırı ekliyor - böylece 1-5 adet→100,
+     6-10→90, 11-50→80 gibi zincirleme kademe listeleri kurulabiliyor (backend zaten
+     `validateNoTierOverlap` ile (ürün,birim) başına birden fazla çakışmayan [min,max] aralığını
+     destekliyordu, eksik olan yalnızca UI akışıydı - şema değişmedi). Cari Anlaşmalar'daki
+     min/max BİLİNÇLİ OLARAK aynı kaldı (orada kademe değil, tek bir eşik koşulu var).
+     `PriceListDetailPage.tsx`.
+  7. Kampanya formunda Temel Bilgiler/Koşullar/İndirim ve Hediye artık TAB DEĞİL, tek sayfada ALT
+     ALTA (stacked) 3 kart; TEK üst-seviye tab ayrımı artık "Kampanya Tanımı" ile "Canlı
+     Simülatör" arasında. Canlı Simülatör'e KDV Dahil tutar + İndirim tutarı/yüzdesi satır bazında
+     eklendi; "Cari" alanı "Müşteri" olarak yeniden adlandırıldı (kampanya motoru yalnızca
+     satış/müşteri tarafında çalışıyor, tedarikçi kavramı yok - `CampaignEngine`'de hiç
+     bulunmuyor). `CampaignFormPage.tsx`.
+  8. Süresi dolmuş Fiyat Listesi/Cari Anlaşma/Kampanya kayıtları artık kendi aktif listelerinde
+     GÖRÜNMÜYOR - Fiyat ve İndirimler > Raporlar > Fiyat Override Geçmişi'ne yeni bir "Süresi
+     Dolan Tanımlar" sekmesi eklendi, üç kaynaktan (status=EXPIRED / bitiş tarihi geçmiş) TOPLU
+     listeler, her satırda "Yeniden Kullan" (yeni Başlangıç/Bitiş tarihi alıp kaydı tekrar AKTİF
+     olarak kendi listesine döndürür). Fiyat Listesi/Kampanya reaktivasyonu mevcut PUT uçlarını
+     kullanır (sözleşme, versiyon zincirinde olduğundan ve `update()` yalnızca DRAFT/
+     PENDING_APPROVAL durumunda düzenlemeye izin verdiğinden YENİ bir `reactivate` ucu gerekti -
+     `createNewVersion`'ın klonlama mantığını mirror eder ama onay akışını atlayıp doğrudan ACTIVE
+     kaydeder). **Dosyalar**: `CommercialAgreementService.java` (+`reactivate`),
+     `PricingAdminController.java` (+`POST /agreements/{id}/reactivate`), `PriceListsPage.tsx`,
+     `AgreementsPage.tsx`, `CampaignsPage.tsx` (üçü de EXPIRED/süresi geçmiş satırları artık
+     filtreliyor), `PricingHistoryPage.tsx` (yeni "Süresi Dolan Tanımlar" sekmesi + reaktivasyon
+     modalı).
+  - Tüm değişiklikler `tsc --noEmit` + `npm run build` temiz; backend `mvn compile` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

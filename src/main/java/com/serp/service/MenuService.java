@@ -142,12 +142,18 @@ public class MenuService {
             // bkz. PROGRESS madde 142 - "Stok Fişleri" → "Stok Fiş Listesi" olarak yeniden adlandırıldı.
             MenuEntryDefinition.always("/inventory/vouchers", "Stok Fiş Listesi", "INVENTORY"),
             // bkz. PROGRESS madde 173 - "Konsinye Sat": müşteride bekleyen konsinye malının
-            // (CONSIGNMENT/OUT ile sevk edilmiş, henüz faturalanmamış) faturalaşması.
-            MenuEntryDefinition.always("/inventory/consignment-settlement", "Konsinye Sat", "INVENTORY"),
+            // (CONSIGNMENT/OUT ile sevk edilmiş, henüz faturalanmamış) faturalaşması. UI/UX
+            // Yeniden Tasarım Paketi madde 5 ek düzeltme - iş akışı olarak SATIŞ işlemidir, bu
+            // yüzden sidebar'da SATIŞ > İŞLEMLER altına taşındı (rota/veri hâlâ /inventory/** ve
+            // INVENTORY RBAC'i altında - yalnızca menü GRUPLAMASI değişti, moduleKeyForPath
+            // rota önekine göre çalıştığından erişim izni etkilenmedi).
+            MenuEntryDefinition.always("/inventory/consignment-settlement", "Konsinye Sat", "SALES"),
             // bkz. PROGRESS madde 194 - "Konsinye Al": bizde bekleyen tedarikçi konsinyesinin
             // (CONSIGNMENT/IN ile fiilen depoya alınmış, henüz faturalanmamış) faturalaşması -
-            // madde 173'ün simetriği.
-            MenuEntryDefinition.always("/inventory/consignment-settlement-purchase", "Konsinye Al", "INVENTORY"),
+            // madde 173'ün simetriği. UI/UX Yeniden Tasarım Paketi madde 5 ek düzeltme - SATIN
+            // ALMA işlemidir, sidebar'da SATIN ALMA > İŞLEMLER altına taşındı (yukarıdaki yorumla
+            // aynı gerekçe - rota değişmedi, yalnızca menü grubu).
+            MenuEntryDefinition.always("/inventory/consignment-settlement-purchase", "Konsinye Al", "PURCHASE"),
             // bkz. "ESKİ STOK RAPORLARI EKRANININ TEMİZLENMESİ VE 3 ADET YENİ GELİŞMİŞ STOK
             // ANALİZ & RAPORLAMA MODÜLÜNÜN EKLEMESİ" master prompt bölüm 1 - eski, tek "Stok
             // Raporlari" (`/inventory/reports`, InventoryReportsPage.tsx - Envanter Değeri/Stok

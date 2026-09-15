@@ -206,6 +206,58 @@ public class CommercialAgreementService {
         return toDto(agreementRepository.save(copy), true);
     }
 
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Fiyat Override Geçmişi" arşivindeki süresi
+     * dolmuş (EXPIRED) bir sözleşmeyi YENİ bir geçerlilik aralığıyla tekrar aktifleştirir.
+     * {@link #createNewVersion} ile AYNI klonlama mantığını kullanır (yeni versiyon, aynı kural
+     * seti), ama normal DRAFT→PENDING_APPROVAL→approve onay akışını ATLAYIP doğrudan ACTIVE
+     * kaydeder - kullanıcının bilinçli "yeniden kullan" eylemi zaten örtük onaydır (createNewVersion
+     * + submit + approve zincirinin tek adımlık kısayolu). */
+    @Transactional
+    public AgreementDto reactivate(Long companyId, Long id, LocalDateTime validFrom, LocalDateTime validTo, Long userId) {
+        CommercialAgreement src = load(companyId, id);
+        if (validFrom == null || validTo == null || !validTo.isAfter(validFrom)) {
+            throw new BusinessRuleViolationException("Geçerlilik başlangıcı/bitişi eksik ya da geçersiz.");
+        }
+        int nextVersion = agreementRepository
+                .findFirstByCompanyIdAndAgreementNoAndIsDeletedFalseOrderByVersionDesc(companyId, src.getAgreementNo())
+                .map(CommercialAgreement::getVersion).orElse(src.getVersion()) + 1;
+        CommercialAgreement copy = new CommercialAgreement();
+        copy.setCompanyId(companyId);
+        copy.setAgreementNo(src.getAgreementNo());
+        copy.setVersion(nextVersion);
+        copy.setPartyType(src.getPartyType());
+        copy.setPartyId(src.getPartyId());
+        copy.setPriceListId(src.getPriceListId());
+        copy.setCurrency(src.getCurrency());
+        copy.setValidFrom(validFrom);
+        copy.setValidTo(validTo);
+        copy.setPriority(src.getPriority());
+        copy.setNotes(src.getNotes());
+        copy.setVatIncluded(src.getVatIncluded());
+        copy.setStatus(AgreementStatus.ACTIVE);
+        copy.setApprovedBy(userId);
+        copy.setApprovedAt(LocalDateTime.now());
+        copy.setCreatedAt(LocalDateTime.now());
+        copy.setUpdatedAt(LocalDateTime.now());
+        for (CommercialAgreementRule r : src.getRules()) {
+            CommercialAgreementRule nr = new CommercialAgreementRule();
+            nr.setScopeType(r.getScopeType());
+            nr.setScopeId(r.getScopeId());
+            nr.setRuleType(r.getRuleType());
+            nr.setMinimumQuantity(r.getMinimumQuantity());
+            nr.setMaximumQuantity(r.getMaximumQuantity());
+            nr.setTierEvaluationScope(r.getTierEvaluationScope());
+            nr.setValue(r.getValue());
+            nr.setCurrency(r.getCurrency());
+            nr.setCalculationOrder(r.getCalculationOrder());
+            nr.setIsActive(r.getIsActive());
+            copy.addRule(nr);
+        }
+        retirePreviousActiveVersions(companyId, copy);
+        checkConflicts(companyId, copy);
+        return toDto(agreementRepository.save(copy), true);
+    }
+
     @Transactional
     public void delete(Long companyId, Long id) {
         CommercialAgreement a = load(companyId, id);

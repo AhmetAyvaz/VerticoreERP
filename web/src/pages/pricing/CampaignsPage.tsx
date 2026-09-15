@@ -25,7 +25,12 @@ export function CampaignsPage() {
   const [rows, setRows] = useState<Campaign[]>([])
 
   const load = useCallback(() => {
-    apiClient.get<Campaign[]>('/api/v1/pricing/campaigns').then((res) => setRows(res.data))
+    // bkz. UI/UX Yeniden Tasarım Paketi madde 8 - bitiş tarihi geçmiş kampanyalar artık bu listede
+    // DEĞİL, Fiyat Override Geçmişi'nin "Süresi Dolan Tanımlar" bölümünde ("Yeniden Kullan" ile
+    // yeni tarihle buraya geri döner).
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    apiClient.get<Campaign[]>('/api/v1/pricing/campaigns').then((res) =>
+      setRows(res.data.filter((c) => !c.endDate || new Date(c.endDate) >= today)))
   }, [])
   useEffect(load, [load])
 

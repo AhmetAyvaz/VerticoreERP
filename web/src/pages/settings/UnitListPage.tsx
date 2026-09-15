@@ -53,6 +53,7 @@ export function UnitListPage() {
   }
 
   const columns: ColumnDef<Unit>[] = [
+    { key: 'id', header: 'ID', accessor: (u) => String(u.id ?? ''), width: '70px' },
     { key: 'code', header: 'Kod', accessor: (u) => u.code, filterType: 'text', width: '140px' },
     {
       key: 'name',
@@ -124,7 +125,6 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
   const { showNotification } = useNotification()
   const [code, setCode] = useState(unit?.code ?? '')
   const [name, setName] = useState(unit?.name ?? '')
-  const [sortOrder, setSortOrder] = useState(String(unit?.sortOrder ?? 0))
   const [isActive, setIsActive] = useState(unit?.isActive ?? true)
   const [saving, setSaving] = useState(false)
 
@@ -139,7 +139,6 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
       const payload = {
         code: code.trim().toUpperCase(),
         name: name.trim(),
-        sortOrder: Number(sortOrder) || 0,
         isActive,
       }
       if (unit?.id) {
@@ -174,10 +173,6 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
           />
         </label>
         <label>
-          Sıra No
-          <input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
-        </label>
-        <label className="form-col-span-2">
           Birim Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </label>

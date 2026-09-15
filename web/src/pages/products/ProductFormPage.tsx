@@ -7,9 +7,9 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
-import { ProductImageGallery } from '../../components/ProductImageGallery'
+import { ProductImageGallery, type PendingProductImage } from '../../components/ProductImageGallery'
 import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Unit, Warehouse } from '../../api/types'
-import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
+import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
 
@@ -82,6 +82,9 @@ export function ProductFormPage() {
   const [specialTaxCode, setSpecialTaxCode] = useState('')
   const [specialTaxRate, setSpecialTaxRate] = useState('')
   const [specialTaxFixedAmount, setSpecialTaxFixedAmount] = useState('')
+  // bkz. madde 11 ek düzeltme - yeni üründe (henüz id yok) resimler istemci-içi bekletilir,
+  // Kaydet'e basılınca ürün oluşturulduktan hemen sonra sunucuya yüklenir.
+  const [pendingImages, setPendingImages] = useState<PendingProductImage[]>([])
   // bkz. PROGRESS madde 135 ([TC-BIRIM-006] / [TC-DEPO-013] / [TC-SAT-010]) - lojistik / tedarik / konsinye.
   const [logi, setLogi] = useState({ grossWeightKg: '', netWeightKg: '', widthCm: '', heightCm: '', depthCm: '', volumeM3: '', leadTimeDays: '', minOrderQty: '' })
   const [isConsignmentTracked, setIsConsignmentTracked] = useState(false)
@@ -111,7 +114,6 @@ export function ProductFormPage() {
   const productNameRequired = isFieldRequired(fields, 'product_name')
   const productTypeActive = isFieldActive(fields, 'product_type')
   const unitActive = isFieldActive(fields, 'unit')
-  const unitConstraints = getFieldConstraints(fields, 'unit')
   const purchasePriceActive = isFieldActive(fields, 'purchase_price')
   const salesPriceActive = isFieldActive(fields, 'sales_price')
   const purchaseVatRateActive = isFieldActive(fields, 'purchase_vat_rate')
@@ -345,10 +347,25 @@ export function ProductFormPage() {
     }
     setSaving(true)
     try {
+      let savedId = id
       if (id) {
         await apiClient.put(`/api/inventory/products/${id}`, payload)
       } else {
-        await apiClient.post('/api/inventory/products', payload)
+        const res = await apiClient.post<Product>('/api/inventory/products', payload)
+        savedId = res.data.id
+      }
+      // bkz. madde 11 ek düzeltme - yeni üründe istemci-içi bekletilen resimler, ürün id'sini
+      // aldıktan HEMEN SONRA (aynı Kaydet akışında) sunucuya yüklenir.
+      if (!id && savedId && pendingImages.length > 0) {
+        const uploadedIds: number[] = []
+        for (const p of pendingImages) {
+          const imgRes = await apiClient.post(`/api/inventory/products/${savedId}/images`, { imageDataUri: p.dataUri })
+          uploadedIds.push(imgRes.data.id)
+        }
+        const primaryIndex = pendingImages.findIndex((p) => p.isPrimary)
+        if (primaryIndex > 0) {
+          await apiClient.put(`/api/inventory/products/${savedId}/images/${uploadedIds[primaryIndex]}/primary`)
+        }
       }
       showNotification({ type: 'success', title: 'Ürün Kaydedildi', message: `${productName} başarıyla kaydedildi.` })
       navigate('/inventory/products')
@@ -444,13 +461,13 @@ export function ProductFormPage() {
             />
           </FormSectionCard>
 
-          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim; yalnızca DÜZENLEME
-              modunda (yeni üründe henüz productId yok, önce ürün kaydedilmeli). */}
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim. Yeni üründe (henüz
+              productId yok) resimler istemci-içi bekletilir, Kaydet'te ürünle birlikte yüklenir. */}
           <FormSectionCard icon={ImageIcon} title="Ürün Resimleri">
             {id ? (
               <ProductImageGallery productId={id} />
             ) : (
-              <span className="form-hint">Resim yüklemek için önce ürünü kaydedin.</span>
+              <ProductImageGallery pending={pendingImages} onPendingChange={setPendingImages} />
             )}
           </FormSectionCard>
 
@@ -664,17 +681,14 @@ export function ProductFormPage() {
                         Listede yoksa Muhasebe &gt; Tanımlamalar &gt; Özel Vergi Listesi&apos;nden ekleyin.
                       </span>
                     </label>
-                    <label>
-                      Nispi Oran (%)
-                      <input type="number" min={0} step="0.0001" value={specialTaxRate}
-                        onChange={(e) => setSpecialTaxRate(e.target.value)} placeholder="0" />
-                    </label>
-                    <label>
-                      Maktu Tutar (ana birim başına)
-                      <input type="number" min={0} step="0.0001" value={specialTaxFixedAmount}
-                        onChange={(e) => setSpecialTaxFixedAmount(e.target.value)} placeholder="0" />
-                      <span className="form-hint">ÖTV, KDV matrahına dahil edilir: KDV = (net + ÖTV) × oran.</span>
-                    </label>
+                    {specialTaxCode && (
+                      <div className="form-hint" style={{ alignSelf: 'end', paddingBottom: '0.5rem' }}>
+                        Nispi Oran: <strong>%{specialTaxRate || 0}</strong> · Maktu Tutar: <strong>{specialTaxFixedAmount || 0}</strong>
+                        <br />
+                        ÖTV, KDV matrahına dahil edilir: KDV = (net + ÖTV) × oran. Oranı/tutarı değiştirmek için
+                        Muhasebe &gt; Tanımlamalar &gt; Özel Vergi Listesi&apos;ndeki tanımı düzenleyin.
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -704,24 +718,23 @@ export function ProductFormPage() {
 
           <FormSectionCard icon={Ruler} title="Birimler">
             <div className="form-grid-2">
-              {unitActive &&
-                (unitConstraints.dropdownOptions ? (
-                  <label>
-                    Ana Birim
-                    <select value={unit} onChange={(e) => setUnit(e.target.value)}>
-                      {unitConstraints.dropdownOptions.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <label>
-                    Ana Birim
-                    <input value={unit} onChange={(e) => setUnit(e.target.value)} />
-                  </label>
-                ))}
+              {unitActive && (
+                <label>
+                  Ana Birim
+                  {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 ek düzeltme - serbest metin/ayrı
+                      admin-yapılandırılabilir liste yerine "Birim Tanımlama" (Stok > Tanımlamalar)
+                      katalogundan seçim, İkincil Birim ile AYNI kaynak. */}
+                  <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                    <option value="">Seçiniz...</option>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.code}>
+                        {u.code} — {u.name}
+                      </option>
+                    ))}
+                    {unit && !units.some((u) => u.code === unit) && <option value={unit}>{unit} (kataloğda yok)</option>}
+                  </select>
+                </label>
+              )}
               <label>
                 Ikincil Birim
                 {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 - serbest metin/sabit liste yerine

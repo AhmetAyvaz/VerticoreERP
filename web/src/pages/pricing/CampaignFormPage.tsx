@@ -67,7 +67,11 @@ export function CampaignFormPage() {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
 
-  const [tab, setTab] = useState<'basic' | 'conditions' | 'rewards'>('basic')
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 7 ek düzeltme - Temel Bilgiler/Koşullar/İndirim ve
+  // Hediye artık TAB DEĞİL, tek sayfada ALT ALTA (stacked) 3 ayrı kart; TEK üst-seviye tab ayrımı
+  // Kampanya Tanımı ile Canlı Simülatör arasında (simülatör görsel olarak ayrı bir iş, form
+  // doldurma adımı değil).
+  const [tab, setTab] = useState<'definition' | 'simulator'>('definition')
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [customerGroups, setCustomerGroups] = useState<PartyGroup[]>([])
@@ -243,21 +247,17 @@ export function CampaignFormPage() {
           saving={saving}
         />
 
-        <div className="form-page-body">
-          <FormSectionCard icon={Megaphone} title="Kampanya Tanımı">
-            <div className="pill-tabs" style={{ marginBottom: 'var(--space-4)' }}>
-              <button type="button" className={`pill-tab${tab === 'basic' ? ' pill-tab-active' : ''}`} onClick={() => setTab('basic')}>
-                1. Temel Bilgiler
-              </button>
-              <button type="button" className={`pill-tab${tab === 'conditions' ? ' pill-tab-active' : ''}`} onClick={() => setTab('conditions')}>
-                2. Koşullar
-              </button>
-              <button type="button" className={`pill-tab${tab === 'rewards' ? ' pill-tab-active' : ''}`} onClick={() => setTab('rewards')}>
-                3. İndirim ve Hediye
-              </button>
-            </div>
+        <div className="pill-tabs" style={{ margin: '0 0 var(--space-4)' }}>
+          <button type="button" className={`pill-tab${tab === 'definition' ? ' pill-tab-active' : ''}`} onClick={() => setTab('definition')}>
+            Kampanya Tanımı
+          </button>
+          <button type="button" className={`pill-tab${tab === 'simulator' ? ' pill-tab-active' : ''}`} onClick={() => setTab('simulator')}>
+            Canlı Simülatör
+          </button>
+        </div>
 
-            {tab === 'basic' && (
+        <div className="form-page-body" style={{ display: tab === 'definition' ? undefined : 'none' }}>
+          <FormSectionCard icon={Megaphone} title="1. Temel Bilgiler">
               <div className="form-grid-3">
                 <label>
                   Kampanya Kodu
@@ -318,78 +318,78 @@ export function CampaignFormPage() {
                   Aktif
                 </label>
               </div>
-            )}
-
-            {tab === 'conditions' && (
-              <div>
-                <p className="form-hint" style={{ marginTop: 0 }}>
-                  Her koşul satırı önce <strong>Hedef Tipi</strong>'ni (kimin/neyin kapsama gireceğini), sonra{' '}
-                  <strong>Değerlendirme Tipi</strong>'ni (nasıl tetikleneceğini) sorar. Hiç koşul yoksa kampanya TÜM
-                  ürünlere uygulanır.
-                </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {conditions.map((row) => (
-                    <ConditionRowEditor
-                      key={row.key}
-                      row={row}
-                      campaignType={campaignType}
-                      products={products}
-                      categories={categories}
-                      customerGroups={customerGroups}
-                      customers={customers}
-                      onChange={(patch) => setCondition(row.key, patch)}
-                      onSetTargetKind={(k) => setTargetKind(row.key, k)}
-                      onSetEvalKind={(k) => setEvalKind(row.key, k)}
-                      onRemove={() => removeCondition(row.key)}
-                    />
-                  ))}
-                </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addCondition}>
-                  <Plus size={13} /> Koşul Ekle
-                </button>
-              </div>
-            )}
-
-            {tab === 'rewards' && (
-              <div>
-                <p className="form-hint" style={{ marginTop: 0 }}>
-                  Her ödül satırı önce "Bu koşul sağlanınca ne verilecek?" sorusunu sorar - yalnızca seçilen
-                  ödül türünün alanı açılır.
-                </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {rewards.map((row) => (
-                    <RewardRowEditor
-                      key={row.key}
-                      row={row}
-                      products={products}
-                      onChange={(patch) => setReward(row.key, patch)}
-                      onRemove={() => removeReward(row.key)}
-                    />
-                  ))}
-                </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addReward}>
-                  <Plus size={13} /> Ödül Ekle
-                </button>
-              </div>
-            )}
           </FormSectionCard>
 
-          {/* bkz. madde 8 - Canlı Simülatör artık gerçek bir "sepet" (çoklu satır) - Satış Sipariş/
-              Fatura satır-giriş deneyimini taklit eder; "Sepete Başka Ürün Eklenince Tetiklenen"
-              kampanyalar da gerçekçi test edilebilir (tetikleyici + hedef ürün AYNI sepette). */}
+          <FormSectionCard icon={Megaphone} title="2. Koşullar">
+              <p className="form-hint" style={{ marginTop: 0 }}>
+                Her koşul satırı önce <strong>Hedef Tipi</strong>'ni (kimin/neyin kapsama gireceğini), sonra{' '}
+                <strong>Değerlendirme Tipi</strong>'ni (nasıl tetikleneceğini) sorar. Hiç koşul yoksa kampanya TÜM
+                ürünlere uygulanır.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {conditions.map((row) => (
+                  <ConditionRowEditor
+                    key={row.key}
+                    row={row}
+                    campaignType={campaignType}
+                    products={products}
+                    categories={categories}
+                    customerGroups={customerGroups}
+                    customers={customers}
+                    onChange={(patch) => setCondition(row.key, patch)}
+                    onSetTargetKind={(k) => setTargetKind(row.key, k)}
+                    onSetEvalKind={(k) => setEvalKind(row.key, k)}
+                    onRemove={() => removeCondition(row.key)}
+                  />
+                ))}
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addCondition}>
+                <Plus size={13} /> Koşul Ekle
+              </button>
+          </FormSectionCard>
+
+          <FormSectionCard icon={Megaphone} title="3. İndirim ve Hediye">
+              <p className="form-hint" style={{ marginTop: 0 }}>
+                Her ödül satırı önce "Bu koşul sağlanınca ne verilecek?" sorusunu sorar - yalnızca seçilen
+                ödül türünün alanı açılır.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {rewards.map((row) => (
+                  <RewardRowEditor
+                    key={row.key}
+                    row={row}
+                    products={products}
+                    onChange={(patch) => setReward(row.key, patch)}
+                    onRemove={() => removeReward(row.key)}
+                  />
+                ))}
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addReward}>
+                <Plus size={13} /> Ödül Ekle
+              </button>
+          </FormSectionCard>
+        </div>
+
+        {/* bkz. madde 8 - Canlı Simülatör artık gerçek bir "sepet" (çoklu satır) - Satış Sipariş/
+            Fatura satır-giriş deneyimini taklit eder; "Sepete Başka Ürün Eklenince Tetiklenen"
+            kampanyalar da gerçekçi test edilebilir (tetikleyici + hedef ürün AYNI sepette).
+            bkz. madde 7 ek düzeltme - artık kendi üst-seviye tabında (form doldurma adımlarından
+            AYRI), Müşteri seçimi netleştirildi (kampanyalar yalnızca SATIŞ/müşteri tarafında
+            çalışır - tedarikçi kavramı bu motorda yok), her satırda KDV ve indirim tutarı gösterilir. */}
+        <div className="form-page-body" style={{ display: tab === 'simulator' ? undefined : 'none' }}>
           <FormSectionCard icon={FlaskConical} title="Canlı Simülatör">
             <p className="form-hint" style={{ marginTop: 0 }}>
               Bu kampanya taslağını kaydetmeden gerçek bir satış sepeti gibi test edin.
             </p>
             <label style={{ maxWidth: '22rem', display: 'block', marginBottom: '0.75rem' }}>
-              Cari <span className="form-hint">(opsiyonel)</span>
+              Müşteri <span className="form-hint">(opsiyonel - kampanyalar yalnızca satış/müşteri tarafında çalışır)</span>
               <SearchableSelect
                 options={customers}
                 getId={(c) => c.id!}
                 getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
                 value={simCustomerId}
                 onChange={(v) => setSimCustomerId(v)}
-                placeholder="Cari seçin…"
+                placeholder="Müşteri seçin…"
               />
             </label>
 
@@ -403,13 +403,14 @@ export function CampaignFormPage() {
                     </th>
                     <th className="num" style={{ minWidth: '90px' }}>Miktar</th>
                     <th className="num" style={{ minWidth: '120px' }}>Birim Fiyat</th>
-                    <th style={{ minWidth: '220px' }}>Sonuç</th>
+                    <th style={{ minWidth: '240px' }}>Sonuç (İndirim / KDV Dahil)</th>
                     <th style={{ width: '48px' }} />
                   </tr>
                 </thead>
                 <tbody>
                   {simLines.map((l) => {
                     const lineResult = simResult?.lines?.find((lr) => lr.productId === l.productId)
+                    const vatRate = products.find((p) => p.id === l.productId)?.salesVatRate ?? 0
                     return (
                       <tr key={l.key}>
                         <td>
@@ -437,7 +438,7 @@ export function CampaignFormPage() {
                           />
                         </td>
                         <td>
-                          <SimLineResultCell result={lineResult} />
+                          <SimLineResultCell result={lineResult} vatRate={vatRate} />
                         </td>
                         <td className="center">
                           <button type="button" className="btn-icon" onClick={() => removeSimLine(l.key)}>
@@ -471,16 +472,32 @@ export function CampaignFormPage() {
   )
 }
 
-function SimLineResultCell({ result }: { result?: CampaignSimulationLineResult }) {
+// bkz. UI/UX Yeniden Tasarım Paketi madde 7 ek düzeltme - Canlı Simülatör sonuçları artık yalnızca
+// taban→sonuç fiyatı değil, İNDİRİM TUTARINI (backend basePrice/finalPrice farkından hesaplanır -
+// unitDiscount/lineDiscount alanları motorda henüz doldurulmuyor) ve ürünün kendi KDV oranından
+// hesaplanan KDV DAHİL tutarı da gösteriyor (kullanıcı birim fiyatı KDV'yle karıştırmasın diye,
+// bkz. Ortak Desen #3 - VatInclusionBadge ile AYNI amaç, burada satır-içi metin olarak).
+function SimLineResultCell({ result, vatRate }: { result?: CampaignSimulationLineResult; vatRate: number }) {
   if (!result) return <span className="form-hint">-</span>
   if (!result.matched) {
     return <span className="form-hint">{result.messages?.[0] ?? 'Uygulanmadı'}</span>
   }
+  const base = result.basePrice ?? 0
+  const final = result.finalPrice ?? 0
+  const discount = base - final
+  const finalWithVat = final * (1 + vatRate / 100)
+  const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2 })
   return (
     <div style={{ fontSize: '0.82rem' }}>
       <div style={{ fontWeight: 700, color: 'var(--color-primary, #7c3aed)' }}>
-        {result.basePrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} → {result.finalPrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+        {fmt(base)} → {fmt(final)}
       </div>
+      {discount > 0 && (
+        <div style={{ color: 'var(--color-success, #16a34a)' }}>
+          İndirim: {fmt(discount)} ({base ? fmt((discount / base) * 100) : '0'}%)
+        </div>
+      )}
+      <div className="form-hint">KDV Dahil (%{vatRate}): {fmt(finalWithVat)}</div>
       {result.giftProductName && (
         <div>🎁 {result.giftProductName} × {result.giftQuantity ?? 1}</div>
       )}

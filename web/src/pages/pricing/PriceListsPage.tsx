@@ -39,7 +39,10 @@ export function PriceListsPage() {
   const [rows, setRows] = useState<PriceList[]>([])
 
   const load = useCallback(() => {
-    apiClient.get<PriceList[]>('/api/v1/pricing/price-lists').then((res) => setRows(res.data))
+    // bkz. UI/UX Yeniden Tasarım Paketi madde 8 - süresi dolmuş (EXPIRED) fiyat listeleri artık bu
+    // listede DEĞİL, Fiyat ve İndirimler > Raporlar > Fiyat Override Geçmişi'nin "Süresi Dolan
+    // Tanımlar" bölümünde görünür ("Yeniden Kullan" ile yeni tarihle buraya geri dönebilirler).
+    apiClient.get<PriceList[]>('/api/v1/pricing/price-lists').then((res) => setRows(res.data.filter((r) => r.status !== 'EXPIRED')))
   }, [])
   useEffect(load, [load])
 

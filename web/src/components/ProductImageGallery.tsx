@@ -35,31 +35,63 @@ function resizeToDataUri(file: File): Promise<string> {
   })
 }
 
+/** bkz. sınıf yorumu - yeni (henüz kaydedilmemiş) bir üründe resim henüz sunucuya YÜKLENEMEZ
+ * (productId yok), bu yüzden geçici bir istemci-içi kimlikle tutulur; ürün kaydedildiğinde
+ * ProductFormPage bu listeyi sırayla gerçek POST/primary çağrılarına çevirir. */
+export type PendingProductImage = { tempId: number; dataUri: string; isPrimary: boolean }
+let pendingSeq = 1
+
 /**
  * bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim. Ürün formunda "Ürün Resimleri"
- * bölümünde kullanılır (yalnızca DÜZENLEME modunda - yeni üründe henüz `productId` yok).
+ * bölümünde kullanılır. `productId` verilmişse (düzenleme modu) doğrudan sunucuya karşı çalışır;
+ * verilmemişse (yeni ürün, henüz kaydedilmedi) `pending`/`onPendingChange` ile İSTEMCİ-İÇİ bir
+ * bekleyen-resim listesi yönetir - kaydet'e basılınca ProductFormPage bunları sunucuya yükler.
  */
-export function ProductImageGallery({ productId }: { productId: number }) {
+export function ProductImageGallery({
+  productId,
+  pending,
+  onPendingChange,
+}: {
+  productId?: number
+  pending?: PendingProductImage[]
+  onPendingChange?: (next: PendingProductImage[]) => void
+}) {
   const { showNotification } = useNotification()
-  const [images, setImages] = useState<ProductImage[]>([])
+  const [serverImages, setServerImages] = useState<ProductImage[]>([])
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const isLocal = productId == null
 
   const load = () => {
-    apiClient.get<ProductImage[]>(`/api/inventory/products/${productId}/images`).then((res) => setImages(res.data))
+    if (isLocal) return
+    apiClient.get<ProductImage[]>(`/api/inventory/products/${productId}/images`).then((res) => setServerImages(res.data))
   }
   useEffect(load, [productId])
+
+  const images: ProductImage[] = isLocal
+    ? (pending ?? []).map((p) => ({ id: p.tempId, productId: 0, imageDataUri: p.dataUri, isPrimary: p.isPrimary }))
+    : serverImages
 
   const onFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return
     setUploading(true)
     try {
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith('image/')) continue
-        const dataUri = await resizeToDataUri(file)
-        await apiClient.post(`/api/inventory/products/${productId}/images`, { imageDataUri: dataUri })
+      if (isLocal) {
+        const next = [...(pending ?? [])]
+        for (const file of Array.from(files)) {
+          if (!file.type.startsWith('image/')) continue
+          const dataUri = await resizeToDataUri(file)
+          next.push({ tempId: pendingSeq++, dataUri, isPrimary: next.length === 0 })
+        }
+        onPendingChange?.(next)
+      } else {
+        for (const file of Array.from(files)) {
+          if (!file.type.startsWith('image/')) continue
+          const dataUri = await resizeToDataUri(file)
+          await apiClient.post(`/api/inventory/products/${productId}/images`, { imageDataUri: dataUri })
+        }
+        load()
       }
-      load()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Yüklenemedi', message: err?.message ?? 'Resim yüklenemedi.' })
     } finally {
@@ -70,11 +102,21 @@ export function ProductImageGallery({ productId }: { productId: number }) {
 
   const onDelete = async (img: ProductImage) => {
     if (!window.confirm('Bu resim silinsin mi?')) return
+    if (isLocal) {
+      const next = (pending ?? []).filter((p) => p.tempId !== img.id)
+      if (img.isPrimary && next.length > 0) next[0] = { ...next[0], isPrimary: true }
+      onPendingChange?.(next)
+      return
+    }
     await apiClient.delete(`/api/inventory/products/${productId}/images/${img.id}`)
     load()
   }
 
   const onSetPrimary = async (img: ProductImage) => {
+    if (isLocal) {
+      onPendingChange?.((pending ?? []).map((p) => ({ ...p, isPrimary: p.tempId === img.id })))
+      return
+    }
     await apiClient.put(`/api/inventory/products/${productId}/images/${img.id}/primary`)
     load()
   }
@@ -84,7 +126,11 @@ export function ProductImageGallery({ productId }: { productId: number }) {
     const target = index + dir
     if (target < 0 || target >= next.length) return
     ;[next[index], next[target]] = [next[target], next[index]]
-    setImages(next)
+    if (isLocal) {
+      onPendingChange?.(next.map((i) => ({ tempId: i.id!, dataUri: i.imageDataUri, isPrimary: i.isPrimary ?? false })))
+      return
+    }
+    setServerImages(next)
     await apiClient.put(`/api/inventory/products/${productId}/images/reorder`, {
       orderedImageIds: next.map((i) => i.id),
     })

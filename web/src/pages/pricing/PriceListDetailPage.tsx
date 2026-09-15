@@ -92,6 +92,32 @@ export function PriceListDetailPage() {
       else next.add(key)
       return next
     })
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 6 ek düzeltme - "Kademe Ekle" tek satırda min/max
+  // GİZLEMEK/GÖSTERMEK yerine artık AYNI ürün için KENDİ Birim Fiyatı olan YENİ bir kademe satırı
+  // ekler (1-5:100 / 6-10:90 / 11-50:80 / kalanı Birim Fiyat kutusundaki "genel" fiyat gibi
+  // zincirleme kademe listeleri kurulabilsin diye) - backend zaten (productId,unit) başına birden
+  // fazla [min,max] aralığı destekliyordu (validateNoTierOverlap), eksik olan yalnızca UI akışıydı.
+  const addTier = (r: Row) => {
+    const newKey = keyRef.n++
+    const nextMin = r.maximumQuantity != null ? Number(r.maximumQuantity) + 1 : Number(r.minimumQuantity ?? 1) + 1
+    setRows((prev) => {
+      const idx = prev.findIndex((x) => x.key === r.key)
+      const newRow: Row = {
+        key: newKey,
+        productId: r.productId,
+        unit: r.unit,
+        minimumQuantity: nextMin,
+        maximumQuantity: null,
+        unitPrice: 0,
+        currency: r.currency || currency,
+        isFoc: false,
+      }
+      const next = [...prev]
+      next.splice(idx + 1, 0, newRow)
+      return next
+    })
+    setExpandedKeys((prev) => new Set(prev).add(r.key).add(newKey))
+  }
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -234,7 +260,7 @@ export function PriceListDetailPage() {
           <FormSectionCard
             icon={ListTree}
             title={`Fiyat Listesi (${rows.length})`}
-            description="Varsayılan kademe (Min 1 – Maks ∞) tüm miktarlar için geçerlidir. Miktara göre farklı fiyat vermek isterseniz satırın yanındaki katman simgesinden Min./Maks. Miktar aralığını açın (örn. 1–9, 10–49, 50+)."
+            description="Varsayılan kademe (Min 1 – Maks ∞) tüm miktarlar için geçerlidir. Miktara göre farklı fiyat vermek isterseniz satırın yanındaki katman simgesinden Min./Maks. Miktar aralığını açıp 'Bu Ürüne Kademe Ekle' ile aynı ürüne AYRI birim fiyatlı ek aralıklar tanımlayın (örn. 1-5 → 100, 6-10 → 90, 11-50 → 80) - son aralığın Maks. Miktarı boş (∞) bırakılırsa o, aralığın ötesindeki tüm miktarlar için genel fiyat olur."
           >
             <div style={{ overflowX: 'auto' }}>
               <table className="items-table" style={{ minWidth: '820px', marginTop: 0 }}>
@@ -261,15 +287,24 @@ export function PriceListDetailPage() {
                       </td>
                     </tr>
                   )}
-                  {rows.map((r) => {
+                  {rows.map((r, rowIndex) => {
                     const expanded =
                       expandedKeys.has(r.key) ||
                       (r.minimumQuantity != null && r.minimumQuantity !== 1) ||
                       r.maximumQuantity != null
+                    // bkz. addTier - aynı ürünün art arda gelen kademe satırlarını görsel olarak
+                    // gruplamak için, bir üstteki satırla aynı productId'ye sahipse küçük bir
+                    // "↳ aynı ürün" ipucu gösterilir (veri modelinde HİÇBİR gruplama yok, sadece UI).
+                    const isTierOfPrevious = rowIndex > 0 && rows[rowIndex - 1].productId === r.productId && r.productId !== 0
                     return (
                       <Fragment key={r.key}>
-                        <tr>
+                        <tr style={isTierOfPrevious ? { background: 'var(--color-bg-subtle, #f8f8fb)' } : undefined}>
                           <td>
+                            {isTierOfPrevious && (
+                              <span className="form-hint" style={{ display: 'block', marginBottom: '0.15rem' }}>
+                                ↳ aynı ürün - ek kademe
+                              </span>
+                            )}
                             <SearchableSelect
                               options={products}
                               getId={(p) => p.id!}
@@ -362,6 +397,16 @@ export function PriceListDetailPage() {
                                     style={{ width: '110px', textAlign: 'right', marginTop: '0.2rem' }}
                                   />
                                 </label>
+                                {!!r.productId && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    title="Bu ürüne, kendi Birim Fiyatı olan YENİ bir kademe aralığı ekler (örn. 1-5, 6-10, 11-50, kalanı için ayrı bir satır)"
+                                    onClick={() => addTier(r)}
+                                  >
+                                    <Plus size={13} /> Bu Ürüne Kademe Ekle
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>

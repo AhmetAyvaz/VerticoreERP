@@ -154,6 +154,18 @@ public class PricingAdminController {
                 .body(agreementService.createNewVersion(CurrentUser.get().companyId(), id));
     }
 
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Fiyat Override Geçmişi" arşivindeki süresi
+     * dolmuş bir sözleşmeyi yeni tarih aralığıyla tekrar aktifleştirir. */
+    @PostMapping("/agreements/{id}/reactivate")
+    public ResponseEntity<AgreementDto> reactivateAgreement(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        var u = CurrentUser.get();
+        return ResponseEntity.status(HttpStatus.CREATED).body(agreementService.reactivate(
+                u.companyId(), id,
+                java.time.LocalDateTime.parse(body.get("validFrom")),
+                java.time.LocalDateTime.parse(body.get("validTo")),
+                u.userId()));
+    }
+
     @DeleteMapping("/agreements/{id}")
     public ResponseEntity<Void> deleteAgreement(@PathVariable Long id) {
         agreementService.delete(CurrentUser.get().companyId(), id);

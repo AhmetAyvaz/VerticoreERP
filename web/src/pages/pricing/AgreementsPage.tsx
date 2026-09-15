@@ -38,7 +38,9 @@ export function AgreementsPage() {
 
   const load = useCallback(() => {
     // bkz. madde 7 - scope parametresi olmadan tüm anlaşmalar (Cari Bazlı + Cari Grubu Bazlı) TEK listede.
-    apiClient.get<CommercialAgreement[]>('/api/v1/pricing/agreements').then((res) => setRows(res.data))
+    // bkz. madde 8 - süresi dolmuş (EXPIRED) sözleşmeler artık bu listede DEĞİL, Fiyat Override
+    // Geçmişi'nin "Süresi Dolan Tanımlar" bölümünde ("Yeniden Kullan" ile yeni versiyon+tarihle geri döner).
+    apiClient.get<CommercialAgreement[]>('/api/v1/pricing/agreements').then((res) => setRows(res.data.filter((a) => a.status !== 'EXPIRED')))
   }, [])
   useEffect(load, [load])
 
