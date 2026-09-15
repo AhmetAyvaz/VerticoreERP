@@ -31,4 +31,9 @@ public interface StockCountingItemRepository extends JpaRepository<StockCounting
     BigDecimal sumForProduct(@Param("stockCountingId") Long stockCountingId, @Param("productId") Long productId);
 
     List<StockCountingItem> findByStockCountingIdOrderByScannedAtDesc(Long stockCountingId);
+
+    /** bkz. PROGRESS madde 200 (Bug 3) - approve()'un ürün başına EN SON olayı bulması için;
+     * {@code id} (auto-increment ekleme sırası) {@code scannedAt}'ten daha güvenilir bir "en
+     * son" sıralaması sağlar (aynı milisaniyede iki olay çakışabilir, id asla çakışmaz). */
+    List<StockCountingItem> findByStockCountingIdOrderByIdDesc(Long stockCountingId);
 }

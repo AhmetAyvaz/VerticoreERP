@@ -215,7 +215,7 @@ public class StockCountingService {
                 .findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
                 .orElseThrow(() -> new BusinessRuleViolationException("Tanimsiz barkod: " + resolvedBarcode));
 
-        return appendItem(companyId, stockCountingId, userId, productBarcode.getProductId(), barcode, quantity);
+        return appendItem(companyId, stockCountingId, counting.getWarehouseId(), userId, productBarcode.getProductId(), barcode, quantity);
     }
 
     /** bkz. GÖREV bölüm 2 "AKSİYON" sütunu [-1]/[+1] - okutma DIŞINDA elle miktar ayarlaması,
@@ -224,7 +224,7 @@ public class StockCountingService {
     public StockCountingItem adjust(Long companyId, Long stockCountingId, Long userId, Long productId, BigDecimal delta) {
         StockCounting counting = getById(companyId, stockCountingId);
         requireInProgress(counting);
-        return appendItem(companyId, stockCountingId, userId, productId, null, delta);
+        return appendItem(companyId, stockCountingId, counting.getWarehouseId(), userId, productId, null, delta);
     }
 
     /** bkz. GÖREV "🗑️ Sil" - o ürünün KONSOLİDE (tüm katılımcılar dahil) toplamını sıfırlayan
@@ -239,10 +239,11 @@ public class StockCountingService {
         if (currentTotal.signum() == 0) {
             return;
         }
-        appendItem(companyId, stockCountingId, userId, productId, null, currentTotal.negate());
+        appendItem(companyId, stockCountingId, counting.getWarehouseId(), userId, productId, null, currentTotal.negate());
     }
 
-    private StockCountingItem appendItem(Long companyId, Long stockCountingId, Long userId, Long productId, String barcode, BigDecimal quantity) {
+    private StockCountingItem appendItem(
+            Long companyId, Long stockCountingId, Long warehouseId, Long userId, Long productId, String barcode, BigDecimal quantity) {
         StockCountingItem item = new StockCountingItem();
         item.setCompanyId(companyId);
         item.setStockCountingId(stockCountingId);
@@ -251,7 +252,27 @@ public class StockCountingService {
         item.setBarcode(barcode);
         item.setQuantity(quantity);
         item.setScannedAt(LocalDateTime.now());
+        // bkz. PROGRESS madde 200 (Bug 3) - bu ürünün BU ANDAKİ gerçek depo bakiyesi burada
+        // yakalanır; approve() artık madde 179'un TEK global sayım-başlangıcı dondurması yerine
+        // ürün başına BU (en son olayın taşıdığı) değeri referans alır - gerçek bir stok
+        // hareketi fiziksel taramadan ÖNCE gerçekleşse BİLE bu satır o hareketten SONRAKİ doğru
+        // bakiyeyi taşır (madde 179'un çözdüğü SONRA-hareket senaryosunu bozmadan).
+        item.setSystemQuantityAtEvent(stockMovementRepository.sumBalanceByWarehouseAndProduct(companyId, warehouseId, productId));
         return stockCountingItemRepository.save(item);
+    }
+
+    /** bkz. PROGRESS madde 200 (Bug 3) - approve()'un ürün başına EN SON olayın yakaladığı
+     * sistem bakiyesini bulması; {@code null} taşıyan (bu alan eklenmeden ÖNCE başlamış bir
+     * sayımın eski satırı) olaylar atlanır - o üründe hiç yeni-stil olay yoksa harita boş
+     * kalır ve çağıran, geriye dönük uyumluluk için opening balance'a düşer. */
+    private Map<Long, BigDecimal> latestSystemQuantityByProduct(Long stockCountingId) {
+        Map<Long, BigDecimal> result = new LinkedHashMap<>();
+        for (StockCountingItem item : stockCountingItemRepository.findByStockCountingIdOrderByIdDesc(stockCountingId)) {
+            if (item.getSystemQuantityAtEvent() != null) {
+                result.putIfAbsent(item.getProductId(), item.getSystemQuantityAtEvent());
+            }
+        }
+        return result;
     }
 
     /** bkz. GÖREV bölüm 2 "[⏸️ Sayımı Duraklat]". */
@@ -321,23 +342,32 @@ public class StockCountingService {
         }
 
         Map<Long, BigDecimal> consolidated = consolidatedQuantities(id);
-        // bkz. PROGRESS madde 179 - canlı bulgu: fark artık complete()-anındaki (aradaki gerçek
-        // hareketlerle kirlenmiş) `stock_counting_snapshots` yerine, create()'te dondurulmuş
-        // `stock_counting_opening_balances`'a göre hesaplanır - matematiksel olarak, aradaki
-        // GERÇEK hareketler nihai düzeltme fişi CARİ (o anki) stoğa göre relatif uygulandığından
-        // farka hiç girmemeli (devreye giren hareket hem "gerçek fiziki durumu" hem "sistem
-        // durumunu" AYNI miktarda değiştirir - ikisi arasındaki farkı etkilemez). Sayılmayan
-        // ürünler (opening balance'ı olup da consolidated'da olmayan) zaten hiç işlenmiyor.
+        // bkz. PROGRESS madde 179 - canlı bulgu: fark complete()-anındaki (aradaki gerçek
+        // hareketlerle kirlenmiş) `stock_counting_snapshots` yerine dondurulmuş bir referansa
+        // göre hesaplanır - matematiksel olarak, aradaki GERÇEK hareketler nihai düzeltme fişi
+        // CARİ (o anki) stoğa göre relatif uygulandığından farka hiç girmemeli (devreye giren
+        // hareket hem "gerçek fiziki durumu" hem "sistem durumunu" AYNI miktarda değiştirir -
+        // ikisi arasındaki farkı etkilemez) - AMA bu yalnızca referans, o ürünün FİZİKSEL
+        // taramasıyla AYNI ana ait olduğunda geçerlidir.
+        // bkz. PROGRESS madde 200 (Bug 3) - madde 179'un TEK global "sayım oluşturuldu" anına
+        // dondurduğu referans, gerçek hareket fiziksel taramadan ÖNCE olduğunda yanlış sonuç
+        // veriyordu (round 28 canlı kanıtı). Artık ürün başına, o ürünün EN SON okutma/ayarlama
+        // OLAYININ KENDİ anında yakaladığı bakiye (`StockCountingItem#systemQuantityAtEvent`)
+        // referans alınır - hangi sırada olursa olsun (hareket→tarama VEYA tarama→hareket) doğru
+        // sonucu verir, çünkü referans HER ZAMAN fiziksel taramayla TAM AYNI ana ait. Bu alanı
+        // hiç doldurmamış (migration'dan ÖNCE başlamış) eski sayımlarda madde 179'un opening
+        // balance'ına geriye dönük düşülür. Sayılmayan ürünler zaten hiç işlenmiyor.
         Map<Long, BigDecimal> openingByProduct = new HashMap<>();
         for (com.serp.domain.inventory.StockCountingOpeningBalance ob : stockCountingOpeningBalanceRepository.findByStockCountingId(id)) {
             openingByProduct.put(ob.getProductId(), ob.getSystemQuantity());
         }
+        Map<Long, BigDecimal> latestScanReference = latestSystemQuantityByProduct(id);
         List<StockVoucherService.CountDiffLine> deficits = new java.util.ArrayList<>();
         List<StockVoucherService.CountDiffLine> surpluses = new java.util.ArrayList<>();
         for (Map.Entry<Long, BigDecimal> entry : consolidated.entrySet()) {
             Long productId = entry.getKey();
             BigDecimal countedQty = entry.getValue();
-            BigDecimal systemQty = openingByProduct.getOrDefault(productId, BigDecimal.ZERO);
+            BigDecimal systemQty = latestScanReference.getOrDefault(productId, openingByProduct.getOrDefault(productId, BigDecimal.ZERO));
             BigDecimal diff = countedQty.subtract(systemQty);
             if (diff.signum() == 0) {
                 continue;

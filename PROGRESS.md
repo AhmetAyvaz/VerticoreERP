@@ -4780,17 +4780,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     geçti; `ParameterCatalogConsistencyTest.catalogDefaultEqualsSeededValue` paylaşılan geliştirme
     DB'sinde bilinçli olarak `ALLOW`'a ayarlı `INV_ALLOW_NEGATIVE_STOCK`'un katalog varsayılanıyla
     - `WARN_AND_ALLOW` - uyuşmaması, madde 199'dan önce de var olan, kod dışı bir veri durumu).
-  - **Bilinçli kapsam dışı / açık bulgu (Bug 3, aynı fork turu)**: `StockCountingService`'in madde
-    179'da kurduğu tasarımı - onay anındaki farkı `stock_counting_opening_balances`'ta
-    `create()` zamanında dondurulan TEK bir referans bakiyeye göre hesaplamak - fiziksel sayımdan
-    SONRA gerçekleşen bir gerçek stok hareketini (madde 179'un asıl kanıtladığı senaryo) doğru
-    ele alıyor, ama fork'un bu turda kanıtladığı TERS sıralamada (gerçek hareket fiziksel taramadan
-    ÖNCE olduğunda) yanlış sonuç veriyor - bu iki senaryo TEK bir global referans zaman damgasıyla
-    aynı anda doğru çözülemeyen, gerçek bir modelleme çelişkisi (naif bir gate/düzeltme, ya madde
-    179'un ZATEN kanıtlanmış hatasını geri getirir ya da bu turun senaryosunu çözmez). Doğru çözüm
-    muhtemelen her sayım satırının KENDİ `scannedAt` anındaki sistem miktarını yakalaması (yeni
-    kolon(lar), `approve()`'un fark formülünün değişmesi) - gerçek bir mimari genişleme, basit bir
-    düzeltme değil. Kullanıcıya kapsam kararı için AYRI sorulacak, bu maddeye dahil edilmedi.
+  - **Bug 3 (aynı fork turu) bu maddeye DAHİL EDİLMEDİ - kullanıcıya ayrı sorulup madde 200
+    olarak, ayrı bir mimari düzeltmeyle KAPANDI (bkz. aşağıda).**
+
+- [x] **madde 200 — bug-hunting fork'u (28. tur, Bug 3): `StockCountingService`'in madde 179'da
+      kurduğu "onaydaki farkı sayım OLUŞTURULDUĞU andaki TEK global dondurulmuş referansa göre
+      hesapla" tasarımı, gerçek bir stok hareketi fiziksel taramadan ÖNCE gerçekleştiğinde
+      hayalet bir fark üretiyordu** — **KAPANDI** (kullanıcı onayıyla tam mimari düzeltme).
+  - **BUG (ORTA) — modelleme çelişkisi**: madde 179'un `stock_counting_opening_balances`'a
+    (sayım `create()` anında, TÜM ürünler için TEK SEFERDE dondurulan bakiye) dayanan fark
+    formülü yalnızca gerçek hareketin fiziksel taramadan SONRA gerçekleştiği sıralamada doğruydu
+    (`StockCountingTimingTest`'in kanıtladığı senaryo). Bu fork'un kanıtladığı TERS sıralamada
+    (gerçek hareket taramadan ÖNCE olduğunda) fiziksel sayım YENİ gerçekliği (hareket sonrası
+    bakiyeyi) doğru yansıttığı halde, fark hâlâ ESKİ (hareketten ÖNCEki) donmuş referansla
+    kıyaslanıyordu - gerçek hareketi İKİNCİ KEZ sayan, hiç var olmayan bir sayım farkı (Sayım
+    Eksiği/Fazlası fişi) üretiyordu. Tek bir global zaman damgası iki sıralamayı da AYNI anda
+    doğru çözemez - kullanıcıya soruldu, "Per-scan mimari düzeltme" seçildi.
+  - **Düzeltme**: `StockCountingItem`'a yeni `systemQuantityAtEvent` alanı eklendi (V182) - her
+    okutma/ayarlama/silme olayı artık KENDİ anındaki gerçek depo bakiyesini
+    (`StockMovementRepository#sumBalanceByWarehouseAndProduct`) de yakalar. `approve()` artık
+    ürün başına, o ürünün EN SON olayının taşıdığı bu değeri referans alır (yeni
+    `latestSystemQuantityByProduct`, `id DESC` sıralı - `scannedAt` çakışmasına karşı güvenilir);
+    referans HER ZAMAN fiziksel taramayla TAM AYNI ana ait olduğundan iki sıralamayı da doğru
+    çözer. Bu alanı hiç doldurmamış (migration'dan ÖNCE başlamış, eski satırlı) sayımlarda madde
+    179'un opening-balance davranışına geriye dönük düşülür - hiçbir mevcut sayım bozulmaz.
+  - Yeni test (`Madde200StockCountingPerScanReferenceTest`, 2 senaryo): gerçek hareket taramadan
+    ÖNCE olduğunda VE gerçek fark YOKKEN hiç fiş üretilmediği; aynı sıralamada GERÇEK bir fark da
+    varken yalnızca o gerçek farkın (hareketin kendisi değil) yansıtıldığı. Mevcut
+    `StockCountingTimingTest`'in iki senaryosu (madde 179'un orijinal kanıtı, hareket taramadan
+    SONRA) sıfır regresyonla geçmeye devam ediyor - referans hesaplama yönü değişmedi, yalnızca
+    "hangi ana ait" sorusu düzeldi. Tam test suite doğrulandı (687 test, sıfır gerçek regresyon -
+    tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

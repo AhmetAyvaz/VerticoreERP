@@ -47,4 +47,12 @@ public class StockCountingItem {
 
     @Column(name = "scanned_at")
     private LocalDateTime scannedAt;
+
+    /** bkz. PROGRESS madde 200 (Bug 3) - bu olayın YAKALANDIĞI anda depodaki GERÇEK sistem
+     * bakiyesi (StockMovementRepository#sumBalanceByWarehouseAndProduct); approve()'daki fark
+     * hesaplaması artık ürün başına, TEK global sayım-başlangıcı dondurmasi yerine, EN SON
+     * olayın burada taşıdığı değeri referans alır - bu migration'dan ÖNCE başlamış sayımların
+     * eski satırlarında NULL kalır (approve() bu durumda eski opening-balance davranışına düşer). */
+    @Column(name = "system_quantity_at_event", precision = 18, scale = 3)
+    private BigDecimal systemQuantityAtEvent;
 }
