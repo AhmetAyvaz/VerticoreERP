@@ -5322,6 +5322,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `WmsInboundProcessPage.tsx`, yeni `WmsPutawayListPage.tsx`, `WmsPutawayPage.tsx` (artık detay
     sayfası), yeni `WmsPutawayScanModal.tsx`, `App.tsx`, `types.ts`,
     `Madde141WmsInboundTest.java` (güncellendi).
+  - **Ek düzeltme (canlı doğrulama sırasında bulundu)**: `findPendingPutawayByCompanyId`
+    başlık (fiş) durumuna hiç bakmıyordu - CANCELLED bir fişin kalemleri de (stok bakiyesi zaten
+    geri alınmış olsa bile) yeni liste→detay ekranında "bekliyor" gibi görünüyordu (tıklanınca
+    `putaway()` zaten reddederdi, ama liste yanıltıcıydı). Sorgu artık yalnızca COMPLETED/PARTIAL/
+    OVER_RECEIVED durumundaki başlıkların kalemlerini döndürüyor. Dosya:
+    `WmsInboundItemRepository.java`.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
