@@ -4973,6 +4973,39 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
     DB-durumu farkı).
 
+- [x] **madde 206 — bug-hunting fork'u (35. tur): madde 203/204/205'in kapattığı bug sınıfının
+      dördüncü örneği - `SalesOrderToInvoiceService`/`PurchaseOrderToInvoiceService`'in
+      `convertMany` (çoklu sipariş → TEK fatura birleştirme) para birimi tutarlılığını hiç
+      kontrol etmiyordu** — **KAPANDI**.
+  - **BUG (YÜKSEK) — Her iki `convertMany` metodu zaten cari (müşteri/tedarikçi) ve depo
+    tutarlılığını "aksi halde üretilen TEK fatura yanlış cariye/depoya atfedilir" gerekçesiyle
+    kontrol ediyordu, ama AYNI mantık para birimine hiç uygulanmamıştı. Fatura yalnızca İLK
+    siparişin `currency`'sini alıyordu (`invoice.setCurrency(first.getCurrency()...)`), sonra
+    TÜM siparişlerin kalemleri kendi HAM (dönüştürülmemiş) `unitPrice`'larıyla o TEK faturaya
+    kopyalanıyordu - farklı para birimindeki siparişler birleştirilirse, "USD" etiketli bir
+    faturada gerçekte TRY tutarları da karışabiliyordu (veya tersi). Canlı kanıt (fork): USD
+    sipariş ($10/adet) + TRY sipariş (₺238/adet) AYNI müşteri/depoya `POST .../bulk/
+    merge-to-invoice` ile birleştirildi → RED YOK, tek fatura `currency=USD, grand_total=595.20`
+    ama kalemler `unit_price=10.00` (USD) VE `unit_price=238.00` (TRY) karışık - fatura aslında
+    $24 + ₺571,20'dir, "$595,20" hiçbir gerçek tutara karşılık gelmez. Aynı bulgu satın alma
+    tarafında da (`PurchaseOrderToInvoiceService.convertMany`) doğrulandı. Bu, `DeliveryNoteItem`
+    örneklerinden (madde 203/204 - hiç currency alanı yok, dönüşüm ZORUNLU) FARKLI bir durum:
+    `Invoice`/`PurchaseInvoice` GERÇEK bir currency alanı taşıyor, dolayısıyla doğru çözüm
+    dönüştürmek değil (hangi kur/hangi tarih belirsiz, GİB'e karışık kurlu tek fatura gönderilemez)
+    - cari/depo ile AYNI "farklıysa birleştirme" kısıtı.
+  - **Düzeltme**: Her iki `convertMany` metoduna, mevcut cari/depo kontrolleriyle AYNI yerde ve
+    üslupta, bir para birimi tutarlılık kontrolü eklendi - siparişler farklı para biriminde ise
+    `BusinessRuleViolationException` ("Farklı para birimindeki siparişler tek bir faturada
+    birleştirilemez!") fırlatılır.
+  - Yeni test (`Madde206MultiCurrencyOrderMergeGuardTest`, 3 senaryo): farklı para birimindeki
+    sipariş çiftlerinin (hem satış hem satın alma) birleştirilmesinin reddedildiği; AYNI para
+    biriminde iki siparişin (regresyon güvencesi) hâlâ sorunsuz birleşip doğru `currency`
+    taşıdığı. Tam test suite doğrulandı (697 test, sıfır gerçek regresyon - "kırmızı" görünen 15
+    sonuç ikiye ayrılıyor: madde 199'dan beri bilinen kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı + kısıtlı test-heap'i nedeniyle OOM ile context yükleyemeyen
+    `EdefterJobF2IntegrationTest`/`EdefterSigningF7IntegrationTest` - yeterli heap'le ayrı
+    çalıştırıldığında ikisi de tam (9/9, 5/5) geçti).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

@@ -263,6 +263,16 @@ public class SalesOrderToInvoiceService {
             throw new BusinessRuleViolationException(
                     "Farklı depolara ait siparişler tek bir faturada birleştirilemez!");
         }
+        // bkz. PROGRESS madde 206 - canlı bulgu (bug-hunting fork'u, 35. tur): madde 203/204/205'in
+        // kapattığı bug sınıfının dördüncü örneği - farklı para birimindeki siparişler TEK bir
+        // faturada birleştirilebiliyordu; fatura yalnızca İLK siparişin currency'sini alır, ama
+        // her siparişin KENDİ ham (dönüştürülmemiş) unitPrice'ı satıra kopyalanırdı - "USD" etiketli
+        // bir faturada TRY tutarları (veya tam tersi) karışırdı. Cari/depo tutarlılık kontrolüyle
+        // AYNI gerekçe/desen.
+        if (orders.stream().map(o -> o.getCurrency() == null ? "TRY" : o.getCurrency()).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı para birimindeki siparişler tek bir faturada birleştirilemez!");
+        }
 
         SalesOrder first = orders.get(0);
         Invoice invoice = new Invoice();

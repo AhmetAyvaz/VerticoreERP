@@ -183,6 +183,13 @@ public class PurchaseOrderToInvoiceService {
             throw new BusinessRuleViolationException(
                     "Farklı depolara ait siparişler tek bir faturada birleştirilemez!");
         }
+        // bkz. PROGRESS madde 206 - canlı bulgu (bug-hunting fork'u, 35. tur): madde 203/204/205'in
+        // kapattığı bug sınıfının dördüncü örneği - satış tarafındaki AYNI gedik (bkz.
+        // SalesOrderToInvoiceService#convertMany yorumu) burada da vardı.
+        if (orders.stream().map(o -> o.getCurrency() == null ? "TRY" : o.getCurrency()).distinct().count() > 1) {
+            throw new BusinessRuleViolationException(
+                    "Farklı para birimindeki siparişler tek bir faturada birleştirilemez!");
+        }
 
         PurchaseOrder first = orders.get(0);
         PurchaseInvoice invoice = new PurchaseInvoice();
