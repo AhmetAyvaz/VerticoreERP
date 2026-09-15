@@ -1,8 +1,18 @@
-import { FlaskConical, Megaphone, Plus, Trash2 } from 'lucide-react'
+import { FlaskConical, Megaphone, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Campaign, CampaignCondition, CampaignReward, Category, Customer, PartyGroup, Product } from '../../api/types'
+import type {
+  Campaign,
+  CampaignCondition,
+  CampaignReward,
+  CampaignSimulationLineResult,
+  CampaignSimulationResult,
+  Category,
+  Customer,
+  PartyGroup,
+  Product,
+} from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
@@ -12,6 +22,8 @@ import { DateField } from '../../components/DateField'
 
 type ConditionRow = CampaignCondition & { key: number }
 type RewardRow = CampaignReward & { key: number }
+type TargetKind = 'ALL' | 'PRODUCT' | 'CATEGORY' | 'CUSTOMER_GROUP' | 'CUSTOMER'
+type EvalKind = 'QUANTITY' | 'AMOUNT' | 'TRIGGER'
 
 const TYPE_OPTIONS: { v: Campaign['campaignType']; label: string }[] = [
   { v: 'PERCENTAGE', label: 'Yüzde İndirim' },
@@ -21,9 +33,31 @@ const TYPE_OPTIONS: { v: Campaign['campaignType']; label: string }[] = [
   { v: 'BASKET', label: 'Sepet Kampanyası (Min. Tutar Eşikli)' },
 ]
 
-/** bkz. PROGRESS madde 143 FAZ 1 - Kampanya tanımlama: 3 sekme (Temel Bilgiler/Koşullar/İndirim
- * ve Hediye - `AgreementDetailPage.tsx`'teki tam-sayfa deseniyle AYNI). Canlı Simülatör Panel
- * FAZ 3'te eklenir (sepet/kullanım-limiti motoru hazır olunca anlamlı hale gelir). */
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Koşullar sekmesindeki bir satırın Hedef Tipi'ni
+ * (Adım 1) mevcut hedef alanlarından türetir - ayrı bir UI-only state tutulmaz. */
+function targetKindOf(c: CampaignCondition): TargetKind {
+  if (c.targetProductId) return 'PRODUCT'
+  if (c.targetCategoryId) return 'CATEGORY'
+  if (c.targetCustomerGroupId) return 'CUSTOMER_GROUP'
+  if (c.targetCustomerId) return 'CUSTOMER'
+  return 'ALL'
+}
+
+/** bkz. madde 8 - bir satırın Değerlendirme Tipi'ni (Adım 2) mevcut alanlardan türetir. */
+function evalKindOf(c: CampaignCondition): EvalKind {
+  if (c.triggerByOtherLine) return 'TRIGGER'
+  if (c.minAmount != null) return 'AMOUNT'
+  return 'QUANTITY'
+}
+
+let simKeySeq = 1
+
+/** bkz. PROGRESS madde 143 FAZ 1 + UI/UX Yeniden Tasarım Paketi madde 8 - Kampanya tanımlama: 3
+ * sekme (Temel Bilgiler/Koşullar/İndirim ve Hediye). Koşullar ve İndirim/Hediye sekmeleri artık
+ * adım-adım (progressive disclosure) - önce NE sorusu sorulur, yalnızca ilgili alan(lar) açılır;
+ * boş-durum gate butonları kaldırıldı (Ortak Desen #1). Canlı Simülatör artık gerçek bir "sepet"
+ * (çoklu satır) test eder - "Sepete Başka Ürün Eklenince Tetiklenen" kampanyaları da gerçekçi
+ * test edilebilir. */
 export function CampaignFormPage() {
   const { id: idParam } = useParams()
   const id = idParam && idParam !== 'new' ? Number(idParam) : undefined
@@ -34,6 +68,7 @@ export function CampaignFormPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [customerGroups, setCustomerGroups] = useState<PartyGroup[]>([])
+  const [customers, setCustomers] = useState<Customer[]>([])
 
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
@@ -50,17 +85,13 @@ export function CampaignFormPage() {
   const [saving, setSaving] = useState(false)
   const keyRef = useMemo(() => ({ n: 1 }), [])
 
-  // bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör Panel durumu.
-  const [customers, setCustomers] = useState<Customer[]>([])
+  // bkz. madde 8 - Canlı Simülatör "sepet" (çoklu satır) durumu.
   const [simCustomerId, setSimCustomerId] = useState<number | ''>('')
-  const [simProductId, setSimProductId] = useState<number | ''>('')
-  const [simQty, setSimQty] = useState('1')
-  const [simUnitPrice, setSimUnitPrice] = useState('')
+  const [simLines, setSimLines] = useState<{ key: number; productId: number | ''; quantity: string; unitPrice: string }[]>([
+    { key: simKeySeq++, productId: '', quantity: '1', unitPrice: '' },
+  ])
   const [simBusy, setSimBusy] = useState(false)
-  const [simResult, setSimResult] = useState<{
-    matched: boolean; basePrice: number; finalPrice: number; unitDiscount: number
-    lineDiscount: number; giftProductName?: string; giftQuantity?: number; messages: string[]
-  } | null>(null)
+  const [simResult, setSimResult] = useState<CampaignSimulationResult | null>(null)
 
   useEffect(() => {
     apiClient.get<Product[]>('/api/inventory/products').then((r) => setProducts(r.data))
@@ -88,10 +119,32 @@ export function CampaignFormPage() {
     })
   }, [id, keyRef])
 
-  const addCondition = () => setConditions((prev) => [...prev, { key: keyRef.n++ }])
+  const addCondition = () => setConditions((prev) => [...prev, { key: keyRef.n++, minQuantity: 1 }])
   const setCondition = (key: number, patch: Partial<ConditionRow>) =>
     setConditions((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const removeCondition = (key: number) => setConditions((prev) => prev.filter((r) => r.key !== key))
+
+  const setTargetKind = (key: number, _kind: TargetKind) =>
+    setCondition(key, {
+      targetProductId: null,
+      targetCategoryId: null,
+      targetCustomerGroupId: null,
+      targetCustomerId: null,
+    })
+
+  const setEvalKind = (key: number, kind: EvalKind) => {
+    if (kind === 'TRIGGER') {
+      // bkz. madde 8 - tetikleyici koşul her zaman bir ÜRÜNÜN belgede varlığını kontrol eder.
+      setCondition(key, {
+        triggerByOtherLine: true, minAmount: null, minQuantity: null,
+        targetCategoryId: null, targetCustomerGroupId: null, targetCustomerId: null,
+      })
+    } else if (kind === 'AMOUNT') {
+      setCondition(key, { triggerByOtherLine: false, minQuantity: null, minAmount: 0 })
+    } else {
+      setCondition(key, { triggerByOtherLine: false, minAmount: null, minQuantity: 1 })
+    }
+  }
 
   const addReward = () => setRewards((prev) => [...prev, { key: keyRef.n++ }])
   const setReward = (key: number, patch: Partial<RewardRow>) =>
@@ -110,22 +163,32 @@ export function CampaignFormPage() {
     isActive,
     maxUsageLimit: maxUsageLimit === '' ? null : Number(maxUsageLimit),
     conditions: conditions.map(({ key: _key, ...rest }) => rest),
-    rewards: rewards.map(({ key: _key, ...rest }) => rest),
+    // bkz. RewardRowEditor sınıf yorumu - "Hediye / Hedef Ürün" butonu henüz ürün seçilmeden
+    // giftProductId=0 (placeholder) yazar; kayıt öncesi gerçek bir seçim yoksa null'a çevrilir.
+    rewards: rewards.map(({ key: _key, ...rest }) => ({ ...rest, giftProductId: rest.giftProductId || null })),
   })
 
+  const addSimLine = () => setSimLines((prev) => [...prev, { key: simKeySeq++, productId: '', quantity: '1', unitPrice: '' }])
+  const removeSimLine = (key: number) => setSimLines((prev) => prev.filter((l) => l.key !== key))
+  const setSimLine = (key: number, patch: Partial<{ productId: number | ''; quantity: string; unitPrice: string }>) =>
+    setSimLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+
   const runSimulation = async () => {
-    if (!simProductId) {
-      showNotification({ type: 'error', title: 'Eksik bilgi', message: 'Simülasyon için bir ürün seçin.' })
+    const validLines = simLines.filter((l) => l.productId)
+    if (validLines.length === 0) {
+      showNotification({ type: 'error', title: 'Eksik bilgi', message: 'Simülasyon için sepete en az bir ürün ekleyin.' })
       return
     }
     setSimBusy(true)
     try {
-      const { data } = await apiClient.post('/api/v1/pricing/campaigns/simulate', {
+      const { data } = await apiClient.post<CampaignSimulationResult>('/api/v1/pricing/campaigns/simulate', {
         campaign: buildPayload(),
         customerId: simCustomerId || null,
-        productId: simProductId,
-        quantity: Number(simQty) || 1,
-        unitPrice: simUnitPrice === '' ? null : Number(simUnitPrice),
+        lines: validLines.map((l) => ({
+          productId: l.productId,
+          quantity: Number(l.quantity) || 1,
+          unitPrice: l.unitPrice === '' ? null : Number(l.unitPrice),
+        })),
       })
       setSimResult(data)
     } catch (err: any) {
@@ -245,259 +308,450 @@ export function CampaignFormPage() {
             {tab === 'conditions' && (
               <div>
                 <p className="form-hint" style={{ marginTop: 0 }}>
-                  {campaignType === 'BASKET'
-                    ? 'Sepet kampanyası: en az bir koşulda Min. Sepet Tutarı doldurulmalıdır.'
-                    : 'Ürün/kategori/müşteri grubu kapsamı - hiçbiri seçilmezse kampanya TÜM ürünlere uygulanır.'}
+                  Her koşul satırı önce <strong>Hedef Tipi</strong>'ni (kimin/neyin kapsama gireceğini), sonra{' '}
+                  <strong>Değerlendirme Tipi</strong>'ni (nasıl tetikleneceğini) sorar. Hiç koşul yoksa kampanya TÜM
+                  ürünlere uygulanır.
                 </p>
-                {conditions.length === 0 ? (
-                  <div className="matrix-empty">
-                    <p>Henüz koşul eklenmedi. Kapsam belirlemek için "+ Koşul Ekle" butonuna basın (koşulsuz kampanya tüm ürünlere uygulanır).</p>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={addCondition}>
-                      <Plus size={13} /> Koşul Ekle
-                    </button>
-                  </div>
-                ) : (
-                <>
-                <div style={{ overflowX: 'auto' }}>
-                <table className="items-table" style={{ minWidth: '860px', marginTop: 0 }}>
-                  <thead>
-                    <tr>
-                      <th className="num" style={{ minWidth: '130px' }}>Min. Sepet Tutarı</th>
-                      <th className="num" style={{ minWidth: '110px' }}>Min. Miktar</th>
-                      <th style={{ minWidth: '160px' }}>Müşteri Grubu</th>
-                      <th style={{ minWidth: '160px' }}>Kategori</th>
-                      <th style={{ minWidth: '200px' }}>Ürün</th>
-                      <th style={{ width: '48px' }} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {conditions.map((row) => (
-                      <tr key={row.key}>
-                        <td className="num">
-                          <input
-                            type="number"
-                            step="0.01"
-                            style={{ textAlign: 'right' }}
-                            value={row.minAmount ?? ''}
-                            onChange={(e) => setCondition(row.key, { minAmount: e.target.value ? Number(e.target.value) : null })}
-                          />
-                        </td>
-                        <td className="num">
-                          <input
-                            type="number"
-                            step="0.001"
-                            style={{ textAlign: 'right' }}
-                            value={row.minQuantity ?? ''}
-                            onChange={(e) => setCondition(row.key, { minQuantity: e.target.value ? Number(e.target.value) : null })}
-                          />
-                        </td>
-                        <td>
-                          <SearchableSelect
-                            options={customerGroups}
-                            getId={(g) => g.id!}
-                            getLabel={(g) => g.name}
-                            value={row.targetCustomerGroupId ?? ''}
-                            onChange={(v) => setCondition(row.key, { targetCustomerGroupId: v })}
-                            placeholder="Tümü"
-                            tableCell
-                          />
-                        </td>
-                        <td>
-                          <SearchableSelect
-                            options={categories}
-                            getId={(c) => c.id!}
-                            getLabel={(c) => c.name}
-                            value={row.targetCategoryId ?? ''}
-                            onChange={(v) => setCondition(row.key, { targetCategoryId: v })}
-                            placeholder="Tümü"
-                            tableCell
-                          />
-                        </td>
-                        <td>
-                          <SearchableSelect
-                            options={products}
-                            getId={(p) => p.id!}
-                            getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
-                            value={row.targetProductId ?? ''}
-                            onChange={(v) => setCondition(row.key, { targetProductId: v })}
-                            placeholder="Tümü"
-                            tableCell
-                          />
-                        </td>
-                        <td className="center">
-                          <button type="button" className="btn-icon" onClick={() => removeCondition(row.key)}>
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {conditions.map((row) => (
+                    <ConditionRowEditor
+                      key={row.key}
+                      row={row}
+                      campaignType={campaignType}
+                      products={products}
+                      categories={categories}
+                      customerGroups={customerGroups}
+                      customers={customers}
+                      onChange={(patch) => setCondition(row.key, patch)}
+                      onSetTargetKind={(k) => setTargetKind(row.key, k)}
+                      onSetEvalKind={(k) => setEvalKind(row.key, k)}
+                      onRemove={() => removeCondition(row.key)}
+                    />
+                  ))}
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addCondition}>
                   <Plus size={13} /> Koşul Ekle
                 </button>
-                </>
-                )}
               </div>
             )}
 
             {tab === 'rewards' && (
               <div>
                 <p className="form-hint" style={{ marginTop: 0 }}>
-                  {campaignType === 'PROMOTION'
-                    ? 'Hediye ürün kampanyası: en az bir ödülde Hediye Ürün + Miktar doldurulmalıdır.'
-                    : 'İndirim oranı (%) veya sabit tutar (TL) - kampanya türüne göre yorumlanır.'}
+                  Her ödül satırı önce "Bu koşul sağlanınca ne verilecek?" sorusunu sorar - yalnızca seçilen
+                  ödül türünün alanı açılır.
                 </p>
-                {rewards.length === 0 ? (
-                  <div className="matrix-empty">
-                    <p>Henüz ödül eklenmedi. İndirim veya hediye tanımlamak için "+ Ödül Ekle" butonuna basın.</p>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={addReward}>
-                      <Plus size={13} /> Ödül Ekle
-                    </button>
-                  </div>
-                ) : (
-                <>
-                <div style={{ overflowX: 'auto' }}>
-                <table className="items-table" style={{ minWidth: '760px', marginTop: 0 }}>
-                  <thead>
-                    <tr>
-                      <th className="num" style={{ minWidth: '130px' }}>İndirim Oranı (%)</th>
-                      <th className="num" style={{ minWidth: '140px' }}>İndirim Tutarı (₺)</th>
-                      <th style={{ minWidth: '220px' }}>Hediye Ürün</th>
-                      <th className="num" style={{ minWidth: '110px' }}>Hediye Miktarı</th>
-                      <th style={{ width: '48px' }} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rewards.map((row) => (
-                      <tr key={row.key}>
-                        <td className="num">
-                          <input
-                            type="number"
-                            step="0.01"
-                            style={{ textAlign: 'right' }}
-                            value={row.discountRate ?? ''}
-                            onChange={(e) => setReward(row.key, { discountRate: e.target.value ? Number(e.target.value) : null })}
-                          />
-                        </td>
-                        <td className="num">
-                          <input
-                            type="number"
-                            step="0.01"
-                            style={{ textAlign: 'right' }}
-                            value={row.discountAmount ?? ''}
-                            onChange={(e) => setReward(row.key, { discountAmount: e.target.value ? Number(e.target.value) : null })}
-                          />
-                        </td>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {rewards.map((row) => (
+                    <RewardRowEditor
+                      key={row.key}
+                      row={row}
+                      products={products}
+                      onChange={(patch) => setReward(row.key, patch)}
+                      onRemove={() => removeReward(row.key)}
+                    />
+                  ))}
+                </div>
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addReward}>
+                  <Plus size={13} /> Ödül Ekle
+                </button>
+              </div>
+            )}
+          </FormSectionCard>
+
+          {/* bkz. madde 8 - Canlı Simülatör artık gerçek bir "sepet" (çoklu satır) - Satış Sipariş/
+              Fatura satır-giriş deneyimini taklit eder; "Sepete Başka Ürün Eklenince Tetiklenen"
+              kampanyalar da gerçekçi test edilebilir (tetikleyici + hedef ürün AYNI sepette). */}
+          <FormSectionCard icon={FlaskConical} title="Canlı Simülatör">
+            <p className="form-hint" style={{ marginTop: 0 }}>
+              Bu kampanya taslağını kaydetmeden gerçek bir satış sepeti gibi test edin.
+            </p>
+            <label style={{ maxWidth: '22rem', display: 'block', marginBottom: '0.75rem' }}>
+              Cari <span className="form-hint">(opsiyonel)</span>
+              <SearchableSelect
+                options={customers}
+                getId={(c) => c.id!}
+                getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
+                value={simCustomerId}
+                onChange={(v) => setSimCustomerId(v)}
+                placeholder="Cari seçin…"
+              />
+            </label>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table className="items-table" style={{ minWidth: '760px', marginTop: 0 }}>
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: '220px' }}>
+                      <ShoppingCart size={13} style={{ marginRight: '0.3rem', verticalAlign: 'text-bottom' }} />
+                      Ürün
+                    </th>
+                    <th className="num" style={{ minWidth: '90px' }}>Miktar</th>
+                    <th className="num" style={{ minWidth: '120px' }}>Birim Fiyat</th>
+                    <th style={{ minWidth: '220px' }}>Sonuç</th>
+                    <th style={{ width: '48px' }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {simLines.map((l) => {
+                    const lineResult = simResult?.lines?.find((lr) => lr.productId === l.productId)
+                    return (
+                      <tr key={l.key}>
                         <td>
                           <SearchableSelect
                             options={products}
                             getId={(p) => p.id!}
                             getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
-                            value={row.giftProductId ?? ''}
-                            onChange={(v) => setReward(row.key, { giftProductId: v })}
-                            placeholder="Seçin..."
+                            value={l.productId}
+                            onChange={(v) => setSimLine(l.key, { productId: v })}
+                            placeholder="Ürün seçin…"
                             tableCell
                           />
                         </td>
                         <td className="num">
                           <input
-                            type="number"
-                            step="0.001"
-                            style={{ textAlign: 'right' }}
-                            value={row.giftQuantity ?? ''}
-                            onChange={(e) => setReward(row.key, { giftQuantity: e.target.value ? Number(e.target.value) : null })}
+                            type="number" min={0.001} step="0.001" style={{ width: '80px', textAlign: 'right' }}
+                            value={l.quantity} onChange={(e) => setSimLine(l.key, { quantity: e.target.value })}
                           />
                         </td>
+                        <td className="num">
+                          <input
+                            type="number" min={0} step="0.01" style={{ width: '100px', textAlign: 'right' }}
+                            placeholder="Ürün fiyatı"
+                            value={l.unitPrice} onChange={(e) => setSimLine(l.key, { unitPrice: e.target.value })}
+                          />
+                        </td>
+                        <td>
+                          <SimLineResultCell result={lineResult} />
+                        </td>
                         <td className="center">
-                          <button type="button" className="btn-icon" onClick={() => removeReward(row.key)}>
+                          <button type="button" className="btn-icon" onClick={() => removeSimLine(l.key)}>
                             <Trash2 size={14} />
                           </button>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                </div>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-3)' }} onClick={addReward}>
-                  <Plus size={13} /> Ödül Ekle
-                </button>
-                </>
-                )}
-              </div>
-            )}
-          </FormSectionCard>
-
-          {/* bkz. PROGRESS madde 143 FAZ 3 - Canlı Simülatör: kampanya taslağını kaydetmeden test et. */}
-          <FormSectionCard icon={FlaskConical} title="Canlı Simülatör">
-        <div style={{ marginTop: 'calc(-1 * var(--space-2))' }}>
-        <p className="form-hint" style={{ marginTop: 0 }}>Bu kampanya taslağını kaydetmeden bir Cari + Ürün üzerinde test edin.</p>
-        <div className="form-grid-3">
-          <label>
-            Cari <span className="form-hint">(opsiyonel)</span>
-            <SearchableSelect
-              options={customers}
-              getId={(c) => c.id!}
-              getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
-              value={simCustomerId}
-              onChange={(v) => setSimCustomerId(v)}
-              placeholder="Cari seçin…"
-            />
-          </label>
-          <label>
-            Ürün <span style={{ color: 'var(--color-danger)' }}>*</span>
-            <SearchableSelect
-              options={products}
-              getId={(p) => p.id!}
-              getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
-              value={simProductId}
-              onChange={(v) => setSimProductId(v)}
-              placeholder="Ürün seçin…"
-            />
-          </label>
-          <label>
-            Miktar
-            <input type="number" min={1} step="0.001" value={simQty} onChange={(e) => setSimQty(e.target.value)} />
-          </label>
-          <label>
-            Birim Fiyat <span className="form-hint">(boş = ürün satış fiyatı)</span>
-            <input type="number" min={0} step="0.01" value={simUnitPrice} onChange={(e) => setSimUnitPrice(e.target.value)} />
-          </label>
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 'var(--space-2)' }} onClick={runSimulation} disabled={simBusy}>
-          {simBusy ? 'Hesaplanıyor…' : 'Simüle Et'}
-        </button>
-
-        {simResult && (
-          <div style={{ marginTop: 'var(--space-3)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md, 8px)', background: 'var(--color-surface-2, #f5f3ff)' }}>
-            <div style={{ fontWeight: 700, color: simResult.matched ? 'var(--color-primary, #7c3aed)' : 'var(--color-text-muted, #666)' }}>
-              {simResult.matched ? '✓ Kampanya uygulanır' : '✗ Kampanya bu senaryoda uygulanmaz'}
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
-            {simResult.matched && (
-              <div style={{ marginTop: '0.5rem', display: 'grid', gridTemplateColumns: 'auto auto', gap: '0.25rem 1.5rem', width: 'fit-content' }}>
-                <span>Liste Birim Fiyat</span><span style={{ textAlign: 'right' }}>{simResult.basePrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</span>
-                <span>Kampanyalı Birim Fiyat</span><span style={{ textAlign: 'right', fontWeight: 700 }}>{simResult.finalPrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</span>
-                <span>Birim İndirim</span><span style={{ textAlign: 'right' }}>{simResult.unitDiscount?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</span>
-                <span>Satır Toplam İndirim</span><span style={{ textAlign: 'right' }}>{simResult.lineDiscount?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</span>
-                {simResult.giftProductName && (
-                  <>
-                    <span>Hediye Ürün</span><span style={{ textAlign: 'right' }}>{simResult.giftProductName} × {simResult.giftQuantity ?? 1}</span>
-                  </>
-                )}
-              </div>
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: 'var(--space-3)' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addSimLine}>
+                <Plus size={13} /> Satıra Ürün Ekle
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={runSimulation} disabled={simBusy}>
+                {simBusy ? 'Hesaplanıyor…' : 'Simüle Et'}
+              </button>
+            </div>
+
+            {simResult && !simResult.matched && (
+              <p style={{ marginTop: 'var(--space-3)', color: 'var(--color-text-muted, #666)', fontWeight: 700 }}>
+                ✗ Kampanya bu sepette hiçbir satıra uygulanmadı.
+              </p>
             )}
-            {simResult.messages?.length > 0 && (
-              <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.1rem', fontSize: '0.85rem', color: 'var(--color-text-muted, #666)' }}>
-                {simResult.messages.map((m, i) => <li key={i}>{m}</li>)}
-              </ul>
-            )}
-          </div>
-        )}
-        </div>
           </FormSectionCard>
         </div>
       </form>
+    </div>
+  )
+}
+
+function SimLineResultCell({ result }: { result?: CampaignSimulationLineResult }) {
+  if (!result) return <span className="form-hint">-</span>
+  if (!result.matched) {
+    return <span className="form-hint">{result.messages?.[0] ?? 'Uygulanmadı'}</span>
+  }
+  return (
+    <div style={{ fontSize: '0.82rem' }}>
+      <div style={{ fontWeight: 700, color: 'var(--color-primary, #7c3aed)' }}>
+        {result.basePrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} → {result.finalPrice?.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}
+      </div>
+      {result.giftProductName && (
+        <div>🎁 {result.giftProductName} × {result.giftQuantity ?? 1}</div>
+      )}
+      {result.messages?.slice(result.giftProductName ? 1 : 0).map((m, i) => (
+        <div key={i} className="form-hint">{m}</div>
+      ))}
+    </div>
+  )
+}
+
+const TARGET_KIND_OPTIONS: { v: TargetKind; label: string }[] = [
+  { v: 'ALL', label: 'Tümü' },
+  { v: 'PRODUCT', label: 'Ürün' },
+  { v: 'CATEGORY', label: 'Kategori' },
+  { v: 'CUSTOMER_GROUP', label: 'Müşteri Grubu' },
+  { v: 'CUSTOMER', label: 'Müşteri' },
+]
+
+function ConditionRowEditor({
+  row,
+  campaignType,
+  products,
+  categories,
+  customerGroups,
+  customers,
+  onChange,
+  onSetTargetKind,
+  onSetEvalKind,
+  onRemove,
+}: {
+  row: ConditionRow
+  campaignType: Campaign['campaignType']
+  products: Product[]
+  categories: Category[]
+  customerGroups: PartyGroup[]
+  customers: Customer[]
+  onChange: (patch: Partial<ConditionRow>) => void
+  onSetTargetKind: (kind: TargetKind) => void
+  onSetEvalKind: (kind: EvalKind) => void
+  onRemove: () => void
+}) {
+  const targetKind = targetKindOf(row)
+  const evalKind = evalKindOf(row)
+  const isBasket = campaignType === 'BASKET'
+
+  return (
+    <div className="card" style={{ padding: '0.85rem 1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+        <div style={{ flex: 1 }}>
+          <div className="form-hint" style={{ fontWeight: 600, marginBottom: '0.3rem' }}>1. Hedef Tipi</div>
+          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            {TARGET_KIND_OPTIONS.map((opt) => (
+              <button
+                key={opt.v}
+                type="button"
+                className={`btn btn-sm ${targetKind === opt.v ? 'btn-primary' : 'btn-secondary'}`}
+                disabled={evalKind === 'TRIGGER' && opt.v !== 'PRODUCT'}
+                onClick={() => onSetTargetKind(opt.v)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {targetKind === 'PRODUCT' && (
+            <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
+              <SearchableSelect
+                options={products}
+                getId={(p) => p.id!}
+                getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
+                value={row.targetProductId ?? ''}
+                onChange={(v) => onChange({ targetProductId: v })}
+                placeholder={evalKind === 'TRIGGER' ? 'Tetikleyici ürün seçin...' : 'Ürün seçin...'}
+              />
+            </div>
+          )}
+          {targetKind === 'CATEGORY' && (
+            <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
+              <SearchableSelect
+                options={categories}
+                getId={(c) => c.id!}
+                getLabel={(c) => c.name}
+                value={row.targetCategoryId ?? ''}
+                onChange={(v) => onChange({ targetCategoryId: v })}
+                placeholder="Kategori seçin..."
+              />
+            </div>
+          )}
+          {targetKind === 'CUSTOMER_GROUP' && (
+            <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
+              <SearchableSelect
+                options={customerGroups}
+                getId={(g) => g.id!}
+                getLabel={(g) => g.name}
+                value={row.targetCustomerGroupId ?? ''}
+                onChange={(v) => onChange({ targetCustomerGroupId: v })}
+                placeholder="Müşteri grubu seçin..."
+              />
+            </div>
+          )}
+          {targetKind === 'CUSTOMER' && (
+            <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
+              <SearchableSelect
+                options={customers}
+                getId={(c) => c.id!}
+                getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
+                value={row.targetCustomerId ?? ''}
+                onChange={(v) => onChange({ targetCustomerId: v })}
+                placeholder="Müşteri seçin..."
+              />
+            </div>
+          )}
+
+          <div className="form-hint" style={{ fontWeight: 600, margin: '0.75rem 0 0.3rem' }}>2. Değerlendirme Tipi</div>
+          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${evalKind === 'QUANTITY' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={isBasket}
+              title={isBasket ? 'Sepet kampanyalarında yalnızca Sepet Tutarına Göre kullanılır.' : undefined}
+              onClick={() => onSetEvalKind('QUANTITY')}
+            >
+              Miktara Göre
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${evalKind === 'AMOUNT' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!isBasket}
+              title={!isBasket ? 'Sepet tutarı eşiği yalnızca Sepet Kampanyası türünde kullanılır.' : undefined}
+              onClick={() => onSetEvalKind('AMOUNT')}
+            >
+              Sepet Tutarına Göre
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${evalKind === 'TRIGGER' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={isBasket}
+              title={isBasket ? 'Sepet kampanyalarında kullanılamaz.' : 'Sepette bu ürün varsa, İndirim ve Hediye sekmesindeki ödül BAŞKA bir ürünün satırına uygulanır.'}
+              onClick={() => onSetEvalKind('TRIGGER')}
+            >
+              Sepete Başka Ürün Eklenince Tetiklenen
+            </button>
+          </div>
+
+          {evalKind === 'QUANTITY' && (
+            <label style={{ marginTop: '0.5rem', display: 'block', maxWidth: '10rem' }}>
+              Min. Miktar
+              <input
+                type="number" step="0.001" min={0}
+                value={row.minQuantity ?? ''}
+                onChange={(e) => onChange({ minQuantity: e.target.value ? Number(e.target.value) : null })}
+              />
+            </label>
+          )}
+          {evalKind === 'AMOUNT' && (
+            <label style={{ marginTop: '0.5rem', display: 'block', maxWidth: '10rem' }}>
+              Min. Sepet Tutarı
+              <input
+                type="number" step="0.01" min={0}
+                value={row.minAmount ?? ''}
+                onChange={(e) => onChange({ minAmount: e.target.value ? Number(e.target.value) : null })}
+              />
+            </label>
+          )}
+          {evalKind === 'TRIGGER' && (
+            <p className="form-hint" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+              İndirim ve Hediye sekmesinde ödülün "Hangi Ürün İndirim Alacak?" alanına yukarıda seçtiğiniz
+              tetikleyici ürünün DIŞINDA bir ürün seçin.
+            </p>
+          )}
+        </div>
+        <button type="button" className="btn-icon" onClick={onRemove} title="Koşulu Sil">
+          <Trash2 size={15} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function RewardRowEditor({
+  row,
+  products,
+  onChange,
+  onRemove,
+}: {
+  row: RewardRow
+  products: Product[]
+  onChange: (patch: Partial<RewardRow>) => void
+  onRemove: () => void
+}) {
+  const hasRate = row.discountRate != null
+  const hasAmount = row.discountAmount != null
+  const hasGift = row.giftProductId != null
+
+  return (
+    <div className="card" style={{ padding: '0.85rem 1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+        <div style={{ flex: 1 }}>
+          <div className="form-hint" style={{ fontWeight: 600, marginBottom: '0.3rem' }}>
+            Bu koşul sağlanınca ne verilecek?
+          </div>
+          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${hasRate ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onChange({ discountRate: hasRate ? null : 10 })}
+            >
+              İndirim Oranı (%)
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${hasAmount ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => onChange({ discountAmount: hasAmount ? null : 0 })}
+            >
+              İndirim Tutarı (₺)
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${hasGift ? 'btn-primary' : 'btn-secondary'}`}
+              // bkz. sınıf yorumu - 0, gerçek bir ürün id'si olamayacağından "seçildi ama henüz ürün
+              // belirtilmedi" durumunu işaretlemek için kullanılır (submit'te 0 ise null'a çevrilir).
+              onClick={() => onChange(hasGift ? { giftProductId: null, giftQuantity: null } : { giftProductId: 0 })}
+            >
+              Hediye / Hedef Ürün
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+            {hasRate && (
+              <label style={{ maxWidth: '10rem' }}>
+                İndirim Oranı (%)
+                <input
+                  type="number" step="0.01" min={0} max={100}
+                  value={row.discountRate ?? ''}
+                  onChange={(e) => onChange({ discountRate: e.target.value ? Number(e.target.value) : null })}
+                />
+              </label>
+            )}
+            {hasAmount && (
+              <label style={{ maxWidth: '10rem' }}>
+                İndirim Tutarı (₺)
+                <input
+                  type="number" step="0.01" min={0}
+                  value={row.discountAmount ?? ''}
+                  onChange={(e) => onChange({ discountAmount: e.target.value ? Number(e.target.value) : null })}
+                />
+              </label>
+            )}
+            {hasGift && (
+              <>
+                <label style={{ maxWidth: '20rem' }}>
+                  Hediye / Hedef Ürün
+                  <SearchableSelect
+                    options={products}
+                    getId={(p) => p.id!}
+                    getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
+                    value={row.giftProductId ?? ''}
+                    onChange={(v) => onChange({ giftProductId: v })}
+                    placeholder="Ürün seçin..."
+                  />
+                </label>
+                {!hasRate && !hasAmount && (
+                  <label style={{ maxWidth: '8rem' }}>
+                    Kaç Adet?
+                    <input
+                      type="number" step="0.001" min={0}
+                      value={row.giftQuantity ?? ''}
+                      onChange={(e) => onChange({ giftQuantity: e.target.value ? Number(e.target.value) : null })}
+                    />
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+          {hasGift && (hasRate || hasAmount) && (
+            <p className="form-hint" style={{ marginTop: '0.4rem', marginBottom: 0 }}>
+              Bir koşulda "Sepete Başka Ürün Eklenince Tetiklenen" seçiliyse, bu alan yukarıdaki indirimin HANGİ
+              ürünün satırına uygulanacağını belirtir (Kaç Adet alanı bu durumda kullanılmaz). Aksi halde normal
+              bir hediye ürün + miktarı olarak yorumlanır.
+            </p>
+          )}
+        </div>
+        <button type="button" className="btn-icon" onClick={onRemove} title="Ödülü Sil">
+          <Trash2 size={15} />
+        </button>
+      </div>
     </div>
   )
 }

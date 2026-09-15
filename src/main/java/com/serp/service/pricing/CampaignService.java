@@ -118,8 +118,12 @@ public class CampaignService {
         campaignRepository.save(c);
     }
 
-    /** bkz. PROGRESS madde 143 FAZ 3 - "Canlı Simülatör": bir kampanya TASLAĞINI (kaydedilmemiş)
-     * belirli bir Cari + Ürün + miktar + birim fiyata karşı test eder. Hiçbir şey KALICI DEĞİL. */
+    /** bkz. PROGRESS madde 143 FAZ 3 + UI/UX Yeniden Tasarım Paketi madde 8 - "Canlı Simülatör":
+     * bir kampanya TASLAĞINI (kaydedilmemiş) gerçekçi bir "sepet" (çoklu ürün satırı) üzerinde
+     * test eder - böylece "Sepete Başka Ürün Eklenince Tetiklenen" kampanyalar da (tetikleyici
+     * ürün + rewardın hedeflediği FARKLI ürün AYNI sepette) test edilebilir. Hiçbir şey KALICI
+     * DEĞİL. Eski tekil-ürün alanları (productId/quantity/unitPrice) geriye dönük uyumluluk için
+     * hâlâ desteklenir (tek satırlık bir sepete dönüştürülür). */
     @Transactional(readOnly = true)
     public com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult simulate(
             Long companyId, com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationRequest req) {
@@ -128,68 +132,165 @@ public class CampaignService {
         if (dto == null || dto.getCampaignType() == null) {
             throw new BusinessRuleViolationException("Simülasyon için kampanya taslağı zorunludur.");
         }
-        Product product = req.getProductId() == null ? null
-                : productRepository.findById(req.getProductId()).filter(p -> companyId.equals(p.getCompanyId())).orElse(null);
-        java.math.BigDecimal base = req.getUnitPrice() != null ? req.getUnitPrice()
-                : (product != null && product.getSalesPrice() != null ? product.getSalesPrice() : java.math.BigDecimal.ZERO);
-        java.math.BigDecimal qty = req.getQuantity() != null && req.getQuantity().signum() > 0
-                ? req.getQuantity() : java.math.BigDecimal.ONE;
-        result.setBasePrice(base);
-        result.setFinalPrice(base);
-        result.setUnitDiscount(java.math.BigDecimal.ZERO);
-        result.setLineDiscount(java.math.BigDecimal.ZERO);
-        if (base.signum() <= 0) {
-            result.getMessages().add("Birim fiyat 0 - indirim hesaplanamadı.");
+        CampaignType type = CampaignType.valueOf(dto.getCampaignType().toUpperCase());
+
+        List<com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineDto> lines =
+                req.getLines() != null && !req.getLines().isEmpty()
+                        ? req.getLines()
+                        : (req.getProductId() != null
+                                ? List.of(lineDto(req.getProductId(), req.getQuantity(), req.getUnitPrice()))
+                                : List.of());
+        if (lines.isEmpty()) {
+            result.getMessages().add("Simülasyon için en az bir ürün satırı gereklidir.");
             return result;
         }
 
-        CampaignType type = CampaignType.valueOf(dto.getCampaignType().toUpperCase());
         Long customerGroupId = req.getCustomerId() == null ? null
                 : customerRepository.findById(req.getCustomerId())
                         .filter(cu -> companyId.equals(cu.getCompanyId()))
                         .map(com.serp.domain.sales.Customer::getCustomerGroupId)
                         .orElse(null);
+        Long customerId = req.getCustomerId();
 
-        boolean scopeMatched = simulateScopeMatch(dto.getConditions(), type, product, customerGroupId,
-                qty, base.multiply(qty), result);
-        result.setMatched(scopeMatched);
-        if (!scopeMatched) {
-            result.getMessages().add("Kampanya koşulları bu ürün/miktar/tutar için sağlanmıyor.");
-            return result;
+        record ResolvedLine(Long productId, Product product, java.math.BigDecimal base, java.math.BigDecimal qty) {}
+        List<ResolvedLine> resolved = lines.stream().map(l -> {
+            Product p = l.getProductId() == null ? null
+                    : productRepository.findById(l.getProductId()).filter(x -> companyId.equals(x.getCompanyId())).orElse(null);
+            java.math.BigDecimal base = l.getUnitPrice() != null ? l.getUnitPrice()
+                    : (p != null && p.getSalesPrice() != null ? p.getSalesPrice() : java.math.BigDecimal.ZERO);
+            java.math.BigDecimal qty = l.getQuantity() != null && l.getQuantity().signum() > 0
+                    ? l.getQuantity() : java.math.BigDecimal.ONE;
+            return new ResolvedLine(l.getProductId(), p, base, qty);
+        }).toList();
+
+        java.util.Set<Long> productIdsInCart = resolved.stream().map(ResolvedLine::productId)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+
+        List<CampaignConditionDto> allConds = dto.getConditions() == null ? List.of() : dto.getConditions();
+        List<CampaignConditionDto> lineLocalConds = allConds.stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getTriggerByOtherLine())).toList();
+        List<CampaignConditionDto> triggerConds = allConds.stream()
+                .filter(c -> Boolean.TRUE.equals(c.getTriggerByOtherLine()) && c.getTargetProductId() != null).toList();
+        boolean triggerActive = triggerConds.stream().anyMatch(c -> productIdsInCart.contains(c.getTargetProductId()));
+
+        List<CampaignRewardDto> rewards = dto.getRewards() == null ? List.of() : dto.getRewards();
+        java.math.BigDecimal cartNet = resolved.stream()
+                .map(rl -> rl.base().multiply(rl.qty())).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
+        for (ResolvedLine rl : resolved) {
+            var lr = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineResult();
+            lr.setProductId(rl.productId());
+            lr.setProductName(rl.product() != null ? rl.product().getProductName() : null);
+            lr.setQuantity(rl.qty());
+            lr.setBasePrice(rl.base());
+            lr.setFinalPrice(rl.base());
+            lr.setUnitDiscount(java.math.BigDecimal.ZERO);
+            lr.setLineDiscount(java.math.BigDecimal.ZERO);
+
+            boolean lineLocalMatch;
+            if (allConds.isEmpty()) {
+                lineLocalMatch = true; // koşulsuz -> tüm ürünlere uygulanır
+            } else if (lineLocalConds.isEmpty()) {
+                lineLocalMatch = false; // yalnızca tetikleyici koşul(lar) var -> line-local hiç eşleşmez
+            } else {
+                lineLocalMatch = simulateScopeMatch(lineLocalConds, type, rl.product(), customerGroupId, customerId,
+                        rl.qty(), cartNet, lr);
+            }
+
+            boolean triggerMatchForThisLine = triggerActive && rl.productId() != null
+                    && rewards.stream().anyMatch(rw -> rl.productId().equals(rw.getGiftProductId())
+                            && ((rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0)
+                                    || (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0)));
+
+            if (rl.base().signum() <= 0) {
+                lr.getMessages().add("Birim fiyat 0 - indirim hesaplanamadı.");
+                result.getLines().add(lr);
+                continue;
+            }
+
+            java.math.BigDecimal unitPrice = rl.base();
+            if (lineLocalMatch) {
+                for (CampaignRewardDto rw : rewards) {
+                    if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
+                        java.math.BigDecimal d = unitPrice.multiply(rw.getDiscountRate())
+                                .divide(new java.math.BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
+                        unitPrice = unitPrice.subtract(d);
+                        lr.getMessages().add("%" + rw.getDiscountRate().stripTrailingZeros().toPlainString() + " indirim uygulandı.");
+                    } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
+                        java.math.BigDecimal d = unitPrice.min(rw.getDiscountAmount());
+                        unitPrice = unitPrice.subtract(d);
+                        lr.getMessages().add(rw.getDiscountAmount().stripTrailingZeros().toPlainString() + " TL indirim uygulandı.");
+                    }
+                    if (rw.getGiftProductId() != null) {
+                        productRepository.findById(rw.getGiftProductId()).ifPresent(gp -> lr.setGiftProductName(gp.getProductName()));
+                        lr.setGiftQuantity(rw.getGiftQuantity());
+                        lr.getMessages().add("Hediye ürün: " + lr.getGiftProductName()
+                                + (rw.getGiftQuantity() != null ? " x " + rw.getGiftQuantity().stripTrailingZeros().toPlainString() : ""));
+                    }
+                }
+            } else if (triggerMatchForThisLine) {
+                for (CampaignRewardDto rw : rewards) {
+                    if (rw.getGiftProductId() == null || !rw.getGiftProductId().equals(rl.productId())) {
+                        continue;
+                    }
+                    if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
+                        java.math.BigDecimal d = unitPrice.multiply(rw.getDiscountRate())
+                                .divide(new java.math.BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
+                        unitPrice = unitPrice.subtract(d);
+                        lr.getMessages().add("Tetiklendi: %" + rw.getDiscountRate().stripTrailingZeros().toPlainString() + " indirim uygulandı.");
+                    } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
+                        java.math.BigDecimal d = unitPrice.min(rw.getDiscountAmount());
+                        unitPrice = unitPrice.subtract(d);
+                        lr.getMessages().add("Tetiklendi: " + rw.getDiscountAmount().stripTrailingZeros().toPlainString() + " TL indirim uygulandı.");
+                    }
+                }
+            }
+
+            boolean thisMatched = lineLocalMatch || triggerMatchForThisLine;
+            lr.setMatched(thisMatched);
+            if (!thisMatched) {
+                if (lr.getMessages().isEmpty()) {
+                    lr.getMessages().add("Kampanya koşulları bu satır için sağlanmıyor.");
+                }
+                result.getLines().add(lr);
+                continue;
+            }
+            if (unitPrice.signum() < 0) {
+                unitPrice = java.math.BigDecimal.ZERO;
+            }
+            lr.setFinalPrice(unitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
+            lr.setUnitDiscount(rl.base().subtract(unitPrice).setScale(2, java.math.RoundingMode.HALF_UP));
+            lr.setLineDiscount(rl.base().subtract(unitPrice).multiply(rl.qty()).setScale(2, java.math.RoundingMode.HALF_UP));
+            result.getLines().add(lr);
         }
 
-        java.math.BigDecimal unitPrice = base;
-        for (CampaignRewardDto rw : dto.getRewards() == null ? List.<CampaignRewardDto>of() : dto.getRewards()) {
-            if (rw.getDiscountRate() != null && rw.getDiscountRate().signum() > 0) {
-                java.math.BigDecimal d = unitPrice.multiply(rw.getDiscountRate())
-                        .divide(new java.math.BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
-                unitPrice = unitPrice.subtract(d);
-                result.getMessages().add("%" + rw.getDiscountRate().stripTrailingZeros().toPlainString() + " indirim uygulandı.");
-            } else if (rw.getDiscountAmount() != null && rw.getDiscountAmount().signum() > 0) {
-                java.math.BigDecimal d = unitPrice.min(rw.getDiscountAmount());
-                unitPrice = unitPrice.subtract(d);
-                result.getMessages().add(rw.getDiscountAmount().stripTrailingZeros().toPlainString() + " TL indirim uygulandı.");
-            }
-            if (rw.getGiftProductId() != null) {
-                productRepository.findById(rw.getGiftProductId())
-                        .ifPresent(gp -> result.setGiftProductName(gp.getProductName()));
-                result.setGiftQuantity(rw.getGiftQuantity());
-                result.getMessages().add("Hediye ürün: " + result.getGiftProductName()
-                        + (rw.getGiftQuantity() != null ? " x " + rw.getGiftQuantity().stripTrailingZeros().toPlainString() : ""));
-            }
+        boolean anyMatched = result.getLines().stream().anyMatch(com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineResult::isMatched);
+        result.setMatched(anyMatched);
+        if (!result.getLines().isEmpty()) {
+            var first = result.getLines().get(0);
+            result.setBasePrice(first.getBasePrice());
+            result.setFinalPrice(first.getFinalPrice());
+            result.setUnitDiscount(first.getUnitDiscount());
+            result.setLineDiscount(first.getLineDiscount());
+            result.setGiftProductName(first.getGiftProductName());
+            result.setGiftQuantity(first.getGiftQuantity());
+            result.getMessages().addAll(first.getMessages());
         }
-        if (unitPrice.signum() < 0) {
-            unitPrice = java.math.BigDecimal.ZERO;
-        }
-        result.setFinalPrice(unitPrice.setScale(2, java.math.RoundingMode.HALF_UP));
-        result.setUnitDiscount(base.subtract(unitPrice).setScale(2, java.math.RoundingMode.HALF_UP));
-        result.setLineDiscount(base.subtract(unitPrice).multiply(qty).setScale(2, java.math.RoundingMode.HALF_UP));
         return result;
     }
 
+    private static com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineDto lineDto(
+            Long productId, java.math.BigDecimal quantity, java.math.BigDecimal unitPrice) {
+        var l = new com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineDto();
+        l.setProductId(productId);
+        l.setQuantity(quantity);
+        l.setUnitPrice(unitPrice);
+        return l;
+    }
+
     private boolean simulateScopeMatch(List<CampaignConditionDto> conditions, CampaignType type,
-            Product product, Long customerGroupId, java.math.BigDecimal qty, java.math.BigDecimal lineTotal,
-            com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationResult result) {
+            Product product, Long customerGroupId, Long customerId, java.math.BigDecimal qty, java.math.BigDecimal lineTotal,
+            com.serp.web.dto.pricing.PricingAdminDtos.CampaignSimulationLineResult result) {
         if (conditions == null || conditions.isEmpty()) {
             return true;
         }
@@ -203,11 +304,12 @@ public class CampaignService {
                 return true; // eşik sağlandı
             }
             boolean scopeOk = (cond.getTargetProductId() == null && cond.getTargetCategoryId() == null
-                    && cond.getTargetCustomerGroupId() == null)
+                    && cond.getTargetCustomerGroupId() == null && cond.getTargetCustomerId() == null)
                     || (product != null && cond.getTargetProductId() != null && cond.getTargetProductId().equals(product.getId()))
                     || (product != null && cond.getTargetCategoryId() != null
                             && simulateProductInCategory(product, cond.getTargetCategoryId()))
-                    || (cond.getTargetCustomerGroupId() != null && cond.getTargetCustomerGroupId().equals(customerGroupId));
+                    || (cond.getTargetCustomerGroupId() != null && cond.getTargetCustomerGroupId().equals(customerGroupId))
+                    || (cond.getTargetCustomerId() != null && cond.getTargetCustomerId().equals(customerId));
             if (!scopeOk) {
                 continue;
             }
@@ -280,6 +382,8 @@ public class CampaignService {
             cond.setTargetCustomerGroupId(d.getTargetCustomerGroupId());
             cond.setTargetCategoryId(d.getTargetCategoryId());
             cond.setTargetProductId(d.getTargetProductId());
+            cond.setTargetCustomerId(d.getTargetCustomerId());
+            cond.setTriggerByOtherLine(d.getTriggerByOtherLine() != null && d.getTriggerByOtherLine());
             c.addCondition(cond);
         }
     }
@@ -352,6 +456,12 @@ public class CampaignService {
                     productRepository.findById(cond.getTargetProductId())
                             .map(Product::getProductName).ifPresent(cd::setTargetProductName);
                 }
+                cd.setTargetCustomerId(cond.getTargetCustomerId());
+                if (cond.getTargetCustomerId() != null) {
+                    customerRepository.findById(cond.getTargetCustomerId())
+                            .map(com.serp.domain.sales.Customer::getCompanyName).ifPresent(cd::setTargetCustomerName);
+                }
+                cd.setTriggerByOtherLine(cond.getTriggerByOtherLine());
                 conds.add(cd);
             }
             d.setConditions(conds);

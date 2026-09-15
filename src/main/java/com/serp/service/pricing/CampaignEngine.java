@@ -206,6 +206,10 @@ public class CampaignEngine {
                 results.add(gift);
             }
         }
+
+        // bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Sepete Başka Ürün Eklenince Tetiklenen"
+        // kampanyaları ADDITIVE ikinci geçiş (yukarıdaki satır-yerel döngüye hiç dokunmaz).
+        applyTriggerCampaigns(candidates, conditionsByCampaign, rewardsByCampaign, inputs, results);
     }
 
     /** FAZ 4 - hediye ürün için sentetik bedelsiz {@link LineResult}. Net/ham/liste fiyatı 0;
@@ -455,19 +459,27 @@ public class CampaignEngine {
     }
 
     private boolean matches(Campaign c, List<CampaignCondition> conditions, Product product, Customer customer, BigDecimal qty) {
-        if (conditions.isEmpty()) {
-            return true; // koşulsuz kampanya -> TÜM ürünlere uygulanır
+        // bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Sepete Başka Ürün Eklenince Tetiklenen"
+        // koşulları (triggerByOtherLine=true) BU (line-local) eşleşmede DEĞERLENDİRİLMEZ - onlar
+        // yalnızca ayrı, belge-geneli #applyTriggerCampaigns geçişinde işlenir (bkz. sınıf yorumu
+        // altındaki not). Bir kampanyanın TÜM koşulları tetikleyiciyse, o kampanya line-local
+        // olarak HİÇBİR ZAMAN eşleşmez (yalnızca cross-line geçişte).
+        List<CampaignCondition> lineLocal = conditions.stream().filter(cd -> !Boolean.TRUE.equals(cd.getTriggerByOtherLine())).toList();
+        if (lineLocal.isEmpty()) {
+            return conditions.isEmpty(); // hiç koşul yok -> TÜM ürünlere; yalnızca tetikleyici koşul(lar) var -> hiç eşleşmez
         }
-        for (CampaignCondition cond : conditions) {
+        for (CampaignCondition cond : lineLocal) {
             if (cond.getMinAmount() != null) {
                 continue; // sepet koşulu - FAZ 3, satır bazında değerlendirilmez
             }
             boolean scopeOk = (cond.getTargetProductId() == null && cond.getTargetCategoryId() == null
-                    && cond.getTargetCustomerGroupId() == null)
+                    && cond.getTargetCustomerGroupId() == null && cond.getTargetCustomerId() == null)
                     || (cond.getTargetProductId() != null && cond.getTargetProductId().equals(product.getId()))
                     || (cond.getTargetCategoryId() != null && productInCategory(product, cond.getTargetCategoryId()))
                     || (cond.getTargetCustomerGroupId() != null && customer != null
-                            && cond.getTargetCustomerGroupId().equals(customer.getCustomerGroupId()));
+                            && cond.getTargetCustomerGroupId().equals(customer.getCustomerGroupId()))
+                    || (cond.getTargetCustomerId() != null && customer != null
+                            && cond.getTargetCustomerId().equals(customer.getId()));
             if (!scopeOk) {
                 continue;
             }
@@ -477,6 +489,82 @@ public class CampaignEngine {
             return true;
         }
         return false;
+    }
+
+    /**
+     * bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Sepete Başka Ürün Eklenince Tetiklenen"
+     * kampanyaları: {@code applyCampaigns} ana döngüsü SATIR-YEREL'dir (yalnızca o satırın kendi
+     * ürün/kategori/müşteri-grubunu kontrol eder), bu yüzden "A alınca B'de indirim" gibi BELGE-
+     * GENELİ bir tetikleyici/hedef ayrımını İFADE EDEMEZ. Bu metod TAMAMEN ADDITIVE bir ikinci
+     * geçiştir (mevcut satır-yerel mantığa hiç dokunmaz): koşulun {@code targetProductId}'si
+     * (tetikleyici ürün) belgede HERHANGİ bir satırda mevcutsa, ödülün {@code giftProductId}'si
+     * (BURADA "hangi ürünün satırı indirim alacak" anlamına gelir - normal moddaki "hediye/
+     * sentetik satır" anlamından FARKLI, bkz. CampaignReward sınıf yorumu) ile eşleşen TÜM
+     * satırlara indirim (oran/tutar) uygulanır. Yeni bir şema/tablo GEREKMEDİ - mevcut
+     * targetProductId + giftProductId çifti, {@code triggerByOtherLine} bayrağıyla yeniden
+     * yorumlanarak kullanılır. */
+    private void applyTriggerCampaigns(List<Campaign> candidates, Map<Long, List<CampaignCondition>> conditionsByCampaign,
+            Map<Long, List<CampaignReward>> rewardsByCampaign, List<LineInput> inputs, List<LineResult> results) {
+        List<Campaign> triggerCampaigns = candidates.stream()
+                .filter(c -> conditionsByCampaign.getOrDefault(c.getId(), List.of()).stream()
+                        .anyMatch(cond -> Boolean.TRUE.equals(cond.getTriggerByOtherLine()) && cond.getTargetProductId() != null))
+                .filter(c -> hasEffectiveReward(rewardsByCampaign.getOrDefault(c.getId(), List.of())))
+                .toList();
+        if (triggerCampaigns.isEmpty()) {
+            return;
+        }
+        java.util.Set<Long> productIdsInDoc = new java.util.HashSet<>();
+        for (LineInput in : inputs) {
+            if (in.getProductId() != null) {
+                productIdsInDoc.add(in.getProductId());
+            }
+        }
+        for (Campaign c : triggerCampaigns) {
+            boolean triggerPresent = conditionsByCampaign.getOrDefault(c.getId(), List.of()).stream()
+                    .filter(cond -> Boolean.TRUE.equals(cond.getTriggerByOtherLine()) && cond.getTargetProductId() != null)
+                    .anyMatch(cond -> productIdsInDoc.contains(cond.getTargetProductId()));
+            if (!triggerPresent) {
+                continue;
+            }
+            for (int i = 0; i < inputs.size(); i++) {
+                LineInput in = inputs.get(i);
+                LineResult r = results.get(i);
+                if (in.getProductId() == null || r.getNetUnitPrice() == null) {
+                    continue;
+                }
+                boolean changed = false;
+                for (CampaignReward reward : rewardsByCampaign.getOrDefault(c.getId(), List.of())) {
+                    if (reward.getGiftProductId() == null || !reward.getGiftProductId().equals(in.getProductId())) {
+                        continue;
+                    }
+                    BigDecimal before = r.getNetUnitPrice();
+                    BigDecimal after;
+                    if (reward.getDiscountRate() != null && reward.getDiscountRate().signum() > 0) {
+                        BigDecimal applied = before.multiply(reward.getDiscountRate())
+                                .divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+                        after = before.subtract(applied);
+                    } else if (reward.getDiscountAmount() != null && reward.getDiscountAmount().signum() > 0) {
+                        BigDecimal applied = before.min(reward.getDiscountAmount());
+                        after = before.subtract(applied);
+                    } else {
+                        continue; // trigger modunda giftProductId yalnızca "hedef satır" anlamına gelir - indirim alanı yoksa no-op.
+                    }
+                    if (after.signum() < 0) {
+                        after = BigDecimal.ZERO;
+                    }
+                    r.setNetUnitPrice(after);
+                    r.setRawUnitPrice(after);
+                    r.getAdjustments().add(new Adjustment("CAMPAIGN_TRIGGER_DISCOUNT", reward.getDiscountRate(),
+                            before.subtract(after), r.getAdjustments().size() + 1));
+                    r.getBadges().add(new Badge("🎁 " + c.getCode(), "purple", c.getName() + " (tetiklemeli kampanya)"));
+                    changed = true;
+                }
+                if (changed) {
+                    r.setAppliedCampaignId(c.getId());
+                    resnapshot(r);
+                }
+            }
+        }
     }
 
     /** Ürünün kategorisi hedef kategoriyle TAM eşleşir ya da onun ALT AĞACINDADIR (bkz.

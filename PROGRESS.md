@@ -5329,6 +5329,49 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     OVER_RECEIVED durumundaki başlıkların kalemlerini döndürüyor. Dosya:
     `WmsInboundItemRepository.java`.
 
+- [x] **madde 221 — Kampanyalar (Campaigns) yeniden tasarlandı - adım-adım sihirbaz Koşullar/
+      İndirim ve Hediye sekmeleri + gerçek sepet Canlı Simülatör** — **KAPANDI** (UI/UX
+      Yeniden Tasarım Paketi'nin son maddesi, plan gereği en son ele alındı).
+  - **Koşullar sekmesi**: boş-durum "+ Koşul Ekle" gate butonu kaldırıldı (Ortak Desen #1). Her
+    satır artık adım-adım: 1) Hedef Tipi (Tümü/Ürün/Kategori/Müşteri Grubu/**Müşteri** - yeni,
+    `CampaignCondition.targetCustomerId`, V188), 2) Değerlendirme Tipi - kampanya türüne göre
+    filtrelenir: Miktara Göre (BASKET hariç tümü), Sepet Tutarına Göre (yalnızca BASKET - motor
+    zaten yalnızca BASKET türünde `minAmount`'ı değerlendiriyor), **Sepete Başka Ürün Eklenince
+    Tetiklenen** (yeni, BASKET hariç tümü - bkz. aşağıda). Plan taslağındaki 4. seçenek "Her
+    İkisine Göre" motorun gerçekte destekleyebileceği bir kombinasyon OLMADIĞINDAN (satır-yerel
+    `matches()` `minAmount`'ı hiç değerlendirmez, yalnızca BASKET yoluna aittir) BİLİNÇLİ olarak
+    sunulmadı - var olmayan bir yeteneğin UI'ını kurmaktansa 3 gerçek, motor-destekli seçenek
+    tercih edildi.
+  - **"Sepete Başka Ürün Eklenince Tetiklenen" (yeni motor yeteneği)**: `CampaignCondition`'a
+    yeni `triggerByOtherLine` bayrağı eklendi (V188) - true iken `targetProductId` "bu ürün
+    belgede HERHANGİ bir satırda mevcutsa" anlamına gelir (satır-yerel kapsam eşleşmesi DEĞİL).
+    `CampaignEngine`'e TAMAMEN ADDITIVE yeni bir ikinci geçiş (`applyTriggerCampaigns`) eklendi -
+    mevcut satır-yerel `matches()`/ödül döngüsüne HİÇ dokunmadı (yalnızca tetikleyici koşulları
+    o döngüden filtreleyip dışladı). Tetikleyici ürün belgede varsa, ödülün `giftProductId`'si
+    (trigger modunda "hangi ürünün satırı indirim alacak" anlamına gelir - normal moddaki
+    "hediye/sentetik satır" anlamından FARKLI) ile eşleşen satırlara indirim uygulanır. Yeni bir
+    şema/tablo GEREKMEDİ (plandaki teknik öngörü doğrulandı) - yalnızca tek bir boolean sütun.
+  - **İndirim ve Hediye sekmesi**: boş-durum "+ Ödül Ekle" gate butonu kaldırıldı. Her satır
+    "Bu koşul sağlanınca ne verilecek?" sorusunu sorar (İndirim Oranı/İndirim Tutarı/Hediye-Hedef
+    Ürün, çoklu seçilebilir) - yalnızca seçilen alan(lar) açılır; Hediye seçilirse "Kaç Adet?"
+    alanı (yalnızca indirim alanlarıyla BİRLİKTE seçilmemişse - tetiklemeli kampanyalarda bu
+    alan "hedef ürün" seçimi olarak kullanılır, miktar anlamsız).
+  - **Canlı Simülatör**: artık gerçek bir "sepet" (çoklu satır) - Cari + N adet Ürün/Miktar/Birim
+    Fiyat satırı, her satırın sonucu ayrı gösterilir. Bu sayede tetiklemeli kampanyalar da
+    gerçekçi test edilebilir (tetikleyici + hedef ürün AYNI sepette). Backend
+    `CampaignSimulationRequest`'e `lines[]` eklendi (eski tekil `productId`/`quantity`/
+    `unitPrice` alanları geriye dönük uyumluluk için korundu), `CampaignService.simulate()`
+    çoklu-satır + tetikleme desteğiyle yeniden yazıldı (tek bir taslak kampanyayı test ettiğinden
+    motordaki çoklu-kampanya non-stackable kazanan seçimi burada YOK - basitleştirilmiş).
+  - Yeni `CampaignTriggerFaz6Test.java` (5 test: tetikleme uygulanır/uygulanmaz, yalnızca-
+    tetikleyici koşul kendi satırında line-local eşleşmez, `targetCustomerId` eşleşmesi, çoklu-
+    satır simülatör) + mevcut `CampaignEngineFaz2/3Test`, `CampaignGiftLineFaz4Test`,
+    `CampaignReturnThresholdFaz5Test`, `CampaignCrudFaz1IntegrationTest` regresyonsuz doğrulandı.
+  - **Dosyalar**: yeni migration `V188__campaign_condition_customer_trigger.sql`,
+    `CampaignCondition.java`, `PricingAdminDtos.java`, `CampaignService.java`,
+    `CampaignEngine.java`, `CampaignFormPage.tsx` (büyük yeniden yazım), `types.ts`, yeni
+    `CampaignTriggerFaz6Test.java`.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

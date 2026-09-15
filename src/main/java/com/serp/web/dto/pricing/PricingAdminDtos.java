@@ -158,6 +158,11 @@ public final class PricingAdminDtos {
         private String targetCategoryName; // salt-okunur
         private Long targetProductId;
         private String targetProductName; // salt-okunur
+        /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Hedef Tipi "Müşteri" (belirli TEK müşteri). */
+        private Long targetCustomerId;
+        private String targetCustomerName; // salt-okunur
+        /** bkz. madde 8 - Değerlendirme Tipi "Sepete Başka Ürün Eklenince Tetiklenen". */
+        private Boolean triggerByOtherLine;
     }
 
     @Getter
@@ -180,9 +185,41 @@ public final class PricingAdminDtos {
     public static class CampaignSimulationRequest {
         private CampaignDto campaign;
         private Long customerId;
+        /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - eski TEK ürünlü alanlar (geriye dönük
+         * uyumluluk için korunur); yeni Canlı Simülatör "sepet" (çoklu satır) gönderir - bkz. {@code lines}. */
         private Long productId;
         private BigDecimal quantity;
         private BigDecimal unitPrice; // boşsa ürün satış fiyatı
+        /** bkz. madde 8 - çoklu satır "sepet" simülasyonu (doluysa productId/quantity/unitPrice'tan
+         * ÖNCELİKLİDİR) - "Sepete Başka Ürün Eklenince Tetiklenen" kampanyaları gerçekçi test etmek
+         * için birden fazla ürün satırı gerekir. */
+        private List<CampaignSimulationLineDto> lines;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignSimulationLineDto {
+        private Long productId;
+        private BigDecimal quantity;
+        private BigDecimal unitPrice; // boşsa ürün satış fiyatı
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class CampaignSimulationLineResult {
+        private Long productId;
+        private String productName;
+        private BigDecimal quantity;
+        private boolean matched;
+        private BigDecimal basePrice;
+        private BigDecimal finalPrice;
+        private BigDecimal unitDiscount;
+        private BigDecimal lineDiscount;
+        private String giftProductName;
+        private BigDecimal giftQuantity;
+        private List<String> messages = new ArrayList<>();
     }
 
     @Getter
@@ -197,6 +234,9 @@ public final class PricingAdminDtos {
         private String giftProductName;
         private BigDecimal giftQuantity;
         private List<String> messages = new ArrayList<>();
+        /** bkz. madde 8 - çoklu satır sonuçları; yukarıdaki tekil alanlar geriye dönük uyumluluk
+         * için İLK satırın sonucunu yansıtır. */
+        private List<CampaignSimulationLineResult> lines = new ArrayList<>();
     }
 
     @Getter

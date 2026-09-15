@@ -41,4 +41,15 @@ public class CampaignCondition {
 
     @Column(name = "target_product_id")
     private Long targetProductId;
+
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Hedef Tipi "Müşteri" (belirli TEK müşteri -
+     * {@code targetCustomerGroupId}'den FARKLI, o müşteri GRUBU içindir). */
+    @Column(name = "target_customer_id")
+    private Long targetCustomerId;
+
+    /** bkz. madde 8 - Değerlendirme Tipi "Sepete Başka Ürün Eklenince Tetiklenen". true iken
+     * {@code targetProductId} "bu ürün belgede HERHANGİ bir satırda mevcutsa" anlamına gelir
+     * (line-local kapsam eşleşmesi DEĞİL) - bkz. {@code CampaignEngine#applyTriggerCampaigns}. */
+    @Column(name = "trigger_by_other_line", nullable = false)
+    private Boolean triggerByOtherLine = false;
 }

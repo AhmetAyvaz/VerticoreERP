@@ -2741,6 +2741,11 @@ export interface CampaignCondition {
   targetCategoryName?: string
   targetProductId?: number | null
   targetProductName?: string
+  /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Hedef Tipi "Müşteri" (belirli TEK müşteri). */
+  targetCustomerId?: number | null
+  targetCustomerName?: string
+  /** bkz. madde 8 - Değerlendirme Tipi "Sepete Başka Ürün Eklenince Tetiklenen". */
+  triggerByOtherLine?: boolean
 }
 
 export interface CampaignReward {
@@ -2766,6 +2771,39 @@ export interface Campaign {
   currentUsageCount?: number
   conditions?: CampaignCondition[]
   rewards?: CampaignReward[]
+}
+
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Canlı Simülatör "sepet" (çoklu satır) desteği. */
+export interface CampaignSimulationLine {
+  productId: number
+  quantity?: number
+  unitPrice?: number | null
+}
+
+export interface CampaignSimulationLineResult {
+  productId?: number
+  productName?: string
+  quantity?: number
+  matched: boolean
+  basePrice?: number
+  finalPrice?: number
+  unitDiscount?: number
+  lineDiscount?: number
+  giftProductName?: string
+  giftQuantity?: number
+  messages: string[]
+}
+
+export interface CampaignSimulationResult {
+  matched: boolean
+  basePrice?: number
+  finalPrice?: number
+  unitDiscount?: number
+  lineDiscount?: number
+  giftProductName?: string
+  giftQuantity?: number
+  messages: string[]
+  lines: CampaignSimulationLineResult[]
 }
 
 export interface PricingLineResult {
