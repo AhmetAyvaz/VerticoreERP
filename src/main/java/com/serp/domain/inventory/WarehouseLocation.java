@@ -38,4 +38,17 @@ public class WarehouseLocation {
 
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
+
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 13 - aktif/taranan barkod ("210" ön-ekli oto-üretim
+     * veya kullanıcının kendi girdiği serbest değer, bkz. {@code isSystemBarcode}). */
+    @Column(length = 20)
+    private String barcode;
+
+    /** Sistemin ürettiği değerin DEĞİŞMEZ kopyası - kullanıcı kendi barkodunu girip
+     * {@code isSystemBarcode}'u kapatsa bile kaybolmaz, "Sistem Barkodunu Kullan" ile geri dönülür. */
+    @Column(name = "generated_barcode", length = 20)
+    private String generatedBarcode;
+
+    @Column(name = "is_system_barcode", nullable = false)
+    private Boolean isSystemBarcode = true;
 }

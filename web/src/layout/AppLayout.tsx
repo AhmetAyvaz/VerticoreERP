@@ -230,6 +230,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/invoice-scenarios': ClipboardList,
   '/accounting/setup/invoice-types': Files,
   '/accounting/setup/payment-types': CreditCard,
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi".
+  '/accounting/setup/special-taxes': BadgePercent,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
@@ -377,6 +379,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/invoice-scenarios',
   '/accounting/setup/invoice-types',
   '/accounting/setup/payment-types',
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi".
+  '/accounting/setup/special-taxes',
   // bkz. GÖREV bölüm 2-3.
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',

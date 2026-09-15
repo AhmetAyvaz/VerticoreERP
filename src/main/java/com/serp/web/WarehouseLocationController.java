@@ -49,6 +49,27 @@ public class WarehouseLocationController {
         locationService.deleteLocation(CurrentUser.get().companyId(), id);
     }
 
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 13 - "Kendi barkodumu gireceğim" anahtarı. */
+    @PutMapping("/{id}/barcode")
+    @Transactional
+    public WarehouseLocation setCustomBarcode(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        return locationService.setCustomBarcode(CurrentUser.get().companyId(), id, body.get("barcode"));
+    }
+
+    /** bkz. madde 13 - "Sistem Barkodunu Kullan" (geri dönüş). */
+    @PostMapping("/{id}/barcode/reset")
+    @Transactional
+    public WarehouseLocation resetToSystemBarcode(@PathVariable Long id) {
+        return locationService.resetToSystemBarcode(CurrentUser.get().companyId(), id);
+    }
+
+    /** bkz. madde 13/10 - barkod okutmalı lokasyon çözümü (Lokasyon Yerleştirme atama ekranı). */
+    @GetMapping("/by-barcode")
+    public WarehouseLocation byBarcode(@RequestParam String barcode) {
+        return locationRepository.findByCompanyIdAndBarcode(CurrentUser.get().companyId(), barcode)
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Bu barkoda ait bir lokasyon bulunamadı: " + barcode));
+    }
+
     /** bkz. PROGRESS madde 138 bölüm 3 - Toplu Lokasyon Sihirbazı. */
     @PostMapping("/bulk")
     @Transactional

@@ -1,8 +1,9 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Printer } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Warehouse, WarehouseLocation } from '../../api/types'
+import { LocationBarcodePrintView } from '../../components/LocationBarcodePrintView'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -43,6 +44,8 @@ export function WarehouseLocationsPage() {
   const [singleModal, setSingleModal] = useState<SingleModalState | null>(null)
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
   const [highlightId, setHighlightId] = useState<number | null>(null)
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 13 - Barkod Yazdır (tekil satır veya tüm liste).
+  const [printItems, setPrintItems] = useState<{ code: string; barcode: string; typeLabel?: string }[] | null>(null)
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => {
@@ -136,6 +139,21 @@ export function WarehouseLocationsPage() {
             <button type="button" className="btn btn-secondary" onClick={() => setBulkModalOpen(true)} disabled={!whId}>
               ⚡ Toplu Lokasyon Sihirbazı
             </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={locs.filter((l) => l.barcode).length === 0}
+              onClick={() =>
+                setPrintItems(
+                  locs
+                    .filter((l) => l.barcode)
+                    .map((l) => ({ code: l.code, barcode: l.barcode!, typeLabel: TYPE_LABEL[l.locationType] ?? l.locationType })),
+                )
+              }
+              title="Bu depodaki tüm lokasyonların barkodlarını yazdır"
+            >
+              <Printer size={14} /> Barkodları Yazdır
+            </button>
           </div>
         }
       />
@@ -159,6 +177,7 @@ export function WarehouseLocationsPage() {
             onAddChild={openCreate}
             onEdit={openEdit}
             onDelete={onDelete}
+            onPrint={(loc) => setPrintItems([{ code: loc.code, barcode: loc.barcode!, typeLabel: TYPE_LABEL[loc.locationType] ?? loc.locationType }])}
             highlightId={highlightId}
           />
         ))}
@@ -193,6 +212,8 @@ export function WarehouseLocationsPage() {
           />
         </Modal>
       )}
+
+      {printItems && <LocationBarcodePrintView items={printItems} onClose={() => setPrintItems(null)} />}
     </div>
   )
 }
@@ -206,6 +227,7 @@ function LocationTreeRow({
   onAddChild,
   onEdit,
   onDelete,
+  onPrint,
   highlightId,
 }: {
   location: WarehouseLocation
@@ -216,6 +238,7 @@ function LocationTreeRow({
   onAddChild: (parentId: number) => void
   onEdit: (location: WarehouseLocation) => void
   onDelete: (location: WarehouseLocation) => void
+  onPrint: (location: WarehouseLocation) => void
   highlightId: number | null
 }) {
   const id = location.id!
@@ -242,12 +265,26 @@ function LocationTreeRow({
         <span className={`status-badge ${location.isPickable === false ? 'status-default' : 'status-approved'}`}>
           {location.isPickable === false ? 'Toplanamaz' : 'Toplanabilir'}
         </span>
+        {location.barcode && (
+          <span className="status-badge status-badge-gray" style={{ fontFamily: 'monospace' }} title={location.isSystemBarcode === false ? 'Kullanıcı tanımlı barkod' : 'Sistem barkodu'}>
+            {location.barcode}
+          </span>
+        )}
         <span className="category-tree-actions">
           <button type="button" className="btn btn-secondary btn-sm" title="Alt Lokasyon Ekle" onClick={() => onAddChild(id)}>
             + Alt Ekle
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title="Düzenle" onClick={() => onEdit(location)}>
             Düzenle
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            title="Barkod Yazdır"
+            disabled={!location.barcode}
+            onClick={() => onPrint(location)}
+          >
+            <Printer size={13} />
           </button>
           <button type="button" className="btn btn-danger btn-sm" title="Sil" onClick={() => onDelete(location)}>
             Sil
@@ -266,6 +303,7 @@ function LocationTreeRow({
             onAddChild={onAddChild}
             onEdit={onEdit}
             onDelete={onDelete}
+            onPrint={onPrint}
             highlightId={highlightId}
           />
         ))}
@@ -380,7 +418,82 @@ function LocationForm({
           Kaydet
         </button>
       </div>
+      {mode === 'edit' && location?.id && <BarcodeSection location={location} onChanged={(id) => onSaved(id)} />}
     </form>
+  )
+}
+
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 13 - barkod yönetimi ana form-kaydından AYRI (kendi
+ * uçları var: `PUT .../barcode`, `POST .../barcode/reset`). Yalnızca düzenleme modunda gösterilir
+ * (yeni lokasyonun barkodu ilk kayıtta backend'de otomatik üretilir). */
+function BarcodeSection({ location, onChanged }: { location: WarehouseLocation; onChanged: (id: number) => void }) {
+  const { showNotification } = useNotification()
+  const [customMode, setCustomMode] = useState(location.isSystemBarcode === false)
+  const [customValue, setCustomValue] = useState(location.isSystemBarcode === false ? location.barcode ?? '' : '')
+  const [busy, setBusy] = useState(false)
+
+  const saveCustom = async () => {
+    if (!customValue.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Barkod değeri boş olamaz.' })
+      return
+    }
+    setBusy(true)
+    try {
+      await apiClient.put(`/api/inventory/warehouse-locations/${location.id}/barcode`, { barcode: customValue.trim() })
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Barkod güncellendi.' })
+      onChanged(location.id!)
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e.response?.data?.message ?? 'Barkod kaydedilemedi' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetToSystem = async () => {
+    setBusy(true)
+    try {
+      await apiClient.post(`/api/inventory/warehouse-locations/${location.id}/barcode/reset`)
+      showNotification({ type: 'success', title: 'Sıfırlandı', message: 'Sistem barkoduna dönüldü.' })
+      setCustomMode(false)
+      setCustomValue('')
+      onChanged(location.id!)
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Başarısız', message: e.response?.data?.message ?? 'Sıfırlanamadı' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border)' }}>
+      <label className="field-checkbox" style={{ marginBottom: '0.5rem' }}>
+        <input
+          type="checkbox"
+          checked={customMode}
+          onChange={(e) => {
+            const checked = e.target.checked
+            setCustomMode(checked)
+            if (!checked) resetToSystem()
+          }}
+          disabled={busy}
+        />
+        Kendi barkodumu gireceğim
+      </label>
+      {customMode ? (
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <input value={customValue} onChange={(e) => setCustomValue(e.target.value)} placeholder="Serbest barkod değeri" disabled={busy} />
+          <button type="button" className="btn btn-secondary btn-sm" onClick={saveCustom} disabled={busy}>
+            Barkodu Kaydet
+          </button>
+        </div>
+      ) : (
+        <span className="form-hint" style={{ fontFamily: 'monospace' }}>
+          Sistem barkodu: {location.barcode ?? '(kayıt sonrası üretilir)'}
+        </span>
+      )}
+    </div>
   )
 }
 

@@ -161,12 +161,88 @@ public class WarehouseLocationService {
      * sonradan kapatılsa bile mevcut lokasyonlar düzenlenebilir kalmalı. */
     @Transactional
     public WarehouseLocation save(Long companyId, WarehouseLocation body) {
-        if (body.getId() == null) {
+        boolean isNew = body.getId() == null;
+        if (isNew) {
             assertLocationTrackingEnabled(companyId, body.getWarehouseId());
         }
         assertValidParentType(companyId, body.getWarehouseId(), body.getLocationType(), body.getParentId());
         body.setCompanyId(companyId);
-        return locationRepository.save(body);
+        if (!isNew) {
+            // bkz. madde 13 - barkod alanları AYRI, adanmış bir akıştan yönetilir (bkz.
+            // setCustomBarcode/resetToSystemBarcode) - normal düzenleme formu (kod/tip/parent/
+            // pickable/active) barkodu ETKİLEMEZ; istemcinin eski/stale barkod state'i göndererek
+            // yanlışlıkla üzerine yazmasını önlemek için mevcut DB değerleri korunur.
+            WarehouseLocation existing = locationRepository.findById(body.getId())
+                    .filter(l -> companyId.equals(l.getCompanyId()))
+                    .orElseThrow(() -> new BusinessRuleViolationException("Lokasyon bulunamadı: #" + body.getId()));
+            body.setBarcode(existing.getBarcode());
+            body.setGeneratedBarcode(existing.getGeneratedBarcode());
+            body.setIsSystemBarcode(existing.getIsSystemBarcode());
+        }
+        WarehouseLocation saved = locationRepository.save(body);
+        if (isNew) {
+            applyGeneratedBarcode(saved);
+            saved = locationRepository.save(saved);
+        }
+        return saved;
+    }
+
+    // ─────────────────────────── barkod ───────────────────────────
+
+    /** bkz. madde 13 - "Kendi barkodumu gireceğim" anahtarı açılınca çağrılır. Sistem barkodu
+     * ({@code generatedBarcode}) KAYBOLMAZ, yalnızca aktif {@code barcode} değeri değişir. */
+    @Transactional
+    public WarehouseLocation setCustomBarcode(Long companyId, Long id, String customBarcode) {
+        WarehouseLocation loc = locationRepository.findById(id)
+                .filter(l -> companyId.equals(l.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Lokasyon bulunamadı: #" + id));
+        if (customBarcode == null || customBarcode.isBlank()) {
+            throw new BusinessRuleViolationException("Barkod değeri boş olamaz.");
+        }
+        String trimmed = customBarcode.trim();
+        locationRepository.findByCompanyIdAndBarcode(companyId, trimmed)
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> {
+                    throw new BusinessRuleViolationException("Bu barkod başka bir lokasyonda kullanılıyor: " + other.getCode());
+                });
+        loc.setBarcode(trimmed);
+        loc.setIsSystemBarcode(false);
+        return locationRepository.save(loc);
+    }
+
+    /** bkz. madde 13 - "Sistem Barkodunu Kullan" ile geri dönüş. */
+    @Transactional
+    public WarehouseLocation resetToSystemBarcode(Long companyId, Long id) {
+        WarehouseLocation loc = locationRepository.findById(id)
+                .filter(l -> companyId.equals(l.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Lokasyon bulunamadı: #" + id));
+        if (loc.getGeneratedBarcode() == null) {
+            applyGeneratedBarcode(loc);
+        } else {
+            loc.setBarcode(loc.getGeneratedBarcode());
+            loc.setIsSystemBarcode(true);
+        }
+        return locationRepository.save(loc);
+    }
+
+    private void applyGeneratedBarcode(WarehouseLocation loc) {
+        String generated = autoBarcode(loc.getId());
+        loc.setBarcode(generated);
+        loc.setGeneratedBarcode(generated);
+        loc.setIsSystemBarcode(true);
+    }
+
+    /** bkz. {@code ProductController#autoEan13Barcode} - AYNI MOD10 algoritması; "210" ön-eki
+     * ürünlerin "200" ön-ekinden GÖRSEL olarak ayrışsın diye (bkz. madde 13). */
+    private static String autoBarcode(Long locationId) {
+        String base12 = String.format("210%09d", locationId % 1_000_000_000L);
+        int sum = 0;
+        for (int i = 0; i < 12; i++) {
+            int d = base12.charAt(i) - '0';
+            sum += (i % 2 == 0) ? d : d * 3;
+        }
+        int check = (10 - (sum % 10)) % 10;
+        return base12 + check;
     }
 
     // ─────────────────────────── toplu sihirbaz ───────────────────────────
@@ -275,6 +351,9 @@ public class WarehouseLocationService {
         node.setLocationType(type);
         node.setParentId(parentId);
         node.setIsPickable(isPickable);
+        node = locationRepository.save(node);
+        // bkz. madde 13 - Toplu Sihirbaz da tekil oluşturmayla AYNI şekilde otomatik barkod üretir.
+        applyGeneratedBarcode(node);
         node = locationRepository.save(node);
         byCode.put(code, node);
         createdCount[0]++;

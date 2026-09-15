@@ -47,6 +47,7 @@ public class ProductController {
     private final com.serp.repository.ProductUnitRepository productUnitRepository;
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
+    private final com.serp.repository.ProductImageRepository productImageRepository;
 
     public ProductController(
             ProductRepository productRepository,
@@ -60,7 +61,9 @@ public class ProductController {
             com.serp.service.SystemParameterService systemParameterService,
             com.serp.repository.ProductUnitRepository productUnitRepository,
             com.serp.repository.WarehouseStockRepository warehouseStockRepository,
-            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
+            com.serp.repository.ProductImageRepository productImageRepository) {
+        this.productImageRepository = productImageRepository;
         this.warehouseStockRepository = warehouseStockRepository;
         this.consignmentBalanceRepository = consignmentBalanceRepository;
         this.productUnitRepository = productUnitRepository;
@@ -114,6 +117,11 @@ public class ProductController {
         for (ProductBarcode b : productBarcodeRepository.findByCompanyIdAndIsDeletedFalseAndIsPrimaryTrue(companyId)) {
             primaryBarcodeByProductId.put(b.getProductId(), b);
         }
+        // bkz. UI/UX Yeniden Tasarım Paketi madde 11 - N+1-önleyici toplu ana-resim sorgusu (bkz. birincil barkod deseni).
+        Map<Long, String> primaryImageByProductId = new HashMap<>();
+        for (com.serp.domain.inventory.ProductImage img : productImageRepository.findByCompanyIdAndIsPrimaryTrue(companyId)) {
+            primaryImageByProductId.put(img.getProductId(), img.getImageDataUri());
+        }
         // bkz. PROGRESS madde 133 FAZ B - çok seviyeli birimler liste ekranında da lazım
         // (fatura/irsaliye formu bu listeden `product.units` okur); tek sorguyla toplu çekilir.
         Map<Long, List<com.serp.web.dto.ProductUnitDto>> unitsByProduct = new HashMap<>();
@@ -129,6 +137,7 @@ public class ProductController {
                 .filter(p -> inWarehouseProductIds == null || inWarehouseProductIds.contains(p.getId()))
                 .forEach(p -> {
                     ProductDto d = toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId()));
+                    d.setPrimaryImageDataUri(primaryImageByProductId.get(p.getId()));
                     d.setUnits(unitsByProduct.getOrDefault(p.getId(), List.of()));
                     dtos.add(d);
                 });
@@ -174,7 +183,12 @@ public class ProductController {
         // bkz. PROGRESS madde 135 BÖLÜM E ([TC-SEC-001]) - şirket-scoped erişim (IDOR koruması).
         return productRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById, barcodesOf(companyId, id), null)))
+                .map(p -> {
+                    ProductDto d = toDto(p, categoryPathLabelById, barcodesOf(companyId, id), null);
+                    productImageRepository.findFirstByCompanyIdAndProductIdAndIsPrimaryTrue(companyId, id)
+                            .ifPresent(img -> d.setPrimaryImageDataUri(img.getImageDataUri()));
+                    return ResponseEntity.ok(d);
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 

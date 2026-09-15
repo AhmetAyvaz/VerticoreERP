@@ -121,6 +121,7 @@ import { VatRatesPage } from './pages/accounting/setup/VatRatesPage'
 import { InvoiceScenariosPage } from './pages/accounting/setup/InvoiceScenariosPage'
 import { InvoiceTypesPage } from './pages/accounting/setup/InvoiceTypesPage'
 import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
+import { SpecialTaxDefinitionListPage } from './pages/accounting/SpecialTaxDefinitionListPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { WorkflowSettingsPage } from './pages/settings/WorkflowSettingsPage'
 import { PresetWizardPage } from './pages/settings/PresetWizardPage'
@@ -496,6 +497,8 @@ function App() {
           <Route path="accounting/setup/invoice-scenarios" element={<InvoiceScenariosPage />} />
           <Route path="accounting/setup/invoice-types" element={<InvoiceTypesPage />} />
           <Route path="accounting/setup/payment-types" element={<PaymentTypesPage />} />
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi". */}
+          <Route path="accounting/setup/special-taxes" element={<SpecialTaxDefinitionListPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
           <Route path="settings/workflows" element={<WorkflowSettingsPage />} />
           {/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master

@@ -1,4 +1,4 @@
-import { Barcode, Boxes, DollarSign, Package, Ruler } from 'lucide-react'
+import { Barcode, Boxes, DollarSign, Image as ImageIcon, Package, Ruler } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -7,7 +7,8 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
-import type { Product, ProductBarcode, ProductType, Warehouse } from '../../api/types'
+import { ProductImageGallery } from '../../components/ProductImageGallery'
+import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Warehouse } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
@@ -43,6 +44,8 @@ export function ProductFormPage() {
   const [productType, setProductType] = useState('TICARI_MAL')
   // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tipi" dropdown'ı artık "Ürün Tip Listesi" tablosundan beslenir.
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi" (Muhasebe > Tanımlamalar).
+  const [specialTaxDefinitions, setSpecialTaxDefinitions] = useState<SpecialTaxDefinition[]>([])
   const [barcodes, setBarcodes] = useState<ProductBarcode[]>([])
   const [barcodeGenerationStatus, setBarcodeGenerationStatus] = useState<GenerationStatus>('idle')
   const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
@@ -130,6 +133,10 @@ export function ProductFormPage() {
     apiClient
       .get<ProductType[]>('/api/inventory/product-types', { params: { activeOnly: true } })
       .then((res) => setProductTypes(res.data))
+      .catch(() => {})
+    apiClient
+      .get<SpecialTaxDefinition[]>('/api/accounting/special-taxes', { params: { activeOnly: true } })
+      .then((res) => setSpecialTaxDefinitions(res.data))
       .catch(() => {})
   }, [])
 
@@ -436,6 +443,16 @@ export function ProductFormPage() {
             />
           </FormSectionCard>
 
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim; yalnızca DÜZENLEME
+              modunda (yeni üründe henüz productId yok, önce ürün kaydedilmeli). */}
+          <FormSectionCard icon={ImageIcon} title="Ürün Resimleri">
+            {id ? (
+              <ProductImageGallery productId={id} />
+            ) : (
+              <span className="form-hint">Resim yüklemek için önce ürünü kaydedin.</span>
+            )}
+          </FormSectionCard>
+
           {!isService && (
             <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri">
               <div className="form-grid-2">
@@ -621,8 +638,30 @@ export function ProductFormPage() {
                 {isSpecialTaxLiable && (
                   <>
                     <label>
-                      ÖTV Kodu (GİB listesi)
-                      <input value={specialTaxCode} onChange={(e) => setSpecialTaxCode(e.target.value)} placeholder="Örn. I / II-A / III / IV" />
+                      Özel Vergi Tanımı
+                      <select
+                        value={specialTaxDefinitions.find((d) => d.code === specialTaxCode)?.id ?? ''}
+                        onChange={(e) => {
+                          const def = specialTaxDefinitions.find((d) => d.id === Number(e.target.value))
+                          if (!def) return
+                          // bkz. madde 12 - seçim yapılınca tanımın nispi oranı/maktu tutarı/GİB kodu
+                          // ürünün KENDİ alanlarına KOPYALANIR (snapshot - canlı FK değil, bkz. sınıf
+                          // yorumu: ileride tanım düzeltilirse geçmiş faturalar geriye dönük değişmesin).
+                          setSpecialTaxCode(def.code)
+                          setSpecialTaxRate(String(def.ratePercent ?? 0))
+                          setSpecialTaxFixedAmount(String(def.fixedAmount ?? 0))
+                        }}
+                      >
+                        <option value="">Seçiniz...</option>
+                        {specialTaxDefinitions.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.code} - {d.name}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="form-hint">
+                        Listede yoksa Muhasebe &gt; Tanımlamalar &gt; Özel Vergi Listesi&apos;nden ekleyin.
+                      </span>
                     </label>
                     <label>
                       Nispi Oran (%)

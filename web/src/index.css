@@ -482,6 +482,12 @@ select:disabled {
   .no-print {
     display: none !important;
   }
+  /* bkz. UI/UX Yeniden Tasarım Paketi madde 13 - LocationBarcodePrintView.tsx: Modal
+     document.body'ye portallandığından (#root'un dışında), barkod etiket sayfası açıkken
+     #root (sidebar + sayfa içeriği) tamamen gizlenip yalnızca etiketler basılır. */
+  body:has(.barcode-print-sheet) > #root {
+    display: none !important;
+  }
 }
 .card-field-grid {
   display: flex;

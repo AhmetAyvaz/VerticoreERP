@@ -182,6 +182,26 @@ export interface ProductType {
   inUse?: boolean
 }
 
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim. */
+export interface ProductImage {
+  id?: number
+  productId: number
+  imageDataUri: string
+  sortOrder?: number
+  isPrimary?: boolean
+}
+
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi" (Muhasebe > Tanımlamalar). */
+export interface SpecialTaxDefinition {
+  id?: number
+  code: string
+  name: string
+  gibListNo?: string | null
+  ratePercent?: number
+  fixedAmount?: number
+  isActive?: boolean
+}
+
 export interface Product {
   id?: number
   companyId?: number
@@ -216,6 +236,8 @@ export interface Product {
   barcodes?: ProductBarcode[]
   /** Salt-okunur (yalnızca liste ekranında, N+1-önleyici olarak doldurulur): birincil barkod. */
   primaryBarcode?: string
+  /** bkz. UI/UX Yeniden Tasarım Paketi madde 11 - salt-okunur (N+1-önleyici): ana ürün resmi (data URI). */
+  primaryImageDataUri?: string | null
   /** bkz. GÖREV bölüm 3 (V21) - eski serbest-metin `categoryCode` yerine gercek Category FK'i. */
   categoryId?: number
   /** Salt-okunur (yalnizca yanitta gelir): kategorinin tam yol etiketi, orn. "Gida > Mantar Urunleri". */
@@ -732,6 +754,11 @@ export interface WarehouseLocation {
   locationType: string
   isPickable?: boolean
   isActive?: boolean
+  /** bkz. UI/UX Yeniden Tasarım Paketi madde 13 - aktif/taranan barkod. */
+  barcode?: string | null
+  /** Sistemin ürettiği değerin değişmez kopyası (geri dönüş için). */
+  generatedBarcode?: string | null
+  isSystemBarcode?: boolean
 }
 
 export interface StockVoucher {

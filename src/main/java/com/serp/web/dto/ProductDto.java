@@ -40,6 +40,8 @@ public class ProductDto {
     private List<ProductBarcodeDto> barcodes;
     /** Salt-okunur (yalnızca liste ekranında, N+1-önleyici olarak doldurulur): birincil barkod. */
     private String primaryBarcode;
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 11 - salt-okunur (N+1-önleyici): ana ürün resmi (data URI). */
+    private String primaryImageDataUri;
     /** bkz. GÖREV bölüm 3 - eski `categoryCode` (serbest metin) yerine gerçek {@link com.serp.domain.inventory.Category} FK'i. */
     private Long categoryId;
     /** Salt-okunur (yalnizca yanitta doldurulur): kategorinin ID tabanli tam yolunun insan-okur karsiligi, orn. "Gida > Mantar Urunleri". */

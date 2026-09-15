@@ -5222,6 +5222,73 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   Backend/frontend derleme + `npm run build` temiz; gerçek backend+DB'ye karşı canlı tarayıcı
   doğrulaması yapıldı (bkz. yukarıdaki dosyalarda anlatılan tüm davranışlar tek tek test edildi).
 
+- [x] **madde 217 — Özel Vergi Listesi (Muhasebe &gt; Tanımlamalar), ÖTV/ÖİV artık serbest metin
+      yerine tanımlı listeden seçiliyor** — **KAPANDI**.
+  - Yeni `special_tax_definitions` tablosu (V185) - `Numerator`/`ProductType` ile AYNI tanım-modülü
+    deseni (entity + repository + servis + controller, GET/POST/PUT, fiziksel silme yok, yalnızca
+    Aktif/Pasif). `SpecialTaxCalculator`'ın nispi (%) VE maktu (₺/ana birim) tutarı BİRLİKTE
+    topladığı doğrulanıp iki alan da tanıma taşındı. Yeni `SpecialTaxDefinitionListPage.tsx`
+    (`ProductTypeListPage.tsx` şablonu mirror edilerek), route `/accounting/setup/special-taxes`
+    (otomatik Muhasebe &gt; Tanımlamalar'a düşer).
+  - `ProductFormPage.tsx`'teki ÖTV Kodu serbest-metin alanı → tanım listesinden seçilen bir
+    dropdown'a döndü; seçim yapılınca nispi oran/maktu tutar ürünün KENDİ alanlarına SNAPSHOT
+    olarak kopyalanır (canlı FK değil - ileride bir tanım düzeltilirse geçmiş faturaların
+    matematiği geriye dönük değişmesin diye, kullanıcı yine de kopyalanan değerleri elle
+    düzenleyebilir).
+  - **Dosyalar**: yeni migration `V185__special_tax_definitions.sql`, `SpecialTaxDefinition.java`,
+    `SpecialTaxDefinitionRepository.java`, `SpecialTaxDefinitionService.java`,
+    `SpecialTaxDefinitionController.java`, `SpecialTaxDefinitionDto.java`, yeni
+    `SpecialTaxDefinitionListPage.tsx`, `ProductFormPage.tsx`, `MenuService.java`, `App.tsx`,
+    `AppLayout.tsx` (IMPLEMENTED_ROUTES), `types.ts`.
+
+- [x] **madde 218 — Depo Lokasyon Listesi: her lokasyon otomatik benzersiz barkod alır +
+      yazdırılabilir** — **KAPANDI**.
+  - `WarehouseLocation`'a `barcode`/`generated_barcode`/`is_system_barcode` eklendi (V186) -
+    `ProductController#autoEan13Barcode` ile AYNI MOD10 algoritması, "210" ön-eki (ürünlerin "200"
+    ön-ekinden GÖRSEL olarak ayrışsın diye). Yeni lokasyon oluşturulunca (hem tekil `save()` hem
+    Toplu Sihirbaz `upsertNode()` - ikisi de AYNI yola çıkıyor) otomatik üretilir; migration mevcut
+    (bu değişiklikten önce oluşturulmuş) satırları da geriye dönük doldurur (aynı algoritma SQL'de).
+  - "Kendi barkodumu gireceğim" anahtarı: açılınca `PUT .../barcode` ile serbest değer girilir
+    (`is_system_barcode=false`); sistem barkodu (`generated_barcode`) KAYBOLMAZ, "Sistem Barkodunu
+    Kullan" (`POST .../barcode/reset`) ile GERİ DÖNÜLEBİLİR. Barkod alanları normal düzenleme
+    formundan (kod/tip/parent/pickable/aktif) BİLİNÇLİ olarak AYRI tutuldu - istemcinin eski/stale
+    barkod state'i göndererek yanlışlıkla üzerine yazmasını önlemek için `save()` düzenleme
+    yolunda mevcut DB barkod alanları her zaman korunur.
+  - Barkod GÖRSEL render'ı için `jsbarcode` (+ `@types/jsbarcode`) eklendi - yeni
+    `LocationBarcodePrintView.tsx` (satır/tekil "Yazdır" + liste sayfası "Barkodları Yazdır")
+    `window.print()` kullanır; `index.css`'e `body:has(.barcode-print-sheet) > #root { display:none }`
+    kuralı eklendi (Modal `document.body`ye portallandığından #root'u gizleyip yalnızca etiketleri
+    basmak için - ayrı bir yazdırma penceresi açmaya gerek kalmadı).
+  - **Dosyalar**: yeni migration `V186__warehouse_location_barcode.sql`, `WarehouseLocation.java`,
+    `WarehouseLocationRepository.java`, `WarehouseLocationService.java`,
+    `WarehouseLocationController.java`, yeni `LocationBarcodePrintView.tsx`,
+    `WarehouseLocationsPage.tsx`, `types.ts`, `index.css`, `web/package.json` (jsbarcode).
+
+- [x] **madde 219 — Ürün formunda çoklu resim yükleme** — **KAPANDI**.
+  - Yeni `product_images` tablosu (V187) - `Company.logoDataUri` ile AYNI desen (base64 data URI
+    doğrudan DB'de); istemci (Canvas) yüklemeden önce görseli küçültür (maks. 1000px kenar, JPEG
+    q0.75) - hem satır boyutunu makul tutar hem de ayrı, kimlik-doğrulamalı bir dosya-servis ucu
+    gerektirmez (`<img src>` tarayıcıda custom Authorization header taşımaz) hem de diske yazan
+    upload servislerinin CWD'ye bağlı yol riskinden ([[isolated-backend-uploads-path-risk]])
+    kaçınır - bu nedenle plan taslağındaki disk-tabanlı yaklaşımdan BİLİNÇLİ OLARAK sapıldı.
+  - Yeni `ProductImageGallery.tsx` bileşeni (küçük resim ızgarası, üstüne gelince sil/ana-resim-yap
+    ikonları, sol/sağ oklarla sıralama - sürükle-bırak YERİNE, plan notunda "sonraki bir iyileştirme
+    olarak ertelenebilir" denen basit ok deseni kullanıldı) `ProductFormPage.tsx`'e "Ürün Resimleri"
+    bölümü olarak eklendi (yalnızca DÜZENLEME modunda - yeni üründe henüz `productId` yok, önce
+    ürün kaydedilmeli). İlk yüklenen resim otomatik ana resim olur; ana resim silinirse kalanlardan
+    ilki otomatik ana resim olur.
+  - `ProductController#list`'e `Numerator`/birincil-barkod ile AYNI N+1-önleyici toplu sorgu
+    deseniyle `primaryImageDataUri` eklendi; `ProductListPage.tsx`'te ürün adının solunda küçük bir
+    önizleme gösterilir (plan taslağının "ürün listesinde küçük önizleme" maddesi de kapsandı).
+  - **Dosyalar**: yeni migration `V187__product_images.sql`, `ProductImage.java`,
+    `ProductImageRepository.java`, `ProductImageService.java`, `ProductImageController.java`, yeni
+    `ProductImageGallery.tsx`, `ProductFormPage.tsx`, `ProductListPage.tsx`, `ProductDto.java`,
+    `ProductController.java`, `types.ts`.
+
+- Madde 217-219 için tam test suite doğrulandı (700 test, sıfır gerçek regresyon - tek "kırmızı"
+  sonuç yine aynı bilinen `ParameterCatalogConsistencyTest` DB-durumu farkı). Backend/frontend
+  derleme + `npm run build` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

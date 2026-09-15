@@ -319,6 +319,9 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryolari", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/payment-types", "Ödeme Tipleri", "ACCOUNTING"),
+            // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi": ürün formundaki
+            // ÖTV/ÖİV serbest-metin alanları yerine bu tanım listesinden seçilir.
+            MenuEntryDefinition.always("/accounting/setup/special-taxes", "Özel Vergi Listesi", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:

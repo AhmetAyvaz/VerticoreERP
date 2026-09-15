@@ -88,10 +88,20 @@ export function ProductListPage() {
       filterType: 'text',
       // bkz. UI/UX yeniden tasarım paketi madde 1 - konsinye takipli ürünlerde küçük bir rozet;
       // tıklanınca o ürünün parti-bazlı bekleyen konsinye dökümünü gösteren rapora gider.
-      render: (p) =>
-        p.isConsignmentTracked ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-            {p.productName}
+      // bkz. madde 11 - varsa ana ürün resmi küçük bir önizleme olarak ad'ın soluna eklenir.
+      render: (p) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          {p.primaryImageDataUri ? (
+            <img
+              src={p.primaryImageDataUri}
+              alt=""
+              style={{ width: 22, height: 22, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
+            />
+          ) : (
+            <span style={{ width: 22, height: 22, borderRadius: 4, background: 'var(--color-bg-muted, #f1f1f4)', flexShrink: 0 }} />
+          )}
+          {p.productName}
+          {p.isConsignmentTracked && (
             <button
               type="button"
               className="status-badge"
@@ -105,10 +115,9 @@ export function ProductListPage() {
               <Repeat size={11} style={{ marginRight: '0.25rem' }} />
               Konsinye
             </button>
-          </span>
-        ) : (
-          p.productName
-        ),
+          )}
+        </span>
+      ),
     },
     {
       key: 'productType',
