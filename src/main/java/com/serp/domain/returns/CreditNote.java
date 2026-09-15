@@ -67,6 +67,17 @@ public class CreditNote {
     @Column(name = "grand_total", precision = 18, scale = 2)
     private BigDecimal grandTotal;
 
+    /** bkz. PROGRESS madde 205 - canlı bulgu: bu belgede hiç currency/exchange_rate alanı yoktu -
+     * {@code Invoice}/{@code PurchaseInvoice}'daki AYNI iki alan (dövizli bir orijinal faturaya
+     * karşı kesilen iade, faturanın KENDİ para birimini taşır - "TRY" varsayılanı yerel iadeler
+     * için doğru kalır). */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    /** Belge para birimi TL değilse iade tarihindeki TCMB satış kuru snapshot'ı. */
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
+
     @Column(name = "created_by")
     private Long createdBy;
 

@@ -26,5 +26,8 @@ public class CreditNoteDto {
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;
+    /** bkz. PROGRESS madde 205 - orijinal faturadan (varsa) devralınan para birimi/kur. */
+    private String currency;
+    private BigDecimal exchangeRate;
     private List<CreditNoteItemDto> items = new ArrayList<>();
 }

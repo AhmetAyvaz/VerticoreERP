@@ -67,6 +67,7 @@ public class ReturnController {
     // habersizdi.
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.KitComponentService kitComponentService;
+    private final com.serp.service.ExchangeRateService exchangeRateService;
 
     public ReturnController(
             CreditNoteRepository creditNoteRepository,
@@ -79,7 +80,8 @@ public class ReturnController {
             SupplierRepository supplierRepository,
             ProductRepository productRepository,
             com.serp.service.OrderReferenceValidator orderReferenceValidator,
-            com.serp.service.KitComponentService kitComponentService) {
+            com.serp.service.KitComponentService kitComponentService,
+            com.serp.service.ExchangeRateService exchangeRateService) {
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
         this.documentNumberingService = documentNumberingService;
@@ -91,6 +93,7 @@ public class ReturnController {
         this.productRepository = productRepository;
         this.orderReferenceValidator = orderReferenceValidator;
         this.kitComponentService = kitComponentService;
+        this.exchangeRateService = exchangeRateService;
     }
 
     @GetMapping
@@ -180,6 +183,28 @@ public class ReturnController {
         return dto;
     }
 
+    /** bkz. PROGRESS madde 205 - {@code originalInvoiceId} verilmişse (kaynaklı iade), o
+     * faturanın (SALES: {@code Invoice}, PURCHASE: {@code PurchaseInvoice}) `currency`'sini
+     * (+ iade TARİHİNDEKİ TCMB satış kuru snapshot'ını, {@code SalesInvoiceController}'daki AYNI
+     * desen) iade belgesine kopyalar; kaynaksız (manuel) bir iadede TRY varsayılanı korunur. */
+    private void applyOriginalInvoiceCurrency(CreditNote creditNote, Direction direction, Long originalInvoiceId) {
+        String currency = null;
+        if (originalInvoiceId != null) {
+            if (direction == Direction.SALES) {
+                currency = invoiceRepository.findById(originalInvoiceId).map(Invoice::getCurrency).orElse(null);
+            } else {
+                currency = purchaseInvoiceRepository.findById(originalInvoiceId).map(PurchaseInvoice::getCurrency).orElse(null);
+            }
+        }
+        if (currency == null || currency.isBlank()) {
+            currency = "TRY";
+        }
+        creditNote.setCurrency(currency);
+        if (!"TRY".equalsIgnoreCase(currency)) {
+            creditNote.setExchangeRate(exchangeRateService.sellingRateInTry(currency, creditNote.getCreditNoteDate()));
+        }
+    }
+
     private void fillProductInfo(ReturnPrefillItemDto itemDto, Long productId) {
         if (productId == null) return;
         productRepository.findById(productId).ifPresent(p -> {
@@ -234,6 +259,11 @@ public class ReturnController {
         creditNote.setCreditNoteDate(request.getCreditNoteDate());
         creditNote.setReason(request.getReason());
         creditNote.setCreatedAt(LocalDateTime.now());
+        // bkz. PROGRESS madde 205 - canlı bulgu: madde 203/204'ün kapattığı bug sınıfının üçüncü
+        // örneği - orijinal faturanın (varsa) para birimi buraya da taşınmalıydı, TRY varsayılan
+        // olarak bırakılmamalıydı (kalem birim fiyatları zaten faturanın KENDİ para biriminde -
+        // "Fiyat Kontrolü" kuralı gereği faturayı AŞAMAZ, dolayısıyla AYNI para biriminde).
+        applyOriginalInvoiceCurrency(creditNote, direction, request.getOriginalInvoiceId());
 
         BigDecimal net = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
@@ -361,6 +391,8 @@ public class ReturnController {
         dto.setNetTotal(creditNote.getNetTotal());
         dto.setVatTotal(creditNote.getVatTotal());
         dto.setGrandTotal(creditNote.getGrandTotal());
+        dto.setCurrency(creditNote.getCurrency());
+        dto.setExchangeRate(creditNote.getExchangeRate());
         List<CreditNoteItemDto> items = new ArrayList<>();
         for (CreditNoteItem item : creditNote.getItems()) {
             CreditNoteItemDto itemDto = new CreditNoteItemDto();

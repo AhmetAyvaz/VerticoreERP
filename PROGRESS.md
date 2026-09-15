@@ -4937,6 +4937,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
     `ParameterCatalogConsistencyTest` DB-durumu farkı).
 
+- [x] **madde 205 — bug-hunting fork'u (34. tur): madde 203/204'ün kapattığı "dövizli kaynak
+      belge → currency alanı olmayan hedef entity" bug sınıfının ÜÇÜNCÜ örneği - `CreditNote`
+      (İade) hiç currency/exchange_rate alanı taşımıyordu** — **KAPANDI** (yüksek önem - cari
+      bakiye + Genel Muhasebe + KDV beyanı etkileniyor).
+  - **BUG (YÜKSEK) — `credit_notes` tablosunda currency/exchange_rate alanı YOKTU** (`Invoice`/
+    `PurchaseInvoice`'ta olan AYNI iki alan eksikti). Dövizli bir faturaya karşı kesilen iadede
+    kalem birim fiyatları (Fiyat Kontrolü kuralı gereği) faturanın KENDİ para biriminde kalıyordu
+    ama iade belgesi bunu hiç bilmiyordu - `ReturnService.approve()`'daki İKİ ayrı yer bu ham
+    tutarı TRY sanıyordu: (1) `PostingContext` hiç `.currency(...)` set etmiyordu -
+    `JournalPostingService` `currency==null`'ı TRY sayıp `netTotal`/`vatTotal`/`grandTotal`'ı hiç
+    çevirmeden Genel Muhasebe'ye (610/391/120) HAM tutarla postalıyordu; (2)
+    `applyCariBalanceDelta` müşteri/tedarikçi `balance`'ını doğrudan `creditNote.getGrandTotal()`
+    (ham, dövizli) ile düzeltiyordu - `SalesInvoiceService`/`PurchaseInvoiceService`'in HER ZAMAN
+    kullandığı `tlEquivalent(...)` dönüşümünün muadili hiç yoktu. Canlı kanıt (fork): USD, $1200
+    grandTotal, gerçek kur ~48,62 iken fatura onayında müşteri bakiyesi doğru +58.346,16 TRY arttı
+    (mevcut `tlEquivalent` zaten doğru); AYNI faturanın TAM iadesinde bakiye yalnızca **1200,00**
+    (ham USD tutarı, TRY sanılan) düştü - tam iadede bile **57.146,16 TRY** kalıcı hayalet borç
+    kalıyordu. Yevmiye fişi de (36480) `original_amount`/`exchange_rate` HİÇ taşımadan ham TRY
+    gibi postalanmıştı (kıyasla fatura fişi 36478 bu iki alanı doğru taşıyordu).
+  - **Düzeltme**: `credit_notes`'a `currency`(varsayılan "TRY")+`exchange_rate` eklendi (V183,
+    `Invoice`/`PurchaseInvoice` ile AYNI ölçek). `ReturnController.create()` artık (kaynaklı bir
+    iadede) orijinal faturanın (SALES: `Invoice`, PURCHASE: `PurchaseInvoice`) `currency`'sini +
+    iade TARİHİNDEKİ TCMB satış kurunu iade belgesine kopyalıyor (yeni
+    `applyOriginalInvoiceCurrency`). `ReturnService`'e `ExchangeRateService` enjekte edilip yeni
+    `tlEquivalent(CreditNote)` (Invoice'daki AYNI desen) eklendi - `applyCariBalanceDelta` artık
+    bunu kullanıyor; `approve()`'un `PostingContext`'i artık `.currency(creditNote.getCurrency())`
+    set ediyor (netTotal/vatTotal/grandTotal zaten HAM/dövizli geçiliyordu - `JournalPostingService`
+    zaten dönüşümü `.currency` verildiğinde otomatik yapıyor, tek eksik bu alanın set edilmesiydi).
+    `CreditNoteDto`'ya da currency/exchangeRate eklendi (API tam görünürlük).
+  - Yeni test (`Madde205CreditNoteForeignCurrencyTest`): USD faturanın TAM iadesi sonrası müşteri
+    bakiyesinin AÇILIŞ seviyesine TAM geri döndüğü (eskiden ~48,6 kat hayalet bakiye kalırdı).
+    Mevcut `Madde193PosAndReturnLotSerialTest` (ReturnService'in kendi testleri) sıfır regresyonla
+    geçmeye devam ediyor. Tam test suite doğrulandı (694 test, sıfır gerçek regresyon - tek
+    "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

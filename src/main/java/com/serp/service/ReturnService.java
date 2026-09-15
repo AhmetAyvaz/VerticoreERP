@@ -77,6 +77,7 @@ public class ReturnService {
     // servis kit'in KENDİ (her zaman 0 olması gereken) stok alanına doğrudan giriş yazıyordu ve
     // bileşenler asla geri yüklenmiyordu (madde 184'ün consumeOutbound'unun simetriği hiç yoktu).
     private final KitComponentService kitComponentService;
+    private final ExchangeRateService exchangeRateService;
 
     public ReturnService(
             CreditNoteRepository creditNoteRepository,
@@ -95,7 +96,8 @@ public class ReturnService {
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
             KitComponentService kitComponentService,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            ExchangeRateService exchangeRateService) {
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
         this.kitComponentService = kitComponentService;
@@ -113,6 +115,20 @@ public class ReturnService {
         this.campaignRewardRepository = campaignRewardRepository;
         this.pricingAuditLogRepository = pricingAuditLogRepository;
         this.systemParameterService = systemParameterService;
+        this.exchangeRateService = exchangeRateService;
+    }
+
+    /** bkz. PROGRESS madde 205 - canlı bulgu: madde 203/204'ün kapattığı bug sınıfının üçüncü
+     * örneği - {@code SalesInvoiceService#tlEquivalent}/{@code PurchaseInvoiceService
+     * #lineUnitCostInTry} ile AYNI ilke: dövizli bir iade belgesinin `grandTotal`'ı iade
+     * TARİHİNDEKİ TCMB satış kuruyla TL karşılığına çevrilir; TRY ise (veya kur tanımsızsa)
+     * olduğu gibi döner - geriye dönük tam uyumlu. */
+    private BigDecimal tlEquivalent(CreditNote creditNote) {
+        if (creditNote.getCurrency() == null || "TRY".equalsIgnoreCase(creditNote.getCurrency())) {
+            return creditNote.getGrandTotal();
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(creditNote.getCurrency(), creditNote.getCreditNoteDate());
+        return creditNote.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     @Transactional
@@ -263,6 +279,11 @@ public class ReturnService {
                 // etmez, 0 gönderilmesi ZARARSIZDIR.
                 .costTotal(costTotal)
                 .entryDate(creditNote.getCreditNoteDate())
+                // bkz. PROGRESS madde 205 - canlı bulgu: dövizli bir iadede bu ASLA set
+                // edilmiyordu - JournalPostingService context.getCurrency()==null'ı "TRY"
+                // sayıp netTotal/vatTotal/grandTotal'ı (iadenin KENDİ para biriminde) hiç
+                // çevirmeden GL'e HAM tutarla postalıyordu.
+                .currency(creditNote.getCurrency())
                 .createdBy(approvedByUserId)
                 // bkz. AUDIT_REPORT.md v5 - JournalPostingService'in 120/320 satırına parti
                 // damgalaması için (Muavin Defter/Cari Ekstre filtresi).
@@ -484,13 +505,13 @@ public class ReturnService {
             }
             Customer customer = customerRepository.findById(creditNote.getPartyId()).orElse(null);
             if (customer != null) {
-                customer.setBalance(nz(customer.getBalance()).subtract(creditNote.getGrandTotal()));
+                customer.setBalance(nz(customer.getBalance()).subtract(tlEquivalent(creditNote)));
                 customerRepository.save(customer);
             }
         } else {
             Supplier supplier = supplierRepository.findById(creditNote.getPartyId()).orElse(null);
             if (supplier != null) {
-                supplier.setBalance(nz(supplier.getBalance()).subtract(creditNote.getGrandTotal()));
+                supplier.setBalance(nz(supplier.getBalance()).subtract(tlEquivalent(creditNote)));
                 supplierRepository.save(supplier);
             }
         }
