@@ -37,18 +37,40 @@ public class SalesOrderToDeliveryNoteService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final ExchangeRateService exchangeRateService;
 
     public SalesOrderToDeliveryNoteService(
             SalesOrderService salesOrderService,
             DeliveryNoteService deliveryNoteService,
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderDeliveryNoteRepository orderDeliveryNoteRepository,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            ExchangeRateService exchangeRateService) {
         this.salesOrderService = salesOrderService;
         this.deliveryNoteService = deliveryNoteService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.exchangeRateService = exchangeRateService;
+    }
+
+    /** bkz. PROGRESS madde 204 - canlı bulgu: madde 203'ün satın alma tarafında kapattığı AYNI
+     * bug sınıfının satış tarafındaki muadili - {@code oi.getUnitPrice()} siparişin KENDİ para
+     * biriminde tutulur ({@link SalesOrder#getCurrency()}) ama {@code DeliveryNoteItem}'ın hiç
+     * currency alanı yok; bu irsaliyeden doğacak Satış Faturası HER ZAMAN TRY kabul edilir
+     * ({@code DeliveryNoteToInvoiceService} invoice.currency'yi hiç set etmez, entity varsayılanı
+     * "TRY" - {@code SalesOrderToInvoiceService}'in DOĞRUDAN yolu ise `invoice.setCurrency(...)`
+     * çağırır, yalnızca bu İrsaliye-aracılı yol eksikti). Dönüşüm KAYNAKTA (SO→İrsaliye dönüşüm
+     * anında, sevkiyat TARİHİ baz alınarak) uygulanır - {@code DeliveryNoteItem}'ın taşıyabileceği
+     * TEK sayı olduğundan hem stok/COGS hem sonraki (her zaman TRY) faturaya aynı anda akar. */
+    private BigDecimal lineUnitCostInTry(SalesOrder order, SalesOrderItem item, LocalDate rateDate) {
+        BigDecimal unitPrice = item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice();
+        String currency = order.getCurrency();
+        if (currency == null || "TRY".equalsIgnoreCase(currency)) {
+            return unitPrice;
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(currency, rateDate);
+        return unitPrice.multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP);
     }
 
     /** bkz. canlı bulgu (kullanıcı) - "Dönüştür" (bu sınıf) ile "Belge Çağır" (DeliveryNoteController
@@ -128,7 +150,7 @@ public class SalesOrderToDeliveryNoteService {
             DeliveryNoteItem line = new DeliveryNoteItem();
             line.setProductId(oi.getProductId());
             line.setQuantity(qty);
-            line.setUnitPrice(oi.getUnitPrice());
+            line.setUnitPrice(lineUnitCostInTry(order, oi, dn.getDeliveryDate()));
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setSourceOrderItemId(oi.getId());
             copyIntegrity(oi, line);
@@ -217,11 +239,10 @@ public class SalesOrderToDeliveryNoteService {
                 DeliveryNoteItem line = new DeliveryNoteItem();
                 line.setProductId(oi.getProductId());
                 line.setQuantity(qty);
-                line.setUnitPrice(oi.getUnitPrice());
+                line.setUnitPrice(lineUnitCostInTry(order, oi, dn.getDeliveryDate()));
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setSourceOrderItemId(oi.getId());
                 copyIntegrity(oi, line);
-            copyIntegrity(oi, line);
                 line.setDeliveryNote(dn);
                 dn.getItems().add(line);
                 anyLine = true;

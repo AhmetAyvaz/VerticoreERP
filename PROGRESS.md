@@ -4908,6 +4908,35 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
     `ParameterCatalogConsistencyTest` DB-durumu farkı).
 
+- [x] **madde 204 — bug-hunting fork'u (33. tur): madde 203'ün satın alma tarafında kapattığı
+      "dövizli sipariş→İrsaliye dönüşümünde birim fiyat TRY'ye çevrilmiyor" bug sınıfının satış
+      tarafındaki muadili** — **KAPANDI**.
+  - **BUG (YÜKSEK) — `SalesOrderToDeliveryNoteService.convert()`/`convertMany()`**
+    (`oi.getUnitPrice()`, siparişin KENDİ para biriminde, bkz. `SalesOrder.currency`)
+    `DeliveryNoteItem.unitPrice`'a hiçbir dönüşüm yapılmadan kopyalanıyordu. Bu irsaliyeden
+    doğacak Satış Faturası HER ZAMAN TRY kabul ediliyor (`DeliveryNoteToInvoiceService.
+    convertToSalesInvoice` faturanın `currency`'sini hiç set etmiyor, entity varsayılanı "TRY" -
+    DOĞRUDAN sipariş→fatura yolu olan `SalesOrderToInvoiceService` ise `invoice.setCurrency(...)`
+    çağırıyor, yalnızca bu İrsaliye-aracılı yol eksikti) - fatura ham döviz tutarını TRY sanarak
+    devralıyordu. Canlı kanıt (fork): USD, $100/adet, gerçek kur ~48,62 iken standart depoda
+    SO→İrsaliye→Fatura sonrası fatura `currency:"TRY"`, `grandTotal:120` (5 adet × $100 × KDV%20
+    hesabının ham USD hali) çıktı - doğrusu ≈₺5.834,62 (yaklaşık 48,6 kat düşük). Bu, cari bakiye/
+    risk limiti kontrolü, KDV beyanı, Yevmiye Fişi postingleri ve GİB e-Fatura gönderimini de
+    etkiler (hepsi bu hatalı `netTotal`/`grandTotal`'ı kullanır).
+  - **Düzeltme**: `PurchaseOrderToDeliveryNoteService.lineUnitCostInTry`'nin (madde 203) AYNI
+    deseni yeni bir `SalesOrderToDeliveryNoteService.lineUnitCostInTry(order, item, rateDate)`
+    yardımcı metoduyla, `oi.getUnitPrice()`'ın `DeliveryNoteItem.unitPrice`'a yazıldığı HER İKİ
+    yerde (`convert()`+`convertMany()`, sevkiyat TARİHİ - `dn.getDeliveryDate()` - baz alınarak)
+    uygulandı - kaynakta (SO→İrsaliye dönüşüm anında) ve kalıcı olarak (`DeliveryNoteItem`'ın hiç
+    currency alanı yok, PO tarafındaki AYNI mimari gerekçe).
+  - (Fark edilen, bu maddeyle DÜZELTİLEN ilgisiz küçük hata: `convertMany()`'de `copyIntegrity(oi,
+    line)` yanlışlıkla İKİ KEZ çağrılıyordu - zararsız ama gereksiz yinelenen satır silindi.)
+  - Yeni test (`Madde204SalesOrderToDeliveryNoteFxCostTest`): USD siparişin İrsaliyeye dönüşümünde
+    kalemin TRY'ye çevrildiği, İrsaliye onayı + Faturaya dönüşüm sonrası faturanın (hâlâ "TRY"
+    etiketli, doğru şekilde) doğru TRY tutarını taşıdığı. Tam test suite doğrulandı (693 test,
+    sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
+    `ParameterCatalogConsistencyTest` DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
