@@ -176,9 +176,9 @@ public class WmsInboundService {
             String supplierBatchRef) {
         WmsInboundHeader h = get(companyId, headerId);
         requirePending(h);
-        if (h.getEntryType() == WmsEntryType.BARCODE) {
-            throw new BusinessRuleViolationException("Bu fiş Barkod giriş modundadır - miktar yalnızca barkod okutularak girilebilir.");
-        }
+        // bkz. UI/UX Yeniden Tasarım Paketi madde 10 - manuel miktar girişi artık `entryType`'tan
+        // BAĞIMSIZ her zaman kullanılabilir (barkod okutmayla BİRLİKTE); eski "yalnızca MANUAL
+        // modu" kısıtı kaldırıldı.
         if (quantity == null || quantity.signum() < 0) {
             throw new BusinessRuleViolationException("Kabul edilen miktar negatif olamaz.");
         }
@@ -225,9 +225,9 @@ public class WmsInboundService {
     public WmsInboundHeader scanBarcode(Long companyId, Long headerId, String barcode, boolean allowOverReceipt) {
         WmsInboundHeader h = get(companyId, headerId);
         requirePending(h);
-        if (h.getEntryType() != WmsEntryType.BARCODE) {
-            throw new BusinessRuleViolationException("Bu fiş Manuel giriş modundadır - barkod okutulamaz.");
-        }
+        // bkz. UI/UX Yeniden Tasarım Paketi madde 10 - barkod okutma artık `entryType`'tan BAĞIMSIZ
+        // her zaman kullanılabilir (manuel miktar girişiyle BİRLİKTE); eski "yalnızca BARCODE modu"
+        // kısıtı kaldırıldı.
         var pb = productBarcodeRepository.findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
                 .orElseThrow(() -> new BusinessRuleViolationException("Barkod tanımlı değil: " + barcode));
         WmsInboundItem item = h.getItems().stream().filter(it -> it.getProductId().equals(pb.getProductId())).findFirst()
@@ -361,11 +361,28 @@ public class WmsInboundService {
 
     // ─────────────────────────────── Lokasyon Yerleştirme (/wms/putaway) ───────────────────────────────
 
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - başlık (Mal Kabul fişi) bazında gruplu özet;
+     * liste→detay akışının ÜST (liste) seviyesi. */
+    public record PutawayHeaderSummary(WmsInboundHeader header, int pendingItemCount, BigDecimal pendingQtyTotal) {}
+
     /** bkz. PROGRESS madde 141 - staging'deki kabul edilmiş miktarı gerçek rafa (hedef lokasyona)
      * taşır; genel depo stoğu/stock_movements/yevmiye ETKİLENMEZ (LOCATION_TRANSFER stok fişinin
-     * AYNI ilkesi, bkz. StockVoucherService). */
+     * AYNI ilkesi, bkz. StockVoucherService).
+     *
+     * <p>bkz. UI/UX Yeniden Tasarım Paketi madde 10 - KISMİ yerleştirme: {@code quantity} kalemin
+     * tam {@code acceptedQty}'sinden AZ verilirse, kalem ikiye BÖLÜNÜR - orijinal satır yalnızca
+     * yerleştirilen miktarı temsil eder ({@code targetLocationId} dolu, "tamamlandı"), kalan miktar
+     * için AYNI başlığa bağlı YENİ bir satır oluşturulur ({@code targetLocationId=null}, "bekliyor"
+     * listesinde görünmeye devam eder). Mevcut tek-hedef-lokasyon modeline (dolayısıyla {@code
+     * cancel()}/{@code complete()}'e) HİÇ dokunulmadan çalışır - her satır kendi başına atomik ve
+     * bağımsız izlenebilir kalır (bkz. WmsInboundItem'a dışarıdan FK YOK - bölmek güvenli). */
     @Transactional
     public void putaway(Long companyId, Long itemId, Long targetLocationId) {
+        putaway(companyId, itemId, targetLocationId, null);
+    }
+
+    @Transactional
+    public void putaway(Long companyId, Long itemId, Long targetLocationId, BigDecimal quantity) {
         WmsInboundItem item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
         WmsInboundHeader h = get(companyId, item.getHeader().getId());
@@ -376,19 +393,87 @@ public class WmsInboundService {
         if (item.getTargetLocationId() != null) {
             throw new BusinessRuleViolationException("Bu kalem zaten bir lokasyona yerleştirilmiş.");
         }
+        BigDecimal qty = quantity == null ? item.getAcceptedQty() : quantity;
+        if (qty.signum() <= 0 || qty.compareTo(item.getAcceptedQty()) > 0) {
+            throw new BusinessRuleViolationException(
+                    "Geçersiz miktar: yerleştirilecek miktar 0'dan büyük ve kalem miktarını ("
+                            + item.getAcceptedQty() + ") aşmamalıdır.");
+        }
         Long stagingLocationId = warehouseLocationRepository
                 .findByCompanyIdAndWarehouseIdAndCode(companyId, h.getWarehouseId(), STAGING_CODE)
                 .map(WarehouseLocation::getId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Bu depoda Mal Kabul Zemini lokasyonu bulunamadı."));
-        warehouseLocationService.adjustBalance(companyId, stagingLocationId, item.getProductId(), item.getAcceptedQty().negate());
-        warehouseLocationService.adjustBalance(companyId, targetLocationId, item.getProductId(), item.getAcceptedQty());
-        item.setTargetLocationId(targetLocationId);
-        itemRepository.save(item);
+        warehouseLocationService.adjustBalance(companyId, stagingLocationId, item.getProductId(), qty.negate());
+        warehouseLocationService.adjustBalance(companyId, targetLocationId, item.getProductId(), qty);
+
+        if (qty.compareTo(item.getAcceptedQty()) == 0) {
+            item.setTargetLocationId(targetLocationId);
+            itemRepository.save(item);
+        } else {
+            WmsInboundItem remainder = new WmsInboundItem();
+            remainder.setHeader(item.getHeader());
+            remainder.setProductId(item.getProductId());
+            remainder.setExpectedQty(item.getExpectedQty());
+            remainder.setAcceptedQty(item.getAcceptedQty().subtract(qty));
+            remainder.setUnit(item.getUnit());
+            remainder.setLotNo(item.getLotNo());
+            remainder.setSerialNo(item.getSerialNo());
+            remainder.setProductionDate(item.getProductionDate());
+            remainder.setExpiryDate(item.getExpiryDate());
+            remainder.setSupplierBatchRef(item.getSupplierBatchRef());
+            remainder.setSourceOrderItemId(item.getSourceOrderItemId());
+            itemRepository.save(remainder);
+
+            item.setAcceptedQty(qty);
+            item.setTargetLocationId(targetLocationId);
+            itemRepository.save(item);
+        }
+    }
+
+    /** bkz. madde 10 - barkod okutmalı atama: (a) ürün barkodu bu kalemin ürününe ait DEĞİLSE
+     * reddedilir, (b) lokasyon barkodu çözülemez veya bu fişin deposuna ait DEĞİLSE reddedilir. */
+    @Transactional
+    public void putawayByBarcode(Long companyId, Long itemId, String productBarcode, String locationBarcode, BigDecimal quantity) {
+        WmsInboundItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Fiş kalemi bulunamadı: id=" + itemId));
+        var scannedBarcode = productBarcodeRepository.findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, productBarcode)
+                .orElseThrow(() -> new BusinessRuleViolationException("Bu barkoda ait bir ürün bulunamadı: " + productBarcode));
+        if (!scannedBarcode.getProductId().equals(item.getProductId())) {
+            throw new BusinessRuleViolationException("Okutulan ürün barkodu bu kalemin ürünüyle eşleşmiyor - lütfen doğru ürünü okutun.");
+        }
+        WarehouseLocation location = warehouseLocationRepository.findByCompanyIdAndBarcode(companyId, locationBarcode)
+                .orElseThrow(() -> new BusinessRuleViolationException("Bu barkoda ait bir lokasyon bulunamadı: " + locationBarcode));
+        WmsInboundHeader h = get(companyId, item.getHeader().getId());
+        if (!location.getWarehouseId().equals(h.getWarehouseId())) {
+            throw new BusinessRuleViolationException("Okutulan lokasyon bu Mal Kabul fişinin deposuna ait değil: " + location.getCode());
+        }
+        putaway(companyId, itemId, location.getId(), quantity);
     }
 
     @Transactional(readOnly = true)
     public List<WmsInboundItem> pendingPutaway(Long companyId) {
         return itemRepository.findPendingPutawayByCompanyId(companyId);
+    }
+
+    /** bkz. madde 10 - liste→detay akışının ALT (detay) seviyesi: tek bir başlığın bekleyen kalemleri. */
+    @Transactional(readOnly = true)
+    public List<WmsInboundItem> pendingPutawayByHeader(Long companyId, Long headerId) {
+        return itemRepository.findPendingPutawayByCompanyIdAndHeaderId(companyId, headerId);
+    }
+
+    /** bkz. madde 10 - liste→detay akışının ÜST (liste) seviyesi: başlık bazında gruplu özet. */
+    @Transactional(readOnly = true)
+    public List<PutawayHeaderSummary> pendingPutawayHeaders(Long companyId) {
+        java.util.LinkedHashMap<Long, List<WmsInboundItem>> byHeader = new java.util.LinkedHashMap<>();
+        for (WmsInboundItem it : pendingPutaway(companyId)) {
+            byHeader.computeIfAbsent(it.getHeader().getId(), k -> new java.util.ArrayList<>()).add(it);
+        }
+        List<PutawayHeaderSummary> out = new java.util.ArrayList<>();
+        for (List<WmsInboundItem> items : byHeader.values()) {
+            BigDecimal total = items.stream().map(WmsInboundItem::getAcceptedQty).reduce(BigDecimal.ZERO, BigDecimal::add);
+            out.add(new PutawayHeaderSummary(items.get(0).getHeader(), items.size(), total));
+        }
+        return out;
     }
 
     // ─────────────────────────────── yardımcılar ───────────────────────────────

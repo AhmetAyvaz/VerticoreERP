@@ -5289,6 +5289,40 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   sonuç yine aynı bilinen `ParameterCatalogConsistencyTest` DB-durumu farkı). Backend/frontend
   derleme + `npm run build` temiz.
 
+- [x] **madde 220 — Lokasyon Yerleştirme İKİ SEVİYELİ (liste→detay) akışa döndü + Mal Kabul'e her
+      zaman barkod okutma eklendi** — **KAPANDI**.
+  - `/wms/putaway` artık Mal Kabul Listesi ile AYNI liste→detay deseni: yeni
+    `WmsPutawayListPage.tsx` tamamlanmış-ama-tam-yerleştirilmemiş Mal Kabul BAŞLIKLARINI (Sipariş
+    No/Cari/Depo/Tarih/bekleyen kalem-miktar) satır bazında listeler (`GET .../putaway/headers`,
+    `WmsInboundService.pendingPutawayHeaders()` - bekleyen kalemleri başlığa göre gruplar); bir
+    satıra tıklanınca `/wms/putaway/:headerId` açılır - eski `WmsPutawayPage.tsx` artık bu DETAY
+    sayfası (o başlığın kalemleri + her kalemde "Yerleştir").
+  - "Yerleştir" artık YENİ bir barkod okutmalı atama MODALI açıyor (`WmsPutawayScanModal.tsx`,
+    `WmsInboundProcessPage.tsx`'teki AYNI odaklanmış-input+Enter+ton-geri-bildirim deseni): önce
+    ürün barkodu okutulur (kalemin ürününe ait DEĞİLSE `POST .../putaway/scan` reddeder, adım 1'e
+    döner), sonra raf/lokasyon barkodu (madde 13'teki `WarehouseLocation.barcode`'a karşı çözülür,
+    fişin deposuna ait DEĞİLSE reddedilir) - ikisi de doğrulanınca atama yapılır. Eski dropdown-
+    seçimli tek-seviyeli akış TAMAMEN kaldırıldı.
+  - **Kısmi yerleştirme (uç durum)**: atama ekranındaki Miktar alanına kalemin tamamından AZ
+    girilirse, `WmsInboundService.putaway()` kalemi İKİYE BÖLER - orijinal satır yalnızca
+    yerleştirilen miktarı temsil eder (`targetLocationId` dolu, "tamamlandı"), kalan miktar için
+    AYNI başlığa bağlı YENİ bir satır oluşur (`targetLocationId=null`, "bekliyor" listesinde
+    kalmaya devam eder). Yeni bir tablo/şema İCAT EDİLMEDİ - mevcut tek-hedef-lokasyon modeline
+    (dolayısıyla `cancel()`/`complete()`'e) HİÇ dokunulmadan çalışır (`WmsInboundItem`'a dışarıdan
+    hiçbir FK olmadığı doğrulandı - bölmek güvenli).
+  - **Mal Kabul barkod kısıtı kaldırıldı**: `WmsInboundProcessPage.tsx`'teki barkod okutma alanı
+    artık `entryType==='BARCODE'` şartına bakmaksızın HER ZAMAN görünür/kullanılabilir; manuel
+    Kabul Edilen Miktar kutuları da artık BARKOD modunda `disabled` değil - ikisi BİRLİKTE
+    kullanılabilir (backend `scanBarcode()`/`setAcceptedQuantity()`'deki eski "yalnızca X modu"
+    karşılıklı-dışlama kısıtları kaldırıldı). İlgili eski test
+    (`barcodeMode_scan_incrementsByOne_manualSetRejected`, ters davranışı doğruluyordu) yeni
+    davranışı doğrulayacak şekilde güncellendi.
+  - **Dosyalar**: `WmsInboundService.java`, `WmsInboundController.java`,
+    `WmsInboundItemRepository.java`, `WmsInboundItemDto.java`, yeni `WmsPutawayHeaderDto.java`,
+    `WmsInboundProcessPage.tsx`, yeni `WmsPutawayListPage.tsx`, `WmsPutawayPage.tsx` (artık detay
+    sayfası), yeni `WmsPutawayScanModal.tsx`, `App.tsx`, `types.ts`,
+    `Madde141WmsInboundTest.java` (güncellendi).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

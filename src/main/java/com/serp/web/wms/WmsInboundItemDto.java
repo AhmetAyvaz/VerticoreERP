@@ -33,4 +33,9 @@ public class WmsInboundItemDto {
     /** bkz. PROGRESS madde 168 - frontend'in lot/seri/SKT giriş alanlarını yalnızca gerçekten
      * takipli üründe göstermesi için ("NONE" ise hiçbiri zorunlu değil). */
     private String trackingType;
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - yalnızca `/putaway/pending` ucunda doldurulur:
+     * liste→detay akışının DETAY seviyesinde başlık bağlamını (Sipariş No/Cari) göstermek için. */
+    private Long headerId;
+    private String inboundNo;
+    private String partyName;
 }

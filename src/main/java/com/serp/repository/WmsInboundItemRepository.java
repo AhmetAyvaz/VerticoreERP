@@ -15,4 +15,9 @@ public interface WmsInboundItemRepository extends JpaRepository<WmsInboundItem, 
     @Query("select i from WmsInboundItem i join fetch i.header h where h.companyId = :companyId "
             + "and i.targetLocationId is null and i.acceptedQty > 0 order by i.id asc")
     List<WmsInboundItem> findPendingPutawayByCompanyId(@Param("companyId") Long companyId);
+
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - liste→detay akışının ALT (detay) seviyesi. */
+    @Query("select i from WmsInboundItem i join fetch i.header h where h.companyId = :companyId "
+            + "and h.id = :headerId and i.targetLocationId is null and i.acceptedQty > 0 order by i.id asc")
+    List<WmsInboundItem> findPendingPutawayByCompanyIdAndHeaderId(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 }

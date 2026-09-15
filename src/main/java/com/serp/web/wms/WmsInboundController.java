@@ -130,22 +130,71 @@ public class WmsInboundController {
         return toDto(service.cancel(CurrentUser.get().companyId(), id));
     }
 
+    // bkz. UI/UX Yeniden Tasarım Paketi madde 10 - `quantity` opsiyonel (boş/null = kalemin TAMAMI,
+    // eski davranışla AYNI); doluysa ve kalemin tam miktarından AZ ise KISMİ yerleştirme (kalan
+    // miktar için yeni bir "bekliyor" satırı oluşur - bkz. WmsInboundService#putaway).
     @PostMapping("/putaway")
-    public ResponseEntity<Void> putaway(@RequestBody Map<String, Long> body) {
-        service.putaway(CurrentUser.get().companyId(), body.get("itemId"), body.get("targetLocationId"));
+    public ResponseEntity<Void> putaway(@RequestBody Map<String, Object> body) {
+        Long itemId = num(body.get("itemId"));
+        Long targetLocationId = num(body.get("targetLocationId"));
+        BigDecimal quantity = body.get("quantity") == null ? null : new BigDecimal(body.get("quantity").toString());
+        service.putaway(CurrentUser.get().companyId(), itemId, targetLocationId, quantity);
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/putaway/pending")
-    public List<WmsInboundItemDto> pendingPutaway() {
+    /** bkz. madde 10 - barkod okutmalı atama ekranı: ürün barkodu + lokasyon barkodu doğrulanıp çözülür. */
+    @PostMapping("/putaway/scan")
+    public ResponseEntity<Void> putawayByBarcode(@RequestBody Map<String, Object> body) {
+        Long itemId = num(body.get("itemId"));
+        BigDecimal quantity = body.get("quantity") == null ? null : new BigDecimal(body.get("quantity").toString());
+        service.putawayByBarcode(CurrentUser.get().companyId(), itemId,
+                String.valueOf(body.get("productBarcode")), String.valueOf(body.get("locationBarcode")), quantity);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** bkz. madde 10 - liste→detay akışının ÜST (liste) seviyesi: başlık bazında gruplu özet. */
+    @GetMapping("/putaway/headers")
+    public List<WmsPutawayHeaderDto> pendingPutawayHeaders() {
         Long companyId = CurrentUser.get().companyId();
-        return service.pendingPutaway(companyId).stream().map(it -> {
+        return service.pendingPutawayHeaders(companyId).stream().map(s -> {
+            WmsPutawayHeaderDto dto = new WmsPutawayHeaderDto();
+            WmsInboundHeader h = s.header();
+            dto.setHeaderId(h.getId());
+            dto.setInboundNo(h.getInboundNo());
+            dto.setWarehouseId(h.getWarehouseId());
+            warehouseRepository.findById(h.getWarehouseId()).ifPresent(w -> dto.setWarehouseName(w.getWarehouseName()));
+            dto.setPartyName(partyName(h.getPartyType(), h.getPartyId(), h.getCompanyId()));
+            dto.setStatus(h.getStatus().name());
+            dto.setCompletedAt(h.getCompletedAt());
+            dto.setPendingItemCount(s.pendingItemCount());
+            dto.setPendingQtyTotal(s.pendingQtyTotal());
+            return dto;
+        }).toList();
+    }
+
+    /** bkz. madde 10 - liste→detay akışının ALT (detay) seviyesi; `headerId` verilirse yalnızca o
+     * başlığın bekleyen kalemleri, verilmezse (geriye dönük uyumluluk) TÜM bekleyen kalemler döner. */
+    @GetMapping("/putaway/pending")
+    public List<WmsInboundItemDto> pendingPutaway(@RequestParam(required = false) Long headerId) {
+        Long companyId = CurrentUser.get().companyId();
+        List<WmsInboundItem> items = headerId != null
+                ? service.pendingPutawayByHeader(companyId, headerId)
+                : service.pendingPutaway(companyId);
+        return items.stream().map(it -> {
             WmsInboundItemDto dto = toItemDto(it);
-            Long warehouseId = it.getHeader().getWarehouseId();
+            WmsInboundHeader h = it.getHeader();
+            dto.setHeaderId(h.getId());
+            dto.setInboundNo(h.getInboundNo());
+            dto.setPartyName(partyName(h.getPartyType(), h.getPartyId(), h.getCompanyId()));
+            Long warehouseId = h.getWarehouseId();
             dto.setWarehouseId(warehouseId);
             warehouseRepository.findById(warehouseId).ifPresent(w -> dto.setWarehouseName(w.getWarehouseName()));
             return dto;
         }).toList();
+    }
+
+    private static Long num(Object v) {
+        return v == null ? null : Long.valueOf(String.valueOf(v).trim());
     }
 
     // ─────────────────────────────── mapping ───────────────────────────────

@@ -1,4 +1,4 @@
-import { CheckCircle2, ScanLine } from 'lucide-react'
+import { ScanLine } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -78,9 +78,11 @@ export function WmsInboundProcessPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 10 - barkod okutma artık `entryType`'tan BAĞIMSIZ her
+  // zaman kullanılabilir (manuel miktar girişiyle BİRLİKTE), bu yüzden odaklanma artık moda bakmaz.
   useEffect(() => {
-    if (header?.entryType === 'BARCODE' && header.status === 'PENDING') inputRef.current?.focus()
-  }, [header?.entryType, header?.status])
+    if (header?.status === 'PENDING') inputRef.current?.focus()
+  }, [header?.status])
 
   // bkz. PROGRESS madde 180 - canlı bulgu: beklenen miktarı aşan bir okutma artık backend'de
   // varsayılan olarak REDDEDİLİR (sensör/çift tetikleme koruması) - depo görevlisi bunun
@@ -175,14 +177,12 @@ export function WmsInboundProcessPage() {
     )
   }
 
-  const isBarcode = header.entryType === 'BARCODE'
-
   return (
     <div>
       <PageHeader
         breadcrumb={['Depo Lojistik', 'İşlemler', 'Mal Kabul Listesi', header.inboundNo ?? '']}
         title={`Mal Kabul Yap (${header.inboundNo})`}
-        badge={{ icon: isBarcode ? ScanLine : CheckCircle2, text: isBarcode ? 'BARKOD MODU' : 'MANUEL MOD' }}
+        badge={{ icon: ScanLine, text: 'MANUEL + BARKOD' }}
       />
 
       <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
@@ -191,23 +191,24 @@ export function WmsInboundProcessPage() {
         </p>
       </div>
 
-      {isBarcode && (
-        <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
-          <h3 style={{ marginTop: 0 }}>🔍 Barkod Okutun</h3>
-          <form onSubmit={onScan}>
-            <input
-              ref={inputRef}
-              type="text"
-              value={barcodeInput}
-              onChange={(e) => setBarcodeInput(e.target.value)}
-              onBlur={() => setTimeout(() => inputRef.current?.focus(), 50)}
-              autoFocus
-              placeholder="Barkod okutun veya yazıp Enter'a basın..."
-              style={{ fontSize: '1.1rem', padding: '0.75rem' }}
-            />
-          </form>
-        </div>
-      )}
+      {/* bkz. UI/UX Yeniden Tasarım Paketi madde 10 - barkod okutma alanı artık `entryType`'tan
+          BAĞIMSIZ HER ZAMAN mevcut (aşağıdaki manuel Kabul Edilen Miktar kutularıyla BİRLİKTE
+          kullanılabilir) - eski "yalnızca BARCODE modu" kısıtı kaldırıldı. */}
+      <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
+        <h3 style={{ marginTop: 0 }}>🔍 Barkod Okutun</h3>
+        <form onSubmit={onScan}>
+          <input
+            ref={inputRef}
+            type="text"
+            value={barcodeInput}
+            onChange={(e) => setBarcodeInput(e.target.value)}
+            onBlur={() => setTimeout(() => inputRef.current?.focus(), 50)}
+            autoFocus
+            placeholder="Barkod okutun veya yazıp Enter'a basın..."
+            style={{ fontSize: '1.1rem', padding: '0.75rem' }}
+          />
+        </form>
+      </div>
 
       <div className="report-table-scroll">
         <table className="items-table">
@@ -233,7 +234,6 @@ export function WmsInboundProcessPage() {
                     <input
                       type="number"
                       min={0}
-                      disabled={isBarcode}
                       value={it.acceptedQty ?? 0}
                       onChange={(e) => setAcceptedQty(it.id!, e.target.value)}
                       style={{ width: '6rem', textAlign: 'center' }}

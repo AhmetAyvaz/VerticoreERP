@@ -2854,6 +2854,24 @@ export interface WmsInboundItem {
   expiryDate?: string
   supplierBatchRef?: string
   trackingType?: 'NONE' | 'LOT' | 'LOT_EXPIRY' | 'SERIAL'
+  /** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - yalnızca `/putaway/pending` ucunda doldurulur. */
+  headerId?: number
+  inboundNo?: string
+  partyName?: string
+}
+
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - Lokasyon Yerleştirme liste→detay akışının ÜST
+ * (liste) seviyesi. */
+export interface WmsPutawayHeader {
+  headerId: number
+  inboundNo?: string
+  warehouseId: number
+  warehouseName?: string
+  partyName?: string
+  status?: string
+  completedAt?: string
+  pendingItemCount: number
+  pendingQtyTotal: number
 }
 
 export interface WmsInboundHeader {

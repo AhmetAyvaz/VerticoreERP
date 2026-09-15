@@ -1,99 +1,84 @@
+import { Building2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { WarehouseLocation, WmsInboundItem } from '../../api/types'
+import type { WmsInboundItem } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
-import { SearchableSelect } from '../../components/SearchableSelect'
-import { useNotification } from '../../layout/NotificationContext'
+import { WmsPutawayScanModal } from '../../components/WmsPutawayScanModal'
 
-/** bkz. PROGRESS madde 141 FAZ 2 - Lokasyon Yerleştirme (`/wms/putaway`): tamamlanmış Mal Kabul
- * fişlerinin, henüz gerçek rafa (hedef lokasyona) taşınmamış (staging'de bekleyen) kalemlerini
- * listeler; hedef lokasyon seçimi mevcut `WarehouseLocationService.adjustBalance` (madde 138)
- * ile staging'den gerçek lokasyona taşır - yeni bir bakiye mekanizması İCAT EDİLMEDİ. */
+/**
+ * bkz. UI/UX Yeniden Tasarım Paketi madde 10 - Lokasyon Yerleştirme'nin İKİ SEVİYELİ akışının ALT
+ * (detay) seviyesi (`/wms/putaway/:headerId`) - `WmsPutawayListPage.tsx`'teki bir başlığa
+ * tıklanınca açılır. O başlığın TÜM bekleyen kalemlerini listeler; her kalemin "Yerleştir"i barkod
+ * okutmalı atama modalını açar (bkz. WmsPutawayScanModal.tsx). Eski (madde 10 öncesi) tek-seviyeli,
+ * dropdown-seçimli akış TAMAMEN kaldırıldı - artık yalnızca barkod okutmalı atama var.
+ */
 export function WmsPutawayPage() {
-  const { showNotification } = useNotification()
+  const { headerId: headerIdParam } = useParams()
+  const headerId = Number(headerIdParam)
+  const navigate = useNavigate()
   const [items, setItems] = useState<WmsInboundItem[]>([])
-  // bkz. sınıf yorumu - `/api/inventory/warehouse-locations` `warehouseId` zorunlu kılar (her depo
-  // kendi lokasyon setine sahiptir); depo başına ayrı sorgulanıp burada birleştirilir.
-  const [locationsByWarehouse, setLocationsByWarehouse] = useState<Record<number, WarehouseLocation[]>>({})
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [targetByItem, setTargetByItem] = useState<Record<number, number | ''>>({})
+  const [loaded, setLoaded] = useState(false)
+  const [scanItem, setScanItem] = useState<WmsInboundItem | null>(null)
 
-  const load = () => apiClient.get<WmsInboundItem[]>('/api/wms/inbound/putaway/pending').then((r) => setItems(r.data))
+  const load = () =>
+    apiClient.get<WmsInboundItem[]>('/api/wms/inbound/putaway/pending', { params: { headerId } }).then((r) => {
+      setItems(r.data)
+      setLoaded(true)
+    })
   useEffect(() => {
     load()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headerId])
 
   useEffect(() => {
-    const warehouseIds = Array.from(new Set(items.map((it) => it.warehouseId).filter((id): id is number => !!id)))
-    const missing = warehouseIds.filter((id) => !(id in locationsByWarehouse))
-    if (missing.length === 0) return
-    Promise.all(missing.map((id) => apiClient.get<WarehouseLocation[]>('/api/inventory/warehouse-locations', { params: { warehouseId: id } })))
-      .then((results) => {
-        setLocationsByWarehouse((prev) => {
-          const next = { ...prev }
-          missing.forEach((id, idx) => (next[id] = results[idx].data))
-          return next
-        })
-      })
-      .catch(() => {})
+    // bkz. sınıf yorumu - bu başlığın son kalemi de yerleştirilince liste sayfasına dön.
+    if (loaded && items.length === 0) navigate('/wms/putaway')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items])
-
-  const confirmPutaway = async (item: WmsInboundItem) => {
-    const targetLocationId = targetByItem[item.id!]
-    if (!targetLocationId) {
-      showNotification({ type: 'error', title: 'Doğrulama', message: 'Hedef lokasyon seçilmelidir.' })
-      return
-    }
-    setBusyId(item.id!)
-    try {
-      await apiClient.post('/api/wms/inbound/putaway', { itemId: item.id, targetLocationId })
-      showNotification({ type: 'success', title: 'Yerleştirildi', message: 'Ürün hedef lokasyona taşındı.' })
-      load()
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Hata', message: e.response?.data?.message ?? 'Yerleştirilemedi' })
-    } finally {
-      setBusyId(null)
-    }
-  }
+  }, [loaded, items.length])
 
   const columns: ColumnDef<WmsInboundItem>[] = [
-    { key: 'warehouseName', header: 'Depo', accessor: (it) => it.warehouseName ?? '-', filterType: 'text', width: '160px' },
     { key: 'productName', header: 'Ürün', accessor: (it) => it.productName ?? `#${it.productId}`, filterType: 'text' },
-    { key: 'acceptedQty', header: 'Miktar', accessor: (it) => it.acceptedQty ?? 0, width: '120px' },
+    { key: 'acceptedQty', header: 'Bekleyen Miktar', accessor: (it) => it.acceptedQty ?? 0, width: '150px' },
     { key: 'unit', header: 'Birim', accessor: (it) => it.unit ?? 'ADET', width: '100px' },
   ]
 
+  const inboundNo = items[0]?.inboundNo ?? `#${headerId}`
+  const partyName = items[0]?.partyName
+
   return (
     <div>
-      <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Lokasyon Yerleştirme']} title="Lokasyon Yerleştirme" />
+      <PageHeader
+        breadcrumb={['Depo Lojistik', 'İşlemler', 'Lokasyon Yerleştirme', inboundNo]}
+        title={`Lokasyon Yerleştirme: ${inboundNo}`}
+        badge={partyName ? { icon: Building2, text: partyName } : undefined}
+      />
       <DataTable
         rows={items}
         columns={columns}
         getRowId={(it) => it.id!}
         searchPlaceholder="Ürün ara..."
-        storageKey="table_wms_putaway_v1"
-        emptyMessage="Yerleştirme bekleyen kalem yok."
+        storageKey="table_wms_putaway_detail_v1"
+        emptyMessage="Bu fişte yerleştirme bekleyen kalem kalmadı."
         renderRowActions={(it) => (
-          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-            <SearchableSelect
-              options={it.warehouseId ? (locationsByWarehouse[it.warehouseId] ?? []) : []}
-              getId={(l) => l.id!}
-              getLabel={(l) => l.code}
-              value={targetByItem[it.id!] ?? ''}
-              onChange={(id) => setTargetByItem((prev) => ({ ...prev, [it.id!]: id }))}
-              placeholder="Hedef lokasyon..."
-              tableCell
-            />
-            <button type="button" className="btn btn-primary btn-sm" disabled={busyId === it.id} onClick={() => confirmPutaway(it)}>
-              Yerleştir
-            </button>
-          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setScanItem(it)}>
+            Yerleştir
+          </button>
         )}
-        actionsWidth="320px"
+        actionsWidth="140px"
       />
+
+      {scanItem && (
+        <WmsPutawayScanModal
+          item={scanItem}
+          onClose={() => setScanItem(null)}
+          onDone={() => {
+            setScanItem(null)
+            load()
+          }}
+        />
+      )}
     </div>
   )
 }

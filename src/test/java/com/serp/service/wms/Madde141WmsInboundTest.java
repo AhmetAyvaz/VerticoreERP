@@ -116,8 +116,11 @@ class Madde141WmsInboundTest {
         assertThat(staged).isEqualByComparingTo("30");
     }
 
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 10 - barkod okutma artık `entryType`'tan BAĞIMSIZ her
+     * zaman kullanılabilir; manuel miktar girişiyle BİRLİKTE kullanılabilir (eski "yalnızca BARCODE
+     * modu" kısıtı kaldırıldı - bu test eskiden tam tersini doğruluyordu, davranış BİLİNÇLİ değişti). */
     @Test
-    void barcodeMode_scan_incrementsByOne_manualSetRejected() {
+    void barcodeMode_scanIncrementsByOne_andManualSetAlsoWorksTogether() {
         Product p = product();
         var barcodeRepo = productBarcode(p.getId());
         Warehouse w = warehouse(false);
@@ -127,13 +130,14 @@ class Madde141WmsInboundTest {
         assertThat(h.getEntryType()).isEqualTo(WmsEntryType.BARCODE);
         Long itemId = h.getItems().get(0).getId();
 
-        assertThrows(BusinessRuleViolationException.class,
-                () -> service.setAcceptedQuantity(COMPANY, h.getId(), itemId, BigDecimal.TEN));
-
         service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
         service.scanBarcode(COMPANY, h.getId(), barcodeRepo);
         WmsInboundHeader h2 = service.get(COMPANY, h.getId());
         assertThat(h2.getItems().get(0).getAcceptedQty()).isEqualByComparingTo("2");
+
+        service.setAcceptedQuantity(COMPANY, h.getId(), itemId, BigDecimal.valueOf(3));
+        WmsInboundHeader h3 = service.get(COMPANY, h.getId());
+        assertThat(h3.getItems().get(0).getAcceptedQty()).isEqualByComparingTo("3");
     }
 
     /** bkz. PROGRESS madde 180 - canlı bulgu (bug-hunting fork'u): barkod okutmanın

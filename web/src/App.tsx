@@ -30,6 +30,7 @@ import { WmsInboundListPage } from './pages/wms/WmsInboundListPage'
 import { WmsInboundProcessPage } from './pages/wms/WmsInboundProcessPage'
 import { WmsOutboundListPage } from './pages/wms/WmsOutboundListPage'
 import { WmsPutawayPage } from './pages/wms/WmsPutawayPage'
+import { WmsPutawayListPage } from './pages/wms/WmsPutawayListPage'
 import { WmsCapacityReportPage } from './pages/wms/WmsCapacityReportPage'
 import { WmsLocationInventoryReportPage } from './pages/wms/WmsLocationInventoryReportPage'
 import { StockVoucherFormPage } from './pages/inventory/StockVoucherFormPage'
@@ -351,7 +352,11 @@ function App() {
           <Route path="wms/inbound/process/:id" element={<WmsInboundProcessPage />} />
           {/* bkz. PROGRESS madde 141 - WMS FAZ 3 - Sevkiyat. */}
           <Route path="wms/outbound" element={<WmsOutboundListPage />} />
-          <Route path="wms/putaway" element={<WmsPutawayPage />} />
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 10 - Lokasyon Yerleştirme artık İKİ SEVİYELİ
+              (liste→detay, Mal Kabul ile AYNI desen): /wms/putaway başlık listesi, /wms/putaway/:headerId
+              o başlığın kalem listesi (barkod okutmalı atama modalı açar). */}
+          <Route path="wms/putaway" element={<WmsPutawayListPage />} />
+          <Route path="wms/putaway/:headerId" element={<WmsPutawayPage />} />
           {/* bkz. PROGRESS madde 141 - WMS FAZ 5 - Raporlar. */}
           <Route path="wms/reports/capacity" element={<WmsCapacityReportPage />} />
           <Route path="wms/reports/location-inventory" element={<WmsLocationInventoryReportPage />} />
