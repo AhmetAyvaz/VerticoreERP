@@ -4839,6 +4839,43 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğrulandı (690 test, sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen,
     kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı).
 
+- [x] **madde 202 — bug-hunting fork'u (30. tur): `INV_COST_PER_WAREHOUSE=true` iken, AYNI
+      transaction içinde AYNI ürün+depo için birden fazla mal girişi (ör. tek faturada aynı
+      ürünün iki kalemi) `warehouse_stock.quantity`'den kalıcı olarak GERÇEK birim SİLİYORDU**
+      — **KAPANDI** (yüksek önem - sessiz veri kaybı, salt maliyet yuvarlama hatası değil).
+  - **BUG (YÜKSEK) — Hibernate identity-map (first-level cache) çakışması**:
+    `StockCostService.recordInbound`'un depo-bazlı ortalama maliyet dalı `WarehouseStockRepository
+    #findByCompanyIdAndProductIdAndWarehouseId` (entity döndüren JPQL sorgu) + entity mutate +
+    `save()` kalıbını kullanıyordu. `StockMovementService.recordIn` bu çağrıdan HEMEN ÖNCE
+    `WarehouseStockRepository#applyQuantityDelta`'yı (native SQL `INSERT...ON CONFLICT DO
+    UPDATE`) çağırarak `quantity`'yi Hibernate'in persistence-context'ini TAMAMEN BYPASS ederek
+    artırıyor. Aynı transaction içinde AYNI ürün+depo satırı için İKİNCİ bir `recordIn` olduğunda,
+    `find()` Hibernate'in identity map'i (aynı PK için önceki çağrıdan kalan YÖNETİLEN entity)
+    nedeniyle BİRİNCİ çağrının BAYAT (stale, düşük) `quantity` değerini taşıyan entity'yi döner -
+    yalnızca `movingAvgCost`/`lastCost` değiştirilip `save()` çağrılsa bile, Hibernate'in
+    dirty-check flush'ı entity'nin TÜM kolonlarını (quantity dahil) geri yazar, native UPSERT'in
+    İKİNCİ girişte artırdığı miktarı SİLER. Canlı kanıt (fork): staging kapalı gerçek bir depoda
+    (id=16722) aynı ürünün (id=2) 10+20 birimlik iki kalemli bir Satın Alma Faturası GİB onayı
+    sonrası `products.current_stock` doğru (+30) arttı AMA `warehouse_stock.quantity` yalnızca
+    **10** kaldı (ikinci kalemin 20 birimi depo-bazlı bakiyeden kalıcı olarak KAYBOLDU) ve
+    `moving_avg_cost` da yanlış (200 yerine doğrusu 166,6667) kaldı - şirket geneli toplam doğru
+    olduğundan bu sapma başka hiçbir rapordan fark edilemez, yalnızca depo kırılımını bozar.
+  - **Düzeltme**: `WarehouseStockRepository`'e üç YENİ skaler projeksiyon (`findCurrentQuantity`/
+    `findCurrentMovingAvgCost`/`findCurrentLastCost` - entity HİÇ hidrate etmez, identity map'e
+    hiç girmez, HER ZAMAN doğrudan veritabanından okur) ve yalnızca maliyet kolonlarını hedefleyen
+    dar bir `updateCost` (`@Modifying` UPDATE, `quantity`'ye ASLA dokunmaz) eklendi.
+    `StockCostService`'teki DÖRT `WarehouseStock` entity find() kullanımı (recordInbound'un
+    yazma dalı + consumeOutbound'un LAST_PURCHASE_PRICE/WEIGHTED_AVERAGE dalları + peekOutboundCost)
+    TAMAMI bu skaler/dar-UPDATE kalıbına geçirildi - servisin kendi javadoc'unun zaten iddia ettiği
+    "bu servis WarehouseStock miktarlarını YÖNETMEZ, yalnızca maliyeti izler" sözleşmesiyle artık
+    GERÇEKTEN tutarlı (eskiden yanlışlıkla `quantity`'yi de yazıyordu).
+  - Yeni test (`Madde202PerWarehouseCostStaleEntityTest`): aynı transaction içinde aynı ürün/depo
+    için iki `recordIn` çağrısı sonrası `warehouse_stock.quantity`'nin TAM (30, eksilmemiş) ve
+    `moving_avg_cost`'un doğru (166,6667) kaldığı. Mevcut `Madde134CatchWeightTest` (depo-bazlı
+    maliyetin ilk eklendiği test) sıfır regresyonla geçmeye devam ediyor. Tam test suite
+    doğrulandı (691 test, sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen,
+    kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

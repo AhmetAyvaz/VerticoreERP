@@ -76,15 +76,21 @@ public class StockCostService {
         productRepository.save(p);
 
         // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - depo-bazlı hareketli ortalama.
+        // bkz. PROGRESS madde 202 - canlı bulgu: eskiden find()+entity+save() kalıbı kullanılırdı
+        // - aynı transaction içinde aynı ürün/depo için birden fazla mal girişi (ör. aynı ürünün
+        // iki kalemi tek faturada) olduğunda, save() önceki (bayat) entity'nin quantity alanını
+        // geri yazarak applyQuantityDelta'nın (StockMovementService, bu çağrıdan HEMEN ÖNCE
+        // adjustProductStock ile) artırdığı miktarı SİLİYORDU (kalıcı stok kaybı). Artık skaler
+        // projeksiyonla okunur, yalnızca maliyet kolonlarını hedefleyen dar bir UPDATE ile
+        // yazılır - quantity'ye HİÇ dokunulmaz (bkz. WarehouseStockRepository#updateCost javadoc).
         if (perWarehouse(companyId) && warehouseId != null) {
-            warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).ifPresent(ws -> {
-                BigDecimal wOld = nz(ws.getQuantity()).subtract(qty).max(BigDecimal.ZERO); // giriş SONRASI qty kaydedilmiş olabilir
+            warehouseStockRepository.findCurrentQuantity(companyId, productId, warehouseId).ifPresent(currentQty -> {
+                BigDecimal wOld = nz(currentQty).subtract(qty).max(BigDecimal.ZERO); // giriş SONRASI qty kaydedilmiş olabilir
+                BigDecimal priorAvg = warehouseStockRepository.findCurrentMovingAvgCost(companyId, productId, warehouseId).orElse(BigDecimal.ZERO);
                 BigDecimal wAvg = wOld.add(qty).signum() == 0 ? inCost
-                        : wOld.multiply(nz(ws.getMovingAvgCost())).add(qty.multiply(inCost))
+                        : wOld.multiply(nz(priorAvg)).add(qty.multiply(inCost))
                                 .divide(wOld.add(qty), SCALE, RoundingMode.HALF_UP);
-                ws.setMovingAvgCost(wAvg);
-                ws.setLastCost(inCost);
-                warehouseStockRepository.save(ws);
+                warehouseStockRepository.updateCost(companyId, productId, warehouseId, wAvg, inCost);
             });
         }
 
@@ -122,9 +128,12 @@ public class StockCostService {
         boolean pw = perWarehouse(companyId) && warehouseId != null;
         if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m)) {
             if (pw) {
-                var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
-                if (ws != null && nz(ws.getLastCost()).signum() > 0) {
-                    return ws.getLastCost();
+                // bkz. PROGRESS madde 202 - skaler projeksiyon (bkz. recordInbound yorumu) -
+                // entity find() kullanılmaz, aynı transaction içindeki native maliyet
+                // yazımlarından (updateCost) hemen sonra bile her zaman GÜNCEL değeri okur.
+                BigDecimal lastCost = warehouseStockRepository.findCurrentLastCost(companyId, productId, warehouseId).orElse(null);
+                if (lastCost != null && lastCost.signum() > 0) {
+                    return lastCost;
                 }
             }
             return positiveOr(nz(p.getLastCost()), nz(p.getPurchasePrice()));
@@ -158,9 +167,10 @@ public class StockCostService {
         }
         // WEIGHTED_AVERAGE
         if (pw) {
-            var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
-            if (ws != null && nz(ws.getMovingAvgCost()).signum() > 0) {
-                return ws.getMovingAvgCost();
+            // bkz. PROGRESS madde 202 - skaler projeksiyon (bkz. recordInbound yorumu).
+            BigDecimal wAvg = warehouseStockRepository.findCurrentMovingAvgCost(companyId, productId, warehouseId).orElse(null);
+            if (wAvg != null && wAvg.signum() > 0) {
+                return wAvg;
             }
         }
         return positiveOr(nz(p.getMovingAvgCost()), nz(p.getPurchasePrice()));
@@ -182,13 +192,17 @@ public class StockCostService {
         String m = method(companyId);
         boolean pw = perWarehouse(companyId) && warehouseId != null;
         if (pw) {
-            var ws = warehouseStockRepository.findByCompanyIdAndProductIdAndWarehouseId(companyId, productId, warehouseId).orElse(null);
-            if (ws != null) {
-                if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m) && nz(ws.getLastCost()).signum() > 0) {
-                    return ws.getLastCost();
+            // bkz. PROGRESS madde 202 - skaler projeksiyon (bkz. recordInbound yorumu).
+            if ("LAST_PURCHASE_PRICE".equalsIgnoreCase(m)) {
+                BigDecimal lastCost = warehouseStockRepository.findCurrentLastCost(companyId, productId, warehouseId).orElse(null);
+                if (lastCost != null && lastCost.signum() > 0) {
+                    return lastCost;
                 }
-                if (!"FIFO".equalsIgnoreCase(m) && nz(ws.getMovingAvgCost()).signum() > 0) {
-                    return ws.getMovingAvgCost();
+            }
+            if (!"FIFO".equalsIgnoreCase(m)) {
+                BigDecimal wAvg = warehouseStockRepository.findCurrentMovingAvgCost(companyId, productId, warehouseId).orElse(null);
+                if (wAvg != null && wAvg.signum() > 0) {
+                    return wAvg;
                 }
             }
         }
