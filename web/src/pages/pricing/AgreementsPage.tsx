@@ -8,7 +8,9 @@ import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
 import { useNotification } from '../../layout/NotificationContext'
 
-/** bkz. PROGRESS madde 126 FAZ 4 - "Cari Anlaşmalar" (/pricing/agreements). */
+/** bkz. PROGRESS madde 126 FAZ 4 - "Cari Anlaşmalar" (/pricing/agreements).
+ * bkz. UI/UX Yeniden Tasarım Paketi madde 7 - Grup Bazlı Anlaşmalar artık ayrı bir liste/route
+ * değil; TEK listede "Cari Türü" kolonu (+ filtresi) ile ayırt edilir. */
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: 'Taslak',
   PENDING_APPROVAL: 'Onay Bekliyor',
@@ -26,20 +28,18 @@ const STATUS_CLASS: Record<string, string> = {
   CANCELLED: 'status-badge-red',
 }
 
-/** bkz. PROGRESS madde 158 — {@code group=true} iken Grup Bazlı Anlaşmalar listelenir. */
-export function AgreementsPage({ group = false }: { group?: boolean } = {}) {
+export function AgreementsPage() {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<CommercialAgreement[]>([])
 
-  const uiBase = group ? '/pricing/group-agreements' : '/pricing/agreements'
-  const listTitle = group ? 'Grup Bazlı Anlaşmalar' : 'Cari Anlaşmalar'
+  const uiBase = '/pricing/agreements'
+  const listTitle = 'Cari Anlaşmalar'
 
   const load = useCallback(() => {
-    apiClient
-      .get<CommercialAgreement[]>('/api/v1/pricing/agreements', { params: { scope: group ? 'GROUP' : 'PARTY' } })
-      .then((res) => setRows(res.data))
-  }, [group])
+    // bkz. madde 7 - scope parametresi olmadan tüm anlaşmalar (Cari Bazlı + Cari Grubu Bazlı) TEK listede.
+    apiClient.get<CommercialAgreement[]>('/api/v1/pricing/agreements').then((res) => setRows(res.data))
+  }, [])
   useEffect(load, [load])
 
   const act = async (a: CommercialAgreement, action: string) => {
@@ -60,11 +60,9 @@ export function AgreementsPage({ group = false }: { group?: boolean } = {}) {
     if (ok) load()
   }
 
-  const partyTypeLabel = (t: CommercialAgreement['partyType']) =>
-    t === 'CUSTOMER' ? 'Müşteri'
-      : t === 'SUPPLIER' ? 'Tedarikçi'
-        : t === 'CUSTOMER_GROUP' ? 'Müşteri Grubu'
-          : 'Tedarikçi Grubu'
+  const isGroupType = (t: CommercialAgreement['partyType']) => t === 'CUSTOMER_GROUP' || t === 'SUPPLIER_GROUP'
+  const partySideLabel = (t: CommercialAgreement['partyType']) =>
+    t === 'CUSTOMER' || t === 'CUSTOMER_GROUP' ? 'Müşteri' : 'Tedarikçi'
 
   const columns: ColumnDef<CommercialAgreement>[] = [
     {
@@ -81,13 +79,26 @@ export function AgreementsPage({ group = false }: { group?: boolean } = {}) {
     },
     {
       key: 'partyType',
-      header: group ? 'Grup Tipi' : 'Cari Tipi',
-      accessor: (a) => partyTypeLabel(a.partyType),
+      header: 'Cari Tipi',
+      accessor: (a) => partySideLabel(a.partyType),
       filterType: 'enum',
-      enumOptions: group ? ['Müşteri Grubu', 'Tedarikçi Grubu'] : ['Müşteri', 'Tedarikçi'],
-      width: '150px',
+      enumOptions: ['Müşteri', 'Tedarikçi'],
+      width: '130px',
     },
-    { key: 'partyName', header: group ? 'Grup' : 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
+    {
+      key: 'partyKind',
+      header: 'Cari Türü',
+      accessor: (a) => (isGroupType(a.partyType) ? 'Cari Grubu Bazlı' : 'Cari Bazlı'),
+      filterType: 'enum',
+      enumOptions: ['Cari Bazlı', 'Cari Grubu Bazlı'],
+      width: '150px',
+      render: (a) => (
+        <span className={`status-badge ${isGroupType(a.partyType) ? 'status-badge-purple' : 'status-badge-blue'}`}>
+          {isGroupType(a.partyType) ? 'Cari Grubu Bazlı' : 'Cari Bazlı'}
+        </span>
+      ),
+    },
+    { key: 'partyName', header: 'Cari', accessor: (a) => a.partyName ?? `#${a.partyId}`, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
     { key: 'currency', header: 'Para Br.', accessor: (a) => a.currency ?? 'TRY', width: '120px' },
     { key: 'priority', header: 'Öncelik', accessor: (a) => a.priority ?? 100, filterType: 'numberRange', width: '130px' },
     { key: 'validFrom', header: 'Başlangıç', accessor: (a) => (a.validFrom ?? '').slice(0, 10), width: '140px' },
@@ -132,7 +143,7 @@ export function AgreementsPage({ group = false }: { group?: boolean } = {}) {
         columns={columns}
         getRowId={(a) => a.id!}
         searchPlaceholder="Anlaşma ara..."
-        storageKey={group ? 'table_group_agreements_v1' : 'table_agreements_v1'}
+        storageKey="table_agreements_v1"
         actionsWidth="150px"
         renderRowActions={(a) => (
           <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center', flexWrap: 'wrap' }}>

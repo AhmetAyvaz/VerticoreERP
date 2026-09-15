@@ -392,6 +392,15 @@ public class PricingEngine {
 
         // ── (F) Rozetler (spec §2) ────────────────────────────────────────
         buildBadges(r, fixedPrice, candidateRules, sourceType, ruleSummary, basePriceTarget, finalUnitPrice, targetCurrency);
+        // bkz. UI/UX paketi madde 5/6 Ortak Desen #3 - KDV Rozeti: kullanıcının birim fiyatı KDV'yle
+        // karıştırıp yanlış yorumlamasını önlemek için, kaynağın (fiyat listesi/anlaşma) KDV dahil/hariç
+        // ayarı satır rozeti olarak yansıtılır. Ürün kartından gelen fiyatlarda bu ayar yok (rozet gösterilmez).
+        if ("PRICE_LIST".equals(sourceType) || fixedPrice != null) {
+            r.getBadges().add(new Badge(priceListVatIncluded ? "KDV Dahil" : "KDV Hariç", "gray",
+                    priceListVatIncluded
+                            ? "Kaynak fiyat KDV dahildi; motor bu satır için net (KDV hariç) fiyata çevirdi."
+                            : "Kaynak fiyat KDV hariç girildi."));
+        }
         if (tierGapWarning) {
             // bkz. madde 158 F2 (spec §3 S1) - kademe boşluğunda alt kademeye düşüldü; kullanıcıya uyarı.
             r.getBadges().add(new Badge("Kademe Boşluğu", "amber",

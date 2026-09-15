@@ -156,7 +156,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
   '/pricing/price-lists': ListTree,
   '/pricing/agreements': FileSignature,
-  '/pricing/group-agreements': FileSignature,
   '/pricing/rules': SlidersHorizontal,
   '/pricing/history': History,
   // bkz. PROGRESS madde 143 - Kampanya (additive katman).
@@ -387,7 +386,6 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4/6).
   '/pricing/price-lists',
   '/pricing/agreements',
-  '/pricing/group-agreements',
   '/pricing/history',
   '/pricing/campaigns',
   // bkz. PROGRESS madde 128 - e-Defter Listesi (Muhasebe > İşlemler).
@@ -482,7 +480,9 @@ const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS', 'KUR
 // bkz. PROGRESS madde 141 - WMS (TANIMLAMALAR: Depo Listesi/Depo Lokasyon Listesi/Şoför ve Araç
 // Listesi; İŞLEMLER: Mal Kabul/Sevkiyat/Lokasyon Yerleştirme/Stok Sayım; RAPORLAR: Depo Doluluk/
 // Lokasyon Stok) diğer işlemsel modüllerle AYNI 3 alt-kategoriye bölünür.
-const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR', 'USERS', 'WMS'])
+// bkz. UI/UX Yeniden Tasarım Paketi madde 9 - PRICING eklendi (Tanımlamalar/Raporlar akordiyonu;
+// İşlemler'e hiçbir rota atanmadığından o grup otomatik gizlenir, bkz. SUBCATEGORY_ORDER filtresi).
+const MODULES_WITH_SUBCATEGORIES = new Set(['SALES', 'PURCHASE', 'INVENTORY', 'FINANCE', 'ACCOUNTING', 'HR', 'USERS', 'WMS', 'PRICING'])
 
 // bkz. PROGRESS madde 141 - `module` parametresi EKLENDİ (varsayılan undefined, TÜM mevcut çağrı
 // davranışını AYNEN korur). Yalnızca WMS modülü için, STOK modülünde zaten OPERATIONS'a düşen
@@ -518,6 +518,10 @@ function categorize(route: string, module?: string): SubCategory {
   // "/accounting/fiscal-years" genel "/settings"/"/setup" desenine uymadığından açık özel-durum
   // (rota bilinçli olarak DEĞİŞTİRİLMEDİ - mevcut linkler/yer imleri bozulmasın).
   if (route === '/accounting/fiscal-years') return 'SETUP'
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 9 - Fiyat ve İndirimler modülü Tanımlamalar/Raporlar
+  // akordiyonu; rotalar "/settings"/"/reports" desenine uymadığından açık özel-durum gerekti.
+  if (route === '/pricing/price-lists' || route === '/pricing/agreements' || route === '/pricing/campaigns') return 'SETUP'
+  if (route === '/pricing/history') return 'REPORTS'
   if (route.includes('/reports')) return 'REPORTS'
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING..." master prompt bölüm 1 - yeni Muhasebe
   // Kurulum alt sayfaları "/settings" DEĞİL "/setup" öneki kullanır ("/accounting/setup/..."),

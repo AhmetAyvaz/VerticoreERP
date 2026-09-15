@@ -98,7 +98,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
   const [loaded, setLoaded] = useState(!id)
   const [saving, setSaving] = useState(false)
   // bkz. PROGRESS madde 155 FAZ 8 — canlı fiyatlandırma satır rozetleri.
-  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
+  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }[]>>({})
 
   const readOnly = !!id && !editMode
 
@@ -226,10 +226,9 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
           return r ? applyPricingResult(l, r) : l
         }))
         setPriceBadges(() => {
-          const next: Record<number, { text: string; color: string; tooltip: string }> = {}
+          const next: Record<number, { text: string; color: string; tooltip: string }[]> = {}
           results.forEach((r) => {
-            const b = (r.badges ?? [])[0]
-            if (b && r.lineRef != null) next[Number(r.lineRef)] = b
+            if (r.badges && r.badges.length > 0 && r.lineRef != null) next[Number(r.lineRef)] = r.badges
           })
           return next
         })
@@ -426,15 +425,16 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                           tableCell
                           disabled={readOnly}
                         />
-                        {priceBadges[i] && (
+                        {priceBadges[i]?.map((b, bi) => (
                           <span
-                            className={`status-badge status-badge-${priceBadges[i].color}`}
-                            title={priceBadges[i].tooltip}
-                            style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                            key={bi}
+                            className={`status-badge status-badge-${b.color}`}
+                            title={b.tooltip}
+                            style={{ marginTop: '0.25rem', marginLeft: bi ? '0.25rem' : 0, display: 'inline-block' }}
                           >
-                            {priceBadges[i].text}
+                            {b.text}
                           </span>
-                        )}
+                        ))}
                       </td>
                       <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly} style={{ width: '70px' }} /></td>
                       <td><input type="number" step="0.001" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} disabled={readOnly} style={{ width: '90px' }} /></td>

@@ -5162,6 +5162,66 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   ikisi de tam geçti; tek gerçek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
   `ParameterCatalogConsistencyTest` DB-durumu farkı).
 
+- [x] **madde 213 — Fiyat Listeleri (Price Lists) ekranı yeniden tasarlandı** — **KAPANDI**.
+  - `PriceListDetailPage.tsx`: boş-durum "+ Kademe Ekle" gate butonu kaldırıldı (tablo her zaman
+    render edilir, satır eklemek için küçük "+ Satır Ekle" butonu kaldı - Ortak Desen #1). Ürün
+    seçilince "Birim" alanı artık ürünün kendi biriminden otomatik dolup salt-okunur oluyor. Kolon
+    sırası Ürün→Birim→**Birim Fiyat**→Para Br.→Bedelsiz→Kademe-ikonu→Sil olarak değişti (önceden
+    Min/Maks Miktar Birim Fiyat'tan önceydi). Min/Maks Miktar kolonları varsayılan GİZLİ; satırın
+    yanındaki katman (Layers) ikonuyla açılan bir alt-satırda gösteriliyor (mevcut kademesi olan
+    satırlar otomatik açık gelir). Bedelsiz checkbox'ı KALDI (kullanıcı kararıyla), yeni davranış:
+    işaretlenince o satırın Birim Fiyat alanı "Bedelsiz" etiketiyle GİZLENİYOR. Header'dan Para
+    Birimi ve Durum alanları kaldırıldı (Durum zaten `PriceListsPage.tsx` liste sayfasında satır-
+    bazlı bir Aktif/Pasif anahtarı olarak duruyordu - `POST .../status` ucu değişmeden kullanıldı).
+    "Kademeli Fiyat Satırları" bölüm adı → "Fiyat Listesi" oldu. "Birim fiyatlar KDV dahil"
+    checkbox'ı → "KDV Hariç"/"KDV Dahil" ikili buton seçimine döndü.
+  - **KDV Rozeti (Ortak Desen #3)**: `PricingEngine.java`'da fiyat kaynağı (Fiyat Listesi/Sabit
+    Fiyat anlaşması) belirlendiğinde artık satır sonuçlarına "KDV Dahil"/"KDV Hariç" rozeti
+    ekleniyor (yalnızca kaynağı olan satırlarda - Ürün Kartı fiyatında bu ayar yok, rozet
+    gösterilmiyor). `SalesInvoiceFormPage.tsx` zaten TÜM rozetleri (`PricingBadges`) gösteriyordu;
+    `OrderFormPage.tsx`/`OfferFormPage.tsx`/`DeliveryNoteFormPage.tsx` öncesinde yalnızca İLK
+    rozeti (`badges[0]`) gösteriyordu - artık tüm rozet dizisini yan yana gösteriyorlar (Satış/
+    Satın Alma Sipariş, Teklif, İrsaliye satırlarında da KDV rozeti böylece görünür oldu).
+  - **Dosyalar**: `PriceListDetailPage.tsx`, `PricingEngine.java`, `OrderFormPage.tsx`,
+    `OfferFormPage.tsx`, `DeliveryNoteFormPage.tsx`.
+
+- [x] **madde 214/215 — Cari Anlaşmalar yeniden tasarlandı + Grup Bazlı Anlaşmalar TEK ekrana
+      konsolide edildi** — **KAPANDI**.
+  - `AgreementDetailPage.tsx`: boş-durum "+ Kural Ekle" gate butonu kaldırıldı (Ortak Desen #1).
+    Min/Maks Miktar (+ QUANTITY_TIER'da "Kademe Bazı") kolonları varsayılan gizli, satır yanındaki
+    "Miktar" ikonuyla açılan alt-satırda; "Kademe Bazı" seçici SADECE Kural Tipi = Miktar Kademesi
+    iken görünüyor (önceden her zaman görünüp disabled oluyordu). Header'dan "Para Birimi" alanı
+    kaldırıldı (state içeride kalır, backend'in zorunlu header alanı için). "Cari" arama alanı
+    artık tek-kolonlu (önceden `form-col-span-3` ile tek başına tam satırdı). "Sabit fiyat KDV
+    dahil" checkbox'ı → "KDV Hariç"/"KDV Dahil" ikili buton seçimine döndü. "İskonto/Fiyat
+    Matrisi" bölüm adı → "Anlaşma Fiyat/İskonto Listesi" oldu.
+  - **Konsolidasyon (madde 7)**: "Grup Bazlı Anlaşmalar" artık ayrı bir ekran/route DEĞİL - backend
+    zaten TEK tablo/entity kullandığından (`commercial_agreements`, `partyType` polimorfik:
+    CUSTOMER/SUPPLIER/CUSTOMER_GROUP/SUPPLIER_GROUP) bu SAF bir frontend değişikliği: "Cari
+    Anlaşmalar" formuna "Cari Tipi" (Müşteri/Tedarikçi) alanının yanına yeni, bağımsız bir "Cari
+    Türü" (Cari Bazlı/Cari Grubu Bazlı) seçici eklendi - ikisi birlikte `partyType`'ı belirliyor.
+    `AgreementDetailPage`/`AgreementsPage`'in eski `group` route-prop parametresi tamamen kaldırıldı
+    (artık form-içi state). Liste sayfasına "Cari Türü" kolonu + filtresi eklendi, `scope` query
+    parametresi olmadan TÜM anlaşmalar TEK listede. Eski `/pricing/group-agreements*` rotaları
+    `App.tsx`'te yeni birleşik `/pricing/agreements*` rotalarına (id korunarak) yönlendiriliyor
+    (eski bağlantı/yer imleri kırılmasın diye); `MenuService.java`'daki ayrı "Grup Bazlı Anlaşmalar"
+    menü girdisi silindi.
+  - **Dosyalar**: `AgreementDetailPage.tsx`, `AgreementsPage.tsx`, `App.tsx`, `MenuService.java`.
+
+- [x] **madde 216 — Fiyat ve İndirimler modülü menüsü Tanımlamalar/Raporlar akordiyonu (İşlemler
+      OLMADAN)** — **KAPANDI**.
+  - `AppLayout.tsx`: `PRICING` artık `MODULES_WITH_SUBCATEGORIES` setinde. `categorize()`'a özel-
+    durum satırları eklendi: `/pricing/price-lists`, `/pricing/agreements`, `/pricing/campaigns` →
+    Tanımlamalar (SETUP); `/pricing/history` (Fiyat Override Geçmişi) → Raporlar (REPORTS). Hiçbir
+    rota İşlemler'e (OPERATIONS) atanmadığından o akordiyon grubu otomatik gizli kalıyor (satır
+    ~679'daki mevcut boş-grup filtresi sayesinde, ekstra kod gerekmedi).
+  - **Dosyalar**: `AppLayout.tsx` (backend değişikliği yok).
+
+- Madde 213-216 için tam test suite doğrulandı (700 test, sıfır gerçek regresyon - tek "kırmızı"
+  sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı).
+  Backend/frontend derleme + `npm run build` temiz; gerçek backend+DB'ye karşı canlı tarayıcı
+  doğrulaması yapıldı (bkz. yukarıdaki dosyalarda anlatılan tüm davranışlar tek tek test edildi).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

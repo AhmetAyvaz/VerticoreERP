@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AcceptInvitePage } from './auth/AcceptInvitePage'
 import { AuthProvider } from './auth/AuthContext'
 import { LoginPage } from './auth/LoginPage'
@@ -141,6 +141,14 @@ import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 import { DriverListPage } from './pages/drivers/DriverListPage'
 import { EdefterPage } from './pages/edefter/EdefterPage'
+
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 7 - eski /pricing/group-agreements/:id bağlantısını
+ * id'yi koruyarak yeni birleşik /pricing/agreements/:id'ye yönlendirir (aynı commercial_agreements
+ * tablosu, tek id uzayı). */
+function GroupAgreementRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/pricing/agreements/${id}`} replace />
+}
 
 /**
  * bkz. serp-spec.md ilke #9 (parametre tabanli menu gorunurlugu, SS15
@@ -393,10 +401,12 @@ function App() {
           <Route path="pricing/agreements" element={<AgreementsPage />} />
           <Route path="pricing/agreements/new" element={<AgreementDetailPage />} />
           <Route path="pricing/agreements/:id" element={<AgreementDetailPage />} />
-          {/* bkz. PROGRESS madde 158 - Grup Bazlı Anlaşma (müşteri/tedarikçi grubu bazlı). */}
-          <Route path="pricing/group-agreements" element={<AgreementsPage group />} />
-          <Route path="pricing/group-agreements/new" element={<AgreementDetailPage group />} />
-          <Route path="pricing/group-agreements/:id" element={<AgreementDetailPage group />} />
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 7 - Grup Bazlı Anlaşmalar artık ayrı bir ekran
+              değil, "Cari Anlaşmalar" formunun kendi içindeki "Cari Türü" seçimiyle kapsanıyor; eski
+              route'lar eski bağlantı/yer imlerini kırmamak için yönlendirilir. */}
+          <Route path="pricing/group-agreements" element={<Navigate to="/pricing/agreements" replace />} />
+          <Route path="pricing/group-agreements/new" element={<Navigate to="/pricing/agreements/new" replace />} />
+          <Route path="pricing/group-agreements/:id" element={<GroupAgreementRedirect />} />
           {/* bkz. PROGRESS madde 143 - Kampanya (additive "Fiyat ve İndirimler" katmanı). */}
           <Route path="pricing/campaigns" element={<CampaignsPage />} />
           <Route path="pricing/campaigns/new" element={<CampaignFormPage />} />

@@ -119,7 +119,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [show2ndDriver, setShow2ndDriver] = useState(false)
   const [lines, setLines] = useState<Line[]>([emptyLine()])
   // bkz. PROGRESS madde 155 FAZ 8 - canlı fiyatlandırma satır rozetleri.
-  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
+  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }[]>>({})
   // bkz. PROGRESS madde 155 FAZ 9 — "Sipariş Seçimi" çoklu dropdown KALDIRILDI; kaynak sipariş
   // kalemleri artık "Belge Çağır" modalından (istemci-taraflı) forma eklenir.
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
@@ -435,10 +435,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           return next
         }))
         setPriceBadges(() => {
-          const next: Record<number, { text: string; color: string; tooltip: string }> = {}
+          const next: Record<number, { text: string; color: string; tooltip: string }[]> = {}
           results.forEach((r) => {
-            const b = (r.badges ?? [])[0]
-            if (b && r.lineRef != null) next[Number(r.lineRef)] = b
+            if (r.badges && r.badges.length > 0 && r.lineRef != null) next[Number(r.lineRef)] = r.badges
           })
           return next
         })
@@ -855,15 +854,16 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                           🔗 {line.sourceDocLabel ?? 'Sipariş'}
                         </span>
                       )}
-                      {priceBadges[index] && (
+                      {priceBadges[index]?.map((b, bi) => (
                         <span
-                          className={`status-badge status-badge-${priceBadges[index].color}`}
-                          title={priceBadges[index].tooltip}
-                          style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                          key={bi}
+                          className={`status-badge status-badge-${b.color}`}
+                          title={b.tooltip}
+                          style={{ marginTop: '0.25rem', marginLeft: bi ? '0.25rem' : 0, display: 'inline-block' }}
                         >
-                          {priceBadges[index].text}
+                          {b.text}
                         </span>
-                      )}
+                      ))}
                     </td>
                   )}
                   <td>

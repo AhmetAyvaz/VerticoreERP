@@ -193,11 +193,13 @@ public class MenuService {
             MenuEntryDefinition.always("/wms/reports/location-inventory", "Lokasyon Stok Raporu", "WMS"),
 
             // FİYAT VE ANLAŞMA YÖNETİMİ (bkz. PROGRESS madde 126 - Pricing & Contract Engine).
-            // Rota "/settings"/"/reports" içermediğinden AppLayout.tsx categorize() düz listeler.
+            // bkz. UI/UX Yeniden Tasarım Paketi madde 9 - PRICING artık AppLayout.tsx'teki
+            // MODULES_WITH_SUBCATEGORIES setinde: bu 4 rota Tanımlamalar/Raporlar akordiyonuna
+            // düşer (categorize() özel-durum satırları), İşlemler grubu hiç kullanılmadığından
+            // otomatik gizlenir. bkz. madde 7 - "Grup Bazlı Anlaşmalar" artık ayrı bir menü öğesi
+            // değil; "Cari Anlaşmalar" formunun kendi içindeki "Cari Türü" seçimiyle kapsanıyor.
             MenuEntryDefinition.always("/pricing/price-lists", "Fiyat Listeleri", "PRICING"),
             MenuEntryDefinition.always("/pricing/agreements", "Cari Anlaşmalar", "PRICING"),
-            // bkz. PROGRESS madde 158 - Grup Bazlı Anlaşma: müşteri/tedarikçi grubuna anlaşma.
-            MenuEntryDefinition.always("/pricing/group-agreements", "Grup Bazlı Anlaşmalar", "PRICING"),
             MenuEntryDefinition.always("/pricing/history", "Fiyat Override Geçmişi", "PRICING"),
             // bkz. PROGRESS madde 143 - Kampanya (kod-tabanlı/sepet-eşikli/hediye-ürünlü promosyon)
             // katmanı, mevcut Cari Anlaşma/Fiyat Listesi motoruna additive olarak eklendi.

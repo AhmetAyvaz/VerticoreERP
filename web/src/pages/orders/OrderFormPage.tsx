@@ -127,7 +127,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [belgeCagirOpen, setBelgeCagirOpen] = useState(false)
   const [reqCallOpen, setReqCallOpen] = useState(false)
   // bkz. PROGRESS madde 155 FAZ 8 — canlı fiyatlandırma: satır rozetleri (index → {text, tooltip}).
-  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }>>({})
+  const [priceBadges, setPriceBadges] = useState<Record<number, { text: string; color: string; tooltip: string }[]>>({})
 
   const readOnly = !!id && !editMode
 
@@ -334,10 +334,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
           return r ? applyPricingResult(l, r) : l
         }))
         setPriceBadges(() => {
-          const next: Record<number, { text: string; color: string; tooltip: string }> = {}
+          const next: Record<number, { text: string; color: string; tooltip: string }[]> = {}
           results.forEach((r) => {
-            const b = (r.badges ?? [])[0]
-            if (b && r.lineRef != null) next[Number(r.lineRef)] = b
+            if (r.badges && r.badges.length > 0 && r.lineRef != null) next[Number(r.lineRef)] = r.badges
           })
           return next
         })
@@ -606,15 +605,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                               🔗 {l.sourceDocLabel ?? (fromReq ? 'Talep' : 'Teklif')}
                             </span>
                           )}
-                          {priceBadges[i] && (
+                          {priceBadges[i]?.map((b, bi) => (
                             <span
-                              className={`status-badge status-badge-${priceBadges[i].color}`}
-                              title={priceBadges[i].tooltip}
-                              style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                              key={bi}
+                              className={`status-badge status-badge-${b.color}`}
+                              title={b.tooltip}
+                              style={{ marginTop: '0.25rem', marginLeft: bi ? '0.25rem' : 0, display: 'inline-block' }}
                             >
-                              {priceBadges[i].text}
+                              {b.text}
                             </span>
-                          )}
+                          ))}
                         </td>
                         <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly || productLocked} style={{ width: '60px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>
