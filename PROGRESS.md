@@ -4876,6 +4876,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğrulandı (691 test, sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen,
     kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı).
 
+- [x] **madde 203 — bug-hunting fork'u (32. tur): dövizli bir Satın Alma Siparişi (Mal Kabul)
+      İrsaliyeye dönüştürüldüğünde kalemin birim fiyatı TRY'ye ÇEVRİLMEDEN kopyalanıyordu -
+      madde 171'in DOĞRUDAN fatura yolunda kapattığı bug sınıfının, standart PO→İrsaliye→Fatura
+      akışındaki (irsaliyeden gelen) muadili** — **KAPANDI**.
+  - **BUG (YÜKSEK) — `PurchaseOrderToDeliveryNoteService.convert()`/`convertMany()`**
+    (`oi.getUnitPrice()`, siparişin KENDİ para biriminde, bkz. `PurchaseOrder.currency`)
+    `DeliveryNoteItem.unitPrice`'a HİÇBİR dönüşüm yapılmadan kopyalanıyordu - `DeliveryNoteItem`'ın
+    hiç currency alanı olmadığından bu ham (ör. USD) sayı iki yerde TRY sanılıyordu: (1)
+    `DeliveryNoteService.applyStock()` bunu DOĞRUDAN `stockMovementService.recordIn`'e TRY maliyet
+    olarak veriyor - `product.movingAvgCost` kalıcı olarak döviz tutarı kadar (TRY karşılığı
+    yerine) küçük bir değere sabitleniyordu; (2) bu irsaliyeden doğacak fatura HER ZAMAN TRY kabul
+    ediliyor (`DeliveryNoteToInvoiceService` faturanın `currency`'sini hiç set etmiyor, entity
+    varsayılanı "TRY") - fatura da aynı ham sayıyı miras alıyordu. Canlı kanıt (fork): USD, $100/
+    adet, gerçek kur ~48,62 iken standart (staging'siz) bir depoda PO→İrsaliye onayı sonrası
+    `products.moving_avg_cost=100.0000` çıktı (doğrusu ≈972,44 - yaklaşık 48,6 kat düşük).
+  - **Düzeltme**: `PurchaseInvoiceService.lineUnitCostInTry`'nin AYNI deseni yeni bir
+    `PurchaseOrderToDeliveryNoteService.lineUnitCostInTry(order, item, rateDate)` yardımcı
+    metoduyla, `oi.getUnitPrice()`'ın `DeliveryNoteItem.unitPrice`'a yazıldığı HER İKİ yerde
+    (`convert()`+`convertMany()`, mal kabul TARİHİ - `dn.getDeliveryDate()` - baz alınarak)
+    uygulandı. `PurchaseInvoiceService`'ten farklı olarak (orada kalemin KENDİ para birimindeki
+    ham değeri korunur, dönüşüm yalnızca `recordIn` çağrısında ANLIK yapılır) burada dönüşüm
+    KAYNAKTA (PO→İrsaliye dönüşüm anında) ve KALICI olarak uygulanır - çünkü `DeliveryNoteItem`'ın
+    hiç currency alanı yok ve bu tek değer HEM stok maliyetine HEM sonraki (her zaman TRY) faturaya
+    aynı anda akıyor; PO'nun kendisi (currency alanı olan) zaten orijinal döviz tutarını KALICI
+    olarak saklıyor, bilgi kaybı yok.
+  - Yeni test (`Madde203PurchaseOrderToDeliveryNoteFxCostTest`): USD siparişin İrsaliyeye
+    dönüşümünde kalemin TRY'ye çevrildiği, İrsaliye onayı sonrası `product.movingAvgCost`'un doğru
+    TRY karşılığına eşit olduğu. Mevcut `PurchaseInvoiceForeignCurrencyCostTest` (madde 171'in
+    kendi testi) sıfır regresyonla geçmeye devam ediyor. Tam test suite doğrulandı (692 test,
+    sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
+    `ParameterCatalogConsistencyTest` DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

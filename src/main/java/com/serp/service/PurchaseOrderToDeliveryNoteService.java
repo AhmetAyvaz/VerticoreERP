@@ -34,18 +34,40 @@ public class PurchaseOrderToDeliveryNoteService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final ExchangeRateService exchangeRateService;
 
     public PurchaseOrderToDeliveryNoteService(
             PurchaseOrderService purchaseOrderService,
             DeliveryNoteService deliveryNoteService,
             DocumentNumberGenerator documentNumberGenerator,
             PurchaseOrderDeliveryNoteRepository orderDeliveryNoteRepository,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            ExchangeRateService exchangeRateService) {
         this.purchaseOrderService = purchaseOrderService;
         this.deliveryNoteService = deliveryNoteService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderDeliveryNoteRepository = orderDeliveryNoteRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
+        this.exchangeRateService = exchangeRateService;
+    }
+
+    /** bkz. PROGRESS madde 203 - canlı bulgu: {@code oi.getUnitPrice()} siparişin KENDİ para
+     * biriminde tutulur ({@link PurchaseOrder#getCurrency()}) ama {@code DeliveryNoteItem}'ın
+     * hiç currency alanı yok - {@code DeliveryNoteService#applyStock} bu değeri DOĞRUDAN TRY
+     * maliyet olarak {@code stockMovementService.recordIn}'e geçirir ve bu irsaliyeden doğan
+     * fatura HER ZAMAN TRY kabul edilir ({@code DeliveryNoteToInvoiceService} invoice.currency'yi
+     * hiç set etmez, entity varsayılanı "TRY"). {@code PurchaseInvoiceService#lineUnitCostInTry}
+     * ile AYNI dönüşüm burada, mal kabul TARİHİ (kurun geçerli olduğu gün) baz alınarak, kaynakta
+     * (PO→İrsaliye dönüşümü) bir kez uygulanır - böylece HEM stok maliyeti HEM sonraki fatura
+     * (her zaman TRY) tutarlı ve doğru kalır. */
+    private BigDecimal lineUnitCostInTry(PurchaseOrder order, PurchaseOrderItem item, LocalDate rateDate) {
+        BigDecimal unitPrice = item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice();
+        String currency = order.getCurrency();
+        if (currency == null || "TRY".equalsIgnoreCase(currency)) {
+            return unitPrice;
+        }
+        BigDecimal rate = exchangeRateService.sellingRateInTry(currency, rateDate);
+        return unitPrice.multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP);
     }
 
     /** bkz. SalesOrderToDeliveryNoteService#validateFields ile AYNI (canlı bulgu). */
@@ -121,7 +143,7 @@ public class PurchaseOrderToDeliveryNoteService {
             DeliveryNoteItem line = new DeliveryNoteItem();
             line.setProductId(oi.getProductId());
             line.setQuantity(qty);
-            line.setUnitPrice(oi.getUnitPrice());
+            line.setUnitPrice(lineUnitCostInTry(order, oi, dn.getDeliveryDate()));
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setSourceOrderItemId(oi.getId());
             line.setDeliveryNote(dn);
@@ -208,7 +230,7 @@ public class PurchaseOrderToDeliveryNoteService {
                 DeliveryNoteItem line = new DeliveryNoteItem();
                 line.setProductId(oi.getProductId());
                 line.setQuantity(qty);
-                line.setUnitPrice(oi.getUnitPrice());
+                line.setUnitPrice(lineUnitCostInTry(order, oi, dn.getDeliveryDate()));
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setSourceOrderItemId(oi.getId());
                 line.setDeliveryNote(dn);
