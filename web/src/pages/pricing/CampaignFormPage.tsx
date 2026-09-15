@@ -36,10 +36,13 @@ const TYPE_OPTIONS: { v: Campaign['campaignType']; label: string }[] = [
 /** bkz. UI/UX Yeniden Tasarım Paketi madde 8 - Koşullar sekmesindeki bir satırın Hedef Tipi'ni
  * (Adım 1) mevcut hedef alanlarından türetir - ayrı bir UI-only state tutulmaz. */
 function targetKindOf(c: CampaignCondition): TargetKind {
-  if (c.targetProductId) return 'PRODUCT'
-  if (c.targetCategoryId) return 'CATEGORY'
-  if (c.targetCustomerGroupId) return 'CUSTOMER_GROUP'
-  if (c.targetCustomerId) return 'CUSTOMER'
+  // bkz. setTargetKind - henüz seçim yapılmamış bir hedef tipi 0 PLACEHOLDER ile işaretlenir,
+  // bu yüzden burada truthy kontrolü DEĞİL (0 falsy olduğundan hep 'ALL'e düşerdi) null/undefined
+  // kontrolü yapılır.
+  if (c.targetProductId != null) return 'PRODUCT'
+  if (c.targetCategoryId != null) return 'CATEGORY'
+  if (c.targetCustomerGroupId != null) return 'CUSTOMER_GROUP'
+  if (c.targetCustomerId != null) return 'CUSTOMER'
   return 'ALL'
 }
 
@@ -124,12 +127,16 @@ export function CampaignFormPage() {
     setConditions((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const removeCondition = (key: number) => setConditions((prev) => prev.filter((r) => r.key !== key))
 
-  const setTargetKind = (key: number, _kind: TargetKind) =>
+  // bkz. madde 8 - RewardRowEditor'daki "Hediye/Hedef Ürün" desenindeki gibi, henüz seçim
+  // yapılmamış bir hedef tipi için 0 PLACEHOLDER yazılır (targetKindOf onu ilgili tipe göre
+  // ayırt edebilsin, ilgili arama kutusu hemen görünsün diye) - kayıt öncesi buildPayload
+  // bunu null'a çevirir (bkz. giftProductId ile aynı desen).
+  const setTargetKind = (key: number, kind: TargetKind) =>
     setCondition(key, {
-      targetProductId: null,
-      targetCategoryId: null,
-      targetCustomerGroupId: null,
-      targetCustomerId: null,
+      targetProductId: kind === 'PRODUCT' ? 0 : null,
+      targetCategoryId: kind === 'CATEGORY' ? 0 : null,
+      targetCustomerGroupId: kind === 'CUSTOMER_GROUP' ? 0 : null,
+      targetCustomerId: kind === 'CUSTOMER' ? 0 : null,
     })
 
   const setEvalKind = (key: number, kind: EvalKind) => {
@@ -162,7 +169,15 @@ export function CampaignFormPage() {
     isStackable,
     isActive,
     maxUsageLimit: maxUsageLimit === '' ? null : Number(maxUsageLimit),
-    conditions: conditions.map(({ key: _key, ...rest }) => rest),
+    // bkz. setTargetKind - henüz seçim yapılmamış hedef tipi 0 PLACEHOLDER olarak tutulur,
+    // gerçek bir seçim yoksa null'a çevrilir (giftProductId ile aynı desen).
+    conditions: conditions.map(({ key: _key, ...rest }) => ({
+      ...rest,
+      targetProductId: rest.targetProductId || null,
+      targetCategoryId: rest.targetCategoryId || null,
+      targetCustomerGroupId: rest.targetCustomerGroupId || null,
+      targetCustomerId: rest.targetCustomerId || null,
+    })),
     // bkz. RewardRowEditor sınıf yorumu - "Hediye / Hedef Ürün" butonu henüz ürün seçilmeden
     // giftProductId=0 (placeholder) yazar; kayıt öncesi gerçek bir seçim yoksa null'a çevrilir.
     rewards: rewards.map(({ key: _key, ...rest }) => ({ ...rest, giftProductId: rest.giftProductId || null })),

@@ -79,16 +79,21 @@ export function WmsPutawayScanModal({ item, onClose, onDone }: { item: WmsInboun
       const e2 = err as { response?: { data?: { message?: string } } }
       playTone(220, 0.35)
       showNotification({ type: 'error', title: 'Yerleştirilemedi', message: e2.response?.data?.message ?? 'Yerleştirilemedi' })
-      // bkz. sınıf yorumu - yanlış ürün barkodu okutulmuşsa (fiziksel doğrulama reddi) akış birinci
-      // adıma (ürün) geri döner; yanlış/başka depoya ait lokasyon barkodunda yalnızca lokasyon alanı sıfırlanır.
-      const msg = e2.response?.data?.message ?? ''
-      if (msg.includes('eşleşmiyor')) {
+      // bkz. sınıf yorumu - ürün barkoduyla İLGİLİ bir ret ise (bulunamadı VEYA kalemin ürünüyle
+      // eşleşmiyor - backend'in İKİ farklı hata mesajı da "ürün" geçer) akış birinci adıma (ürün)
+      // geri döner; lokasyon barkoduyla/lokasyon stoğuyla ilgili bir ret ise (bulunamadı, başka
+      // depoya ait, VEYA "Lokasyon stoğu negatife düşemez" - staging'de yeterli stok yok) yalnızca
+      // lokasyon alanı sıfırlanır. Önceki sürüm yalnızca küçük harfli "lokasyon" arıyordu -
+      // cümle başında büyük harfle başlayan "Lokasyon stoğu negatife düşemez" mesajını
+      // KAÇIRIYORDU (case-sensitive karşılaştırma), yanlışlıkla ürün adımına geri dönüyordu.
+      const msg = (e2.response?.data?.message ?? '').toLowerCase()
+      if (msg.includes('lokasyon')) {
+        setLocationBarcode('')
+        setTimeout(() => locationInputRef.current?.focus(), 50)
+      } else {
         setProductConfirmed(false)
         setProductBarcode('')
         setTimeout(() => productInputRef.current?.focus(), 50)
-      } else {
-        setLocationBarcode('')
-        setTimeout(() => locationInputRef.current?.focus(), 50)
       }
     } finally {
       setSaving(false)

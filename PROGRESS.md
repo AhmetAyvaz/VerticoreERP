@@ -5399,6 +5399,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `UnitListPage.tsx`, `ProductFormPage.tsx` (İkincil Birim + Alternatif Birimler "Birim Kodu"
     artık kataloğdan), `MenuService.java`, `App.tsx`, `AppLayout.tsx` (IMPLEMENTED_ROUTES), `types.ts`.
 
+- [x] **madde 223 — UI/UX Yeniden Tasarım Paketi'nin tüm maddelerinin (2, 5-14) canlı tarayıcı
+      QA taraması, iki gerçek frontend mantık hatası bulundu ve düzeltildi** — **KAPANDI**.
+  - Kullanıcı talimatı gereği (14 maddenin TAMAMI + Madde 2 dahil) gerçek backend + gerçek
+    paylaşılan geliştirme DB'sine karşı tarayıcıda uçtan uca yeniden gezildi (Cari Anlaşmalar
+    detay - Kademe Bazı/Miktar Kuralı inline genişleme, Kampanyalar sihirbazı, Fiyat ve
+    İndirimler menü akordiyonu, Lokasyon Yerleştirme barkod akışı dahil).
+  - **BUG 1 (CİDDİ) — `WmsPutawayScanModal.tsx`'in hata-dallanma mantığı**: barkod okutmalı
+    yerleştirme ekranında backend'den "Bu barkoda ait bir ürün bulunamadı" (ürün hatası) reddi
+    geldiğinde YANLIŞLIKLA lokasyon adımına dönüyordu (yalnızca `.includes('eşleşmiyor')`
+    kontrol ediliyordu, "bulunamadı" mesajını kaçırıyordu); ayrıca cümle başı büyük harfle
+    başlayan "Lokasyon stoğu negatife düşemez" mesajı da küçük-harf `.includes('lokasyon')`
+    kontrolünü (case-sensitive) kaçırıp yanlışlıkla ürün adımına dönüyordu. Düzeltme: mesaj
+    küçük harfe çevrilip `'lokasyon'` içeriyorsa lokasyon adımına, aksi halde (hem "bulunamadı"
+    hem "eşleşmiyor" durumları "lokasyon" içermediğinden) ürün adımına dönülüyor - iki gerçek
+    barkod/lokasyon hatasıyla canlı olarak yeniden test edildi, ikisi de doğru dala düşüyor.
+  - **BUG 2 (CİDDİ) — Kampanyalar sihirbazının Koşullar/1. Hedef Tipi segmented butonları
+    (Tümü/Ürün/Kategori/Müşteri Grubu/Müşteri) TAMAMEN işlevsizdi**: `CampaignFormPage.tsx`
+    `setTargetKind`, tıklanan `_kind` parametresini adı `_` ön-ekiyle işaretlenip HİÇ
+    kullanmadan her tıklamada TÜM hedef alanlarını (`targetProductId/targetCategoryId/
+    targetCustomerGroupId/targetCustomerId`) `null`'a sıfırlıyordu - hangi butona basılırsa
+    basılsın satır her zaman "Tümü" durumunda kalıyordu, Ürün/Kategori/Müşteri Grubu/Müşteri
+    arama kutuları HİÇBİR ZAMAN görünmüyordu (yeni eklenen `targetCustomerId` alanı dahil, tek
+    müşteriye özel kampanya tanımlamak PRATİKTE İMKANSIZDI). Düzeltme iki parçalı: (1)
+    `setTargetKind` artık tıklanan `kind`'a göre ilgili alanı `0` PLACEHOLDER ile işaretliyor
+    (RewardRowEditor'daki "Hediye/Hedef Ürün" ile AYNI, zaten kurulu desen); (2) `targetKindOf`
+    bu placeholder'ı ayırt edebilsin diye truthy kontrolü (`if (c.targetProductId)`, 0 falsy
+    olduğundan HİÇ eşleşmiyordu) `!= null` kontrolüne çevrildi; (3) `buildPayload`'da gerçek bir
+    seçim yapılmadan kaydedilirse 0 placeholder'lar `null`'a çevriliyor (yine giftProductId ile
+    aynı desen). Canlı doğrulandı: Müşteri/Ürün (tetikleyici) butonlarına basınca artık doğru
+    arama kutusu anında açılıyor; "Sepete Başka Ürün Eklenince Tetiklenen" değerlendirme tipiyle
+    birlikte de (yalnızca Ürün hedefine izin veren kısıt korunarak) doğru çalışıyor.
+  - Diğer tüm maddeler (6/7 Cari Anlaşmalar inline Miktar Kuralı + Kademe Bazı, 9 menü
+    akordiyonu, 2 Birim Tanımlama, vb.) canlı taramada sorunsuz doğrulandı, ek bulgu çıkmadı.
+  - **Dosyalar**: `web/src/components/WmsPutawayScanModal.tsx`, `web/src/pages/pricing/
+    CampaignFormPage.tsx`. Backend değişikliği yok - `tsc --noEmit` + `npm run build` temiz.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
