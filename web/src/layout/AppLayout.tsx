@@ -51,6 +51,7 @@ import {
   Monitor,
   Receipt,
   Repeat,
+  Ruler,
   Scale,
   ScrollText,
   GitBranch,
@@ -153,6 +154,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/traceability': GitBranch,
   '/inventory/settings/categories': ListTree,
   '/inventory/settings/product-types': Boxes,
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama".
+  '/inventory/settings/units': Ruler,
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi.
   '/pricing/price-lists': ListTree,
   '/pricing/agreements': FileSignature,
@@ -387,6 +390,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/settings/categories',
   // bkz. PROGRESS madde 123 bölüm 3.
   '/inventory/settings/product-types',
+  '/inventory/settings/units',
   // bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4/6).
   '/pricing/price-lists',
   '/pricing/agreements',

@@ -172,6 +172,9 @@ public class MenuService {
             // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (dinamik ürün tipi tanımı).
             // Route "/settings/" içerdiğinden categorize() otomatik "Tanımlamalar" alt kategorisine koyar.
             MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
+            // bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama": ürün formundaki
+            // serbest-metin birim kodu girişleri yerine bu merkezi katalogdan seçim yapılır.
+            MenuEntryDefinition.always("/inventory/settings/units", "Birim Tanımlama", "INVENTORY"),
             // bkz. SATIS'taki AYNI yorum - "Stok Kurulumu" menü kaydı KALDIRILDI.
             // bkz. PROGRESS madde 142 - eski "Depo Lokasyon Listesi" (madde 138) kaydı STOK >
             // TANIMLAMALAR'dan KALDIRILDI (aşağıdaki WMS bloğundaki AYNI rotaya TEK kısayol kaldı).

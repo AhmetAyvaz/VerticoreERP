@@ -5372,6 +5372,33 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `CampaignEngine.java`, `CampaignFormPage.tsx` (büyük yeniden yazım), `types.ts`, yeni
     `CampaignTriggerFaz6Test.java`.
 
+- [x] **madde 222 — Birim Tanımlama (Stok > Tanımlamalar) - UI/UX Yeniden Tasarım Paketi'nin
+      kullanıcı tarafından ertelenen 2. maddesi, şimdi ele alındı** — **KAPANDI**.
+  - Yeni `units` tablosu (V189) - `ProductType` ile AYNI tanım-modülü deseni (entity + repository
+    + servis + controller, GET/POST/PUT, fiziksel silme yok - yalnızca kullanımda olmayan VE
+    çekirdek (is_system) olmayan birimler silinebilir, aksi halde "Pasife Al" yönlendirmesiyle
+    reddedilir). Migration her şirket için baseline 15 birimi (ADET/KG/LT/M/M2/M3/TON/KOLI/PAKET/
+    CUVAL/KUTU/PALET/DUZINE/TORBA/SET) `is_system=true` olarak seed'ler - eski sabit İkincil Birim
+    listesiyle (KOLI/PAKET/CUVAL/KUTU/PALET/DUZINE/TORBA) BİREBİR aynı yazımlar kullanıldı, mevcut
+    kayıtlı veriyle (`products.secondary_unit`, `product_units.unit_code`) uyumsuzluk çıkmasın diye.
+  - **Kapsam kararı (kullanıcı onayladı)**: yeni ekran yalnızca birim KODLARININ merkezi katalogunu
+    tutar - ürün formundaki çok-seviyeli "Alternatif Birimler" tablosu (çarpan + stok/satış/alış
+    birimi işaretleri + barkod, hepsi ÜRÜNE ÖZEL) mimarisine HİÇ dokunulmadı, yalnızca o tablonun
+    serbest-metin "Birim Kodu" sütunu artık bu katalogdan seçilen bir dropdown'a döndü (kataloğda
+    olmayan/pasife alınmış eski bir kod varsa "(kataloğda yok)" etiketiyle kaybolmadan gösterilir).
+    Eski sabit "İkincil Birim" listesi (`SECONDARY_UNIT_OPTIONS` sabiti, artık silindi) de bu
+    katalogdan beslenir. "Ana Birim" alanı bilinçli olarak DOKUNULMADI - o, ayrı ve genel bir
+    admin-yapılandırılabilir `field_definitions` mekanizmasından besleniyor, bu maddenin kapsamı
+    dışında bırakıldı.
+  - Yeni `UnitListPage.tsx` (Stok > Tanımlamalar), `ProductTypeListPage.tsx` şablonu mirror
+    edilerek - Kod/Ad/Durum, satır-bazlı Aktif/Pasif anahtarı, çekirdek birimler için "ÇEKİRDEK"
+    rozeti + silme engeli.
+  - **Dosyalar**: yeni migration `V189__units.sql`, `Unit.java`, `UnitRepository.java`,
+    `UnitService.java`, `UnitController.java`, `UnitDto.java`, `ProductRepository.java` +
+    `ProductUnitRepository.java` (silme guard'ı için yeni `existsBy...` sorguları), yeni
+    `UnitListPage.tsx`, `ProductFormPage.tsx` (İkincil Birim + Alternatif Birimler "Birim Kodu"
+    artık kataloğdan), `MenuService.java`, `App.tsx`, `AppLayout.tsx` (IMPLEMENTED_ROUTES), `types.ts`.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

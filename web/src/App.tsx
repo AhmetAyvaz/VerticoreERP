@@ -108,6 +108,7 @@ import { PurchaseInvoiceListPage } from './pages/purchase-invoices/PurchaseInvoi
 import { InboundEDocumentsPage } from './pages/purchases/InboundEDocumentsPage'
 import { CategoryTreePage } from './pages/settings/CategoryTreePage'
 import { ProductTypeListPage } from './pages/settings/ProductTypeListPage'
+import { UnitListPage } from './pages/settings/UnitListPage'
 import { PriceListsPage } from './pages/pricing/PriceListsPage'
 import { PriceListDetailPage } from './pages/pricing/PriceListDetailPage'
 import { AgreementsPage } from './pages/pricing/AgreementsPage'
@@ -400,6 +401,8 @@ function App() {
           <Route path="purchases/settings/supplier-groups" element={<SupplierGroupListPage />} />
           <Route path="inventory/settings/categories" element={<CategoryTreePage />} />
           <Route path="inventory/settings/product-types" element={<ProductTypeListPage />} />
+          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama". */}
+          <Route path="inventory/settings/units" element={<UnitListPage />} />
           {/* bkz. PROGRESS madde 126 - Fiyat ve Anlaşma Yönetimi (FAZ 4). */}
           <Route path="pricing/price-lists" element={<PriceListsPage />} />
           <Route path="pricing/price-lists/new" element={<PriceListDetailPage />} />

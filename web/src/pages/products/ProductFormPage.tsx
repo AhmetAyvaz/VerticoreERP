@@ -8,18 +8,12 @@ import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
 import { ProductImageGallery } from '../../components/ProductImageGallery'
-import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Warehouse } from '../../api/types'
+import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Unit, Warehouse } from '../../api/types'
 import { getFieldConstraints, isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
 
 const SCREEN_KEY = 'inventory.products.form'
-
-/** bkz. GÖREV bölüm 4 (madde 46) - PRD'nin ornek listesi (KOLİ/PAKET/ÇUVAL); "Ana Birim"in
- * `field_definitions` uzerinden yapilandirilabilir dropdown'unun aksine burasi sabit tutuldu
- * (Ikincil Birim, kutu/koli/palet gibi AMBALAJ birimleridir - Ana Birim'in tersine bir Kurulum
- * parametresi gerektirecek kadar cesitlenmez). */
-const SECONDARY_UNIT_OPTIONS = ['KOLI', 'PAKET', 'CUVAL', 'KUTU', 'PALET', 'DUZINE', 'TORBA']
 
 /**
  * bkz. GÖREV bölüm 1-3 (madde 44) - Tam Sayfa Form Donusumu: eski Modal +
@@ -46,6 +40,9 @@ export function ProductFormPage() {
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
   // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi" (Muhasebe > Tanımlamalar).
   const [specialTaxDefinitions, setSpecialTaxDefinitions] = useState<SpecialTaxDefinition[]>([])
+  // bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama" (Stok > Tanımlamalar); İkincil
+  // Birim ve Alternatif Birimler tablosundaki "Birim Kodu" artık bu merkezi katalogdan seçilir.
+  const [units, setUnits] = useState<Unit[]>([])
   const [barcodes, setBarcodes] = useState<ProductBarcode[]>([])
   const [barcodeGenerationStatus, setBarcodeGenerationStatus] = useState<GenerationStatus>('idle')
   const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
@@ -137,6 +134,10 @@ export function ProductFormPage() {
     apiClient
       .get<SpecialTaxDefinition[]>('/api/accounting/special-taxes', { params: { activeOnly: true } })
       .then((res) => setSpecialTaxDefinitions(res.data))
+      .catch(() => {})
+    apiClient
+      .get<Unit[]>('/api/inventory/units', { params: { activeOnly: true } })
+      .then((res) => setUnits(res.data))
       .catch(() => {})
   }, [])
 
@@ -723,13 +724,13 @@ export function ProductFormPage() {
                 ))}
               <label>
                 Ikincil Birim
-                {/* bkz. GÖREV bölüm 4 (madde 46) - serbest metin yerine gercek bir dropdown;
-                    Fatura/Irsaliye satirlarindaki birim secimiyle tutarli sabit bir liste. */}
+                {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 - serbest metin/sabit liste yerine
+                    "Birim Tanımlama" (Stok > Tanımlamalar) katalogundan seçim. */}
                 <select value={secondaryUnit} onChange={(e) => setSecondaryUnit(e.target.value)}>
                   <option value="">(secilmedi)</option>
-                  {SECONDARY_UNIT_OPTIONS.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
+                  {units.map((u) => (
+                    <option key={u.id} value={u.code}>
+                      {u.code} — {u.name}
                     </option>
                   ))}
                 </select>
@@ -781,7 +782,24 @@ export function ProductFormPage() {
                     return (
                       <tr key={i}>
                         <td>
-                          <input value={u.unitCode} onChange={(e) => upd({ unitCode: e.target.value.toUpperCase() })} style={{ width: '90px' }} />
+                          {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 - serbest metin yerine
+                              "Birim Tanımlama" katalogundan seçim; mevcut kayıtta katalogda
+                              olmayan (ör. pasife alınmış) bir kod varsa kaybolmasın diye alt seçenek olarak eklenir. */}
+                          <select
+                            value={u.unitCode}
+                            onChange={(e) => upd({ unitCode: e.target.value })}
+                            style={{ width: '110px' }}
+                          >
+                            <option value="">Seçiniz...</option>
+                            {units.map((opt) => (
+                              <option key={opt.id} value={opt.code}>
+                                {opt.code}
+                              </option>
+                            ))}
+                            {u.unitCode && !units.some((opt) => opt.code === u.unitCode) && (
+                              <option value={u.unitCode}>{u.unitCode} (kataloğda yok)</option>
+                            )}
+                          </select>
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <input type="number" min={0} step="0.0001" value={u.baseMultiplier}

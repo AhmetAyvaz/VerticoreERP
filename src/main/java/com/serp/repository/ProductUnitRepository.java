@@ -9,4 +9,7 @@ public interface ProductUnitRepository extends JpaRepository<ProductUnit, Long> 
     List<ProductUnit> findByCompanyIdOrderBySortOrderAscUnitCodeAsc(Long companyId);
     List<ProductUnit> findByProductIdOrderBySortOrderAscUnitCodeAsc(Long productId);
     void deleteByCompanyIdAndProductId(Long companyId, Long productId);
+
+    /** bkz. UI/UX Yeniden Tasarım Paketi madde 2 - UnitService silme guard'ı. */
+    boolean existsByCompanyIdAndUnitCodeIgnoreCase(Long companyId, String unitCode);
 }

@@ -182,6 +182,17 @@ export interface ProductType {
   inUse?: boolean
 }
 
+/** bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama" (Stok > Tanımlamalar). */
+export interface Unit {
+  id?: number
+  code: string
+  name: string
+  sortOrder?: number
+  isActive?: boolean
+  isSystem?: boolean
+  inUse?: boolean
+}
+
 /** bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim. */
 export interface ProductImage {
   id?: number
