@@ -1,11 +1,22 @@
-import { Grid3x3, Info, Settings, Warehouse as WarehouseIcon } from 'lucide-react'
+import { Grid3x3, Info, MapPin, Settings, Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
-import type { Warehouse, WarehouseLocation } from '../../api/types'
+import type { TrDistrict, TrProvince, Warehouse, WarehouseLocation } from '../../api/types'
+
+/** bkz. UI/UX yeniden tasarım paketi madde 4 - "Sorumlu Ad Soyad" artık serbest metin değil,
+ * personel listesinden seçilir (OrderFormPage.tsx'teki AYNI `/api/users` deseni). */
+interface AppUserLite {
+  id?: number
+  fullName?: string
+  username?: string
+}
+
+/** bkz. UI/UX yeniden tasarım paketi madde 14 - PartyAddressManager.tsx ile AYNI kısa ülke listesi. */
+const COUNTRIES = ['Turkiye', 'Almanya', 'ABD', 'Ingiltere', 'Fransa', 'Hollanda', 'Italya', 'Ispanya', 'Rusya', 'Cin', 'Diger']
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
@@ -39,8 +50,17 @@ export function WarehouseFormPage() {
   const [warehouseCode, setWarehouseCode] = useState('')
   const [warehouseName, setWarehouseName] = useState('')
   const [warehouseType, setWarehouseType] = useState('FIXED')
-  const [address, setAddress] = useState('')
+  // bkz. madde 14 - yapılandırılmış adres alanları (eski `address` serbest metin artık formda YOK).
+  const [addressCountry, setAddressCountry] = useState('Turkiye')
+  const [addressCity, setAddressCity] = useState('')
+  const [addressDistrict, setAddressDistrict] = useState('')
+  const [addressNeighborhood, setAddressNeighborhood] = useState('')
+  const [addressFull, setAddressFull] = useState('')
+  const [addressPostalCode, setAddressPostalCode] = useState('')
+  const [provinces, setProvinces] = useState<TrProvince[]>([])
+  const [districts, setDistricts] = useState<TrDistrict[]>([])
   const [responsibleName, setResponsibleName] = useState('')
+  const [users, setUsers] = useState<AppUserLite[]>([])
   const [responsiblePhone, setResponsiblePhone] = useState('')
   const [responsibleEmail, setResponsibleEmail] = useState('')
   const [isDefault, setIsDefault] = useState(false)
@@ -66,13 +86,23 @@ export function WarehouseFormPage() {
   const generateOnce = useRef(false)
 
   useEffect(() => {
+    apiClient.get<AppUserLite[]>('/api/users').then((res) => setUsers(res.data)).catch(() => {})
+    apiClient.get<TrProvince[]>('/api/config/provinces').then((res) => setProvinces(res.data)).catch(() => {})
+  }, [])
+
+  useEffect(() => {
     if (id) {
       apiClient.get<Warehouse>(`/api/inventory/warehouses/${id}`).then((res) => {
         const w = res.data
         setWarehouseCode(w.warehouseCode ?? '')
         setWarehouseName(w.warehouseName)
         setWarehouseType(w.warehouseType ?? 'FIXED')
-        setAddress(w.address ?? '')
+        setAddressCountry(w.addressCountry ?? 'Turkiye')
+        setAddressCity(w.addressCity ?? '')
+        setAddressDistrict(w.addressDistrict ?? '')
+        setAddressNeighborhood(w.addressNeighborhood ?? '')
+        setAddressFull(w.addressFull ?? w.address ?? '')
+        setAddressPostalCode(w.addressPostalCode ?? '')
         setResponsibleName(w.responsibleName ?? '')
         setResponsiblePhone(w.responsiblePhone ?? '')
         setResponsibleEmail(w.responsibleEmail ?? '')
@@ -103,6 +133,16 @@ export function WarehouseFormPage() {
     }
   }, [id])
 
+  // bkz. madde 14 - PartyAddressManager.tsx'teki AYNI "düzenleme modunda mevcut adresin iline
+  // göre ilçeleri önceden getir" deseni (kullanıcı dropdown'u açmadan mevcut ilçe adı görünsün).
+  useEffect(() => {
+    const province = provinces.find((p) => p.name === addressCity)
+    if (province) {
+      apiClient.get<TrDistrict[]>('/api/config/districts', { params: { provinceId: province.id } }).then((res) => setDistricts(res.data))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provinces, addressCity])
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (codeStatus === 'loading') {
@@ -113,7 +153,12 @@ export function WarehouseFormPage() {
       warehouseCode: warehouseCode.trim() || undefined,
       warehouseName,
       warehouseType,
-      address: address.trim() || undefined,
+      addressCountry: addressCountry.trim() || undefined,
+      addressCity: addressCity.trim() || undefined,
+      addressDistrict: addressDistrict.trim() || undefined,
+      addressNeighborhood: addressNeighborhood.trim() || undefined,
+      addressFull: addressFull.trim() || undefined,
+      addressPostalCode: addressPostalCode.trim() || undefined,
       responsibleName: responsibleName.trim() || undefined,
       responsiblePhone: responsiblePhone.trim() || undefined,
       responsibleEmail: responsibleEmail.trim() || undefined,
@@ -191,10 +236,6 @@ export function WarehouseFormPage() {
                 <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
                 Varsayilan Depo
               </label>
-              <label className="form-col-span-2">
-                Adres
-                <textarea value={address} onChange={(e) => setAddress(e.target.value)} rows={2} />
-              </label>
               {id && (
                 <label className="field-checkbox">
                   <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
@@ -204,11 +245,95 @@ export function WarehouseFormPage() {
             </div>
           </FormSectionCard>
 
+          {/* bkz. UI/UX yeniden tasarım paketi madde 14 - Cari/Tedarikçi'deki adres alanlarıyla
+           * AYNI yapı (PartyAddressManager.tsx), ama bir depoda TEK adres olduğundan çoklu-adres
+           * listesi/ekle-sil butonu/adres tipi/varsayılan fatura-sevkiyat alanları YOK. */}
+          <FormSectionCard icon={MapPin} title="Adres Bilgileri">
+            <div className="form-grid-2">
+              <label>
+                Ulke
+                <select value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)}>
+                  {COUNTRIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Il
+                <select
+                  value={provinces.find((p) => p.name === addressCity)?.id ?? ''}
+                  onChange={(e) => {
+                    const pid = e.target.value ? Number(e.target.value) : ''
+                    const name = provinces.find((p) => p.id === pid)?.name ?? ''
+                    setAddressCity(name)
+                    setAddressDistrict('')
+                    if (pid) {
+                      apiClient.get<TrDistrict[]>('/api/config/districts', { params: { provinceId: pid } }).then((res) => setDistricts(res.data))
+                    } else {
+                      setDistricts([])
+                    }
+                  }}
+                >
+                  <option value="">Seciniz</option>
+                  {provinces.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Ilce
+                <select
+                  value={districts.find((d) => d.name === addressDistrict)?.id ?? ''}
+                  onChange={(e) => {
+                    const did = e.target.value ? Number(e.target.value) : ''
+                    setAddressDistrict(districts.find((d) => d.id === did)?.name ?? '')
+                  }}
+                  disabled={!addressCity}
+                >
+                  <option value="">Seciniz</option>
+                  {districts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Mahalle
+                <input value={addressNeighborhood} onChange={(e) => setAddressNeighborhood(e.target.value)} />
+              </label>
+              <label className="form-col-span-2">
+                Acik Adres
+                <textarea value={addressFull} onChange={(e) => setAddressFull(e.target.value)} rows={2} />
+              </label>
+              <label>
+                Posta Kodu
+                <input value={addressPostalCode} onChange={(e) => setAddressPostalCode(e.target.value)} maxLength={5} />
+              </label>
+            </div>
+          </FormSectionCard>
+
           <FormSectionCard icon={Info} title="Sorumlu Bilgileri">
             <div className="form-grid-2">
               <label>
                 Sorumlu Ad Soyad
-                <input value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)} />
+                <select value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)}>
+                  <option value="">Seciniz</option>
+                  {users.map((u) => (
+                    <option key={u.id} value={u.fullName ?? u.username ?? ''}>
+                      {u.fullName ?? u.username}
+                    </option>
+                  ))}
+                  {/* bkz. madde 4 - listede olmayan (ör. eski/silinmiş bir kullanıcı adı) mevcut
+                   * bir değer varsa seçenek listesinden düşmesin diye ayrıca eklenir. */}
+                  {responsibleName && !users.some((u) => (u.fullName ?? u.username) === responsibleName) && (
+                    <option value={responsibleName}>{responsibleName}</option>
+                  )}
+                </select>
               </label>
               <label>
                 Sorumlu Telefon

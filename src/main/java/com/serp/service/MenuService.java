@@ -156,6 +156,9 @@ public class MenuService {
             // AYNI desen).
             MenuEntryDefinition.always("/inventory/reports/current-status", "Anlik Stok Durumu", "INVENTORY"),
             MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmi", "INVENTORY"),
+            // bkz. UI/UX yeniden tasarım paketi madde 1 - konsinye bakiyelerinin (Konsinye Sat/Al)
+            // parti-bazlı, tüm carileri kapsayan tek bir salt-okunur döküm raporu.
+            MenuEntryDefinition.always("/inventory/reports/consignment-stock", "Konsinye Stok Durumu", "INVENTORY"),
             // bkz. PROGRESS madde 139 - "Stok Hareket Logu" sidebar kaydı KALDIRILDI; "Bakiye"
             // kolonu "Stok Hareketleri"ne taşındı, tekil takip ekranı olarak o kaldı.
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-002/003]).

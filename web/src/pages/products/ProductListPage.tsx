@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Product, ProductType } from '../../api/types'
-import { Package, Plus } from 'lucide-react'
+import { Package, Plus, Repeat } from 'lucide-react'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { PageHeader } from '../../components/PageHeader'
@@ -81,7 +81,35 @@ export function ProductListPage() {
         </button>
       ),
     },
-    { key: 'productName', header: 'Urun Adi', accessor: (p) => p.productName, filterType: 'text' },
+    {
+      key: 'productName',
+      header: 'Urun Adi',
+      accessor: (p) => p.productName,
+      filterType: 'text',
+      // bkz. UI/UX yeniden tasarım paketi madde 1 - konsinye takipli ürünlerde küçük bir rozet;
+      // tıklanınca o ürünün parti-bazlı bekleyen konsinye dökümünü gösteren rapora gider.
+      render: (p) =>
+        p.isConsignmentTracked ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            {p.productName}
+            <button
+              type="button"
+              className="status-badge"
+              title="Konsinye takipli ürün - parti bazlı bekleyen miktarı görmek için tıklayın"
+              onClick={(e) => {
+                e.stopPropagation()
+                navigate(`/inventory/reports/consignment-stock?productId=${p.id}`)
+              }}
+              style={{ cursor: 'pointer', border: 'none' }}
+            >
+              <Repeat size={11} style={{ marginRight: '0.25rem' }} />
+              Konsinye
+            </button>
+          </span>
+        ) : (
+          p.productName
+        ),
+    },
     {
       key: 'productType',
       header: 'Tip',

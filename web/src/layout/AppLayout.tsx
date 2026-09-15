@@ -292,6 +292,13 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/products/form',
   '/inventory/warehouses',
   '/inventory/drivers',
+  // bkz. UI/UX yeniden tasarım paketi madde 1 - canlı bulgu: ConsignmentSettlementPage.tsx
+  // (madde 194'ten beri) `direction` prop'uyla her iki rotayı da gerçekten karşılıyordu, ama bu
+  // iki route hiç burada olmadığından sidebar linki sessizce "/soon/..." placeholder'ına
+  // düşüyordu - kullanıcı sayfayı hiç göremiyordu.
+  '/inventory/consignment-settlement',
+  '/inventory/consignment-settlement-purchase',
+  '/inventory/reports/consignment-stock',
   '/sales/invoices/form',
   '/sales/invoices',
   '/purchases/suppliers',

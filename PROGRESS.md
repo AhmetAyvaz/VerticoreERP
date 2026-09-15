@@ -5097,6 +5097,71 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
     DB-durumu farkı).
 
+## UI/UX Yeniden Tasarım Paketi (kullanıcı 14 maddelik ekran/akış talebi, plan onaylandı)
+
+- [x] **madde 209 — "Konsinye Sat"/"Konsinye Al" sidebar linkleri her zaman "Yakında" placeholder'ına
+      düşüyordu; asıl ekran zaten madde 194'ten beri VARDI ama hiç görülemiyordu** — **KAPANDI**.
+  - **BUG — `ConsignmentSettlementPage.tsx` (`direction: 'OUT'|'IN'`) App.tsx'te doğru rotalara
+    (`/inventory/consignment-settlement`, `/inventory/consignment-settlement-purchase`) bağlıydı,
+    ama bu iki rota `AppLayout.tsx`'teki `IMPLEMENTED_ROUTES` set'inde HİÇ yoktu - sidebar linki
+    (satır 652: `IMPLEMENTED_ROUTES.has(item.route) ? item.route : '/soon'+item.route`) bu yüzden
+    sessizce placeholder'a düşüyordu. Kullanıcı bunu "ekran hiç tasarlanmamış" sanıyordu; aslında
+    ekran PageHeader/card/items-table standart bileşenleriyle zaten makul tasarımdaydı.
+  - **Düzeltme**: iki rota `IMPLEMENTED_ROUTES`'a eklendi. Ayrıca sayfaya küçük bir cila (parti
+    seçildikten sonra "N kalem bekliyor - M kalem seçili (tutar)" özet satırı) eklendi.
+  - **Ek özellik (kullanıcının açık sorusu)**: Stok/Ürün Listesi'nde `isConsignmentTracked` ürün
+    adının yanına tıklanabilir bir "Konsinye" rozeti eklendi (o ürünün konsinye raporuna filtreli
+    gider); yeni, salt-okunur **"Konsinye Stok Durumu"** raporu (Stok > Raporlar) TÜM taraflardaki
+    (OUT/Konsinye Sat + IN/Konsinye Al) açık bakiyeleri ürün × cari kırılımında listeler - yeni
+    `GET /api/inventory/consignment-balances/all` ucu (`ConsignmentBalanceController`, mevcut
+    `findByCompanyIdOrderByDirectionAscPartyIdAsc` repository metodunu kullanır).
+  - **Dosyalar**: `AppLayout.tsx`, `ConsignmentSettlementPage.tsx`, `ProductListPage.tsx`, yeni
+    `ConsignmentStockReportPage.tsx`, `App.tsx`, `MenuService.java`, `ConsignmentBalanceController.java`.
+
+- [x] **madde 210 — Kritik Stok Alarmı raporu hep boş geliyordu (BUG, kök neden bulundu)** —
+      **KAPANDI**.
+  - **BUG — `InventoryAnalyticsService.reorderAlerts()` mantığı DOĞRU çalışıyordu (canlı DB'de
+    gerçekten 12 ürün kritik seviyenin altında/eşiğinde), ama `INV_CRITICAL_STOCK_ALERT_ENABLED`
+    hem paylaşılan geliştirme DB'sinde hem de `InventoryParameters.java` katalog varsayılanında
+    `false` kayıtlıydı (servis kodundaki inline fallback `true` ile TUTARSIZ, ama pratikte DB/
+    katalog kazanıyordu) - rapor her zaman `[]` dönüyordu, arayüz de bunu genel "bulunamadı" boş-
+    durum mesajıyla gösterdiğinden "gerçekten veri yok" ile ayırt edilemiyordu.**
+  - **Düzeltme**: katalog varsayılanı `"true"`ya çevrildi (özellik varsayılan AÇIK olmalı -
+    raporun var olma amacı bu); paylaşılan geliştirme DB'sindeki `company_id=1` satırı da
+    `'true'`ya güncellendi. `ReorderAlertsPage.tsx`'e parametre durumunu ayrıca okuyup, kapalıysa
+    "Bu rapor şu anda kapalı - Sistem Ayarları'ndan açabilirsiniz" şeklinde AYRI, açık bir uyarı
+    banner'ı eklendi (genel boş-durum mesajından ayrık).
+  - **Dosyalar**: `InventoryParameters.java`, `ReorderAlertsPage.tsx`.
+
+- [x] **madde 211 — Depo "Sorumlu Ad Soyad" serbest metin yerine personel listesinden seçilmeli** —
+      **KAPANDI**.
+  - `WarehouseFormPage.tsx`'teki "Sorumlu Ad Soyad" artık `OrderFormPage.tsx`'teki AYNI desenle
+    (`GET /api/users` → `AppUserLite[]` → `<select>`) aktif kullanıcı listesinden seçiliyor.
+    Backend `Warehouse.responsibleName` alanı DEĞİŞMEDİ (seçilen kullanıcının `fullName`'i yazılır,
+    FK eklenmedi - `User` entity'sinde e-posta alanı bile yok, depo iletişim bilgisinin personel
+    profilinden bağımsız kalabilmesi gerekiyordu). "Sorumlu Telefon"/"Sorumlu E-posta" bilinçli
+    olarak bağımsız, serbest-düzenlenebilir kaldı (depo hattı telefonu farklı olabilir).
+  - **Dosyalar**: `WarehouseFormPage.tsx` (backend değişikliği yok).
+
+- [x] **madde 212 — Depo adresi tek serbest-metin alanı yerine Cari/Tedarikçi'deki gibi
+      yapılandırılmış alanlar (Ülke/İl/İlçe/Mahalle/Açık Adres/Posta Kodu) olmalı** — **KAPANDI**.
+  - `Warehouse`'a `PartyAddressManager.tsx`'teki ile AYNI alan düzeni eklendi (V184 migration:
+    `address_country/city/district/neighborhood/full/postal_code`) - ama TEK adres olduğundan
+    (bir deponun birden fazla adresi olamaz) `PartyAddress`'in çoklu-adres listesi/adres-tipi/
+    varsayılan-fatura-sevkiyat modeli KOPYALANMADI, yalnızca alan-düzeni JSX'i (aynı
+    `/api/config/provinces`+`/api/config/districts` uçları, İl→İlçe kademeli seçim) tek-nesne bir
+    "Adres Bilgileri" kartına uyarlandı. Eski `address` (serbest metin) kolonu SİLİNMEDİ (geriye
+    dönük uyumluluk), mevcut içerik en-iyi-çaba `address_full`'a taşındı; formdan artık kaldırıldı.
+  - **Dosyalar**: yeni migration `V184__warehouse_structured_address.sql`, `Warehouse.java`,
+    `WarehouseDto.java`, `WarehouseController.java`, `WarehouseService.java`,
+    `WarehouseFormPage.tsx`, `web/src/api/types.ts`.
+
+- Tam test suite doğrulandı (701 test, sıfır gerçek regresyon - iki geçici "kırmızı" sonuç
+  [`PricingAdminFaz4IntegrationTest`/`PricingDocumentIntegrationFaz5IntegrationTest`] kısıtlı
+  test-heap'i nedeniyle OOM ile context yükleyemedi, yeterli heap'le ayrı çalıştırıldığında
+  ikisi de tam geçti; tek gerçek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
+  `ParameterCatalogConsistencyTest` DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

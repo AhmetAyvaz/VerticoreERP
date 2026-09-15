@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { ReorderAlertRow, Warehouse } from '../../api/types'
+import type { ReorderAlertRow, SystemParameter, Warehouse } from '../../api/types'
 import { AlertOctagon, ShoppingCart, Truck, Warehouse as WarehouseIcon, X } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
@@ -35,6 +35,10 @@ export function ReorderAlertsPage() {
   const [onWayFilter, setOnWayFilter] = useState<'ALL' | 'ON_WAY' | 'NOT_ON_WAY'>('ALL')
   // bkz. PROGRESS madde 125 bölüm 2 - özet kutuları VARSAYILAN KAPALI gelir.
   const [summaryCollapsed, setSummaryCollapsed] = useState(true)
+  // bkz. PROGRESS madde 209 - canlı bulgu: rapor `INV_CRITICAL_STOCK_ALERT_ENABLED=false` iken
+  // sessizce boş dönüyordu, kullanıcı bunu "gerçekten kritik ürün yok" sanıyordu - ayırt etmek
+  // için parametreyi ayrıca okuyup devre-dışı durumunu AÇIKÇA gösteriyoruz.
+  const [alertDisabled, setAlertDisabled] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -47,6 +51,10 @@ export function ReorderAlertsPage() {
   useEffect(() => {
     load()
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
+    apiClient.get<SystemParameter[]>('/api/settings/parameters', { params: { module: 'INVENTORY' } }).then((res) => {
+      const param = res.data.find((p) => p.paramKey === 'INV_CRITICAL_STOCK_ALERT_ENABLED')
+      setAlertDisabled(param != null && param.paramValue !== 'true')
+    })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFilters = () => {
@@ -127,6 +135,18 @@ export function ReorderAlertsPage() {
           </div>
         }
       />
+
+      {/* bkz. PROGRESS madde 209 - rapor devre dışıyken "veri yok" ile karıştırılmasın. */}
+      {alertDisabled && (
+        <div className="card" style={{ marginBottom: 'var(--space-4)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <AlertOctagon size={18} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
+          <span>
+            Bu rapor şu anda <strong>kapalı</strong> (Kritik Stok Uyarısı parametresi devre dışı) - aşağıdaki
+            liste bu yüzden boş görünüyor.{' '}
+            <Link to="/system/control-panel">Sistem Ayarları&apos;ndan açabilirsiniz.</Link>
+          </span>
+        </div>
+      )}
 
       {/* bkz. PROGRESS madde 125 / yönerge madde 1.3 - camsı ANLIK filtre barı; tablo dışında/üstünde. */}
       <div className="report-toolbar">

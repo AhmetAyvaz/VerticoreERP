@@ -149,6 +149,12 @@ public class WarehouseService {
                 request.getWarehouseType() == null ? WarehouseType.FIXED : WarehouseType.valueOf(request.getWarehouseType()));
         warehouse.setWarehouseCode(request.getWarehouseCode());
         warehouse.setAddress(request.getAddress());
+        warehouse.setAddressCountry(request.getAddressCountry());
+        warehouse.setAddressCity(request.getAddressCity());
+        warehouse.setAddressDistrict(request.getAddressDistrict());
+        warehouse.setAddressNeighborhood(request.getAddressNeighborhood());
+        warehouse.setAddressFull(request.getAddressFull());
+        warehouse.setAddressPostalCode(request.getAddressPostalCode());
         warehouse.setResponsibleName(request.getResponsibleName());
         warehouse.setResponsiblePhone(request.getResponsiblePhone());
         warehouse.setResponsibleEmail(request.getResponsibleEmail());

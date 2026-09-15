@@ -14,6 +14,13 @@ public class WarehouseDto {
     private String warehouseType;
     private String warehouseCode;
     private String address;
+    // bkz. UI/UX yeniden tasarım paketi madde 14 - yapılandırılmış depo adresi.
+    private String addressCountry;
+    private String addressCity;
+    private String addressDistrict;
+    private String addressNeighborhood;
+    private String addressFull;
+    private String addressPostalCode;
     private String responsibleName;
     private String responsiblePhone;
     private String responsibleEmail;

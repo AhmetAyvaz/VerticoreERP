@@ -173,6 +173,10 @@ export function ConsignmentSettlementPage({ direction }: { direction: 'OUT' | 'I
 
       {lines.length > 0 && (
         <div className="card">
+          <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
+            {lines.length} kalem bekliyor - {checkedLines.length} kalem seçili
+            {checkedLines.length > 0 && ` (${formatMoney(total)})`}
+          </p>
           <table className="items-table">
             <thead>
               <tr>

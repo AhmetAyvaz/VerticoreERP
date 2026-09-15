@@ -3,7 +3,9 @@ package com.serp.web;
 import com.serp.domain.inventory.ConsignmentBalance;
 import com.serp.domain.inventory.Product;
 import com.serp.repository.ConsignmentBalanceRepository;
+import com.serp.repository.CustomerRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,10 +30,50 @@ public class ConsignmentBalanceController {
 
     private final ConsignmentBalanceRepository repository;
     private final ProductRepository productRepository;
+    private final CustomerRepository customerRepository;
+    private final SupplierRepository supplierRepository;
 
-    public ConsignmentBalanceController(ConsignmentBalanceRepository repository, ProductRepository productRepository) {
+    public ConsignmentBalanceController(
+            ConsignmentBalanceRepository repository,
+            ProductRepository productRepository,
+            CustomerRepository customerRepository,
+            SupplierRepository supplierRepository) {
         this.repository = repository;
         this.productRepository = productRepository;
+        this.customerRepository = customerRepository;
+        this.supplierRepository = supplierRepository;
+    }
+
+    /** bkz. UI/UX yeniden tasarım paketi madde 1 - "Konsinye Stok Durumu" raporu: TÜM taraflardaki
+     * (parti filtresi olmadan) açık konsinye bakiyelerini ürün × parti kırılımında listeler. */
+    @GetMapping("/all")
+    public List<ConsignmentStockRowDto> allOpenBalances() {
+        Long companyId = CurrentUser.get().companyId();
+        return repository.findByCompanyIdOrderByDirectionAscPartyIdAsc(companyId).stream()
+                .filter(b -> b.getQtyOnHand() != null && b.getQtyOnHand().signum() > 0)
+                .map(this::toRowDto)
+                .toList();
+    }
+
+    private ConsignmentStockRowDto toRowDto(ConsignmentBalance b) {
+        ConsignmentStockRowDto dto = new ConsignmentStockRowDto();
+        dto.setProductId(b.getProductId());
+        dto.setDirection(b.getDirection());
+        dto.setPartyType(b.getPartyType());
+        dto.setPartyId(b.getPartyId());
+        dto.setQtyOnHand(b.getQtyOnHand());
+        Product p = productRepository.findById(b.getProductId()).orElse(null);
+        if (p != null) {
+            dto.setProductName(p.getProductName());
+            dto.setStockCode(p.getStockCode());
+            dto.setUnit(p.getUnit());
+        }
+        if ("CUSTOMER".equals(b.getPartyType())) {
+            customerRepository.findById(b.getPartyId()).ifPresent(c -> dto.setPartyName(c.getCompanyName()));
+        } else if ("SUPPLIER".equals(b.getPartyType())) {
+            supplierRepository.findById(b.getPartyId()).ifPresent(s -> dto.setPartyName(s.getCompanyName()));
+        }
+        return dto;
     }
 
     /** Bir tarafta (varsayılan CUSTOMER/OUT) bekleyen, faturalanmamış konsinye bakiyeleri. */
@@ -79,5 +121,22 @@ public class ConsignmentBalanceController {
         private BigDecimal salesVatRate;
         private BigDecimal purchasePrice;
         private BigDecimal purchaseVatRate;
+    }
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    public static class ConsignmentStockRowDto {
+        private Long productId;
+        private String productName;
+        private String stockCode;
+        private String unit;
+        /** OUT | IN */
+        private String direction;
+        /** CUSTOMER | SUPPLIER */
+        private String partyType;
+        private Long partyId;
+        private String partyName;
+        private BigDecimal qtyOnHand;
     }
 }

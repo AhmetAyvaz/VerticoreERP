@@ -643,7 +643,14 @@ export interface Warehouse {
   warehouseName: string
   warehouseType?: 'FIXED' | 'VEHICLE' | 'TRANSIT' | 'SCRAP' | 'CONSIGNMENT'
   warehouseCode?: string
+  /** @deprecated bkz. UI/UX yeniden tasarım paketi madde 14 - yapılandırılmış alanlar (addressFull vb.) yerine geçti. */
   address?: string
+  addressCountry?: string
+  addressCity?: string
+  addressDistrict?: string
+  addressNeighborhood?: string
+  addressFull?: string
+  addressPostalCode?: string
   responsibleName?: string
   responsiblePhone?: string
   responsibleEmail?: string

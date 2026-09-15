@@ -34,6 +34,28 @@ public class Warehouse {
     @Column(name = "address")
     private String address;
 
+    // bkz. UI/UX yeniden tasarım paketi madde 14 - Cari/Tedarikçi'deki AYNI yapılandırılmış
+    // adres alanları (bkz. PartyAddress.java), ama bir depoda TEK adres olduğundan çoklu-adres
+    // listesi DEĞİL, doğrudan bu entity'nin kendi alanları. Eski `address` (serbest metin)
+    // kolonu geriye dönük uyumluluk için KORUNUR, artık okuma tarafında kullanılmaz.
+    @Column(name = "address_country", length = 60)
+    private String addressCountry;
+
+    @Column(name = "address_city", length = 60)
+    private String addressCity;
+
+    @Column(name = "address_district", length = 60)
+    private String addressDistrict;
+
+    @Column(name = "address_neighborhood", length = 100)
+    private String addressNeighborhood;
+
+    @Column(name = "address_full", columnDefinition = "TEXT")
+    private String addressFull;
+
+    @Column(name = "address_postal_code", length = 10)
+    private String addressPostalCode;
+
     @Column(name = "responsible_name")
     private String responsibleName;
 

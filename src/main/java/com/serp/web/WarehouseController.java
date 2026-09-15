@@ -81,6 +81,12 @@ public class WarehouseController {
         dto.setWarehouseType(warehouse.getWarehouseType().name());
         dto.setWarehouseCode(warehouse.getWarehouseCode());
         dto.setAddress(warehouse.getAddress());
+        dto.setAddressCountry(warehouse.getAddressCountry());
+        dto.setAddressCity(warehouse.getAddressCity());
+        dto.setAddressDistrict(warehouse.getAddressDistrict());
+        dto.setAddressNeighborhood(warehouse.getAddressNeighborhood());
+        dto.setAddressFull(warehouse.getAddressFull());
+        dto.setAddressPostalCode(warehouse.getAddressPostalCode());
         dto.setResponsibleName(warehouse.getResponsibleName());
         dto.setResponsiblePhone(warehouse.getResponsiblePhone());
         dto.setResponsibleEmail(warehouse.getResponsibleEmail());
