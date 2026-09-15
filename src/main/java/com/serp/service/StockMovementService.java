@@ -154,11 +154,30 @@ public class StockMovementService {
         Product product = productRepository.findByIdForUpdate(productId).orElseThrow(
                 () -> new IllegalStateException("Urun bulunamadi: id=" + productId));
         BigDecimal newStock = product.getCurrentStock().add(delta);
-        if (delta.signum() < 0 && newStock.signum() < 0) {
+
+        // bkz. PROGRESS madde 207 - canlı bulgu: bu kontrol eskiden HER ZAMAN ürünün ŞİRKET
+        // GENELİ toplam stoğuna (product.currentStock) bakıyordu. Bir ürün birden fazla depoda
+        // bulunduğunda, TEK bir depodan (warehouseId) o depoda mevcut olandan FAZLA çekilse bile
+        // şirket geneli toplam hâlâ pozitifse BLOCK politikası hiç tetiklenmiyordu - o depo
+        // warehouse_stock.quantity'de SESSİZCE eksiye düşüyordu (canlı kanıt: 2 depoda 10'ar adet
+        // olan bir ürün, BLOCK politikasında TEK bir depodan 15 adet satışla APPROVED oldu, o depo
+        // -5'e düştü). Bu satır aynı transaction'da yukarıdaki {@code findByIdForUpdate} pessimistic
+        // lock'u ürün id'sine göre TÜM eşzamanlı çağrıları serileştirdiğinden (warehouse_stock'a
+        // TEK yazan {@link #applyQuantityDelta} çağrısı da bu kilit ALINDIKTAN SONRA, aynı
+        // metotta yapılır) race-condition'sız okunabilir. warehouse_stock satırı bu ürün+depo için
+        // hiç oluşmamışsa (yalnızca ürünün {@code currentStock} alanını doğrudan yazan eski/test
+        // kurguları gibi) geriye dönük UYUMLULUK için eski (global) davranışa düşülür.
+        BigDecimal existingWarehouseQty = warehouseId == null ? null
+                : warehouseStockRepository.findCurrentQuantity(companyId, productId, warehouseId).orElse(null);
+        boolean warehouseTracked = existingWarehouseQty != null;
+        BigDecimal checkStock = warehouseTracked ? existingWarehouseQty.add(delta) : newStock;
+
+        if (delta.signum() < 0 && checkStock.signum() < 0) {
             if (isTransitOrScrap(warehouseId)) {
                 throw new InsufficientStockException(
                         "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
-                                + productId + ", mevcut=" + product.getCurrentStock() + ", talep edilen dusum=" + delta.abs());
+                                + productId + ", mevcut=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
+                                + ", talep edilen dusum=" + delta.abs());
             }
             // bkz. PROGRESS madde 135 ([TC-DEPO-004]) + test.md FP-01 - depo-bazlı ezme tek kod yolu:
             // ParameterResolver WAREHOUSE-scope parameter_value > şirket parametresi > katalog varsayılanı.
@@ -172,14 +191,18 @@ public class StockMovementService {
                     today, "ALLOW");
             if ("BLOCK".equals(policy)) {
                 throw new InsufficientStockException(
-                        "Stok yetersiz, islem engellendi: urun id=" + productId + ", mevcut=" + product.getCurrentStock()
+                        "Stok yetersiz, islem engellendi: urun id=" + productId
+                                + ", mevcut=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
+                                + (warehouseTracked ? " (depo id=" + warehouseId + ")" : "")
                                 + ", talep edilen dusum=" + delta.abs());
             }
             if ("WARN_AND_ALLOW".equals(policy)) {
                 // bkz. PROGRESS madde 131 (test.md GAP-06) - eksiye düşülüyor ama iz bırakılıyor.
                 warnAndAllowChannelService.warn(companyId, "NEGATIVE_STOCK_WARN",
-                        "Stok eksiye düştü: urun id=" + productId + ", eski=" + product.getCurrentStock()
-                                + ", yeni=" + newStock, "Product", productId, null);
+                        "Stok eksiye düştü: urun id=" + productId
+                                + (warehouseTracked ? " (depo id=" + warehouseId + ")" : "")
+                                + ", eski=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
+                                + ", yeni=" + checkStock, "Product", productId, null);
             }
         }
         product.setCurrentStock(newStock);

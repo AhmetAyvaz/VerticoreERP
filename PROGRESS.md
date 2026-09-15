@@ -5005,6 +5005,53 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     DB-durumu farkı + kısıtlı test-heap'i nedeniyle OOM ile context yükleyemeyen
     `EdefterJobF2IntegrationTest`/`EdefterSigningF7IntegrationTest` - yeterli heap'le ayrı
     çalıştırıldığında ikisi de tam (9/9, 5/5) geçti).
+- [x] **madde 207 — bug-hunting fork'u (36. tur): `INV_ALLOW_NEGATIVE_STOCK=BLOCK` politikası
+      HER ZAMAN ürünün ŞİRKET GENELİ toplam stoğuna (`products.current_stock`) bakıyordu, o
+      hareketin GERÇEKTE hangi DEPODAN yapıldığına değil - bir ürün birden fazla depoda
+      bulunduğunda TEK bir depodan o depoda fiilen mevcut olandan FAZLA çekilse bile şirket
+      geneli toplam hâlâ pozitifse BLOCK politikası hiç tetiklenmiyor, o depo
+      `warehouse_stock.quantity`'de SESSİZCE eksiye düşüyordu** — **KAPANDI**.
+  - **BUG (CİDDİ, mimari) — `StockMovementService.adjustProductStock` (satır ~153), `newStock =
+    product.getCurrentStock().add(delta)` ile hesaplanan GLOBAL toplamı kontrol ediyordu;
+    `warehouseId` yalnızca (1) TRANSIT/SCRAP depo tipi kontrolü, (2) `INV_ALLOW_NEGATIVE_STOCK`
+    parametresinin WAREHOUSE-scope override'ını ÇÖZMEK, (3) hareketten SONRA `warehouse_stock`
+    tablosunu güncellemek için kullanılıyordu - kontrolün KENDİSİ hiçbir zaman o depodaki gerçek
+    kalan miktara bakmıyordu. `warehouse_stock` tablosu (madde 131 GAP-07/LOGIC-19, V100) gerçek
+    depo-bazlı bakiyeyi tutmak için eklenmiş ve o zamandan beri (madde 199-202 dahil) doğru
+    tutulduğu defalarca doğrulanmıştı, ama negatif-stok BLOCK/WARN_AND_ALLOW kontrolü hiç bu
+    tabloya taşınmamıştı - PROGRESS.md §256'daki eski "bilinçli kapsam sınırlaması" notu (depo
+    bazlı GERÇEK bakiye yoktu döneminden) `warehouse_stock` eklendikten sonra GÜNCELLENMEMİŞ,
+    yürürlükte kalan bir mimari boşluk haline gelmişti. Etki tüm çıkış yollarını kapsar (Satış
+    Faturası, İrsaliye, Stok Fişi/SCRAP/TRANSFER/CONSIGNMENT/COUNT_DIFF, WMS, Van Satış -
+    hepsi `StockMovementService.recordOut`/`adjustProductStock` üzerinden geçer).
+  - **Canlı kanıt**: yeni ürün (id=44051) iki depoya (id=1, id=3) `OPENING` stok fişiyle 10'ar
+    adet (toplam 20) girildi; `INV_ALLOW_NEGATIVE_STOCK=BLOCK` yapıldı; depo id=3'ten doğrudan
+    (siparişsiz) 15 adetlik Satış Faturası oluşturulup onaylandı (`POST /api/sales/invoices/9290/
+    approve`) → **RED YOK, `status=APPROVED`**. `SELECT quantity FROM warehouse_stock WHERE
+    product_id=44051 AND warehouse_id=3` → **`-5.000`** (fiilen 10 varken 15 çekildi, depo eksiye
+    düştü), `products.current_stock` ise `5` (20-15, hâlâ pozitif göründüğü için kontrol hiç
+    tetiklenmedi). Test verisi temizlendi: fatura `cancel-before-gib` ile iptal edildi (stok
+    otomatik geri yüklendi, depo 3 tekrar 10'a döndü), iki `OPENING` fişi iptal edildi, ürün
+    pasifleştirildi, `INV_ALLOW_NEGATIVE_STOCK` `ALLOW`'a geri alındı.
+  - **Düzeltme**: `adjustProductStock`, ürün satırını (mevcut pessimistic write kilidiyle) kilitledikten
+    HEMEN SONRA `warehouseId` verilmişse `WarehouseStockRepository#findCurrentQuantity` ile o
+    ürün+depo için GERÇEK mevcut miktarı okur (`warehouse_stock`'a TEK yazan `applyQuantityDelta`
+    çağrısı AYNI metotta, AYNI kilit altında yapıldığından bu okuma race-condition'sız); satır
+    zaten TAKİP EDİLİYORSA (en az bir önceki hareketten satır varsa) BLOCK/WARN_AND_ALLOW
+    kontrolü GERÇEK depo bazlı kalan miktara göre yapılır. Satır hiç oluşmamışsa (ör. testlerin
+    doğrudan `product.currentStock` yazdığı eski kurgular, ya da bu depoda hiç hareket
+    görmemiş bir ürün) geriye dönük UYUMLULUK için eski (global) davranışa düşülür - davranış
+    DEĞİŞMEZ, regresyon riski bu şekilde ortadan kalkar (bkz. `Madde184KitComponentTest`'in
+    doğrudan `setCurrentStock` yazan kurgusu, testte AYRICA doğrulandı).
+  - Yeni test (`Madde207PerWarehouseNegativeStockBlockTest`, 2 senaryo): iki depoda 10'ar adet
+    olan bir üründe BLOCK politikasında bir depodan 15 adetlik çıkışın reddedildiği (o depo/şirket
+    toplamı DEĞİŞMEDEN) ve AYNI depodan yeterli (8/10) miktarın sorunsuz çekildiği; ayrıca
+    `warehouse_stock` satırı hiç yokken (doğrudan `currentStock` yazılan eski kurgu) eski global
+    davranışın KORUNDUĞU. Tam test suite doğrulandı (698 test, sıfır gerçek regresyon - tek
+    "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı, bu turda `INV_ALLOW_NEGATIVE_STOCK`'un canlı testte geçici BLOCK'a alınıp
+    testin BAŞLANGIÇTAKİ orijinal değeri olan `ALLOW`'a geri döndürülmesinden kaynaklanıyor -
+    katalog varsayılanı `WARN_AND_ALLOW` ile DB'deki `ALLOW` zaten bu turdan ÖNCE de farklıydı).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
