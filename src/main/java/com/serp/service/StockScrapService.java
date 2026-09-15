@@ -43,12 +43,13 @@ public class StockScrapService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final StockCostService stockCostService;
     private final SystemParameterService systemParameterService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public StockScrapService(StockScrapRepository repository, StockScrapItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             FinanceJournalPostingService financeJournalPostingService,
             DocumentNumberGenerator documentNumberGenerator, StockCostService stockCostService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService, WarehouseLocationService warehouseLocationService) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -57,6 +58,7 @@ public class StockScrapService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.stockCostService = stockCostService;
         this.systemParameterService = systemParameterService;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     public List<StockScrapDocument> list(Long companyId) {
@@ -103,6 +105,13 @@ public class StockScrapService {
             itemRepository.save(it);
             stockMovementService.recordOut(companyId, it.getProductId(), doc.getWarehouseId(),
                     StockMovementType.FIRE_ZAYI, saved.getId(), it.getQuantity(), it.getUnitCost());
+            // bkz. PROGRESS madde 201 - canlı bulgu (bug-hunting fork'u, 29. tur): madde 171'in
+            // kurduğu "her stok hareketinin yanında stock_by_location de güncellenir" deseni bu
+            // serviste hiç uygulanmamıştı - lokasyon takipli bir depoda Fire/Zayi/İmha sonrası
+            // GENEL lokasyon bakiyesi kalıcı, düzeltilemez şekilde fazla kalıyordu (bu serviste
+            // hiç iptal/ters-kayıt metodu da yok).
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, doc.getWarehouseId(), it.getProductId(), it.getQuantity().negate());
         }
 
         String expenseAccount = systemParameterService.getString(companyId, "INV_SCRAP_EXPENSE_ACCOUNT", DEFAULT_EXPENSE_ACCOUNT);

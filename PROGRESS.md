@@ -4813,6 +4813,32 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
     DB-durumu farkı).
 
+- [x] **madde 201 — bug-hunting fork'u (29. tur): `StockScrapService` ve
+      `VehicleReconciliationService`, madde 171'in kurduğu `stock_by_location` senkronizasyon
+      desenini hiç uygulamıyordu** — **KAPANDI**.
+  - **BUG (ORTA) — İki serviste `stockMovementService.recordIn/recordOut` çağrılarının yanında
+    `warehouseLocationService.adjustBalanceIfLocationRequired(...)` HİÇ çağrılmıyordu.**
+    `StockScrapService` (Fire/Zayi/İmha, `@Deprecated POST /api/inventory/scrap` - madde 137'nin
+    birleşik Stok Fişi konsoluna göre kullanımdan kaldırıldı ama geriye dönük uyumluluk için canlı
+    ve tamamen erişilebilir bırakıldı) hiç `WarehouseLocationService` enjekte etmiyordu; bu
+    serviste AYRICA hiçbir iptal/ters-kayıt metodu da yoktu, dolayısıyla sapma KALICI ve
+    düzeltilemezdi. Canlı kanıt (fork): lokasyon takipli depoda (id=16871) 10 birim doğru yoldan
+    (Stok Fişi) eklendi (`stock_by_location` GENEL=10, doğru), ardından 5 birim eski `/scrap`
+    uç noktasıyla fire edildi → `current_stock`/`warehouse_stock` doğru 5'e düştü AMA
+    `stock_by_location` GENEL hâlâ 10 kaldı (5 birimlik kalıcı hayalet fazlalık). Aynı yapısal
+    boşluk `VehicleReconciliationService`'de de (araç mutabakat düzeltmesi, her iki yön - fazla/
+    eksik) bulundu ve simetrik olarak kapatıldı (canlı DB'de o an lokasyon takipli depoya bağlı
+    bir araç olmadığından bu ikinci servis testle doğrulandı, canlı curl ile değil - kod yolu
+    birebir aynı, kanıtlanmış desen).
+  - **Düzeltme**: Her iki servise `WarehouseLocationService` enjekte edilip ilgili
+    `recordIn`/`recordOut` çağrılarının hemen yanına `adjustBalanceIfLocationRequired(...)`
+    eklendi - diğer servislerdeki AYNI, zaten kanıtlanmış desen.
+  - Yeni test (`Madde201ScrapAndVehicleReconLocationSyncTest`, 3 senaryo): lokasyon takipli depoda
+    Fire/Zayi/İmha sonrası GENEL lokasyon bakiyesinin doğru düştüğü; araç mutabakatının hem eksik
+    hem fazla yönünde GENEL lokasyon bakiyesinin doğru senkronize olduğu. Tam test suite
+    doğrulandı (690 test, sıfır gerçek regresyon - tek "kırmızı" sonuç madde 199'dan beri bilinen,
+    kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

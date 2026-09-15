@@ -30,18 +30,21 @@ public class VehicleReconciliationService {
     private final StockMovementService stockMovementService;
     private final ProductRepository productRepository;
     private final StockLotService stockLotService;
+    private final WarehouseLocationService warehouseLocationService;
 
     public VehicleReconciliationService(
             VehicleRepository vehicleRepository,
             VehicleReconciliationRepository vehicleReconciliationRepository,
             StockMovementService stockMovementService,
             ProductRepository productRepository,
-            StockLotService stockLotService) {
+            StockLotService stockLotService,
+            WarehouseLocationService warehouseLocationService) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleReconciliationRepository = vehicleReconciliationRepository;
         this.stockMovementService = stockMovementService;
         this.productRepository = productRepository;
         this.stockLotService = stockLotService;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     @Transactional
@@ -85,6 +88,11 @@ public class VehicleReconciliationService {
             stockMovementService.recordOut(
                     companyId, productId, vehicle.getWarehouseId(), StockMovementType.ARAC_MUTABAKAT_DUZELTME,
                     saved.getId(), discrepancy.abs(), null);
+            // bkz. PROGRESS madde 201 - canlı bulgu (bug-hunting fork'u, 29. tur): madde 171'in
+            // deseni bu serviste de hiç uygulanmamıştı - lokasyon takipli araç deposunda mutabakat
+            // düzeltmesi sonrası GENEL lokasyon bakiyesi kalıcı şekilde senkron dışı kalıyordu.
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, vehicle.getWarehouseId(), productId, discrepancy.abs().negate());
             // Eksik miktarın HANGİ partiden kaynaklandığı bilinmiyor (mutabakat üründen belirli bir
             // parti izlemez) - FEFO ile düşülür, İrsaliye/Fatura'daki AYNI "seçilmezse FEFO" ilkesi.
             if (stockLotService.isTracked(product)) {
@@ -106,6 +114,9 @@ public class VehicleReconciliationService {
             stockMovementService.recordIn(
                     companyId, productId, vehicle.getWarehouseId(), StockMovementType.ARAC_MUTABAKAT_DUZELTME,
                     saved.getId(), discrepancy.abs(), null);
+            // bkz. PROGRESS madde 201 - yukarıdaki recordOut dalıyla simetrik.
+            warehouseLocationService.adjustBalanceIfLocationRequired(
+                    companyId, vehicle.getWarehouseId(), productId, discrepancy.abs());
         }
 
         return saved;
