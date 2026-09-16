@@ -110,6 +110,21 @@ export const CONDITION_FIELDS: Record<string, ConditionFieldDef> = {
       { value: 'VAN_SALES', label: 'Sıcak Satış' },
     ],
   },
+  // bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - POS_RECEIPT_POSTED'ın bileşen (kasa)
+  // hesabı artık Java'da gizli bir parametreyle DEĞİL, bu koşula göre AYRI kurallarla seçiliyor
+  // (bkz. PosReceiptService.java - extraFields.pos_leg_method). `payment_method` alanıyla
+  // İSİM ÇAKIŞMASI olmasın diye BİLEREK farklı bir key (Tahsilat/Ödeme'nin kendi enum'u DEĞİL).
+  pos_leg_method: {
+    label: 'Ödeme Aracı (POS Bileşeni)',
+    type: 'enum',
+    options: [
+      { value: 'NAKIT', label: 'Nakit' },
+      { value: 'KREDI_KARTI', label: 'Kredi Kartı' },
+      { value: 'YEMEK_CEKI', label: 'Yemek Çeki' },
+      { value: 'HEDIYE_CEKI', label: 'Hediye Çeki' },
+      { value: 'HAVALE', label: 'Havale' },
+    ],
+  },
   net_total: { label: 'Net Tutar', type: 'number' },
   vat_total: { label: 'KDV Tutarı', type: 'number' },
   grand_total: { label: 'Genel Toplam', type: 'number' },
@@ -147,33 +162,35 @@ export const SIDE_LABELS: Record<string, string> = {
   CREDIT: 'Alacak',
 }
 
-/** bkz. backend AccountCodeResolver.java'nın GERÇEKTEN desteklediği 2 token (bkz.
- * DefaultCashAccountTokenStrategy/DefaultPaymentAccountTokenStrategy) - başka bir değişken
- * İCAT EDİLMEDİ, motor SADECE bu ikisini çözümleyebiliyor. */
+/** bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - bu liste Yevmiye Otomasyonu ekranında
+ * "Hesap Kodu" seçilirken gösteriliyor; bu ekranı kullanan bir MUHASEBECİ, yazılımcı değil - bu
+ * yüzden `label` alanlarında artık `{TOKEN}` kod adı GÖSTERİLMİYOR, yalnızca düz Türkçe açıklama
+ * var (`code` alanı DEĞİŞMEDİ - kural satırına yazılan gerçek değer hâlâ bu). Her satırın hangi
+ * "Hesap Bağlantısı" ekranından ayarlandığı açıkça belirtilir - kullanıcı bir hesabı sabit bir
+ * değere çevirmek isterse nereye bakacağını bilir. */
 export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
-  { code: '{DEFAULT_CASH_ACCOUNT}', label: '{DEFAULT_CASH_ACCOUNT} - Varsayılan Kasa/Banka (Satış)' },
-  { code: '{DEFAULT_PAYMENT_ACCOUNT}', label: '{DEFAULT_PAYMENT_ACCOUNT} - Varsayılan Ödeme Hesabı (Alış)' },
+  { code: '{DEFAULT_CASH_ACCOUNT}', label: 'Varsayılan Kasa/Banka (Satış) — Parametreler\'den ayarlanır, satış kanalına göre değişir' },
+  { code: '{DEFAULT_PAYMENT_ACCOUNT}', label: 'Varsayılan Ödeme Hesabı (Alış) — Parametreler\'den ayarlanır' },
   // bkz. PROGRESS madde 114 bölüm 4 - işleme özgü (kullanıcının SEÇTİĞİ kart) hesap token'ları.
-  { code: '{PARTY_ACCOUNT}', label: '{PARTY_ACCOUNT} - Cari Hesabı (120.01 / 320.01)' },
+  { code: '{PARTY_ACCOUNT}', label: 'Cari Hesabı — Otomatik, Cari Hesap Bağlantısı\'ndan her müşteri/tedarikçiye göre ayarlanır' },
   // bkz. "Hesap Eşleştirme Kuralları" Faz 1 - {PARTY_ACCOUNT} ile İSİM ÇAKIŞMASI olmaması için
   // farklı isimlendirildi (o token extraFields'tan sabit bir değer okur, bunlar Hesap Eşleştirme
   // Kuralları ekranındaki Cari/Cari Grubu tanımına göre GERÇEKTEN cariye özel hesaba yönlendirir).
-  { code: '{PARTY_OVERRIDE_ACCOUNT_120}', label: '{PARTY_OVERRIDE_ACCOUNT_120} - Cari/Cari Grubu Eşleştirmesi (Alıcılar, varsayılan 120.01)' },
-  { code: '{PARTY_OVERRIDE_ACCOUNT_320}', label: '{PARTY_OVERRIDE_ACCOUNT_320} - Cari/Cari Grubu Eşleştirmesi (Satıcılar, varsayılan 320.01)' },
-  { code: '{SELECTED_CASH_ACCOUNT}', label: '{SELECTED_CASH_ACCOUNT} - Seçilen Kasa/Banka/POS Kartı' },
-  { code: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT}', label: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT} - POS Komisyon Gideri' },
-  { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: '{SELECTED_COMMISSION_VAT_ACCOUNT} - POS Komisyon KDV' },
-  { code: '{BANK_FEE_EXPENSE_ACCOUNT}', label: '{BANK_FEE_EXPENSE_ACCOUNT} - Banka Masrafı Gideri (770.03)' },
-  { code: '{BANK_FEE_VAT_ACCOUNT}', label: '{BANK_FEE_VAT_ACCOUNT} - Banka Masrafı KDV (191.xx)' },
+  { code: '{PARTY_OVERRIDE_ACCOUNT_120}', label: 'Cari Hesabı (Alıcılar) — Otomatik, Cari Hesap Bağlantısı\'ndan ayarlanır, varsayılan 120.01' },
+  { code: '{PARTY_OVERRIDE_ACCOUNT_320}', label: 'Cari Hesabı (Satıcılar) — Otomatik, Cari Hesap Bağlantısı\'ndan ayarlanır, varsayılan 320.01' },
+  { code: '{SELECTED_CASH_ACCOUNT}', label: 'Seçilen Kasa/Banka/POS Kartının Hesabı — işlem anında kullanıcının seçtiği kart' },
+  { code: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT}', label: 'POS Komisyon Gideri — seçilen POS kartının Banka/Kasa Hesap Bağlantısı\'ndaki komisyon gider kodu' },
+  { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: 'POS Komisyon KDV\'si — seçilen POS kartının Banka/Kasa Hesap Bağlantısı\'ndaki komisyon KDV kodu' },
+  { code: '{BANK_FEE_VAT_ACCOUNT}', label: 'Banka Masrafı KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndaki 191 oranına göre ayarlanır' },
   // bkz. PROGRESS madde 115 QA (FINDING-26) - Dinamik KDV alt-hesap yönlendirmesi: belgenin
   // kalemlerindeki KDV oranına göre (.00/.01/.10/.20) motor otomatik böler. Kırılım yoksa
   // güvenli fallback ".01". Çok-oranlı fatura → matris matrah/KDV kaydı.
-  { code: '{VAT_SUBACCOUNT_600}', label: '{VAT_SUBACCOUNT_600} - Yurtiçi Satışlar (KDV oranına göre 600.xx)' },
-  { code: '{VAT_SUBACCOUNT_391}', label: '{VAT_SUBACCOUNT_391} - Hesaplanan KDV (oranına göre 391.xx)' },
-  { code: '{VAT_SUBACCOUNT_153}', label: '{VAT_SUBACCOUNT_153} - Ticari Mallar (KDV oranına göre 153.xx)' },
-  { code: '{VAT_SUBACCOUNT_191}', label: '{VAT_SUBACCOUNT_191} - İndirilecek KDV (oranına göre 191.xx)' },
-  { code: '{VAT_SUBACCOUNT_610}', label: '{VAT_SUBACCOUNT_610} - Satıştan İadeler (KDV oranına göre 610.xx)' },
-  { code: '{SPECIAL_TAX_SUBACCOUNT_360}', label: '{SPECIAL_TAX_SUBACCOUNT_360} - ÖTV/ÖİV Karşılığı Borçlar (tanıma göre 360.xx, varsayılan 360.05)' },
+  { code: '{VAT_SUBACCOUNT_600}', label: 'Yurtiçi Satışlar KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (600.xx)' },
+  { code: '{VAT_SUBACCOUNT_391}', label: 'Hesaplanan KDV — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (391.xx)' },
+  { code: '{VAT_SUBACCOUNT_153}', label: 'Ticari Mallar KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (153.xx)' },
+  { code: '{VAT_SUBACCOUNT_191}', label: 'İndirilecek KDV — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (191.xx)' },
+  { code: '{VAT_SUBACCOUNT_610}', label: 'Satıştan İadeler KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (610.xx)' },
+  { code: '{SPECIAL_TAX_SUBACCOUNT_360}', label: 'ÖTV/ÖİV Karşılığı Borçlar — Otomatik, Vergi Hesap Bağlantısı\'ndaki ÖTV tanımına göre ayarlanır, varsayılan 360.05' },
 ]
 
 /** bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - her `AmountBasis`in

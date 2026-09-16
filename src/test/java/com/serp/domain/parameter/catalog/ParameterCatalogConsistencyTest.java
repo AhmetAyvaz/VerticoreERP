@@ -147,8 +147,9 @@ class ParameterCatalogConsistencyTest {
     @Test
     void everyFamilyKeyExampleSynthesizesConsistently() {
         // aile örnekleri: sentezlenen tanım kendi validator'ından geçmeli
-        List<String> samples = List.of(
-                "POS_ACCT_NAKIT", "HR_DISABILITY_DEDUCTION_1", "HR_SGK_INCENTIVE_5510_RATE");
+        // bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" (PROGRESS madde 230) - POS_ACCT_
+        // ailesi kaldırıldı (artık hiçbir kod tarafından okunmuyor, bkz. ParameterFamily.java).
+        List<String> samples = List.of("HR_DISABILITY_DEDUCTION_1", "HR_SGK_INCENTIVE_5510_RATE");
         for (String key : samples) {
             ParameterDefinition def = ParameterCatalog.byKey(key).orElseThrow(
                     () -> new AssertionError("aile sentezi başarısız: " + key));

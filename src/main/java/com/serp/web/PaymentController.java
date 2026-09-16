@@ -10,6 +10,7 @@ import com.serp.domain.finance.FinancePaymentType;
 import com.serp.domain.finance.Payment;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.engine.PostingContext;
+import com.serp.engine.VatRateAccountRouter;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
@@ -77,6 +78,7 @@ public class PaymentController {
     private final NumeratorService numeratorService;
     private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
     private final AccountMappingResolverService accountMappingResolverService;
+    private final VatRateAccountRouter vatRateAccountRouter;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -95,9 +97,11 @@ public class PaymentController {
             JournalPostingService journalPostingService,
             NumeratorService numeratorService,
             com.serp.service.AccountingPeriodLockService accountingPeriodLockService,
-            AccountMappingResolverService accountMappingResolverService) {
+            AccountMappingResolverService accountMappingResolverService,
+            VatRateAccountRouter vatRateAccountRouter) {
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.accountMappingResolverService = accountMappingResolverService;
+        this.vatRateAccountRouter = vatRateAccountRouter;
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -491,8 +495,14 @@ public class PaymentController {
         extra.put("selected_account_code", account.getAccountCode());
         extra.put("commission_expense_account_code", account.getCommissionExpenseAccountCode());
         extra.put("commission_vat_account_code", account.getCommissionVatAccountCode());
-        extra.put("bank_fee_expense_account_code", "770.03");
-        extra.put("bank_fee_vat_account_code", "191." + vatRateSuffix(c.bankFeeVatRate));
+        // bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - banka masrafı gider hesabı artık
+        // {BANK_FEE_EXPENSE_ACCOUNT} token'ı DEĞİL, ilgili kural satırına yazılmış gerçek bir
+        // hesap kodu (770.03) - Java tarafında hiçbir değer üretmiyoruz.
+        // Banka masrafı KDV'si hâlâ orana göre değişiyor - kendi yerel formülü yerine artık
+        // Vergi Hesap Bağlantısı'ndaki 191 tabanı override'ını da soran AYNI mekanizmayı
+        // (VatRateAccountRouter) kullanıyor - tanımlı override yoksa AYNI eski formüle düşer.
+        extra.put("bank_fee_vat_account_code",
+                vatRateAccountRouter.resolveAccountForBaseAndRate(companyId, "191", c.bankFeeVatRate));
         // tutarlar (amount_basis çözümü)
         extra.put("gross_amount", gross);
         extra.put("net_cash_amount", c.cashDelta.abs());
@@ -575,13 +585,6 @@ public class PaymentController {
         return bookedTl;
     }
 
-    /** bkz. GOREV bolum 5 - KDV oran-bazli ALT_HESAP kodlamasi (191.01=%1, 191.10=%10,
-     * 191.20=%20 - bkz. PROGRESS.md madde 61 "391/191 celiskisi" notuyla AYNI oran-kodlama
-     * kuralinin burada da uygulanmasi). */
-    private String vatRateSuffix(BigDecimal ratePercent) {
-        int rate = ratePercent == null ? 20 : ratePercent.setScale(0, RoundingMode.HALF_UP).intValue();
-        return String.format("%02d", rate);
-    }
 
     private BigDecimal resolveCashDelta(Payment payment) {
         // Orijinal islemde uygulanmis GERCEK delta'yi geri turetir (cashDelta ayri

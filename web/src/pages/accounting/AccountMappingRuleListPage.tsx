@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { usePartyGroups, partyGroupLabel } from '../../hooks/usePartyGroups'
+import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useNotification } from '../../layout/NotificationContext'
 
 const PARTY_TYPE_LABEL: Record<string, string> = { CUSTOMER: 'Müşteri', SUPPLIER: 'Tedarikçi' }
@@ -120,6 +121,7 @@ export function AccountMappingRuleListPage() {
         Bir cari ya da cari grubu için özel bir hesap kodu tanımlar - tanımlamazsanız hiçbir şey
         değişmez (satış/alış faturaları bugünkü gibi 120.01/320.01'e yazılmaya devam eder).
       </p>
+      <UnmatchedPartyDefaultsSection accounts={accounts} />
       <DataTable
         rows={rows}
         columns={columns}
@@ -278,5 +280,75 @@ function AccountMappingRuleForm({
         </button>
       </div>
     </form>
+  )
+}
+
+/** bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" Bölüm E - `FX_REVAL_AR_ACCOUNT`/
+ * `FX_REVAL_AP_ACCOUNT` (Kur Değerlemesi'nde bu cari için özel bir eşleştirme YOKSA düşülecek
+ * varsayılan hesap) eskiden genel Sistem Kontrol Paneli'nde gömülüydü - anlamı tam olarak bu
+ * sayfanın konusu olduğundan artık buraya taşındı. `useSystemSettings()` uygulamanın PAYLAŞILAN
+ * parametre önbelleği (bkz. SystemSettingsContext.tsx) - SystemControlPanelPage'in
+ * `onSaveParam`'ıyla AYNI "yoksa materialize et, sonra PUT" deseni. */
+function UnmatchedPartyDefaultsSection({ accounts }: { accounts: ChartOfAccount[] }) {
+  const { parameters, getParam, refresh } = useSystemSettings()
+  const { showNotification } = useNotification()
+  const [arAccount, setArAccount] = useState('')
+  const [apAccount, setApAccount] = useState('')
+
+  useEffect(() => {
+    setArAccount(getParam('FX_REVAL_AR_ACCOUNT', '120.01') ?? '120.01')
+    setApAccount(getParam('FX_REVAL_AP_ACCOUNT', '320.01') ?? '320.01')
+  }, [parameters]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async (paramKey: string, value: string) => {
+    try {
+      if (!parameters.some((p) => p.paramKey === paramKey)) {
+        await apiClient.post('/api/settings/parameters', { paramKey })
+      }
+      await apiClient.put(`/api/settings/parameters/${paramKey}`, { value })
+      await refresh()
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Varsayılan hesap güncellendi.' })
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e.response?.data?.message ?? 'Varsayılan hesap kaydedilemedi.' })
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: '1rem' }}>
+      <strong>Eşleşmeyen cariler hangi hesaba yazılsın?</strong>
+      <p className="form-hint" style={{ marginTop: '0.25rem' }}>
+        Bu iki hesap yalnızca Kur Değerlemesi'nde kullanılır: bir cari için yukarıdaki tabloda
+        özel bir eşleştirme TANIMLI DEĞİLSE, kambiyo kârı/zararı bu varsayılan hesaba yazılır.
+      </p>
+      <div className="form-grid-2" style={{ marginTop: '0.5rem' }}>
+        <label>
+          Alıcılar (Müşteri) Varsayılanı
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={arAccount}
+            onChange={(code) => {
+              setArAccount(code)
+              save('FX_REVAL_AR_ACCOUNT', code)
+            }}
+            placeholder="Hesap planından bir hesap seçin..."
+          />
+        </label>
+        <label>
+          Satıcılar (Tedarikçi) Varsayılanı
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={apAccount}
+            onChange={(code) => {
+              setApAccount(code)
+              save('FX_REVAL_AP_ACCOUNT', code)
+            }}
+            placeholder="Hesap planından bir hesap seçin..."
+          />
+        </label>
+      </div>
+    </div>
   )
 }

@@ -134,6 +134,17 @@ public class VatRateAccountRouter {
         };
     }
 
+    /** bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - {@link #route}'un KULLANDIĞI (taban,
+     * oran) → hesap çözümlemesini, bir posting_rule satırından GEÇMEDEN, doğrudan çağırabilmek
+     * için küçük bir dışa açık kapı. {@code PostingRuleEngine}/{@code route()} akışına
+     * DOKUNULMUYOR - bu yalnızca banka masrafı KDV'si gibi, KENDİ formülünü kural motorunun
+     * DIŞINDA hesaplayan çağıranların (bkz. {@code PaymentController}) AYNI override-önce-
+     * formüle-sonra mantığını (Vergi Hesap Bağlantısı'ndaki override'lar dahil) tekrarlamak
+     * yerine yeniden kullanmasını sağlar. */
+    public String resolveAccountForBaseAndRate(Long companyId, String baseCode, BigDecimal ratePercent) {
+        return resolveRateAccount(companyId, baseCode, ratePercent, accountCodesOf(companyId));
+    }
+
     /** bkz. "Hesap Eşleştirme Kuralları" - KDV Oranı × Taban Bazlı Hesap Yönlendirmesi - ÖNCE bu
      * (taban, oran) için şirket-bazlı bir override tanımlı mı bakılır (Cari/ÖTV ile AYNI desen);
      * yoksa/geçersizse {@link VatSubAccounts} formülüne (mevcut, DEĞİŞMEYEN davranış) düşülür;

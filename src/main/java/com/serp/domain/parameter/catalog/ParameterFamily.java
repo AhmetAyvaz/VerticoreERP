@@ -46,12 +46,6 @@ public final class ParameterFamily {
     }
 
     public static final List<FamilyDefinition> ALL = List.of(
-        new FamilyDefinition("POS_ACCT_", "", ParameterModule.SALES, STRING, "108.01", null,
-                "POS {} Tahsilat Hesabı",
-                "POS ödeme yöntemi ({}) için tahsilatın işleneceği TDHP hesabı.",
-                CatalogRegex.ACCOUNT_CODE, null, null,
-                List.of("service.PosReceiptService (dinamik: \"POS_ACCT_\" + yontem)")),
-
         new FamilyDefinition("HR_DISABILITY_DEDUCTION_", "", ParameterModule.HR, DECIMAL, "0", "TL",
                 "Engellilik İndirimi (Derece {})",
                 "GVK 31: engellilik derecesine ({}) göre aylık gelir vergisi matrahından indirim tutarı.",

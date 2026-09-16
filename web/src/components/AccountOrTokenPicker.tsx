@@ -136,7 +136,7 @@ export function AccountOrTokenPicker({
             )}
             {filteredTokens.length > 0 && (
               <>
-                <div className="account-picker-optgroup">Sistem Değişkenleri</div>
+                <div className="account-picker-optgroup">Otomatik Belirlenen Hesaplar</div>
                 {filteredTokens.map((t) => (
                   <div key={t.code} className="searchable-select-option" onMouseDown={(e) => { e.preventDefault(); select(t.code) }}>
                     {t.label}

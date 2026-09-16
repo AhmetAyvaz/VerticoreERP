@@ -14,8 +14,6 @@ final class SalesParameters {
 
     private SalesParameters() {}
 
-    private static final String POS_ACCT_CONSUMER = "service.PosReceiptService (dinamik: \"POS_ACCT_\" + yontem)";
-
     static final List<ParameterDefinition> LIST = List.of(
         of("MEAL_TICKET_COMMISSION_EXPENSE_ACCOUNT", SALES, STRING, "653.02").title("Yemek Çeki Komisyon Gider Hesabı")
             .regex(CatalogRegex.ACCOUNT_CODE).desc("Yemek çeki firması komisyon gideri TDHP hesabı.")
@@ -29,17 +27,6 @@ final class SalesParameters {
             .regex(CatalogRegex.INT_CSV)
             .desc("Sipariş kalemlerinde kabul edilen KDV oranları (virgülle ayrık). Liste dışı oran girilirse kaydedilmez.")
             .consumedBy("service.OrderReferenceValidator").build(),
-
-        of("POS_ACCT_NAKIT", SALES, STRING, "100.01").title("POS Nakit Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("POS nakit tahsilat TDHP hesabı.").consumedBy(POS_ACCT_CONSUMER).build(),
-        of("POS_ACCT_KREDI_KARTI", SALES, STRING, "108.01").title("POS Kredi Kartı Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("POS kredi kartı slip TDHP hesabı.").consumedBy(POS_ACCT_CONSUMER).build(),
-        of("POS_ACCT_YEMEK_CEKI", SALES, STRING, "108.02").title("POS Yemek Çeki Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("POS yemek çeki/kartı TDHP hesabı.").consumedBy(POS_ACCT_CONSUMER).build(),
-        of("POS_ACCT_HEDIYE_CEKI", SALES, STRING, "108.03").title("POS Hediye Çeki Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("POS hediye çeki TDHP hesabı.").consumedBy(POS_ACCT_CONSUMER).build(),
-        of("POS_ACCT_HAVALE", SALES, STRING, "102.01").title("POS Havale Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("POS havale/EFT tahsilat TDHP hesabı.").consumedBy(POS_ACCT_CONSUMER).build(),
 
         of("POS_ALLOW_PRICE_CHANGE", SALES, BOOLEAN, "false").title("Kasiyer Fiyat Değiştirebilir mi?")
             .desc("POS Terminali'nde kasiyer, sepete eklenen bir ürünün birim fiyatını manuel değiştirebilsin mi?")

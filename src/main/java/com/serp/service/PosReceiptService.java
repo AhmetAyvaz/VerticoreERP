@@ -336,12 +336,18 @@ public class PosReceiptService {
 
     /** bkz. PROGRESS madde 133 FAZ B ([TC-POS-003]) - bir ödeme bileşeni için tahsilat fişi:
      * [bileşen hesabı] BORÇ / 120.01 ALACAK. Açık hesap → fiş yok (cari borç gün sonu
-     * faturasıyla 120'de doğar). */
+     * faturasıyla 120'de doğar).
+     *
+     * <p>bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - bileşen hesabı artık burada
+     * (Java'da, `POS_ACCT_<yöntem>` parametresinden) HESAPLANMIYOR - `pos_leg_method` koşulu
+     * ile POS_RECEIPT_POSTED'ın (yönteme göre 5 ayrı, KOŞULLU) kuralına bırakılıyor, o kuralın
+     * DEBIT satırında artık gerçek bir hesap kodu var (bkz. V197 migration). Muhasebeci bu
+     * hesabı istediği zaman Yevmiye Otomasyonu'ndan normal bir hesap seçer gibi değiştirebilir.
+     */
     private void postPosCollectionLeg(Long companyId, PosReceipt receipt, PosReceiptPaymentLeg leg, Long userId) {
         if ("ACIK_HESAP".equals(leg.method())) {
             return;
         }
-        String account = systemParameterService.getString(companyId, "POS_ACCT_" + leg.method(), defaultLegAccount(leg.method()));
         journalPostingService.postOrWarn(com.serp.engine.PostingContext.builder()
                 .companyId(companyId)
                 .eventType(com.serp.domain.accounting.PostingEventType.POS_RECEIPT_POSTED)
@@ -352,19 +358,8 @@ public class PosReceiptService {
                 .partyType(com.serp.domain.common.PartyType.CUSTOMER)
                 .partyId(receipt.getCustomerId())
                 .description("POS Tahsilat (" + leg.method() + ") - Fiş " + receipt.getReceiptNumber())
-                .extraFields(java.util.Map.of("party_account_code", account))
+                .extraFields(java.util.Map.of("pos_leg_method", leg.method()))
                 .build());
-    }
-
-    private static String defaultLegAccount(String method) {
-        return switch (method) {
-            case "NAKIT" -> "100.01";
-            case "KREDI_KARTI" -> "108.01";
-            case "YEMEK_CEKI" -> "108.02";
-            case "HEDIYE_CEKI" -> "108.03";
-            case "HAVALE" -> "102.01";
-            default -> "108.01";
-        };
     }
 
     public List<com.serp.domain.sales.PosReceiptPayment> paymentsOf(Long receiptId) {

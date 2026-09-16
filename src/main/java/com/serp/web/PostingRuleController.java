@@ -52,7 +52,6 @@ public class PostingRuleController {
                 com.serp.engine.token.SelectedCashAccountTokenStrategy.TOKEN,
                 com.serp.engine.token.SelectedCommissionExpenseAccountTokenStrategy.TOKEN,
                 com.serp.engine.token.SelectedCommissionVatAccountTokenStrategy.TOKEN,
-                com.serp.engine.token.BankFeeExpenseAccountTokenStrategy.TOKEN,
                 com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN));
         // bkz. PROGRESS madde 115 QA (FINDING-26) - {VAT_SUBACCOUNT_600} vb. KDV oran alt-hesap
         // token'ları (motor VatRateAccountRouter'da belgenin KDV kırılımına göre böler).

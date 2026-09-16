@@ -5754,6 +5754,92 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Kapsam dışı (bilerek)**: Ürün Kategorisi/Tipi boyutu - hâlâ ayrı, netleşmemiş bir sonraki
     konuşma.
 
+- [x] **madde 230 — Yevmiye Otomasyonu {} Token Sadeleştirmesi** — **KAPANDI**.
+  - **Problem**: Kullanıcı Otomatik Yevmiye Kuralları ekranında `{PARTY_ACCOUNT}`/
+    `{VAT_SUBACCOUNT_153}` gibi `{}` ifadeleri gördü ve itiraz etti - bu ekranı bir MUHASEBECİ
+    kullanacak, yazılımcı değil; `{}` içindeki fonksiyon/değişken isimlerini bilmesi
+    beklenemez. Önce `test.md` madde 10/10.1'de sistemdeki TÜM 17 dinamik token (70 kural
+    satırı) envanterlendi; kullanıcının onayladığı çözüm üç kategoriye ayrıldı: (1) gerçekten
+    kayıt bazında değişenler (Cari/KDV oranı/seçilen kart) - `{}` görünümü kaldırılır, mekanizma
+    aynı kalır; (2) sayıca az, sabit seçenekli değişkenlik (satış kanalı, POS ödeme aracı) -
+    kural motorunun zaten var olan ama hiç kullanılmayan KOŞUL (condition) mekanizmasıyla
+    AYRI, gerçek hesap kodlu kurallara bölünür; (3) hiç değişmeyen tek sabit (banka masrafı
+    gider hesabı) - token tamamen kaldırılıp gerçek hesap kodu yazılır.
+  - **Bölüm B.1 (Banka Masrafı Gider Hesabı)**: `{BANK_FEE_EXPENSE_ACCOUNT}` token'ı ve
+    `BankFeeExpenseAccountTokenStrategy` sınıfı tamamen kaldırıldı - `PaymentController` artık
+    bu değeri HİÇ hesaplamıyor, ilgili 2 kural satırı (Masraflı Banka Havale Ödeme/Tahsilat)
+    doğrudan gerçek hesap kodu `770.03` taşıyor (V197 migration).
+  - **Bölüm B.2 (Banka Masrafı KDV Hesabı)**: `{BANK_FEE_VAT_ACCOUNT}` token'ı/mekanizması
+    DEĞİŞMEDİ (madde 227'deki `{PARTY_ACCOUNT}` deseniyle AYNI - token sabit, Java tarafındaki
+    DEĞER değişti) - `PaymentController`'ın kendi yerel `"191."+oran` formülü kaldırılıp,
+    `VatRateAccountRouter`'a eklenen küçük bir public wrapper
+    (`resolveAccountForBaseAndRate`) üzerinden AYNI override-önce-formüle-sonra mantığı
+    (Vergi Hesap Bağlantısı'ndaki 191 tabanı override'ı dahil) çağrılıyor -
+    `PostingRuleEngine`/`route()`/`SPLITTABLE_BASES` akışına HİÇ dokunulmadı.
+  - **Bölüm C (Kanal Bazlı Varsayılan Kasa)**: `{DEFAULT_CASH_ACCOUNT}`'u kullanan 3 kural
+    (Peşin Satış Faturası, Tevkifatlı Satış Faturası (Peşin), Satış Faturası İptali Nakit),
+    `source` koşuluyla KOŞULLU 3'er kurala (Standart/Sıcak Satış/POS) bölündü - her varyantın
+    hesap kodu artık gerçek (migration, o şirketin `SALES_INV_DEFAULT_CASH_ACCOUNT_ID`/
+    `SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID`/`POS_DEFAULT_CASH_ACCOUNT_ID` parametresinin
+    GÖSTERDİĞİ hesaba göre, TÜM şirketler için dinamik).
+    `resolveSalesCashAccount`/ilgili parametreler `SalesInvoiceService.recordCashCollection`
+    (kasa/banka bakiye güncelleme, AYRI bir mekanizma) tarafından hâlâ kullanıldığından
+    DOKUNULMADI - yalnızca posting_rule_lines'daki token kullanımı kaldırıldı.
+  - **Canlı tam suit koşusunda BULUNAN GERÇEK BİR HATA**: ilk taslakta "hiçbir kod yolu bir
+    Invoice'a `DocumentSource.POS` atamıyor" varsayımıyla yalnızca Standart/Sıcak Satış (2)
+    varyantı yazılmıştı - grep yalnızca `DocumentSource.POS` ENUM referansını arıyordu,
+    `PosDayEndService.java:102`'deki `dto.setSource("POS")` STRING ataması bu grep'ten KAÇTI.
+    Tam backend suite koşusunda `Madde136PosDayEndTest` gerçek bir "eşleşen aktif kural
+    bulunamadı" hatasıyla KIRILDI - canlı yakalandı, migration'a 3. (POS) varyant eklenerek
+    (kaynak: `POS_DEFAULT_CASH_ACCOUNT_ID`) düzeltildi, tam suite yeniden koşulup doğrulandı.
+    Ayrıca ilk taslakta `condition_json` kolonunun `jsonb` (TEXT DEĞİL) olduğu gözden kaçmış,
+    migration'ın `jsonb_set(...)::text` ataması `column is of type jsonb but expression is of
+    type text` hatasıyla İLK denemede kırılmıştı - Flyway migrasyonu transactional olduğundan
+    temiz rollback oldu, `::text` kaldırılarak düzeltildi.
+  - **Bölüm D (POS Ödeme Aracı)**: `POS_RECEIPT_POSTED`'ın tek, koşulsuz kuralı, DEBIT
+    satırındaki YANILTICI `{PARTY_ACCOUNT}` (cari DEĞİL, ödeme aracının kasa hesabıydı) yerine,
+    yeni bir `pos_leg_method` koşuluyla 5 ayrı kurala (Nakit/Kredi Kartı/Yemek Çeki/Hediye
+    Çeki/Havale) bölündü - her birinin hesap kodu artık gerçek (eski `POS_ACCT_<yöntem>`
+    parametresinin gösterdiği hesap). CREDIT satırı (`{PARTY_OVERRIDE_ACCOUNT_120}` - gerçek
+    cari eşleştirmesi) hiç değişmedi. `PosReceiptService`'teki Java hesaplaması ve
+    `POS_ACCT_*` parametre kayıtları (kod + katalog) tamamen kaldırıldı.
+  - **Bölüm A (Görünüm)**: `postingRuleConstants.ts`'teki `ACCOUNT_TOKENS` etiketlerinden
+    `{TOKEN} - ` öneki kaldırıldı, her biri artık düz Türkçe açıklama + hangi Hesap Bağlantısı
+    ekranından ayarlandığını gösteriyor; `AccountOrTokenPicker`'daki "Sistem Değişkenleri"
+    grup başlığı "Otomatik Belirlenen Hesaplar"a çevrildi.
+  - **Bölüm E (FX Varsayılan Hesapları)**: `FX_REVAL_AR_ACCOUNT`/`FX_REVAL_AP_ACCOUNT`
+    (Kur Değerlemesi'nde eşleşmeyen cari varsayılanı) genel Sistem Kontrol Paneli'nden
+    Cari Hesap Bağlantısı sayfasına (`UnmatchedPartyDefaultsSection`, `useSystemSettings()`
+    paylaşılan parametre önbelleği üzerinden) taşındı - backend'e dokunulmadı, aynı
+    `/api/settings/parameters/{key}` ucu.
+  - **Testler**: yeni `BankFeeVatAccountRoutingIntegrationTest.java` (override → özel hesaba,
+    override yok → formül `191.20`). Mevcut `Madde133PosSplitTest`/
+    `PartyAccountOverridePostingIntegrationTest`/`SalesInvoiceApprovalIntegrationTest`/
+    `VatRateAccountMappingRoutingIntegrationTest` - hepsi hesap kodu ASSERTION'ları DEĞİŞMEDEN
+    (100.01/108.01/120.01 vb.) geçti, davranış BİREBİR korundu. `ParameterCatalogConsistencyTest
+    .everyFamilyKeyExampleSynthesizesConsistently`'deki `POS_ACCT_NAKIT` örneği (aile kaldırıldığı
+    için) çıkarıldı. Tam backend suite: 726 test, tek "kırmızı" sonuç madde 199'dan beri bilinen,
+    kod dışı `ParameterCatalogConsistencyTest.catalogDefaultEqualsSeededValue` DB-durumu farkı
+    (sıfır gerçek regresyon). `npx tsc --noEmit` + `npm run build` (web/) temiz.
+  - **Canlı doğrulama notu**: gerçek `psql` ile V197 sonrası kural/satır yapısı (14 yeni kural,
+    beklenen literal hesap kodları) doğrulandı, backend gerçek DB'ye karşı temiz başladı
+    ("Schema is up to date. No migration necessary" @ v197). Tarayıcı üzerinden UI doğrulaması
+    (Bölüm A/E'nin görsel sonucu) bu oturumda YAPILAMADI - dev ortamı için giriş bilgisi mevcut
+    değildi, tahmin/deneme YAPILMADI. Backend davranışı zaten en yüksek riskli kısımdı (gerçek
+    para hareketi/hesap seçimi) ve entegrasyon testleriyle uçtan uca (gerçek PaymentController/
+    PosReceiptService/SalesInvoiceService çağrıları üzerinden) doğrulandı; kalan risk yalnızca
+    görsel/kozmetik (Bölüm A'nın `{}` kaldırma metni, Bölüm E'nin yeni alanının render'ı).
+  - **Dosyalar**: `V197__yevmiye_token_sadelestirme.sql` (yeni), `PaymentController.java`,
+    `VatRateAccountRouter.java`, `PosReceiptService.java`, `PostingRuleController.java`,
+    `SalesParameters.java`, `ParameterFamily.java`,
+    `BankFeeExpenseAccountTokenStrategy.java` (silindi),
+    `BankFeeVatAccountRoutingIntegrationTest.java` (yeni); `postingRuleConstants.ts`,
+    `AccountOrTokenPicker.tsx`, `AccountMappingRuleListPage.tsx`.
+  - **Kapsam dışı (bilerek)**: `CustomerOverrideAccountTokenStrategy`/
+    `SupplierOverrideAccountTokenStrategy`'nin hardcoded `120.01`/`320.01` varsayılanlarının
+    `FX_REVAL_AR/AP_ACCOUNT` ile birleştirilmesi; `{DEFAULT_PAYMENT_ACCOUNT}` (kullanılmıyor,
+    ölü ama zararsız); Ürün Kategorisi/Tipi boyutu.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
