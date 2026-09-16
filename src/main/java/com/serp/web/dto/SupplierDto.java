@@ -31,6 +31,10 @@ public class SupplierDto {
     private Long supplierGroupId;
     /** Salt-okunur (yalnizca yanitta doldurulur): grubun insan-okur adi. */
     private String supplierGroupName;
+    /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU alan, entity kolonu DEĞİL; salt
+     * account_mapping_rules (CARI boyutu) tablosuna açılan bir "vitrin" - bkz.
+     * AccountMappingRuleService.upsertCariMapping / cariAccountCodesByPartyId. */
+    private String accountCode;
     private String abcClass;
     private Integer leadTimeDays;
     private String purchasingOwner;

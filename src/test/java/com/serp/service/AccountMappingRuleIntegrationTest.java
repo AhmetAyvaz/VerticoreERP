@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -14,6 +15,7 @@ import com.serp.domain.common.PartyType;
 import com.serp.domain.inventory.Product;
 import com.serp.domain.inventory.Warehouse;
 import com.serp.domain.inventory.WarehouseType;
+import com.serp.domain.purchase.Supplier;
 import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.Invoice;
 import com.serp.domain.sales.InvoiceItem;
@@ -25,9 +27,14 @@ import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.JournalEntryRepository;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.SupplierRepository;
 import com.serp.repository.UserRepository;
 import com.serp.repository.WarehouseRepository;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
+import com.serp.web.CustomerController;
+import com.serp.web.SupplierController;
+import com.serp.web.dto.CustomerDto;
+import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -75,6 +82,15 @@ class AccountMappingRuleIntegrationTest {
 
     @Autowired
     private AccountMappingRuleService accountMappingRuleService;
+
+    @Autowired
+    private SupplierRepository supplierRepository;
+
+    @Autowired
+    private CustomerController customerController;
+
+    @Autowired
+    private SupplierController supplierController;
 
     @MockBean
     private EInvoiceIntegratorClient eInvoiceIntegratorClient;
@@ -154,6 +170,115 @@ class AccountMappingRuleIntegrationTest {
 
         assertLine(entry.getLines(), "120.01", "48.00", null);
         assertThat(entry.getLines()).noneMatch(l -> "120.99".equals(l.getAccountCode()));
+    }
+
+    // --- Faz 2 - "Muhasebe Hesap Kodu" musteri/tedarikci formunda ZORUNLU -------------------
+
+    @Test
+    void customerCreateWithoutAccountCodeThrowsBusinessRuleViolation() {
+        authenticateAsCompany1();
+        CustomerDto request = validCustomerRequest("AMR Zorunlu Test AS");
+        request.setAccountCode(null);
+        assertThatThrownBy(() -> customerController.create(request))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
+    @Test
+    void supplierCreateWithoutAccountCodeThrowsBusinessRuleViolation() {
+        authenticateAsCompany1();
+        SupplierDto request = validSupplierRequest("AMR Zorunlu Tedarikci AS");
+        request.setAccountCode(null);
+        assertThatThrownBy(() -> supplierController.create(request))
+                .isInstanceOf(BusinessRuleViolationException.class);
+    }
+
+    @Test
+    void customerCreateWithAccountCodeWritesCariMapping() {
+        authenticateAsCompany1();
+        CustomerDto request = validCustomerRequest("AMR Hesap Kodlu Musteri AS");
+        CustomerDto created = customerController.create(request);
+
+        AccountMappingRule rule = accountMappingRuleRepository
+                .findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+                        COMPANY_ID, PartyType.CUSTOMER, AccountMappingDimensionType.CARI, created.getId())
+                .orElseThrow(() -> new AssertionError("CARI eşleştirmesi oluşmadı"));
+        assertThat(rule.getTargetAccountCode()).isEqualTo("120.01");
+        assertThat(rule.getIsActive()).isTrue();
+        assertThat(created.getAccountCode()).isEqualTo("120.01");
+    }
+
+    @Test
+    void customerUpdateWithDifferentAccountCodeUpdatesExistingRowNotDuplicate() {
+        authenticateAsCompany1();
+        CustomerDto request = validCustomerRequest("AMR Guncelleme Test AS");
+        CustomerDto created = customerController.create(request);
+
+        created.setAccountCode("120.02");
+        customerController.update(created.getId(), created);
+
+        List<AccountMappingRule> rows = accountMappingRuleRepository.findByCompanyIdAndPartyTypeAndDimensionType(
+                COMPANY_ID, PartyType.CUSTOMER, AccountMappingDimensionType.CARI);
+        long matchingRows = rows.stream().filter(r -> created.getId().equals(r.getDimensionValueId())).count();
+        assertThat(matchingRows).isEqualTo(1);
+        AccountMappingRule rule = accountMappingRuleRepository
+                .findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+                        COMPANY_ID, PartyType.CUSTOMER, AccountMappingDimensionType.CARI, created.getId())
+                .orElseThrow();
+        assertThat(rule.getTargetAccountCode()).isEqualTo("120.02");
+    }
+
+    @Test
+    void customerUpdateReactivatesPreviouslyDeactivatedMapping() {
+        authenticateAsCompany1();
+        CustomerDto request = validCustomerRequest("AMR Reaktivasyon Test AS");
+        CustomerDto created = customerController.create(request);
+
+        AccountMappingRule rule = accountMappingRuleRepository
+                .findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+                        COMPANY_ID, PartyType.CUSTOMER, AccountMappingDimensionType.CARI, created.getId())
+                .orElseThrow();
+        accountMappingRuleService.setStatus(COMPANY_ID, rule.getId(), false);
+
+        created.setAccountCode("120.02");
+        customerController.update(created.getId(), created);
+
+        AccountMappingRule reactivated = accountMappingRuleRepository
+                .findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+                        COMPANY_ID, PartyType.CUSTOMER, AccountMappingDimensionType.CARI, created.getId())
+                .orElseThrow();
+        assertThat(reactivated.getIsActive()).isTrue();
+        assertThat(reactivated.getTargetAccountCode()).isEqualTo("120.02");
+    }
+
+    /** bkz. TcknValidator.isValidVkn - CustomerController/SupplierController.create() GERÇEK
+     * MOD97-benzeri VKN sağlama hanesi kontrolü yaptığından ("1111111111" yalnızca UNIQUE'lik
+     * kontrolünde EXEMPT, checksum'da DEĞİL), buradaki iki değer algoritmaya göre GEÇERLİ birer
+     * VKN - gerçek verilerle çakışma ihtimali yok denecek kadar düşük. */
+    private CustomerDto validCustomerRequest(String companyName) {
+        CustomerDto dto = new CustomerDto();
+        dto.setCompanyName(companyName);
+        dto.setTaxNumber("9876543217");
+        dto.setTaxOffice("Kadikoy Vergi Dairesi");
+        dto.setRiskLimit(new BigDecimal("10000"));
+        dto.setAccountCode("120.01");
+        return dto;
+    }
+
+    private SupplierDto validSupplierRequest(String companyName) {
+        SupplierDto dto = new SupplierDto();
+        dto.setCompanyName(companyName);
+        dto.setTaxNumber("1928374655");
+        dto.setTaxOffice("Kadikoy Vergi Dairesi");
+        dto.setAccountCode("320.01");
+        return dto;
+    }
+
+    private void authenticateAsCompany1() {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        new com.serp.security.AuthenticatedPrincipal(
+                                1L, COMPANY_ID, "amr.test.user", UserRole.ADMIN, 0L),
+                        "x", List.of()));
     }
 
     // ---------------------------------------------------------------------------------------

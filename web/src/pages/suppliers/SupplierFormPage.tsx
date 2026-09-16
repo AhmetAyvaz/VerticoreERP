@@ -3,13 +3,22 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
 import { PartyBankAccountManager } from '../../components/PartyBankAccountManager'
 import { PartyCommunicationChannelManager } from '../../components/PartyCommunicationChannelManager'
 import { PartyContactManager } from '../../components/PartyContactManager'
-import type { PartyAddress, PartyBankAccount, PartyCommunicationChannel, PartyContact, Supplier } from '../../api/types'
+import type {
+  AccountMappingRule,
+  ChartOfAccount,
+  PartyAddress,
+  PartyBankAccount,
+  PartyCommunicationChannel,
+  PartyContact,
+  Supplier,
+} from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
@@ -50,6 +59,11 @@ export function SupplierFormPage() {
   const [paymentTermDays, setPaymentTermDays] = useState('')
   const [specialCode, setSpecialCode] = useState('')
   const [supplierGroupId, setSupplierGroupId] = useState('')
+  // bkz. CustomerFormPage.tsx - "Hesap Eşleştirme Kuralları" Faz 2 AYNI desen.
+  const [accountCode, setAccountCode] = useState('')
+  const [chartOfAccounts, setChartOfAccounts] = useState<ChartOfAccount[]>([])
+  const [groupAccountMappings, setGroupAccountMappings] = useState<AccountMappingRule[]>([])
+  const accountCodeTouchedRef = useRef(false)
   const [abcClass, setAbcClass] = useState('')
   const [leadTimeDays, setLeadTimeDays] = useState('')
   const [purchasingOwner, setPurchasingOwner] = useState('')
@@ -70,6 +84,7 @@ export function SupplierFormPage() {
   const contactsCardRef = useRef<HTMLDivElement>(null)
   const addressesCardRef = useRef<HTMLDivElement>(null)
   const bankAccountsCardRef = useRef<HTMLDivElement>(null)
+  const accountCodeCardRef = useRef<HTMLDivElement>(null)
 
   const scrollToAndFocus = (el: HTMLElement | null) => {
     if (!el) return
@@ -105,6 +120,10 @@ export function SupplierFormPage() {
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
         setSpecialCode(res.data.specialCode ?? '')
         setSupplierGroupId(res.data.supplierGroupId != null ? String(res.data.supplierGroupId) : '')
+        if (res.data.accountCode) {
+          setAccountCode(res.data.accountCode)
+          accountCodeTouchedRef.current = true
+        }
         setAbcClass(res.data.abcClass ?? '')
         setLeadTimeDays(res.data.leadTimeDays != null ? String(res.data.leadTimeDays) : '')
         setPurchasingOwner(res.data.purchasingOwner ?? '')
@@ -125,6 +144,24 @@ export function SupplierFormPage() {
         .then((res) => setCommunicationChannels(res.data))
     }
   }, [id])
+
+  // bkz. CustomerFormPage.tsx - "Hesap Eşleştirme Kuralları" Faz 2 AYNI desen (hesap planı +
+  // CARI_GRUBU eşleştirmeleri, ACCOUNTING modül izni olmayan roller için sessizce başarısız olur).
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setChartOfAccounts(res.data)).catch(() => {})
+    apiClient
+      .get<AccountMappingRule[]>('/api/accounting/account-mappings')
+      .then((res) => setGroupAccountMappings(res.data.filter((r) => r.partyType === 'SUPPLIER' && r.dimensionType === 'CARI_GRUBU' && r.isActive)))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (accountCodeTouchedRef.current || !supplierGroupId) return
+    const match = groupAccountMappings.find((r) => r.dimensionValueId === Number(supplierGroupId))
+    if (match) {
+      setAccountCode(match.targetAccountCode)
+    }
+  }, [supplierGroupId, groupAccountMappings])
 
   const efaturaRequestId = useRef(0)
   useEffect(() => {
@@ -175,6 +212,11 @@ export function SupplierFormPage() {
       scrollToAndFocus(bankAccountsCardRef.current)
       return
     }
+    if (!accountCode.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alani zorunludur' })
+      scrollToAndFocus(accountCodeCardRef.current)
+      return
+    }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
         showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
@@ -205,6 +247,7 @@ export function SupplierFormPage() {
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
         supplierGroupId: supplierGroupActive && supplierGroupId ? Number(supplierGroupId) : undefined,
+        accountCode: accountCode.trim(),
         abcClass: abcClassActive ? abcClass || undefined : undefined,
         leadTimeDays: leadTimeDaysActive && leadTimeDays ? Number(leadTimeDays) : undefined,
         purchasingOwner: purchasingOwnerActive ? purchasingOwner || undefined : undefined,
@@ -370,6 +413,26 @@ export function SupplierFormPage() {
                   </select>
                 </label>
               )}
+              <div ref={accountCodeCardRef} className="form-col-span-2">
+                <label>
+                  Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+                  <AccountOrTokenPicker
+                    accounts={chartOfAccounts}
+                    tokens={[]}
+                    value={accountCode}
+                    onChange={(code) => {
+                      accountCodeTouchedRef.current = true
+                      setAccountCode(code)
+                    }}
+                    placeholder="Hesap planından bir hesap seçin..."
+                  />
+                  <span className="form-hint">
+                    Bu tedarikçinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe
+                    &gt; Kurulum &gt; Hesap Eşleştirme Kuralları). Tedarikçi Grubu seçilince, o grup için
+                    bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.
+                  </span>
+                </label>
+              </div>
               {abcClassActive && (
                 <label>
                   ABC Sinifi

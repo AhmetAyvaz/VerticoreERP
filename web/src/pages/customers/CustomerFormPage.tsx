@@ -3,13 +3,22 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
 import { PartyBankAccountManager } from '../../components/PartyBankAccountManager'
 import { PartyCommunicationChannelManager } from '../../components/PartyCommunicationChannelManager'
 import { PartyContactManager } from '../../components/PartyContactManager'
-import type { Customer, PartyAddress, PartyBankAccount, PartyCommunicationChannel, PartyContact } from '../../api/types'
+import type {
+  AccountMappingRule,
+  ChartOfAccount,
+  Customer,
+  PartyAddress,
+  PartyBankAccount,
+  PartyCommunicationChannel,
+  PartyContact,
+} from '../../api/types'
 import {
   getFieldConstraints,
   isFieldActive,
@@ -64,6 +73,15 @@ export function CustomerFormPage() {
   const [paymentTermDays, setPaymentTermDays] = useState('')
   const [customerGroupId, setCustomerGroupId] = useState('')
   const [specialCode, setSpecialCode] = useState('')
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU alan, account_mapping_rules (CARI
+  // boyutu) tablosuna açılan vitrin. `accountCodeTouchedRef` - kullanıcı bu alana ELLE
+  // dokunmadıysa (ya da var olan kayıttan zaten dolu geldiyse) Cari Grubu seçimi bir
+  // CARI_GRUBU eşleştirmesi öneriyorsa otomatik doldurulur; kullanıcı elle değiştirirse
+  // ya da kayıtlı bir değer varsa bir daha ASLA üzerine yazılmaz.
+  const [accountCode, setAccountCode] = useState('')
+  const [chartOfAccounts, setChartOfAccounts] = useState<ChartOfAccount[]>([])
+  const [groupAccountMappings, setGroupAccountMappings] = useState<AccountMappingRule[]>([])
+  const accountCodeTouchedRef = useRef(false)
   // bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]).
   const [ext, setExt] = useState({ kepAddress: '', mersisNo: '', tradeRegistryNo: '', isEarsivUser: false, regionCode: '', salesChannel: '' })
   const [isActive, setIsActive] = useState(true)
@@ -91,6 +109,7 @@ export function CustomerFormPage() {
   // hatalarinda (tek bir sabit input olmadigi icin) ilgili KART'a kaydirilir.
   const contactsCardRef = useRef<HTMLDivElement>(null)
   const addressesCardRef = useRef<HTMLDivElement>(null)
+  const accountCodeCardRef = useRef<HTMLDivElement>(null)
 
   const scrollToAndFocus = (el: HTMLElement | null) => {
     if (!el) return
@@ -111,6 +130,12 @@ export function CustomerFormPage() {
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
         setCustomerGroupId(res.data.customerGroupId != null ? String(res.data.customerGroupId) : '')
         setSpecialCode(res.data.specialCode ?? '')
+        if (res.data.accountCode) {
+          setAccountCode(res.data.accountCode)
+          // bkz. sınıf yorumu - var olan kayıttan gelen değer zaten deliberate bir seçim,
+          // Cari Grubu değişince otomatik öneri bunun üzerine ASLA yazmamalı.
+          accountCodeTouchedRef.current = true
+        }
         setExt({
           kepAddress: res.data.kepAddress ?? '', mersisNo: res.data.mersisNo ?? '',
           tradeRegistryNo: res.data.tradeRegistryNo ?? '', isEarsivUser: res.data.isEarsivUser ?? false,
@@ -133,6 +158,30 @@ export function CustomerFormPage() {
         .then((res) => setCommunicationChannels(res.data))
     }
   }, [id])
+
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 2 - hesap planı (picker için) + CARI_GRUBU
+  // eşleştirmeleri (Cari Grubu seçilince otomatik öneri için) bir kez çekilir. `.catch(() =>
+  // {})` - ACCOUNTING modülünde görüntüleme yetkisi olmayan bir rol (ör. Satış Personeli) bu
+  // sayfayı açtığında sessizce başarısız olur, otomatik öneri çalışmaz ama ZORUNLU alanın
+  // kendisi (elle giriş) yine de kullanılabilir kalır.
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setChartOfAccounts(res.data)).catch(() => {})
+    apiClient
+      .get<AccountMappingRule[]>('/api/accounting/account-mappings')
+      .then((res) => setGroupAccountMappings(res.data.filter((r) => r.partyType === 'CUSTOMER' && r.dimensionType === 'CARI_GRUBU' && r.isActive)))
+      .catch(() => {})
+  }, [])
+
+  // bkz. sınıf yorumu (accountCodeTouchedRef) - Cari Grubu değişince, o grup için bir
+  // eşleştirme TANIMLIYSA ve kullanıcı Muhasebe Hesap Kodu alanına henüz dokunmadıysa otomatik
+  // doldurulur; grup yoksa/eşleştirmesi yoksa hiçbir şey yapılmaz (alan yine de ZORUNLU kalır).
+  useEffect(() => {
+    if (accountCodeTouchedRef.current || !customerGroupId) return
+    const match = groupAccountMappings.find((r) => r.dimensionValueId === Number(customerGroupId))
+    if (match) {
+      setAccountCode(match.targetAccountCode)
+    }
+  }, [customerGroupId, groupAccountMappings])
 
   // bkz. V12/PROGRESS.md madde 32 - yalnizca VKN (10) ya da TCKN (11) tam
   // haneye ulastiginda, debounce ile bir kez sorgulanir (her tus vurusunda degil).
@@ -207,6 +256,11 @@ export function CustomerFormPage() {
       scrollToAndFocus(riskLimitRef.current)
       return
     }
+    if (!accountCode.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alani zorunludur' })
+      scrollToAndFocus(accountCodeCardRef.current)
+      return
+    }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
         showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
@@ -242,6 +296,7 @@ export function CustomerFormPage() {
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
         customerGroupId: customerGroupActive && customerGroupId ? Number(customerGroupId) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
+        accountCode: accountCode.trim(),
         kepAddress: ext.kepAddress.trim() || undefined,
         mersisNo: ext.mersisNo.trim() || undefined,
         tradeRegistryNo: ext.tradeRegistryNo.trim() || undefined,
@@ -343,6 +398,26 @@ export function CustomerFormPage() {
                   </select>
                 </label>
               )}
+              <div ref={accountCodeCardRef} className="form-col-span-2">
+                <label>
+                  Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+                  <AccountOrTokenPicker
+                    accounts={chartOfAccounts}
+                    tokens={[]}
+                    value={accountCode}
+                    onChange={(code) => {
+                      accountCodeTouchedRef.current = true
+                      setAccountCode(code)
+                    }}
+                    placeholder="Hesap planından bir hesap seçin..."
+                  />
+                  <span className="form-hint">
+                    Bu müşterinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe &gt;
+                    Kurulum &gt; Hesap Eşleştirme Kuralları). Cari Grubu seçilince, o grup için bir
+                    eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.
+                  </span>
+                </label>
+              </div>
               {specialCodeActive && (
                 <label>
                   Ozel Kod

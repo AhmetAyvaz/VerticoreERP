@@ -15,6 +15,8 @@ import com.serp.repository.SupplierRepository;
 import com.serp.web.dto.AccountMappingRuleDto;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -106,6 +108,47 @@ public class AccountMappingRuleService {
         repository.delete(r);
     }
 
+    /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - Müşteri/Tedarikçi formundaki ZORUNLU "Muhasebe
+     * Hesap Kodu" alanının sahnenin arkasında yazdığı yer. CARI boyutunda var olan bir satırı
+     * (daha önce silinmiş/pasifleştirilmiş olsa bile) bulup GÜNCELLER ve isActive=true yapar
+     * (reaktivasyon) - yoksa yeni bir CARI satırı açar. Unique index (company_id, party_type,
+     * dimension_type, dimension_value_id) üzerinde bu yüzden asla ikinci bir satır açılmaz. */
+    @Transactional
+    public void upsertCariMapping(Long companyId, PartyType partyType, Long partyId, String targetAccountCode) {
+        if (targetAccountCode == null || targetAccountCode.isBlank()) {
+            throw new BusinessRuleViolationException("Muhasebe Hesap Kodu zorunludur");
+        }
+        String code = requireValidAccountCode(companyId, targetAccountCode.trim());
+        AccountMappingRule r = repository
+                .findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+                        companyId, partyType, AccountMappingDimensionType.CARI, partyId)
+                .orElseGet(AccountMappingRule::new);
+        boolean isNew = r.getId() == null;
+        LocalDateTime now = LocalDateTime.now();
+        r.setCompanyId(companyId);
+        r.setPartyType(partyType);
+        r.setDimensionType(AccountMappingDimensionType.CARI);
+        r.setDimensionValueId(partyId);
+        r.setTargetAccountCode(code);
+        r.setIsActive(true);
+        if (isNew) {
+            r.setCreatedAt(now);
+        }
+        r.setUpdatedAt(now);
+        repository.save(r);
+    }
+
+    /** bkz. CustomerController/SupplierController.groupNameMap ile AYNI desen - toplu map, N+1
+     * önler (liste/arama/get/create/update'teki her toDto çağrısında kullanılır). */
+    public Map<Long, String> cariAccountCodesByPartyId(Long companyId, PartyType partyType) {
+        return repository
+                .findByCompanyIdAndPartyTypeAndDimensionType(companyId, partyType, AccountMappingDimensionType.CARI)
+                .stream()
+                .filter(AccountMappingRule::getIsActive)
+                .collect(Collectors.toMap(
+                        AccountMappingRule::getDimensionValueId, AccountMappingRule::getTargetAccountCode, (a, b) -> b));
+    }
+
     private AccountMappingRuleDto toDto(Long companyId, AccountMappingRule r) {
         AccountMappingRuleDto dto = new AccountMappingRuleDto();
         dto.setId(r.getId());
@@ -161,7 +204,10 @@ public class AccountMappingRuleService {
         if (request.getTargetAccountCode() == null || request.getTargetAccountCode().isBlank()) {
             throw new IllegalArgumentException("Hedef Hesap Kodu zorunludur");
         }
-        String code = request.getTargetAccountCode().trim();
+        return requireValidAccountCode(companyId, request.getTargetAccountCode().trim());
+    }
+
+    private String requireValidAccountCode(Long companyId, String code) {
         chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, code)
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "Hedef hesap kodu şirketin hesap planında bulunamadı: " + code));

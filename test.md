@@ -20,7 +20,7 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 
 | # | Bulgu | Kategori | Önem | Çözüm karmaşıklığı |
 |---|---|---|---|---|
-| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi/Özel Vergi Tanımı Faz 2) | Kontrol | **Yüksek** | **✅ FAZ 1 KAPANDI (PROGRESS madde 225)** — canlı doğrulandı |
+| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi/Özel Vergi Tanımı boyutları hâlâ açık) | Kontrol | **Yüksek** | **✅ Cari/Cari Grubu KAPANDI (madde 225 + zorunlu bağlantı madde 226)** — canlı doğrulandı |
 | 2 | ÖTV/ÖİV tutarı tek hesaba yığılıyor, tanım bazlı ayrışmıyor | Kontrol | **Yüksek** | Orta |
 | 3 | Ödeme Tipi iki ayrı sabit enum (satış + POS) | Backend enum | **Yüksek** | Büyük |
 | 4 | Fire/Zayi Sebep Kodları tamamen sabit, backend karşılığı yok | Frontend | **Yüksek** | Küçük |
@@ -48,12 +48,15 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 
 ## DETAYLI BULGULAR VE ÇÖZÜM ÖNERİLERİ
 
-### 1. Genel Hesap Eşleştirme Kuralları Mekanizması (YÜKSEK ÖNCELİK — ✅ FAZ 1 KAPANDI)
+### 1. Genel Hesap Eşleştirme Kuralları Mekanizması (YÜKSEK ÖNCELİK — ✅ Cari/Cari Grubu KAPANDI)
 
-**Durum:** Faz 1 (Cari/Cari Grubu boyutları) uygulandı, test edildi ve canlı doğrulandı — bkz.
-PROGRESS.md madde 225 için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki tasarım notları
-tarihsel referans olarak bırakıldı. Ürün Kategorisi/Tipi ve Özel Vergi Tanımı boyutları (Faz 2)
-henüz yapılmadı.
+**Durum:** Cari/Cari Grubu boyutları uygulandı, test edildi ve canlı doğrulandı — bkz.
+PROGRESS.md madde 225 (mekanizmanın kendisi, opsiyonel/override-only) ve madde 226 (her cari için
+bir hesap bağlantısını ZORUNLU kılma - Müşteri/Tedarikçi formuna eklenen "Muhasebe Hesap Kodu"
+alanı + grup bazlı otomatik öneri) için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki
+tasarım notları tarihsel referans olarak bırakıldı. Ürün Kategorisi/Tipi ve Özel Vergi Tanımı
+boyutları henüz yapılmadı (ayrı, daha büyük bir sonraki faz - `PostingContext`'in line-level
+breakdown ile yapısal genişlemesini gerektirir).
 
 **Not:** Bu madde, sohbette derinlemesine tartışılıp netleştirildi (eski "Müşteri/Tedarikçi →
 Hesap Planı eşleştirmesi yok" maddesinin yerine geçti — çok daha genel ve kapsamlı bir çözüm).

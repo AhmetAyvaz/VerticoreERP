@@ -19,6 +19,16 @@ public interface AccountMappingRuleRepository extends JpaRepository<AccountMappi
     Optional<AccountMappingRule> findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueIdAndIsActiveTrue(
             Long companyId, PartyType partyType, AccountMappingDimensionType dimensionType, Long dimensionValueId);
 
+    /** bkz. AccountMappingRuleService.upsertCariMapping - isActive filtresi YOK, daha once
+     * pasiflestirilmis bir satiri yeniden aktive edebilmek icin (aksi halde upsert her seferinde
+     * yeni satir acmaya calisip unique index'e carpar). */
+    Optional<AccountMappingRule> findByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
+            Long companyId, PartyType partyType, AccountMappingDimensionType dimensionType, Long dimensionValueId);
+
+    /** bkz. AccountMappingRuleService.cariAccountCodesByPartyId - toplu map icin (N+1 onler). */
+    List<AccountMappingRule> findByCompanyIdAndPartyTypeAndDimensionType(
+            Long companyId, PartyType partyType, AccountMappingDimensionType dimensionType);
+
     boolean existsByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueId(
             Long companyId, PartyType partyType, AccountMappingDimensionType dimensionType, Long dimensionValueId);
 

@@ -32,6 +32,10 @@ public class CustomerDto {
     private Long customerGroupId;
     /** Salt-okunur (yalnizca yanitta doldurulur): grubun (ve varsa ust grubunun) insan-okur adi. */
     private String customerGroupName;
+    /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU alan, entity kolonu DEĞİL; salt
+     * account_mapping_rules (CARI boyutu) tablosuna açılan bir "vitrin" - bkz.
+     * AccountMappingRuleService.upsertCariMapping / cariAccountCodesByPartyId. */
+    private String accountCode;
     private String specialCode;
     /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil / e-Arşiv + fiyat boyutu. */
     private String kepAddress;

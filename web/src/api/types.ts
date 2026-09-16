@@ -79,6 +79,9 @@ export interface Customer {
   customerGroupId?: number
   /** Salt-okunur (yalnizca yanitta gelir). */
   customerGroupName?: string
+  /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU, account_mapping_rules'a (CARI boyutu)
+   * açılan vitrin alan. */
+  accountCode?: string
   specialCode?: string
   /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]). */
   kepAddress?: string
@@ -652,6 +655,9 @@ export interface Supplier {
   supplierGroupId?: number
   /** Salt-okunur (yalnizca yanitta gelir). */
   supplierGroupName?: string
+  /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU, account_mapping_rules'a (CARI boyutu)
+   * açılan vitrin alan. */
+  accountCode?: string
   abcClass?: string
   leadTimeDays?: number
   purchasingOwner?: string

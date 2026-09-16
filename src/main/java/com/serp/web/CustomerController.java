@@ -9,6 +9,7 @@ import com.serp.repository.InvoiceRepository;
 import com.serp.repository.PartyAddressRepository;
 import com.serp.repository.PartyGroupRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AccountMappingRuleService;
 import com.serp.service.DeletePolicyService;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.service.DocumentNumberGenerator;
@@ -50,6 +51,7 @@ public class CustomerController {
     private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
     private final PartyBankAccountUpsertService partyBankAccountUpsertService;
     private final PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService;
+    private final AccountMappingRuleService accountMappingRuleService;
 
     public CustomerController(
             CustomerRepository customerRepository,
@@ -64,7 +66,8 @@ public class CustomerController {
             PartyContactUpsertService partyContactUpsertService,
             PartyTaxNumberUniquenessService partyTaxNumberUniquenessService,
             PartyBankAccountUpsertService partyBankAccountUpsertService,
-            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
+            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService,
+            AccountMappingRuleService accountMappingRuleService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.customerRepository = customerRepository;
         this.documentNumberGenerator = documentNumberGenerator;
@@ -78,6 +81,7 @@ public class CustomerController {
         this.partyContactUpsertService = partyContactUpsertService;
         this.partyBankAccountUpsertService = partyBankAccountUpsertService;
         this.partyCommunicationChannelUpsertService = partyCommunicationChannelUpsertService;
+        this.accountMappingRuleService = accountMappingRuleService;
     }
 
     @GetMapping
@@ -103,8 +107,9 @@ public class CustomerController {
                 companyId, PartyType.CUSTOMER)) {
             groupNameById.put(g.getId(), g.getName());
         }
+        Map<Long, String> accountCodeById = accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.CUSTOMER);
         return customerRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
-                .map(c -> toDto(c, defaultAddressByPartyId.get(c.getId()), lastTransactionByCustomerId.get(c.getId()), groupNameById))
+                .map(c -> toDto(c, defaultAddressByPartyId.get(c.getId()), lastTransactionByCustomerId.get(c.getId()), groupNameById, accountCodeById))
                 .toList();
     }
 
@@ -122,8 +127,9 @@ public class CustomerController {
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize,
                         org.springframework.data.domain.Sort.by("companyName").ascending()));
         Map<Long, String> groupNameById = groupNameMap(companyId);
+        Map<Long, String> accountCodeById = accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.CUSTOMER);
         List<CustomerDto> content = pageResult.getContent().stream()
-                .map(c -> toDto(c, null, null, groupNameById))
+                .map(c -> toDto(c, null, null, groupNameById, accountCodeById))
                 .toList();
         return com.serp.web.dto.PagedResponse.of(pageResult, content);
     }
@@ -134,7 +140,7 @@ public class CustomerController {
         Long companyId = CurrentUser.get().companyId();
         return customerRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .map(c -> ResponseEntity.ok(toDto(c, null, null, groupNameMap(companyId))))
+                .map(c -> ResponseEntity.ok(toDto(c, null, null, groupNameMap(companyId), accountCodeMap(companyId))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -151,6 +157,7 @@ public class CustomerController {
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
         validateCustomerPayload(request);
+        requireAccountCode(request);
 
         Customer customer = new Customer();
         customer.setCompanyId(companyId);
@@ -177,6 +184,10 @@ public class CustomerController {
         customer.setCreatedAt(LocalDateTime.now());
         Customer saved = customerRepository.save(customer);
 
+        // bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU "Muhasebe Hesap Kodu" alani sahnenin
+        // arkasinda account_mapping_rules'a (CARI boyutu) yazilir/guncellenir, AYNI transaction'da.
+        accountMappingRuleService.upsertCariMapping(companyId, PartyType.CUSTOMER, saved.getId(), request.getAccountCode());
+
         // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayri istek degil, ayni
         // Kaydet payload'inin parcasi (addresses[]) - musteri ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
@@ -195,7 +206,7 @@ public class CustomerController {
             customerRepository.save(saved);
         }
 
-        return toDto(saved, null, null, groupNameMap(companyId));
+        return toDto(saved, null, null, groupNameMap(companyId), accountCodeMap(companyId));
     }
 
     /** bkz. test.md WARNING-3 / WARNING-6 - negatif risk limiti ve unvanda HTML reddedilir
@@ -210,6 +221,16 @@ public class CustomerController {
         }
     }
 
+    /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - artık her müşteri için bir muhasebe hesap
+     * eşleştirmesi ZORUNLU (field_definitions şirket bazında kapatılamayan sabit bir kural;
+     * bkz. AccountMappingRuleService.upsertCariMapping - hedef kod hesap planına karşı da
+     * ayrıca doğrulanır). */
+    private void requireAccountCode(CustomerDto request) {
+        if (request.getAccountCode() == null || request.getAccountCode().isBlank()) {
+            throw new com.serp.service.BusinessRuleViolationException("Muhasebe Hesap Kodu zorunludur.");
+        }
+    }
+
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<CustomerDto> update(@PathVariable Long id, @RequestBody CustomerDto request) {
@@ -221,6 +242,7 @@ public class CustomerController {
                             companyId, SCREEN_KEY, toFieldValues(request, customer.getCustomerCode()));
                     partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), id);
                     validateCustomerPayload(request);
+                    requireAccountCode(request);
                     customer.setCompanyName(request.getCompanyName());
                     customer.setTaxNumber(request.getTaxNumber());
                     customer.setTaxOffice(request.getTaxOffice());
@@ -242,6 +264,7 @@ public class CustomerController {
                         customer.setIsActive(request.getIsActive());
                     }
                     Customer saved = customerRepository.save(customer);
+                    accountMappingRuleService.upsertCariMapping(companyId, PartyType.CUSTOMER, saved.getId(), request.getAccountCode());
                     // bkz. PROGRESS.md madde 36 - id'si olan adresler guncellenir, id'siz
                     // olanlar eklenir, listeden cikarilanlar soft-delete edilir (Upsert).
                     partyAddressUpsertService.upsert(companyId, PartyType.CUSTOMER, saved.getId(), request.getAddresses());
@@ -254,7 +277,7 @@ public class CustomerController {
                         saved.setPhone(defaultChannel.phone());
                         customerRepository.save(saved);
                     }
-                    return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
+                    return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId), accountCodeMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -266,6 +289,11 @@ public class CustomerController {
             groupNameById.put(g.getId(), g.getName());
         }
         return groupNameById;
+    }
+
+    /** bkz. groupNameMap ile AYNI desen - "Hesap Eşleştirme Kuralları" Faz 2. */
+    private Map<Long, String> accountCodeMap(Long companyId) {
+        return accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.CUSTOMER);
     }
 
     /** bkz. GÖREV bölüm 1-2 - secilen grubun gercekten var, silinmemis ve CUSTOMER tipinde
@@ -344,7 +372,8 @@ public class CustomerController {
     }
 
     private CustomerDto toDto(
-            Customer customer, PartyAddress defaultAddress, LocalDate lastTransactionDate, Map<Long, String> groupNameById) {
+            Customer customer, PartyAddress defaultAddress, LocalDate lastTransactionDate,
+            Map<Long, String> groupNameById, Map<Long, String> accountCodeById) {
         CustomerDto dto = new CustomerDto();
         dto.setId(customer.getId());
         dto.setCompanyId(customer.getCompanyId());
@@ -364,6 +393,7 @@ public class CustomerController {
         dto.setCustomerGroupId(customer.getCustomerGroupId());
         dto.setCustomerGroupName(
                 customer.getCustomerGroupId() == null ? null : groupNameById.get(customer.getCustomerGroupId()));
+        dto.setAccountCode(accountCodeById.get(customer.getId()));
         dto.setSpecialCode(customer.getSpecialCode());
         dto.setKepAddress(customer.getKepAddress());
         dto.setMersisNo(customer.getMersisNo());

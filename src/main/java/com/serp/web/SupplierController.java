@@ -9,6 +9,7 @@ import com.serp.repository.PartyGroupRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AccountMappingRuleService;
 import com.serp.service.DeletePolicyService;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.service.DocumentNumberGenerator;
@@ -50,6 +51,7 @@ public class SupplierController {
     private final PartyTaxNumberUniquenessService partyTaxNumberUniquenessService;
     private final PartyBankAccountUpsertService partyBankAccountUpsertService;
     private final PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService;
+    private final AccountMappingRuleService accountMappingRuleService;
 
     public SupplierController(
             SupplierRepository supplierRepository,
@@ -64,7 +66,8 @@ public class SupplierController {
             PartyContactUpsertService partyContactUpsertService,
             PartyTaxNumberUniquenessService partyTaxNumberUniquenessService,
             PartyBankAccountUpsertService partyBankAccountUpsertService,
-            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService) {
+            PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService,
+            AccountMappingRuleService accountMappingRuleService) {
         this.partyTaxNumberUniquenessService = partyTaxNumberUniquenessService;
         this.supplierRepository = supplierRepository;
         this.documentNumberGenerator = documentNumberGenerator;
@@ -78,6 +81,7 @@ public class SupplierController {
         this.partyContactUpsertService = partyContactUpsertService;
         this.partyBankAccountUpsertService = partyBankAccountUpsertService;
         this.partyCommunicationChannelUpsertService = partyCommunicationChannelUpsertService;
+        this.accountMappingRuleService = accountMappingRuleService;
     }
 
     @GetMapping
@@ -95,8 +99,9 @@ public class SupplierController {
             lastTransactionBySupplierId.put((Long) row[0], (LocalDate) row[1]);
         }
         Map<Long, String> groupNameById = groupNameMap(companyId);
+        Map<Long, String> accountCodeById = accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.SUPPLIER);
         return supplierRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
-                .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId()), groupNameById))
+                .map(s -> toDto(s, defaultAddressByPartyId.get(s.getId()), lastTransactionBySupplierId.get(s.getId()), groupNameById, accountCodeById))
                 .toList();
     }
 
@@ -113,8 +118,9 @@ public class SupplierController {
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize,
                         org.springframework.data.domain.Sort.by("companyName").ascending()));
         Map<Long, String> groupNameById = groupNameMap(companyId);
+        Map<Long, String> accountCodeById = accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.SUPPLIER);
         List<SupplierDto> content = pageResult.getContent().stream()
-                .map(s -> toDto(s, null, null, groupNameById))
+                .map(s -> toDto(s, null, null, groupNameById, accountCodeById))
                 .toList();
         return com.serp.web.dto.PagedResponse.of(pageResult, content);
     }
@@ -125,7 +131,7 @@ public class SupplierController {
         Long companyId = CurrentUser.get().companyId();
         return supplierRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .map(s -> ResponseEntity.ok(toDto(s, null, null, groupNameMap(companyId))))
+                .map(s -> ResponseEntity.ok(toDto(s, null, null, groupNameMap(companyId), accountCodeMap(companyId))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -139,6 +145,7 @@ public class SupplierController {
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.SUPPLIER_CODE, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", "SUPPLIER_CODE");
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
         partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
+        requireAccountCode(request);
 
         Supplier supplier = new Supplier();
         supplier.setCompanyId(companyId);
@@ -165,6 +172,10 @@ public class SupplierController {
         supplier.setCreatedAt(LocalDateTime.now());
         Supplier saved = supplierRepository.save(supplier);
 
+        // bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU "Muhasebe Hesap Kodu" alani sahnenin
+        // arkasinda account_mapping_rules'a (CARI boyutu) yazilir/guncellenir, AYNI transaction'da.
+        accountMappingRuleService.upsertCariMapping(companyId, PartyType.SUPPLIER, saved.getId(), request.getAccountCode());
+
         // bkz. PROGRESS.md madde 36 - "Adresler" sekmesi artik ayni Kaydet payload'inin
         // parcasi (addresses[]) - tedarikci ile AYNI transaction'da yazilir.
         partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
@@ -178,7 +189,15 @@ public class SupplierController {
             supplierRepository.save(saved);
         }
 
-        return toDto(saved, null, null, groupNameMap(companyId));
+        return toDto(saved, null, null, groupNameMap(companyId), accountCodeMap(companyId));
+    }
+
+    /** bkz. "Hesap Eşleştirme Kuralları" Faz 2 - artık her tedarikçi için bir muhasebe hesap
+     * eşleştirmesi ZORUNLU (bkz. CustomerController.requireAccountCode - AYNI desen). */
+    private void requireAccountCode(SupplierDto request) {
+        if (request.getAccountCode() == null || request.getAccountCode().isBlank()) {
+            throw new com.serp.service.BusinessRuleViolationException("Muhasebe Hesap Kodu zorunludur.");
+        }
     }
 
     @PutMapping("/{id}")
@@ -191,6 +210,7 @@ public class SupplierController {
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, supplier.getSupplierCode()));
                     partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), id);
+                    requireAccountCode(request);
                     supplier.setCompanyName(request.getCompanyName());
                     supplier.setTaxNumber(request.getTaxNumber());
                     supplier.setTaxOffice(request.getTaxOffice());
@@ -210,6 +230,7 @@ public class SupplierController {
                         supplier.setIsActive(request.getIsActive());
                     }
                     Supplier saved = supplierRepository.save(supplier);
+                    accountMappingRuleService.upsertCariMapping(companyId, PartyType.SUPPLIER, saved.getId(), request.getAccountCode());
                     partyAddressUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getAddresses());
                     partyContactUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getContacts());
                     partyBankAccountUpsertService.upsert(companyId, PartyType.SUPPLIER, saved.getId(), request.getBankAccounts());
@@ -220,7 +241,7 @@ public class SupplierController {
                         saved.setPhone(defaultChannel.phone());
                         supplierRepository.save(saved);
                     }
-                    return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId)));
+                    return ResponseEntity.ok(toDto(saved, null, null, groupNameMap(companyId), accountCodeMap(companyId)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -243,6 +264,11 @@ public class SupplierController {
             groupNameById.put(g.getId(), g.getName());
         }
         return groupNameById;
+    }
+
+    /** bkz. groupNameMap ile AYNI desen - "Hesap Eşleştirme Kuralları" Faz 2. */
+    private Map<Long, String> accountCodeMap(Long companyId) {
+        return accountMappingRuleService.cariAccountCodesByPartyId(companyId, PartyType.SUPPLIER);
     }
 
     /** field_key -> istekteki deger eslemesi (bkz. FieldDefinitionValidationService). */
@@ -281,7 +307,9 @@ public class SupplierController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    private SupplierDto toDto(Supplier supplier, PartyAddress defaultAddress, LocalDate lastTransactionDate, Map<Long, String> groupNameById) {
+    private SupplierDto toDto(
+            Supplier supplier, PartyAddress defaultAddress, LocalDate lastTransactionDate,
+            Map<Long, String> groupNameById, Map<Long, String> accountCodeById) {
         SupplierDto dto = new SupplierDto();
         dto.setId(supplier.getId());
         dto.setCompanyId(supplier.getCompanyId());
@@ -300,6 +328,7 @@ public class SupplierController {
         dto.setSupplierGroupId(supplier.getSupplierGroupId());
         dto.setSupplierGroupName(
                 supplier.getSupplierGroupId() == null ? null : groupNameById.get(supplier.getSupplierGroupId()));
+        dto.setAccountCode(accountCodeById.get(supplier.getId()));
         dto.setAbcClass(supplier.getAbcClass());
         dto.setLeadTimeDays(supplier.getLeadTimeDays());
         dto.setPurchasingOwner(supplier.getPurchasingOwner());

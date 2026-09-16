@@ -5539,6 +5539,56 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `FxRevaluationService`), Cari Grubu hiyerarşi yürüyüşü (alt grup → üst grup fallback yok),
     Ürün Kategorisi/Tipi ve Özel Vergi Tanımı boyutları.
 
+- [x] **madde 226 — Hesap Eşleştirme Kuralları Faz 2 (Cari Hesap Bağlantısını Zorunlu Kılma)** —
+      **KAPANDI**.
+  - **Problem**: Faz 1 opsiyonel/override-only bırakmıştı - kullanıcı canlı testte hesap
+    eşleştirmesi tanımlamadan (Ahmet Yılmaz) bir satış faturası oluşturabildiğini fark etti
+    (varsayılan 120.01'e sessizce düşüyordu - tasarım gereği doğruydu ama kullanıcı artık
+    HER cari için bir hesap bağlantısının ZORUNLU olmasını istedi). Ayrıca UX sorgulandı: ayrı
+    bir merkezi sayfa mı, yoksa Müşteri/Tedarikçi kartının kendisinde mi olmalı?
+  - **Çözüm**: `account_mapping_rules` (Faz 1) TEK doğruluk kaynağı olarak kaldı - yeni bir
+    Customer/Supplier kolonu YOK. Bunun yerine Müşteri/Tedarikçi formuna ZORUNLU "Muhasebe
+    Hesap Kodu" alanı eklendi, bu alan sahnenin arkasında AYNI tabloya CARI-tipi bir satır
+    yazar/günceller (`AccountMappingRuleService.upsertCariMapping` - var olan bir satırı bulup
+    GÜNCELLER + `isActive=true` yapar, reaktivasyon dahil; yoksa yeni satır açar). Cari Grubu
+    seçilince, o grup için bir CARI_GRUBU eşleştirmesi TANIMLIYSA alan otomatik doldurulur
+    (`touched` ref ile korunur - kullanıcı elle değiştirirse ya da var olan kayıttan zaten
+    dolu geldiyse bir daha ASLA üzerine yazılmaz); grup yoksa/eşleştirmesi yoksa hiçbir şey
+    önerilmez ama alan yine de ZORUNLU kalır. Faz 1'in merkezi sayfası ikincil bir toplu-denetim
+    görünümü olarak kaldı.
+  - **Backfill**: `V192__mandatory_cari_account_mapping_backfill.sql` - halihazırda hiç
+    eşleştirmesi olmayan her müşteri/tedarikçi varsayılan kodla (120.01/320.01) `NOT EXISTS`
+    korumalı seed edildi; zaten özel bir hesaba bağlı olanlar (ör. Ayşe Yalçın'ın 120.02'si)
+    ASLA ezilmedi (`psql` ile `updated_at` değişmediği doğrulandı).
+  - **Canlı doğrulama**: gerçek API/UI üzerinden - `accountCode` boş bir müşteri create isteği
+    409 (`BusinessRuleViolationException`) ile reddedildi; dolu istekle oluşturulan müşteri
+    `account_mapping_rules`'ta doğru CARI satırını yazdı; aynı cariyi farklı bir `accountCode`
+    ile update etmek var olan satırı GÜNCELLEDİ (yeni satır AÇMADI); merkezi sayfadan pasife
+    alınan bir eşleştirme, cari formundan tekrar kaydedilince `isActive=true`'ya REAKTİVE oldu;
+    tarayıcıda "BAYI" cari grubuna (önceden 120.02 ile eşleştirilmiş) sahip yeni bir müşteri
+    formunda grup seçilince Muhasebe Hesap Kodu alanı otomatik "120.02 - YURTDIŞI ALICILAR"
+    doldu, elle "120.01"e değiştirilip grup tekrar değiştirilince ÜZERİNE YAZILMADI (touched
+    guard doğrulandı). Ahmet Yılmaz ve Ayşe Yalçın `psql` ile son kez kontrol edildi.
+  - **Testler**: `AccountMappingRuleIntegrationTest`'e 5 yeni senaryo eklendi (Faz 1'in 3'üyle
+    birlikte artık 8 test) - accountCode boş create reddedilir (Müşteri + Tedarikçi), dolu
+    create CARI satırı yazar, update farklı kodla var olan satırı günceller (duplicate açmaz),
+    update önceden pasifleştirilmiş satırı reaktive eder. Tam backend test suite: 713 test,
+    tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı (sıfır gerçek regresyon). `Madde135SecurityIsolationTest`/
+    `RbacGuardInterceptorTest`'in `CustomerController`'ı kullanan testleri (sırasıyla salt-okunur
+    `get`/`search` ve RBAC 403 ile controller'a hiç girmeyen `POST`) yeni zorunlu-alan
+    kontrolünden ETKİLENMEDİĞİ doğrulandı.
+  - **Dosyalar**: `AccountMappingRuleRepository.java` (+2 sorgu), `AccountMappingRuleService.java`
+    (+`upsertCariMapping`/`cariAccountCodesByPartyId`/`requireValidAccountCode`),
+    `CustomerController.java`/`SupplierController.java` (+`requireAccountCode`, `toDto` imzasına
+    `accountCodeById` map - 6 çağrı noktası, `groupNameMap` ile AYNI desen), `CustomerDto.java`/
+    `SupplierDto.java` (+`accountCode`), `V192__mandatory_cari_account_mapping_backfill.sql`,
+    `CustomerFormPage.tsx`/`SupplierFormPage.tsx` (+ZORUNLU `AccountOrTokenPicker` alanı, grup
+    auto-suggest efekti, `touched` ref), `types.ts`.
+  - **Kapsam dışı (bilerek)**: `{PARTY_ACCOUNT}`'ın 4 kırık çağrı noktası, Faz 1 merkezi
+    sayfasının artık ~1 satır/cari'ye çıkan listesi için sayfalama/arama iyileştirmesi, Ürün
+    Kategorisi/Tipi ve Özel Vergi Tanımı boyutları.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
