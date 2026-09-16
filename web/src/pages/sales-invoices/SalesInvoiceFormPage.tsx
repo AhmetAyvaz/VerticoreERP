@@ -765,6 +765,8 @@ export function SalesInvoiceFormPage() {
     return { gross: rawTotals.gross, net, vat, grand: net + vat, withheld: rawTotals.withheld, specialTax: rawTotals.specialTax, accAmount }
   })()
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
+  const hasSpecialTax = totals.specialTax > 0
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -1198,6 +1200,7 @@ export function SalesInvoiceFormPage() {
                 )}
                 {withholdingActive && <th>Tevkifat Kodu</th>}
                 <th>Lot / Seri</th>
+                {hasSpecialTax && <th>ÖTV</th>}
                 <th>Tutar</th>
                 <th></th>
               </tr>
@@ -1416,6 +1419,7 @@ export function SalesInvoiceFormPage() {
                         />
                       )}
                     </td>
+                    {hasSpecialTax && <td>{lineTotals.specialTax > 0 ? money(lineTotals.specialTax) : '-'}</td>}
                     {/* bkz. PROGRESS madde 155 FAZ 10 §2.A — "Fiyat Kaynağı" kolonu kaldırıldı;
                         rozetler ürün adının altına (kaynak rozeti + Sözleşme/Liste rozeti + Manuel
                         Fiyat override) taşındı. */}

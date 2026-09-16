@@ -173,6 +173,7 @@ export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{VAT_SUBACCOUNT_153}', label: '{VAT_SUBACCOUNT_153} - Ticari Mallar (KDV oranına göre 153.xx)' },
   { code: '{VAT_SUBACCOUNT_191}', label: '{VAT_SUBACCOUNT_191} - İndirilecek KDV (oranına göre 191.xx)' },
   { code: '{VAT_SUBACCOUNT_610}', label: '{VAT_SUBACCOUNT_610} - Satıştan İadeler (KDV oranına göre 610.xx)' },
+  { code: '{SPECIAL_TAX_SUBACCOUNT_360}', label: '{SPECIAL_TAX_SUBACCOUNT_360} - ÖTV/ÖİV Karşılığı Borçlar (tanıma göre 360.xx, varsayılan 360.05)' },
 ]
 
 /** bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - her `AmountBasis`in

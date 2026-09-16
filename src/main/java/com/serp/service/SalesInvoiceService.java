@@ -716,12 +716,21 @@ public class SalesInvoiceService {
         if (otv.signum() <= 0 && acc.signum() <= 0) {
             return;
         }
+        // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV Hesap Yönlendirmesi - eskiden TEK bir `otv`
+        // sayısı 360.05'e yığılıyordu; artık kalemler HANGİ Özel Vergi Tanımı'ndan geldiğine göre
+        // gruplanıp SpecialTaxAccountRouter'a bir kırılım olarak geçirilir (kırılım boşsa/tanımsız
+        // kalemse davranış AYNEN eski gibi tek 360.05'e düşer - tam geriye uyumlu).
+        List<com.serp.engine.SpecialTaxBreakdownLine> perLine = invoice.getItems().stream()
+                .map(it -> new com.serp.engine.SpecialTaxBreakdownLine(it.getSpecialTaxCode(), it.getSpecialTaxAmount()))
+                .toList();
+        List<com.serp.engine.SpecialTaxBreakdownLine> breakdown = com.serp.engine.SpecialTaxBreakdownLine.group(perLine);
         PostingContext ctx = PostingContext.builder()
                 .companyId(invoice.getCompanyId())
                 .eventType(cancelled ? PostingEventType.SPECIAL_TAX_CANCELLED : PostingEventType.SPECIAL_TAX_POSTED)
                 .sourceDocumentId(invoice.getId())
                 .grandTotal(otv.add(acc))
                 .specialTaxTotal(otv)
+                .specialTaxBreakdown(breakdown)
                 .accommodationTaxTotal(acc)
                 .currency(invoice.getCurrency())
                 .fxRateDate(invoice.getInvoiceDate())

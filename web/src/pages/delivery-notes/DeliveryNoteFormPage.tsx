@@ -78,6 +78,16 @@ function dnLineNet(l: Line): number {
 function dnLineVat(l: Line): number {
   return (dnLineNet(l) * (Number(l.vatRate ?? 20) || 0)) / 100
 }
+// bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - SalesInvoiceFormPage.computeLineTotals ile AYNI
+// formül (ürünün kendi ÖTV alanlarından, salt-okunur gösterim amaçlı).
+function dnLineSpecialTax(l: Line, product?: Product): number {
+  if (!product?.isSpecialTaxLiable) return 0
+  const net = dnLineNet(l)
+  const catchWeightLine = Number(l.catchWeight) > 0
+  const multiplier = catchWeightLine ? 1 : l.unitMultiplier || 1
+  const effectiveQty = catchWeightLine ? Number(l.catchWeight) || 0 : Number(l.quantity) || 0
+  return Math.round((net * (product.specialTaxRate || 0) / 100 + effectiveQty * multiplier * (product.specialTaxFixedAmount || 0)) * 100) / 100
+}
 const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** bkz. serp-spec.md SS1.7 (Satis) / SS2.6 (Satin Alma) - Irsaliye Olusturma, docs/ui-patterns.md SS5.
@@ -539,6 +549,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     }
   }
 
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
+  const hasSpecialTax = lines.some((l) => dnLineSpecialTax(l, products.find((p) => p.id === Number(l.productId))) > 0)
+
   return (
     <div className="form-page" style={{ maxWidth: 'none' }}>
       {/* bkz. PROGRESS madde 155 FAZ 9 — üst aksiyon barı (Sipariş/Teklif formlarıyla simetrik):
@@ -815,6 +828,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 <th>İSK 1 %</th>
                 <th>İSK 2 %</th>
                 <th>KDV %</th>
+                {hasSpecialTax && <th style={{ textAlign: 'right' }}>ÖTV</th>}
                 <th style={{ textAlign: 'right' }}>Net Tutar</th>
                 {itemNotesActive && <th>Açıklama / Not</th>}
                 <th></th>
@@ -1004,6 +1018,11 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       onChange={(e) => updateLine(index, { vatRate: e.target.value })}
                       disabled={isReadOnly || locked} style={{ width: '58px' }} />
                   </td>
+                  {hasSpecialTax && (
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {dnLineSpecialTax(line, lineProduct) > 0 ? money(dnLineSpecialTax(line, lineProduct)) : '-'}
+                    </td>
+                  )}
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(dnLineNet(line))}</td>
                   {itemNotesActive && (
                     <td>

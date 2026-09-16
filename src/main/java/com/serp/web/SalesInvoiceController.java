@@ -547,12 +547,16 @@ public class SalesInvoiceController {
             // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - ÖTV/ÖİV: net üzerinden hesaplanır, KDV
             // matrahına DAHİL edilir (KDV = (net + ÖTV) × oran). Ürün kartı ÖTV alanlarından gelir.
             BigDecimal lineSpecialTax = BigDecimal.ZERO;
+            String lineSpecialTaxCode = null;
             if (itemDto.getProductId() != null) {
                 var prodForTax = productRepository.findById(itemDto.getProductId()).orElse(null);
                 if (prodForTax != null && Boolean.TRUE.equals(prodForTax.getIsSpecialTaxLiable())) {
                     BigDecimal baseQty = pricingQty.multiply(pricingMultiplier);
                     lineSpecialTax = com.serp.service.SpecialTaxCalculator.lineSpecialTax(
                             totals.net(), baseQty, prodForTax.getSpecialTaxRate(), prodForTax.getSpecialTaxFixedAmount());
+                    // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kalemin HANGİ tanımdan geldiği
+                    // (tanım-bazlı hesap kırılımı için, bkz. InvoiceItem.specialTaxCode).
+                    lineSpecialTaxCode = prodForTax.getSpecialTaxCode();
                 }
             }
             BigDecimal effVat = lineSpecialTax.signum() > 0
@@ -633,6 +637,7 @@ public class SalesInvoiceController {
             item.setCatchWeight(itemDto.getCatchWeight());
             item.setIsSecondaryUnit(Boolean.TRUE.equals(itemDto.getIsSecondaryUnit()));
             item.setSpecialTaxAmount(lineSpecialTax);
+            item.setSpecialTaxCode(lineSpecialTaxCode);
             item.setLineTotal(effGrand);
             // bkz. PROGRESS madde 126 FAZ 5 (spec §5) - Pricing Engine snapshot alanları istemciden
             // aktarılır (fiyat hesabının TEK OTORİTESİ backend engine'dir - RULE-001; istemci yalnızca

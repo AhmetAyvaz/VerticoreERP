@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.accounting.SpecialTaxDefinition;
+import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.SpecialTaxDefinitionRepository;
 import com.serp.web.dto.SpecialTaxDefinitionDto;
 import java.math.BigDecimal;
@@ -19,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class SpecialTaxDefinitionService {
 
     private final SpecialTaxDefinitionRepository repository;
+    private final ChartOfAccountRepository chartOfAccountRepository;
 
-    public SpecialTaxDefinitionService(SpecialTaxDefinitionRepository repository) {
+    public SpecialTaxDefinitionService(SpecialTaxDefinitionRepository repository, ChartOfAccountRepository chartOfAccountRepository) {
         this.repository = repository;
+        this.chartOfAccountRepository = chartOfAccountRepository;
     }
 
     public List<SpecialTaxDefinitionDto> list(Long companyId) {
@@ -47,6 +50,7 @@ public class SpecialTaxDefinitionService {
         t.setGibListNo(trimToNull(request.getGibListNo()));
         t.setRatePercent(nz(request.getRatePercent()));
         t.setFixedAmount(nz(request.getFixedAmount()));
+        t.setAccountCode(requireValidAccountCode(companyId, request));
         t.setIsActive(request.getIsActive() == null || request.getIsActive());
         t.setCreatedAt(LocalDateTime.now());
         t.setUpdatedAt(LocalDateTime.now());
@@ -67,6 +71,7 @@ public class SpecialTaxDefinitionService {
         t.setGibListNo(trimToNull(request.getGibListNo()));
         t.setRatePercent(nz(request.getRatePercent()));
         t.setFixedAmount(nz(request.getFixedAmount()));
+        t.setAccountCode(requireValidAccountCode(companyId, request));
         if (request.getIsActive() != null) {
             t.setIsActive(request.getIsActive());
         }
@@ -91,8 +96,24 @@ public class SpecialTaxDefinitionService {
         dto.setGibListNo(t.getGibListNo());
         dto.setRatePercent(t.getRatePercent());
         dto.setFixedAmount(t.getFixedAmount());
+        dto.setAccountCode(t.getAccountCode());
         dto.setIsActive(t.getIsActive());
         return dto;
+    }
+
+    /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - OPSİYONEL (Cari'nin
+     * aksine boş bırakılabilir), ama dolu girildiyse Faz 1'deki `requireTargetAccountCode` ile
+     * AYNI desen: hesap planına karşı KAYIT ANINDA doğrulanır (admin'e anında hata, router'daki
+     * sessiz fallback'e güvenilmez). */
+    private String requireValidAccountCode(Long companyId, SpecialTaxDefinitionDto request) {
+        String code = trimToNull(request.getAccountCode());
+        if (code == null) {
+            return null;
+        }
+        chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, code)
+                .orElseThrow(() -> new BusinessRuleViolationException(
+                        "Muhasebe hesap kodu şirketin hesap planında bulunamadı: " + code));
+        return code;
     }
 
     private String requireName(SpecialTaxDefinitionDto request) {

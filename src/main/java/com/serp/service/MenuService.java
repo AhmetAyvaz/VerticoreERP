@@ -332,8 +332,17 @@ public class MenuService {
             // ÖTV/ÖİV serbest-metin alanları yerine bu tanım listesinden seçilir.
             MenuEntryDefinition.always("/accounting/setup/special-taxes", "Özel Vergi Listesi", "ACCOUNTING"),
             // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu) - Otomatik Yevmiye
-            // Kuralları'nın yanına, aynı ACCOUNTING > Kurulum akordiyonuna.
-            MenuEntryDefinition.always("/accounting/setup/account-mappings", "Hesap Eşleştirme Kuralları", "ACCOUNTING"),
+            // Kuralları'nın yanına, aynı ACCOUNTING > Kurulum akordiyonuna. Faz 3'te ("Vergi
+            // Hesap Bağlantısı"/"Banka Kasa Hesap Bağlantısı" ile isim tutarlılığı için) "Hesap
+            // Eşleştirme Kuralları" → "Cari Hesap Bağlantısı" olarak yeniden adlandırıldı - route
+            // DEĞİŞMEDİ.
+            MenuEntryDefinition.always("/accounting/setup/account-mappings", "Cari Hesap Bağlantısı", "ACCOUNTING"),
+            // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - KDV (salt-okunur referans) + Özel Vergi
+            // Tanımları (düzenlenebilir, Özel Vergi Listesi ekranıyla AYNI accountCode alanı).
+            MenuEntryDefinition.always("/accounting/setup/tax-account-mappings", "Vergi Hesap Bağlantısı", "ACCOUNTING"),
+            // bkz. aynı desen - Kasa/Banka/POS kartlarının accountCode'unu toplu görüntüler/
+            // düzenler (CashBankAccountController'daki AYNI alan/uç, kartla senkron).
+            MenuEntryDefinition.always("/accounting/setup/cash-bank-account-mappings", "Banka/Kasa Hesap Bağlantısı", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:

@@ -42,6 +42,12 @@ public class SpecialTaxDefinition {
     @Column(name = "fixed_amount", precision = 18, scale = 4, nullable = false)
     private BigDecimal fixedAmount = BigDecimal.ZERO;
 
+    /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - OPSİYONEL, tanımlamazsan
+     * {@link com.serp.engine.SpecialTaxAccountRouter} varsayılan 360.05'e düşer (Cari'nin aksine
+     * burada ZORUNLU DEĞİL). */
+    @Column(name = "account_code", length = 20)
+    private String accountCode;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 

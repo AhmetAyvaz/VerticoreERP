@@ -17,4 +17,8 @@ public interface SpecialTaxDefinitionRepository extends JpaRepository<SpecialTax
     boolean existsByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
 
     boolean existsByCompanyIdAndCodeIgnoreCaseAndIdNot(Long companyId, String code, Long id);
+
+    /** bkz. SpecialTaxAccountRouter - kalemin `specialTaxCode`'undan gerçek tanıma (ve varsa
+     * kendi `accountCode`'una) gitmek için. */
+    Optional<SpecialTaxDefinition> findByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
 }

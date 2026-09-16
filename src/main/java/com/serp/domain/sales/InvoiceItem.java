@@ -119,6 +119,13 @@ public class InvoiceItem {
     @Column(name = "special_tax_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal specialTaxAmount = BigDecimal.ZERO;
 
+    /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - bu tutarın HANGİ {@link
+     * com.serp.domain.accounting.SpecialTaxDefinition}'dan geldiği (ürünün kayıt anındaki {@code
+     * specialTaxCode}'u, denormalize) - tanım-bazlı hesap kırılımı (bkz. SpecialTaxAccountRouter)
+     * için gerekli, {@code specialTaxAmount} tek başına bunu taşımıyordu. */
+    @Column(name = "special_tax_code", length = 30)
+    private String specialTaxCode;
+
     @Column(name = "line_total", precision = 18, scale = 2)
     private BigDecimal lineTotal;
 

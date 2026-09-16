@@ -20,8 +20,8 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 
 | # | Bulgu | Kategori | Önem | Çözüm karmaşıklığı |
 |---|---|---|---|---|
-| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi/Özel Vergi Tanımı boyutları hâlâ açık) | Kontrol | **Yüksek** | **✅ Cari/Cari Grubu KAPANDI (madde 225 + zorunlu bağlantı madde 226)** — canlı doğrulandı |
-| 2 | ÖTV/ÖİV tutarı tek hesaba yığılıyor, tanım bazlı ayrışmıyor | Kontrol | **Yüksek** | Orta |
+| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi boyutu hâlâ açık) | Kontrol | **Yüksek** | **✅ Cari/Cari Grubu KAPANDI (madde 225/226/227)** — canlı doğrulandı |
+| 2 | ÖTV/ÖİV tutarı tek hesaba yığılıyor, tanım bazlı ayrışmıyor | Kontrol | **Yüksek** | **✅ KAPANDI (madde 228)** — canlı doğrulandı |
 | 3 | Ödeme Tipi iki ayrı sabit enum (satış + POS) | Backend enum | **Yüksek** | Büyük |
 | 4 | Fire/Zayi Sebep Kodları tamamen sabit, backend karşılığı yok | Frontend | **Yüksek** | Küçük |
 | 5 | Satın Alma Talebi Öncelik Seviyeleri sabit (backend'de enum bile değil) | Frontend | Orta | Küçük |
@@ -111,12 +111,17 @@ hem tüm boyutları TEK yerden yönetir hem de denetim/genel bakışı kolaylaş
 
 ---
 
-### 2. ÖTV/ÖİV tutarı tek hesaba yığılıyor (YÜKSEK ÖNCELİK)
+### 2. ÖTV/ÖİV tutarı tek hesaba yığılıyor (YÜKSEK ÖNCELİK — ✅ KAPANDI)
 
-**Durum:** KDV'nin aksine (bkz. yukarıdaki "sorun değil" listesi), özel vergi (ÖTV/ÖİV) tutarları
-oran/tanıma göre AYRIŞMIYOR — tüm özel vergi tanımlarının tutarı tek bir toplamda birleşip
-PostingRule'da o taban için tanımlı TEK sabit hesaba yazılıyor. Birden fazla ÖTV tanımınız
-(farklı GİB kodu/oranı) varsa hepsi aynı hesaba karışıyor.
+**Durum:** Uygulandı, test edildi ve canlı doğrulandı — bkz. PROGRESS.md madde 228 için tam
+detay (dosyalar, testler, canlı kanıt). Aşağıdaki tasarım notları tarihsel referans olarak
+bırakıldı. Ayrıca kullanıcı isteğiyle salt-okunur bir ÖTV kolonu (Fatura/Sipariş/İrsaliye/Teklif)
+ve "Vergi Hesap Bağlantısı"/"Banka Kasa Hesap Bağlantısı" domain-bazlı sayfaları da eklendi.
+
+**Eski durum (KDV'nin aksine — bkz. yukarıdaki "sorun değil" listesi):** özel vergi (ÖTV/ÖİV)
+tutarları oran/tanıma göre AYRIŞMIYORDU — tüm özel vergi tanımlarının tutarı tek bir toplamda
+birleşip PostingRule'da o taban için tanımlı TEK sabit hesaba yazılıyordu. Birden fazla ÖTV
+tanımınız (farklı GİB kodu/oranı) varsa hepsi aynı hesaba karışıyordu.
 
 **Kod referansları:** `JournalPostingService.java:88`, `AmountBasis.java:44`,
 `PostingContext.java:40,92` (`specialTaxTotal` / `SPECIAL_TAX_TOTAL`).

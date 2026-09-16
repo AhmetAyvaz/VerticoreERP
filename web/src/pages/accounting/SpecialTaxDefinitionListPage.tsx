@@ -1,7 +1,8 @@
 import { Percent } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
-import type { SpecialTaxDefinition } from '../../api/types'
+import type { ChartOfAccount, SpecialTaxDefinition } from '../../api/types'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,6 +17,7 @@ import { useNotification } from '../../layout/NotificationContext'
  */
 export function SpecialTaxDefinitionListPage() {
   const [rows, setRows] = useState<SpecialTaxDefinition[]>([])
+  const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [editing, setEditing] = useState<SpecialTaxDefinition | undefined>(undefined)
   const [modalOpen, setModalOpen] = useState(false)
 
@@ -24,6 +26,9 @@ export function SpecialTaxDefinitionListPage() {
   }
 
   useEffect(load, [])
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data))
+  }, [])
 
   const openNew = () => {
     setEditing(undefined)
@@ -59,6 +64,13 @@ export function SpecialTaxDefinitionListPage() {
       header: 'Maktu Tutar (₺/birim)',
       accessor: (t) => t.fixedAmount ?? 0,
       filterType: 'numberRange',
+      width: '170px',
+    },
+    {
+      key: 'accountCode',
+      header: 'Muhasebe Hesap Kodu',
+      accessor: (t) => t.accountCode ?? '-',
+      filterType: 'text',
       width: '170px',
     },
     {
@@ -103,20 +115,29 @@ export function SpecialTaxDefinitionListPage() {
       />
       {modalOpen && (
         <Modal title={editing ? 'Özel Vergi Tanımı Düzenle' : 'Yeni Özel Vergi Tanımı'} onClose={() => setModalOpen(false)}>
-          <SpecialTaxDefinitionForm definition={editing} onSaved={onSaved} />
+          <SpecialTaxDefinitionForm definition={editing} accounts={accounts} onSaved={onSaved} />
         </Modal>
       )}
     </div>
   )
 }
 
-function SpecialTaxDefinitionForm({ definition, onSaved }: { definition?: SpecialTaxDefinition; onSaved: () => void }) {
+function SpecialTaxDefinitionForm({
+  definition,
+  accounts,
+  onSaved,
+}: {
+  definition?: SpecialTaxDefinition
+  accounts: ChartOfAccount[]
+  onSaved: () => void
+}) {
   const { showNotification } = useNotification()
   const [code, setCode] = useState(definition?.code ?? '')
   const [name, setName] = useState(definition?.name ?? '')
   const [gibListNo, setGibListNo] = useState(definition?.gibListNo ?? '')
   const [ratePercent, setRatePercent] = useState(String(definition?.ratePercent ?? 0))
   const [fixedAmount, setFixedAmount] = useState(String(definition?.fixedAmount ?? 0))
+  const [accountCode, setAccountCode] = useState(definition?.accountCode ?? '')
   const [isActive, setIsActive] = useState(definition?.isActive ?? true)
   const [saving, setSaving] = useState(false)
 
@@ -134,6 +155,7 @@ function SpecialTaxDefinitionForm({ definition, onSaved }: { definition?: Specia
         gibListNo: gibListNo.trim() || undefined,
         ratePercent: Number(ratePercent) || 0,
         fixedAmount: Number(fixedAmount) || 0,
+        accountCode: accountCode.trim() || undefined,
         isActive,
       }
       if (definition?.id) {
@@ -180,6 +202,21 @@ function SpecialTaxDefinitionForm({ definition, onSaved }: { definition?: Specia
         <span className="form-hint form-col-span-2">
           İkisi de kullanılabilir - ÖTV/ÖİV tutarı = net tutar × nispi oran% + ana birim miktarı × maktu tutar (KDV matrahına dahil edilir).
         </span>
+        <label className="form-col-span-2">
+          Muhasebe Hesap Kodu
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={accountCode}
+            onChange={setAccountCode}
+            placeholder="Boş bırakılırsa varsayılan 360.05 kullanılır..."
+          />
+          <span className="form-hint">
+            Opsiyonel - bu vergiye tabi kalemlerin yevmiye kaydında kullanılacağı hesap (bkz.
+            Muhasebe &gt; Kurulum &gt; Vergi Hesap Bağlantısı). Boş bırakılırsa tüm ÖTV/ÖİV'ler
+            varsayılan 360.05 hesabına yazılmaya devam eder.
+          </span>
+        </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Aktif

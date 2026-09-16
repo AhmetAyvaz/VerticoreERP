@@ -19,7 +19,7 @@ const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0
 
 /** bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür. */
-function computeLineTotals(item: PurchaseInvoiceItem) {
+function computeLineTotals(item: PurchaseInvoiceItem, product?: Product) {
   // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde brüt = fiili ağırlık × birim fiyat.
   const catchWeightLine = (item.catchWeight || 0) > 0
   const multiplier = catchWeightLine ? 1 : item.unitMultiplier || 1
@@ -27,8 +27,14 @@ function computeLineTotals(item: PurchaseInvoiceItem) {
   // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz satır.
   const gross = Math.max(0, effectiveQty * (item.unitPrice || 0) * multiplier)
   const net = Math.round(gross * 100) / 100
-  const vat = Math.round((net * (item.vatRate || 0)) / 100 * 100) / 100
-  return { net, vat, grand: net + vat }
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - SalesInvoiceFormPage.computeLineTotals ile AYNI
+  // formül (ürünün kendi ÖTV alanlarından, salt-okunur gösterim amaçlı).
+  let specialTax = 0
+  if (product?.isSpecialTaxLiable) {
+    specialTax = Math.round((net * (product.specialTaxRate || 0) / 100 + effectiveQty * multiplier * (product.specialTaxFixedAmount || 0)) * 100) / 100
+  }
+  const vat = Math.round(((net + specialTax) * (item.vatRate || 0)) / 100 * 100) / 100
+  return { net: net + specialTax, specialTax, vat, grand: net + specialTax + vat }
 }
 
 /** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5, SS0.1/SS1/SS4/SS13.
@@ -227,12 +233,14 @@ export function PurchaseInvoiceFormPage() {
 
   const totals = items.reduce(
     (acc, item) => {
-      const t = computeLineTotals(item)
-      return { net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand }
+      const t = computeLineTotals(item, products.find((p) => p.id === item.productId))
+      return { net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand, specialTax: acc.specialTax + t.specialTax }
     },
-    { net: 0, vat: 0, grand: 0 },
+    { net: 0, vat: 0, grand: 0, specialTax: 0 },
   )
   const money = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
+  const hasSpecialTax = totals.specialTax > 0
   const listRoute = '/purchases/invoices'
   const isReadOnly = !!editId && invoiceStatus !== undefined && invoiceStatus !== 'DRAFT'
 
@@ -544,6 +552,7 @@ export function PurchaseInvoiceFormPage() {
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
                 <th>Lot / Seri / SKT</th>
+                {hasSpecialTax && <th>ÖTV</th>}
                 <th>Tutar</th>
                 <th></th>
               </tr>
@@ -551,7 +560,7 @@ export function PurchaseInvoiceFormPage() {
             <tbody>
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
-                const lineTotals = computeLineTotals(item)
+                const lineTotals = computeLineTotals(item, product)
                 const locked = isLockedLine(item)
                 return (
                   <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
@@ -674,6 +683,7 @@ export function PurchaseInvoiceFormPage() {
                         />
                       )}
                     </td>
+                    {hasSpecialTax && <td>{lineTotals.specialTax > 0 ? money(lineTotals.specialTax) : '-'}</td>}
                     <td>{money(lineTotals.grand)}</td>
                     <td>
                       <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItemRow(index)}>

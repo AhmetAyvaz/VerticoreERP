@@ -5636,6 +5636,68 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     değerleme satırları (zaten parametrik), POS'un DEBIT tarafındaki `{PARTY_ACCOUNT}` kullanımı
     (bileşen/kasa hesabı - farklı, doğru bir kullanım).
 
+- [x] **madde 228 — ÖTV/ÖİV Hesap Yönlendirmesi + Salt-Okunur ÖTV Kolonu + Domain-Bazlı
+      "Bağlantı" Sayfaları (test.md madde 2)** — **KAPANDI**.
+  - **Problem**: ÖTV/ÖİV tutarı, hangi Özel Vergi Tanımı'ndan geldiğine bakılmaksızın tek bir
+    sabit hesaba (360.05) yığılıyordu - Cari'nin Faz 1 öncesindeki hâliyle AYNI kök sorun.
+    Araştırma sonucu ÖTV'nin Cari'den DAHA BASİT olduğu ortaya çıktı: `special_tax_definitions`
+    zaten kendi başına, şirket-bazlı, tekil bir tanım tablosu - ayrı bir `account_mapping_rules`
+    benzeri köprü tabloya gerek yok, doğrudan `accountCode` alanı eklemek yeterli (Kasa/Banka'daki
+    `CashBankAccount.accountCode` deseninin birebir aynısı).
+  - **Bölüm A (backend hesap yönlendirmesi)**: `SpecialTaxDefinition`e opsiyonel `accountCode`;
+    `InvoiceItem`e `specialTaxCode` (ürünün ÖTV kodu, denormalize); `SpecialTaxBreakdownLine`
+    (`VatBreakdownLine`'ın birebir kopyası, tanım-koduna göre kırılım); `SpecialTaxAccountRouter`
+    (yeni, `VatRateAccountRouter`'ın YAPISAL kopyası - ama formül yerine
+    `SpecialTaxDefinitionRepository` ile ARAYARAK hedef hesabı bulur, `VatRateAccountRouter`'ın
+    KENDİSİNE dokunulmadı - isim çakışması yaratmamak için AYRI sınıf, Faz 1'in `{PARTY_ACCOUNT}`
+    dersinin aynısı); `PostingRuleEngine`e tek satırlık dispatch (`{SPECIAL_TAX_SUBACCOUNT_360}`
+    token'ı → `SpecialTaxAccountRouter`, değilse mevcut `VatRateAccountRouter`); `V194`/`V195`
+    migration'ları (şema + `V191`/`V193`'ün AYNI deseniyle `360.05` literalinin token'a çevrilmesi,
+    `360.06` Konaklama Vergisi BİLEREK dokunulmadı). Alış tarafı ÖTV posting'i BİLİNÇLİ OLARAK
+    dokunulmadı (alışta ÖTV zaten stok maliyetine gömülü gidiyor, ayrı reklasifikasyon gerekmiyor).
+  - **Bölüm B (salt-okunur ÖTV kolonu)**: Fatura/Sipariş/İrsaliye/Teklif ekranlarının 5'inde de
+    KDV'nin yanında, yalnızca en az bir kalemde ÖTV varsa görünen, otomatik/salt-okunur bir "ÖTV"
+    kolonu. Backend'e HİÇ dokunulmadı - 5 form da zaten tam `Product[]` çekiyor, formül tamamen
+    istemci tarafında (`SalesInvoiceFormPage`'in zaten var olan hesabının 4 diğer forma kopyası).
+  - **Bölüm C (kullanıcı isteğiyle eklendi)**: Cari Hesap Bağlantısı'nın AYNI yapısı - hem merkezi
+    sayfadan tanımlanabilsin hem kartından yapılan değişiklik otomatik oraya düşsün. Cari'den DAHA
+    KOLAY çıktı: `accountCode` zaten tek bir alan/tek bir tabloda olduğundan (Cari'deki gibi ayrı
+    bir köprü tabloya gerek yok) kart ve yeni sayfa AYNI satırı, AYNI API'yi düzenliyor - senkron
+    ekstra kod gerekmeden yapının kendisinden geliyor. "Hesap Eşleştirme Kuralları" → "Cari Hesap
+    Bağlantısı" olarak yeniden adlandırıldı (route değişmedi); yeni "Vergi Hesap Bağlantısı" (KDV
+    salt-okunur referans + ÖTV/ÖİV düzenlenebilir liste) ve "Banka/Kasa Hesap Bağlantısı" (Kasa/
+    Banka/POS kartlarının `accountCode`'unu toplu listeler/düzenler) sayfaları eklendi - ikisi de
+    route'larının "account-mappings" alt-dizesi İÇERMESİ sayesinde mevcut `AppLayout.tsx`
+    `categorize()` özel-durum kontrolüne (Faz 1) DOKUNMADAN otomatik "Kurulum" akordiyonuna düştü.
+  - **Canlı doğrulama**: gerçek "Özel İletişim Vergisi" (360.07, hesap planında zaten seeded)
+    hesap koduna bağlı bir Özel Vergi Tanımı + o tanıma bağlı gerçek bir ürün oluşturuldu → gerçek
+    bir satış faturası (100 TL + %7,5 ÖİV) oluşturulup TAM GİB akışı (onay→gönder→GİB onayı)
+    tamamlandı → `psql` ile yevmiye kaydının 360.07'ye (360.05 DEĞİL) yazdığı doğrulandı → iptal
+    edilip ters kaydın da AYNI hesaba (360.07) tam eşleşen tutarla düştüğü doğrulandı. Tarayıcıda:
+    "Vergi Hesap Bağlantısı"ndan değiştirilen bir ÖTV hesap kodunun "Özel Vergi Listesi"nde AYNEN
+    göründüğü (ve Banka/Kasa Hesap Bağlantısı ↔ Kasa/Banka Kartı için de aynısı), üç yeni/yeniden
+    adlandırılmış sayfanın sidebar'da doğru "Kurulum" akordiyonunda çıktığı, Satış Faturası
+    formunda ÖTV'li bir kalem eklenince "ÖTV" kolonunun OTOMATİK belirip kalem silinince
+    KAYBOLDUĞU doğrulandı.
+  - **Testler**: yeni `SpecialTaxAccountRoutingIntegrationTest.java` (3 senaryo - iki farklı
+    tanımın ayrı hesaplara yönlendiği, tanımsız/accountCode'suz ürünün hâlâ varsayılan 360.05'e
+    yazdığı, geçersiz accountCode'un fallback+log.warn ile posting'i kırmadan 360.05'e düştüğü).
+    Tam backend test suite: 722 test, tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı
+    `ParameterCatalogConsistencyTest` DB-durumu farkı (sıfır gerçek regresyon).
+  - **Dosyalar**: `SpecialTaxDefinition.java`/`SpecialTaxDefinitionRepository.java`/
+    `SpecialTaxDefinitionService.java`/`SpecialTaxDefinitionDto.java`, `InvoiceItem.java`,
+    `SalesInvoiceController.java`, `SalesInvoiceService.java`, `SpecialTaxBreakdownLine.java`
+    (yeni), `SpecialTaxSubAccountToken.java` (yeni), `SpecialTaxAccountRouter.java` (yeni),
+    `PostingContext.java`, `PostingRuleEngine.java`, `V194__special_tax_definition_account_code.sql`,
+    `V195__special_tax_posted_token.sql`, `SpecialTaxAccountRoutingIntegrationTest.java` (yeni);
+    `SalesInvoiceFormPage.tsx`/`PurchaseInvoiceFormPage.tsx`/`OrderFormPage.tsx`/
+    `DeliveryNoteFormPage.tsx`/`OfferFormPage.tsx` (ÖTV kolonu), `SpecialTaxDefinitionListPage.tsx`,
+    `AccountMappingRuleListPage.tsx` (yeniden adlandırma), `TaxAccountMappingsPage.tsx` (yeni),
+    `CashBankAccountMappingsPage.tsx` (yeni), `MenuService.java`, `App.tsx`, `AppLayout.tsx`,
+    `types.ts`, `postingRuleConstants.ts`.
+  - **Kapsam dışı (bilerek)**: Ürün Kategorisi/Tipi boyutu (kullanıcıyla henüz netleşmemiş bir
+    sonraki konuşma), alış tarafı ÖTV posting'i, Konaklama Vergisi (360.06).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

@@ -107,8 +107,8 @@ export function AccountMappingRuleListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Hesap Eşleştirme Kuralları']}
-        title="Hesap Eşleştirme Kuralları"
+        breadcrumb={['Muhasebe', 'Kurulum', 'Cari Hesap Bağlantısı']}
+        title="Cari Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={
           <button type="button" className="btn btn-primary" onClick={openNew}>

@@ -4,6 +4,7 @@ import com.serp.domain.accounting.PostingRule;
 import com.serp.domain.accounting.PostingRuleLine;
 import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.condition.ConditionEvaluator;
+import com.serp.engine.token.SpecialTaxSubAccountToken;
 import com.serp.repository.PostingRuleRepository;
 import java.math.BigDecimal;
 import java.util.Comparator;
@@ -23,14 +24,17 @@ public class PostingRuleEngine {
     private final PostingRuleRepository postingRuleRepository;
     private final ConditionEvaluator conditionEvaluator;
     private final VatRateAccountRouter vatRateAccountRouter;
+    private final SpecialTaxAccountRouter specialTaxAccountRouter;
 
     public PostingRuleEngine(
             PostingRuleRepository postingRuleRepository,
             ConditionEvaluator conditionEvaluator,
-            VatRateAccountRouter vatRateAccountRouter) {
+            VatRateAccountRouter vatRateAccountRouter,
+            SpecialTaxAccountRouter specialTaxAccountRouter) {
         this.postingRuleRepository = postingRuleRepository;
         this.conditionEvaluator = conditionEvaluator;
         this.vatRateAccountRouter = vatRateAccountRouter;
+        this.specialTaxAccountRouter = specialTaxAccountRouter;
     }
 
     public Optional<ResolvedPosting> resolve(PostingContext context) {
@@ -41,17 +45,26 @@ public class PostingRuleEngine {
             if (conditionEvaluator.evaluate(rule.getConditionJson(), context)) {
                 // bkz. PROGRESS madde 115 QA (FINDING-26) - her kural satırının hesap/tutar
                 // çözümlemesi VatRateAccountRouter'da yapılır: {VAT_SUBACCOUNT_xxx} token'ı ise
-                // KDV oranına göre alt hesaplara BÖLÜNÜR, değilse tek satır olarak çözülür.
+                // KDV oranına göre alt hesaplara BÖLÜNÜR, değilse tek satır olarak çözülür. bkz.
+                // "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - {SPECIAL_TAX_SUBACCOUNT_xxx} token'ı AYRI
+                // bir router'a (SpecialTaxAccountRouter) yönlendirilir, VatRateAccountRouter'ın
+                // kendisi DEĞİŞMEDEN kalır (isim çakışması/anlam karışıklığı yaratmamak için).
                 List<ResolvedPostingLine> lines = rule.getLines().stream()
                         .sorted(Comparator.comparing(PostingRuleLine::getLineOrder))
-                        .flatMap(line -> vatRateAccountRouter.route(
-                                line.getAccountCode(), line.getSide(), line.getAmountBasis(), context).stream())
+                        .flatMap(line -> resolveLine(line, context).stream())
                         .toList();
                 assertBalanced(rule, lines);
                 return Optional.of(new ResolvedPosting(rule, lines));
             }
         }
         return Optional.empty();
+    }
+
+    private List<ResolvedPostingLine> resolveLine(PostingRuleLine line, PostingContext context) {
+        if (SpecialTaxSubAccountToken.baseOf(line.getAccountCode()) != null) {
+            return specialTaxAccountRouter.route(line.getAccountCode(), line.getSide(), line.getAmountBasis(), context);
+        }
+        return vatRateAccountRouter.route(line.getAccountCode(), line.getSide(), line.getAmountBasis(), context);
     }
 
     private void assertBalanced(PostingRule rule, List<ResolvedPostingLine> lines) {

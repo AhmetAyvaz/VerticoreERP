@@ -213,6 +213,8 @@ export interface SpecialTaxDefinition {
   gibListNo?: string | null
   ratePercent?: number
   fixedAmount?: number
+  /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - opsiyonel. */
+  accountCode?: string
   isActive?: boolean
 }
 

@@ -237,6 +237,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/special-taxes': BadgePercent,
   // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu).
   '/accounting/setup/account-mappings': Link2,
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
+  '/accounting/setup/tax-account-mappings': Receipt,
+  '/accounting/setup/cash-bank-account-mappings': Landmark,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
@@ -388,6 +391,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/special-taxes',
   // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu).
   '/accounting/setup/account-mappings',
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
+  '/accounting/setup/tax-account-mappings',
+  '/accounting/setup/cash-bank-account-mappings',
   // bkz. GÖREV bölüm 2-3.
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',

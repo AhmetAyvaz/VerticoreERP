@@ -16,5 +16,7 @@ public class SpecialTaxDefinitionDto {
     private String gibListNo;
     private BigDecimal ratePercent;
     private BigDecimal fixedAmount;
+    /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - OPSİYONEL. */
+    private String accountCode;
     private Boolean isActive;
 }

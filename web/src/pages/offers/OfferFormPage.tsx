@@ -46,6 +46,14 @@ function lineNet(l: Line): number {
 function lineVat(l: Line): number {
   return (lineNet(l) * (Number(l.vatRate) || 0)) / 100
 }
+// bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - SalesInvoiceFormPage.computeLineTotals ile AYNI
+// formül (ürünün kendi ÖTV alanlarından, salt-okunur gösterim amaçlı).
+function lineSpecialTax(l: Line, product?: Product): number {
+  if (!product?.isSpecialTaxLiable) return 0
+  const net = lineNet(l)
+  const qty = Number(l.quantity) || 0
+  return Math.round((net * (product.specialTaxRate || 0) / 100 + qty * (product.specialTaxFixedAmount || 0)) * 100) / 100
+}
 
 // bkz. PROGRESS madde 155 FAZ 8 — Fiyat Motoru sonucunu satıra uygular (bkz. OrderFormPage).
 // Anlaşma YÜZDE iskontosu birim fiyata GÖMÜLMEZ: Birim Fiyat = liste, İSK 1/2/3 % = anlaşma.
@@ -157,6 +165,7 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
     let da = 0
     let net = 0
     let vat = 0
+    let specialTax = 0
     for (const l of lines) {
       const q = Number(l.quantity) || 0
       const p = Number(l.unitPrice) || 0
@@ -173,9 +182,12 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       da += Number(l.discountAmount) || 0
       net += lineNet(l)
       vat += lineVat(l)
+      specialTax += lineSpecialTax(l, products.find((pr) => pr.id === Number(l.productId)))
     }
-    return { gross, d1, d2, d3, da, net, vat, grand: net + vat }
-  }, [lines])
+    return { gross, d1, d2, d3, da, net, vat, grand: net + vat, specialTax }
+  }, [lines, products])
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
+  const hasSpecialTax = totals.specialTax > 0
 
   const selectedParty = parties.find((p) => p.id === Number(partyId)) as Customer | undefined
 
@@ -407,12 +419,15 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     <th>İSK. 3 %</th>
                     <th>İSK. TL</th>
                     <th>LOT / SERİ</th>
+                    {hasSpecialTax && <th>ÖTV</th>}
                     <th>TUTAR</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.map((l, i) => (
+                  {lines.map((l, i) => {
+                    const product = products.find((p) => p.id === Number(l.productId))
+                    return (
                     <tr key={i}>
                       <td>
                         <SearchableSelect
@@ -448,6 +463,11 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                         <input value={l.lotNo} onChange={(e) => setLine(i, { lotNo: e.target.value })} disabled={readOnly} placeholder="Lot" style={{ width: '70px' }} />
                         <input value={l.serialNo} onChange={(e) => setLine(i, { serialNo: e.target.value })} disabled={readOnly} placeholder="Seri" style={{ width: '70px' }} />
                       </td>
+                      {hasSpecialTax && (
+                        <td style={{ textAlign: 'right' }}>
+                          {lineSpecialTax(l, product) > 0 ? money(lineSpecialTax(l, product)) : '-'}
+                        </td>
+                      )}
                       <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <LineNotePopover value={l.lineNote} onChange={(v) => setLine(i, { lineNote: v })} disabled={readOnly} />
@@ -458,7 +478,8 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

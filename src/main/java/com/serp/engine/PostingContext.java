@@ -77,6 +77,13 @@ public class PostingContext {
     @Builder.Default
     private final List<VatBreakdownLine> vatBreakdown = List.of();
 
+    /** bkz. "Hesap Eşleştirme Kuralları" - ÖTV/ÖİV Hesap Yönlendirmesi - {@link #vatBreakdown}
+     * ile AYNI desen ama KDV ORANI yerine hangi {@code SpecialTaxDefinition.code}'dan geldiğine
+     * göre kırılım. Yalnızca `SPECIAL_TAX_POSTED`/`SPECIAL_TAX_CANCELLED` doldurur; boşsa {@link
+     * SpecialTaxAccountRouter} hiçbir satırı bölmez (tam geriye uyumlu, eski tek-hesap davranışı). */
+    @Builder.Default
+    private final List<SpecialTaxBreakdownLine> specialTaxBreakdown = List.of();
+
     /** Dövizli tutarların TL'ye çevrileceği kur tarihi ({@code fxRateDate} verilmemişse {@code entryDate}). */
     public LocalDate effectiveFxRateDate() {
         return fxRateDate != null ? fxRateDate : entryDate;

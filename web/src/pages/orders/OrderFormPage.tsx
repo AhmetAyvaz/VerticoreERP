@@ -57,6 +57,15 @@ const lineNet = (l: Line) => {
 }
 const lineVat = (l: Line) => (lineNet(l) * (Number(l.vatRate) || 0)) / 100
 
+// bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - SalesInvoiceFormPage.computeLineTotals ile AYNI
+// formül (ürünün kendi ÖTV alanlarından, salt-okunur gösterim amaçlı).
+const lineSpecialTax = (l: Line, product?: Product) => {
+  if (!product?.isSpecialTaxLiable) return 0
+  const net = lineNet(l)
+  const qty = Number(l.quantity) || 0
+  return Math.round((net * (product.specialTaxRate || 0) / 100 + qty * (product.specialTaxFixedAmount || 0)) * 100) / 100
+}
+
 // bkz. PROGRESS madde 155 FAZ 8 — Fiyat Motoru sonucunu satıra uygular. Anlaşma YÜZDE iskontosu
 // birim fiyata GÖMÜLMEZ: Birim Fiyat = liste fiyatı, İSK 1/2/3 % = öncelik sıralı anlaşma iskontosu.
 // Motor anlaşma iskontosu çözmediyse kullanıcının elle girdiği iskontolar KORUNUR.
@@ -262,7 +271,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
 
   const totals = useMemo(() => {
     // bkz. PROGRESS madde 155 FAZ 4D - dip toplam kartı için kademeli iskonto kırılımı.
-    let gross = 0, d1 = 0, d2 = 0, d3 = 0, da = 0, net = 0, vat = 0
+    let gross = 0, d1 = 0, d2 = 0, d3 = 0, da = 0, net = 0, vat = 0, specialTax = 0
     for (const l of lines) {
       const g = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0)
       const a1 = g * ((Number(l.discountRate) || 0) / 100)
@@ -270,6 +279,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       const a3 = (g - a1 - a2) * ((Number(l.discount3) || 0) / 100)
       gross += g; d1 += a1; d2 += a2; d3 += a3; da += Number(l.discountAmount) || 0
       net += lineNet(l); vat += lineVat(l)
+      specialTax += lineSpecialTax(l, products.find((p) => p.id === Number(l.productId)))
     }
     // bkz. PROGRESS madde 157 - Dip / Genel İndirim (yalnız Satın Alma): KDV'den ÖNCE matrahtan düşülür.
     const docDisc = kind === 'PURCHASE' ? Math.min(Math.max(Number(documentDiscount) || 0, 0), net) : 0
@@ -279,8 +289,10 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       effVat = 0
       for (const l of lines) effVat += lineNet(l) * factor * ((Number(l.vatRate) || 0) / 100)
     }
-    return { gross, d1, d2, d3, da, net, vat: effVat, docDisc, grand: net - docDisc + effVat }
-  }, [lines, kind, documentDiscount])
+    return { gross, d1, d2, d3, da, net, vat: effVat, docDisc, grand: net - docDisc + effVat, specialTax }
+  }, [lines, kind, documentDiscount, products])
+  // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
+  const hasSpecialTax = totals.specialTax > 0
 
   const selectedParty = parties.find((p) => p.id === Number(partyId)) as Customer | undefined
 
@@ -567,6 +579,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                     <th>İSK. 3 %</th>
                     <th>İSK. TL</th>
                     <th>LOT / SERİ</th>
+                    {hasSpecialTax && <th>ÖTV</th>}
                     <th>TUTAR</th>
                     <th></th>
                   </tr>
@@ -661,6 +674,14 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                           <input value={l.lotNo} onChange={(e) => setLine(i, { lotNo: e.target.value })} disabled={readOnly} placeholder="Lot" style={{ width: '64px' }} />
                           <input value={l.serialNo} onChange={(e) => setLine(i, { serialNo: e.target.value })} disabled={readOnly} placeholder="Seri" style={{ width: '64px' }} />
                         </td>
+                        {hasSpecialTax && (
+                          <td style={{ textAlign: 'right' }}>
+                            {(() => {
+                              const st = lineSpecialTax(l, p)
+                              return st > 0 ? money(st) : '-'
+                            })()}
+                          </td>
+                        )}
                         <td style={{ textAlign: 'right' }}>{money(lineNet(l) + lineVat(l))}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <LineNotePopover value={l.lineNote} onChange={(v) => setLine(i, { lineNote: v })} disabled={readOnly} />
