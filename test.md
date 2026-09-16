@@ -1,111 +1,211 @@
-# VERTICORE ERP — MİMARİ DENETİM · KAPANIŞ KAYDI
+# Parametrik Yapı Denetimi — "Gizli Sabit Kod" Bulguları
 
-> **Durum:** Bu denetimin (parametricity + hardcode + adversarial deep testing) çıkardığı **tüm
-> uygulanabilir bulgular çözüldü.** Ayrıntılı bulgu tabloları, 946 senaryoluk test matrisi ve
-> kök-neden analizi bu dosyanın erken sürümlerindedir (git geçmişi). Burada yalnızca **çözüm
-> günlüğü**, **bilinçli ertelemeler** ve **olgunluk skoru** tutulur.
->
-> **Ana referanslar:** `serp-spec.md` (spesifikasyon) · `PROGRESS.md` madde 149 (Dinamik Parametre
-> Motoru) / madde 150 (Workflow Engine) / madde 151 (denetim bulgu kapanışı) · git geçmişi.
+**Tarih:** 2026-09-16
+**Amaç:** Sistemin "her şirket kendi iş kurallarını/listelerini tanımlar" (parametrik) iddiasını
+gerçekte bozan yerleri bulmak. Üç kategori arandı:
+1. Frontend'de sabit kodlanmış (hardcoded) iş-değeri listeleri (olması gereken ayrı bir
+   tanımlama tablosu/sayfası yerine).
+2. Backend'de sabit Java enum'u olan, olması gereken bir tanımlama tablosu yerine geçen alanlar.
+3. **"Kontrol" problemi** (kullanıcının kendi tabiriyle): sistem parametrik bir motor sunuyor gibi
+   görünse bile, kayıt bazında (müşteri/tedarikçi/vergi kodu vb.) hangi hedefe (hesap kodu vb.)
+   gideceğine dair açık, kullanıcının seçtiği bir karar noktası olup olmadığı.
 
----
-
-## 0. ÇÖZÜM GÜNLÜĞÜ
-
-Tarih: hepsi 2026-09-07 (aynı çalışma bloğu). Testler: **başlangıç 438 → 465, tümü yeşil.**
-
-### Dinamik Parametre Motoru (RC-1 / FP-01) — ✅ TAMAMLANDI
-
-| Faz | Yapılan |
-| :-- | :-- |
-| **FAZ 1** | Kod tanımlı **parametre kataloğu** (`com.serp.domain.parameter.catalog` — `ScreenRegistry` idiomu, DB tablosu yok): 165 parametrenin tamamı açık `ParameterDefinition` (key, tip, varsayılan, min/max/regex, `consumedBy`, `scopeLevels`, secret/advanced). `GET /api/settings/parameter-catalog`. `SystemParameterController.create` → serbest key yasak, yalnız katalog key'i "materialize" (bilinmeyen → 400). `PUT` → katalog min/max/regex zorlaması. `SystemParameterService` sayısal getter'ları bozuk satırda 500 yerine varsayılan. FE Kontrol Paneli katalogtan render: `consumed_by` tooltip, "Bağlanmamış"/"Özelleştirildi" rozetleri, "Yeni Parametre Ekle" kaldırıldı. Guard: `ParameterCatalogConsistencyTest`. |
-| **FAZ 2** | **`parameter_value` tablosu** (`V141`: COMPANY[tarihli] + BRANCH..DOCUMENT; GLOBAL = katalog varsayılanı) + **`ParameterResolver`** (`resolve(companyId, key, ScopeContext, atDate, argDefault)` — en spesifik scope kazanır, eşitlikte en yeni `valid_from`; `PricingEngine.scopeMatch` deseni). Mevcut 5 `SystemParameterService` metodu **değişmedi**. `ParameterOverrideService` + `/overrides` (list/create/edit/close/history — **DELETE yok**, append/close-only). `StockMovementService` depo-negatif-stok ezmesi resolver'a taşındı. FE `ParameterOverridesDrawer`. Test: `ParameterResolverTest`, `ParameterOverride{Service,Controller}Test`. |
-| **FAZ 3a** | **`ParameterFamily`** — runtime'da birleştirilen key'ler (`POS_ACCT_*`, `HR_DISABILITY_DEDUCTION_*`, `HR_SGK_INCENTIVE_*_RATE`) için şablon; `ParameterCatalog.byKey` tam eşleşme yoksa aileden sentezler. **`ParameterRule`** (REQUIRES/CONFLICTS, değer-duyarlı) + **`ParameterConstraintChecker`** iki yönlü uygular; `SystemParameterController.update` + `ParameterOverrideService.create` (COMPANY). İlk kurallar: `SALES_INV_STOCK_DEDUCT_MOMENT=ON_DELIVERY_NOTE` / `SALES_VAN_SALES_DOCUMENT_TYPE=OPEN_DELIVERY_NOTE` ⇒ `SALES_OPEN_DELIVERY_NOTE_ENABLED=true`. Test: `ParameterConstraintCheckerTest`. |
-| **FAZ 3b** | **`V142`**: eski `payroll_parameter_versions` (24 satır, ayrı effective-date sistemi) → `parameter_value` COMPANY kapsamına taşındı, **tablo `DROP` edildi**. `ParameterResolver.resolveScopedOnly(...)` (yalnız kapsam/tarih dilimi). `PayrollService.paramStr` + `SeveranceService` → `resolveScopedOnly(...).orElseGet(eski fallback)` — **davranış birebir korundu**. `PayrollParameterVersion` entity+repo silindi; "Yıl-Bazlı Bordro Parametreleri" ekranı `parameter_value`'ya bağlandı. 6 yeni HR key kataloğa + `system_parameters`'a. Golden-value: `Madde132`/`Madde135` payroll + severance testleri değişmeden geçti. **Artık tek effective-date sistemi var.** |
-| **Temizlik** | **`V144`**: `warehouses.allow_negative_stock` kolonu `DROP` (V141 `parameter_value`'ya taşımıştı). `StockMovementService` tek kod yolu; geçiş fallback'i + `ParameterResolver.hasScopedOverride` kaldırıldı. Warehouse entity/DTO/controller/service alanı temizlendi. |
-
-### Workflow Engine (RC-4 / WF-01 / WF-51) — ✅ TAMAMLANDI
-
-| Faz | Yapılan |
-| :-- | :-- |
-| **FAZ 1** | **`V143`**: `workflow_definition` + `workflow_transition` tabloları; 5 statik state machine (`SalesOrderStateMachine`, `PurchaseOrderStateMachine`, `OfferStateMachine`, `DeliveryNoteStateMachine`, `CheckNoteController.ALLOWED_TRANSITIONS`) grafiği **bire bir** taşındı (60 transition). Generic **`WorkflowEngine`** (`canTransition` / `assertTransition`→400 / `assertTransitionConflict`→409, `from==to` reddi, bellek-önbellek + `reload()`). 4 statik sınıf **silindi**; 6 servis/controller motoru enjekte ediyor — **hata mesajları + HTTP kodları birebir korundu**. Guard: `WorkflowEngineConsistencyTest` (seed grafiği silinen makinelerin dondurulmuş referans haritasıyla birebir). |
-| **FAZ 2** | **SpEL `guard_expression`** — `WorkflowEngine.assertTransition(docType, from, to, doc)` context'li overload: guard varsa `#doc` üzerinde değerlendirilir, `false` → 400 (guard `note`'u mesaj). **Düzenleme API** — `POST/PUT/DELETE /api/settings/workflows/{type}/transitions` (durum katalog doğrulaması + SpEL parse + `@Version` optimistic lock; DELETE = pasifleştir) → her yazımda `reload()`. `RbacGuardInterceptor`: workflow yazımı **SYSTEM.APPROVE**. **FE** `WorkflowSettingsPage` (`/settings/workflows`, "Sistem" menüsü) — belge tipi sekmeleri + durum grafiği + geçiş tablosu (ekle/düzenle/pasifleştir + koşul ifadesi). Test: `WorkflowControllerTest`. |
-| **FAZ 3** | Kalan call-site'lar (`PurchaseOrder`, `Sales/PurchaseOffer`, `DeliveryNote`, `CheckNote`) context'li overload'a taşındı — guard'lar artık **her geçiş noktasında** kullanılabilir. `CheckNoteController` manuel `ALLOWED_TRANSITIONS` kontrolü → `assertTransitionConflict(...,checkNote)`. `side_effects` alanı FE'de declaratif metadata olarak yüzeye çıkarıldı (orkestrasyon serviste kalır — bkz. Bilinçli Ertelemeler). |
-
-### Güvenlik
-
-| Bulgu | Çözüm |
-| :-- | :-- |
-| **SEC-01** (API sızıntısı) | `SystemParameterController` çıkışta `*_PASSWORD/*_SECRET/*_API_KEY/*_TOKEN/*_PRIVATE_KEY` → `********`; `secretMasked` bayrağı; PUT'ta maske geri gönderilirse mevcut sır korunur. |
-| **SEC-01-R** (at-rest) | **`SecretCrypto`** (AES-256-GCM, `SERP_SECRET_KEY` / dev-key fallback — `EdefterSecretService` şeması) + **`SecretCodec`** @Component. Saklama biçimi `gcm:v1:iv:ct`. `SystemParameterService.getString` → şeffaf decrypt (prefix kontrolü; düz metin/eski satır dokunulmaz). `SystemParameterController` yazarken sır key'leri encrypt. **`V145`** (ilk Java Flyway migration, Spring bean) mevcut düz metin sırları şifreler (idempotent). DTO maskeleme + mask-echo koruması değişmeden çalışır. Test: `SystemParameterSecretAtRestTest`. |
-| **SEC-02** | `RbacGuardInterceptor`: güvenlik/sır parametreleri (`SEC_*`, `*PASSWORD`, `*_SECRET`, `*_API_KEY`, `*_TOKEN`) **+ muhasebe hesap eşleşmeleri** (`*_ACCOUNT`, `*TAX_BRACKET*`, `*VAT_SUBACCOUNT*`) → `SYSTEM.APPROVE` ister; `SYSTEM.EDIT` yetmez. Test: `RbacGuardInterceptorTest`. |
-| **SEC-05** | `V138`: tahmin edilebilir webhook secret seed (`SUPER-SECRET-KEY`) → 64-hex rastgele (yalnız entegratörünü yapılandırmamış şirketlerde). |
-| **SEC-06** | `GraphQlQueryController` her sorguda ilgili `ErpModule` için VIEW yetkisi ister (legacy ∪ granular); `GraphQlExceptionResolver` → FORBIDDEN. |
-| **SEC-07** | `SEC_CONCURRENT_SESSION_LIMIT <= 0` = SINIRSIZ (enforcement yok) — `SessionService.enforceConcurrentLimit` + katalog açıklaması netleştirildi. |
-
-### Hardcode & Sahte Parametre
-
-| Bulgu | Çözüm |
-| :-- | :-- |
-| **HC-01..05** | `V137`: 13 ikincil yevmiye hesap kodu (`INV_SCRAP_*`, `ASSET_DISPOSAL_*`, `FX_REVAL_*`, `MEAL_TICKET_RECEIVABLE_ACCOUNT`, `FIN_ROUNDING_*`) → `system_parameters`, eski sabitler **varsayılan** olarak seed (davranış değişmez). |
-| **HC-14** | Bordro saatlik ücret böleni `225` → `HR_MONTHLY_WORK_HOURS` (effective-date, varsayılan 225). |
-| **HC-15** | İhbar/izin tazminatı GV: düz %15 → `HR_INCOME_TAX_BRACKETS` artan oranlı; damga `HR_STAMP_TAX_RATE`. |
-| **HC-16** | 5 belge state machine → `workflow_transition` (bkz. Workflow Engine). |
-| **FP-02** | `ParameterValueValidator` + `SystemParameterController` tip/enum/min/max/regex doğrulaması, geçersizde 400. |
-| **FP-03** | `E_INTEGRATION_IS_TEST_MODE` artık gerçekten okunuyor: `EInvoiceIntegratorClient` true iken entegratöre `X-Integrator-Test-Mode: true` başlığı gönderir. |
-| **FP-04** | `V136`: 17 ölü parametre `is_active_logic=false` → "Henüz Aktif Değil" rozeti. `SEC_SESSION_TIMEOUT_MINUTES` yanlış tespit (FE `AuthContext` boşta-kalma zaman aşımını uyguluyor) → listeden çıkarıldı. |
-
-### İşlem / Eş Zamanlılık / Regresyon
-
-| Bulgu | Çözüm |
-| :-- | :-- |
-| **CON-07** | `ApprovalStep.@Version` + `V140`: iki eşzamanlı `act()` → ikinci commit 409. |
-| **REG-10** | `findAll().stream().filter(companyId)` kalıntıları şirket-kapsamlı repo sorgularına çevrildi (GraphQL, Finance/Purchase/Stock/Accounting rapor controller'ları). |
-
-### Denetim Hataları (false-positive — kod değişikliği yapılmadı)
-
-| Varsayım | Gerçek |
-| :-- | :-- |
-| **TXN-01 / NUM-09** "Numaratör rollback boşluğu" | `NumeratorService.generate` + `DocumentSequenceService.next` `Propagation.REQUIRED` — sayaç çağıranın tx'iyle **birlikte rollback olur**, numara yanmaz, duplicate yok (20-eşzamanlı yük testiyle belgeli). |
-| `TAX_SPECIAL_ENABLED` / `POS_ACCT_*` "ölü" | ÖTV fatura alanı ile gate / dinamik key `"POS_ACCT_"+method` → canlı. |
+Kapsam dışı bırakılanlar (kullanıcı onayıyla): DRAFT/ACTIVE/CANCELLED gibi workflow/durum
+enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağlı sabit değerler
+(e-Belge tipleri, çek/senet gibi yasal araçlar).
 
 ---
 
-## 1. BİLİNÇLİ ERTELEMELER (bug değil — mimari karar / ayrı proje / doğrulama boşluğu)
+## ÖZET TABLO
 
-| Konu | Neden ertelendi |
-| :-- | :-- |
-| **HC-11 / SEC-03 — RBAC'te ADMIN blanket** (`if role==ADMIN return true`, 5 nokta) | KOBİ hedef kitlesi için **belgelenmiş kabul** (spec: ADMIN = süper kullanıcı). Granular RBAC ADMIN dışındaki roller için tam çalışıyor. Kısıtlanabilir ADMIN = ayrı "super-admin flag" tasarımı. |
-| **RC-2 kalan — ~13 event `posting_rules` token modelini kullanmıyor** | `FinanceJournalPostingService` javadoc'unda açıklanan **bilinçli mimari**. Hesap kodları `V137` ile parametrik (özelleştirilebilir); tam token/amount-basis entegrasyonu davranış riski taşır, pratik fayda düşük. |
-| **RC-7 kalan — vergi/KDV oranı tüketicilerinin effective-date'e taşınması** | Altyapı hazır (`ParameterResolver` her key'i destekliyor, bordro birleşti). Kalan iş mekanik ama çok sayıda servise yayılmış ve her biri golden-value regresyon testi ister → ayrı, ölçülü proje. |
-| **691/692 kurumlar vergisi karşılığı** | Hiç modellenmemiş; `ACCT_CORPORATE_TAX_RATE` param atıl. Bu bir **yeni muhasebe modülü** (kurumlar vergisi tahakkuku), bir düzeltme değil — spec Faz 2. |
-| **e-Defter'i `WorkflowEngine`'e taşıma** | `EdefterStateTransitionService` + `edefter_state_transitions` zaten veri-izli, audit'li, idempotent bir alt sistem (madde 127). "Hardcode" sorununun parçası değil. |
-| **Workflow `side_effects` orkestrasyonu** | Yevmiye/stok yan etkilerinin sırası ve transactional bütünlüğü ilgili serviste kalır; generic motora taşımak yüksek regresyon riski, KOBİ için düşük fayda. `side_effects` alanı declaratif metadata olarak tutulur (UI'da görünür). |
-| **`is_active_logic` kolonu + `CreateSystemParameterRequest` deprecated alanları** | Sıfır davranış etkisi; ilgili testler bunların **yok sayıldığını** doğruluyor. Kaldırmak saf churn. `catalog.bound()` kod-gerçeğidir; kolon V136 ölü-parametre işaretini taşır. |
-| **UNVERIFIED bulgular** (TXN-03/05, WF-05, CON-08, görevler ayrılığı) | Kod defekti değil, **test kapsamı boşluğu**. Kapsamlı senaryo testi yazımı gerektirir; mevcut davranış spot-check'lerde doğru. |
-| **CON-06 — eşzamanlı aynı `Idempotency-Key` → opak 400** | LOW. Sıralı retry zarif çalışır (`IdempotencyService.lookup`). Eşzamanlı yarışta 23505 → 400; istemci retry'da kaydı alır. |
+| # | Bulgu | Kategori | Önem | Çözüm karmaşıklığı |
+|---|---|---|---|---|
+| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi/Özel Vergi Tanımı Faz 2) | Kontrol | **Yüksek** | **✅ FAZ 1 KAPANDI (PROGRESS madde 225)** — canlı doğrulandı |
+| 2 | ÖTV/ÖİV tutarı tek hesaba yığılıyor, tanım bazlı ayrışmıyor | Kontrol | **Yüksek** | Orta |
+| 3 | Ödeme Tipi iki ayrı sabit enum (satış + POS) | Backend enum | **Yüksek** | Büyük |
+| 4 | Fire/Zayi Sebep Kodları tamamen sabit, backend karşılığı yok | Frontend | **Yüksek** | Küçük |
+| 5 | Satın Alma Talebi Öncelik Seviyeleri sabit (backend'de enum bile değil) | Frontend | Orta | Küçük |
+| 6 | Personel Belge Tipleri sabit enum (HR'ın geri kalanı zaten çözülmüş) | Backend enum | Orta | Küçük |
+| 7 | Cari İletişim Tipi sabit enum | Backend enum | Orta | Küçük |
+| 8 | Taşıyıcı Tipi sabit enum (Şirket/Şahıs) | Backend enum | Düşük | Küçük |
+| 9 | Depo Lokasyon Tipi isimlendirmesi sabit (yapı doğru, isim sabit) | Frontend | Düşük | Küçük |
+
+**Kontrol edilip SORUN OLMADIĞI doğrulananlar** (referans için, ek iş gerekmiyor):
+- KDV → hesap eşleştirmesi: `VatRateAccountRouter` ile oran bazlı otomatik alt hesaba (600.20 gibi)
+  ayrılıyor, admin tarafından Otomatik Yevmiye Kuralları ekranında görülüp değiştirilebiliyor.
+  Kullanıcının "sihirli/kontrolsüz" dediği türden değil — doğru pattern zaten uygulanmış.
+- `master_data_items` kapsamındaki 9 tip (CURRENCY, HR_DEPARTMENT, HR_EMPLOYMENT_TYPE,
+  HR_JOB_TITLE, HR_LEAVE_TYPE, INVOICE_PROFILE, INVOICE_TYPE, PAYMENT_TYPE, TAX_OFFICE, VAT_RATE):
+  hepsinin gerçek bir admin CRUD sayfası var, eksik yok.
+- İade (CREDIT_NOTE) muhasebeleştirmesi satış/alıştan ayrı, tutarsız bir yol izlemiyor — aynı
+  motor (PostingRuleEngine) üzerinden geçiyor.
+- Yapısal/regülasyona bağlı olduğu için parametrikleştirilmemesi gerekenler: WarehouseType
+  (FIXED/VEHICLE/TRANSIT/SCRAP/CONSIGNMENT — van-sales akışı bu değerlere kilitli),
+  finance/AccountType (KASA/BANKA/POS), finance/InstrumentType (ÇEK/SENET — yasal olarak sabit),
+  e-Belge tipleri (GİB standardına bağlı).
 
 ---
 
-## 2. ERP OLGUNLUK SKORU
+## DETAYLI BULGULAR VE ÇÖZÜM ÖNERİLERİ
 
-| Alan | Skor | Not |
-| :-- | --: | :-- |
-| Architecture | 74 | Katmanlı, temiz servis ayrımı, event dispatcher; ✅ workflow artık veri. Kalan: 7 servis `posting_rules` token modeli dışında (bilinçli). |
-| **Parametricity** | **80** | ✅ Kod tanımlı katalog (165 giriş + `ParameterFamily` + `consumed_by` + validasyon + `ParameterRule`) + `ParameterResolver` (8-scope + **tek** effective-date sistemi). Kalan: regülasyon parametrelerine effective-date yaygınlaştırma. |
-| Business Rules | 72 | Risk/vade/KDV/iptal politikaları + ikincil muhasebe hesapları + kıdem GV parametrik; ✅ belge geçiş kuralları veri (`workflow_transition`). |
-| Accounting Integrity | 82 | `posting_rules` + `VatRateAccountRouter` sağlam; ikincil kayıt hesapları parametrik; 691/692 yok (belgelenmiş). |
-| Data Integrity | 84 | `@Version` + atomik numaratör (rollback-güvenli) + idempotency index + FK guard'ları. |
-| Security | 74 | JWT + RBAC + audit; ✅ sır API maskeleme + **at-rest AES-GCM** + güvenlik/hesap parametreleri APPROVE. Kalan: ADMIN blanket (belgelenmiş). |
-| Authorization | 72 | İki RBAC katmanı (union); ✅ güvenlik/hesap parametreleri APPROVE + workflow APPROVE + GraphQL modül RBAC. Kalan: SYSTEM tam alt-modül bölmesi. |
-| Workflow | 70 | ✅ Generic `WorkflowEngine` + `workflow_transition` + SpEL guard + düzenleme UI. Kalan: side-effect orkestrasyonu serviste (bilinçli). |
-| Integration | 74 | ✅ **Integration Hub** (PROGRESS madde 152) — polimorfik `integration_configs` + `IntegrationProviderHandler` (Strategy) + `integration_execution_logs` (süre/durum/maskeli payload izi) + health-check + KPI. e-Dönüşüm: GENERIC (ham XML) + **Uyumsoft** (BasicIntegration SOAP + WS-Security). Kalan: Iyzico/banka/pazaryeri downstream (`NOT_WIRED`), retry/circuit-breaker. |
-| Configuration Management | 76 | ✅ Katalog + `consumed_by` + validasyon + `ParameterRule` + sır at-rest şifreleme. |
-| Auditability | 85 | `HibernateAuditListener` diff + ip + correlation_id; ✅ `parameter_value` + `workflow_transition` geçmişi. Eksik: genel revert. |
-| Scalability | 68 | ✅ `findAll().filter` desenleri temizlendi. Kalan: tek-şirket varsayımları. |
-| Concurrency | 86 | Numaratör + optimistic lock (onay adımı + workflow transition dahil) + pessimistic stok lock + idempotency. |
-| Error Handling | 74 | `GlobalExceptionHandler` 400/401/403/404/409/422/500 ayrımı net. |
-| UX / Admin UX | 73 | ✅ Kontrol Paneli katalogtan render + `consumed_by` tooltip + İş Akışı ekranı. |
+### 1. Genel Hesap Eşleştirme Kuralları Mekanizması (YÜKSEK ÖNCELİK — ✅ FAZ 1 KAPANDI)
 
-**Ağırlıklı ortalama ≈ 80 / 100 — "Functional SMB ERP, Configurable Core (parametre motoru + workflow engine tamamlandı)."**
-_(denetim anı 66 → §0 sonrası ≈ 80.)_
+**Durum:** Faz 1 (Cari/Cari Grubu boyutları) uygulandı, test edildi ve canlı doğrulandı — bkz.
+PROGRESS.md madde 225 için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki tasarım notları
+tarihsel referans olarak bırakıldı. Ürün Kategorisi/Tipi ve Özel Vergi Tanımı boyutları (Faz 2)
+henüz yapılmadı.
+
+**Not:** Bu madde, sohbette derinlemesine tartışılıp netleştirildi (eski "Müşteri/Tedarikçi →
+Hesap Planı eşleştirmesi yok" maddesinin yerine geçti — çok daha genel ve kapsamlı bir çözüm).
+
+**Problem:** Sistemin muhasebeleştirme motoru (Otomatik Yevmiye Kuralları / PostingRule) yalnızca
+BELGE SEVİYESİNDE (olay tipi: satış/alış/iade) karar verebiliyor; belirli bir CARİ, ÜRÜN
+KATEGORİSİ/TİPİ ya da ÖZEL VERGİ TANIMI bazında farklı bir hesaba yönlendirme yapamıyor —
+çünkü bu boyutlar motorun karar context'ine (PostingContext) hiç girmiyor. Örnekler: bütün
+müşteriler tek bir paylaşılan hesaba (120.01) yazılıyor; ürün kategorisine göre farklı stok/SMM
+hesabı (150/151/152/153) seçilemiyor.
+
+**Kabul edilen mimari — iki katman:**
+1. **Olay katmanı (mevcut, dokunulmuyor):** Hangi olayın (satış onayı/iadesi, alış onayı/iadesi)
+   hangi TARAF hesaba (120 mi 320 mi, 391 mi 191 mi, borç mu alacak mı) gideceğini zaten Otomatik
+   Yevmiye Kuralları ekranı belirliyor — bu doğru çalışıyor, değişmiyor.
+2. **Eşleştirme katmanı (yeni):** O taban hesabın HANGİ SPESİFİK alt kodunu kullanacağını
+   belirleyen, OLAYDAN BAĞIMSIZ bir eşleştirme — çünkü bir cari/kategori/vergi tanımı hangi olayda
+   kullanılırsa kullanılsın hep AYNI hesaba gitmeli (ör. bir müşterinin iadesi de kendi cari
+   hesabına işlenir). Mevcut `VatRateAccountRouter` + `{VAT_SUBACCOUNT_600}` token deseninin
+   GENELLEŞTİRİLMİŞ hali: yeni token tipleri (`{PARTY_ACCOUNT}`, `{PRODUCT_CATEGORY_STOCK_ACCOUNT}`
+   gibi) PostingRule satırlarının içine gömülür, olay hangi rule'a bağlıysa o rule'un token'ı
+   eşleştirme tablosuna bakar.
+
+**Boyut Tipleri (kapsam):** Cari (Müşteri/Tedarikçi — ayrı kayıtlar, ayrı eşleştirme), Cari Grubu,
+Ürün Kategorisi, Ürün Tipi, Özel Vergi Tanımı (madde 2'yi de kapsar — bkz. aşağıda). İleride yeni
+boyut eklemek (örn. Depo, Satış Kanalı) kolay — sadece yeni bir "Boyut Tipi" seçeneği + resolver.
+
+**Öncelik/fallback zinciri:** Cari-özel eşleşme varsa o kullanılır → yoksa Cari Grubu eşleşmesi →
+o da yoksa bugünkü gibi PostingRule'daki sabit varsayılan hesaba düşer. Hiçbir şey KIRILMAZ,
+kullanmayan şirket için davranış aynen sürer.
+
+**UI tasarımı:** Ağırlıklı merkezi sayfa + kart üzerinde opsiyonel bilgi notu:
+- **Ana yönetim yeri:** "Hesap Eşleştirmeleri" adında TEK bir sayfa (Muhasebe > Kurulum, Otomatik
+  Yevmiye Kuralları'nın yanına) — Boyut Tipi seç → Değer seç (arama kutusu) → Hesap Kodu gir.
+  Tüm eşleştirmeler tek listede aranabilir/filtrelenebilir (denetim/genel bakış kolaylığı).
+  Gruplar da buradan doğal olarak yönetilir (Boyut Tipi = Cari Grubu / Ürün Kategorisi seçilir).
+- **Kart üzerinde küçük kolaylık (opsiyonel, MVP dışı bırakılabilir):** Müşteri/Tedarikçi kartında,
+  Özel Vergi Tanımı seçimindeki salt-okunur bilgi satırı gibi, "Bu cari için özel hesap
+  eşleştirmesi: 120.05 (değiştirmek için Hesap Eşleştirmeleri sayfasına gidin)" notu.
+
+*Neden kart-altı alan yerine merkezi sayfa: grup/kategori gibi boyutlar için zaten ayrı bir ekran
+gerekiyor (kart-altı yaklaşım bile her boyut için ayrı forma dokunmayı gerektirir), merkezi sayfa
+hem tüm boyutları TEK yerden yönetir hem de denetim/genel bakışı kolaylaştırır.*
+
+**Kod referansları:** `PostingRule.java`, `PostingRuleLine.java` (`accountCode`/token deseni),
+`VatRateAccountRouter.java` + `VatRateSubAccountToken.java` (mirror alınacak referans desen),
+`PostingContext.java` (yeni boyutları taşıyacak şekilde genişletilecek), `Customer.java`/
+`Supplier.java` (hesap kodu alanı yok, değişmeyecek — eşleştirme ayrı tabloda tutulacak),
+`CariMovementService.java:44,65-70` (bakiye hesaplaması `party_id` ile çalışıyor, etkilenmez).
+
+---
+
+### 2. ÖTV/ÖİV tutarı tek hesaba yığılıyor (YÜKSEK ÖNCELİK)
+
+**Durum:** KDV'nin aksine (bkz. yukarıdaki "sorun değil" listesi), özel vergi (ÖTV/ÖİV) tutarları
+oran/tanıma göre AYRIŞMIYOR — tüm özel vergi tanımlarının tutarı tek bir toplamda birleşip
+PostingRule'da o taban için tanımlı TEK sabit hesaba yazılıyor. Birden fazla ÖTV tanımınız
+(farklı GİB kodu/oranı) varsa hepsi aynı hesaba karışıyor.
+
+**Kod referansları:** `JournalPostingService.java:88`, `AmountBasis.java:44`,
+`PostingContext.java:40,92` (`specialTaxTotal` / `SPECIAL_TAX_TOTAL`).
+
+**Çözüm önerisi:** KDV için zaten var olan `VatRateAccountRouter` + `{VAT_SUBACCOUNT_600}` token
+deseni ÖTV'ye de uygulanır — her Özel Vergi Tanımı'nın (zaten bir `code`/GİB kodu var, madde 217)
+kendi hesap koduna yönlenebilmesi için `{SPECIAL_TAX_SUBACCOUNT_XXX}` gibi bir token eklenir.
+Mevcut mimariyi TEKRAR KULLANAN, tutarlı bir çözüm — yeni bir motor gerekmiyor.
+
+---
+
+### 3. Ödeme Tipi iki ayrı sabit enum (YÜKSEK ÖNCELİK, büyük iş)
+
+**Durum:** `sales/PaymentType.java` (`CASH, CREDIT` — Peşin/Vadeli, 43 dosyada kullanılıyor) ile
+`pos/PosPaymentType.java` (`NAKIT, KREDI_KARTI, YEMEK_KARTI, HEDIYE_CEKI, HAVALE`, 6 dosyada
+kullanılıyor) birbirinden habersiz, iki ayrı sabit liste. Yeni bir ödeme yöntemi (kapıda ödeme,
+QR/kripto, ayrı yemek kartı sağlayıcıları) eklemek kod değişikliği + deploy gerektiriyor.
+
+**Çözüm seçenekleri:**
+- **(A) Küçük adım:** `master_data_items`'a yeni bir `PAYMENT_METHOD` tipi eklenip POS ekranındaki
+  seçenekler oradan beslenir (HR modülünün yaptığı gibi) — satıştaki Peşin/Vadeli ayrımı (asıl bir
+  ödeme YÖNTEMİ değil, vade MODELİ) olduğu gibi kalır.
+- **(B) Büyük adım:** Tam bir "Ödeme Tipleri Tanımlama" sayfası (Birim Tanımlama şablonu) açılıp
+  hem satış hem POS aynı tablodan beslenir. Daha tutarlı ama satış/POS/finans tarafındaki 49
+  dosyanın gözden geçirilmesini gerektirir — büyük ölçekli bir iş.
+
+*Önerim: Önce (A), ihtiyaç büyürse (B)'ye geçiş.*
+
+---
+
+### 4. Fire/Zayi Sebep Kodları tamamen sabit (YÜKSEK ÖNCELİK, küçük iş)
+
+**Durum:** `StockVoucherFormPage.tsx:54` içindeki `SCRAP_REASONS` (FIRE, BOZULMA, SKT_GEÇTİ,
+ÇALINTI_KAYIP, RESMİ_İMHA) — backend'de karşılığı bile yok, salt frontend'e gömülü. Gıda
+firmasıyla elektronik firmasının fire sebepleri çok farklı olur.
+
+**Çözüm önerisi:** Özel Vergi Listesi / Birim Tanımlama şablonunda küçük, bağımsız bir
+"Fire/Zayi Sebep Kodları" tanımlama sayfası (Stok > Tanımlamalar). Küçük, düşük riskli, hızlı iş.
+
+---
+
+### 5. Satın Alma Talebi Öncelik Seviyeleri (ORTA ÖNCELİK, küçük iş)
+
+**Durum:** `PurchaseRequisitionListPage.tsx:26` / `PurchaseRequisitionFormPage.tsx` — NORMAL/ACİL/
+KRİTİK sabit liste; backend'de bu alan enum bile değil, düz `String priority` (PurchaseRequisition
+.java:61) — yani sınırlama sadece frontend'in kendi kuralı.
+
+**Çözüm önerisi:** `master_data_items`'a `PURCHASE_REQUISITION_PRIORITY` tipi eklenip dropdown
+oradan beslenir — backend zaten serbest string kabul ettiğinden şema değişikliği gerekmez.
+
+---
+
+### 6. Personel Belge Tipleri (ORTA ÖNCELİK, küçük iş)
+
+**Durum:** `EmployeeDocumentType.java` (EHLİYET, KİMLİK, SÖZLEŞME, ADLİ_SİCİL, DİĞER) — HR
+modülündeki DİĞER tüm liste alanları (Departman, Ünvan, İstihdam Tipi, İzin Tipi) zaten
+`master_data_items` ile çözülmüş, bu enum tutarsızlığın dışında kalmış tek alan.
+
+**Çözüm önerisi:** `master_data_items`'a `HR_DOCUMENT_TYPE` eklenip aynı deseni tamamlamak —
+zaten kurulu HR Tanımlamalar sayfası şablonuna küçük bir ekleme.
+
+---
+
+### 7. Cari İletişim Tipi (ORTA ÖNCELİK, küçük iş)
+
+**Durum:** `PartyCommunicationType.java` (GENEL, FATURA, MUHASEBE, LOJİSTİK) — cari iletişim
+bilgisinin "amaç" sınıflandırması, 4 dosyada kullanılıyor.
+
+**Çözüm önerisi:** `master_data_items`'a `PARTY_COMMUNICATION_TYPE` eklemek.
+
+---
+
+### 8. Taşıyıcı Tipi (DÜŞÜK ÖNCELİK)
+
+**Durum:** `CarrierType.java` (ŞİRKET, ŞAHIS) — 6 dosyada kullanılıyor, basit ikili ayrım ama
+lojistik firması/kurye/3PL gibi ek tiplere ihtiyaç olabilir.
+
+**Çözüm önerisi:** Talep gelirse `master_data_items`'a eklenir; şu an aciliyeti düşük.
+
+---
+
+### 9. Depo Lokasyon Tipi isimlendirmesi (DÜŞÜK ÖNCELİK)
+
+**Durum:** `WarehouseLocationsPage.tsx:21-30` — ZONE/AISLE/RACK/CABINET/DRAWER/BIN hiyerarşisi
+backend'deki `WarehouseLocationService#LOCATION_TYPE_LEVEL` ile bilerek birebir eşleşiyor (kod
+yorumunda açıklanmış). Hiyerarşi SEVİYE SAYISI yapısal kalabilir, ama İSİMLENDİRME ("Raf" yerine
+"Blok" diyen firmalar var) şirkete göre değişebilir.
+
+**Çözüm önerisi:** Şimdilik dokunmaya gerek yok — düşük etkili, isimlendirme özelleştirmesi ayrı
+bir istekle ele alınabilir.
+
+---
+
+## SONRAKİ ADIM
+
+Kullanıcı bu listeden hangi maddeleri (hangi öncelikte, hangi çözüm seçeneğiyle) ele almak
+istediğini seçtikten sonra plan moduna geçilecek.

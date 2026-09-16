@@ -1105,6 +1105,20 @@ export interface CheckNote {
   journalEntryNumber?: string
 }
 
+/** bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu). */
+export interface AccountMappingRule {
+  id?: number
+  partyType: 'CUSTOMER' | 'SUPPLIER'
+  dimensionType: 'CARI' | 'CARI_GRUBU'
+  dimensionValueId: number
+  /** Salt-okunur: cari/grup adı. */
+  dimensionValueLabel?: string
+  targetAccountCode: string
+  /** Salt-okunur: hedef hesabın hesap planındaki adı. */
+  targetAccountName?: string
+  isActive?: boolean
+}
+
 export interface ChartOfAccount {
   id?: number
   accountCode: string

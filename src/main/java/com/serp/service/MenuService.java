@@ -331,6 +331,9 @@ public class MenuService {
             // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi": ürün formundaki
             // ÖTV/ÖİV serbest-metin alanları yerine bu tanım listesinden seçilir.
             MenuEntryDefinition.always("/accounting/setup/special-taxes", "Özel Vergi Listesi", "ACCOUNTING"),
+            // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu) - Otomatik Yevmiye
+            // Kuralları'nın yanına, aynı ACCOUNTING > Kurulum akordiyonuna.
+            MenuEntryDefinition.always("/accounting/setup/account-mappings", "Hesap Eşleştirme Kuralları", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:

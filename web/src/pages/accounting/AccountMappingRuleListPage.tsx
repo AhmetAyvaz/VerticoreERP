@@ -1,0 +1,282 @@
+import { Link2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { apiClient } from '../../api/client'
+import type { AccountMappingRule, ChartOfAccount, Customer, PartyGroup, Supplier } from '../../api/types'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
+import { SearchableSelect } from '../../components/SearchableSelect'
+import { usePartyGroups, partyGroupLabel } from '../../hooks/usePartyGroups'
+import { useNotification } from '../../layout/NotificationContext'
+
+const PARTY_TYPE_LABEL: Record<string, string> = { CUSTOMER: 'Müşteri', SUPPLIER: 'Tedarikçi' }
+const DIMENSION_TYPE_LABEL: Record<string, string> = { CARI: 'Cari', CARI_GRUBU: 'Cari Grubu' }
+
+/**
+ * bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu, Muhasebe > Kurulum). Otomatik
+ * Yevmiye Kuralları motoru yalnızca OLAY TİPİNE göre (satış/alış/iade) sabit bir hesap
+ * kullanıyordu (120.01/320.01, tüm cariler için TEK) - bu ekran belirli bir cariye ya da cari
+ * grubuna özel bir hesap kodu tanımlar. Hiçbir eşleştirme tanımlanmazsa davranış aynen sürer.
+ * Desen {@link SpecialTaxDefinitionListPage} ile AYNI (DataTable + Modal, fiziksel silme VAR -
+ * bir eşleştirmeyi silmek o cariyi/grubu güvenle varsayılan hesaba geri döndürür).
+ */
+export function AccountMappingRuleListPage() {
+  const [rows, setRows] = useState<AccountMappingRule[]>([])
+  const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
+  const [editing, setEditing] = useState<AccountMappingRule | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
+
+  const load = () => {
+    apiClient.get<AccountMappingRule[]>('/api/accounting/account-mappings').then((res) => setRows(res.data))
+  }
+
+  useEffect(load, [])
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data))
+  }, [])
+
+  const openNew = () => {
+    setEditing(undefined)
+    setModalOpen(true)
+  }
+  const openEdit = (r: AccountMappingRule) => {
+    setEditing(r)
+    setModalOpen(true)
+  }
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
+  }
+
+  const toggleStatus = async (r: AccountMappingRule) => {
+    await apiClient.put(`/api/accounting/account-mappings/${r.id}/status`, { isActive: !r.isActive })
+    load()
+  }
+
+  const onDelete = async (r: AccountMappingRule) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/accounting/account-mappings/${r.id}`))
+    if (ok) load()
+  }
+
+  const columns: ColumnDef<AccountMappingRule>[] = [
+    {
+      key: 'partyType',
+      header: 'Cari Tipi',
+      accessor: (r) => PARTY_TYPE_LABEL[r.partyType] ?? r.partyType,
+      filterType: 'enum',
+      enumOptions: Object.values(PARTY_TYPE_LABEL),
+      width: '130px',
+    },
+    {
+      key: 'dimensionType',
+      header: 'Boyut Tipi',
+      accessor: (r) => DIMENSION_TYPE_LABEL[r.dimensionType] ?? r.dimensionType,
+      filterType: 'enum',
+      enumOptions: Object.values(DIMENSION_TYPE_LABEL),
+      width: '140px',
+    },
+    { key: 'dimensionValueLabel', header: 'Cari / Cari Grubu', accessor: (r) => r.dimensionValueLabel ?? `#${r.dimensionValueId}`, filterType: 'text' },
+    {
+      key: 'targetAccountCode',
+      header: 'Hedef Hesap',
+      accessor: (r) => `${r.targetAccountCode}${r.targetAccountName ? ' — ' + r.targetAccountName : ''}`,
+      filterType: 'text',
+      width: '260px',
+    },
+    {
+      key: 'isActive',
+      header: 'Durum',
+      accessor: (r) => (r.isActive ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      width: '120px',
+      render: (r) => (
+        <button
+          type="button"
+          className={`status-badge ${r.isActive ? 'status-approved' : 'status-cancelled'}`}
+          onClick={() => toggleStatus(r)}
+          title="Durumu değiştir"
+        >
+          {r.isActive ? 'Aktif' : 'Pasif'}
+        </button>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Muhasebe', 'Kurulum', 'Hesap Eşleştirme Kuralları']}
+        title="Hesap Eşleştirme Kuralları"
+        badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            + Yeni Eşleştirme
+          </button>
+        }
+      />
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Bir cari ya da cari grubu için özel bir hesap kodu tanımlar - tanımlamazsanız hiçbir şey
+        değişmez (satış/alış faturaları bugünkü gibi 120.01/320.01'e yazılmaya devam eder).
+      </p>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id!}
+        onEdit={openEdit}
+        onDelete={onDelete}
+        searchPlaceholder="Cari / hesap kodu ara..."
+        storageKey="table_account_mapping_rules_v1"
+      />
+      {modalOpen && (
+        <Modal title={editing ? 'Hesap Eşleştirmesi Düzenle' : 'Yeni Hesap Eşleştirmesi'} onClose={() => setModalOpen(false)}>
+          <AccountMappingRuleForm rule={editing} accounts={accounts} onSaved={onSaved} />
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function AccountMappingRuleForm({
+  rule,
+  accounts,
+  onSaved,
+}: {
+  rule?: AccountMappingRule
+  accounts: ChartOfAccount[]
+  onSaved: () => void
+}) {
+  const { showNotification } = useNotification()
+  const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>(rule?.partyType ?? 'CUSTOMER')
+  const [dimensionType, setDimensionType] = useState<'CARI' | 'CARI_GRUBU'>(rule?.dimensionType ?? 'CARI')
+  const [dimensionValueId, setDimensionValueId] = useState<number | ''>(rule?.dimensionValueId ?? '')
+  const [targetAccountCode, setTargetAccountCode] = useState(rule?.targetAccountCode ?? '')
+  const [isActive, setIsActive] = useState(rule?.isActive ?? true)
+  const [saving, setSaving] = useState(false)
+
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  useEffect(() => {
+    apiClient.get<Customer[]>('/api/sales/customers').then((r) => setCustomers(r.data)).catch(() => {})
+    apiClient.get<Supplier[]>('/api/purchases/suppliers').then((r) => setSuppliers(r.data)).catch(() => {})
+  }, [])
+  const { items: customerGroups } = usePartyGroups('CUSTOMER')
+  const { items: supplierGroups } = usePartyGroups('SUPPLIER')
+  const groups: PartyGroup[] = partyType === 'CUSTOMER' ? customerGroups : supplierGroups
+
+  // bkz. sınıf yorumu - Boyut Tipi ya da Cari Tipi değişince önceki seçim geçersiz kalır.
+  const resetSelection = (nextPartyType: 'CUSTOMER' | 'SUPPLIER', nextDimensionType: 'CARI' | 'CARI_GRUBU') => {
+    setPartyType(nextPartyType)
+    setDimensionType(nextDimensionType)
+    setDimensionValueId('')
+  }
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!dimensionValueId || !targetAccountCode.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Cari/Cari Grubu ve Hedef Hesap zorunludur' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = { partyType, dimensionType, dimensionValueId, targetAccountCode: targetAccountCode.trim(), isActive }
+      if (rule?.id) {
+        await apiClient.put(`/api/accounting/account-mappings/${rule.id}`, payload)
+      } else {
+        await apiClient.post('/api/accounting/account-mappings', payload)
+      }
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Hesap eşleştirmesi başarıyla kaydedildi.' })
+      onSaved()
+    } catch (err: any) {
+      showNotification({
+        type: 'error',
+        title: 'Kaydedilemedi',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Hesap eşleştirmesi kaydedilemedi',
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      <div className="form-grid-2">
+        <label>
+          Cari Tipi <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.3rem' }}>
+            <button type="button" className={`btn btn-sm ${partyType === 'CUSTOMER' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!!rule} onClick={() => resetSelection('CUSTOMER', dimensionType)}>
+              Müşteri
+            </button>
+            <button type="button" className={`btn btn-sm ${partyType === 'SUPPLIER' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!!rule} onClick={() => resetSelection('SUPPLIER', dimensionType)}>
+              Tedarikçi
+            </button>
+          </div>
+        </label>
+        <label>
+          Boyut Tipi <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.3rem' }}>
+            <button type="button" className={`btn btn-sm ${dimensionType === 'CARI' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!!rule} onClick={() => resetSelection(partyType, 'CARI')}>
+              Cari
+            </button>
+            <button type="button" className={`btn btn-sm ${dimensionType === 'CARI_GRUBU' ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={!!rule} onClick={() => resetSelection(partyType, 'CARI_GRUBU')}>
+              Cari Grubu
+            </button>
+          </div>
+        </label>
+        <label className="form-col-span-2">
+          {dimensionType === 'CARI' ? (partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi') : 'Cari Grubu'}{' '}
+          <span style={{ color: 'var(--color-danger)' }}>*</span>
+          {dimensionType === 'CARI' ? (
+            <SearchableSelect
+              options={partyType === 'CUSTOMER' ? customers : suppliers}
+              getId={(p) => p.id!}
+              getLabel={(p) => `${(p as Customer).customerCode ?? (p as Supplier).supplierCode ?? ''} — ${p.companyName}`}
+              value={dimensionValueId}
+              onChange={(id) => setDimensionValueId(id)}
+              placeholder={partyType === 'CUSTOMER' ? 'Müşteri seçin...' : 'Tedarikçi seçin...'}
+              disabled={!!rule}
+            />
+          ) : (
+            <SearchableSelect
+              options={groups}
+              getId={(g) => g.id!}
+              getLabel={(g) => partyGroupLabel(g)}
+              value={dimensionValueId}
+              onChange={(id) => setDimensionValueId(id)}
+              placeholder="Cari grubu seçin..."
+              disabled={!!rule}
+            />
+          )}
+        </label>
+        <label className="form-col-span-2">
+          Hedef Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={targetAccountCode}
+            onChange={setTargetAccountCode}
+            placeholder="Hesap planından bir hesap seçin..."
+          />
+          <span className="form-hint">
+            {partyType === 'CUSTOMER' ? 'Varsayılan: 120.01 (Alıcılar)' : 'Varsayılan: 320.01 (Satıcılar)'} - burada
+            seçilen hesap, bu cari/cari grubu için varsayılanın yerine geçer.
+          </span>
+        </label>
+        <label className="field-checkbox form-col-span-2">
+          <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+          Aktif
+        </label>
+      </div>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          Kaydet
+        </button>
+      </div>
+    </form>
+  )
+}

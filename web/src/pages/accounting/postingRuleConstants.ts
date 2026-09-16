@@ -155,6 +155,11 @@ export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{DEFAULT_PAYMENT_ACCOUNT}', label: '{DEFAULT_PAYMENT_ACCOUNT} - Varsayılan Ödeme Hesabı (Alış)' },
   // bkz. PROGRESS madde 114 bölüm 4 - işleme özgü (kullanıcının SEÇTİĞİ kart) hesap token'ları.
   { code: '{PARTY_ACCOUNT}', label: '{PARTY_ACCOUNT} - Cari Hesabı (120.01 / 320.01)' },
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 1 - {PARTY_ACCOUNT} ile İSİM ÇAKIŞMASI olmaması için
+  // farklı isimlendirildi (o token extraFields'tan sabit bir değer okur, bunlar Hesap Eşleştirme
+  // Kuralları ekranındaki Cari/Cari Grubu tanımına göre GERÇEKTEN cariye özel hesaba yönlendirir).
+  { code: '{PARTY_OVERRIDE_ACCOUNT_120}', label: '{PARTY_OVERRIDE_ACCOUNT_120} - Cari/Cari Grubu Eşleştirmesi (Alıcılar, varsayılan 120.01)' },
+  { code: '{PARTY_OVERRIDE_ACCOUNT_320}', label: '{PARTY_OVERRIDE_ACCOUNT_320} - Cari/Cari Grubu Eşleştirmesi (Satıcılar, varsayılan 320.01)' },
   { code: '{SELECTED_CASH_ACCOUNT}', label: '{SELECTED_CASH_ACCOUNT} - Seçilen Kasa/Banka/POS Kartı' },
   { code: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT}', label: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT} - POS Komisyon Gideri' },
   { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: '{SELECTED_COMMISSION_VAT_ACCOUNT} - POS Komisyon KDV' },

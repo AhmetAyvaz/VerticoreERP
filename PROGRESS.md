@@ -5485,6 +5485,60 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
      modalı).
   - Tüm değişiklikler `tsc --noEmit` + `npm run build` temiz; backend `mvn compile` temiz.
 
+- [x] **madde 225 — Hesap Eşleştirme Kuralları Faz 1 (Cari/Cari Grubu) — "Parametrik Yapı
+      Denetimi" (bkz. test.md) sonucu bulunan en yüksek etkili boşluk** — **KAPANDI**.
+  - **Problem**: Otomatik Yevmiye Kuralları (PostingRule) motoru yalnızca OLAY TİPİNE göre
+    (satış/alış/iade) sabit bir hesap kullanıyordu - bütün müşteriler tek bir paylaşılan hesaba
+    (120.01 "Alıcılar"), bütün tedarikçiler tek bir paylaşılan hesaba (320.01 "Satıcılar")
+    yazılıyordu. Kullanıcının kendi örneği: "müşterimi 120.01.000'de bu hesaba bağlıcam,
+    seçtirmemiz lazım" - kayıt bazında (belirli bir cari/cari grubu) açık, kullanıcının seçtiği
+    bir hedef-hesap kararı hiç yoktu.
+  - **Mimari**: mevcut `VatRateAccountRouter` (KDV oranı → alt hesap) deseninin genelleştirilmiş
+    hali. İki katman: (1) olay katmanı (hangi olay hangi TARAF hesaba - 120 mi 320 mi - gideceği,
+    mevcut, dokunulmadı), (2) YENİ eşleştirme katmanı (o taban hesabın hangi SPESİFİK alt kodunu
+    kullanacağı, olaydan bağımsız - `account_mapping_rules` tablosu). İki yeni token (`{PARTY_
+    OVERRIDE_ACCOUNT_120}`/`{PARTY_OVERRIDE_ACCOUNT_320}` - mevcut ama TAMAMEN FARKLI işe yarayan
+    `{PARTY_ACCOUNT}` ile isim çakışmaması için farklı adlandırıldı), `AccountTokenResolverStrategy`
+    arayüzüne HİÇ dokunmadan (Spring component-scan ile otomatik keşif) eklendi.
+  - **Kapsam (Faz 1)**: yalnızca Cari ve Cari Grubu boyutları, 4 çekirdek olay tipi (satış/alış
+    faturası onay+iptal, satış/alış iadesi). Ürün Kategorisi/Tipi ve Özel Vergi Tanımı boyutları
+    (line-level breakdown gerektirir, `PostingContext`'in yapısal genişlemesini ister) bilinçli
+    olarak Faz 2'ye bırakıldı - bkz. `test.md` madde 2 (ÖTV/ÖİV, henüz çözülmedi).
+  - **Yeni "Hesap Eşleştirme Kuralları" sayfası** (Muhasebe > Kurulum, Otomatik Yevmiye
+    Kuralları'nın yanında): Cari Tipi (Müşteri/Tedarikçi) + Boyut Tipi (Cari/Cari Grubu) + Cari/
+    Grup seçimi (SearchableSelect) + Hedef Hesap Kodu (mevcut `AccountOrTokenPicker` yeniden
+    kullanıldı). Öncelik zinciri: Cari-özel eşleşme → Cari Grubu eşleşmesi → yoksa mevcut sabit
+    varsayılan (120.01/320.01) - hiçbir şey KIRILMAZ, kullanmayan şirket için davranış aynen sürer.
+  - **Canlı doğrulama** (gerçek fatura, gerçek DB): "Ayşe Yalçın Makine..." (MŞ-0003) için
+    120.02 (Yurtdışı Alıcılar) eşleştirmesi tanımlandı → gerçek bir satış faturası (2×238, %20
+    KDV) onaylandı → yevmiye borç satırı GERÇEKTEN 120.02'ye yazıldı (571,20 TL) - `psql` ile
+    doğrulandı. Eşleştirmesi OLMAYAN farklı bir müşteride (LIVE-PWC-CUS) aynı akış hâlâ 120.01'e
+    yazdı - davranış birebir korundu. İki test faturası da `cancel-before-gib` ile iptal edilip
+    ters kayıtları (tutar/taraf tam eşleşen) doğrulanarak temizlendi; hesap eşleştirmesi kaydı
+    gerçek bir örnek olarak sistemde bırakıldı.
+  - Yeni entegrasyon testi (`AccountMappingRuleIntegrationTest`, 3 senaryo): eşleştirmesi olan
+    cari override hesabına yazıyor, eşleştirmesi olmayan cari varsayılana yazıyor, hedef hesap
+    sonradan hesap planından silinmiş/geçersizse sessizce (log.warn ile) varsayılana düşüyor ve
+    posting hiç kırılmıyor. Tam backend test suite doğrulandı (708 test, sıfır gerçek regresyon -
+    tek "kırmızı" sonuç madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest`
+    DB-durumu farkı). `SalesInvoiceApprovalIntegrationTest`'in `120.01` sabit-kod varsayımlı
+    testleri DEĞİŞMEDEN geçti (eşleştirmesiz cari için fallback'in eskisiyle byte-for-byte aynı
+    olduğunun kanıtı).
+  - **Dosyalar**: `AccountMappingRule.java`/`AccountMappingDimensionType.java` (entity/enum),
+    `AccountMappingRuleRepository.java`, `AccountMappingResolverService.java` (çözümleme),
+    `AccountMappingRuleService.java` (CRUD), `AccountMappingRuleController.java`,
+    `AccountMappingRuleDto.java`, `PartyOverrideAccountTokenStrategy.java` (abstract) +
+    `CustomerOverrideAccountTokenStrategy.java`/`SupplierOverrideAccountTokenStrategy.java`,
+    `V190__account_mapping_rules.sql`, `V191__party_override_account_tokens_in_posting_rules.sql`
+    (V74'ün `{VAT_SUBACCOUNT_600}` deseniyle BİREBİR aynı - mevcut `posting_rule_lines`'daki
+    120.01/320.01 literal kodlarını token'a çevirir, `company_id=1` template şirket dahil tüm
+    şirketleri kapsar), `AccountMappingRuleListPage.tsx`, `types.ts`, `postingRuleConstants.ts`,
+    `MenuService.java`, `AppLayout.tsx`, `App.tsx`.
+  - **Faz 2/3 (kapsam dışı, bilerek)**: `{PARTY_ACCOUNT}`'ın 4 kırık çağrı noktası (Tahsilat/
+    Ödeme/POS/FX - `PaymentController`/`BalanceOffsetController`/`PosReceiptService`/
+    `FxRevaluationService`), Cari Grubu hiyerarşi yürüyüşü (alt grup → üst grup fallback yok),
+    Ürün Kategorisi/Tipi ve Özel Vergi Tanımı boyutları.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
