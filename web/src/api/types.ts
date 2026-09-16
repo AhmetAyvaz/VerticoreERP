@@ -1127,6 +1127,17 @@ export interface AccountMappingRule {
   isActive?: boolean
 }
 
+/** bkz. "Hesap Eşleştirme Kuralları" - KDV Oranı × Taban Bazlı Hesap Yönlendirmesi. */
+export interface VatRateAccountMapping {
+  id?: number
+  baseCode: string
+  ratePercent: number
+  targetAccountCode: string
+  /** Salt-okunur: hedef hesabın hesap planındaki adı. */
+  targetAccountName?: string
+  isActive?: boolean
+}
+
 export interface ChartOfAccount {
   id?: number
   accountCode: string

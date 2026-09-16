@@ -33,7 +33,11 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 **Kontrol edilip SORUN OLMADIĞI doğrulananlar** (referans için, ek iş gerekmiyor):
 - KDV → hesap eşleştirmesi: `VatRateAccountRouter` ile oran bazlı otomatik alt hesaba (600.20 gibi)
   ayrılıyor, admin tarafından Otomatik Yevmiye Kuralları ekranında görülüp değiştirilebiliyor.
-  Kullanıcının "sihirli/kontrolsüz" dediği türden değil — doğru pattern zaten uygulanmış.
+  Kullanıcının "sihirli/kontrolsüz" dediği türden değil — doğru pattern zaten uygulanmıştı. **Güncelleme
+  (madde 229):** kullanıcı haklı bir itiraz getirdi - "formülle otomatik" olması, "admin'in şirkete
+  özel bir hesaba yönlendirebilmesi"nin YERİNE geçmiyordu; artık `vat_rate_account_mappings` ile
+  motorun kullandığı 5 tabanın (600/391/153/191/610) her biri, her oran için AYRI AYRI override
+  edilebiliyor (Vergi Hesap Bağlantısı ekranı) - tanımlamazsa formül AYNEN çalışmaya devam ediyor.
 - `master_data_items` kapsamındaki 9 tip (CURRENCY, HR_DEPARTMENT, HR_EMPLOYMENT_TYPE,
   HR_JOB_TITLE, HR_LEAVE_TYPE, INVOICE_PROFILE, INVOICE_TYPE, PAYMENT_TYPE, TAX_OFFICE, VAT_RATE):
   hepsinin gerçek bir admin CRUD sayfası var, eksik yok.

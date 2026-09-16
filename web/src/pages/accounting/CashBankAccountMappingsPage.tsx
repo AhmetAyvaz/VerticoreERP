@@ -1,25 +1,31 @@
 import { Landmark } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, ChartOfAccount } from '../../api/types'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
 const TYPE_LABEL: Record<string, string> = { KASA: 'Kasa', BANKA: 'Banka', POS: 'POS' }
 
 /**
- * bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - Kasa/Banka/POS kartlarının muhasebe hesap
- * kodunu (+ POS'un komisyon gider/KDV kodlarını) TEK sayfada topluca görüntüler/düzenler. Yeni
- * bir alan/tablo DEĞİL - `CashBankAccountController`'daki (`/api/finance/accounts`) AYNI alan,
- * AYNI uç - buradan yapılan değişiklik Kasa/Banka Kartı ekranında OTOMATİK görünür (aynı satır).
- * Asıl kart (tip, IBAN, komisyon oranı vb. diğer alanlar) hâlâ Kasa/Banka Kartı'ndan yönetilir.
+ * bkz. "Hesap Eşleştirme Kuralları" - Kasa/Banka/POS kartlarının muhasebe hesap kodunu (+ POS'un
+ * komisyon gider/KDV kodlarını) TEK sayfada topluca görüntüler/düzenler. Yeni bir alan/tablo
+ * DEĞİL - `CashBankAccountController`'daki (`/api/finance/accounts`) AYNI alan, AYNI uç - buradan
+ * yapılan değişiklik Kasa/Banka Kartı ekranında OTOMATİK görünür (aynı satır). Asıl kart (tip,
+ * IBAN, komisyon oranı vb. diğer alanlar) hâlâ Kasa/Banka Kartı'ndan yönetilir.
+ *
+ * <p>"Cari Hesap Bağlantısı" (`AccountMappingRuleListPage.tsx`) ile AYNI DataTable+Modal deseni -
+ * "+ Ekle" YOK (burada Cari'nin aksine YENİ bir kayıt oluşturulmuyor, var olan kartlar zaten
+ * Finans &gt; Kasa/Banka Tanımlama'dan yönetiliyor - bu sayfa yalnızca DÜZENLER).
  */
 export function CashBankAccountMappingsPage() {
   const [rows, setRows] = useState<CashBankAccount[]>([])
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
-  const { showNotification } = useNotification()
+  const [editing, setEditing] = useState<CashBankAccount | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((res) => setRows(res.data))
@@ -30,18 +36,13 @@ export function CashBankAccountMappingsPage() {
     apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data))
   }, [])
 
-  const saveField = async (row: CashBankAccount, patch: Partial<CashBankAccount>) => {
-    try {
-      await apiClient.put(`/api/finance/accounts/${row.id}`, { ...row, ...patch })
-      showNotification({ type: 'success', title: 'Kaydedildi', message: `${row.accountName} güncellendi.` })
-      load()
-    } catch (err: any) {
-      showNotification({
-        type: 'error',
-        title: 'Kaydedilemedi',
-        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Hesap kodu kaydedilemedi',
-      })
-    }
+  const openEdit = (r: CashBankAccount) => {
+    setEditing(r)
+    setModalOpen(true)
+  }
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
   }
 
   const columns: ColumnDef<CashBankAccount>[] = [
@@ -60,54 +61,21 @@ export function CashBankAccountMappingsPage() {
       header: 'Muhasebe Hesap Kodu',
       accessor: (r) => r.accountCode ?? '-',
       filterType: 'text',
-      width: '280px',
-      render: (r) => (
-        <AccountOrTokenPicker
-          accounts={accounts}
-          tokens={[]}
-          value={r.accountCode ?? ''}
-          onChange={(code) => saveField(r, { accountCode: code })}
-          placeholder="Hesap seçin..."
-        />
-      ),
+      width: '220px',
     },
     {
       key: 'commissionExpenseAccountCode',
       header: 'Komisyon Gider Kodu (POS)',
       accessor: (r) => r.commissionExpenseAccountCode ?? '-',
       filterType: 'text',
-      width: '220px',
-      render: (r) =>
-        r.accountType === 'POS' ? (
-          <AccountOrTokenPicker
-            accounts={accounts}
-            tokens={[]}
-            value={r.commissionExpenseAccountCode ?? ''}
-            onChange={(code) => saveField(r, { commissionExpenseAccountCode: code })}
-            placeholder="Hesap seçin..."
-          />
-        ) : (
-          <span style={{ color: 'var(--color-text-muted)' }}>-</span>
-        ),
+      width: '200px',
     },
     {
       key: 'commissionVatAccountCode',
       header: 'Komisyon KDV Kodu (POS)',
       accessor: (r) => r.commissionVatAccountCode ?? '-',
       filterType: 'text',
-      width: '220px',
-      render: (r) =>
-        r.accountType === 'POS' ? (
-          <AccountOrTokenPicker
-            accounts={accounts}
-            tokens={[]}
-            value={r.commissionVatAccountCode ?? ''}
-            onChange={(code) => saveField(r, { commissionVatAccountCode: code })}
-            placeholder="Hesap seçin..."
-          />
-        ) : (
-          <span style={{ color: 'var(--color-text-muted)' }}>-</span>
-        ),
+      width: '200px',
     },
   ]
 
@@ -127,9 +95,109 @@ export function CashBankAccountMappingsPage() {
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id!}
+        onEdit={openEdit}
         searchPlaceholder="Kasa/Banka/POS ara..."
-        storageKey="table_cash_bank_account_mappings_v1"
+        storageKey="table_cash_bank_account_mappings_v2"
       />
+      {modalOpen && editing && (
+        <Modal title={`${editing.accountName} - Hesap Kodu Düzenle`} onClose={() => setModalOpen(false)}>
+          <CashBankAccountMappingForm account={editing} accounts={accounts} onSaved={onSaved} />
+        </Modal>
+      )}
     </div>
+  )
+}
+
+function CashBankAccountMappingForm({
+  account,
+  accounts,
+  onSaved,
+}: {
+  account: CashBankAccount
+  accounts: ChartOfAccount[]
+  onSaved: () => void
+}) {
+  const { showNotification } = useNotification()
+  const [accountCode, setAccountCode] = useState(account.accountCode ?? '')
+  const [commissionExpenseAccountCode, setCommissionExpenseAccountCode] = useState(account.commissionExpenseAccountCode ?? '')
+  const [commissionVatAccountCode, setCommissionVatAccountCode] = useState(account.commissionVatAccountCode ?? '')
+  const [saving, setSaving] = useState(false)
+  const isPos = account.accountType === 'POS'
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await apiClient.put(`/api/finance/accounts/${account.id}`, {
+        ...account,
+        accountCode: accountCode.trim() || undefined,
+        commissionExpenseAccountCode: isPos ? commissionExpenseAccountCode.trim() || undefined : account.commissionExpenseAccountCode,
+        commissionVatAccountCode: isPos ? commissionVatAccountCode.trim() || undefined : account.commissionVatAccountCode,
+      })
+      showNotification({ type: 'success', title: 'Kaydedildi', message: `${account.accountName} güncellendi.` })
+      onSaved()
+    } catch (err: any) {
+      showNotification({
+        type: 'error',
+        title: 'Kaydedilemedi',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Hesap kodu kaydedilemedi',
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      <div className="form-grid-2">
+        <label>
+          Hesap Adı
+          <input value={account.accountName} disabled />
+        </label>
+        <label>
+          Tip
+          <input value={TYPE_LABEL[account.accountType ?? ''] ?? account.accountType ?? '-'} disabled />
+        </label>
+        <label className="form-col-span-2">
+          Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={accountCode}
+            onChange={setAccountCode}
+            placeholder="Hesap planından bir hesap seçin..."
+          />
+        </label>
+        {isPos && (
+          <>
+            <label className="form-col-span-2">
+              Komisyon Gider Kodu
+              <AccountOrTokenPicker
+                accounts={accounts}
+                tokens={[]}
+                value={commissionExpenseAccountCode}
+                onChange={setCommissionExpenseAccountCode}
+                placeholder="Hesap planından bir hesap seçin..."
+              />
+            </label>
+            <label className="form-col-span-2">
+              Komisyon KDV Kodu
+              <AccountOrTokenPicker
+                accounts={accounts}
+                tokens={[]}
+                value={commissionVatAccountCode}
+                onChange={setCommissionVatAccountCode}
+                placeholder="Hesap planından bir hesap seçin..."
+              />
+            </label>
+          </>
+        )}
+      </div>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          Kaydet
+        </button>
+      </div>
+    </form>
   )
 }

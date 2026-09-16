@@ -7,6 +7,7 @@ import com.serp.engine.amount.AmountBasisResolver;
 import com.serp.engine.token.AccountCodeResolver;
 import com.serp.engine.token.VatRateSubAccountToken;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.VatRateAccountMappingRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -34,6 +35,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>Bu, tüm hesap/tutar çözümlemesinin TEK noktasıdır: {@link PostingRuleEngine} her kural
  * satırını doğrudan buraya {@code flatMap}'ler.
+ *
+ * <p>bkz. "Hesap Eşleştirme Kuralları" - KDV Oranı × Taban Bazlı Hesap Yönlendirmesi: her (taban,
+ * oran) çifti için admin {@code vat_rate_account_mappings} tablosundan (Vergi Hesap Bağlantısı
+ * ekranı) özel bir hesap tanımlayabilir - tanımlamazsa yukarıdaki formül AYNEN çalışır.
  */
 @Component
 public class VatRateAccountRouter {
@@ -48,14 +53,17 @@ public class VatRateAccountRouter {
     private final ChartOfAccountRepository chartOfAccountRepository;
     private final AccountCodeResolver accountCodeResolver;
     private final AmountBasisResolver amountBasisResolver;
+    private final VatRateAccountMappingRepository vatRateAccountMappingRepository;
 
     public VatRateAccountRouter(
             ChartOfAccountRepository chartOfAccountRepository,
             AccountCodeResolver accountCodeResolver,
-            AmountBasisResolver amountBasisResolver) {
+            AmountBasisResolver amountBasisResolver,
+            VatRateAccountMappingRepository vatRateAccountMappingRepository) {
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.accountCodeResolver = accountCodeResolver;
         this.amountBasisResolver = amountBasisResolver;
+        this.vatRateAccountMappingRepository = vatRateAccountMappingRepository;
     }
 
     /**
@@ -96,7 +104,7 @@ public class VatRateAccountRouter {
             if (portion.signum() == 0) {
                 continue;
             }
-            String targetAccount = resolveRateAccount(vatBase, entry.vatRatePercent(), accountCodes);
+            String targetAccount = resolveRateAccount(context.getCompanyId(), vatBase, entry.vatRatePercent(), accountCodes);
             amountByAccount.merge(targetAccount, portion, BigDecimal::add);
         }
 
@@ -126,9 +134,25 @@ public class VatRateAccountRouter {
         };
     }
 
-    /** bkz. VatSubAccounts - {@code taban + "." + %02d(oran)}; hesap planında yoksa {@code .01}
-     * fallback + UYARI logu (eskiden sessizdi - test.md LOGIC-11). */
-    private static String resolveRateAccount(String baseCode, BigDecimal ratePercent, Set<String> accountCodes) {
+    /** bkz. "Hesap Eşleştirme Kuralları" - KDV Oranı × Taban Bazlı Hesap Yönlendirmesi - ÖNCE bu
+     * (taban, oran) için şirket-bazlı bir override tanımlı mı bakılır (Cari/ÖTV ile AYNI desen);
+     * yoksa/geçersizse {@link VatSubAccounts} formülüne (mevcut, DEĞİŞMEYEN davranış) düşülür;
+     * o da hesap planında yoksa {@code .01} fallback + UYARI logu (eskiden sessizdi - test.md
+     * LOGIC-11). */
+    private String resolveRateAccount(Long companyId, String baseCode, BigDecimal ratePercent, Set<String> accountCodes) {
+        int rate = normalizeRate(ratePercent);
+        var override = vatRateAccountMappingRepository
+                .findByCompanyIdAndBaseCodeAndRatePercentAndIsActiveTrue(companyId, baseCode, rate);
+        if (override.isPresent()) {
+            String overrideCode = override.get().getTargetAccountCode();
+            if (accountCodes.contains(overrideCode)) {
+                return overrideCode;
+            }
+            log.warn("KDV hesap eşleştirmesi '{}' (taban '{}', oran %{}) hesap planında yok - "
+                    + "formül tabanlı varsayılana düşülüyor. Vergi Hesap Bağlantısı ekranından "
+                    + "eşleştirmeyi düzeltin ya da hesap planına bu kodu ekleyin.",
+                    overrideCode, baseCode, rate);
+        }
         String candidate = com.serp.engine.VatSubAccounts.account(baseCode, ratePercent);
         if (accountCodes.contains(candidate)) {
             return candidate;
@@ -138,6 +162,13 @@ public class VatRateAccountRouter {
                 + "KDV oran-bazlı beyanı etkilenebilir; hesap planına bu alt hesabı ekleyin.",
                 candidate, ratePercent == null ? "0" : ratePercent.stripTrailingZeros().toPlainString(), fallback);
         return fallback;
+    }
+
+    /** bkz. VatSubAccounts.suffix - AYNI setScale(0,HALF_UP) normalizasyonu (ölçek uyuşmazlığı
+     * riski olmadan tablo lookup'ı için). */
+    private static int normalizeRate(BigDecimal ratePercent) {
+        int rate = ratePercent == null ? 0 : ratePercent.setScale(0, RoundingMode.HALF_UP).intValue();
+        return Math.max(rate, 0);
     }
 
     private Set<String> accountCodesOf(Long companyId) {

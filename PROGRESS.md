@@ -5698,6 +5698,62 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Kapsam dışı (bilerek)**: Ürün Kategorisi/Tipi boyutu (kullanıcıyla henüz netleşmemiş bir
     sonraki konuşma), alış tarafı ÖTV posting'i, Konaklama Vergisi (360.06).
 
+- [x] **madde 229 — KDV'yi Parametrik Yapma + Vergi/Banka-Kasa Bağlantı Sayfalarını Cari İle
+      Aynı UI'a Taşıma** — **KAPANDI**.
+  - **Problem**: Kullanıcı "Vergi Hesap Bağlantısı"/"Banka Kasa Hesap Bağlantısı" sayfalarının
+    "Cari Hesap Bağlantısı" (madde 225) ile AYNI UI deseninde (DataTable + "+ Ekle" + Modal)
+    olmasını istedi - inline hücre düzenleme değil. Ayrıca haklı bir itiraz getirdi: KDV hesabı
+    hâlâ TAMAMEN bir formülle (`taban + "." + oran`) hesaplanıyordu, hiçbir şirket-bazlı override
+    yoktu - "yarın müşteriye gittiğimde müşteri 'ben bunu bu hesaba aktarıyorum' der" - yani KDV
+    de Cari/ÖTV gibi gerçek bir kontrol noktasına ihtiyaç duyuyordu. Kapsam sorulduğunda kullanıcı
+    motorun KDV için kullandığı TÜM 5 tabanı (600 Satışlar/391 Hesaplanan KDV/153 Ticari Mallar-
+    Alış/191 İndirilecek KDV/610 Satıştan İadeler) seçti - yalnızca Satış değil.
+  - **Bölüm A (KDV parametrik hesap yönlendirmesi)**: yeni `vat_rate_account_mappings` tablosu
+    (company_id, base_code, rate_percent [INT, `VatSubAccounts.suffix`'in AYNI normalizasyonu],
+    target_account_code) - Cari/ÖTV'nin AYNI "override tablosu + formüle/varsayılana fallback"
+    deseni. `VatRateAccountRouter.resolveRateAccount` artık ÖNCE bu tabloyu kontrol ediyor, yoksa/
+    geçersizse MEVCUT formüle (`VatSubAccounts.account`) düşüyor - tanımlamayan şirketler için
+    davranış BYTE-FOR-BYTE aynı kaldı. `PostingRuleEngine`/`route()` dispatch mantığına
+    dokunulmadı.
+  - **Bölüm B (Vergi Hesap Bağlantısı → Cari ile aynı UI)**: `TaxAccountMappingsPage.tsx`
+    tamamen yeniden yazıldı - salt-okunur KDV referans tablosu KALDIRILDI, artık TEK bir
+    DataTable KDV eşleştirmelerini VE ÖTV/ÖİV tanımlarını (yalnızca `accountCode` dolu olanlar)
+    birlikte listeliyor. "+ Ekle" → "Vergi Tipi: KDV / ÖTV-ÖİV" toggle'lı bir Modal (Cari'nin
+    "Cari Tipi" toggle'ının AYNI deseni) - KDV seçilince Taban+Oran+Hedef Hesap, ÖTV seçilince
+    Özel Vergi Tanımı+Hedef Hesap sorulur. ÖTV tarafı YENİ bir mekanizma DEĞİL - Faz 228'de
+    kurulan `SpecialTaxDefinition.accountCode`'un AYNI PUT ucuna yazıyor, bu yüzden Özel Vergi
+    Listesi ekranıyla otomatik senkron kalıyor.
+  - **Bölüm C (Banka/Kasa Hesap Bağlantısı → Cari ile aynı UI)**: `CashBankAccountMappingsPage.tsx`
+    inline `AccountOrTokenPicker` hücrelerinden, düzenle-kalemi ile açılan bir Modal'a geçirildi -
+    "+ Ekle" YOK (burada Cari'nin aksine yeni bir kayıt oluşturulmuyor, kartlar zaten Kasa/Banka
+    Tanımlama'dan yönetiliyor). Backend'e HİÇ dokunulmadı, aynı `/api/finance/accounts` ucu.
+  - **Canlı doğrulama sırasında BULUNAN GERÇEK BİR HATA**: `TaxAccountMappingsPage.tsx`'teki
+    `BASE_LABEL` objesi `{'600':..., '391':..., '153':...}` gibi sayı-benzeri string key'lerle
+    tanımlanmıştı - JavaScript'in kendi kuralı gereği bu tür key'ler insertion sırası GÖZ ARDI
+    EDİLİP otomatik küçükten büyüğe sıralanıyor (153, 191, 391, 600, 610), "Taban" dropdown'ı
+    yanlış varsayılanla (600 yerine 153) açılıyordu. Tarayıcıda "+ Ekle" denendiğinde canlı
+    yakalandı, obje yerine sıralı bir diziye (`BASE_OPTIONS`) çevrilip düzeltildi.
+  - Canlı doğrulama (gerçek DB): (600,%20) için gerçek bir hesaba (600.05, test için hesap
+    planına eklendi) UI üzerinden "+ Ekle" ile bir eşleştirme oluşturuldu → gerçek bir %20 KDV'li
+    satış faturası API ile oluşturulup TAM GİB akışı tamamlandı → `psql` ile yevmiye kaydının
+    600.20 YERİNE 600.05'e yazdığı, iptalde ters kaydın da AYNI hesaba düştüğü doğrulandı.
+    Banka/Kasa'da düzenle-modalinin doğru alanları (Kasa için yalnızca hesap kodu, POS için +
+    komisyon kodları) gösterdiği doğrulandı.
+  - **Testler**: yeni `VatRateAccountMappingRoutingIntegrationTest.java` (2 senaryo - eşleştirmeli
+    oran özel hesaba, eşleştirmesiz oran hâlâ formülle; + geçersiz override hesabının fallback+
+    log.warn ile posting'i kırmadığı). Tam backend test suite: 724 test (motorun EN yoğun
+    kullanılan yolu değiştiği için özellikle dikkatli çalıştırıldı), tek "kırmızı" sonuç
+    madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı (sıfır
+    gerçek regresyon).
+  - **Dosyalar**: `VatRateAccountMapping.java`/`VatRateAccountMappingRepository.java`/
+    `VatRateAccountMappingService.java`/`VatRateAccountMappingController.java`/
+    `VatRateAccountMappingDto.java` (hepsi yeni), `VatRateAccountRouter.java`,
+    `V196__vat_rate_account_mappings.sql` (yeni),
+    `VatRateAccountMappingRoutingIntegrationTest.java` (yeni); `TaxAccountMappingsPage.tsx`
+    (yeniden yazıldı), `CashBankAccountMappingsPage.tsx` (yeniden yazıldı), `types.ts`.
+  - **Kapsam dışı (bilerek)**: Ürün Kategorisi/Tipi boyutu - hâlâ ayrı, netleşmemiş bir sonraki
+    konuşma.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
