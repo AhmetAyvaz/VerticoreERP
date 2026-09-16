@@ -5821,14 +5821,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     için) çıkarıldı. Tam backend suite: 726 test, tek "kırmızı" sonuç madde 199'dan beri bilinen,
     kod dışı `ParameterCatalogConsistencyTest.catalogDefaultEqualsSeededValue` DB-durumu farkı
     (sıfır gerçek regresyon). `npx tsc --noEmit` + `npm run build` (web/) temiz.
-  - **Canlı doğrulama notu**: gerçek `psql` ile V197 sonrası kural/satır yapısı (14 yeni kural,
+  - **Canlı doğrulama**: gerçek `psql` ile V197 sonrası kural/satır yapısı (14 yeni kural,
     beklenen literal hesap kodları) doğrulandı, backend gerçek DB'ye karşı temiz başladı
-    ("Schema is up to date. No migration necessary" @ v197). Tarayıcı üzerinden UI doğrulaması
-    (Bölüm A/E'nin görsel sonucu) bu oturumda YAPILAMADI - dev ortamı için giriş bilgisi mevcut
-    değildi, tahmin/deneme YAPILMADI. Backend davranışı zaten en yüksek riskli kısımdı (gerçek
-    para hareketi/hesap seçimi) ve entegrasyon testleriyle uçtan uca (gerçek PaymentController/
-    PosReceiptService/SalesInvoiceService çağrıları üzerinden) doğrulandı; kalan risk yalnızca
-    görsel/kozmetik (Bölüm A'nın `{}` kaldırma metni, Bölüm E'nin yeni alanının render'ı).
+    ("Schema is up to date. No migration necessary" @ v197). Kullanıcı kendi şifresiyle giriş
+    yaptı, TARAYICIDA da tam doğrulama yapıldı: Yevmiye Otomasyonu ekranındaki TÜM kural
+    kartları (`document.body.innerText`'te `/\{[A-Z_]+\}/` deseni ARANDI, SIFIR eşleşme) `{}`
+    içermiyor; "+ Yeni Kural Ekle" modalının Hesap Kodu seçicisinde "OTOMATİK BELİRLENEN
+    HESAPLAR" grubu (eski "Sistem Değişkenleri") ve altındaki tüm seçenekler düz Türkçe;
+    Cari Hesap Bağlantısı'ndaki yeni "Eşleşmeyen cariler hangi hesaba yazılsın?" alanı GERÇEK
+    bir değişiklikle test edildi (120.01→120.02 seçilip `psql` ile DB'de yansıdığı doğrulandı,
+    sonra 120.01'e geri alındı - net etki sıfır, mekanizma kanıtlandı).
+  - **Canlı doğrulamada BULUNAN İKİNCİ GERÇEK HATA (kozmetik değil)**: "Kasa/Banka İç Transfer
+    (Virman)" kuralının kart görünümünde `{SOURCE_ACCOUNT}`/`{TARGET_ACCOUNT}` hâlâ ÇIPLAK
+    görünüyordu - bu iki token, Bölüm A'nın `ACCOUNT_TOKENS` listesine hiç EKLENMEMİŞTİ (bu
+    madde kapsamına hiç girmemişlerdi, çünkü işleme özgü/tanımlama gerektirmiyorlar - ama
+    GÖRÜNÜM tarafı unutulmuştu). Ayrıca aynı iki token `PostingRuleController.java`'daki
+    `KNOWN_ACCOUNT_TOKENS` DOĞRULAMA listesinde de hiç yoktu - bu, biri bu kuralı Yevmiye
+    Otomasyonu'ndan düzenleyip yeniden kaydetmeye çalışsa "Geçersiz Hesap Kodu" hatası
+    alacağı anlamına geliyordu (pre-existing, bu maddeden ÖNCE de vardı, ama aynı listenin
+    tam olması gerektiği fark edilince düzeltildi). İkisi de düzeltilip tarayıcıda yeniden
+    doğrulandı.
   - **Dosyalar**: `V197__yevmiye_token_sadelestirme.sql` (yeni), `PaymentController.java`,
     `VatRateAccountRouter.java`, `PosReceiptService.java`, `PostingRuleController.java`,
     `SalesParameters.java`, `ParameterFamily.java`,

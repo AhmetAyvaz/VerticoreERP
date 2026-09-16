@@ -29,7 +29,7 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 | 7 | Cari İletişim Tipi sabit enum | Backend enum | Orta | Küçük |
 | 8 | Taşıyıcı Tipi sabit enum (Şirket/Şahıs) | Backend enum | Düşük | Küçük |
 | 9 | Depo Lokasyon Tipi isimlendirmesi sabit (yapı doğru, isim sabit) | Frontend | Düşük | Küçük |
-| 10 | Yevmiye Otomasyonu'ndaki tüm dinamik token'ların envanteri — **Banka Masrafı hesapları** (`{BANK_FEE_EXPENSE_ACCOUNT}`, `{BANK_FEE_VAT_ACCOUNT}`) hâlâ sabit/formülle, admin kontrolü yok | Kontrol | Orta | **✅ KAPANDI (madde 230)** — backend uçtan uca + psql/gerçek DB doğrulandı, tarayıcı UI kontrolü bu oturumda yapılamadı (giriş bilgisi yok) |
+| 10 | Yevmiye Otomasyonu'ndaki tüm dinamik token'ların envanteri — **Banka Masrafı hesapları** (`{BANK_FEE_EXPENSE_ACCOUNT}`, `{BANK_FEE_VAT_ACCOUNT}`) hâlâ sabit/formülle, admin kontrolü yok | Kontrol | Orta | **✅ KAPANDI (madde 230)** — backend uçtan uca + tarayıcıda canlı doğrulandı |
 
 **Kontrol edilip SORUN OLMADIĞI doğrulananlar** (referans için, ek iş gerekmiyor):
 - KDV → hesap eşleştirmesi: `VatRateAccountRouter` ile oran bazlı otomatik alt hesaba (600.20 gibi)

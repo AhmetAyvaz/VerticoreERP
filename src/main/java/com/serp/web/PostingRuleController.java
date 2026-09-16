@@ -52,7 +52,14 @@ public class PostingRuleController {
                 com.serp.engine.token.SelectedCashAccountTokenStrategy.TOKEN,
                 com.serp.engine.token.SelectedCommissionExpenseAccountTokenStrategy.TOKEN,
                 com.serp.engine.token.SelectedCommissionVatAccountTokenStrategy.TOKEN,
-                com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN));
+                com.serp.engine.token.BankFeeVatAccountTokenStrategy.TOKEN,
+                // bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - canlı doğrulamada bulundu:
+                // bu ikisi zaten AccountCodeResolver'ın desteklediği gerçek token'lardı ama bu
+                // doğrulama listesinde HİÇ yoktu - "Kasa/Banka İç Transfer" kuralı bu yüzden
+                // Yevmiye Otomasyonu'ndan düzenlenip yeniden kaydedilseydi "Geçersiz Hesap Kodu"
+                // hatası alırdı.
+                com.serp.engine.token.SourceAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.TargetAccountTokenStrategy.TOKEN));
         // bkz. PROGRESS madde 115 QA (FINDING-26) - {VAT_SUBACCOUNT_600} vb. KDV oran alt-hesap
         // token'ları (motor VatRateAccountRouter'da belgenin KDV kırılımına göre böler).
         tokens.addAll(com.serp.engine.token.VatRateSubAccountToken.KNOWN);

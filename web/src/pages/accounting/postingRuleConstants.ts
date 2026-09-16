@@ -179,6 +179,12 @@ export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{PARTY_OVERRIDE_ACCOUNT_120}', label: 'Cari Hesabı (Alıcılar) — Otomatik, Cari Hesap Bağlantısı\'ndan ayarlanır, varsayılan 120.01' },
   { code: '{PARTY_OVERRIDE_ACCOUNT_320}', label: 'Cari Hesabı (Satıcılar) — Otomatik, Cari Hesap Bağlantısı\'ndan ayarlanır, varsayılan 320.01' },
   { code: '{SELECTED_CASH_ACCOUNT}', label: 'Seçilen Kasa/Banka/POS Kartının Hesabı — işlem anında kullanıcının seçtiği kart' },
+  // bkz. SourceAccountTokenStrategy/TargetAccountTokenStrategy - Kasa/Banka İç Transfer (Virman)
+  // işleminde kullanıcının o an seçtiği Çıkış/Giriş kartı; tanımlama ekranına ihtiyaç yok, her
+  // işlemde yeniden sorulur - ama Yevmiye Otomasyonu KART görünümünde `{}` yazmasın diye burada
+  // da düz Türkçe bir açıklaması olmalı (bkz. "canlı doğrulama sırasında bulunan gerçek eksik").
+  { code: '{SOURCE_ACCOUNT}', label: 'Çıkış Hesabı — işlem anında kullanıcının seçtiği Kasa/Banka kartı' },
+  { code: '{TARGET_ACCOUNT}', label: 'Giriş Hesabı — işlem anında kullanıcının seçtiği Kasa/Banka kartı' },
   { code: '{SELECTED_COMMISSION_EXPENSE_ACCOUNT}', label: 'POS Komisyon Gideri — seçilen POS kartının Banka/Kasa Hesap Bağlantısı\'ndaki komisyon gider kodu' },
   { code: '{SELECTED_COMMISSION_VAT_ACCOUNT}', label: 'POS Komisyon KDV\'si — seçilen POS kartının Banka/Kasa Hesap Bağlantısı\'ndaki komisyon KDV kodu' },
   { code: '{BANK_FEE_VAT_ACCOUNT}', label: 'Banka Masrafı KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndaki 191 oranına göre ayarlanır' },
