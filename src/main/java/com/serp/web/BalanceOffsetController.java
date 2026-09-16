@@ -14,6 +14,7 @@ import com.serp.repository.PaymentRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AccountMappingResolverService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.InvoicePaymentStatusService;
 import com.serp.service.JournalPostingService;
@@ -64,6 +65,7 @@ public class BalanceOffsetController {
     private final InvoicePaymentStatusService invoicePaymentStatusService;
     private final NumeratorService numeratorService;
     private final PermissionService permissionService;
+    private final AccountMappingResolverService accountMappingResolverService;
 
     public BalanceOffsetController(
             InvoiceRepository invoiceRepository,
@@ -74,7 +76,8 @@ public class BalanceOffsetController {
             JournalPostingService journalPostingService,
             InvoicePaymentStatusService invoicePaymentStatusService,
             NumeratorService numeratorService,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            AccountMappingResolverService accountMappingResolverService) {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.customerRepository = customerRepository;
@@ -84,6 +87,7 @@ public class BalanceOffsetController {
         this.invoicePaymentStatusService = invoicePaymentStatusService;
         this.numeratorService = numeratorService;
         this.permissionService = permissionService;
+        this.accountMappingResolverService = accountMappingResolverService;
     }
 
     public record OffsetRequest(String partyType, Long partyId, Long invoiceId, BigDecimal amount) {}
@@ -177,7 +181,10 @@ public class BalanceOffsetController {
 
         // ----- Otomatik MAHSUP Fişi (kural motoru - hard-coded DEĞİL) -----
         Map<String, Object> extra = new HashMap<>();
-        extra.put("party_account_code", partyType == PartyType.CUSTOMER ? "120.01" : "320.01");
+        // bkz. PaymentController.buildPaymentPostingContext AYNI yorum - "Hesap Eşleştirme
+        // Kuralları" Faz 3 (PARTY_ACCOUNT düzeltmesi).
+        extra.put("party_account_code", accountMappingResolverService.resolveOverride(
+                companyId, partyType, request.partyId(), partyType == PartyType.CUSTOMER ? "120.01" : "320.01"));
         extra.put("offset_amount", amount);
         PostingContext context = PostingContext.builder()
                 .companyId(companyId)

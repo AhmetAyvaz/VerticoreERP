@@ -4,6 +4,7 @@ import com.serp.domain.accounting.FxRevaluationLine;
 import com.serp.domain.accounting.FxRevaluationRun;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.PostingEventType;
+import com.serp.domain.common.PartyType;
 import com.serp.engine.PostingContext;
 import com.serp.repository.FxRevaluationLineRepository;
 import com.serp.repository.FxRevaluationRunRepository;
@@ -46,6 +47,7 @@ public class FxRevaluationService {
     private final com.serp.repository.JournalEntryLineRepository journalEntryLineRepository;
     private final com.serp.repository.CheckNoteRepository checkNoteRepository;
     private final com.serp.service.SystemParameterService systemParameterService;
+    private final AccountMappingResolverService accountMappingResolverService;
 
     public FxRevaluationService(
             FxRevaluationRunRepository runRepository,
@@ -57,7 +59,8 @@ public class FxRevaluationService {
             com.serp.repository.CashBankAccountRepository cashBankAccountRepository,
             com.serp.repository.JournalEntryLineRepository journalEntryLineRepository,
             com.serp.repository.CheckNoteRepository checkNoteRepository,
-            com.serp.service.SystemParameterService systemParameterService) {
+            com.serp.service.SystemParameterService systemParameterService,
+            AccountMappingResolverService accountMappingResolverService) {
         this.runRepository = runRepository;
         this.lineRepository = lineRepository;
         this.invoiceRepository = invoiceRepository;
@@ -68,6 +71,7 @@ public class FxRevaluationService {
         this.journalEntryLineRepository = journalEntryLineRepository;
         this.checkNoteRepository = checkNoteRepository;
         this.systemParameterService = systemParameterService;
+        this.accountMappingResolverService = accountMappingResolverService;
     }
 
     public List<FxRevaluationRun> listRuns(Long companyId) {
@@ -84,19 +88,28 @@ public class FxRevaluationService {
         String arAccount = systemParameterService.getString(companyId, "FX_REVAL_AR_ACCOUNT", DEFAULT_AR_ACCOUNT);
         String apAccount = systemParameterService.getString(companyId, "FX_REVAL_AP_ACCOUNT", DEFAULT_AP_ACCOUNT);
 
+        // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (PARTY_ACCOUNT düzeltmesi) - eskiden TÜM açık
+        // dövizli faturalar tek bir şirket-geneli varsayılana (arAccount/apAccount) karşı
+        // değerleniyordu; artık her fatura kendi carisinin eşleştirmesine göre çözümlenir (yoksa
+        // AYNEN aynı varsayılana düşer). postBuckets(...) zaten partyAccount'a göre GRUPLADIĞINDAN
+        // bu satırın aşağısı DEĞİŞMİYOR.
         for (var inv : invoiceRepository.findOpenForeignCurrency(companyId)) {
             BigDecimal booked = inv.getExchangeRate() != null && inv.getExchangeRate().signum() > 0
                     ? inv.getExchangeRate()
                     : safeRate(inv.getCurrency(), inv.getInvoiceDate());
+            String resolvedAccount = accountMappingResolverService.resolveOverride(
+                    companyId, PartyType.CUSTOMER, inv.getCustomerId(), arAccount);
             FxRevaluationLine l = buildLine("AR", inv.getId(),
-                    "Satış Fat. " + safe(inv.getInvoiceNumber()), arAccount,
+                    "Satış Fat. " + safe(inv.getInvoiceNumber()), resolvedAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, true);
             if (l != null) out.add(l);
         }
         for (var inv : purchaseInvoiceRepository.findOpenForeignCurrency(companyId)) {
             BigDecimal booked = safeRate(inv.getCurrency(), inv.getInvoiceDate());
+            String resolvedAccount = accountMappingResolverService.resolveOverride(
+                    companyId, PartyType.SUPPLIER, inv.getSupplierId(), apAccount);
             FxRevaluationLine l = buildLine("AP", inv.getId(),
-                    "Alış Fat. " + safe(inv.getInvoiceNumber()), apAccount,
+                    "Alış Fat. " + safe(inv.getInvoiceNumber()), resolvedAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, false);
             if (l != null) out.add(l);
         }

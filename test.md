@@ -51,9 +51,11 @@ enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağl�
 ### 1. Genel Hesap Eşleştirme Kuralları Mekanizması (YÜKSEK ÖNCELİK — ✅ Cari/Cari Grubu KAPANDI)
 
 **Durum:** Cari/Cari Grubu boyutları uygulandı, test edildi ve canlı doğrulandı — bkz.
-PROGRESS.md madde 225 (mekanizmanın kendisi, opsiyonel/override-only) ve madde 226 (her cari için
+PROGRESS.md madde 225 (mekanizmanın kendisi, opsiyonel/override-only), madde 226 (her cari için
 bir hesap bağlantısını ZORUNLU kılma - Müşteri/Tedarikçi formuna eklenen "Muhasebe Hesap Kodu"
-alanı + grup bazlı otomatik öneri) için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki
+alanı + grup bazlı otomatik öneri) ve madde 227 ({PARTY_ACCOUNT} düzeltmesi - Tahsilat/Ödeme,
+Cari Mahsup, POS Tahsilat Fişi ve Kur Değerleme akışlarının da aynı eşleştirmeyi kullanması,
+eski 4 kırık çağrı noktası kapandı) için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki
 tasarım notları tarihsel referans olarak bırakıldı. Ürün Kategorisi/Tipi ve Özel Vergi Tanımı
 boyutları henüz yapılmadı (ayrı, daha büyük bir sonraki faz - `PostingContext`'in line-level
 breakdown ile yapısal genişlemesini gerektirir).

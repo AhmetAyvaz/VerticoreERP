@@ -5589,6 +5589,53 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sayfasının artık ~1 satır/cari'ye çıkan listesi için sayfalama/arama iyileştirmesi, Ürün
     Kategorisi/Tipi ve Özel Vergi Tanımı boyutları.
 
+- [x] **madde 227 — Hesap Eşleştirme Kuralları Faz 3 ({PARTY_ACCOUNT} Düzeltmesi — Tahsilat/
+      Ödeme, Cari Mahsup, POS, Kur Değerleme)** — **KAPANDI**.
+  - **Problem**: Faz 2'de her cari için bir muhasebe hesabı ZORUNLU kılındı, ama bu yalnızca
+    satış/alış faturalarında uygulanıyordu. Bir müşteri özel bir hesaba (ör. 120.02) bağlı olsa
+    bile ondan bir tahsilat alındığında, bir cari mahsup yapıldığında, bir POS satışı
+    onaylandığında ya da kur değerlemesi koşulduğunda hâlâ eski sabit 120.01/320.01'e
+    yazılıyordu - fatura ile tahsilat AYNI hesapta görünmüyordu. 4 çağrı noktası okunup tek tek
+    doğrulandı, hepsi aynı şekilde bozuk değildi:
+    - `PaymentController.java`/`BalanceOffsetController.java`: `posting_rule_lines` zaten
+      mevcut `{PARTY_ACCOUNT}` token'ını kullanıyordu (DB'ye dokunulmadı) - bozukluk yalnızca
+      Java'da, token'ın okuduğu `extraFields.party_account_code` `partyType == CUSTOMER ?
+      "120.01" : "320.01"` şeklinde SABİT hesaplanıyordu.
+    - `PosReceiptService.java`: Java kodu bozuk değildi - `posting_rule_lines`'da
+      `POS_RECEIPT_POSTED`'in CREDIT satırı hâlâ `'120.01'` LİTERAL yazılıydı (Faz 1'in V191
+      migration'ı bu event'i atlamıştı).
+    - `FxRevaluationService.java`: açık dövizli TÜM AR/AP faturaları tek bir şirket-geneli
+      varsayılana karşı değerleniyordu, fatura/cari bazında değil.
+  - **Çözüm**: Hiçbir yeni tanımlama ekranı/tablosu/token EKLENMEDİ - tamamı Faz 1/2'de kurulan
+    `account_mapping_rules`/`AccountMappingResolverService` mekanizmasının 4 yere daha
+    bağlanması: `PaymentController`/`BalanceOffsetController`'da hardcoded ternary yerine
+    `AccountMappingResolverService.resolveOverride(...)` çağrısı; POS için `V193` migration'ı
+    (V191'in birebir aynı deseni, yalnızca `POS_RECEIPT_POSTED` için, Java'ya SIFIR dokunuş);
+    `FxRevaluationService.preview()`'da her açık faturanın kendi carisi çözümlenip
+    `buildLine(...)`'a geçiriliyor - alt taraftaki `postBuckets` zaten `partyAccount`'a göre
+    grupladığından o kısım DEĞİŞMEDİ. UI'da HİÇBİR yeni alan/ekran yok - tamamen görünmez/
+    otomatik (Faz 2'deki Müşteri/Tedarikçi kartındaki tek tanım noktası artık sistemin her
+    yerinde tutarlı uygulanıyor).
+  - **Canlı doğrulama**: Ayşe Yalçın (id 315, 120.02'ye bağlı) için gerçek bir tahsilat API
+    üzerinden oluşturuldu → `psql` ile yevmiye satırının 120.02'ye (120.01 DEĞİL) yazdığı
+    doğrulandı → iptal edilip ters kaydın AYNI hesaba (120.02) birebir eşleşen tutarla
+    (500.00/500.00) düştüğü doğrulandı. Eşleştirmesi olmayan Ahmet Yılmaz (id 13) için aynı akış
+    hâlâ 120.01'e yazdı - davranış korundu. İki test kaydı da `cancel` ile temizlendi, bakiyeler
+    orijinal değerine döndü.
+  - **Testler**: yeni `PartyAccountOverridePostingIntegrationTest.java` (6 senaryo - Tahsilat/
+    Cari Mahsup'un hem eşleştirmeli hem eşleştirmesiz hâlleri + POS/Kur Değerleme'nin eşleştirmeli
+    hâlleri, eşleştirmesiz POS/FX zaten var olan `Madde133PosSplitTest`/`Madde132FxRevaluationTest`
+    ile kapsanıyordu, dokunulmadı). Tam backend test suite: 719 test, tek "kırmızı" sonuç
+    madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı (sıfır
+    gerçek regresyon - `Madde133PosSplitTest`/`Madde132FxRevaluationTest` DEĞİŞMEDEN geçti).
+  - **Dosyalar**: `PaymentController.java`, `BalanceOffsetController.java`,
+    `FxRevaluationService.java`, `V193__pos_receipt_party_override_account_token.sql`,
+    `PartyAccountOverridePostingIntegrationTest.java` (yeni).
+  - **Kapsam dışı (bilerek)**: Ürün Kategorisi/Tipi ve Özel Vergi Tanımı (ÖTV/ÖİV) boyutları
+    (`test.md` madde 2, ayrı ve daha büyük bir sonraki iş), FX'in Çek/Senet ve Kasa/Banka
+    değerleme satırları (zaten parametrik), POS'un DEBIT tarafındaki `{PARTY_ACCOUNT}` kullanımı
+    (bileşen/kasa hesabı - farklı, doğru bir kullanım).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

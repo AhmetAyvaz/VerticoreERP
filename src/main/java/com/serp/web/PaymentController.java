@@ -18,6 +18,7 @@ import com.serp.repository.PaymentRepository;
 import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.AccountMappingResolverService;
 import com.serp.service.AuditLogService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.CashTevsikPolicy;
@@ -75,6 +76,7 @@ public class PaymentController {
     private final JournalPostingService journalPostingService;
     private final NumeratorService numeratorService;
     private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
+    private final AccountMappingResolverService accountMappingResolverService;
 
     public PaymentController(
             PaymentRepository paymentRepository,
@@ -92,8 +94,10 @@ public class PaymentController {
             ExchangeRateService exchangeRateService,
             JournalPostingService journalPostingService,
             NumeratorService numeratorService,
-            com.serp.service.AccountingPeriodLockService accountingPeriodLockService) {
+            com.serp.service.AccountingPeriodLockService accountingPeriodLockService,
+            AccountMappingResolverService accountMappingResolverService) {
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.accountMappingResolverService = accountMappingResolverService;
         this.paymentRepository = paymentRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -479,7 +483,11 @@ public class PaymentController {
         extra.put("account_type", account.getAccountType() == null ? null : account.getAccountType().name());
         extra.put("has_bank_fee", hasBankFee ? "true" : "false");
         // hesap kodları (token çözümü)
-        extra.put("party_account_code", partyType == PartyType.CUSTOMER ? "120.01" : "320.01");
+        // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (PARTY_ACCOUNT düzeltmesi) - bu, cariye özel
+        // bir hesap tanımlıysa (Müşteri/Tedarikçi formundaki ZORUNLU alan) o hesaba, yoksa
+        // varsayılan 120.01/320.01'e döner (bkz. AccountMappingResolverService).
+        extra.put("party_account_code", accountMappingResolverService.resolveOverride(
+                companyId, partyType, saved.getPartyId(), partyType == PartyType.CUSTOMER ? "120.01" : "320.01"));
         extra.put("selected_account_code", account.getAccountCode());
         extra.put("commission_expense_account_code", account.getCommissionExpenseAccountCode());
         extra.put("commission_vat_account_code", account.getCommissionVatAccountCode());
