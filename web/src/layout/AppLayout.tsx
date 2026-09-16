@@ -512,7 +512,10 @@ function categorize(route: string, module?: string): SubCategory {
   // TANIMLAMALAR (SETUP) DEĞİL, YENİ, ayrı MUHASEBE -> KURULUM akordiyonuna gider - bu kontrol
   // aşağıdaki genel `/reports`/SETUP kontrollerinden ÖNCE gelir (posting-rules rotası hiçbiriyle
   // eşleşmiyor zaten, ama açıklık için en üstte).
-  if (route.includes('posting-rules')) return 'KURULUM'
+  // bkz. "Hesap Eşleştirme Kuralları" Faz 1 - Otomatik Yevmiye Kuralları'nın (posting-rules)
+  // doğrudan tamamlayıcısı olduğundan AYNI KURULUM akordiyonuna gider, genel /setup akışına
+  // (Tanımlamalar) DÜŞMEMELİ.
+  if (route.includes('posting-rules') || route.includes('account-mappings')) return 'KURULUM'
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - Kullanıcı
   // Yönetimi modülünün TANIMLAMALAR/RAPORLAR akordiyonlarına giren 2 sayfasının rotaları genel
   // "/settings"/"/reports" desenine UYMUYOR ("/security-settings", "/audit-logs") - bu yüzden
