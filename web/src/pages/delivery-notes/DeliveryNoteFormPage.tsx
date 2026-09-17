@@ -24,7 +24,7 @@ import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { LookupField } from '../../components/LookupField'
-import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText, driverLookupColumns, driverDisplayLabel, driverSearchText } from '../../components/lookupColumns'
 import { DateField } from '../../components/DateField'
 
 interface Line {
@@ -750,14 +750,26 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {(vehiclePlateActive || carrierTaxNumberActive) && (
               <label>
                 Şoför Seç
-                <select value={driverId} onChange={(e) => onDriverSelect(e.target.value)} disabled={isReadOnly}>
-                  <option value="">Manuel giriş (şoför seçilmedi)</option>
-                  {drivers.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.driverFullName} ({d.defaultPlate})
-                    </option>
-                  ))}
-                </select>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <div style={{ flex: 1 }}>
+                    <LookupField
+                      options={drivers}
+                      getId={(d) => d.id!}
+                      columns={driverLookupColumns}
+                      getDisplayLabel={driverDisplayLabel}
+                      searchText={driverSearchText}
+                      value={driverId ? Number(driverId) : ''}
+                      onChange={(v) => onDriverSelect(String(v))}
+                      placeholder="Şoför seçin (boş bırakılırsa manuel giriş)..."
+                      disabled={isReadOnly}
+                    />
+                  </div>
+                  {driverId && !isReadOnly && (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => onDriverSelect('')}>
+                      Temizle
+                    </button>
+                  )}
+                </div>
                 <span className="form-hint">Şoför seçilince aşağıdaki alanlar otomatik dolar; elle değiştirilebilir.</span>
               </label>
             )}

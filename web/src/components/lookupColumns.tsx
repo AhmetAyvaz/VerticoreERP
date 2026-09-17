@@ -1,4 +1,4 @@
-import type { CashBankAccount, Customer, Product, Supplier, Warehouse } from '../api/types'
+import type { CashBankAccount, Customer, Driver, Product, SalesRepresentative, Supplier, Warehouse } from '../api/types'
 import type { LookupColumn } from './LookupField'
 
 /** bkz. PROGRESS madde 234 - proje konvansiyonu (paylaşılan bir money util YOK, her dosya
@@ -92,4 +92,36 @@ export function cashBankAccountDisplayLabel(a: CashBankAccount): string {
 
 export function cashBankAccountSearchText(a: CashBankAccount): string {
   return [a.accountName, ACCOUNT_TYPE_LABELS[a.accountType ?? ''], a.bankName].filter(Boolean).join(' ')
+}
+
+/** bkz. UI Standardizasyon turu - Plasiyer/Satış Temsilcisi 3 kolon: ID (ham DB id) · Ad Soyad ·
+ * Bölge - kullanıcı onayıyla ayrı bir "Plasiyer Kodu" kolonu İSTENMEDİ, ham id yeterli. */
+export const salesRepresentativeLookupColumns: LookupColumn<SalesRepresentative>[] = [
+  { header: 'ID', render: (r) => (r.id != null ? `#${r.id}` : '-'), width: '70px' },
+  { header: 'Ad Soyad', render: (r) => salesRepDisplayLabel(r), width: '1fr' },
+  { header: 'Bölge', render: (r) => r.region ?? '-', width: '140px' },
+]
+
+export function salesRepDisplayLabel(r: SalesRepresentative): string {
+  return r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()
+}
+
+export function salesRepSearchText(r: SalesRepresentative): string {
+  return [String(r.id ?? ''), salesRepDisplayLabel(r), r.code, r.region].filter(Boolean).join(' ')
+}
+
+/** bkz. UI Standardizasyon turu - Şoför 4 kolon: Ad Soyad · Araç Plakası · Firması · TCKN/VKN. */
+export const driverLookupColumns: LookupColumn<Driver>[] = [
+  { header: 'Ad Soyad', render: (d) => d.driverFullName, width: '1fr' },
+  { header: 'Araç Plakası', render: (d) => d.defaultPlate ?? '-', width: '110px' },
+  { header: 'Firması', render: (d) => d.carrierTitle ?? '-', width: '1fr' },
+  { header: 'TCKN/VKN', render: (d) => d.carrierTaxOrNationalId ?? '-', width: '110px' },
+]
+
+export function driverDisplayLabel(d: Driver): string {
+  return d.driverFullName
+}
+
+export function driverSearchText(d: Driver): string {
+  return [d.driverFullName, d.defaultPlate, d.carrierTitle, d.carrierTaxOrNationalId].filter(Boolean).join(' ')
 }

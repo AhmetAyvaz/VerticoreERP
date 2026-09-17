@@ -106,7 +106,7 @@ export function PurchaseRequisitionListPage() {
         subtitle="Departmanların ihtiyaç talepleri — tedarikçi/maliyet bilgisi olmadan girilir, onaylandıktan sonra siparişe dönüştürülür."
         badge={{ icon: ClipboardList, text: `${pending} onay bekliyor / ${rows.length} toplam` }}
         actions={
-          <button type="button" className="btn-primary" onClick={() => navigate('/purchases/requisitions/new')}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/requisitions/new')}>
             + Yeni Talep
           </button>
         }
@@ -186,7 +186,7 @@ export function PurchaseRequisitionListPage() {
               <button type="button" onClick={() => setRejectTarget(null)}>Vazgeç</button>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn btn-primary"
                 onClick={async () => {
                   await act(rejectTarget.id!, 'reject', { reason: rejectReason || undefined })
                   setRejectTarget(null)

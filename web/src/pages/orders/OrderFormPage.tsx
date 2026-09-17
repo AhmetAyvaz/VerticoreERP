@@ -13,7 +13,7 @@ import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
 import { LookupField } from '../../components/LookupField'
-import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, salesRepresentativeLookupColumns, salesRepDisplayLabel, salesRepSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
@@ -491,14 +491,17 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                   {kind === 'SALES' && (
                     <label>
                       Plasiyer / Satış Temsilcisi
-                      <select value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} disabled={readOnly || hasImported}>
-                        <option value="">- Seçiniz -</option>
-                        {salesReps.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            [{r.code}] {r.fullName ?? `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim()}
-                          </option>
-                        ))}
-                      </select>
+                      <LookupField
+                        options={salesReps}
+                        getId={(r) => r.id!}
+                        columns={salesRepresentativeLookupColumns}
+                        getDisplayLabel={salesRepDisplayLabel}
+                        searchText={salesRepSearchText}
+                        value={salesRepId ? Number(salesRepId) : ''}
+                        onChange={(v) => setSalesRepId(String(v))}
+                        placeholder="Plasiyer / Satış Temsilcisi ara..."
+                        disabled={readOnly || hasImported}
+                      />
                     </label>
                   )}
                   {kind === 'PURCHASE' && (

@@ -140,6 +140,9 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/drivers': Truck,
   '/inventory/counting/list': ListOrdered,
   '/inventory/vouchers': FileInput,
+  // bkz. UI Standardizasyon turu - sidebar ikonu eksikti, FolderCog fallback'ine düşüyordu.
+  '/inventory/consignment-settlement-purchase': PackageCheck,
+  '/inventory/consignment-settlement': Send,
   // bkz. "SIDEBAR YENİDEN YAPILANDIRMASI VE HAREKET RAPORLARI REFACTORING" master prompt
   // bölüm 1 - Hareket sayfaları İŞLEMLER'den RAPORLAR'a taşındı (rota "/reports/" öneki
   // aldığı için categorize() otomatik olarak REPORTS'a yerleştirir, ayrı bir özel-durum
@@ -240,6 +243,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
   '/accounting/setup/tax-account-mappings': Receipt,
   '/accounting/setup/cash-bank-account-mappings': Landmark,
+  // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı".
+  '/accounting/setup/product-account-mappings': Boxes,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
