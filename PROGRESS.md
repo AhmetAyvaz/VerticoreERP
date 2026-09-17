@@ -6356,6 +6356,36 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğru döndü.
   - **Sıradaki**: Faz 5 (MUHSGK XML Export - son faz).
 
+- [x] **madde 237 — İK Modülü Komple Ele Alış, FAZ 5: MUHSGK XML Export** — **KAPANDI** (son
+      faz - 5 fazlı yol haritası TAMAMLANDI). Kullanıcının 2026-09-17 mesajındaki "MUHSGK
+      (Muhtasar ve Prim Hizmet Beyannamesi) XML Çıktısı" isteği. Mimari denetimde bu özellik
+      "YOK, net-yeni iş" olarak tespit edilmişti - `TaxDeclarationService#muhtasar` yalnızca 4
+      toplam rakam gösteriyordu, hiçbir XML şeması üretmiyordu.
+  - **Dürüstçe belgelenmiş kapsam sınırı** (`EdefterXmlGenerator` - madde 127 - İLE AYNI ilke,
+    sınıf yorumunda AÇIKÇA belirtildi ve üretilen XML'in kendi içine de yorum satırı olarak
+    yazıldı): üretilen XML GİB'in resmi MUHSGK XSD şemasına karşı DOĞRULANMAMIŞTIR (bu ortamda
+    gerçek şema dosyası mevcut değil) - kaynak veri/ön-hazırlık amaçlıdır, doğrudan GİB portalına
+    yüklenebilir resmi bir dosya OLARAK SUNULMAZ. Gerçek şema eşlemesi ileride kod değişmeden
+    uygulanabilir bir yapıda bırakıldı.
+  - **Backend**: yeni `MuhsgkXmlGenerator.java` (`urn:verticore:muhsgk:1.0` özel ad alanı,
+    `EdefterXmlGenerator` İLE AYNI StringBuilder+esc/scale2 deseni) - işveren (VKN/unvan/vergi
+    dairesi) + dönem + kişi-bazlı `<sigortali>` satırları (TCKN/ad-soyad/SGK sicil no/prim gün
+    sayısı/SGK matrahı/SGK primi toplam/GV matrahı/kesilen GV/kesilen DV) + toplamlar. Yeni uç
+    nokta `GET /api/hr/payroll/periods/{id}/muhsgk-xml` (byte[] + `Content-Disposition:
+    attachment` - `ChartOfAccountController#importTemplate` İLE AYNI dosya-indirme deseni).
+  - **Frontend**: Dönem Detayı'ndaki aksiyon çubuğuna "MUHSGK XML İndir" butonu (Excel/Banka
+    EFT/PDF butonlarının yanına, `responseType: 'blob'` + `URL.createObjectURL` İLE AYNI indirme
+    deseni - `ChartOfAccountsPage.tsx#onDownloadTemplate` İLE AYNI).
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz; `mvn -o clean test` 744 test, 2
+    hata (aynı 2 alakasız, önceden var olan hata). Canlı tarayıcıda: uç nokta doğrudan (fetch)
+    çağrılıp XML içeriği (işveren/dönem/3 sigortalı satırı/toplamlar, rakamlar bordro satırlarıyla
+    BİREBİR eşleşti) doğrulandı → UI butonu tıklanıp gerçek network isteğinin (200, doğru URL)
+    ATILDIĞI doğrulandı (tarayıcı dosya indirme diyalogları otomasyon ortamında gözlemlenemez,
+    aynı indirme deseni `ChartOfAccountsPage`'de zaten üretimde çalışıyor).
+  - **İK Modülü Komple Ele Alış PROJESİ TAMAMLANDI**: FAZ 1-5 hepsi kapandı (bordro liste+detay
+    sayfa bölünmesi, puantaj bağlantısı, genelleştirilmiş kazanç/kesinti kalemi sistemi, kişi
+    bazlı bordro fişi, MUHSGK XML export). bkz. hafıza `hr-module-comprehensive-overhaul-plan.md`.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
