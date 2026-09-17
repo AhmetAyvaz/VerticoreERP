@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { SlidersHorizontal, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { apiClient } from '../../../api/client'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../../components/DataTable'
+import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { useNotification } from '../../../layout/NotificationContext'
 import { DateField } from '../../../components/DateField'
@@ -26,38 +28,37 @@ const empty: ParamVersion = { paramKey: '', validFrom: new Date().toISOString().
 
 /** bkz. PROGRESS madde 135 BÖLÜM D ([TC-OZLUK-021]) - yıl-bazlı bordro parametre versiyonları:
  * asgari ücret, SGK tavanı, GV dilimleri, yemek/yol istisnası, teşvik oranları geçerlilik
- * tarihine göre yönetilir; geriye dönük bordro doğru versiyonla hesaplanır. */
+ * tarihine göre yönetilir; geriye dönük bordro doğru versiyonla hesaplanır.
+ *
+ * bkz. UI Standardizasyon turu - eskiden sayfa içinde daima açık/kapalı bir `<div className=
+ * "card">` inline form + satıra tıklayınca formu dolduran plain `<table>` kullanıyordu; Modal +
+ * DataTable desenine geçirildi. BİLİNÇLİ FARK ({@link LeaveTypeRulesPage}'in AKSİNE): kullanıcı
+ * onayıyla geçmiş versiyonlar SALT-OKUNUR kalır - "+ Yeni Versiyon" modalı HER ZAMAN boş formla
+ * açılır (satıra tıklayınca doldurma davranışı TAMAMEN kaldırıldı), DataTable'a `onEdit`
+ * VERİLMEZ (yalnızca `onDelete`) - versiyon geçmişi bir denetim kaydı gibi davranır. */
 export function PayrollParametersPage() {
-  const { showNotification } = useNotification()
   const [rows, setRows] = useState<ParamVersion[]>([])
-  const [form, setForm] = useState<ParamVersion>(empty)
-  const [showForm, setShowForm] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => apiClient.get<ParamVersion[]>('/api/hr/setup/payroll-parameters').then((r) => setRows(r.data))
   useEffect(() => { load() }, [])
 
-  const save = async () => {
-    if (!form.paramKey.trim() || !form.paramValue.trim() || !form.validFrom) {
-      showNotification({ type: 'error', title: 'Eksik', message: 'Anahtar, değer ve geçerlilik tarihi zorunludur.' })
-      return
-    }
-    try {
-      await apiClient.post('/api/hr/setup/payroll-parameters', form)
-      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Parametre versiyonu kaydedildi.' })
-      setShowForm(false); setForm(empty); load()
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e.response?.data?.message ?? 'Hata' })
-    }
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
   }
 
-  const remove = async (id?: number) => {
-    if (!id) return
-    try { await apiClient.delete(`/api/hr/setup/payroll-parameters/${id}`); load() }
-    catch { showNotification({ type: 'error', title: 'Hata', message: 'Silinemedi' }) }
+  const onDelete = async (r: ParamVersion) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/hr/setup/payroll-parameters/${r.id}`))
+    if (ok) load()
   }
 
-  const edit = (r: ParamVersion) => { setForm(r); setShowForm(true) }
+  const columns: ColumnDef<ParamVersion>[] = [
+    { key: 'paramKey', header: 'Anahtar', accessor: (r) => r.paramKey, filterType: 'text', width: '220px' },
+    { key: 'validFrom', header: 'Geçerlilik', accessor: (r) => r.validFrom, filterType: 'dateRange', width: '130px' },
+    { key: 'paramValue', header: 'Değer', accessor: (r) => r.paramValue, filterType: 'text' },
+    { key: 'note', header: 'Not', accessor: (r) => r.note ?? '-', filterType: 'text' },
+  ]
 
   return (
     <div>
@@ -65,48 +66,83 @@ export function PayrollParametersPage() {
         breadcrumb={['İnsan Kaynakları', 'Kurulum', 'Yıl-Bazlı Bordro Parametreleri']}
         title="Yıl-Bazlı Bordro Parametreleri"
         badge={{ icon: SlidersHorizontal, text: 'Geçerlilik tarihine göre versiyonlanır' }}
-        actions={<button className="btn btn-primary" onClick={() => { setForm(empty); setShowForm((v) => !v) }}><Plus size={14} /> Yeni Versiyon</button>}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+            + Yeni Versiyon
+          </button>
+        }
       />
-      {showForm && (
-        <div className="card">
-          <div className="form-grid-2">
-            <label>Parametre Anahtarı *
-              <input list="hr-param-keys" value={form.paramKey} onChange={(e) => setForm({ ...form, paramKey: e.target.value })} />
-              <datalist id="hr-param-keys">{KNOWN_KEYS.map((k) => <option key={k} value={k} />)}</datalist>
-            </label>
-            <label>Geçerlilik Başlangıcı *
-              <DateField value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
-            </label>
-            <label>Değer *
-              <input value={form.paramValue} onChange={(e) => setForm({ ...form, paramValue: e.target.value })}
-                placeholder="ör. 26005.50 veya 158000:15,330000:20,..." />
-            </label>
-            <label>Not
-              <input value={form.note ?? ''} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </label>
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-primary" onClick={save}>Kaydet</button></div>
-          </div>
-        </div>
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Geçmiş versiyonlar denetim kaydı gibi salt-okunurdur - yalnızca yeni bir versiyon eklenebilir ya da (hatalıysa) silinebilir.
+      </p>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id!}
+        onDelete={onDelete}
+        searchPlaceholder="Anahtar / değer / not ara..."
+        storageKey="table_payroll_parameters_v1"
+      />
+      {modalOpen && (
+        <Modal title="Yeni Bordro Parametre Versiyonu" onClose={() => setModalOpen(false)}>
+          <PayrollParamForm onSaved={onSaved} />
+        </Modal>
       )}
-      <div className="card">
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead><tr><th>Anahtar</th><th>Geçerlilik</th><th>Değer</th><th>Not</th><th /></tr></thead>
-            <tbody>
-              {rows.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Versiyon yok.</td></tr>}
-              {rows.map((r) => (
-                <tr key={r.id} onClick={() => edit(r)} style={{ cursor: 'pointer' }}>
-                  <td><code>{r.paramKey}</code></td>
-                  <td>{r.validFrom}</td>
-                  <td>{r.paramValue}</td>
-                  <td style={{ color: 'var(--color-text-muted)' }}>{r.note}</td>
-                  <td><button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); remove(r.id) }}><Trash2 size={14} /></button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
     </div>
+  )
+}
+
+function PayrollParamForm({ onSaved }: { onSaved: () => void }) {
+  const { showNotification } = useNotification()
+  const [form, setForm] = useState<ParamVersion>(empty)
+  const [saving, setSaving] = useState(false)
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!form.paramKey.trim() || !form.paramValue.trim() || !form.validFrom) {
+      showNotification({ type: 'error', title: 'Eksik', message: 'Anahtar, değer ve geçerlilik tarihi zorunludur.' })
+      return
+    }
+    setSaving(true)
+    try {
+      await apiClient.post('/api/hr/setup/payroll-parameters', form)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Parametre versiyonu kaydedildi.' })
+      onSaved()
+    } catch (err) {
+      const e2 = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e2.response?.data?.message ?? 'Hata' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit}>
+      <div className="form-grid-2">
+        <label>
+          Parametre Anahtarı <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <input list="hr-param-keys" value={form.paramKey} onChange={(e) => setForm({ ...form, paramKey: e.target.value })} />
+          <datalist id="hr-param-keys">{KNOWN_KEYS.map((k) => <option key={k} value={k} />)}</datalist>
+        </label>
+        <label>
+          Geçerlilik Başlangıcı <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <DateField value={form.validFrom} onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
+        </label>
+        <label>
+          Değer <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <input value={form.paramValue} onChange={(e) => setForm({ ...form, paramValue: e.target.value })}
+            placeholder="ör. 26005.50 veya 158000:15,330000:20,..." />
+        </label>
+        <label>
+          Not
+          <input value={form.note ?? ''} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        </label>
+      </div>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          Kaydet
+        </button>
+      </div>
+    </form>
   )
 }

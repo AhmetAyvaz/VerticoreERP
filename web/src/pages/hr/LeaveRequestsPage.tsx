@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Employee, LeaveRequest } from '../../api/types'
 import { CheckCircle2, Palmtree, XCircle } from 'lucide-react'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -86,6 +87,26 @@ export function LeaveRequestsPage() {
     }
   }
 
+  const columns: ColumnDef<LeaveRequest>[] = [
+    { key: 'employeeName', header: 'Personel', accessor: (lr) => lr.employeeName ?? '-', filterType: 'text' },
+    { key: 'leaveType', header: 'İzin Türü', accessor: (lr) => leaveTypeLabel(lr.leaveType), filterType: 'text', width: '160px' },
+    { key: 'startDate', header: 'Başlangıç', accessor: (lr) => lr.startDate, filterType: 'dateRange', width: '130px' },
+    { key: 'endDate', header: 'Bitiş', accessor: (lr) => lr.endDate, filterType: 'dateRange', width: '130px' },
+    {
+      key: 'totalDays', header: 'Toplam Gün', accessor: (lr) => lr.totalDays, width: '110px',
+      render: (lr) => <span style={{ display: 'block', textAlign: 'right' }}>{lr.totalDays}</span>,
+    },
+    {
+      key: 'netDays', header: 'Net Gün', accessor: (lr) => lr.netDays, width: '100px',
+      render: (lr) => <span style={{ display: 'block', textAlign: 'right', fontWeight: 600 }}>{lr.netDays}</span>,
+    },
+    {
+      key: 'status', header: 'Durum', accessor: (lr) => STATUS_LABELS[lr.status ?? ''] ?? lr.status ?? '-',
+      filterType: 'enum', enumOptions: Object.values(STATUS_LABELS), width: '130px',
+      render: (lr) => <span className={`status-badge ${STATUS_BADGE[lr.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[lr.status ?? ''] ?? lr.status}</span>,
+    },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -99,58 +120,25 @@ export function LeaveRequestsPage() {
         }
       />
 
-      <div className="report-table-scroll">
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Personel</th>
-              <th>Izin Turu</th>
-              <th style={{ textAlign: 'center' }}>Baslangic</th>
-              <th style={{ textAlign: 'center' }}>Bitis</th>
-              <th style={{ textAlign: 'center' }}>Toplam Gun</th>
-              <th style={{ textAlign: 'center' }}>Net Gun</th>
-              <th style={{ textAlign: 'center' }}>Durum</th>
-              <th style={{ textAlign: 'center' }}>Islemler</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leaveRequests.length === 0 && (
-              <tr>
-                <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Kayit bulunamadi.
-                </td>
-              </tr>
-            )}
-            {leaveRequests.map((lr) => (
-              <tr key={lr.id}>
-                <td>{lr.employeeName}</td>
-                <td>{leaveTypeLabel(lr.leaveType)}</td>
-                <td style={{ textAlign: 'center' }}>{lr.startDate}</td>
-                <td style={{ textAlign: 'center' }}>{lr.endDate}</td>
-                <td style={{ textAlign: 'center' }}>{lr.totalDays}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <strong>{lr.netDays}</strong>
-                </td>
-                <td style={{ textAlign: 'center' }}>
-                  <span className={`status-badge ${STATUS_BADGE[lr.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[lr.status ?? ''] ?? lr.status}</span>
-                </td>
-                <td style={{ textAlign: 'center' }}>
-                  {lr.status === 'BEKLIYOR' && (
-                    <>
-                      <button type="button" className="btn btn-secondary" onClick={() => approve(lr)} title="Onayla">
-                        <CheckCircle2 size={14} />
-                      </button>{' '}
-                      <button type="button" className="btn btn-secondary" onClick={() => reject(lr)} title="Reddet">
-                        <XCircle size={14} />
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={leaveRequests}
+        columns={columns}
+        getRowId={(lr) => lr.id!}
+        searchPlaceholder="Personel / izin türü ara..."
+        storageKey="table_leave_requests_v1"
+        renderRowActions={(lr) =>
+          lr.status === 'BEKLIYOR' ? (
+            <>
+              <button type="button" title="Onayla" onClick={() => approve(lr)}>
+                <CheckCircle2 size={16} />
+              </button>
+              <button type="button" title="Reddet" onClick={() => reject(lr)}>
+                <XCircle size={16} />
+              </button>
+            </>
+          ) : null
+        }
+      />
 
       {showModal && (
         <Modal title="Yeni Izin Talebi" onClose={closeModal}>

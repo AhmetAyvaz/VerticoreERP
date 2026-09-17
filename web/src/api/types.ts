@@ -2103,6 +2103,9 @@ export interface CompanyProfile {
 export interface Employee {
   id?: number
   employeeNo?: string
+  /** bkz. UI Standardizasyon turu - `employeeNo` ("Sicil No") ve `sgkRegistrationNo`'dan
+   * TAMAMEN BAĞIMSIZ, opsiyonel bir tanımlayıcı alan. */
+  personnelNo?: string
   fullName: string
   tckn?: string
   iban?: string

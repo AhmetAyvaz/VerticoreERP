@@ -183,6 +183,14 @@ export function EmployeeFormPage() {
                 />
               </label>
               <label>
+                Personel No
+                <input
+                  type="text"
+                  value={form.personnelNo ?? ''}
+                  onChange={(e) => setForm({ ...form, personnelNo: e.target.value })}
+                />
+              </label>
+              <label>
                 TC Kimlik No
                 <input type="text" maxLength={11} value={form.tckn ?? ''} onChange={(e) => setForm({ ...form, tckn: e.target.value.replace(/\D/g, '') })} />
               </label>

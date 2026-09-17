@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Employee, MasterDataItem } from '../../api/types'
 import { Pencil, UserCheck, UserMinus, Users } from 'lucide-react'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
@@ -29,17 +30,17 @@ function masterDataLabel(items: MasterDataItem[], value?: string): string {
  * tam sayfa rotalar (bkz. EmployeeFormPage.tsx, `/hr/operations/employees/create` ve `/:id/edit`)
  * kullanılır - "İşten Çıkarma (Soft-Delete Guard)" - bu ekranda HİÇBİR "Sil" aksiyonu YOK,
  * yalnızca "İşten Çıkar" (bkz. `EmployeeService#terminate` - backend'de de HİÇBİR DELETE
- * sorgusu çalıştırılmaz).
+ * sorgusu çalıştırılmaz). BU SAYFANIN MİMARİSİ BİLİNÇLİ OLARAK Modal'A ÇEVRİLMEDİ - tam sayfa
+ * form akışı (yukarıdaki yorum) korunur.
  *
- * <p>bkz. GÖREV bölüm 4 - "İşlemler" sütunu artık metin butonları yerine ikonik (Pencil/
- * UserMinus/UserCheck) tasarımdadır (bkz. index.css `.icon-btn-edit`/`.icon-btn-danger`/
- * `.icon-btn-success` - GÖREV'in Tailwind renk şemasının bu projenin CSS custom-property
- * sistemine çevirisi).
- */
+ * <p>bkz. UI Standardizasyon turu - plain `<table>` `DataTable` bileşenine çevrildi (arama/
+ * filtre satırı + kolon yönetimi otomatik gelir); Ad Soyad hücresindeki link KALDIRILDI (tek
+ * düzenleme yolu artık İşlemler kolonundaki kalem ikonu); Personel No YENİ, salt-okunur bir
+ * liste kolonu olarak eklendi (backend: madde V204 `personnel_no`), Sicil No ile Ad Soyad'ın
+ * sırası kullanıcı isteğiyle değiştirildi (Personel No, Ad Soyad, Sicil No, ...). */
 export function PersonnelListPage() {
   const navigate = useNavigate()
   const [employees, setEmployees] = useState<Employee[]>([])
-  const [search, setSearch] = useState('')
 
   // bkz. GÖREV bölüm 4 - "İşten Çıkar" butonu artık yalnızca window.confirm DEĞİL, tarih VE
   // neden alan bir onay popup'ı açar (bkz. terminatingEmployee/terminationForm).
@@ -57,14 +58,6 @@ export function PersonnelListPage() {
   }
 
   useEffect(load, [])
-
-  const filteredEmployees = useMemo(() => {
-    const term = search.trim().toLowerCase()
-    if (!term) return employees
-    return employees.filter(
-      (e) => e.fullName.toLowerCase().includes(term) || e.tckn?.includes(term) || e.employeeNo?.toLowerCase().includes(term),
-    )
-  }, [employees, search])
 
   const openTerminate = (e: Employee) => {
     setTerminatingEmployee(e)
@@ -94,6 +87,37 @@ export function PersonnelListPage() {
     load()
   }
 
+  const columns: ColumnDef<Employee>[] = [
+    { key: 'personnelNo', header: 'Personel No', accessor: (e) => e.personnelNo ?? '-', filterType: 'text', width: '130px' },
+    { key: 'fullName', header: 'Ad Soyad', accessor: (e) => e.fullName, filterType: 'text', width: 'minmax(180px, 1.4fr)' },
+    { key: 'employeeNo', header: 'Sicil No', accessor: (e) => e.employeeNo ?? '-', filterType: 'text', width: '130px' },
+    { key: 'department', header: 'Departman', accessor: (e) => masterDataLabel(departmentItems, e.department), filterType: 'text' },
+    { key: 'jobTitle', header: 'Unvan', accessor: (e) => masterDataLabel(titleItems, e.jobTitle), filterType: 'text' },
+    { key: 'employmentType', header: 'Çalışma Türü', accessor: (e) => masterDataLabel(employmentTypeItems, e.employmentType), filterType: 'text' },
+    { key: 'hireDate', header: 'İşe Giriş Tarihi', accessor: (e) => e.hireDate, filterType: 'dateRange', width: '150px' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (e) => (e.status === 'ACTIVE' ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      width: '110px',
+      render: (e) => (
+        <span className={`status-badge ${e.status === 'ACTIVE' ? 'status-approved' : 'status-default'}`}>
+          {e.status === 'ACTIVE' ? 'AKTİF' : 'PASİF'}
+        </span>
+      ),
+    },
+    {
+      key: 'baseNetSalary',
+      header: 'Net Maaş',
+      accessor: (e) => e.baseNetSalary ?? 0,
+      filterType: 'numberRange',
+      width: '130px',
+      render: (e) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(e.baseNetSalary)}</span>,
+    },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -109,80 +133,29 @@ export function PersonnelListPage() {
         }
       />
 
-      <input
-        type="text"
-        placeholder="Ad, TC No veya Sicil No ile ara..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        style={{ maxWidth: '320px', marginBottom: 'var(--space-4)' }}
-      />
-
-      <div className="report-table-scroll">
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Sicil No</th>
-              <th>Ad Soyad</th>
-              <th>Departman</th>
-              <th>Unvan</th>
-              <th style={{ textAlign: 'center' }}>Calisma Turu</th>
-              <th style={{ textAlign: 'center' }}>Ise Giris Tarihi</th>
-              <th style={{ textAlign: 'center' }}>Durum</th>
-              <th style={{ textAlign: 'right' }}>Net Maas</th>
-              <th style={{ textAlign: 'center' }}>Islemler</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredEmployees.length === 0 && (
-              <tr>
-                <td colSpan={9} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Kayit bulunamadi.
-                </td>
-              </tr>
+      <DataTable
+        rows={employees}
+        columns={columns}
+        getRowId={(e) => e.id!}
+        searchPlaceholder="Ad, TC No, Sicil No veya Personel No ile ara..."
+        storageKey="table_personnel_v1"
+        renderRowActions={(e) => (
+          <>
+            <button type="button" title="Düzenle" onClick={() => navigate(`/hr/operations/employees/${e.id}/edit`)}>
+              <Pencil size={16} />
+            </button>
+            {e.status === 'ACTIVE' ? (
+              <button type="button" title="İşten Çıkar" onClick={() => openTerminate(e)}>
+                <UserMinus size={16} />
+              </button>
+            ) : (
+              <button type="button" title="Aktifleştir" onClick={() => reactivate(e)}>
+                <UserCheck size={16} />
+              </button>
             )}
-            {filteredEmployees.map((e) => (
-              <tr key={e.id}>
-                <td>{e.employeeNo}</td>
-                <td>
-                  <a
-                    href="#"
-                    onClick={(ev) => {
-                      ev.preventDefault()
-                      navigate(`/hr/operations/employees/${e.id}/edit`)
-                    }}
-                  >
-                    {e.fullName}
-                  </a>
-                </td>
-                <td>{masterDataLabel(departmentItems, e.department)}</td>
-                <td>{masterDataLabel(titleItems, e.jobTitle)}</td>
-                <td style={{ textAlign: 'center' }}>{masterDataLabel(employmentTypeItems, e.employmentType)}</td>
-                <td style={{ textAlign: 'center' }}>{e.hireDate}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <span className={`status-badge ${e.status === 'ACTIVE' ? 'status-approved' : 'status-default'}`}>
-                    {e.status === 'ACTIVE' ? 'AKTIF' : 'PASIF'}
-                  </span>
-                </td>
-                <td style={{ textAlign: 'right' }}>{formatMoney(e.baseNetSalary)}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <button type="button" className="icon-btn-lg icon-btn-edit" onClick={() => navigate(`/hr/operations/employees/${e.id}/edit`)} title="Duzenle">
-                    <Pencil size={16} />
-                  </button>{' '}
-                  {e.status === 'ACTIVE' ? (
-                    <button type="button" className="icon-btn-lg icon-btn-danger" onClick={() => openTerminate(e)} title="Isten Cikar">
-                      <UserMinus size={16} />
-                    </button>
-                  ) : (
-                    <button type="button" className="icon-btn-lg icon-btn-success" onClick={() => reactivate(e)} title="Aktiflestir">
-                      <UserCheck size={16} />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          </>
+        )}
+      />
 
       {terminatingEmployee && (
         <Modal title={`Isten Cikar - ${terminatingEmployee.fullName}`} onClose={closeTerminate}>
