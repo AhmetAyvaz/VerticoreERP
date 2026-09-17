@@ -13,14 +13,19 @@ import com.serp.repository.PayrollLineItemRepository;
 import com.serp.repository.PayrollLineRepository;
 import com.serp.repository.PayrollPeriodRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.MuhsgkXmlGenerator;
 import com.serp.service.PayrollService;
 import com.serp.web.dto.hr.PayrollLineDto;
 import com.serp.web.dto.hr.PayrollLineItemDto;
 import com.serp.web.dto.hr.PayrollPayslipDto;
 import com.serp.web.dto.hr.PayrollPeriodDto;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.C (Aylık Bordro & Maaş
@@ -36,6 +41,7 @@ public class PayrollController {
     private final PayrollItemDefinitionRepository payrollItemDefinitionRepository;
     private final PayrollPeriodRepository payrollPeriodRepository;
     private final CompanyRepository companyRepository;
+    private final MuhsgkXmlGenerator muhsgkXmlGenerator;
 
     public PayrollController(
             PayrollService payrollService,
@@ -44,7 +50,8 @@ public class PayrollController {
             PayrollLineItemRepository payrollLineItemRepository,
             PayrollItemDefinitionRepository payrollItemDefinitionRepository,
             PayrollPeriodRepository payrollPeriodRepository,
-            CompanyRepository companyRepository) {
+            CompanyRepository companyRepository,
+            MuhsgkXmlGenerator muhsgkXmlGenerator) {
         this.payrollService = payrollService;
         this.payrollLineRepository = payrollLineRepository;
         this.employeeRepository = employeeRepository;
@@ -52,6 +59,7 @@ public class PayrollController {
         this.payrollItemDefinitionRepository = payrollItemDefinitionRepository;
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.companyRepository = companyRepository;
+        this.muhsgkXmlGenerator = muhsgkXmlGenerator;
     }
 
     @GetMapping("/periods")
@@ -145,6 +153,24 @@ public class PayrollController {
         dto.setPeriodMonth(period.getPeriodMonth());
         dto.setLine(toLineDto(line, Map.of(employee.getId(), employee)));
         return dto;
+    }
+
+    /** bkz. PROGRESS madde 237 FAZ 5 - MUHSGK XML Export (kullanıcının 2026-09-17 mesajındaki
+     * son istenen özellik). Dürüstçe belgelenmiş kapsam sınırı için {@link MuhsgkXmlGenerator}
+     * sınıf yorumuna bakınız - GİB resmi şemasına karşı doğrulanmamıştır, kaynak veri amaçlıdır. */
+    @GetMapping("/periods/{id}/muhsgk-xml")
+    public ResponseEntity<byte[]> getMuhsgkXml(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PayrollPeriod period = payrollService.getPeriod(companyId, id);
+        Map<Long, Employee> employeesById = employeeLookup(companyId);
+        List<PayrollLine> lines = payrollLineRepository.findByPayrollPeriodId(period.getId());
+        Company company = companyRepository.findById(companyId).orElse(null);
+        String xml = muhsgkXmlGenerator.generate(company, period, lines, employeesById);
+        String filename = "MUHSGK_" + period.getPeriodYear() + "_" + String.format("%02d", period.getPeriodMonth()) + ".xml";
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_XML)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename)
+                .body(xml.getBytes(StandardCharsets.UTF_8));
     }
 
     /** bkz. GÖREV bölüm 3.C "[⚡ Finansa Tahakkuk Ettir] Buton Mimarisi". */
