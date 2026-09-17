@@ -48,4 +48,10 @@ public class PayrollLineDto {
     private BigDecimal overtime50Hours;
     private BigDecimal overtime100Hours;
     private BigDecimal overtimeAmount;
+    // bkz. UI Standardizasyon turu (İK modülü Faz 1) - bu 3 alan motor tarafında zaten
+    // hesaplanıyordu (bkz. PayrollService#recalculateLine) ama DTO'ya hiç kopyalanmadığından
+    // frontend'e ULAŞMIYORDU - canlı denetimde bulunan bulgu, artık dönem detay sayfasında gösterilir.
+    private BigDecimal mealAllowance;
+    private BigDecimal transportAllowance;
+    private BigDecimal sgkIncentiveAmount;
 }

@@ -37,6 +37,16 @@ public class PayrollController {
         return payrollService.listPeriods(companyId).stream().map(p -> toDto(p, employeesById)).toList();
     }
 
+    /** bkz. UI Standardizasyon turu (İK modülü Faz 1) - "Bordro Dönemleri" liste + "Dönem
+     * Detayı" sayfa bölünmesi (EmployeeController#getById İLE AYNI desen) - detay sayfası artık
+     * TÜM dönemleri (ve satırlarını) çekmek yerine TEK dönemi yükler. */
+    @GetMapping("/periods/{id}")
+    public PayrollPeriodDto getPeriod(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PayrollPeriod period = payrollService.getPeriod(companyId, id);
+        return toDto(period, employeeLookup(companyId));
+    }
+
     /** bkz. GÖREV bölüm 3.C - dönem yoksa oluşturur, varsa (DRAFT ise) satırları YENİDEN
      * hesaplar (idempotent "Getir"). */
     @PostMapping("/periods/generate")
@@ -124,6 +134,9 @@ public class PayrollController {
         dto.setOvertime50Hours(l.getOvertime50Hours());
         dto.setOvertime100Hours(l.getOvertime100Hours());
         dto.setOvertimeAmount(l.getOvertimeAmount());
+        dto.setMealAllowance(l.getMealAllowance());
+        dto.setTransportAllowance(l.getTransportAllowance());
+        dto.setSgkIncentiveAmount(l.getSgkIncentiveAmount());
         return dto;
     }
 }

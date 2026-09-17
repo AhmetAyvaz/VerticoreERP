@@ -82,6 +82,16 @@ public class PayrollService {
         return payrollPeriodRepository.findByCompanyId(companyId);
     }
 
+    /** bkz. UI Standardizasyon turu (İK modülü Faz 1) - "Dönem Detayı" sayfası için tekil yükleme. */
+    public PayrollPeriod getPeriod(Long companyId, Long id) {
+        PayrollPeriod period = payrollPeriodRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + id));
+        if (!companyId.equals(period.getCompanyId())) {
+            throw new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + id);
+        }
+        return period;
+    }
+
     public List<PayrollLine> linesForPeriod(Long periodId) {
         return payrollLineRepository.findByPayrollPeriodId(periodId);
     }
