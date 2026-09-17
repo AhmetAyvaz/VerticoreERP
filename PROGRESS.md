@@ -6014,6 +6014,23 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     birimi); Kur Politikası'nın olay bazında (yalnızca faturalar için farklı, ödemeler için
     farklı) ayrıştırılması - bilinçli olarak TEK, şirket-geneli bir politika seçildi.
 
+- [ ] **madde 234 — Cari/Ürün/Depo/Kasa-Banka Alanlarında Çok Kolonlu Arama (Lookup Grid)** —
+      **PLANLANDI, KOD YAZILMADI.** Kapsamlı denetim + kullanıcı onayı tamamlandı, detaylar ve
+      tam ekran/kolon listesi `HANDOFF_LOOKUP_GRID_AUDIT.md`'de (proje kök dizini) - bir sonraki
+      oturum/agent işe başlamadan önce o dosyayı OKUMALI.
+  - **Özet**: kullanıcı gerçek ERP kullanıcısı gibi ekranları (Fatura/İrsaliye/Sipariş/Teklif/
+    Tahsilat-Ödeme vb.) gezdirip denetletti - Cari/Ürün/Depo/Kasa-Banka seçim alanlarının çoğu
+    ya düz `<select>` (arama YOK) ya da `SearchableSelect` (arama var ama TEK KOLON, isim
+    dışında ayırt edici bilgi yok) - kullanıcı bunları "searchable multi-column lookup
+    grid/autocomplete data grid"e çevirmek istiyor.
+  - **Onaylanan kolon planı**: Cari 4 kolon (Cari Kodu · Ünvan · VKN/TCKN · Güncel Bakiye) ·
+    Ürün 3 kolon (Stok Kodu · Ürün Adı · Birim - **Birim Fiyat kullanıcı isteğiyle HARİÇ
+    TUTULDU**) · Depo 3 kolon (Depo Kodu · Depo Adı · Tip) · Kasa/Banka 3 kolon (Hesap Adı ·
+    Tip · Bakiye) · Muhasebe Hesap Planı (`AccountOrTokenPicker`) zaten yeterli, DOKUNULMAYACAK
+    · Plasiyer/liste filtreleri düşük öncelik, sona bırakılacak.
+  - **Öncelik sırası**: Cari (en yüksek etki, İrsaliye/Satış Fat./Alış Fat./Tahsilat-Ödeme'den
+    başla) → Ürün → Depo → Kasa/Banka.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
