@@ -1,0 +1,331 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { apiClient } from '../../api/client'
+import type { PayrollLine, PayrollPeriod } from '../../api/types'
+import { ArrowLeft, Building, CheckCircle2, FileSpreadsheet, Printer, RefreshCw, TrendingUp, Wallet, Zap } from 'lucide-react'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
+import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+
+const MONTH_LABELS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+
+/**
+ * bkz. PayrollPage.tsx sınıf yorumu - eski tek sayfanın GERÇEK içeriği (KPI özeti + satır
+ * tablosu + tahakkuk/export aksiyonları) artık burada, TEK bir dönem odaklı. En büyük UI
+ * değişikliği: eskiden HER hücre kendi başına `PUT` atan canlı-düzenlenebilir bir tablo vardı
+ * (yanlışlıkla tek bir tuş vuruşuyla bordro rakamı değişebiliyordu); artık satırlar salt-okunur,
+ * kalem ikonuna tıklayınca açılan bir modalda TÜM kırılım (gizli kalan yemek/yol/SGK-teşvik
+ * tutarları dahil) görünür ve değişiklikler tek bir "Kaydet" ile açıkça onaylanır.
+ */
+export function PayrollPeriodDetailPage() {
+  const { periodId } = useParams<{ periodId: string }>()
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+  const [period, setPeriod] = useState<PayrollPeriod | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [editingLine, setEditingLine] = useState<PayrollLine | null>(null)
+
+  const load = () => {
+    setLoading(true)
+    apiClient.get<PayrollPeriod>(`/api/hr/payroll/periods/${periodId}`)
+      .then((res) => setPeriod(res.data))
+      .catch(() => {
+        showNotification({ type: 'error', title: 'Bulunamadı', message: 'Bordro dönemi bulunamadı.' })
+        navigate('/hr/operations/payroll')
+      })
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(load, [periodId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const locked = period?.status === 'POSTED_TO_FINANCE'
+  const lines = period?.lines ?? []
+
+  const refresh = () => {
+    if (!period) return
+    setRefreshing(true)
+    apiClient
+      .post<PayrollPeriod>('/api/hr/payroll/periods/generate', null, { params: { year: period.periodYear, month: period.periodMonth } })
+      .then((res) => {
+        setPeriod(res.data)
+        showNotification({ type: 'success', title: 'Yenilendi', message: 'Dönem satırları yeniden hesaplandı.' })
+      })
+      .catch((err) => {
+        const e = err as { response?: { data?: { message?: string } } }
+        showNotification({ type: 'error', title: 'Yenilenemedi', message: e.response?.data?.message ?? 'Dönem yenilenemedi' })
+      })
+      .finally(() => setRefreshing(false))
+  }
+
+  const postToFinance = async () => {
+    if (!period?.id) return
+    if (!window.confirm(`${period.periodYear}-${String(period.periodMonth).padStart(2, '0')} dönemi Finansa tahakkuk ettirilsin mi? Bu işlem GERİ ALINAMAZ.`)) return
+    try {
+      const res = await apiClient.post<PayrollPeriod>(`/api/hr/payroll/periods/${period.id}/post-to-finance`)
+      setPeriod(res.data)
+      showNotification({ type: 'success', title: 'Tahakkuk Ettirildi', message: 'Dönem finansa tahakkuk ettirildi ve kilitlendi.' })
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Tahakkuk Ettirilemedi', message: e.response?.data?.message ?? 'İşlem başarısız' })
+    }
+  }
+
+  const exportBankEft = () =>
+    exportRowsAsCsv(
+      `banka_eft_listesi_${period?.periodYear}_${String(period?.periodMonth).padStart(2, '0')}.csv`,
+      ['Ad Soyad', 'IBAN', 'Net Odeme Tutari'],
+      lines.map((l) => [l.employeeName ?? '', l.iban ?? '', l.netPayable]),
+    )
+
+  const exportCsv = () =>
+    exportRowsAsCsv(
+      `bordro_${period?.periodYear}_${String(period?.periodMonth).padStart(2, '0')}.csv`,
+      [
+        'Personel', 'Departman', 'Brut', 'FM %50 Saat', 'FM %100 Saat', 'FM Tutari', 'Prim/Ikramiye',
+        'Yemek Yardimi', 'Yol Yardimi', 'SGK Isci', 'Issizlik Isci', 'GV Matrahi', 'Kumulatif GV Matrahi',
+        'Gelir V.', 'Asg. Ucret GV Ist.', 'Damga V.', 'Asg. Ucret DV Ist.', 'Engellilik Ind.', 'BES',
+        'SGK Tesvik Tutari', 'Icra', 'Avans', 'Eksik Gun', 'Toplam SGK (isci+isveren)', 'Odenecek Net', 'Isveren Maliyeti',
+      ],
+      lines.map((l) => [
+        l.employeeName ?? '', l.department ?? '', l.grossSalary ?? 0, l.overtime50Hours ?? 0, l.overtime100Hours ?? 0,
+        l.overtimeAmount ?? 0, l.overtimeBonus, l.mealAllowance ?? 0, l.transportAllowance ?? 0, l.sgkEmployee ?? 0,
+        l.unemploymentEmployee ?? 0, l.incomeTaxBase ?? 0, l.incomeTaxBaseCumulative ?? 0, l.incomeTax ?? 0,
+        l.minwageIncomeTaxExemption ?? 0, l.stampTax ?? 0, l.minwageStampTaxExemption ?? 0, l.disabilityDeduction ?? 0,
+        l.besDeduction ?? 0, l.sgkIncentiveAmount ?? 0, l.garnishmentDeduction ?? 0, l.advanceDeduction,
+        l.missingDayDeduction, l.sgkEmployer, l.netPayable, l.employerCost,
+      ]),
+    )
+
+  const kpi = {
+    totalEmployerCost: lines.reduce((sum, l) => sum + l.employerCost, 0),
+    totalNetPayable: lines.reduce((sum, l) => sum + l.netPayable, 0),
+    totalOvertimePrim: lines.reduce((sum, l) => sum + l.overtimeBonus, 0),
+  }
+
+  const columns: ColumnDef<PayrollLine>[] = [
+    { key: 'employeeName', header: 'Personel', accessor: (l) => l.employeeName ?? '-', filterType: 'text' },
+    { key: 'department', header: 'Departman', accessor: (l) => l.department ?? '-', filterType: 'enum', enumOptions: Array.from(new Set(lines.map((l) => l.department).filter(Boolean))) as string[], width: '160px' },
+    {
+      key: 'grossSalary', header: 'Brüt', accessor: (l) => l.grossSalary ?? 0, filterType: 'numberRange', width: '130px',
+      render: (l) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(l.grossSalary ?? 0)}</span>,
+    },
+    {
+      key: 'netPayable', header: 'Ödenecek Net', accessor: (l) => l.netPayable, filterType: 'numberRange', width: '140px',
+      render: (l) => <span style={{ display: 'block', textAlign: 'right' }}><strong>{formatMoney(l.netPayable)}</strong></span>,
+    },
+    {
+      key: 'employerCost', header: 'İşveren Maliyeti', accessor: (l) => l.employerCost, filterType: 'numberRange', width: '150px',
+      render: (l) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(l.employerCost)}</span>,
+    },
+  ]
+
+  if (loading) return <div>Yükleniyor…</div>
+  if (!period) return null
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Aylık Bordro & Maaş Tahakkuk Listesi', `${period.periodYear} - ${MONTH_LABELS[period.periodMonth - 1]}`]}
+        title={`${period.periodYear} - ${MONTH_LABELS[period.periodMonth - 1]} Bordro Dönemi`}
+        badge={{
+          icon: CheckCircle2,
+          text: period.status === 'POSTED_TO_FINANCE' ? 'Tahakkuk Etti' : 'Bekliyor',
+        }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/hr/operations/payroll')}>
+              <ArrowLeft size={14} /> Listeye Dön
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={refresh} disabled={locked || refreshing}>
+              <RefreshCw size={14} /> {refreshing ? 'Yenileniyor…' : 'Yenile'}
+            </button>
+            <button type="button" className="btn btn-primary" onClick={postToFinance} disabled={locked}>
+              <Zap size={14} /> Finansa Tahakkuk Ettir
+            </button>
+          </div>
+        }
+      />
+
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-purple"><Building size={13} /></span>
+            Toplam İşveren Maliyeti
+          </div>
+          <div className="kpi-card-value">{formatMoney(kpi.totalEmployerCost)} TRY</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-green"><Wallet size={13} /></span>
+            Ödenecek Toplam Net Maaş
+          </div>
+          <div className="kpi-card-value">{formatMoney(kpi.totalNetPayable)} TRY</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-card-label">
+            <span className="kpi-card-icon kpi-card-icon-blue"><TrendingUp size={13} /></span>
+            Toplam Mesai / Prim Ödemesi
+          </div>
+          <div className="kpi-card-value">{formatMoney(kpi.totalOvertimePrim)} TRY</div>
+        </div>
+        <div className={`kpi-card ${locked ? '' : 'kpi-card-warning'}`}>
+          <div className="kpi-card-label">
+            <span className={`kpi-card-icon ${locked ? 'kpi-card-icon-green' : 'kpi-card-icon-yellow'}`}><CheckCircle2 size={13} /></span>
+            Ödeme / Tahakkuk Durumu
+          </div>
+          <div className="kpi-card-value" style={{ fontSize: '1rem' }}>{locked ? 'TAHAKKUK ETTİ' : 'BEKLİYOR'}</div>
+        </div>
+      </div>
+
+      <div className="report-toolbar-actions no-print" style={{ marginBottom: 'var(--space-3)' }}>
+        <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+          <FileSpreadsheet size={14} /> Excel
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={exportBankEft}>
+          <FileSpreadsheet size={14} /> Banka EFT Listesi Al
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+          <Printer size={14} /> PDF / Yazdır
+        </button>
+      </div>
+
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Yasal brütten hesap: SGK İşçi %14 + İşsizlik %1, kümülatif artan-oranlı gelir vergisi, damga vergisi %0,759,
+        asgari ücret gelir/damga vergisi istisnası, engellilik indirimi ve BES otomatik katılım kesintisi dahildir.
+        Fazla mesai saatleri Puantaj ekranından da beslenebilir. Bir satırı düzenlemek için kalem ikonuna tıklayın.
+      </p>
+
+      <DataTable
+        rows={lines}
+        columns={columns}
+        getRowId={(l) => l.id!}
+        onEdit={(l) => setEditingLine(l)}
+        searchPlaceholder="Personel ara..."
+        storageKey="table_payroll_lines_v1"
+        emptyMessage="Bu dönemde aktif personel bulunamadı."
+      />
+
+      {editingLine && (
+        <PayrollLineDetailModal
+          line={editingLine}
+          locked={locked}
+          onClose={() => setEditingLine(null)}
+          onSaved={(updated) => {
+            setPeriod((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === updated.id ? updated : l)) } : prev))
+            setEditingLine(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PayrollLineDetailModal({
+  line,
+  locked,
+  onClose,
+  onSaved,
+}: {
+  line: PayrollLine
+  locked: boolean
+  onClose: () => void
+  onSaved: (updated: PayrollLine) => void
+}) {
+  const { showNotification } = useNotification()
+  const [overtime50Hours, setOvertime50Hours] = useState(line.overtime50Hours ?? 0)
+  const [overtime100Hours, setOvertime100Hours] = useState(line.overtime100Hours ?? 0)
+  const [overtimeBonus, setOvertimeBonus] = useState(line.overtimeBonus)
+  const [garnishmentDeduction, setGarnishmentDeduction] = useState(line.garnishmentDeduction ?? 0)
+  const [advanceDeduction, setAdvanceDeduction] = useState(line.advanceDeduction)
+  const [saving, setSaving] = useState(false)
+
+  const incomeTaxNet = Math.max(0, (line.incomeTax ?? 0) - (line.minwageIncomeTaxExemption ?? 0))
+  const stampTaxNet = Math.max(0, (line.stampTax ?? 0) - (line.minwageStampTaxExemption ?? 0))
+  const minwageExemptionTotal = (line.minwageIncomeTaxExemption ?? 0) + (line.minwageStampTaxExemption ?? 0)
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await apiClient.put<PayrollLine>(`/api/hr/payroll/lines/${line.id}`, {
+        overtime50Hours, overtime100Hours, overtimeBonus, garnishmentDeduction, advanceDeduction,
+      })
+      showNotification({ type: 'success', title: 'Kaydedildi', message: `${line.employeeName} bordro satırı güncellendi.` })
+      onSaved(res.data)
+    } catch (err) {
+      const e2 = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e2.response?.data?.message ?? 'Bordro satırı güncellenemedi' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal title={`Bordro Satırı - ${line.employeeName}`} onClose={onClose} wide>
+      <form onSubmit={onSubmit}>
+        <h4 style={{ marginTop: 0 }}>Girdiler {locked && '(Kilitli - Tahakkuk Etmiş Dönem)'}</h4>
+        <div className="form-grid-3">
+          <label>
+            FM %50 (saat)
+            <input type="number" step="0.5" disabled={locked} value={overtime50Hours} onChange={(e) => setOvertime50Hours(Number(e.target.value))} />
+          </label>
+          <label>
+            FM %100 (saat)
+            <input type="number" step="0.5" disabled={locked} value={overtime100Hours} onChange={(e) => setOvertime100Hours(Number(e.target.value))} />
+          </label>
+          <label>
+            Prim / İkramiye
+            <input type="number" step="0.01" disabled={locked} value={overtimeBonus} onChange={(e) => setOvertimeBonus(Number(e.target.value))} />
+          </label>
+          <label>
+            İcra Kesintisi
+            <input type="number" step="0.01" disabled={locked} value={garnishmentDeduction} onChange={(e) => setGarnishmentDeduction(Number(e.target.value))} />
+          </label>
+          <label>
+            Avans Kesintisi
+            <input type="number" step="0.01" disabled={locked} value={advanceDeduction} onChange={(e) => setAdvanceDeduction(Number(e.target.value))} />
+          </label>
+        </div>
+
+        <h4>Hesaplanan Değerler (Salt Okunur)</h4>
+        <div className="form-grid-3">
+          <div><strong>Brüt:</strong> {formatMoney(line.grossSalary ?? 0)}</div>
+          <div><strong>Mesai Tutarı:</strong> {formatMoney(line.overtimeAmount ?? 0)}</div>
+          <div><strong>Çalışılan Gün:</strong> {line.workedDays ?? '-'}</div>
+          <div><strong>Eksik Gün:</strong> {line.missingDays ?? 0} ({formatMoney(line.missingDayDeduction)})</div>
+          <div><strong>SGK İşçi:</strong> {formatMoney(line.sgkEmployee ?? 0)}</div>
+          <div><strong>İşsizlik İşçi:</strong> {formatMoney(line.unemploymentEmployee ?? 0)}</div>
+          <div><strong>GV Matrahı:</strong> {formatMoney(line.incomeTaxBase ?? 0)}</div>
+          <div><strong>Gelir Vergisi (net):</strong> {formatMoney(incomeTaxNet)}</div>
+          <div><strong>Damga Vergisi (net):</strong> {formatMoney(stampTaxNet)}</div>
+          <div className={minwageExemptionTotal > 0 ? 'cell-success' : undefined}>
+            <strong>Asgari Ücret İstisnası:</strong> {formatMoney(minwageExemptionTotal)}
+          </div>
+          <div><strong>Engellilik İndirimi:</strong> {formatMoney(line.disabilityDeduction ?? 0)}</div>
+          <div><strong>BES Kesintisi:</strong> {formatMoney(line.besDeduction ?? 0)}</div>
+          <div><strong>Yemek Yardımı (Brüt):</strong> {formatMoney(line.mealAllowance ?? 0)}</div>
+          <div><strong>Yol Yardımı (Brüt):</strong> {formatMoney(line.transportAllowance ?? 0)}</div>
+          <div className={(line.sgkIncentiveAmount ?? 0) > 0 ? 'cell-success' : undefined}>
+            <strong>SGK Teşvik Tutarı:</strong> {formatMoney(line.sgkIncentiveAmount ?? 0)}
+          </div>
+          <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--glass-border)', paddingTop: '0.5rem', marginTop: '0.25rem' }}>
+            <strong>Ödenecek Net: {formatMoney(line.netPayable)} TRY</strong>
+            {' · '}
+            <strong>İşveren Maliyeti: {formatMoney(line.employerCost)} TRY</strong>
+          </div>
+        </div>
+
+        {!locked && (
+          <div className="card-actions">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Kaydediliyor…' : 'Kaydet'}
+            </button>
+          </div>
+        )}
+      </form>
+    </Modal>
+  )
+}

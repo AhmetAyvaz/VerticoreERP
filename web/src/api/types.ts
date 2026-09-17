@@ -2229,6 +2229,11 @@ export interface PayrollLine {
   overtime50Hours?: number
   overtime100Hours?: number
   overtimeAmount?: number
+  // bkz. UI Standardizasyon turu (İK modülü Faz 1) - motor zaten hesaplıyordu, DTO'ya hiç
+  // kopyalanmadığından buraya hiç ulaşmıyordu (canlı denetimde bulunan bulgu).
+  mealAllowance?: number
+  transportAllowance?: number
+  sgkIncentiveAmount?: number
 }
 
 /** bkz. PROGRESS madde 132 FAZ A ([TC-PUANTAJ-001]) - aylık puantaj günü. */
