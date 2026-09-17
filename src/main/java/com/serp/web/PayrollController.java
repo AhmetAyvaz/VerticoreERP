@@ -1,13 +1,18 @@
 package com.serp.web;
 
 import com.serp.domain.hr.Employee;
+import com.serp.domain.hr.PayrollItemDefinition;
 import com.serp.domain.hr.PayrollLine;
+import com.serp.domain.hr.PayrollLineItem;
 import com.serp.domain.hr.PayrollPeriod;
 import com.serp.repository.EmployeeRepository;
+import com.serp.repository.PayrollItemDefinitionRepository;
+import com.serp.repository.PayrollLineItemRepository;
 import com.serp.repository.PayrollLineRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.PayrollService;
 import com.serp.web.dto.hr.PayrollLineDto;
+import com.serp.web.dto.hr.PayrollLineItemDto;
 import com.serp.web.dto.hr.PayrollPeriodDto;
 import java.math.BigDecimal;
 import java.util.List;
@@ -23,11 +28,20 @@ public class PayrollController {
     private final PayrollService payrollService;
     private final PayrollLineRepository payrollLineRepository;
     private final EmployeeRepository employeeRepository;
+    private final PayrollLineItemRepository payrollLineItemRepository;
+    private final PayrollItemDefinitionRepository payrollItemDefinitionRepository;
 
-    public PayrollController(PayrollService payrollService, PayrollLineRepository payrollLineRepository, EmployeeRepository employeeRepository) {
+    public PayrollController(
+            PayrollService payrollService,
+            PayrollLineRepository payrollLineRepository,
+            EmployeeRepository employeeRepository,
+            PayrollLineItemRepository payrollLineItemRepository,
+            PayrollItemDefinitionRepository payrollItemDefinitionRepository) {
         this.payrollService = payrollService;
         this.payrollLineRepository = payrollLineRepository;
         this.employeeRepository = employeeRepository;
+        this.payrollLineItemRepository = payrollLineItemRepository;
+        this.payrollItemDefinitionRepository = payrollItemDefinitionRepository;
     }
 
     @GetMapping("/periods")
@@ -67,6 +81,25 @@ public class PayrollController {
         }
         String reason = request.get("missingDayReasonCode") == null ? null : String.valueOf(request.get("missingDayReasonCode"));
         PayrollLine line = payrollService.updateLine(companyId, id, nums, reason);
+        return toLineDto(line, employeeLookup(companyId));
+    }
+
+    /** bkz. PROGRESS madde 237 FAZ 3 - satır-detay modalındaki "Kalem Ekle". */
+    @PostMapping("/lines/{id}/items")
+    public PayrollLineDto addLineItem(@PathVariable Long id, @RequestBody Map<String, Object> request) {
+        Long companyId = CurrentUser.get().companyId();
+        Long itemDefinitionId = Long.valueOf(String.valueOf(request.get("itemDefinitionId")));
+        BigDecimal amount = new BigDecimal(String.valueOf(request.get("amount")));
+        Object noteRaw = request.get("note");
+        String note = noteRaw == null || String.valueOf(noteRaw).isBlank() ? null : String.valueOf(noteRaw);
+        PayrollLine line = payrollService.addLineItem(companyId, id, itemDefinitionId, amount, note);
+        return toLineDto(line, employeeLookup(companyId));
+    }
+
+    @DeleteMapping("/line-items/{id}")
+    public PayrollLineDto removeLineItem(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PayrollLine line = payrollService.removeLineItem(companyId, id);
         return toLineDto(line, employeeLookup(companyId));
     }
 
@@ -137,6 +170,23 @@ public class PayrollController {
         dto.setMealAllowance(l.getMealAllowance());
         dto.setTransportAllowance(l.getTransportAllowance());
         dto.setSgkIncentiveAmount(l.getSgkIncentiveAmount());
+        dto.setItems(l.getId() == null ? List.of()
+                : payrollLineItemRepository.findByPayrollLineId(l.getId()).stream().map(this::toLineItemDto).toList());
+        return dto;
+    }
+
+    private PayrollLineItemDto toLineItemDto(PayrollLineItem li) {
+        PayrollLineItemDto dto = new PayrollLineItemDto();
+        dto.setId(li.getId());
+        dto.setPayrollLineId(li.getPayrollLineId());
+        dto.setItemDefinitionId(li.getItemDefinitionId());
+        PayrollItemDefinition def = payrollItemDefinitionRepository.findById(li.getItemDefinitionId()).orElse(null);
+        dto.setItemDefinitionName(def == null ? "#" + li.getItemDefinitionId() : def.getName());
+        dto.setItemType(def == null ? null : def.getItemType());
+        dto.setAmount(li.getAmount());
+        dto.setTaxableAmount(li.getTaxableAmount());
+        dto.setExemptAmount(li.getExemptAmount());
+        dto.setNote(li.getNote());
         return dto;
     }
 }

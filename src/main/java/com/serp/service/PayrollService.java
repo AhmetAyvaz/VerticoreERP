@@ -6,13 +6,18 @@ import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
 import com.serp.domain.hr.LeaveRequest;
 import com.serp.domain.hr.LeaveStatus;
+import com.serp.domain.hr.PayrollItemDefinition;
+import com.serp.domain.hr.PayrollItemType;
 import com.serp.domain.hr.PayrollLine;
+import com.serp.domain.hr.PayrollLineItem;
 import com.serp.domain.hr.PayrollPeriod;
 import com.serp.domain.hr.PayrollPeriodStatus;
 import com.serp.engine.PostingContext;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.LeaveRequestRepository;
 import com.serp.domain.parameter.ScopeContext;
+import com.serp.repository.PayrollItemDefinitionRepository;
+import com.serp.repository.PayrollLineItemRepository;
 import com.serp.repository.PayrollLineRepository;
 import com.serp.repository.PayrollPeriodRepository;
 import java.math.BigDecimal;
@@ -54,6 +59,8 @@ public class PayrollService {
     private final PayrollAttendanceService payrollAttendanceService;
     private final com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository;
     private final JournalPostingService journalPostingService;
+    private final PayrollItemDefinitionRepository payrollItemDefinitionRepository;
+    private final PayrollLineItemRepository payrollLineItemRepository;
 
     public PayrollService(
             PayrollPeriodRepository payrollPeriodRepository,
@@ -65,7 +72,9 @@ public class PayrollService {
             ParameterResolver parameterResolver,
             PayrollAttendanceService payrollAttendanceService,
             com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            PayrollItemDefinitionRepository payrollItemDefinitionRepository,
+            PayrollLineItemRepository payrollLineItemRepository) {
         this.employeeGarnishmentRepository = employeeGarnishmentRepository;
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.payrollLineRepository = payrollLineRepository;
@@ -76,6 +85,8 @@ public class PayrollService {
         this.parameterResolver = parameterResolver;
         this.payrollAttendanceService = payrollAttendanceService;
         this.journalPostingService = journalPostingService;
+        this.payrollItemDefinitionRepository = payrollItemDefinitionRepository;
+        this.payrollLineItemRepository = payrollLineItemRepository;
     }
 
     public List<PayrollPeriod> listPeriods(Long companyId) {
@@ -198,6 +209,53 @@ public class PayrollService {
         line.setMealAllowance(mealGross);
         line.setTransportAllowance(transportGross);
 
+        // bkz. PROGRESS madde 237 FAZ 3 - Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi: bu
+        // satıra eklenmiş ad-hoc kalemler (varsa) - Yemek/Yol'un aksine personel kartına değil
+        // DOĞRUDAN bu satıra bağlıdır (bkz. PayrollLineItem). Yeni satır henüz kaydedilmediyse
+        // (id=null, generatePeriod ilk oluşturma anındaki gibi) hiç kalem olamaz.
+        BigDecimal itemsTaxable = BigDecimal.ZERO;
+        BigDecimal itemsExempt = BigDecimal.ZERO;
+        BigDecimal itemsDeduction = BigDecimal.ZERO;
+        if (line.getId() != null) {
+            for (PayrollLineItem li : payrollLineItemRepository.findByPayrollLineId(line.getId())) {
+                PayrollItemDefinition def = payrollItemDefinitionRepository.findById(li.getItemDefinitionId()).orElse(null);
+                if (def == null) {
+                    continue;
+                }
+                BigDecimal amount = nz(li.getAmount());
+                if (def.getItemType() == PayrollItemType.DEDUCTION) {
+                    li.setTaxableAmount(BigDecimal.ZERO);
+                    li.setExemptAmount(BigDecimal.ZERO);
+                    itemsDeduction = itemsDeduction.add(amount);
+                } else {
+                    BigDecimal taxable;
+                    BigDecimal exempt;
+                    switch (def.getTaxTreatment()) {
+                        case FULLY_EXEMPT -> {
+                            exempt = amount;
+                            taxable = BigDecimal.ZERO;
+                        }
+                        case EXEMPT_WITH_DAILY_CAP -> {
+                            String capKey = def.getExemptDailyCapParamKey();
+                            BigDecimal cap = (capKey == null || capKey.isBlank()) ? BigDecimal.ZERO : param(companyId, at, capKey, "0");
+                            BigDecimal capTotal = cap.multiply(workedDayCount).setScale(2, RoundingMode.HALF_UP);
+                            exempt = amount.min(capTotal).max(BigDecimal.ZERO);
+                            taxable = amount.subtract(exempt).max(BigDecimal.ZERO);
+                        }
+                        default -> {
+                            taxable = amount;
+                            exempt = BigDecimal.ZERO;
+                        }
+                    }
+                    li.setTaxableAmount(taxable);
+                    li.setExemptAmount(exempt);
+                    itemsTaxable = itemsTaxable.add(taxable);
+                    itemsExempt = itemsExempt.add(exempt);
+                }
+                payrollLineItemRepository.save(li);
+            }
+        }
+
         BigDecimal disability = BigDecimal.ZERO;
         int degree = employee.getDisabilityDegree() == null ? 0 : employee.getDisabilityDegree();
         if (degree >= 1 && degree <= 3) {
@@ -232,9 +290,10 @@ public class PayrollService {
         BigDecimal overtimeAmount = ot50.add(ot100).setScale(2, RoundingMode.HALF_UP);
         line.setOvertimeAmount(overtimeAmount);
 
-        // Prim/ikramiye ([TC-BORDRO-013]) + yardımların istisna aşan (vergiye tabi) kısmı brüt'e katılır.
+        // Prim/ikramiye ([TC-BORDRO-013]) + yardımların istisna aşan (vergiye tabi) kısmı brüt'e
+        // katılır + genelleştirilmiş kalemlerin vergiye tabi kısmı (bkz. yukarısı).
         BigDecimal bonus = nz(line.getOvertimeBonus()).add(nz(line.getBonus()))
-                .add(mealTaxable).add(transportTaxable);
+                .add(mealTaxable).add(transportTaxable).add(itemsTaxable);
 
         LegalPayrollEngine.Params p = new LegalPayrollEngine.Params(
                 sgkCeiling, sgkEmployeeRate, unempEmployeeRate, sgkEmployerRate, unempEmployerRate,
@@ -301,8 +360,12 @@ public class PayrollService {
                 .subtract(besDeduction).subtract(garnishment).subtract(privateIns)
                 .subtract(nz(line.getAdvanceDeduction()))
                 .subtract(nz(line.getMissingDayDeduction()))
+                // bkz. PROGRESS madde 237 FAZ 3 - genelleştirilmiş DEDUCTION kalemleri Avans İLE
+                // AYNI muameleyi görür: net'ten düşer ama işveren maliyetinin (taxBucket) DIŞINDA
+                // kalır (zaten ödenmiş/borç sayılmayan bir kesinti varsayılır).
+                .subtract(itemsDeduction)
                 // istisna kapsamındaki (vergisiz) yardımlar net'e eklenir
-                .add(mealExempt).add(transportExempt)
+                .add(mealExempt).add(transportExempt).add(itemsExempt)
                 .setScale(2, RoundingMode.HALF_UP);
         line.setNetPayable(netPayable);
         line.setNetSalary(netPayable); // legacy alan - EFT/rapor uyumluluğu
@@ -326,6 +389,42 @@ public class PayrollService {
         if (missingDayReasonCode != null) {
             line.setMissingDayReasonCode(missingDayReasonCode.isBlank() ? null : missingDayReasonCode);
         }
+        recalculateLine(companyId, line);
+        return payrollLineRepository.save(line);
+    }
+
+    /** bkz. PROGRESS madde 237 FAZ 3 - satır-detay modalındaki "Kalem Ekle". */
+    @Transactional
+    public PayrollLine addLineItem(Long companyId, Long lineId, Long itemDefinitionId, BigDecimal amount, String note) {
+        PayrollLine line = payrollLineRepository.findById(lineId)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro satırı bulunamadı: id=" + lineId));
+        PayrollItemDefinition def = payrollItemDefinitionRepository.findByIdAndCompanyId(itemDefinitionId, companyId)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro kalemi tanımı bulunamadı: id=" + itemDefinitionId));
+        if (Boolean.FALSE.equals(def.getIsActive())) {
+            throw new BusinessRuleViolationException("Bu kalem tanımı pasif - yeni satıra eklenemez");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Tutar sıfırdan büyük olmalıdır");
+        }
+        PayrollLineItem item = new PayrollLineItem();
+        item.setPayrollLineId(lineId);
+        item.setItemDefinitionId(itemDefinitionId);
+        item.setAmount(amount);
+        item.setNote(note);
+        payrollLineItemRepository.save(item);
+        recalculateLine(companyId, line);
+        return payrollLineRepository.save(line);
+    }
+
+    /** bkz. #addLineItem - satırdan bir kalemi kaldırır ve satırı yeniden hesaplar. */
+    @Transactional
+    public PayrollLine removeLineItem(Long companyId, Long lineItemId) {
+        PayrollLineItem item = payrollLineItemRepository.findById(lineItemId)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro kalemi bulunamadı: id=" + lineItemId));
+        Long lineId = item.getPayrollLineId();
+        payrollLineItemRepository.delete(item);
+        PayrollLine line = payrollLineRepository.findById(lineId)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro satırı bulunamadı: id=" + lineId));
         recalculateLine(companyId, line);
         return payrollLineRepository.save(line);
     }

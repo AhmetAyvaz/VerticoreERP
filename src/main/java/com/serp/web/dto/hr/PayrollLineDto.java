@@ -1,6 +1,7 @@
 package com.serp.web.dto.hr;
 
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -54,4 +55,8 @@ public class PayrollLineDto {
     private BigDecimal mealAllowance;
     private BigDecimal transportAllowance;
     private BigDecimal sgkIncentiveAmount;
+    // bkz. PROGRESS madde 237 FAZ 3 - Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi: bu satıra
+    // eklenmiş ad-hoc kalemler (İkramiye, Erzak Yardımı vb. - Yemek/Yol'un aksine personel
+    // kartına değil DOĞRUDAN bu satıra bağlı).
+    private List<PayrollLineItemDto> items;
 }
