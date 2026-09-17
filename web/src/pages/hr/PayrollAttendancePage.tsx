@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CalendarClock, Save } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import type { Employee, PayrollAttendanceDay, PayrollPeriod } from '../../api/types'
@@ -20,14 +21,26 @@ const STATUS_OPTIONS: { code: string; label: string }[] = [
  * bkz. PROGRESS madde 132 FAZ A ([TC-PUANTAJ-001], [TC-BORDRO-011]) - aylık puantaj (devam
  * cetveli). Bir dönem + çalışan seçilir; her gün için durum, SGK eksik gün nedeni ve %50/%100
  * fazla mesai saatleri girilir. Bordro oluşturulurken eksik gün / mesai buradan türetilir.
+ *
+ * bkz. İK Modülü Komple Ele Alış Faz 2 (hafıza hr-module-comprehensive-overhaul-plan.md) - artık
+ * `?periodId=&employeeId=` query parametreleriyle (PayrollPeriodDetailPage.tsx'in "Puantajı Gör/
+ * Düzenle" linki) doğrudan o dönem+personel önceden seçili açılabiliyor - eskiden kullanıcı
+ * hangi dönemi/personeli seçeceğini kendi hatırlamak zorundaydı.
  */
 export function PayrollAttendancePage() {
   const { showNotification } = useNotification()
+  const [searchParams] = useSearchParams()
   const [periods, setPeriods] = useState<PayrollPeriod[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
   const [absenceReasons, setAbsenceReasons] = useState<{ code: string; name: string }[]>([])
-  const [periodId, setPeriodId] = useState<number | ''>('')
-  const [employeeId, setEmployeeId] = useState<number | ''>('')
+  const [periodId, setPeriodId] = useState<number | ''>(() => {
+    const raw = searchParams.get('periodId')
+    return raw ? Number(raw) : ''
+  })
+  const [employeeId, setEmployeeId] = useState<number | ''>(() => {
+    const raw = searchParams.get('employeeId')
+    return raw ? Number(raw) : ''
+  })
   const [days, setDays] = useState<PayrollAttendanceDay[]>([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)

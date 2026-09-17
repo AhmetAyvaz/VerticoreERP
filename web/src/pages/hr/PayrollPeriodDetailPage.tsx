@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { PayrollLine, PayrollPeriod } from '../../api/types'
-import { ArrowLeft, Building, CheckCircle2, FileSpreadsheet, Printer, RefreshCw, TrendingUp, Wallet, Zap } from 'lucide-react'
+import type { PayrollAttendanceDay, PayrollLine, PayrollPeriod } from '../../api/types'
+import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Printer, RefreshCw, TrendingUp, Wallet, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -27,6 +27,10 @@ export function PayrollPeriodDetailPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [editingLine, setEditingLine] = useState<PayrollLine | null>(null)
+  // bkz. İK Modülü Komple Ele Alış Faz 2 - hangi personelin bu dönem için puantaj kaydı
+  // GİRİLMİŞ olduğu (PayrollAttendancePage.tsx'in KENDİ "tümünü çek, client-side filtrele"
+  // deseniyle AYNI - ayrı bir backend uç noktası GEREKMEDİ).
+  const [attendedEmployeeIds, setAttendedEmployeeIds] = useState<Set<number>>(new Set())
 
   const load = () => {
     setLoading(true)
@@ -40,6 +44,13 @@ export function PayrollPeriodDetailPage() {
   }
 
   useEffect(load, [periodId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!periodId) return
+    apiClient.get<PayrollAttendanceDay[]>('/api/hr/payroll/attendance', { params: { periodId } })
+      .then((res) => setAttendedEmployeeIds(new Set(res.data.map((d) => d.employeeId).filter((id): id is number => id != null))))
+      .catch(() => {})
+  }, [periodId])
 
   const locked = period?.status === 'POSTED_TO_FINANCE'
   const lines = period?.lines ?? []
@@ -108,6 +119,15 @@ export function PayrollPeriodDetailPage() {
   const columns: ColumnDef<PayrollLine>[] = [
     { key: 'employeeName', header: 'Personel', accessor: (l) => l.employeeName ?? '-', filterType: 'text' },
     { key: 'department', header: 'Departman', accessor: (l) => l.department ?? '-', filterType: 'enum', enumOptions: Array.from(new Set(lines.map((l) => l.department).filter(Boolean))) as string[], width: '160px' },
+    {
+      key: 'attendance', header: 'Puantaj', width: '150px',
+      accessor: (l) => (attendedEmployeeIds.has(l.employeeId) ? 'Girildi' : 'Girilmedi'),
+      filterType: 'enum', enumOptions: ['Girildi', 'Girilmedi'],
+      render: (l) => {
+        const entered = attendedEmployeeIds.has(l.employeeId)
+        return <span className={`status-badge ${entered ? 'status-approved' : 'status-pending'}`}>{entered ? 'Girildi' : 'Girilmedi'}</span>
+      },
+    },
     {
       key: 'grossSalary', header: 'Brüt', accessor: (l) => l.grossSalary ?? 0, filterType: 'numberRange', width: '130px',
       render: (l) => <span style={{ display: 'block', textAlign: 'right' }}>{formatMoney(l.grossSalary ?? 0)}</span>,
@@ -212,6 +232,8 @@ export function PayrollPeriodDetailPage() {
         <PayrollLineDetailModal
           line={editingLine}
           locked={locked}
+          attendanceEntered={attendedEmployeeIds.has(editingLine.employeeId)}
+          periodId={period.id!}
           onClose={() => setEditingLine(null)}
           onSaved={(updated) => {
             setPeriod((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === updated.id ? updated : l)) } : prev))
@@ -226,14 +248,19 @@ export function PayrollPeriodDetailPage() {
 function PayrollLineDetailModal({
   line,
   locked,
+  attendanceEntered,
+  periodId,
   onClose,
   onSaved,
 }: {
   line: PayrollLine
   locked: boolean
+  attendanceEntered: boolean
+  periodId: number
   onClose: () => void
   onSaved: (updated: PayrollLine) => void
 }) {
+  const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [overtime50Hours, setOvertime50Hours] = useState(line.overtime50Hours ?? 0)
   const [overtime100Hours, setOvertime100Hours] = useState(line.overtime100Hours ?? 0)
@@ -265,6 +292,18 @@ function PayrollLineDetailModal({
 
   return (
     <Modal title={`Bordro Satırı - ${line.employeeName}`} onClose={onClose} wide>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-3)' }}>
+        <span className={`status-badge ${attendanceEntered ? 'status-approved' : 'status-pending'}`}>
+          Puantaj: {attendanceEntered ? 'Girildi' : 'Girilmedi'}
+        </span>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => navigate(`/hr/operations/attendance?periodId=${periodId}&employeeId=${line.employeeId}`)}
+        >
+          <CalendarClock size={14} /> Puantajı Gör / Düzenle
+        </button>
+      </div>
       <form onSubmit={onSubmit}>
         <h4 style={{ marginTop: 0 }}>Girdiler {locked && '(Kilitli - Tahakkuk Etmiş Dönem)'}</h4>
         <div className="form-grid-3">

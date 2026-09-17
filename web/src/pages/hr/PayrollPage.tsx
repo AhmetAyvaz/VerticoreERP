@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { PayrollPeriod } from '../../api/types'
+import type { PayrollAttendanceDay, PayrollPeriod } from '../../api/types'
 import { Wallet } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
@@ -34,8 +34,23 @@ export function PayrollPage() {
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [creating, setCreating] = useState(false)
+  // bkz. İK Modülü Komple Ele Alış Faz 2 - dönem başına "kaç personelin puantajı girilmiş"
+  // (periodId -> girilmiş personel sayısı). Dönem sayısı sınırlı (aylık) olduğundan periyot
+  // başına paralel bir istek maliyeti kabul edilebilir - ayrı bir özet uç noktası GEREKMEDİ.
+  const [attendanceCountByPeriod, setAttendanceCountByPeriod] = useState<Map<number, number>>(new Map())
 
-  const load = () => apiClient.get<PayrollPeriod[]>('/api/hr/payroll/periods').then((res) => setPeriods(res.data))
+  const load = () => {
+    apiClient.get<PayrollPeriod[]>('/api/hr/payroll/periods').then((res) => {
+      setPeriods(res.data)
+      Promise.all(
+        res.data.filter((p) => p.id != null).map((p) =>
+          apiClient.get<PayrollAttendanceDay[]>('/api/hr/payroll/attendance', { params: { periodId: p.id } })
+            .then((r) => [p.id!, new Set(r.data.map((d) => d.employeeId)).size] as const)
+            .catch(() => [p.id!, 0] as const),
+        ),
+      ).then((entries) => setAttendanceCountByPeriod(new Map(entries)))
+    })
+  }
   useEffect(() => { load() }, [])
 
   const openNew = () => {
@@ -125,6 +140,27 @@ export function PayrollPage() {
       filterType: 'dateRange',
       width: '150px',
       render: (p) => (p.postedAt ? new Date(p.postedAt).toLocaleDateString('tr-TR') : '-'),
+    },
+    {
+      key: 'attendanceStatus',
+      header: 'Puantaj Durumu',
+      accessor: (p) => {
+        const total = p.lines?.length ?? 0
+        const attended = attendanceCountByPeriod.get(p.id!) ?? 0
+        return `${attended}/${total}`
+      },
+      filterType: 'text',
+      width: '150px',
+      render: (p) => {
+        const total = p.lines?.length ?? 0
+        const attended = attendanceCountByPeriod.get(p.id!) ?? 0
+        const complete = total > 0 && attended >= total
+        return (
+          <span className={`status-badge ${complete ? 'status-approved' : 'status-pending'}`}>
+            {attended}/{total}
+          </span>
+        )
+      },
     },
   ]
 
