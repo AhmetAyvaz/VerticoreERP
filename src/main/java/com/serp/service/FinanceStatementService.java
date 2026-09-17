@@ -50,13 +50,13 @@ public class FinanceStatementService {
     public List<CashBankBalanceRowDto> cashBankBalances(Long companyId, LocalDate asOfDate) {
         return cashBankAccountRepository.findAll().stream()
                 .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
-                .map(a -> toBalanceRow(a, asOfDate))
+                .map(a -> toBalanceRow(companyId, a, asOfDate))
                 .toList();
     }
 
-    private CashBankBalanceRowDto toBalanceRow(CashBankAccount a, LocalDate asOfDate) {
+    private CashBankBalanceRowDto toBalanceRow(Long companyId, CashBankAccount a, LocalDate asOfDate) {
         BigDecimal balance = a.getCurrentBalance() == null ? BigDecimal.ZERO : a.getCurrentBalance();
-        BigDecimal rate = exchangeRateService.sellingRateInTry(a.getCurrency(), asOfDate);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(companyId, a.getCurrency(), asOfDate);
         String detail = a.getAccountType() != null && "BANKA".equals(a.getAccountType().name()) ? nzText(a.getIban()) : "-";
         return new CashBankBalanceRowDto(
                 a.getId(),

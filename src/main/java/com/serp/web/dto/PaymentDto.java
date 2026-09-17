@@ -44,4 +44,13 @@ public class PaymentDto {
     private BigDecimal bankFeeVatRate;
     private String referenceNo;
     private String counterpartyIban;
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm E - seçilen hesap TRY değilse
+     * `amount`/`grossAmount`/.. bu para birimindedir (varsayılan TRY, geriye dönük uyumlu). */
+    private String currency;
+    /** bkz. Bölüm E - `currency` TRY değilse ödeme tarihindeki TCMB satış kuru snapshot'ı. */
+    private BigDecimal exchangeRate;
+    /** bkz. Bölüm E - carinin GERÇEKTEN etkilendiği TL tutar (currency TRY ise amount ile AYNI);
+     * salt-okunur, şeffaflık için. */
+    private BigDecimal partyAppliedAmount;
 }

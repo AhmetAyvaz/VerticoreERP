@@ -125,4 +125,17 @@ public class Payment {
     /** bkz. GOREV bolum 6 - "Idempotency-Key dogrulamasi zorunlu". */
     @Column(name = "idempotency_key", length = 100)
     private String idempotencyKey;
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm E - seçilen Kasa/Banka/POS
+     * hesabının kendi para birimi (hesap TRY dışıysa, `amount`/`grossAmount`/`commissionAmount`/
+     * `bankFeeAmount` bu para biriminde tutulur - {@link CashBankAccount#getCurrentBalance}'ın
+     * NATIVE para birimi kabul edilmesiyle AYNI ilke, bkz. FxRevaluationService). */
+    @Column(length = 3)
+    private String currency = "TRY";
+
+    /** bkz. Bölüm E - `currency` TRY değilse, ödeme tarihindeki TCMB satış kuru snapshot'ı
+     * ({@link com.serp.domain.sales.Invoice#exchangeRate} ile AYNI desen) - carinin TL karşılığı
+     * ve yevmiye fişi tutarları bu kurla hesaplanır (bkz. PaymentController#computeAmounts). */
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
 }

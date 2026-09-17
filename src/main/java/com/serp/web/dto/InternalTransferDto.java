@@ -17,6 +17,11 @@ public class InternalTransferDto {
     private String sourceAccountName;
     private String targetAccountName;
     private BigDecimal amount;
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - Kaynak/Hedef hesabın para
+     * birimi FARKLIYSA zorunlu; hedef hesaba GERÇEKTEN geçen native tutar. */
+    private BigDecimal targetAmount;
+    /** bkz. Bölüm F - salt-okunur; kaynak hesap TRY değilse snapshot'lanmış kur. */
+    private BigDecimal exchangeRate;
     private String description;
     private String status;
 }

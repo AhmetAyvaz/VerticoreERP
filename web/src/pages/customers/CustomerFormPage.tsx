@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
+import { CurrencyBalanceBreakdown } from '../../components/CurrencyBalanceBreakdown'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
@@ -434,6 +435,7 @@ export function CustomerFormPage() {
                 />
               </label>
             </div>
+            {id != null && <CurrencyBalanceBreakdown partyId={id} kind="customers" />}
           </FormSectionCard>
 
           <FormSectionCard icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu">

@@ -42,22 +42,30 @@ public class InternalTransferService {
     private final SystemParameterService systemParameterService;
     private final JournalPostingService journalPostingService;
     private final DocumentNumberingService documentNumberingService;
+    private final ExchangeRateService exchangeRateService;
 
     public InternalTransferService(
             InternalTransferRepository internalTransferRepository,
             CashBankAccountRepository cashBankAccountRepository,
             SystemParameterService systemParameterService,
             JournalPostingService journalPostingService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            ExchangeRateService exchangeRateService) {
         this.internalTransferRepository = internalTransferRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.systemParameterService = systemParameterService;
         this.journalPostingService = journalPostingService;
         this.documentNumberingService = documentNumberingService;
+        this.exchangeRateService = exchangeRateService;
     }
 
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - `targetAmount` yalnızca
+     * kaynak/hedef hesabın para birimi FARKLIYSA zorunludur (hedef hesaba GERÇEKTEN geçen
+     * NATIVE tutar - kör otomatik çevirme YOK, kullanıcı TCMB önerisini görüp onaylar/değiştirir,
+     * bkz. FxRateInfo). Aynı para biriminde `targetAmount` YOK SAYILIR (eski davranış: `amount`
+     * her iki tarafta da geçerli). */
     @Transactional
-    public InternalTransfer create(Long companyId, Long createdByUserId, Long sourceAccountId, Long targetAccountId, BigDecimal amount, LocalDate transferDate, String description) {
+    public InternalTransfer create(Long companyId, Long createdByUserId, Long sourceAccountId, Long targetAccountId, BigDecimal amount, BigDecimal targetAmount, LocalDate transferDate, String description) {
         if (!systemParameterService.getBoolean(companyId, "FIN_ENABLE_INTERNAL_TRANSFER", true)) {
             throw new BusinessRuleViolationException("Kasa/Banka İç Transfer (Virman) modülü bu şirket için kapalı.");
         }
@@ -73,13 +81,30 @@ public class InternalTransferService {
         CashBankAccount target = cashBankAccountRepository.findById(targetAccountId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Hedef Hesap bulunamadı."));
 
+        String sourceCurrency = source.getCurrency() == null ? "TRY" : source.getCurrency().toUpperCase();
+        String targetCurrency = target.getCurrency() == null ? "TRY" : target.getCurrency().toUpperCase();
+        boolean crossCurrency = !sourceCurrency.equals(targetCurrency);
+        if (crossCurrency && (targetAmount == null || targetAmount.signum() <= 0)) {
+            throw new BusinessRuleViolationException(
+                    "Farklı para birimli hesaplar arası transferde Hedef Tutar belirtilmelidir.");
+        }
+        LocalDate resolvedTransferDate = transferDate == null ? LocalDate.now() : transferDate;
+        // bkz. Bölüm F - yevmiye fişinin TL karşılığı için kaynağın KENDİ kuru snapshot'lanır
+        // (iptal/ters kayıtta AYNI kur TEKRAR kullanılır - bkz. #journalTlAmount, canlı kur
+        // SORULMAZ, tam simetrik reversal garanti edilir).
+        BigDecimal rate = "TRY".equals(sourceCurrency) ? null
+                : exchangeRateService.sellingRateInTry(companyId, sourceCurrency, resolvedTransferDate);
+        BigDecimal targetNativeDelta = crossCurrency ? targetAmount : amount;
+
         InternalTransfer transfer = new InternalTransfer();
         transfer.setCompanyId(companyId);
         transfer.setTransferNumber(documentNumberingService.next("VRM", LocalDateTime.now().getYear(), internalTransferRepository.countByCompanyId(companyId) + 1));
-        transfer.setTransferDate(transferDate == null ? LocalDate.now() : transferDate);
+        transfer.setTransferDate(resolvedTransferDate);
         transfer.setSourceAccountId(source.getId());
         transfer.setTargetAccountId(target.getId());
         transfer.setAmount(amount);
+        transfer.setTargetAmount(crossCurrency ? targetAmount : null);
+        transfer.setExchangeRate(rate);
         transfer.setDescription(description);
         transfer.setStatus(InternalTransferStatus.COMPLETED);
         transfer.setCreatedBy(createdByUserId);
@@ -87,7 +112,9 @@ public class InternalTransferService {
 
         // Kural 3 - Atomik İşlem (bkz. PROGRESS madde 131 - test.md CODE-07): bakiyeler + Yevmiye
         // Fişi AYNI transaction içinde; KASA çıkışında bakiye negatife düşecekse koşullu UPDATE
-        // 0 satır günceller → 409 (yarış penceresi yok).
+        // 0 satır günceller → 409 (yarış penceresi yok). Her iki hesap da KENDİ NATIVE para
+        // biriminde hareket eder (bkz. Bölüm F - CashBankAccount.currentBalance NATIVE kabul
+        // edilir, FxRevaluationService ile AYNI ilke).
         int srcUpdated = source.getAccountType() == AccountType.KASA
                 ? cashBankAccountRepository.applyBalanceDeltaIfNonNegative(source.getId(), amount.negate())
                 : cashBankAccountRepository.applyBalanceDelta(source.getId(), amount.negate());
@@ -95,7 +122,7 @@ public class InternalTransferService {
             throw new BusinessRuleViolationException(
                     "Yetersiz Kasa Bakiyesi: transfer tutarı (" + amount + ") kasa bakiyesinden büyük.");
         }
-        cashBankAccountRepository.applyBalanceDelta(target.getId(), amount);
+        cashBankAccountRepository.applyBalanceDelta(target.getId(), targetNativeDelta);
 
         InternalTransfer saved = internalTransferRepository.save(transfer);
 
@@ -119,9 +146,12 @@ public class InternalTransferService {
         CashBankAccount target = cashBankAccountRepository.findById(transfer.getTargetAccountId())
                 .orElseThrow(() -> new BusinessRuleViolationException("Hedef Hesap bulunamadı."));
 
-        // bkz. PROGRESS madde 131 (test.md CODE-07) - iptal: atomik ters bakiye hareketi.
+        // bkz. PROGRESS madde 131 (test.md CODE-07) - iptal: atomik ters bakiye hareketi. bkz.
+        // Bölüm F - hedef taraf, create() sırasında GERÇEKTEN uygulanan native tutarla (targetAmount
+        // varsa o, yoksa amount) TERSİNDEN geri alınır.
+        BigDecimal targetNativeDelta = transfer.getTargetAmount() != null ? transfer.getTargetAmount() : transfer.getAmount();
         cashBankAccountRepository.applyBalanceDelta(source.getId(), transfer.getAmount());
-        cashBankAccountRepository.applyBalanceDelta(target.getId(), transfer.getAmount().negate());
+        cashBankAccountRepository.applyBalanceDelta(target.getId(), targetNativeDelta.negate());
 
         journalPostingService.post(postingContext(transfer, source, target, true));
 
@@ -135,15 +165,29 @@ public class InternalTransferService {
         Map<String, Object> extraFields = new HashMap<>();
         extraFields.put("source_account_code", reversed ? target.getAccountCode() : source.getAccountCode());
         extraFields.put("target_account_code", reversed ? source.getAccountCode() : target.getAccountCode());
+        String description = (reversed ? "İptal - " : "") + "Kasa/Banka İç Transfer (Virman): " + source.getAccountName() + " → " + target.getAccountName();
+        if (transfer.getTargetAmount() != null) {
+            description += " (" + transfer.getAmount() + " " + source.getCurrency() + " → " + transfer.getTargetAmount() + " " + target.getCurrency() + ")";
+        }
         return PostingContext.builder()
                 .companyId(transfer.getCompanyId())
                 .eventType(PostingEventType.INTERNAL_TRANSFER_POSTED)
                 .sourceDocumentId(transfer.getId())
-                .grandTotal(transfer.getAmount())
+                .grandTotal(journalTlAmount(transfer))
                 .entryDate(reversed ? LocalDate.now() : transfer.getTransferDate())
                 .createdBy(transfer.getCreatedBy())
-                .description((reversed ? "İptal - " : "") + "Kasa/Banka İç Transfer (Virman): " + source.getAccountName() + " → " + target.getAccountName())
+                .description(description)
                 .extraFields(extraFields)
                 .build();
+    }
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - yevmiye fişi HER ZAMAN TL'dir;
+     * kaynak hesap TRY DEĞİLSE `transfer.exchangeRate` (create() sırasında SNAPSHOT'lanmış,
+     * canlı SORULMAZ) ile TL karşılığına çevrilir - iptal/ters kayıt AYNI değeri kullandığından
+     * reversal tam simetriktir (rate drift riski yok). */
+    private BigDecimal journalTlAmount(InternalTransfer transfer) {
+        return transfer.getExchangeRate() == null
+                ? transfer.getAmount()
+                : transfer.getAmount().multiply(transfer.getExchangeRate()).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

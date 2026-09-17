@@ -42,7 +42,7 @@ class Madde132FxRevaluationTest {
     @Test
     void openForeignInvoice_isRevalued_andJournalBalances() {
         BigDecimal bookedRate = new BigDecimal("30.000000");
-        BigDecimal valuationRate = exchangeRateService.sellingRateInTry("USD", VALUATION_DATE);
+        BigDecimal valuationRate = exchangeRateService.sellingRateInTry(COMPANY, "USD", VALUATION_DATE);
 
         Invoice inv = new Invoice();
         inv.setCompanyId(COMPANY);

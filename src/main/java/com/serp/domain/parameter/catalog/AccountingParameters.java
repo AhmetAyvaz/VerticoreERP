@@ -86,6 +86,24 @@ final class AccountingParameters {
             .desc("Kur bulunamayan bir tarih için en fazla kaç iş günü geriye giderek son kur kullanılır. (Henüz iş mantığına bağlı değil.)")
             .consumedBy().build(),
 
+        of("FX_PAYMENT_GAIN_ACCOUNT", ACCOUNTING, STRING, "646.01").title("Tahsilat/Ödeme Kur Farkı Kârı Hesabı")
+            .regex(CatalogRegex.ACCOUNT_CODE)
+            .desc("Tahsilat/Ödeme sırasında gerçekleşen kur farkı KÂR ise yazılacak TDHP hesabı (kambiyo kârı).")
+            .consumedBy("web.PaymentController").build(),
+
+        of("FX_PAYMENT_LOSS_ACCOUNT", ACCOUNTING, STRING, "656.01").title("Tahsilat/Ödeme Kur Farkı Zararı Hesabı")
+            .regex(CatalogRegex.ACCOUNT_CODE)
+            .desc("Tahsilat/Ödeme sırasında gerçekleşen kur farkı ZARAR ise yazılacak TDHP hesabı (kambiyo zararı).")
+            .consumedBy("web.PaymentController").build(),
+
+        of("FX_RATE_POLICY", ACCOUNTING, ENUM, "SAME_DAY").enumOpts("SAME_DAY,PREVIOUS_DAY_FIXED")
+            .title("Kur Politikası")
+            .desc("Bugün tarihli bir belge hangi kuru kullansın? SAME_DAY: TCMB o günün kurunu yayınlar "
+                + "yayınlamaz (~15:30) kullanılır - aynı gün sabah/akşam farklı kur görülebilir. "
+                + "PREVIOUS_DAY_FIXED: gün boyunca TÜM belgeler bir önceki iş gününün (zaten bilinen, "
+                + "sabit) kurunu kullanır - gün içi tutarsızlık olmaz.")
+            .consumedBy("service.ExchangeRateService").build(),
+
         of("FX_REVAL_AP_ACCOUNT", ACCOUNTING, STRING, "320.01").title("Kur Değerleme - Satıcılar Hesabı")
             .regex(CatalogRegex.ACCOUNT_CODE).desc("Kur değerlemesinde satıcılar (ticari borç) TDHP hesabı.")
             .consumedBy("service.FxRevaluationService").build(),

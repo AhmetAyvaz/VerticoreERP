@@ -127,7 +127,7 @@ public class B2bSalesAnalysisService {
                 continue;
             }
             BigDecimal converted =
-                    exchangeRateService.convert(cn.getNetTotal(), "TRY", targetCurrency, cn.getCreditNoteDate());
+                    exchangeRateService.convert(companyId, cn.getNetTotal(), "TRY", targetCurrency, cn.getCreditNoteDate());
             creditNoteReturnsByCustomer.merge(cn.getPartyId(), converted, BigDecimal::add);
         }
 
@@ -169,11 +169,11 @@ public class B2bSalesAnalysisService {
                 lineGross = lineGross.add(qty.multiply(price));
                 lineDiscount = lineDiscount.add(item.getDiscountAmount() == null ? BigDecimal.ZERO : item.getDiscountAmount());
             }
-            BigDecimal grossConverted = exchangeRateService.convert(lineGross, invCurrency, targetCurrency, inv.getInvoiceDate());
+            BigDecimal grossConverted = exchangeRateService.convert(companyId, lineGross, invCurrency, targetCurrency, inv.getInvoiceDate());
             BigDecimal discountConverted =
-                    exchangeRateService.convert(lineDiscount, invCurrency, targetCurrency, inv.getInvoiceDate());
+                    exchangeRateService.convert(companyId, lineDiscount, invCurrency, targetCurrency, inv.getInvoiceDate());
             BigDecimal netConverted =
-                    exchangeRateService.convert(inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
+                    exchangeRateService.convert(companyId, inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
 
             Long custId = customer.getId();
             boolean isReturn = netConverted != null && netConverted.compareTo(BigDecimal.ZERO) < 0;
@@ -349,7 +349,7 @@ public class B2bSalesAnalysisService {
                 continue;
             }
             String invCurrency = inv.getCurrency() == null ? "TRY" : inv.getCurrency();
-            BigDecimal netConverted = exchangeRateService.convert(inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
+            BigDecimal netConverted = exchangeRateService.convert(companyId, inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
             invoices.add(new B2bCustomerInvoiceRowDto(inv.getId(), inv.getInvoiceNumber(), inv.getInvoiceDate(),
                     inv.getPaymentType() == null ? null : inv.getPaymentType().name(), invCurrency, inv.getNetTotal(),
                     round2(netConverted)));
@@ -358,7 +358,7 @@ public class B2bSalesAnalysisService {
                         : productCategory.getOrDefault(item.getProductId(), "Kategorisiz");
                 BigDecimal qty = item.getQuantity() == null ? BigDecimal.ZERO : item.getQuantity();
                 BigDecimal price = item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice();
-                BigDecimal lineNet = exchangeRateService.convert(qty.multiply(price), invCurrency, targetCurrency, inv.getInvoiceDate());
+                BigDecimal lineNet = exchangeRateService.convert(companyId, qty.multiply(price), invCurrency, targetCurrency, inv.getInvoiceDate());
                 byCategory.merge(cat, lineNet, BigDecimal::add);
             }
             // vadesi geçmiş / açık: fatura CREDIT + due date geçmiş → risk (basitleştirilmiş).
@@ -393,7 +393,7 @@ public class B2bSalesAnalysisService {
             }
             String invCurrency = inv.getCurrency() == null ? "TRY" : inv.getCurrency();
             BigDecimal netConverted =
-                    exchangeRateService.convert(inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
+                    exchangeRateService.convert(companyId, inv.getNetTotal(), invCurrency, targetCurrency, inv.getInvoiceDate());
             result.add(new B2bCustomerInvoiceRowDto(
                     inv.getId(),
                     inv.getInvoiceNumber(),

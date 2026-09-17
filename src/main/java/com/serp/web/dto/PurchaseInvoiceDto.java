@@ -40,6 +40,9 @@ public class PurchaseInvoiceDto {
     private String orderNumber;
     private String contractNumber;
     private String currency;
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - fatura tarihindeki kur
+     * snapshot'ı (currency TRY ise null); yalnızca gösterim/raporlar için, salt-okunur. */
+    private BigDecimal exchangeRate;
     private String notes;
     /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI (yalnızca istek). */
     private List<Long> sourceDeliveryNoteIds;

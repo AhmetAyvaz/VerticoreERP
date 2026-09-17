@@ -128,6 +128,12 @@ public class PurchaseInvoice {
     @Column(length = 3)
     private String currency = "TRY";
 
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - {@link
+     * com.serp.domain.sales.Invoice#exchangeRate} İLE AYNI alan/amaç (satış tarafındaki parite
+     * eksikliği) - belge para birimi TL değilse fatura tarihindeki TCMB satış kuru snapshot'ı. */
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

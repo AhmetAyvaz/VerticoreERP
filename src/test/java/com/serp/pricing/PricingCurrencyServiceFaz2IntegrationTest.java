@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class PricingCurrencyServiceFaz2IntegrationTest {
 
+    private static final Long COMPANY = 1L;
+
     @Autowired PricingCurrencyService currency;
     @Autowired ExchangeRateRepository exchangeRateRepository;
 
@@ -36,11 +38,11 @@ class PricingCurrencyServiceFaz2IntegrationTest {
     @Test
     void sameCurrency_isIdentity_rateOne() {
         LocalDate d = LocalDate.of(2026, 3, 10);
-        assertThat(currency.rate("TRY", "TRY", d)).isEqualByComparingTo("1");
-        assertThat(currency.rate("USD", "USD", d)).isEqualByComparingTo("1");
-        assertThat(currency.convert(new BigDecimal("123.45"), "USD", "USD", d)).isEqualByComparingTo("123.45");
+        assertThat(currency.rate(COMPANY, "TRY", "TRY", d)).isEqualByComparingTo("1");
+        assertThat(currency.rate(COMPANY, "USD", "USD", d)).isEqualByComparingTo("1");
+        assertThat(currency.convert(COMPANY, new BigDecimal("123.45"), "USD", "USD", d)).isEqualByComparingTo("123.45");
         // null -> TRY normalize
-        assertThat(currency.convert(new BigDecimal("500"), null, null, d)).isEqualByComparingTo("500");
+        assertThat(currency.convert(COMPANY, new BigDecimal("500"), null, null, d)).isEqualByComparingTo("500");
     }
 
     @Test
@@ -48,12 +50,12 @@ class PricingCurrencyServiceFaz2IntegrationTest {
         LocalDate d = LocalDate.of(2026, 3, 12);
         seedRate("USD", d, "40.000000");
 
-        assertThat(currency.rate("USD", "TRY", d)).isEqualByComparingTo("40");
-        assertThat(currency.convert(new BigDecimal("100"), "USD", "TRY", d)).isEqualByComparingTo("4000");
+        assertThat(currency.rate(COMPANY, "USD", "TRY", d)).isEqualByComparingTo("40");
+        assertThat(currency.convert(COMPANY, new BigDecimal("100"), "USD", "TRY", d)).isEqualByComparingTo("4000");
 
         // ters yön: 4000 TRY -> 100 USD
-        assertThat(currency.convert(new BigDecimal("4000"), "TRY", "USD", d)).isEqualByComparingTo("100");
-        assertThat(currency.rate("TRY", "USD", d)).isEqualByComparingTo("0.025"); // 1/40
+        assertThat(currency.convert(COMPANY, new BigDecimal("4000"), "TRY", "USD", d)).isEqualByComparingTo("100");
+        assertThat(currency.rate(COMPANY, "TRY", "USD", d)).isEqualByComparingTo("0.025"); // 1/40
     }
 
     @Test
@@ -62,7 +64,7 @@ class PricingCurrencyServiceFaz2IntegrationTest {
         seedRate("USD", d, "40.00");
         seedRate("EUR", d, "44.00");
         // 110 USD = 4400 TRY = 100 EUR
-        assertThat(currency.convert(new BigDecimal("110"), "USD", "EUR", d)).isEqualByComparingTo("100");
+        assertThat(currency.convert(COMPANY, new BigDecimal("110"), "USD", "EUR", d)).isEqualByComparingTo("100");
     }
 
     @Test
@@ -71,14 +73,14 @@ class PricingCurrencyServiceFaz2IntegrationTest {
         LocalDate sunday = LocalDate.of(2026, 3, 15);    // Pazar (kur yok)
         seedRate("GBP", friday, "50.00");
         // Pazar için sorulduğunda Cuma kuru kullanılır (findLatestOnOrBefore)
-        assertThat(currency.rate("GBP", "TRY", sunday)).isEqualByComparingTo("50");
-        assertThat(currency.convert(new BigDecimal("2"), "GBP", "TRY", sunday)).isEqualByComparingTo("100");
+        assertThat(currency.rate(COMPANY, "GBP", "TRY", sunday)).isEqualByComparingTo("50");
+        assertThat(currency.convert(COMPANY, new BigDecimal("2"), "GBP", "TRY", sunday)).isEqualByComparingTo("100");
     }
 
     @Test
     void missingRate_throws() {
         LocalDate d = LocalDate.of(2000, 1, 1); // bu tarihten önce hiç kur yok
-        assertThatThrownBy(() -> currency.rate("USD", "TRY", d))
+        assertThatThrownBy(() -> currency.rate(COMPANY, "USD", "TRY", d))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Kur bulunamadi");
     }

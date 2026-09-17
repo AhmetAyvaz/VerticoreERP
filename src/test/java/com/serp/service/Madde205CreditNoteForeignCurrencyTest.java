@@ -71,7 +71,7 @@ class Madde205CreditNoteForeignCurrencyTest {
         BigDecimal openingBalance = nz(customer.getBalance());
 
         LocalDate invoiceDate = LocalDate.now();
-        BigDecimal rate = exchangeRateService.sellingRateInTry("USD", invoiceDate);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(COMPANY, "USD", invoiceDate);
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(COMPANY);

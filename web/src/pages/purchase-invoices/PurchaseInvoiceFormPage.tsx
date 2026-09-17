@@ -7,6 +7,7 @@ import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { FxRateInfo } from '../../components/FxRateInfo'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
 import { BelgeCagirModal } from '../../components/BelgeCagirModal'
@@ -723,6 +724,7 @@ export function PurchaseInvoiceFormPage() {
                   {money(totals.grand)} {currency}
                 </span>
               </div>
+              <FxRateInfo currency={currency} date={invoiceDate} amount={totals.grand} />
             </div>
           </div>
 

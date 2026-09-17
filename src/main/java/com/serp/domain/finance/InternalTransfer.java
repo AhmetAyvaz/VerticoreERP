@@ -57,4 +57,18 @@ public class InternalTransfer {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - Kaynak/Hedef hesabın para
+     * birimi FARKLIYSA hedef hesaba GERÇEKTEN geçen (NATIVE) tutar; kullanıcı TCMB önerisini
+     * görüp onaylar/değiştirir (kör otomatik çevirme YOK). Aynı para biriminde null kalır
+     * (`amount` her iki tarafta da geçerlidir - eski davranış DEĞİŞMEZ). */
+    @Column(name = "target_amount", precision = 18, scale = 2)
+    private BigDecimal targetAmount;
+
+    /** bkz. Bölüm F - kaynak hesabın para birimi TRY DEĞİLSE, transfer tarihindeki TCMB satış
+     * kuru snapshot'ı (yevmiye fişinin TL karşılığı bununla hesaplanır - bkz.
+     * InternalTransferService#journalTlAmount; iptal/ters kayıtta AYNI kur TEKRAR kullanılır,
+     * canlı kur SORULMAZ - tam simetrik reversal garanti edilir). Kaynak TRY ise null. */
+    @Column(name = "exchange_rate", precision = 18, scale = 6)
+    private BigDecimal exchangeRate;
 }

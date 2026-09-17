@@ -96,19 +96,24 @@ public class FxRevaluationService {
         for (var inv : invoiceRepository.findOpenForeignCurrency(companyId)) {
             BigDecimal booked = inv.getExchangeRate() != null && inv.getExchangeRate().signum() > 0
                     ? inv.getExchangeRate()
-                    : safeRate(inv.getCurrency(), inv.getInvoiceDate());
+                    : safeRate(companyId, inv.getCurrency(), inv.getInvoiceDate());
             String resolvedAccount = accountMappingResolverService.resolveOverride(
                     companyId, PartyType.CUSTOMER, inv.getCustomerId(), arAccount);
-            FxRevaluationLine l = buildLine("AR", inv.getId(),
+            FxRevaluationLine l = buildLine(companyId, "AR", inv.getId(),
                     "Satış Fat. " + safe(inv.getInvoiceNumber()), resolvedAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, true);
             if (l != null) out.add(l);
         }
         for (var inv : purchaseInvoiceRepository.findOpenForeignCurrency(companyId)) {
-            BigDecimal booked = safeRate(inv.getCurrency(), inv.getInvoiceDate());
+            // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - AR tarafındaki AYNI
+            // desen: artık PurchaseInvoice de kendi kur snapshot'ını tutuyor - varsa onu kullan,
+            // (eski, snapshot'sız kayıtlar için) yoksa yeniden hesapla - tam geriye uyumlu.
+            BigDecimal booked = inv.getExchangeRate() != null && inv.getExchangeRate().signum() > 0
+                    ? inv.getExchangeRate()
+                    : safeRate(companyId, inv.getCurrency(), inv.getInvoiceDate());
             String resolvedAccount = accountMappingResolverService.resolveOverride(
                     companyId, PartyType.SUPPLIER, inv.getSupplierId(), apAccount);
-            FxRevaluationLine l = buildLine("AP", inv.getId(),
+            FxRevaluationLine l = buildLine(companyId, "AP", inv.getId(),
                     "Alış Fat. " + safe(inv.getInvoiceNumber()), resolvedAccount,
                     inv.getCurrency(), inv.getRemainingBalance(), booked, valuationDate, false);
             if (l != null) out.add(l);
@@ -123,7 +128,7 @@ public class FxRevaluationService {
                     || nz(acc.getCurrentBalance()).signum() == 0) {
                 continue;
             }
-            BigDecimal valuationRate = safeRate(cur, valuationDate);
+            BigDecimal valuationRate = safeRate(companyId, cur, valuationDate);
             if (valuationRate == null || valuationRate.signum() <= 0) {
                 continue;
             }
@@ -165,11 +170,11 @@ public class FxRevaluationService {
             boolean receivable = cn.getDirection() == com.serp.domain.finance.CheckDirection.ALINAN;
             BigDecimal booked = cn.getExchangeRate() != null && cn.getExchangeRate().signum() > 0
                     ? cn.getExchangeRate()
-                    : safeRate(cur, cn.getCreatedAt() != null ? cn.getCreatedAt().toLocalDate() : cn.getDueDate());
+                    : safeRate(companyId, cur, cn.getCreatedAt() != null ? cn.getCreatedAt().toLocalDate() : cn.getDueDate());
             String account = instrumentAccount(companyId, cn.getInstrumentType(), cn.getDirection());
             String label = (cn.getInstrumentType() == com.serp.domain.finance.InstrumentType.SENET ? "Senet " : "Çek ")
                     + safe(cn.getInstrumentNumber());
-            FxRevaluationLine l = buildLine("CHECK_NOTE", cn.getId(), label, account,
+            FxRevaluationLine l = buildLine(companyId, "CHECK_NOTE", cn.getId(), label, account,
                     cur, cn.getAmount(), booked, valuationDate, receivable);
             if (l != null) out.add(l);
         }
@@ -188,12 +193,12 @@ public class FxRevaluationService {
         return systemParameterService.getString(companyId, key, fallback);
     }
 
-    private FxRevaluationLine buildLine(String scope, Long refId, String label, String account,
+    private FxRevaluationLine buildLine(Long companyId, String scope, Long refId, String label, String account,
             String currency, BigDecimal foreignAmount, BigDecimal bookedRate, LocalDate valuationDate, boolean receivable) {
         if (foreignAmount == null || foreignAmount.signum() <= 0 || bookedRate == null || bookedRate.signum() <= 0) {
             return null;
         }
-        BigDecimal valuationRate = safeRate(currency, valuationDate);
+        BigDecimal valuationRate = safeRate(companyId, currency, valuationDate);
         if (valuationRate == null || valuationRate.signum() <= 0) {
             return null;
         }
@@ -334,9 +339,9 @@ public class FxRevaluationService {
     }
 
     /** Kur bulunamazsa (tarih seyrek kur tablosunun öncesinde) o kalemi atla, patlatma. */
-    private BigDecimal safeRate(String currency, LocalDate date) {
+    private BigDecimal safeRate(Long companyId, String currency, LocalDate date) {
         try {
-            return exchangeRateService.sellingRateInTry(currency, date);
+            return exchangeRateService.sellingRateInTry(companyId, currency, date);
         } catch (RuntimeException ex) {
             return null;
         }

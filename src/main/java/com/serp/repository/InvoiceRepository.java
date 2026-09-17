@@ -93,4 +93,13 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             + "AND i.isDeleted = false AND i.paymentStatus <> 'KAPALI' "
             + "AND i.currency IS NOT NULL AND i.currency <> 'TRY' AND i.remainingBalance > 0")
     List<Invoice> findOpenForeignCurrency(@Param("companyId") Long companyId);
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm G - cari bakiyede döviz bazlı
+     * kırılım (salt gösterim; {@code Customer.balance} blended TL DEĞİŞMEZ). Her satır KENDİ
+     * para biriminde ({@code remainingBalance}, {@link Invoice#currency}) toplanır. */
+    @Query("SELECT i.currency, SUM(i.remainingBalance) FROM Invoice i WHERE i.companyId = :companyId "
+            + "AND i.customerId = :customerId AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND i.isDeleted = false AND i.paymentStatus <> 'KAPALI' AND i.remainingBalance > 0 "
+            + "GROUP BY i.currency")
+    List<Object[]> sumOpenBalanceByCurrency(@Param("companyId") Long companyId, @Param("customerId") Long customerId);
 }

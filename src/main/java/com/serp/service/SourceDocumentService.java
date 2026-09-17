@@ -314,7 +314,7 @@ public class SourceDocumentService {
                 SourceDocumentDto.Line l = line(i.getId(), i.getProductId(), pm.get(i.getProductId()), i.getUnit(),
                         i.getUnitPrice(), i.getVatRate(), i.getDiscountRate(), i.getDiscount2(), i.getDiscountAmount(),
                         i.getQuantity(), i.getInvoicedQuantity(), i.getRemainingInvoiceQuantity());
-                applyCurrencyConversion(l, o.getCurrency(), currency);
+                applyCurrencyConversion(companyId, l, o.getCurrency(), currency);
                 d.getLines().add(l);
             }
             for (PurchaseOrderItem i : o.getItems()) {
@@ -333,14 +333,14 @@ public class SourceDocumentService {
      * öncesinde HİÇ yoksa (ExchangeRateService "Strict Historical Currency Guard") dönüşüm
      * uygulanmaz, satır KAYNAK para biriminde ham kalır (kullanıcı elle düzeltir) - modal
      * bu yüzden ASLA 500 hatası almaz. */
-    private void applyCurrencyConversion(SourceDocumentDto.Line l, String sourceCurrency, String targetCurrency) {
+    private void applyCurrencyConversion(Long companyId, SourceDocumentDto.Line l, String sourceCurrency, String targetCurrency) {
         String src = sourceCurrency == null || sourceCurrency.isBlank() ? "TRY" : sourceCurrency.toUpperCase();
         String tgt = targetCurrency == null || targetCurrency.isBlank() ? null : targetCurrency.toUpperCase();
         if (tgt == null || tgt.equals(src) || l.getUnitPrice() == null) {
             return;
         }
         try {
-            BigDecimal converted = exchangeRateService.convert(l.getUnitPrice(), src, tgt, java.time.LocalDate.now());
+            BigDecimal converted = exchangeRateService.convert(companyId, l.getUnitPrice(), src, tgt, java.time.LocalDate.now());
             l.setOriginalCurrency(src);
             l.setOriginalUnitPrice(l.getUnitPrice());
             l.setUnitPrice(converted.setScale(4, RoundingMode.HALF_UP));

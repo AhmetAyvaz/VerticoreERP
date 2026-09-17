@@ -57,7 +57,7 @@ class Madde203PurchaseOrderToDeliveryNoteFxCostTest {
         Warehouse warehouse = persistWarehouse();
 
         LocalDate today = LocalDate.now();
-        BigDecimal rate = exchangeRateService.sellingRateInTry("USD", today);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(COMPANY, "USD", today);
 
         PurchaseOrder order = new PurchaseOrder();
         order.setCompanyId(COMPANY);

@@ -201,7 +201,7 @@ public class ReturnController {
         }
         creditNote.setCurrency(currency);
         if (!"TRY".equalsIgnoreCase(currency)) {
-            creditNote.setExchangeRate(exchangeRateService.sellingRateInTry(currency, creditNote.getCreditNoteDate()));
+            creditNote.setExchangeRate(exchangeRateService.sellingRateInTry(creditNote.getCompanyId(), currency, creditNote.getCreditNoteDate()));
         }
     }
 

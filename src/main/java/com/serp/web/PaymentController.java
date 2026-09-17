@@ -169,7 +169,7 @@ public class PaymentController {
                         .findById(request.getCashBankAccountId())
                         .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka/POS hesabi bulunamadi"));
 
-        ComputedAmounts computed = computeAmounts(request, paymentType, account);
+        ComputedAmounts computed = computeAmounts(companyId, request, paymentType, account);
 
         // bkz. GOREV bolum 5 + PROGRESS madde 131 (test.md CODE-07) - "Kasa Yetersiz Bakiye
         // Guard'i" artık atomik KOŞULLU UPDATE ile aşağıda (payment + yevmiye ile aynı tx içinde)
@@ -181,13 +181,17 @@ public class PaymentController {
         // (komisyon/masraf kırılımı) yine SUNUCUDA yapılır (#computeAmounts) - yalnızca hesap
         // kodu ve satır EŞLEMESİ artık parametrik/DB tabanlıdır. Eşleşen aktif kural yoksa fiş
         // OLUŞTURULMAZ, kayıt yine kaydedilir ve kullanıcıya toast uyarısı döner (bölüm 4.3).
-        BigDecimal partyAmountForBalance = computed.partyAmount;
+        // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm E - carinin blended TL
+        // bakiyesi ve #applyKurFarkiToEntry HEP TL üzerinden çalışır; `computed.partyAmount`
+        // dövizli bir hesaptan geliyorsa (currency != TRY) TL karşılığı burada üretilir.
+        BigDecimal partyAmountForBalance = computed.toTl(computed.partyAmount);
         String warning = null;
 
-        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-VERGI-171]) - VUK 459 nakit tevsik zorunluluğu.
+        // bkz. PROGRESS madde 135 BÖLÜM E ([TC-VERGI-171]) - VUK 459 nakit tevsik zorunluluğu
+        // (limit HER ZAMAN TL - bkz. Bölüm E, döviz hesap ise TL karşılığı kullanılır).
         {
             BigDecimal tevsikLimit = systemParameterService.getBigDecimal(companyId, "ACCT_CASH_TEVSIK_LIMIT", null);
-            BigDecimal cashAmount = computed.grossAmount != null ? computed.grossAmount : computed.partyAmount;
+            BigDecimal cashAmount = computed.toTl(computed.grossAmount != null ? computed.grossAmount : computed.partyAmount);
             String policy = systemParameterService.getString(companyId, "ACCT_CASH_TEVSIK_POLICY", "WARN_AND_ALLOW");
             CashTevsikPolicy.Outcome outcome =
                     CashTevsikPolicy.evaluate(request.getPaymentMethod(), cashAmount, tevsikLimit, policy);
@@ -216,6 +220,8 @@ public class PaymentController {
         payment.setBankFeeVatRate(computed.bankFeeVatRate);
         payment.setReferenceNo(request.getReferenceNo());
         payment.setCounterpartyIban(request.getCounterpartyIban());
+        payment.setCurrency(computed.currency);
+        payment.setExchangeRate(computed.exchangeRate);
         payment.setPaymentDate(request.getPaymentDate());
         payment.setMatchedInvoiceId(request.getMatchedInvoiceId());
         payment.setCreatedBy(CurrentUser.get().userId());
@@ -237,7 +243,7 @@ public class PaymentController {
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - "kur farkı" istisnası kural motorunun
                 // ÜSTÜNE, post-resolution katmanı olarak uygulanır (değişken işaret/tutar bir
                 // statik kural satırı ile ifade edilemez - bilinçli sınır).
-                BigDecimal bookedTl = applyKurFarkiToEntry(entry, request.getMatchedInvoiceId(), partyType, computed.partyAmount);
+                BigDecimal bookedTl = applyKurFarkiToEntry(companyId, entry, request.getMatchedInvoiceId(), partyType, partyAmountForBalance);
                 if (bookedTl != null) {
                     partyAmountForBalance = bookedTl;
                     journalEntryRepository.save(entry);
@@ -400,20 +406,52 @@ public class PaymentController {
             BigDecimal commissionVatAmount,
             BigDecimal bankFeeAmount,
             BigDecimal bankFeeVatAmount,
-            BigDecimal bankFeeVatRate) {}
+            BigDecimal bankFeeVatRate,
+            String currency,
+            BigDecimal exchangeRate) {
+
+        /** bkz. Bölüm E - `nativeAmount` (bu ödemenin KENDİ `currency`sinde) TL karşılığı;
+         * `currency` TRY ise (exchangeRate null) değişmeden döner. */
+        BigDecimal toTl(BigDecimal nativeAmount) {
+            if (nativeAmount == null) return null;
+            return exchangeRate == null ? nativeAmount : nativeAmount.multiply(exchangeRate).setScale(2, RoundingMode.HALF_UP);
+        }
+    }
 
     /** bkz. GOREV bolum 2 "Strict Math Guard": istemcinin gonderdigi Net/Komisyon degerleri
      * GUVENILMEZ, sunucu POS kartinin KENDI oranlarindan (ya da HAVALE'nin masraf/KDV
      * alanlarindan) TUM tutarlari SIFIRDAN yeniden hesaplar. `Brut = Net + Komisyon +
      * KomisyonKDV` esitligi boylece MATEMATIKSEL olarak GARANTI edilir (hesaplama zaten bu
-     * esitlikten TURETILIR, ayrica dogrulanmasina gerek yoktur). */
-    private ComputedAmounts computeAmounts(PaymentDto request, FinancePaymentType paymentType, CashBankAccount account) {
+     * esitlikten TURETILIR, ayrica dogrulanmasina gerek yoktur).
+     *
+     * <p>bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm E - seçilen Kasa/Banka
+     * hesabının para birimi TRY DEĞİLSE, `request.getAmount()`/`getGrossAmount()`/
+     * `getBankFeeAmount()` artık o hesabın KENDİ para biriminde yorumlanır (hesabın
+     * `currentBalance`ı zaten NATIVE para birimi - bkz. {@link CashBankAccount}, FxRevaluationService
+     * ile AYNI ilke) - `cashDelta` bu NATIVE tutarda kalır (hesap bakiyesi doğru güncellensin),
+     * ama carinin blended TL bakiyesi ve yevmiye fişi tutarları için ayrıca {@link
+     * ComputedAmounts#toTl} ile TL karşılığı üretilir (çağıran taraf, bkz. #create/
+     * #buildPaymentPostingContext). Döviz POS/Kredi Kartı şimdilik kapsam dışı (bilinçli -
+     * komisyon oranının hangi para biriminde uygulandığı ayrı, doğrulanması gereken bir konu).
+     */
+    private ComputedAmounts computeAmounts(Long companyId, PaymentDto request, FinancePaymentType paymentType, CashBankAccount account) {
         String method = request.getPaymentMethod();
         BigDecimal sign = paymentType == FinancePaymentType.ODEME ? BigDecimal.valueOf(-1) : BigDecimal.ONE;
+
+        String currency = "TRY";
+        BigDecimal rate = null;
+        if (account != null && account.getCurrency() != null && !"TRY".equalsIgnoreCase(account.getCurrency())) {
+            currency = account.getCurrency().toUpperCase();
+            rate = exchangeRateService.sellingRateInTry(companyId, currency, request.getPaymentDate());
+        }
 
         if ("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) {
             if (account == null || account.getAccountType() != AccountType.POS) {
                 throw new BusinessRuleViolationException("Kredi Karti/Sanal POS icin bir POS karti secilmelidir");
+            }
+            if (rate != null) {
+                throw new BusinessRuleViolationException(
+                        "Döviz POS/Kredi Kartı hesapları şu an desteklenmiyor - yalnızca TRY POS kartı seçin.");
             }
             BigDecimal gross = nz(request.getGrossAmount());
             if (gross.compareTo(BigDecimal.ZERO) <= 0) {
@@ -425,7 +463,7 @@ public class PaymentController {
             BigDecimal commissionVat = round2(commission.multiply(commissionVatRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
             BigDecimal net = gross.subtract(commission).subtract(commissionVat);
             // parti (cari) daima BRUT tutar kadar hareket eder (ALACAK 120.01 Brut Tutar).
-            return new ComputedAmounts(gross, net, gross, commission, commissionVat, null, null, null);
+            return new ComputedAmounts(gross, net, gross, commission, commissionVat, null, null, null, currency, rate);
         }
 
         if ("HAVALE_EFT".equals(method)) {
@@ -442,9 +480,9 @@ public class PaymentController {
                 BigDecimal cashDelta = paymentType == FinancePaymentType.ODEME
                         ? amount.add(fee).add(feeVat).negate()
                         : amount.subtract(fee).subtract(feeVat);
-                return new ComputedAmounts(amount, cashDelta, amount, null, null, fee, feeVat, feeVatRate);
+                return new ComputedAmounts(amount, cashDelta, amount, null, null, fee, feeVat, feeVatRate, currency, rate);
             }
-            return new ComputedAmounts(amount, amount.multiply(sign), amount, null, null, null, null, null);
+            return new ComputedAmounts(amount, amount.multiply(sign), amount, null, null, null, null, null, currency, rate);
         }
 
         // NAKIT (veya tanimsiz/varsayilan) - dogrudan tutar kadar hareket.
@@ -452,7 +490,7 @@ public class PaymentController {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalidir");
         }
-        return new ComputedAmounts(amount, amount.multiply(sign), null, null, null, null, null, null);
+        return new ComputedAmounts(amount, amount.multiply(sign), null, null, null, null, null, null, currency, rate);
     }
 
     /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no. Numaratör
@@ -503,13 +541,23 @@ public class PaymentController {
         // (VatRateAccountRouter) kullanıyor - tanımlı override yoksa AYNI eski formüle düşer.
         extra.put("bank_fee_vat_account_code",
                 vatRateAccountRouter.resolveAccountForBaseAndRate(companyId, "191", c.bankFeeVatRate));
-        // tutarlar (amount_basis çözümü)
-        extra.put("gross_amount", gross);
-        extra.put("net_cash_amount", c.cashDelta.abs());
-        extra.put("commission_amount", nz(c.commissionAmount));
-        extra.put("commission_vat_amount", nz(c.commissionVatAmount));
-        extra.put("bank_fee_amount", nz(c.bankFeeAmount));
-        extra.put("bank_fee_vat_amount", nz(c.bankFeeVatAmount));
+        // tutarlar (amount_basis çözümü) - bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233)
+        // Bölüm E - yevmiye fişi HER ZAMAN TL'dir; hesap dövizliyse (c.exchangeRate != null)
+        // burada TL karşılığına çevrilir (hesap bakiyesi için kullanılan `cashDelta`nın kendisi
+        // NATIVE kalır, bkz. #computeAmounts/#create - yalnızca burada, fiş amaçlı, TL'ye çevrilir).
+        extra.put("gross_amount", c.toTl(gross));
+        extra.put("net_cash_amount", c.toTl(c.cashDelta.abs()));
+        extra.put("commission_amount", c.toTl(nz(c.commissionAmount)));
+        extra.put("commission_vat_amount", c.toTl(nz(c.commissionVatAmount)));
+        extra.put("bank_fee_amount", c.toTl(nz(c.bankFeeAmount)));
+        extra.put("bank_fee_vat_amount", c.toTl(nz(c.bankFeeVatAmount)));
+
+        // bkz. Bölüm E - dövizli bir hesaptan geliyorsa fiş açıklamasına kaynak döviz tutarı +
+        // kur izlenebilirlik için eklenir (TL toplamları zaten yevmiyede görünüyor, bu sadece şeffaflık).
+        String description = describePayment(paymentType, method, saved);
+        if (c.exchangeRate != null) {
+            description += " (" + c.currency + " " + gross + " @ " + c.exchangeRate + ")";
+        }
 
         return PostingContext.builder()
                 .companyId(companyId)
@@ -517,7 +565,7 @@ public class PaymentController {
                 .sourceDocumentId(saved.getId())
                 .entryDate(saved.getPaymentDate())
                 .createdBy(CurrentUser.get().userId())
-                .description(describePayment(paymentType, method, saved))
+                .description(description)
                 .partyType(partyType)
                 .partyId(saved.getPartyId())
                 .extraFields(extra)
@@ -530,7 +578,7 @@ public class PaymentController {
      * KENDİ tarihindeki kurla booked TL tutarına sabitlenir, fark 646 (Kambiyo Karı)/656
      * (Kambiyo Zararı) satırıyla dengelenir. Döndürülen değer null değilse cari bakiyeye
      * uygulanacak tutar (booked TL). */
-    private BigDecimal applyKurFarkiToEntry(JournalEntry entry, Long matchedInvoiceId, PartyType partyType, BigDecimal collectedTl) {
+    private BigDecimal applyKurFarkiToEntry(Long companyId, JournalEntry entry, Long matchedInvoiceId, PartyType partyType, BigDecimal collectedTl) {
         if (matchedInvoiceId == null || entry.getLines().size() != 2) {
             return null;
         }
@@ -553,7 +601,7 @@ public class PaymentController {
         if (currency == null || "TRY".equalsIgnoreCase(currency)) {
             return null;
         }
-        BigDecimal rate = exchangeRateService.sellingRateInTry(currency, invoiceDate);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(companyId, currency, invoiceDate);
         BigDecimal bookedTl = grandTotal.multiply(rate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal difference = collectedTl.subtract(bookedTl);
         if (difference.signum() == 0) {
@@ -575,7 +623,13 @@ public class PaymentController {
         boolean gain = partyLineIsCredit ? difference.signum() > 0 : difference.signum() < 0;
         BigDecimal absDifference = difference.abs();
         JournalEntryLine fxLine = new JournalEntryLine();
-        fxLine.setAccountCode(gain ? "646.01" : "656.01");
+        // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm B - eskiden buradaki hesap
+        // kodu Java'ya hardcoded'dı (Yevmiye Otomasyonu motorunun tamamen dışında, hiçbir
+        // ekrandan değiştirilemiyordu) - madde 227/231'deki {PARTY_ACCOUNT} düzeltmesiyle AYNI
+        // şekle sahip bir gedikti. Artık sistem parametresi (Sistem Kontrol Paneli > Muhasebe).
+        fxLine.setAccountCode(gain
+                ? systemParameterService.getString(companyId, "FX_PAYMENT_GAIN_ACCOUNT", "646.01")
+                : systemParameterService.getString(companyId, "FX_PAYMENT_LOSS_ACCOUNT", "656.01"));
         if (gain) {
             fxLine.setCredit(absDifference);
         } else {
@@ -668,6 +722,9 @@ public class PaymentController {
         dto.setBankFeeVatRate(payment.getBankFeeVatRate());
         dto.setReferenceNo(payment.getReferenceNo());
         dto.setCounterpartyIban(payment.getCounterpartyIban());
+        dto.setCurrency(payment.getCurrency());
+        dto.setExchangeRate(payment.getExchangeRate());
+        dto.setPartyAppliedAmount(payment.getPartyAppliedAmount());
         if (payment.getJournalEntryId() != null) {
             journalEntryRepository.findById(payment.getJournalEntryId()).ifPresent(je -> dto.setJournalEntryNumber(je.getEntryNumber()));
         }

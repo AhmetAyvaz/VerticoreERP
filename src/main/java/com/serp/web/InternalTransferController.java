@@ -47,7 +47,7 @@ public class InternalTransferController {
         Long userId = CurrentUser.get().userId();
         InternalTransfer saved = internalTransferService.create(
                 companyId, userId, request.getSourceAccountId(), request.getTargetAccountId(),
-                request.getAmount(), request.getTransferDate(), request.getDescription());
+                request.getAmount(), request.getTargetAmount(), request.getTransferDate(), request.getDescription());
         return toDto(saved);
     }
 
@@ -67,6 +67,8 @@ public class InternalTransferController {
         dto.setSourceAccountId(transfer.getSourceAccountId());
         dto.setTargetAccountId(transfer.getTargetAccountId());
         dto.setAmount(transfer.getAmount());
+        dto.setTargetAmount(transfer.getTargetAmount());
+        dto.setExchangeRate(transfer.getExchangeRate());
         dto.setDescription(transfer.getDescription());
         dto.setStatus(transfer.getStatus() == null ? null : transfer.getStatus().name());
         CashBankAccount source = cashBankAccountRepository.findById(transfer.getSourceAccountId()).orElse(null);

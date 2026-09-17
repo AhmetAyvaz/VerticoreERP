@@ -5922,6 +5922,98 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Dosyalar**: `CustomerFormPage.tsx`, `SupplierFormPage.tsx`, `CashBankAccountFormPage.tsx`.
     Backend/migration YOK (saf frontend yeniden düzenleme, hiçbir alan/davranış değişmedi).
 
+- [x] **madde 233 — Döviz Kuru Mekanizması: Kapsamlı İyileştirme (8 Bölüm)** — **KAPANDI**.
+  - **Problem**: Kullanıcı, profesyonel bir ERP mimarı gözüyle sistemin döviz kuru mimarisini
+    incelettirdi. Sağlam kurulmuş kısımlar (TCMB otomasyonu, dönem-sonu Kur Değerleme) yanında 7
+    bulgu çıktı: (1) aynı takvim gününde saat 15:30 öncesi/sonrası oluşturulan belgeler FARKLI
+    kur kullanabiliyordu (gün-içi tutarsızlık), (2) Tahsilat/Ödeme ve Kasa/Banka İç Transfer
+    tamamen TL'ye kilitliydi - döviz işlem girilemiyordu, (3) fatura formlarında kur/TL karşılığı
+    hiç görünmüyordu, (4) Alış Faturası'nda kur snapshot'ı hiç tutulmuyordu (Satış Faturası'nda
+    vardı), (5) Cari bakiye hep tek bir TL rakamıydı, (6) geçmiş gün kur doldurma admin
+    ekranından yapılamıyordu, (7) **gerçek bir parametrik ihlal**: tahsilat/ödeme anındaki
+    "gerçekleşen kur farkı" (646/656) Java'ya hardcoded'dı, Yevmiye Otomasyonu motorunun
+    tamamen dışındaydı (madde 227/231'deki `{PARTY_ACCOUNT}` hatasının AYNISI).
+  - **Bölüm A — Kur Politikası**: yeni `FX_RATE_POLICY` parametresi (`SAME_DAY` varsayılan /
+    `PREVIOUS_DAY_FIXED`) `AccountingParameters.java`'ya eklendi. `ExchangeRateService`'in TÜM
+    public metotları `Long companyId` alacak şekilde imza değişti; tek bir özel
+    `resolveEffectiveDate(companyId, date)` metodu, yalnızca `date == bugün` VE politika
+    `PREVIOUS_DAY_FIXED` ise `date.minusDays(1)` döndürür - TÜM tüketiciler için TEK ve TUTARLI
+    uygulanır. 17 çağıran dosya (`PaymentController`, `SalesInvoiceController`,
+    `SalesInvoiceService`, `PurchaseInvoiceService`, `JournalPostingService`,
+    `FxRevaluationService`, `ReturnController`/`ReturnService`,
+    `SalesOrderToDeliveryNoteService`, `PurchaseOrderToDeliveryNoteService`,
+    `SourceDocumentService`, `FinanceStatementService`, `TaxDeclarationService`,
+    `B2bSalesAnalysisService`, `SupplierPurchaseAnalysisService`, `PricingCurrencyService`,
+    `PricingEngine`, `PriceListService`, `ExchangeRateController`) `companyId`'lerini
+    parametreye ekleyecek şekilde güncellendi. Frontend: `ExchangeRatesPage.tsx`'e
+    `FxRatePolicySection` (materialize-et-sonra-PUT deseni, `UnmatchedPartyDefaultsSection` ile
+    AYNI) eklendi.
+  - **Bölüm B — Parametrik İhlal Düzeltmesi**: `PaymentController#applyKurFarkiToEntry`'deki
+    `"646.01"`/`"656.01"` literalleri `FX_PAYMENT_GAIN_ACCOUNT`/`FX_PAYMENT_LOSS_ACCOUNT` sistem
+    parametrelerine taşındı (`FX_REVAL_AR_ACCOUNT`/`FX_REVAL_AP_ACCOUNT`'tan AYRI bir kavram -
+    dönem-sonu değerleme değil, GERÇEKLEŞEN tahsilat/ödeme kur farkı). Bilinçli olarak tam bir
+    `PostingRuleEngine` dönüşümü YAPILMADI (post-resolution katmanı, değişken işaret bir statik
+    kural satırıyla ifade edilemiyor) - düşük riskli ara adım seçildi.
+  - **Bölüm C — Fatura Formlarında Kur/TL Karşılığı Gösterimi**: yeni `FxRateInfo.tsx` bileşeni
+    (`/api/exchange-rates/set` ile "1 USD = X TL (tarih TCMB Satış) → TL Karşılığı: Y TL" salt-
+    okunur bilgi satırı) `SalesInvoiceFormPage.tsx` + `PurchaseInvoiceFormPage.tsx`'e eklendi.
+  - **Bölüm D — Alış Faturası Kur Snapshot'ı**: `PurchaseInvoice.exchangeRate` kolonu eklendi
+    (V199) - `Invoice.exchangeRate` ile PARİTE. `PurchaseInvoiceController` artık dövizli
+    faturalarda kaydederken kuru snapshot'lıyor (Satış tarafıyla AYNI desen).
+    `FxRevaluationService`'in AP döngüsü artık snapshot-varsa-onu-kullan (AR ile AYNI, geriye
+    uyumlu - eski kayıtlar için hâlâ yeniden hesaplıyor). `PurchaseInvoiceDto`/
+    `PurchaseInvoiceMapper`'a `exchangeRate` eklendi.
+  - **Bölüm E — Tahsilat/Ödeme'ye Döviz Desteği (en büyük/riskli bölüm)**: `Payment.currency`/
+    `exchangeRate` kolonları (V200). `PaymentController#computeAmounts` artık seçilen Kasa/
+    Banka'nın para birimi TRY DEĞİLSE `amount`/`grossAmount`/`bankFeeAmount`'ı o hesabın KENDİ
+    (native) para biriminde yorumluyor - `CashBankAccount.currentBalance`'ın zaten NATIVE kabul
+    edildiği (`FxRevaluationService`'teki mevcut ilke) mimariyle TUTARLI. Kasa/Banka bakiyesi
+    NATIVE tutarda hareket eder; carinin (Customer/Supplier) blended TL bakiyesi VE yevmiye fişi
+    ise HER ZAMAN TL karşılığı üzerinden (`ComputedAmounts#toTl`) hareket eder -
+    `Payment.partyAppliedAmount` (önceden yalnızca kur-farkı senaryosunda kullanılan alan) bu
+    genel TL-dönüşüm amacına genişletildi, iptal/ters kayıt zaten bu alanı kullandığından
+    DEĞİŞMEDEN doğru çalışıyor. Döviz POS/Kredi Kartı bilinçli olarak REDDEDİLDİ (kapsam dışı -
+    komisyon oranının hangi para biriminde uygulandığı ayrı, banka doğrulaması gereken bir
+    konu). `PaymentFormPage.tsx`: Nakit/Havale tutarına para birimi etiketi + `FxRateInfo`;
+    döviz POS kartları dropdown'da hiç GÖRÜNMÜYOR.
+  - **Bölüm F — Kasa/Banka İç Transfer Çapraz Para Birimi**: `InternalTransfer.targetAmount`
+    (nullable, yalnızca para birimi FARKLIYSA zorunlu) + `exchangeRate` (V201).
+    `InternalTransferService#create` artık farklı para birimli hesaplar arasında `targetAmount`
+    olmadan `BusinessRuleViolationException` fırlatıyor (kör otomatik çevirme YOK - kullanıcı
+    TCMB önerisini görüp onaylar/değiştirir). Her iki hesap KENDİ native para biriminde hareket
+    eder; yevmiye fişi kaynağın kendi kuru snapshot'ıyla (`journalTlAmount`) HER ZAMAN TL - iptal
+    AYNI snapshot'ı kullandığından rate-drift riski yok, tam simetrik reversal. `PaymentFormPage
+    .tsx` VİRMAN bölümüne para birimi farklıysa "Hedef Tutar" alanı + TCMB önerisi (kullanıcı
+    değiştirebilir) eklendi.
+  - **Bölüm G — Cari Bakiyede Döviz Bazlı Kırılım (en düşük öncelikli/isteğe bağlı)**:
+    `InvoiceRepository`/`PurchaseInvoiceRepository#sumOpenBalanceByCurrency` + yeni
+    `GET /api/sales/customers/{id}/balance-by-currency` ve `.../suppliers/{id}/...` uçları -
+    açık (kapanmamış) faturaların KENDİ para birimlerinde toplamı. Yeni `CurrencyBalanceBreakdown
+    .tsx` salt-okunur bileşeni Customer/Supplier formunun "Muhasebe Hesap Bağlantısı" kartına
+    eklendi (yalnızca düzenleme modunda). `Customer.balance`/`Supplier.balance` (blended TL)
+    HİÇ DEĞİŞMEDİ - bu saf, ek bir gösterim.
+  - **Bölüm H — Döviz Kurları Sayfasına "Belirli Tarih İçin Çek"**: yeni
+    `POST /api/exchange-rates/sync/{date}` ucu (mevcut `TcmbExchangeRateService#syncForDate`
+    sarmalanır, yeni senkronizasyon mantığı YOK) + `ExchangeRatesPage.tsx`'e tarih seçici modal.
+  - **Testler**: 3 yeni entegrasyon testi - `PaymentFxSupportIntegrationTest` (4 senaryo: döviz
+    hesaptan tahsilat NATIVE hareket + TL cari + TL yevmiye, iptal/ters kayıt, TRY hesap
+    regresyonu, döviz POS reddi), `InternalTransferFxSupportIntegrationTest` (4 senaryo: aynı
+    para birimi regresyonu, hedef tutarsız çapraz-para reddi, çapraz-para native hareket + TL
+    yevmiye, iptal), `CurrencyBalanceBreakdownIntegrationTest` (1 senaryo: açık/kapalı fatura
+    ayrımı). Ayrıca 7 mevcut test dosyası `ExchangeRateService`/`PricingCurrencyService`'in yeni
+    `companyId` parametresine uyarlandı. Tam backend suite: 738 test, tek "kırmızı" sonuç
+    madde 199'dan beri bilinen, kod dışı `ParameterCatalogConsistencyTest` DB-durumu farkı
+    (`INV_ALLOW_NEGATIVE_STOCK` - bu oturumdaki değişikliklerle İLGİSİZ, sıfır gerçek
+    regresyon). `npx tsc --noEmit` + `npm run build` temiz.
+  - **Migration'lar**: `V198` (FX_RATE_POLICY/FX_PAYMENT_GAIN_ACCOUNT/FX_PAYMENT_LOSS_ACCOUNT
+    parametre seed), `V199` (`purchase_invoices.exchange_rate`), `V200`
+    (`payments.currency`/`exchange_rate`), `V201`
+    (`internal_transfers.target_amount`/`exchange_rate`).
+  - **Kapsam dışı (bilerek)**: döviz cinsinden POS/kredi kartı komisyon akışı (Bölüm E'de
+    detaylandırıldı); çoklu "fonksiyonel para birimi" (TRY dışı şirket-geneli raporlama para
+    birimi); Kur Politikası'nın olay bazında (yalnızca faturalar için farklı, ödemeler için
+    farklı) ayrıştırılması - bilinçli olarak TEK, şirket-geneli bir politika seçildi.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

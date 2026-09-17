@@ -9,6 +9,7 @@ import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/
 import { todayLocalDate } from '../../utils/date'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { DateField } from '../../components/DateField'
+import { FxRateInfo } from '../../components/FxRateInfo'
 
 const SCREEN_KEY = 'finance.transactions.form'
 const BACK_ROUTE = '/finance/transactions'
@@ -45,6 +46,11 @@ export function PaymentFormPage() {
   const checkNoteTrackingEnabled = getSystemBoolean('FIN_CHECK_NOTE_TRACKING_ENABLED', true)
   const [internalSourceAccountId, setInternalSourceAccountId] = useState('')
   const [internalTargetAccountId, setInternalTargetAccountId] = useState('')
+  // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - Kaynak/Hedef hesap para birimi
+  // FARKLIYSA zorunlu "Hedef Tutar" (kör otomatik çevirme YOK - kullanıcı TCMB önerisini
+  // görüp onaylar/değiştirir, bkz. aşağıdaki öneri efekti).
+  const [internalTargetAmount, setInternalTargetAmount] = useState('')
+  const [internalTargetAmountTouched, setInternalTargetAmountTouched] = useState(false)
   const [internalDescription, setInternalDescription] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('NAKIT')
   const [partyType, setPartyType] = useState<'CUSTOMER' | 'SUPPLIER'>(prefillPartyType ?? 'CUSTOMER')
@@ -106,8 +112,46 @@ export function PaymentFormPage() {
 
   const kasaAccounts = accounts.filter((a) => a.accountType === 'KASA')
   const bankaAccounts = accounts.filter((a) => a.accountType === 'BANKA')
-  const posAccounts = accounts.filter((a) => a.accountType === 'POS')
+  // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm E - döviz POS/Kredi Kartı bilinçli
+  // olarak kapsam dışı (komisyon oranının hangi para biriminde uygulandığı ayrı bir konu);
+  // sunucu zaten reddediyor (bkz. PaymentController#computeAmounts), burada seçilemez bile.
+  const posAccounts = accounts.filter((a) => a.accountType === 'POS' && (a.currency ?? 'TRY') === 'TRY')
   const selectedAccount = accounts.find((a) => String(a.id) === cashBankAccountId)
+  const internalSourceAccount = accounts.find((a) => String(a.id) === internalSourceAccountId)
+  const internalTargetAccount = accounts.find((a) => String(a.id) === internalTargetAccountId)
+  const virmanCrossCurrency = Boolean(
+    internalSourceAccount &&
+      internalTargetAccount &&
+      (internalSourceAccount.currency ?? 'TRY') !== (internalTargetAccount.currency ?? 'TRY'),
+  )
+
+  // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - Hedef Tutar için TCMB ÖNERİSİ
+  // (kör otomatik çevirme DEĞİL - kullanıcı elle değiştirebilir, bkz. `internalTargetAmountTouched`).
+  useEffect(() => {
+    if (!virmanCrossCurrency || !internalSourceAccount || !internalTargetAccount || internalTargetAmountTouched) return
+    const amt = Number(amount) || 0
+    if (amt <= 0) return
+    const srcCur = internalSourceAccount.currency ?? 'TRY'
+    const tgtCur = internalTargetAccount.currency ?? 'TRY'
+    let cancelled = false
+    const rateFor = (currency: string) =>
+      currency === 'TRY'
+        ? Promise.resolve(1)
+        : apiClient
+            .get<{ selling: number }>('/api/exchange-rates/set', { params: { currency, date: paymentDate } })
+            .then((res) => res.data.selling)
+    Promise.all([rateFor(srcCur), rateFor(tgtCur)])
+      .then(([srcRate, tgtRate]) => {
+        if (cancelled || !tgtRate) return
+        const suggested = (amt * srcRate) / tgtRate
+        setInternalTargetAmount(suggested.toFixed(2))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [virmanCrossCurrency, internalSourceAccountId, internalTargetAccountId, amount, paymentDate, internalTargetAmountTouched])
 
   const posCalc = useMemo(() => {
     if (paymentMethod !== 'KREDI_KARTI' || !selectedAccount) return null
@@ -144,12 +188,19 @@ export function PaymentFormPage() {
         showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Tutar sıfırdan büyük olmalıdır' })
         return
       }
+      // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - farklı para birimli
+      // hesaplar arası transferde Hedef Tutar zorunlu (backend de AYNI kuralı uygular).
+      if (virmanCrossCurrency && (!internalTargetAmount || Number(internalTargetAmount) <= 0)) {
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Farklı para birimli hesaplar arası transferde Hedef Tutar giriniz' })
+        return
+      }
       setSaving(true)
       try {
         await apiClient.post('/api/finance/internal-transfers', {
           sourceAccountId: Number(internalSourceAccountId),
           targetAccountId: Number(internalTargetAccountId),
           amount: Number(amount),
+          targetAmount: virmanCrossCurrency ? Number(internalTargetAmount) : undefined,
           transferDate: paymentDate,
           description: internalDescription || undefined,
         })
@@ -370,7 +421,14 @@ export function PaymentFormPage() {
             <div className="card-field-grid">
               <label>
                 Kaynak Hesap (Çıkan){internalSourceAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={internalSourceAccountId} onChange={(e) => setInternalSourceAccountId(e.target.value)} required>
+                <select
+                  value={internalSourceAccountId}
+                  onChange={(e) => {
+                    setInternalSourceAccountId(e.target.value)
+                    setInternalTargetAmountTouched(false)
+                  }}
+                  required
+                >
                   <option value="">Seçiniz</option>
                   {[...kasaAccounts, ...bankaAccounts].map((a) => (
                     <option key={a.id} value={a.id}>
@@ -381,7 +439,14 @@ export function PaymentFormPage() {
               </label>
               <label>
                 Hedef Hesap (Giren){internalTargetAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={internalTargetAccountId} onChange={(e) => setInternalTargetAccountId(e.target.value)} required>
+                <select
+                  value={internalTargetAccountId}
+                  onChange={(e) => {
+                    setInternalTargetAccountId(e.target.value)
+                    setInternalTargetAmountTouched(false)
+                  }}
+                  required
+                >
                   <option value="">Seçiniz</option>
                   {[...kasaAccounts, ...bankaAccounts].map((a) => (
                     <option key={a.id} value={a.id}>
@@ -395,13 +460,37 @@ export function PaymentFormPage() {
                 <div className="form-error form-col-span-2">Kaynak Hesap ile Hedef Hesap aynı olamaz.</div>
               )}
               <label>
-                Tutar
+                Tutar {internalSourceAccount && internalSourceAccount.currency !== 'TRY' && `(${internalSourceAccount.currency})`}
                 <input type="number" step="0.01" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </label>
               <label>
                 Tarih
                 <DateField value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required />
               </label>
+              {/* bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm F - Kaynak/Hedef
+                  hesabın para birimi FARKLIYSA "Hedef Tutar" zorunlu; TCMB kuruyla ÖNERİLİR,
+                  kullanıcı onaylar/değiştirir (kör otomatik çevirme YOK). */}
+              {virmanCrossCurrency && (
+                <label>
+                  Hedef Tutar ({internalTargetAccount?.currency})<span style={{ color: 'var(--color-danger)' }}> *</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={internalTargetAmount}
+                    onChange={(e) => {
+                      setInternalTargetAmount(e.target.value)
+                      setInternalTargetAmountTouched(true)
+                    }}
+                    required
+                  />
+                </label>
+              )}
+              {virmanCrossCurrency && internalSourceAccount && internalSourceAccount.currency !== 'TRY' && (
+                <div className="form-col-span-2">
+                  <FxRateInfo currency={internalSourceAccount.currency} date={paymentDate} amount={Number(amount) || 0} />
+                </div>
+              )}
               <label className="form-col-span-2">
                 Açıklama
                 <input value={internalDescription} onChange={(e) => setInternalDescription(e.target.value)} placeholder="Opsiyonel..." />
@@ -424,9 +513,15 @@ export function PaymentFormPage() {
               </label>
               {amountActive && (
                 <label>
-                  Tutar{amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  Tutar {selectedAccount && selectedAccount.currency !== 'TRY' && `(${selectedAccount.currency})`}
+                  {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} min={amountConstraints.min} max={amountConstraints.max} required={amountRequired} />
                 </label>
+              )}
+              {selectedAccount && selectedAccount.currency !== 'TRY' && (
+                <div className="form-col-span-2">
+                  <FxRateInfo currency={selectedAccount.currency} date={paymentDate} amount={Number(amount) || 0} />
+                </div>
               )}
             </div>
           )}
@@ -446,9 +541,15 @@ export function PaymentFormPage() {
               </label>
               {amountActive && (
                 <label>
-                  Tutar{amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  Tutar {selectedAccount && selectedAccount.currency !== 'TRY' && `(${selectedAccount.currency})`}
+                  {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required={amountRequired} />
                 </label>
+              )}
+              {selectedAccount && selectedAccount.currency !== 'TRY' && (
+                <div className="form-col-span-2">
+                  <FxRateInfo currency={selectedAccount.currency} date={paymentDate} amount={Number(amount) || 0} />
+                </div>
               )}
               <label>
                 Karşı Taraf IBAN

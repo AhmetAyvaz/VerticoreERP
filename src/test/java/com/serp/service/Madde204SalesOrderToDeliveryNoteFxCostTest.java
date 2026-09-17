@@ -55,7 +55,7 @@ class Madde204SalesOrderToDeliveryNoteFxCostTest {
         Customer customer = persistCustomer();
 
         LocalDate today = LocalDate.now();
-        BigDecimal rate = exchangeRateService.sellingRateInTry("USD", today);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(COMPANY, "USD", today);
 
         SalesOrder order = new SalesOrder();
         order.setCustomerId(customer.getId());

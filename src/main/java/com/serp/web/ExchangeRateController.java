@@ -45,20 +45,22 @@ public class ExchangeRateController {
 
     @GetMapping("/rate")
     public BigDecimal rate(@RequestParam String currency, @RequestParam(required = false) LocalDate date) {
-        return exchangeRateService.sellingRateInTry(currency, date == null ? LocalDate.now() : date);
+        Long companyId = CurrentUser.get().companyId();
+        return exchangeRateService.sellingRateInTry(companyId, currency, date == null ? LocalDate.now() : date);
     }
 
     /** 4'lü kur seti (belirtilen tarih itibarıyla, forward-fill uygulanmış). */
     @GetMapping("/set")
     public Map<String, Object> rateSet(@RequestParam String currency, @RequestParam(required = false) LocalDate date) {
+        Long companyId = CurrentUser.get().companyId();
         LocalDate d = date == null ? LocalDate.now() : date;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("currency", currency.toUpperCase());
         m.put("date", d);
-        m.put("selling", exchangeRateService.sellingRateInTry(currency, d));
-        m.put("buying", exchangeRateService.buyingRateInTry(currency, d));
-        m.put("effectiveBuying", exchangeRateService.effectiveBuyingInTry(currency, d));
-        m.put("effectiveSelling", exchangeRateService.effectiveSellingInTry(currency, d));
+        m.put("selling", exchangeRateService.sellingRateInTry(companyId, currency, d));
+        m.put("buying", exchangeRateService.buyingRateInTry(companyId, currency, d));
+        m.put("effectiveBuying", exchangeRateService.effectiveBuyingInTry(companyId, currency, d));
+        m.put("effectiveSelling", exchangeRateService.effectiveSellingInTry(companyId, currency, d));
         return m;
     }
 
@@ -142,6 +144,15 @@ public class ExchangeRateController {
     @PostMapping("/sync")
     public TcmbExchangeRateService.SyncResult syncNow() {
         return tcmbExchangeRateService.syncToday();
+    }
+
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm H - "Belirli Tarih İçin Çek":
+     * geçmiş bir tarihe ait TCMB kuru eksikse/kontrol edilmek isteniyorsa admin bu uçtan
+     * o tarihi elle senkronize edebilir (mevcut {@link TcmbExchangeRateService#syncForDate}
+     * sarmalanır - yeni bir senkronizasyon MANTIĞI eklenmez). */
+    @PostMapping("/sync/{date}")
+    public TcmbExchangeRateService.SyncResult syncForDate(@PathVariable LocalDate date) {
+        return tcmbExchangeRateService.syncForDate(date);
     }
 
     private MasterDataItem currencyItem(String code) {

@@ -117,7 +117,7 @@ public class SupplierPurchaseAnalysisService {
                 creditNoteRepository.findByCompanyIdAndDirectionAndStatusAndCreditNoteDateBetweenAndIsDeletedFalse(
                         companyId, Direction.PURCHASE, DocumentStatus.APPROVED, from, to)) {
             BigDecimal converted =
-                    exchangeRateService.convert(cn.getNetTotal(), "TRY", targetCurrency, cn.getCreditNoteDate());
+                    exchangeRateService.convert(companyId, cn.getNetTotal(), "TRY", targetCurrency, cn.getCreditNoteDate());
             creditNoteReturnsBySupplier.merge(cn.getPartyId(), converted, BigDecimal::add);
         }
 
@@ -166,8 +166,8 @@ public class SupplierPurchaseAnalysisService {
                 continue;
             }
 
-            BigDecimal grossConverted = exchangeRateService.convert(lineGross, invCurrency, targetCurrency, inv.getInvoiceDate());
-            BigDecimal netConverted = exchangeRateService.convert(lineNet, invCurrency, targetCurrency, inv.getInvoiceDate());
+            BigDecimal grossConverted = exchangeRateService.convert(companyId, lineGross, invCurrency, targetCurrency, inv.getInvoiceDate());
+            BigDecimal netConverted = exchangeRateService.convert(companyId, lineNet, invCurrency, targetCurrency, inv.getInvoiceDate());
 
             Long supplierId = supplier.getId();
             boolean isReturn = netConverted != null && netConverted.compareTo(BigDecimal.ZERO) < 0;

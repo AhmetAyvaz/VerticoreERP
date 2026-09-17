@@ -27,21 +27,21 @@ public class PricingCurrencyService {
     }
 
     /** 1 {@code from} biriminin {@code to} cinsinden karşılığı, {@code date} itibariyle (snapshot.exchange_rate). */
-    public BigDecimal rate(String from, String to, LocalDate date) {
+    public BigDecimal rate(Long companyId, String from, String to, LocalDate date) {
         String f = norm(from);
         String t = norm(to);
         if (f.equals(t)) {
             return BigDecimal.ONE;
         }
-        return exchangeRateService.convert(BigDecimal.ONE, f, t, date == null ? LocalDate.now() : date).round(MC);
+        return exchangeRateService.convert(companyId, BigDecimal.ONE, f, t, date == null ? LocalDate.now() : date).round(MC);
     }
 
     /** {@code amount} ({@code from} para birimi) → {@code to} para birimi, {@code date} kurlarıyla. */
-    public BigDecimal convert(BigDecimal amount, String from, String to, LocalDate date) {
+    public BigDecimal convert(Long companyId, BigDecimal amount, String from, String to, LocalDate date) {
         if (amount == null) {
             return BigDecimal.ZERO;
         }
-        return exchangeRateService.convert(amount, norm(from), norm(to), date == null ? LocalDate.now() : date);
+        return exchangeRateService.convert(companyId, amount, norm(from), norm(to), date == null ? LocalDate.now() : date);
     }
 
     private static String norm(String c) {

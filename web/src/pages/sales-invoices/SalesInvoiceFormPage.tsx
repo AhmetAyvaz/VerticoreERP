@@ -26,6 +26,7 @@ import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
+import { FxRateInfo } from '../../components/FxRateInfo'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
@@ -1499,6 +1500,7 @@ export function SalesInvoiceFormPage() {
                 <span>GENEL TOPLAM</span>
                 <span>{money(totals.grand)} {currency}</span>
               </div>
+              <FxRateInfo currency={currency} date={invoiceDate} amount={totals.grand} />
               {totals.withheld > 0 && (
                 <>
                   <div className="doc-footer-row" style={{ color: 'var(--color-danger, #b91c1c)' }}>

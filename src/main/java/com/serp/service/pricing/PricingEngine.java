@@ -191,7 +191,7 @@ public class PricingEngine {
             BigDecimal net = in.getManualUnitPrice();
             fill(r, net, net, targetCurrency, BigDecimal.ONE, "MANUAL_OVERRIDE", null, null, null, null,
                     "Manuel fiyat girişi", List.of());
-            runValidation(companyId, r, product, priceType, net, productCostIn(product, targetCurrency, docDate));
+            runValidation(companyId, r, product, priceType, net, productCostIn(companyId, product, targetCurrency, docDate));
             r.getBadges().add(new Badge("Manuel Fiyat", "blue",
                     "Kullanıcı elle girdi: " + strip(net) + " " + targetCurrency));
             return finish(r);
@@ -307,8 +307,8 @@ public class PricingEngine {
             exchangeRate = priceListFixedRate;
             basePriceTarget = basePriceBaseUnit.multiply(priceListFixedRate).setScale(RAW_SCALE, RoundingMode.HALF_UP);
         } else {
-            exchangeRate = currencyService.rate(baseCurrency, targetCurrency, docDate);
-            basePriceTarget = currencyService.convert(basePriceBaseUnit, baseCurrency, targetCurrency, docDate)
+            exchangeRate = currencyService.rate(companyId, baseCurrency, targetCurrency, docDate);
+            basePriceTarget = currencyService.convert(companyId, basePriceBaseUnit, baseCurrency, targetCurrency, docDate)
                     .setScale(RAW_SCALE, RoundingMode.HALF_UP);
         }
 
@@ -336,7 +336,7 @@ public class PricingEngine {
         for (CandidateRule c : discountRules) {
             CommercialAgreementRule rule = c.rule;
             if (rule.getRuleType() == PricingRuleType.DISCOUNT_AMOUNT) {
-                BigDecimal amtPerBase = currencyService.convert(
+                BigDecimal amtPerBase = currencyService.convert(companyId,
                         rule.getValue(), nz(rule.getCurrency(), nz(c.agreement.getCurrency(), targetCurrency)).toUpperCase(),
                         targetCurrency, docDate);
                 BigDecimal applied = running.min(amtPerBase); // net sıfırın altına düşmez
@@ -388,7 +388,7 @@ public class PricingEngine {
         }
 
         // ── (E) Validation (spec §6) ──────────────────────────────────────
-        runValidation(companyId, r, product, priceType, finalUnitPrice, productCostIn(product, targetCurrency, docDate));
+        runValidation(companyId, r, product, priceType, finalUnitPrice, productCostIn(companyId, product, targetCurrency, docDate));
 
         // ── (F) Rozetler (spec §2) ────────────────────────────────────────
         buildBadges(r, fixedPrice, candidateRules, sourceType, ruleSummary, basePriceTarget, finalUnitPrice, targetCurrency);
@@ -706,9 +706,9 @@ public class PricingEngine {
         }
     }
 
-    private BigDecimal productCostIn(Product product, String targetCurrency, LocalDate docDate) {
+    private BigDecimal productCostIn(Long companyId, Product product, String targetCurrency, LocalDate docDate) {
         BigDecimal cost = nz(product.getPurchasePrice());
-        return currencyService.convert(cost, "TRY", targetCurrency, docDate);
+        return currencyService.convert(companyId, cost, "TRY", targetCurrency, docDate);
     }
 
     private BigDecimal round(Long companyId, BigDecimal raw) {

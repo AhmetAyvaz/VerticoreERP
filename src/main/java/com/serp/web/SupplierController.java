@@ -135,6 +135,18 @@ public class SupplierController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm G - CustomerController
+     * #balanceByCurrency İLE AYNI, tedarikçi tarafı. */
+    @GetMapping("/{id}/balance-by-currency")
+    public Map<String, java.math.BigDecimal> balanceByCurrency(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        Map<String, java.math.BigDecimal> result = new java.util.LinkedHashMap<>();
+        for (Object[] row : purchaseInvoiceRepository.sumOpenBalanceByCurrency(companyId, id)) {
+            result.put((String) row[0], (java.math.BigDecimal) row[1]);
+        }
+        return result;
+    }
+
     @PostMapping
     @Transactional
     public SupplierDto create(@RequestBody SupplierDto request) {

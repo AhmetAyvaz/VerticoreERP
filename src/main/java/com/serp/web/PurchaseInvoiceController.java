@@ -47,6 +47,7 @@ public class PurchaseInvoiceController {
     private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
     private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
     private final com.serp.service.SourceDocLabelResolver sourceDocLabelResolver;
+    private final com.serp.service.ExchangeRateService exchangeRateService;
 
     public PurchaseInvoiceController(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -66,10 +67,12 @@ public class PurchaseInvoiceController {
             com.serp.service.SystemParameterService systemParameterService,
             com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
             com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
-            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver) {
+            com.serp.service.SourceDocLabelResolver sourceDocLabelResolver,
+            com.serp.service.ExchangeRateService exchangeRateService) {
         this.orderInvoiceLinkService = orderInvoiceLinkService;
         this.deliveryNoteInvoiceLinkService = deliveryNoteInvoiceLinkService;
         this.sourceDocLabelResolver = sourceDocLabelResolver;
+        this.exchangeRateService = exchangeRateService;
         this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
         this.systemParameterService = systemParameterService;
         this.idempotencyService = idempotencyService;
@@ -290,6 +293,14 @@ public class PurchaseInvoiceController {
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
         invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - Satış Faturası'ndaki AYNI
+        // desen (SalesInvoiceController.java) - dövizli fatura → fatura tarihindeki TCMB satış
+        // kuru snapshot'ı (raporlar/dönem-sonu değerleme için).
+        if (invoice.getCurrency() != null && !"TRY".equals(invoice.getCurrency())) {
+            invoice.setExchangeRate(exchangeRateService.sellingRateInTry(companyId, invoice.getCurrency(), invoice.getInvoiceDate()));
+        } else {
+            invoice.setExchangeRate(null);
+        }
         invoice.setNotes(request.getNotes());
 
         // bkz. PROGRESS madde 130 (test.md BUG-C-001) - satın alma faturası kalemi KDV oranı da

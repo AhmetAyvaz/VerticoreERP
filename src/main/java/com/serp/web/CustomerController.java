@@ -144,6 +144,19 @@ public class CustomerController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm G - cari bakiyede döviz bazlı
+     * kırılım (salt gösterim; {@code balance} blended TL alanı DEĞİŞMEZ, bkz. {@link
+     * com.serp.repository.InvoiceRepository#sumOpenBalanceByCurrency}). */
+    @GetMapping("/{id}/balance-by-currency")
+    public Map<String, java.math.BigDecimal> balanceByCurrency(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        Map<String, java.math.BigDecimal> result = new java.util.LinkedHashMap<>();
+        for (Object[] row : invoiceRepository.sumOpenBalanceByCurrency(companyId, id)) {
+            result.put((String) row[0], (java.math.BigDecimal) row[1]);
+        }
+        return result;
+    }
+
     @PostMapping
     @Transactional
     public CustomerDto create(@RequestBody CustomerDto request) {

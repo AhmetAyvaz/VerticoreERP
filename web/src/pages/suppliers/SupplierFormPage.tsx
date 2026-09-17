@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { FormPageHeader } from '../../components/FormPageHeader'
+import { CurrencyBalanceBreakdown } from '../../components/CurrencyBalanceBreakdown'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { PartyAddressManager } from '../../components/PartyAddressManager'
 import { PartyBankAccountManager } from '../../components/PartyBankAccountManager'
@@ -360,6 +361,7 @@ export function SupplierFormPage() {
                 />
               </label>
             </div>
+            {id != null && <CurrencyBalanceBreakdown partyId={id} kind="suppliers" />}
           </FormSectionCard>
 
           <FormSectionCard

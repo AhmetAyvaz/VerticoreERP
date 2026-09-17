@@ -69,7 +69,7 @@ public class SalesOrderToDeliveryNoteService {
         if (currency == null || "TRY".equalsIgnoreCase(currency)) {
             return unitPrice;
         }
-        BigDecimal rate = exchangeRateService.sellingRateInTry(currency, rateDate);
+        BigDecimal rate = exchangeRateService.sellingRateInTry(order.getCompanyId(), currency, rateDate);
         return unitPrice.multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP);
     }
 

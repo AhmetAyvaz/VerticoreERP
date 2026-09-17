@@ -138,7 +138,7 @@ public class PriceListService {
                 }
                 case "CONVERT_CURRENCY" -> {
                     String to = req.getTargetCurrency() == null ? pl.getCurrency() : req.getTargetCurrency().toUpperCase();
-                    it.setUnitPrice(scale(currencyService.convert(it.getUnitPrice(), it.getCurrency(), to, today)));
+                    it.setUnitPrice(scale(currencyService.convert(companyId, it.getUnitPrice(), it.getCurrency(), to, today)));
                     it.setCurrency(to);
                 }
                 default -> throw new BusinessRuleViolationException("Geçersiz toplu işlem: " + req.getOperation());
