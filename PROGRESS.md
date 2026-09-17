@@ -6333,6 +6333,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     orijinal değerlerine geri döndü - test verisi temizlendi.
   - **Sıradaki**: Faz 4 (Kişi bazlı Bordro Fişi - payslip sayfası).
 
+- [x] **madde 237 — İK Modülü Komple Ele Alış, FAZ 4: Kişi Bazlı Bordro Fişi** — **KAPANDI**.
+      Kullanıcının 2026-09-17 mesajında kapsama eklediği 4. sayfa ("4. sayfayı yani kişi bazlı
+      bordro fişinide kapsama dahil et"): tek bir bordro satırının yazdırılabilir/görüntülenebilir
+      resmi fiş görünümü.
+  - **Backend**: `GET /api/hr/payroll/lines/{id}/payslip` (yeni `PayrollPayslipDto` - şirket
+    başlık bilgileri (`Company` entity) + personel kimlik bilgileri (TCKN/Personel No/Departman/
+    Unvan/İşe Giriş Tarihi/SGK Sicil No - `Employee` entity'den, `PayrollLineDto`'da YOK çünkü
+    liste/detay tablolarında gösterilmiyorlar) + hesaplama kırılımı için mevcut `toLineDto()`'yu
+    SARMALAR (kırılım TEKRAR YAZILMADI)).
+  - **Frontend**: yeni `PayrollPayslipPage.tsx` (route `/hr/operations/payroll/lines/:lineId/
+    payslip` - Personel Formu'nun `:id/edit` deseniyle AYNI, sidebar'a EKLENMEDİ, yalnızca satır-
+    detay modalından "Bordro Fişini Görüntüle" butonuyla ulaşılıyor). A4-benzeri düzen: şirket
+    başlığı + Personel Bilgileri + iki kolonlu Kazançlar/Kesintiler tabloları (dinamik kalemler
+    - Faz 3'ün `PayrollLineItem`'ları - DAHİL) + Ödenecek Net/İşveren Maliyeti alt satırı.
+    "Yazdır" butonu mevcut global `@media print` kuralını (sidebar/topbar/`.no-print` otomatik
+    gizlenir) kullanır - sayfaya özel yeni bir print CSS'i YAZILMADI.
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz; `mvn -o clean test` 744 test, 2
+    hata (aynı 2 alakasız, önceden var olan hata). Canlı tarayıcıda uçtan-uca: satır-detay
+    modalından "Bordro Fişini Görüntüle" → tüm alanlar (şirket/personel/kazanç-kesinti kırılımı/
+    ödenecek net) doğru göründü, rakamlar modaldakiyle BİREBİR eşleşti → "Geri Dön" listeye
+    doğru döndü.
+  - **Sıradaki**: Faz 5 (MUHSGK XML Export - son faz).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
