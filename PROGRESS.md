@@ -6260,6 +6260,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     ile DOM üzerinden doğrudan tetikleme kullanıldı (bu turda da CDP tıklama gecikmesi gözlendi).
   - **Sıradaki**: Faz 2 (Puantaj bağlantısı - deep-link + durum göstergesi).
 
+- [x] **madde 237 — İK Modülü Komple Ele Alış, FAZ 2: Puantaj Bağlantısı (deep-link + durum
+      göstergesi)** — **KAPANDI**. Bugüne kadar Puantaj (`PayrollAttendancePage.tsx`) ile Bordro
+      Dönem Detayı (`PayrollPeriodDetailPage.tsx`) birbirinden tamamen KOPUK iki ekrandı - kullanıcı
+      hangi personelin puantajının girilip girilmediğini bordro tarafında hiç GÖREMİYORDU, Puantaj
+      ekranına geçince de dönem/personeli elle yeniden seçmek zorundaydı. Backend değişikliği
+      GEREKMEDİ (mevcut `GET /api/hr/payroll/attendance?periodId=X` uç noktası yeniden kullanıldı).
+  - **Puantaj sayfası** (`PayrollAttendancePage.tsx`): `useSearchParams()` ile `?periodId=&
+    employeeId=` okuyarak Dönem/Personel dropdown'larını deep-link'ten ÖN-SEÇİYOR (yoksa eski
+    davranış - boş/varsayılan seçim - AYNEN korunuyor).
+  - **Dönem Detayı sayfası** (`PayrollPeriodDetailPage.tsx`): dönem yüklenince `GET .../attendance
+    ?periodId=X` ile o dönemin puantajı girilmiş `employeeId`'lerini bir `Set`'e toplar; slim
+    tabloya yeni "Puantaj" kolonu eklendi (Girildi/Girilmedi rozeti, filtrelenebilir); satır-detay
+    modalında (`PayrollLineDetailModal`) üst kısma aynı rozet + "Puantajı Gör / Düzenle" butonu
+    eklendi - butona basınca `/hr/operations/attendance?periodId=X&employeeId=Y`'ye gidip Puantaj
+    ekranını o personel/dönem ÖN-SEÇİLİ açıyor (round-trip deep-link).
+  - **Liste sayfası** (`PayrollPage.tsx`): her dönem satırı için AYRI `GET .../attendance?periodId=`
+    çağrısı (`Promise.all`, dönem sayısı aylık olduğundan maliyeti kabul edilebilir - ayrı bir
+    "tüm dönemler" özet uç noktası YAZILMADI) ile "Puantaj Durumu" kolonu eklendi: "X/Y" (girilmiş
+    personel / toplam personel), tamamlanmışsa yeşil, eksikse turuncu rozet.
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz (backend değişmediği için `mvn test`
+    GEREKMEDİ). Canlı tarayıcıda uçtan-uca doğrulandı: liste sayfasında "Puantaj Durumu" kolonu
+    gerçek verilerle (2026-Eylül: 2/3, 2026-Ağustos: 0/2) göründü → Dönem Detayı'nda "Puantaj"
+    kolonu (Girildi/Girilmedi) satır satır doğru → satır-detay modalında "PUANTAJ: GİRİLMEDİ"
+    rozeti + "Puantajı Gör / Düzenle" butonu → tıklanınca `/hr/operations/attendance?periodId=11&
+    employeeId=162`'ye gidip Dönem/Personel dropdown'ları GERÇEKTEN ön-seçili açıldı (round-trip
+    deep-link uçtan uca çalışıyor).
+  - **Sıradaki**: Faz 3 (Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi - en büyük/riskli faz).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
