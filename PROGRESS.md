@@ -5852,6 +5852,48 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `FX_REVAL_AR/AP_ACCOUNT` ile birleştirilmesi; `{DEFAULT_PAYMENT_ACCOUNT}` (kullanılmıyor,
     ölü ama zararsız); Ürün Kategorisi/Tipi boyutu.
 
+- [x] **madde 231 — Banka/Kasa Hesap Bağlantısı: Sahte Test Verisi Temizliği + Hesap Kodu
+      Doğrulaması + İsim Gösterimi** — **KAPANDI**.
+  - **Problem**: Kullanıcı Banka/Kasa Hesap Bağlantısı ekranını Tek Düzen Hesap Planı ile
+    karşılaştırdı - hesap planında her kod ismiyle gösteriliyor ("100.01 TL KASASI"), bu ekranda
+    ise "Muhasebe Hesap Kodu" sütunu çıplak kod gösteriyordu. Araştırırken daha ciddi bir bulgu
+    çıktı: ekrandaki 40 karttan **34'ü** ("BANKA 01".."BANKA 49" gibi jenerik isimli, açıkça
+    test/QA fixture'ı) `CB-0001`..`CB-0049` gibi UYDURMA kodlar taşıyordu - `chart_of_accounts`'ta
+    hiçbir karşılıkları yoktu (`psql` ile doğrulandı, 0 eşleşme). `CashBankAccountController`'ın
+    `create`/`update`'i `accountCode`'un gerçekten hesap planında var olup olmadığını HİÇ
+    doğrulamıyordu (Cari/Vergi eşleştirme servislerindeki `requireValidAccountCode` deseninin
+    burada karşılığı yoktu) - bu yüzden bu sahte kodlar sessizce kaydedilebilmiş, biri (`id=7`,
+    "KASA 03") üzerinden gerçekten 2 (CANCELLED) Payment + 4 tarihi yevmiye satırı oluşmuştu.
+  - **Bölüm 1 (Temizlik)**: 34 sahte kart, ELLE SQL DEĞİL, GERÇEK `DELETE /api/finance/
+    accounts/{id}` ucu üzerinden (tarayıcı oturumunun `fetch` ile otomatikleştirilmesi,
+    `window.confirm()` diyalog riskini atlayarak) temizlendi - mevcut iş kuralı (bakiye=0
+    kontrolü, `FIN_ACCOUNT_DELETE_WITH_HISTORY_ACTION`/`WARN_AND_ALLOW` politikası) AYNEN
+    işletildi, soft-delete (`is_deleted=true`) - `id=7`'nin 2 CANCELLED Payment + 4 tarihi
+    yevmiye satırı hiç dokunulmadan kaldı, yalnızca `force=true` ile (politika gereği) onaylandı.
+    Sonuç: "Toplam: 40 Hesap" → "Toplam: 6 Hesap" (yalnızca gerçek kartlar kaldı).
+  - **Bölüm 2 (Doğrulama)**: `AccountMappingRuleService`/`VatRateAccountMappingService`/
+    `SpecialTaxDefinitionService`'teki AYNI `requireValidAccountCode` deseni
+    `CashBankAccountController`'a eklendi (`requireValidAccountCodeIfPresent`) -
+    `accountCode`/`commissionExpenseAccountCode`/`commissionVatAccountCode` DOLU girilmişse
+    `chart_of_accounts`'ta GERÇEKTEN var olduğu doğrulanır, yoksa `409 Geçersiz Hesap Kodu`.
+    Bilinçli olarak alan MECBURİ kılınmadı (Kasa/Banka için hâlâ boş bırakılabilir - "tamamen
+    mecburi eşleştirme" kararı ayrı, ertelendi, hafızaya not edildi). Canlı doğrulandı: gerçek
+    bir `PUT` ile sahte kod (`CB-9999-FAKE`) denendi, `409` ile reddedildi, kayıt DEĞİŞMEDİ.
+  - **Bölüm 3 (Görünüm)**: `CashBankAccountMappingsPage.tsx`'teki 3 sütun artık `PostingRulesPage
+    .tsx`'teki `accountLabel` fikriyle AYNI - sayfanın zaten yüklediği hesap planı listesinden
+    ismi bulup "kod — isim" gösteriyor (`Cari Hesap Bağlantısı`'ndaki AYNI format); kod
+    bulunamazsa "?" ile GÖRÜNÜR kalır, sessizce yutulmaz.
+  - **Testler**: yeni `CashBankAccountControllerAccountCodeValidationTest.java` (3 senaryo:
+    geçersiz kod reddedilir, geçerli kod kabul edilir, boş kod hâlâ kabul edilir - mecburi
+    DEĞİL). Tam backend suite: 729 test, tek "kırmızı" sonuç madde 199'dan beri bilinen, kod
+    dışı `ParameterCatalogConsistencyTest` DB-durumu farkı (sıfır gerçek regresyon).
+  - **Dosyalar**: `CashBankAccountController.java`, `CashBankAccountMappingsPage.tsx`,
+    `CashBankAccountControllerAccountCodeValidationTest.java` (yeni). Migration YOK (veri
+    temizliği gerçek API üzerinden yapıldı, şema değişmedi).
+  - **Kapsam dışı (bilerek, hafızaya not edildi)**: Cari/Vergi/Banka-Kasa hesap eşleştirmesini
+    TAMAMEN zorunlu kılıp varsayılan/formül fallback'lerini kaldırma kararı - kullanıcı "sonra
+    düşüneceğim" dedi, ayrı bir konuşmada netleşecek.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

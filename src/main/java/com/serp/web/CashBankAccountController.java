@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.repository.CashBankAccountRepository;
+import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.CheckNoteRepository;
 import com.serp.repository.InternalTransferRepository;
 import com.serp.repository.PaymentRepository;
@@ -40,6 +41,7 @@ public class CashBankAccountController {
     private final CheckNoteRepository checkNoteRepository;
     private final InternalTransferRepository internalTransferRepository;
     private final DeletePolicyService deletePolicyService;
+    private final ChartOfAccountRepository chartOfAccountRepository;
 
     public CashBankAccountController(
             CashBankAccountRepository cashBankAccountRepository,
@@ -47,13 +49,15 @@ public class CashBankAccountController {
             PaymentRepository paymentRepository,
             CheckNoteRepository checkNoteRepository,
             InternalTransferRepository internalTransferRepository,
-            DeletePolicyService deletePolicyService) {
+            DeletePolicyService deletePolicyService,
+            ChartOfAccountRepository chartOfAccountRepository) {
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.paymentRepository = paymentRepository;
         this.checkNoteRepository = checkNoteRepository;
         this.internalTransferRepository = internalTransferRepository;
         this.deletePolicyService = deletePolicyService;
+        this.chartOfAccountRepository = chartOfAccountRepository;
     }
 
     @GetMapping
@@ -77,17 +81,18 @@ public class CashBankAccountController {
         CashBankAccount account = new CashBankAccount();
         account.setCompanyId(companyId);
         account.setCurrentBalance(BigDecimal.ZERO);
-        applyRequest(account, request, accountType);
+        applyRequest(companyId, account, request, accountType);
         return toDto(cashBankAccountRepository.save(account));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<CashBankAccountDto> update(@PathVariable Long id, @RequestBody CashBankAccountDto request) {
+        Long companyId = CurrentUser.get().companyId();
         AccountType accountType = validateAndResolveType(request);
         return cashBankAccountRepository
                 .findById(id)
                 .map(account -> {
-                    applyRequest(account, request, accountType);
+                    applyRequest(companyId, account, request, accountType);
                     return ResponseEntity.ok(toDto(cashBankAccountRepository.save(account)));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -166,10 +171,11 @@ public class CashBankAccountController {
         return accountType;
     }
 
-    private void applyRequest(CashBankAccount account, CashBankAccountDto request, AccountType accountType) {
+    private void applyRequest(Long companyId, CashBankAccount account, CashBankAccountDto request, AccountType accountType) {
         account.setAccountName(request.getAccountName());
         account.setAccountType(accountType);
         account.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        requireValidAccountCodeIfPresent(companyId, request.getAccountCode());
         account.setAccountCode(request.getAccountCode());
 
         // bkz. sinif yorumu - Kasa'da Banka/POS alanlari ANLAMSIZ; girilmis olsa bile
@@ -190,6 +196,8 @@ public class CashBankAccountController {
             account.setCommissionRate(request.getCommissionRate());
             account.setCommissionVatRate(request.getCommissionVatRate() == null ? new BigDecimal("20") : request.getCommissionVatRate());
             account.setValorDays(request.getValorDays());
+            requireValidAccountCodeIfPresent(companyId, request.getCommissionExpenseAccountCode());
+            requireValidAccountCodeIfPresent(companyId, request.getCommissionVatAccountCode());
             account.setCommissionExpenseAccountCode(request.getCommissionExpenseAccountCode());
             account.setCommissionVatAccountCode(request.getCommissionVatAccountCode());
             account.setBankName(null);
@@ -213,6 +221,21 @@ public class CashBankAccountController {
 
     private boolean blank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /** bkz. AccountMappingRuleService/VatRateAccountMappingService/SpecialTaxDefinitionService'teki
+     * AYNI desen ("requireValidAccountCode") - alan burada MECBURİ kılınmıyor (Kasa/Banka için
+     * hâlâ boş bırakılabilir), yalnızca DOLU girilmişse hesap planında GERÇEKTEN var olduğu
+     * doğrulanır. Bunun eksikliği, hesap planında hiç karşılığı olmayan "CB-0001" gibi uydurma
+     * kodların sessizce kaydedilip yevmiyeye kadar sızmasına yol açmıştı (canlı bulundu). */
+    private void requireValidAccountCodeIfPresent(Long companyId, String code) {
+        if (blank(code)) {
+            return;
+        }
+        chartOfAccountRepository
+                .findByCompanyIdAndAccountCode(companyId, code.trim())
+                .orElseThrow(() -> new BusinessRuleViolationException(
+                        "Geçersiz Hesap Kodu: " + code + " (Tek Düzen Hesap Planı'nda tanımlı değil)."));
     }
 
     private CashBankAccountDto toDto(CashBankAccount account) {

@@ -45,6 +45,16 @@ export function CashBankAccountMappingsPage() {
     load()
   }
 
+  // bkz. PostingRulesPage.tsx'teki AYNI fikir - "Tek Düzen Hesap Planı" ekranı her kodu ismiyle
+  // gösteriyor, burada da AYNI tutarlılık sağlanır. Kod hesap planında bulunamazsa (bozuk/silinmiş
+  // bir veri - canlı bulunan "CB-0001" gibi sahte kodlar örneği) "?" ile GÖRÜNÜR kalır, sessizce
+  // yutulmaz - kullanıcı sorunu hemen fark eder.
+  const accountLabel = (code?: string) => {
+    if (!code) return '-'
+    const account = accounts.find((a) => a.accountCode === code)
+    return `${code} — ${account?.accountName ?? '?'}`
+  }
+
   const columns: ColumnDef<CashBankAccount>[] = [
     { key: 'accountName', header: 'Hesap Adı', accessor: (r) => r.accountName, filterType: 'text' },
     {
@@ -59,23 +69,23 @@ export function CashBankAccountMappingsPage() {
     {
       key: 'accountCode',
       header: 'Muhasebe Hesap Kodu',
-      accessor: (r) => r.accountCode ?? '-',
+      accessor: (r) => accountLabel(r.accountCode),
       filterType: 'text',
-      width: '220px',
+      width: '260px',
     },
     {
       key: 'commissionExpenseAccountCode',
       header: 'Komisyon Gider Kodu (POS)',
-      accessor: (r) => r.commissionExpenseAccountCode ?? '-',
+      accessor: (r) => accountLabel(r.commissionExpenseAccountCode),
       filterType: 'text',
-      width: '200px',
+      width: '240px',
     },
     {
       key: 'commissionVatAccountCode',
       header: 'Komisyon KDV Kodu (POS)',
-      accessor: (r) => r.commissionVatAccountCode ?? '-',
+      accessor: (r) => accountLabel(r.commissionVatAccountCode),
       filterType: 'text',
-      width: '200px',
+      width: '240px',
     },
   ]
 
