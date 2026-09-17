@@ -84,6 +84,17 @@ public class PostingContext {
     @Builder.Default
     private final List<SpecialTaxBreakdownLine> specialTaxBreakdown = List.of();
 
+    /** bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" - kalem-bazlı (GRUPLANMAMIŞ) ürün/
+     * kategori + KDV oranı kırılımı. Yalnızca Satış Faturası (600/COGS 621+153) ve Alış
+     * Faturası (153 stok girişi) doldurur; boşsa {@link ProductAccountRouter} {@link
+     * VatRateAccountRouter}'a AYNEN delege eder (tam geriye uyumlu). bkz. {@link
+     * #specialTaxBreakdown} İLE AYNI, BİLİNÇLİ sınır - {@code JournalPostingService} bu listeyi
+     * (specialTaxBreakdown gibi, vatBreakdown'IN AKSİNE) TRY dışı belgelerde ÇEVİRMEZ; döviz
+     * faturasında BİR override tanımlıysa o kalemin tutarı belge para biriminde kalır (dar,
+     * bilinen bir sınır - ÖTV'nin ZATEN kabul edilmiş AYNI sınırıyla tutarlı). */
+    @Builder.Default
+    private final List<ProductAccountBreakdownLine> productAccountBreakdown = List.of();
+
     /** Dövizli tutarların TL'ye çevrileceği kur tarihi ({@code fxRateDate} verilmemişse {@code entryDate}). */
     public LocalDate effectiveFxRateDate() {
         return fxRateDate != null ? fxRateDate : entryDate;

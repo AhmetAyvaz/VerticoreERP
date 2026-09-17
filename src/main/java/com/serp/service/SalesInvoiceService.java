@@ -687,6 +687,7 @@ public class SalesInvoiceService {
                 .grandTotal(invoice.getGrandTotal())
                 .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
+                .productAccountBreakdown(productAccountBreakdownOf(invoice))
                 .currency(invoice.getCurrency())
                 .partyType(com.serp.domain.common.PartyType.CUSTOMER)
                 .partyId(invoice.getCustomerId())
@@ -767,6 +768,7 @@ public class SalesInvoiceService {
                 .costTotal(costTotal)
                 // bkz. test.md BUG-0002 - 153.xx KDV oranı bazlı alt hesap kırılımı.
                 .vatBreakdown(cogsBreakdownOf(invoice, false))
+                .productAccountBreakdown(productCogsBreakdownOf(invoice, false))
                 .entryDate(invoice.getInvoiceDate())
                 .createdBy(userId)
                 .description("Satılan Malın Maliyeti - Fatura " + invoice.getInvoiceNumber())
@@ -793,6 +795,7 @@ public class SalesInvoiceService {
                 .sourceDocumentId(invoice.getId())
                 .costTotal(costTotal)
                 .vatBreakdown(cogsBreakdownOf(invoice, false))
+                .productAccountBreakdown(productCogsBreakdownOf(invoice, false))
                 .entryDate(java.time.LocalDate.now())
                 .fxRateDate(invoice.getInvoiceDate())
                 .currency(invoice.getCurrency())
@@ -1063,6 +1066,7 @@ public class SalesInvoiceService {
                 .grandTotal(invoice.getGrandTotal())
                 .withholdingVatTotal(invoice.getWithholdingTaxTotal())
                 .vatBreakdown(vatBreakdownOf(invoice))
+                .productAccountBreakdown(productAccountBreakdownOf(invoice))
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - JournalPostingService bu alan TRY dışıysa
                 // tutarları otomatik TL karşılığına çevirir.
                 .currency(invoice.getCurrency())
@@ -1390,5 +1394,59 @@ public class SalesInvoiceService {
             lines.add(new VatBreakdownFactory.Line(it.getVatRate(), BigDecimal.ZERO, BigDecimal.ZERO, lineCost));
         }
         return VatBreakdownFactory.from(lines);
+    }
+
+    /** bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" - {@link #vatBreakdownOf} İLE AYNI kalem
+     * döngüsü, farkı ürün/kategori bilgisini de taşıması ({@link ProductAccountRouter} önce
+     * ürün/kategori override'ına bakar, yoksa KDV-oranı formülüne düşer). */
+    private java.util.List<com.serp.engine.ProductAccountBreakdownLine> productAccountBreakdownOf(Invoice invoice) {
+        Map<Long, Long> categoryByProductId = categoryByProductId(invoice);
+        java.util.List<com.serp.engine.ProductAccountBreakdownLine> lines = new java.util.ArrayList<>();
+        for (InvoiceItem it : invoice.getItems()) {
+            PricingCalculator.LineTotals t = PricingCalculator.computeLine(
+                    it.getQuantity(), it.getUnitPrice(), it.getDiscount1(), it.getDiscount2(),
+                    it.getDiscountAmount(), it.getVatRate(),
+                    it.getUnitMultiplier() == null ? BigDecimal.ONE : it.getUnitMultiplier());
+            lines.add(new com.serp.engine.ProductAccountBreakdownLine(
+                    it.getProductId(), categoryByProductId.get(it.getProductId()), it.getVatRate(),
+                    t.net(), t.vat(), BigDecimal.ZERO));
+        }
+        return lines;
+    }
+
+    /** bkz. PROGRESS madde 235 - {@link #cogsBreakdownOf} İLE AYNI kalem döngüsü + filtre, ürün/
+     * kategori bilgisini de taşır. PROMO_GIFT_* akışları (631, kapsam dışı) bu metodu ÇAĞIRMAZ. */
+    private java.util.List<com.serp.engine.ProductAccountBreakdownLine> productCogsBreakdownOf(Invoice invoice, boolean giftLines) {
+        Map<Long, Long> categoryByProductId = categoryByProductId(invoice);
+        java.util.List<com.serp.engine.ProductAccountBreakdownLine> lines = new java.util.ArrayList<>();
+        for (InvoiceItem it : invoice.getItems()) {
+            if (Boolean.TRUE.equals(it.getIsPromotionalGift()) != giftLines) {
+                continue;
+            }
+            if (it.getUnitCost() == null || it.getUnitCost().signum() <= 0) {
+                continue;
+            }
+            BigDecimal lineCost = baseUnitQuantity(it).multiply(it.getUnitCost());
+            lines.add(new com.serp.engine.ProductAccountBreakdownLine(
+                    it.getProductId(), categoryByProductId.get(it.getProductId()), it.getVatRate(),
+                    BigDecimal.ZERO, BigDecimal.ZERO, lineCost));
+        }
+        return lines;
+    }
+
+    /** bkz. PROGRESS madde 235 - N+1 önler (CustomerController.groupNameMap İLE AYNI ilke) -
+     * faturadaki tüm ürünlerin kategorisini TEK sorguda toplu çeker. Kategorisi olmayan ürünler
+     * haritada yer almaz (map.get() null döner - resolver bunu "kategori override yok" sayar). */
+    private Map<Long, Long> categoryByProductId(Invoice invoice) {
+        java.util.Set<Long> productIds = invoice.getItems().stream()
+                .map(InvoiceItem::getProductId)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(productIds).stream()
+                .filter(p -> p.getCategoryId() != null)
+                .collect(java.util.stream.Collectors.toMap(Product::getId, Product::getCategoryId, (a, b) -> b));
     }
 }

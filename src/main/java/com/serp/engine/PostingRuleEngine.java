@@ -4,6 +4,7 @@ import com.serp.domain.accounting.PostingRule;
 import com.serp.domain.accounting.PostingRuleLine;
 import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.condition.ConditionEvaluator;
+import com.serp.engine.token.ProductSubAccountToken;
 import com.serp.engine.token.SpecialTaxSubAccountToken;
 import com.serp.repository.PostingRuleRepository;
 import java.math.BigDecimal;
@@ -25,16 +26,19 @@ public class PostingRuleEngine {
     private final ConditionEvaluator conditionEvaluator;
     private final VatRateAccountRouter vatRateAccountRouter;
     private final SpecialTaxAccountRouter specialTaxAccountRouter;
+    private final ProductAccountRouter productAccountRouter;
 
     public PostingRuleEngine(
             PostingRuleRepository postingRuleRepository,
             ConditionEvaluator conditionEvaluator,
             VatRateAccountRouter vatRateAccountRouter,
-            SpecialTaxAccountRouter specialTaxAccountRouter) {
+            SpecialTaxAccountRouter specialTaxAccountRouter,
+            ProductAccountRouter productAccountRouter) {
         this.postingRuleRepository = postingRuleRepository;
         this.conditionEvaluator = conditionEvaluator;
         this.vatRateAccountRouter = vatRateAccountRouter;
         this.specialTaxAccountRouter = specialTaxAccountRouter;
+        this.productAccountRouter = productAccountRouter;
     }
 
     public Optional<ResolvedPosting> resolve(PostingContext context) {
@@ -63,6 +67,11 @@ public class PostingRuleEngine {
     private List<ResolvedPostingLine> resolveLine(PostingRuleLine line, PostingContext context) {
         if (SpecialTaxSubAccountToken.baseOf(line.getAccountCode()) != null) {
             return specialTaxAccountRouter.route(line.getAccountCode(), line.getSide(), line.getAmountBasis(), context);
+        }
+        // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" - {SPECIAL_TAX_SUBACCOUNT_xxx} İLE
+        // AYNI ayrı-router deseni; VatRateAccountRouter'ın KENDİSİ DEĞİŞMEDEN kalır.
+        if (ProductSubAccountToken.baseOf(line.getAccountCode()) != null) {
+            return productAccountRouter.route(line.getAccountCode(), line.getSide(), line.getAmountBasis(), context);
         }
         return vatRateAccountRouter.route(line.getAccountCode(), line.getSide(), line.getAmountBasis(), context);
     }
