@@ -2320,6 +2320,25 @@ export interface PayrollPeriod {
   lines?: PayrollLine[]
 }
 
+/** bkz. PROGRESS madde 237 FAZ 4 - Kişi bazlı Bordro Fişi (/hr/operations/payroll/lines/:lineId/
+ * payslip). `PayrollLineDto`'yu sarmalar + fiş başlığı için şirket/personel bilgilerini ekler. */
+export interface PayrollPayslip {
+  companyName?: string
+  companyTaxNumber?: string
+  companyTaxOffice?: string
+  companyAddress?: string
+  employeeFullName?: string
+  employeeTckn?: string
+  employeePersonnelNo?: string
+  employeeDepartment?: string
+  employeeJobTitle?: string
+  employeeHireDate?: string
+  employeeSgkRegistrationNo?: string
+  periodYear: number
+  periodMonth: number
+  line: PayrollLine
+}
+
 /** bkz. master prompt bölüm 3.D (Personel Maliyet & Departman Analizi). */
 export interface HrDepartmentCostRow {
   department: string

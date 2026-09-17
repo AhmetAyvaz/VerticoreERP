@@ -88,6 +88,7 @@ import { EmployeeFormPage } from './pages/hr/EmployeeFormPage'
 import { LeaveRequestsPage } from './pages/hr/LeaveRequestsPage'
 import { PayrollPage } from './pages/hr/PayrollPage'
 import { PayrollPeriodDetailPage } from './pages/hr/PayrollPeriodDetailPage'
+import { PayrollPayslipPage } from './pages/hr/PayrollPayslipPage'
 import { PayrollAttendancePage } from './pages/hr/PayrollAttendancePage'
 import { SeverancePage } from './pages/hr/SeverancePage'
 import { GarnishmentsPage } from './pages/hr/GarnishmentsPage'
@@ -299,6 +300,7 @@ function App() {
           <Route path="hr/operations/payroll" element={<PayrollPage />} />
           {/* bkz. İK Modülü Komple Ele Alış Faz 1 - Bordro Dönemleri (liste) + Dönem Detayı ayrımı. */}
           <Route path="hr/operations/payroll/:periodId" element={<PayrollPeriodDetailPage />} />
+          <Route path="hr/operations/payroll/lines/:lineId/payslip" element={<PayrollPayslipPage />} />
           <Route path="hr/operations/attendance" element={<PayrollAttendancePage />} />
           <Route path="hr/operations/severance" element={<SeverancePage />} />
           <Route path="hr/operations/garnishments" element={<GarnishmentsPage />} />

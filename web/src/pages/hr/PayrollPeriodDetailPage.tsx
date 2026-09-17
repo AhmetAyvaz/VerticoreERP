@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { PayrollAttendanceDay, PayrollItemDefinition, PayrollLine, PayrollPeriod } from '../../api/types'
-import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Plus, Printer, RefreshCw, Trash2, TrendingUp, Wallet, Zap } from 'lucide-react'
+import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Plus, Printer, Receipt, RefreshCw, Trash2, TrendingUp, Wallet, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -351,13 +351,22 @@ function PayrollLineDetailModal({
         <span className={`status-badge ${attendanceEntered ? 'status-approved' : 'status-pending'}`}>
           Puantaj: {attendanceEntered ? 'Girildi' : 'Girilmedi'}
         </span>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate(`/hr/operations/attendance?periodId=${periodId}&employeeId=${line.employeeId}`)}
-        >
-          <CalendarClock size={14} /> Puantajı Gör / Düzenle
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => navigate(`/hr/operations/payroll/lines/${line.id}/payslip`)}
+          >
+            <Receipt size={14} /> Bordro Fişini Görüntüle
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => navigate(`/hr/operations/attendance?periodId=${periodId}&employeeId=${line.employeeId}`)}
+          >
+            <CalendarClock size={14} /> Puantajı Gör / Düzenle
+          </button>
+        </div>
       </div>
 
       <h4 style={{ marginTop: 0 }}>Kalemler (Dinamik Kazanç/Kesinti)</h4>
