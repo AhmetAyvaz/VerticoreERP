@@ -1,9 +1,11 @@
+import { Link2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
+import { FormSectionCard } from '../../components/FormSectionCard'
 import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
@@ -155,15 +157,6 @@ export function CashBankAccountFormPage() {
                 </select>
               </label>
             )}
-            <label>
-              TDHP Hesap Kodu
-              <input
-                value={form.accountCode}
-                onChange={(e) => set('accountCode', e.target.value)}
-                placeholder={form.accountType === 'KASA' ? 'örn. 100.01.001' : form.accountType === 'BANKA' ? 'örn. 102.01.001' : 'örn. 108.01.001'}
-              />
-            </label>
-
             {form.accountType === 'BANKA' && (
               <>
                 <label>
@@ -210,22 +203,45 @@ export function CashBankAccountFormPage() {
                   Valör Gün Sayısı
                   <input type="number" value={form.valorDays} onChange={(e) => set('valorDays', e.target.value)} />
                 </label>
-                <label>
-                  Komisyon Gider Kodu
-                  <input value={form.commissionExpenseAccountCode} onChange={(e) => set('commissionExpenseAccountCode', e.target.value)} placeholder="örn. 653.01.001" required />
-                </label>
-                <label>
-                  Komisyon KDV Kodu
-                  <input
-                    value={form.commissionVatAccountCode}
-                    onChange={(e) => set('commissionVatAccountCode', e.target.value)}
-                    placeholder={`örn. 191.${String(Math.round(Number(form.commissionVatRate) || 20)).padStart(2, '0')}.001`}
-                    required
-                  />
-                </label>
               </>
             )}
           </div>
+
+          <FormSectionCard
+            icon={Link2}
+            title="Muhasebe Hesap Bağlantısı"
+            description={
+              'Bu kartın yevmiye kayıtlarında kullanılacağı muhasebe hesapları (bkz. Muhasebe > Kurulum > Banka/Kasa Hesap Bağlantısı).'
+            }
+          >
+            <div className="card-field-grid">
+              <label>
+                TDHP Hesap Kodu
+                <input
+                  value={form.accountCode}
+                  onChange={(e) => set('accountCode', e.target.value)}
+                  placeholder={form.accountType === 'KASA' ? 'örn. 100.01.001' : form.accountType === 'BANKA' ? 'örn. 102.01.001' : 'örn. 108.01.001'}
+                />
+              </label>
+              {form.accountType === 'POS' && (
+                <>
+                  <label>
+                    Komisyon Gider Kodu
+                    <input value={form.commissionExpenseAccountCode} onChange={(e) => set('commissionExpenseAccountCode', e.target.value)} placeholder="örn. 653.01.001" required />
+                  </label>
+                  <label>
+                    Komisyon KDV Kodu
+                    <input
+                      value={form.commissionVatAccountCode}
+                      onChange={(e) => set('commissionVatAccountCode', e.target.value)}
+                      placeholder={`örn. 191.${String(Math.round(Number(form.commissionVatRate) || 20)).padStart(2, '0')}.001`}
+                      required
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          </FormSectionCard>
         </form>
       </div>
     </div>

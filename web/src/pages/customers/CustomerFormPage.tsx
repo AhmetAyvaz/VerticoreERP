@@ -1,4 +1,4 @@
-import { CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
+import { CreditCard, Link2, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -398,26 +398,6 @@ export function CustomerFormPage() {
                   </select>
                 </label>
               )}
-              <div ref={accountCodeCardRef} className="form-col-span-2">
-                <label>
-                  Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <AccountOrTokenPicker
-                    accounts={chartOfAccounts}
-                    tokens={[]}
-                    value={accountCode}
-                    onChange={(code) => {
-                      accountCodeTouchedRef.current = true
-                      setAccountCode(code)
-                    }}
-                    placeholder="Hesap planından bir hesap seçin..."
-                  />
-                  <span className="form-hint">
-                    Bu müşterinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe &gt;
-                    Kurulum &gt; Hesap Eşleştirme Kuralları). Cari Grubu seçilince, o grup için bir
-                    eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.
-                  </span>
-                </label>
-              </div>
               {specialCodeActive && (
                 <label>
                   Ozel Kod
@@ -430,6 +410,29 @@ export function CustomerFormPage() {
                   Aktif
                 </label>
               )}
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard
+            ref={accountCodeCardRef}
+            icon={Link2}
+            title="Muhasebe Hesap Bağlantısı"
+            description={'Bu müşterinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe > Kurulum > Cari Hesap Bağlantısı). Cari Grubu seçilince, o grup için bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.'}
+          >
+            <div className="form-grid-2">
+              <label className="form-col-span-2">
+                Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+                <AccountOrTokenPicker
+                  accounts={chartOfAccounts}
+                  tokens={[]}
+                  value={accountCode}
+                  onChange={(code) => {
+                    accountCodeTouchedRef.current = true
+                    setAccountCode(code)
+                  }}
+                  placeholder="Hesap planından bir hesap seçin..."
+                />
+              </label>
             </div>
           </FormSectionCard>
 

@@ -5894,6 +5894,34 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     TAMAMEN zorunlu kılıp varsayılan/formül fallback'lerini kaldırma kararı - kullanıcı "sonra
     düşüneceğim" dedi, ayrı bir konuşmada netleşecek.
 
+- [x] **madde 232 — Cari/Kasa-Banka Formlarında "Muhasebe Hesap Bağlantısı" Ayrı Bölüm** —
+      **KAPANDI**.
+  - **Problem**: Kullanıcı Yeni Müşteri/Tedarikçi ve Yeni Kasa/Banka/POS Kartı formlarını Tek
+    Düzen Hesap Planı ekranıyla karşılaştırdı - "Muhasebe Hesap Kodu" alanı bu formlarda ilgisiz
+    diğer alanların (VKN, Vergi Dairesi, Cari Grubu / Tedarikçi Grubu, ABC Sınıfı vb.) arasına
+    gömülmüş, hiç ayırt edilmiyordu. İstek: bu alan(lar) kendi ayrı, "Muhasebe Hesap Bağlantısı"
+    başlıklı bir bölümde gösterilsin.
+  - **`CustomerFormPage.tsx`**: `Muhasebe Hesap Kodu` alanı "Genel Bilgiler" bölümünden çıkarılıp
+    hemen altına, `Link2` ikonlu yeni bir `FormSectionCard` ("Muhasebe Hesap Bağlantısı") olarak
+    eklendi - `accountCodeCardRef` (scroll-to-error için) artık yeni kartın kendisinde.
+  - **`SupplierFormPage.tsx`**: Aynı desen - alan "Satın Alma" bölümünden çıkarılıp "Genel
+    Bilgiler"in hemen altına, kendi `FormSectionCard`'ına taşındı (Customer ile TUTARLI konum -
+    kullanıcı hangi formu açarsa açsın "Muhasebe Hesap Bağlantısı" hep 2. kart).
+  - **`CashBankAccountFormPage.tsx`**: Bu formun hiç `FormSectionCard` bölümü YOKTU (tek düz
+    grid) - `TDHP Hesap Kodu` + (POS'a özel) `Komisyon Gider Kodu`/`Komisyon KDV Kodu` üçü
+    birlikte AYNI yeni bölüme alındı (üçü de kavramsal olarak aynı kategori - Banka/Kasa Hesap
+    Bağlantısı ekranının gösterdiği AYNI 3 alan).
+  - **Kapsam dışı (bilinçli, kullanıcının verdiği 3 ekran görüntüsü kapsamında DEĞİLDİ)**:
+    `SpecialTaxDefinitionListPage.tsx`'teki (ÖTV tanımı) Muhasebe Hesap Kodu alanı - küçük bir
+    modal içinde, zaten kendi başına ayrı bir `label` bloğu olarak duruyor, farklı bir UI deseni
+    (FormSectionCard'lı tam sayfa form değil) - dokunulmadı.
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz. Üç formda da tarayıcıda canlı
+    kontrol edildi (Customer/Supplier: "Genel Bilgiler"in hemen altında ayrı kart; Kasa/Banka:
+    KASA/BANKA/POS her tipte doğru alanlarla, POS seçilince komisyon kodları da aynı karta
+    giriyor).
+  - **Dosyalar**: `CustomerFormPage.tsx`, `SupplierFormPage.tsx`, `CashBankAccountFormPage.tsx`.
+    Backend/migration YOK (saf frontend yeniden düzenleme, hiçbir alan/davranış değişmedi).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

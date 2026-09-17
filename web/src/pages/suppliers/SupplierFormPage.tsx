@@ -1,4 +1,4 @@
-import { Briefcase, CreditCard, Mail, MapPin, User, Users } from 'lucide-react'
+import { Briefcase, CreditCard, Link2, Mail, MapPin, User, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -338,6 +338,31 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            ref={accountCodeCardRef}
+            icon={Link2}
+            title="Muhasebe Hesap Bağlantısı"
+            description={
+              'Bu tedarikçinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe > Kurulum > Cari Hesap Bağlantısı). Tedarikçi Grubu seçilince, o grup için bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.'
+            }
+          >
+            <div className="form-grid-2">
+              <label className="form-col-span-2">
+                Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+                <AccountOrTokenPicker
+                  accounts={chartOfAccounts}
+                  tokens={[]}
+                  value={accountCode}
+                  onChange={(code) => {
+                    accountCodeTouchedRef.current = true
+                    setAccountCode(code)
+                  }}
+                  placeholder="Hesap planından bir hesap seçin..."
+                />
+              </label>
+            </div>
+          </FormSectionCard>
+
+          <FormSectionCard
             icon={Mail}
             title="Iletisim"
             description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
@@ -413,26 +438,6 @@ export function SupplierFormPage() {
                   </select>
                 </label>
               )}
-              <div ref={accountCodeCardRef} className="form-col-span-2">
-                <label>
-                  Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <AccountOrTokenPicker
-                    accounts={chartOfAccounts}
-                    tokens={[]}
-                    value={accountCode}
-                    onChange={(code) => {
-                      accountCodeTouchedRef.current = true
-                      setAccountCode(code)
-                    }}
-                    placeholder="Hesap planından bir hesap seçin..."
-                  />
-                  <span className="form-hint">
-                    Bu tedarikçinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe
-                    &gt; Kurulum &gt; Hesap Eşleştirme Kuralları). Tedarikçi Grubu seçilince, o grup için
-                    bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.
-                  </span>
-                </label>
-              </div>
               {abcClassActive && (
                 <label>
                   ABC Sinifi
