@@ -1127,6 +1127,22 @@ export interface AccountMappingRule {
   isActive?: boolean
 }
 
+/** bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153 Hesap
+ * Yönlendirmesi). {@link AccountMappingRule} İLE AYNI desen, farkı `partyType` yerine `baseCode`
+ * (hangi hesap rolü - "600"/"621"/"153") taşıması. */
+export interface ProductAccountMapping {
+  id?: number
+  dimensionType: 'URUN' | 'URUN_KATEGORISI'
+  dimensionValueId: number
+  /** Salt-okunur: ürün/kategori adı. */
+  dimensionValueLabel?: string
+  baseCode: '600' | '621' | '153'
+  targetAccountCode: string
+  /** Salt-okunur: hedef hesabın hesap planındaki adı. */
+  targetAccountName?: string
+  isActive?: boolean
+}
+
 /** bkz. "Hesap Eşleştirme Kuralları" - KDV Oranı × Taban Bazlı Hesap Yönlendirmesi. */
 export interface VatRateAccountMapping {
   id?: number

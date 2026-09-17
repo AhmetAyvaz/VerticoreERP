@@ -343,6 +343,8 @@ public class MenuService {
             // bkz. aynı desen - Kasa/Banka/POS kartlarının accountCode'unu toplu görüntüler/
             // düzenler (CashBankAccountController'daki AYNI alan/uç, kartla senkron).
             MenuEntryDefinition.always("/accounting/setup/cash-bank-account-mappings", "Banka/Kasa Hesap Bağlantısı", "ACCOUNTING"),
+            // bkz. PROGRESS madde 235 - aynı desen, Ürün/Ürün Kategorisi × 600/621/153.
+            MenuEntryDefinition.always("/accounting/setup/product-account-mappings", "Stok Hesap Bağlantısı", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:

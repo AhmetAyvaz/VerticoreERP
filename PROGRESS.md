@@ -6077,6 +6077,81 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     doğru form değeri ataması ve menü konumlanması (taşma yok) doğrulandı. Backend değişmedi
     (saf frontend), backend testi gerekmedi.
 
+- [x] **madde 235 — Stok Hesap Bağlantısı (Ürün/Ürün Kategorisi × 600/621/153 Hesap
+      Yönlendirmesi)** — **KAPANDI**.
+  - **Özet**: kullanıcı "Cari Hesap Bağlantısı"/"Vergi Hesap Bağlantısı"/"Banka-Kasa Hesap
+    Bağlantısı" ("Hesap Eşleştirme Kuralları" ailesi) ile AYNI yapıyı Stok/Ürün tarafında da
+    istedi - belirli bir ÜRÜN ya da ÜRÜN KATEGORİSİ, satış/alış otomatik yevmiye kayıtlarında
+    kullanılan varsayılan hesapları (600 Satış Geliri / 621 STMM Gider / 153 Stok - KULLANICI
+    onayıyla üçü birden) override edebilsin, hem satış hem alış tarafında (yine kullanıcı
+    onayıyla). Cari/Ürün 2 boyutlu model (madde 225-229'da "sonraki iş" diye ertelenmiş FAZ 2).
+  - **Tasarım kararı**: `VatRateAccountRouter`/`VatBreakdownLine` (KDV oranı motoru) HİÇ
+    değiştirilmedi - ÖTV/Cari deseniyle AYNI, ÜÇÜNCÜ PARALEL bir router (`ProductAccountRouter`)
+    eklendi, yeni `{PRODUCT_SUBACCOUNT_600/621/153}` token'larıyla `PostingRuleEngine
+    .resolveLine()`'da ayrı dispatch edilir. Ürün/kategori kırılımı boşsa (kapsam dışı akışlar)
+    ya da hiçbir override tanımlı değilse (varsayılan, %99 durum) `VatRateAccountRouter
+    .resolveAccountForBaseAndRate`'e AYNEN delege eder - davranış BUGÜNKÜYLE BİREBİR AYNI kalır,
+    ayrı bir "eski davranış" kod yolu YAZILMADI (router'ın kendisi garantiliyor).
+  - **Backend**: yeni tablo `product_account_mappings` (V202, `dimensionType` URUN/
+    URUN_KATEGORISI × `baseCode` "600"/"621"/"153" × `targetAccountCode`, Cari'nin
+    `AccountMappingRule`'ı İLE AYNI polimorfik `dimensionValueId` deseni) + CRUD (`ProductAccount
+    MappingService/Controller/Dto`, `/api/accounting/product-account-mappings`) +
+    `ProductAccountMappingResolverService` (önce ürün-özel, yoksa kategori-özel, o da yoksa
+    `null` - Cari resolver İLE AYNI iskelet, kategori HİYERARŞİSİ yürünmez, yalnızca doğrudan
+    `categoryId`). Yeni `engine/ProductAccountRouter.java` + `ProductAccountBreakdownLine`
+    (record, kalem-bazlı GRUPLANMAMIŞ) + `token/ProductSubAccountToken.java`. `PostingContext`'e
+    yeni `productAccountBreakdown` alanı (`vatBreakdown`/`specialTaxBreakdown` İLE AYNI desen,
+    `@Builder.Default` boş liste - geriye tam uyumlu); `specialTaxBreakdown` İLE AYNI BİLİNÇLİ
+    sınır: TRY dışı belgelerde bu liste `JournalPostingService`'te ÇEVRİLMEZ (vatBreakdown'IN
+    AKSİNE) - ÖTV'nin zaten kabul edilmiş sınırıyla tutarlı, dar ve bilinen.
+  - **Satış/Alış entegrasyonu**: `SalesInvoiceService`/`PurchaseInvoiceService`'e `vatBreakdownOf`/
+    `cogsBreakdownOf`'un YANINA (mevcut metodlar dokunulmadan) paralel `productAccountBreakdownOf`/
+    `productCogsBreakdownOf` + N+1 önleyen toplu `categoryByProductId` eklendi; SADECE 6
+    PostingEventType'a (`SALES_INVOICE_APPROVED/CANCELLED`, `COGS_POSTED/CANCELLED`,
+    `PURCHASE_INVOICE_APPROVED/CANCELLED`) `.productAccountBreakdown(...)` bağlandı - `PROMO_GIFT_
+    COGS_*` (631, hediye), İade, KDV Tevkifatı akışları BİLİNÇLİ olarak dokunulmadı (kullanıcının
+    onayladığı kapsam dışı). Migration `V203` (V133/V74 İLE AYNI scoped-UPDATE deseni, yalnızca bu
+    6 event type'a ait `posting_rule_lines` satırları) `{VAT_SUBACCOUNT_600/153}` → `{PRODUCT_
+    SUBACCOUNT_600/153}` + `621.01` literal → `{PRODUCT_SUBACCOUNT_621}` (V107'den beri İLK KEZ
+    621 dinamik token'a çevrildi - hiçbir şirketin hesap planında `621.01` dışında bir 621.xx
+    olmadığı doğrulandığından, formül fallback'inin TEK ulaşılabilir sonucu zaten `621.01` - sıfır
+    davranış-değişikliği riski).
+  - **Frontend**: yeni `ProductAccountMappingsPage.tsx` (`AccountMappingRuleListPage.tsx`'in
+    DataTable+Modal+"+ Yeni Eşleştirme" iskeleti; "Boyut Tipi" (Ürün/Ürün Kategorisi) + "Hesap
+    Rolü" (600/621/153) toggle'ları, Ürün seçimi madde 234'ün `LookupField`+
+    `productLookupColumns`'ını DOĞRUDAN yeniden kullanır, Kategori `SearchableSelect`, hedef hesap
+    `AccountOrTokenPicker`). Route `accounting/setup/product-account-mappings` (App.tsx) + menü
+    girişi "Stok Hesap Bağlantısı" (MenuService.java, ACCOUNTING > Kurulum, 3 mevcut Hesap
+    Bağlantısı girişinin yanına) + `postingRuleConstants.ts`'e 3 yeni `{PRODUCT_SUBACCOUNT_*}`
+    token açıklaması (Yevmiye Otomasyonu "Sistem Değişkenleri" picker'ı için).
+  - **Test**: yeni `ProductAccountMappingPostingIntegrationTest.java` (6 senaryo, gerçek
+    PostgreSQL'e karşı, tam Satış/Alış Faturası yaşam döngüsü) - eşleştirmesiz regresyon
+    (KDV-oranı formülü aynen), karışık faturada tek ürün override'lı, kategori fallback'i,
+    **EN KRİTİK**: 621/153 override'lı COGS_POSTED + COGS_CANCELLED reversal simetrisi
+    (override hesaplarına AYNI tutar, ters taraf), Alış Faturası 153 stok girişi override'ı,
+    geçersiz hedef hesap kodunun güvenli KDV-oranı fallback'i (log.warn) - hepsi yeşil. Tam
+    suite `mvn -o clean test`: 744 test, 2 hata - ikisi de bu işten TAMAMEN bağımsız, paylaşılan
+    geliştirme veritabanının önceden var olan durumuyla ilgili (`ParameterCatalogConsistencyTest`
+    - FX_RATE_POLICY/INV_ALLOW_NEGATIVE_STOCK katalog-DB uyuşmazlığı; `SourceDocumentServiceF2Test
+    .crossCurrencyPurchaseOrder...` - alakasız bir satın alma siparişi kur testi) - madde 235'in
+    dokunduğu HİÇBİR dosyayla ilgisi yok, 621/153/600 ile dolaylı ilişkili mevcut testler
+    (`Madde133CostEngineTest`, `SalesInvoiceApprovalIntegrationTest`, `PartyAccountOverride
+    PostingIntegrationTest`, `PurchaseInvoiceForeignCurrencyCostTest`, `Madde189PurchaseInvoice
+    CancelLotTest`) TEK TEK doğrulandı, hepsi yeşil (regresyon YOK). Frontend `npx tsc --noEmit` +
+    `npm run build` temiz. Canlı tarayıcı doğrulaması: yeni sayfa doğru route/menü/breadcrumb'ta
+    açıldı, "+ Yeni Eşleştirme" modalı Boyut Tipi/Hesap Rolü/Ürün/Hedef Hesap alanlarıyla doğru
+    render edildi, Ürün `LookupField` dropdown'ı 3 kolonlu (Stok Kodu/Ürün Adı/Birim) gerçek ürün
+    verisiyle açıldı; DataTable liste görünümü (ürün adı/hesap rolü etiketi/hedef hesap adı/durum
+    rozeti çözümlemesi dahil) gerçek backend'e karşı bir kayıtla doğrulandı - bu oturumda tarayıcı
+    otomasyonunda tekrarlanan bir tıklama/ekran-görüntüsü gecikme sorunu (CDP zaman aşımı, zaten
+    kanıtlanmış Cari Hesap Bağlantısı sayfasında da AYNI şekilde gözlendi - kod kaynaklı değil)
+    yüzünden dropdown satır-seçimi ve durum-değiştirme tıklamaları tarayıcıda uçtan uca
+    TAMAMLANAMADI; bu adımlar YERİNE gerçek backend'e karşı çalışan 6 entegrasyon testiyle (yukarı
+    bakınız) daha sıkı biçimde doğrulandı.
+  - **Kapsam Dışı**: `PROMO_GIFT_COGS_POSTED/CANCELLED` (631, hediye), İade/Return akışları, KDV
+    Tevkifatı event'leri, kategori hiyerarşisi (yalnızca doğrudan kategori), 391/191/610
+    hesapları.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

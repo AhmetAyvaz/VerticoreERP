@@ -197,6 +197,12 @@ export const ACCOUNT_TOKENS: { code: string; label: string }[] = [
   { code: '{VAT_SUBACCOUNT_191}', label: 'İndirilecek KDV — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (191.xx)' },
   { code: '{VAT_SUBACCOUNT_610}', label: 'Satıştan İadeler KDV\'si — Otomatik, Vergi Hesap Bağlantısı\'ndan orana göre ayarlanır (610.xx)' },
   { code: '{SPECIAL_TAX_SUBACCOUNT_360}', label: 'ÖTV/ÖİV Karşılığı Borçlar — Otomatik, Vergi Hesap Bağlantısı\'ndaki ÖTV tanımına göre ayarlanır, varsayılan 360.05' },
+  // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı": belgenin kalemlerindeki ürün/ürün
+  // kategorisine göre motor otomatik böler (tanımlı override yoksa KDV oranına göre yukarıdaki
+  // {VAT_SUBACCOUNT_*} formülüne/override'ına düşer - davranış AYNI kalır).
+  { code: '{PRODUCT_SUBACCOUNT_600}', label: 'Yurtiçi Satışlar — Otomatik, Stok Hesap Bağlantısı\'ndan ürün/kategoriye göre ayarlanır (yoksa KDV oranına göre 600.xx)' },
+  { code: '{PRODUCT_SUBACCOUNT_621}', label: 'Satılan Ticari Mallar Maliyeti (STMM) — Otomatik, Stok Hesap Bağlantısı\'ndan ürün/kategoriye göre ayarlanır' },
+  { code: '{PRODUCT_SUBACCOUNT_153}', label: 'Ticari Mallar — Otomatik, Stok Hesap Bağlantısı\'ndan ürün/kategoriye göre ayarlanır (yoksa KDV oranına göre 153.xx)' },
 ]
 
 /** bkz. GÖREV bölüm 3.D "Bakiye Dengesi ve Matematiksel Doğrulama" - her `AmountBasis`in
