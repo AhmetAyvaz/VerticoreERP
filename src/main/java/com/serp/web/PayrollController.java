@@ -1,18 +1,22 @@
 package com.serp.web;
 
+import com.serp.domain.company.Company;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.PayrollItemDefinition;
 import com.serp.domain.hr.PayrollLine;
 import com.serp.domain.hr.PayrollLineItem;
 import com.serp.domain.hr.PayrollPeriod;
+import com.serp.repository.CompanyRepository;
 import com.serp.repository.EmployeeRepository;
 import com.serp.repository.PayrollItemDefinitionRepository;
 import com.serp.repository.PayrollLineItemRepository;
 import com.serp.repository.PayrollLineRepository;
+import com.serp.repository.PayrollPeriodRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.PayrollService;
 import com.serp.web.dto.hr.PayrollLineDto;
 import com.serp.web.dto.hr.PayrollLineItemDto;
+import com.serp.web.dto.hr.PayrollPayslipDto;
 import com.serp.web.dto.hr.PayrollPeriodDto;
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,18 +34,24 @@ public class PayrollController {
     private final EmployeeRepository employeeRepository;
     private final PayrollLineItemRepository payrollLineItemRepository;
     private final PayrollItemDefinitionRepository payrollItemDefinitionRepository;
+    private final PayrollPeriodRepository payrollPeriodRepository;
+    private final CompanyRepository companyRepository;
 
     public PayrollController(
             PayrollService payrollService,
             PayrollLineRepository payrollLineRepository,
             EmployeeRepository employeeRepository,
             PayrollLineItemRepository payrollLineItemRepository,
-            PayrollItemDefinitionRepository payrollItemDefinitionRepository) {
+            PayrollItemDefinitionRepository payrollItemDefinitionRepository,
+            PayrollPeriodRepository payrollPeriodRepository,
+            CompanyRepository companyRepository) {
         this.payrollService = payrollService;
         this.payrollLineRepository = payrollLineRepository;
         this.employeeRepository = employeeRepository;
         this.payrollLineItemRepository = payrollLineItemRepository;
         this.payrollItemDefinitionRepository = payrollItemDefinitionRepository;
+        this.payrollPeriodRepository = payrollPeriodRepository;
+        this.companyRepository = companyRepository;
     }
 
     @GetMapping("/periods")
@@ -101,6 +111,40 @@ public class PayrollController {
         Long companyId = CurrentUser.get().companyId();
         PayrollLine line = payrollService.removeLineItem(companyId, id);
         return toLineDto(line, employeeLookup(companyId));
+    }
+
+    /** bkz. PROGRESS madde 237 FAZ 4 - Kişi bazlı Bordro Fişi (kullanıcının 2026-09-17
+     * mesajında kapsama eklediği 4. sayfa). */
+    @GetMapping("/lines/{id}/payslip")
+    public PayrollPayslipDto getPayslip(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        PayrollLine line = payrollLineRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Bordro satırı bulunamadı: id=" + id));
+        PayrollPeriod period = payrollPeriodRepository.findById(line.getPayrollPeriodId())
+                .orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + line.getPayrollPeriodId()));
+        if (!companyId.equals(period.getCompanyId())) {
+            throw new IllegalArgumentException("Bordro satırı bulunamadı: id=" + id);
+        }
+        Employee employee = employeeRepository.findById(line.getEmployeeId())
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + line.getEmployeeId()));
+        Company company = companyRepository.findById(companyId).orElse(null);
+
+        PayrollPayslipDto dto = new PayrollPayslipDto();
+        dto.setCompanyName(company == null ? null : company.getName());
+        dto.setCompanyTaxNumber(company == null ? null : company.getTaxNumber());
+        dto.setCompanyTaxOffice(company == null ? null : company.getTaxOffice());
+        dto.setCompanyAddress(company == null ? null : company.getAddress());
+        dto.setEmployeeFullName(employee.getFullName());
+        dto.setEmployeeTckn(employee.getTckn());
+        dto.setEmployeePersonnelNo(employee.getPersonnelNo());
+        dto.setEmployeeDepartment(employee.getDepartment());
+        dto.setEmployeeJobTitle(employee.getJobTitle());
+        dto.setEmployeeHireDate(employee.getHireDate());
+        dto.setEmployeeSgkRegistrationNo(employee.getSgkRegistrationNo());
+        dto.setPeriodYear(period.getPeriodYear());
+        dto.setPeriodMonth(period.getPeriodMonth());
+        dto.setLine(toLineDto(line, Map.of(employee.getId(), employee)));
+        return dto;
     }
 
     /** bkz. GÖREV bölüm 3.C "[⚡ Finansa Tahakkuk Ettir] Buton Mimarisi". */
