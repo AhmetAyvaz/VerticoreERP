@@ -98,6 +98,7 @@ import { EmploymentTypesPage } from './pages/hr/setup/EmploymentTypesPage'
 import { LeaveTypesPage } from './pages/hr/setup/LeaveTypesPage'
 import { LeaveTypeRulesPage } from './pages/hr/setup/LeaveTypeRulesPage'
 import { PayrollParametersPage } from './pages/hr/setup/PayrollParametersPage'
+import { PayrollItemDefinitionsPage } from './pages/hr/setup/PayrollItemDefinitionsPage'
 import { ProfitLossStatementPage } from './pages/reports/ProfitLossStatementPage'
 import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
@@ -310,6 +311,7 @@ function App() {
           <Route path="hr/setup/leave-types" element={<LeaveTypesPage />} />
           <Route path="hr/setup/leave-type-rules" element={<LeaveTypeRulesPage />} />
           <Route path="hr/setup/payroll-parameters" element={<PayrollParametersPage />} />
+          <Route path="hr/setup/payroll-item-definitions" element={<PayrollItemDefinitionsPage />} />
           <Route path="accounting/reports/trial-balance" element={<TrialBalancePage />} />
           <Route path="accounting/reports/balance-sheet" element={<BalanceSheetPage />} />
           <Route path="accounting/reports/income-statement" element={<IncomeStatementPage />} />

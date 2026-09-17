@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { PayrollAttendanceDay, PayrollLine, PayrollPeriod } from '../../api/types'
-import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Printer, RefreshCw, TrendingUp, Wallet, Zap } from 'lucide-react'
+import type { PayrollAttendanceDay, PayrollItemDefinition, PayrollLine, PayrollPeriod } from '../../api/types'
+import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Plus, Printer, RefreshCw, Trash2, TrendingUp, Wallet, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -31,6 +31,11 @@ export function PayrollPeriodDetailPage() {
   // GİRİLMİŞ olduğu (PayrollAttendancePage.tsx'in KENDİ "tümünü çek, client-side filtrele"
   // deseniyle AYNI - ayrı bir backend uç noktası GEREKMEDİ).
   const [attendedEmployeeIds, setAttendedEmployeeIds] = useState<Set<number>>(new Set())
+  // bkz. PROGRESS madde 237 FAZ 3 - satır-detay modalındaki "Kalem Ekle" dropdown'ını besler.
+  const [itemDefinitions, setItemDefinitions] = useState<PayrollItemDefinition[]>([])
+  useEffect(() => {
+    apiClient.get<PayrollItemDefinition[]>('/api/hr/payroll/item-definitions/active').then((res) => setItemDefinitions(res.data)).catch(() => {})
+  }, [])
 
   const load = () => {
     setLoading(true)
@@ -234,10 +239,15 @@ export function PayrollPeriodDetailPage() {
           locked={locked}
           attendanceEntered={attendedEmployeeIds.has(editingLine.employeeId)}
           periodId={period.id!}
+          itemDefinitions={itemDefinitions}
           onClose={() => setEditingLine(null)}
           onSaved={(updated) => {
             setPeriod((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === updated.id ? updated : l)) } : prev))
             setEditingLine(null)
+          }}
+          onItemsChanged={(updated) => {
+            setPeriod((prev) => (prev ? { ...prev, lines: prev.lines?.map((l) => (l.id === updated.id ? updated : l)) } : prev))
+            setEditingLine(updated)
           }}
         />
       )}
@@ -250,15 +260,19 @@ function PayrollLineDetailModal({
   locked,
   attendanceEntered,
   periodId,
+  itemDefinitions,
   onClose,
   onSaved,
+  onItemsChanged,
 }: {
   line: PayrollLine
   locked: boolean
   attendanceEntered: boolean
   periodId: number
+  itemDefinitions: PayrollItemDefinition[]
   onClose: () => void
   onSaved: (updated: PayrollLine) => void
+  onItemsChanged: (updated: PayrollLine) => void
 }) {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
@@ -268,6 +282,47 @@ function PayrollLineDetailModal({
   const [garnishmentDeduction, setGarnishmentDeduction] = useState(line.garnishmentDeduction ?? 0)
   const [advanceDeduction, setAdvanceDeduction] = useState(line.advanceDeduction)
   const [saving, setSaving] = useState(false)
+
+  // bkz. PROGRESS madde 237 FAZ 3 - "Kalem Ekle": eklenen/silinen kalem satırı anında yansıtmak
+  // için tam bir "Kaydet" akışı GEREKMEZ - onSaved (modalı kapatan) yerine bu satırın kendi
+  // içindeki `line` prop'unu güncelleyen ayrı bir yol kullanılır (bkz. PayrollPeriodDetailPage
+  // içindeki onItemsChanged).
+  const [newItemDefId, setNewItemDefId] = useState<number | ''>('')
+  const [newItemAmount, setNewItemAmount] = useState<number>(0)
+  const [addingItem, setAddingItem] = useState(false)
+
+  const addItem = async () => {
+    if (!newItemDefId || newItemAmount <= 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kalem ve tutar (sıfırdan büyük) zorunludur' })
+      return
+    }
+    setAddingItem(true)
+    try {
+      const res = await apiClient.post<PayrollLine>(`/api/hr/payroll/lines/${line.id}/items`, {
+        itemDefinitionId: newItemDefId, amount: newItemAmount,
+      })
+      onItemsChanged(res.data)
+      setNewItemDefId('')
+      setNewItemAmount(0)
+      showNotification({ type: 'success', title: 'Eklendi', message: 'Kalem bordro satırına eklendi.' })
+    } catch (err) {
+      const e2 = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Eklenemedi', message: e2.response?.data?.message ?? 'Kalem eklenemedi' })
+    } finally {
+      setAddingItem(false)
+    }
+  }
+
+  const removeItem = async (itemId: number) => {
+    try {
+      const res = await apiClient.delete<PayrollLine>(`/api/hr/payroll/line-items/${itemId}`)
+      onItemsChanged(res.data)
+      showNotification({ type: 'success', title: 'Kaldırıldı', message: 'Kalem bordro satırından kaldırıldı.' })
+    } catch (err) {
+      const e2 = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaldırılamadı', message: e2.response?.data?.message ?? 'Kalem kaldırılamadı' })
+    }
+  }
 
   const incomeTaxNet = Math.max(0, (line.incomeTax ?? 0) - (line.minwageIncomeTaxExemption ?? 0))
   const stampTaxNet = Math.max(0, (line.stampTax ?? 0) - (line.minwageStampTaxExemption ?? 0))
@@ -304,6 +359,64 @@ function PayrollLineDetailModal({
           <CalendarClock size={14} /> Puantajı Gör / Düzenle
         </button>
       </div>
+
+      <h4 style={{ marginTop: 0 }}>Kalemler (Dinamik Kazanç/Kesinti)</h4>
+      {(line.items?.length ?? 0) > 0 && (
+        <table style={{ marginTop: 0, marginBottom: 'var(--space-2)' }}>
+          <thead>
+            <tr>
+              <th>Kalem</th>
+              <th style={{ textAlign: 'right' }}>Tutar</th>
+              <th style={{ textAlign: 'right' }}>Vergiye Tabi</th>
+              <th style={{ textAlign: 'right' }}>İstisna</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {line.items!.map((it) => (
+              <tr key={it.id}>
+                <td>{it.itemDefinitionName ?? `#${it.itemDefinitionId}`} <span className="form-hint">({it.itemType === 'DEDUCTION' ? 'Kesinti' : 'Kazanç'})</span></td>
+                <td style={{ textAlign: 'right' }}>{formatMoney(it.amount)}</td>
+                <td style={{ textAlign: 'right' }}>{formatMoney(it.taxableAmount ?? 0)}</td>
+                <td style={{ textAlign: 'right' }}>{formatMoney(it.exemptAmount ?? 0)}</td>
+                <td style={{ textAlign: 'right' }}>
+                  {!locked && (
+                    <button type="button" className="icon-btn icon-btn-danger" title="Kaldır" onClick={() => removeItem(it.id!)}>
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!locked && (
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginBottom: 'var(--space-3)' }}>
+          <label style={{ flex: 2 }}>
+            Kalem
+            <select value={newItemDefId} onChange={(e) => setNewItemDefId(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Seçin...</option>
+              {itemDefinitions.map((d) => (
+                <option key={d.id} value={d.id}>{d.name} ({d.itemType === 'DEDUCTION' ? 'Kesinti' : 'Kazanç'})</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flex: 1 }}>
+            Tutar
+            <input type="number" step="0.01" value={newItemAmount || ''} onChange={(e) => setNewItemAmount(Number(e.target.value))} />
+          </label>
+          <button type="button" className="btn btn-secondary" disabled={addingItem} onClick={addItem}>
+            <Plus size={14} /> Ekle
+          </button>
+        </div>
+      )}
+      {itemDefinitions.length === 0 && (
+        <p className="form-hint" style={{ marginTop: 0 }}>
+          Henüz tanımlı bir bordro kalemi yok - İK &gt; Kurulum &gt; Bordro Kalem Tanımları'ndan yeni bir tip ekleyebilirsiniz.
+        </p>
+      )}
+
       <form onSubmit={onSubmit}>
         <h4 style={{ marginTop: 0 }}>Girdiler {locked && '(Kilitli - Tahakkuk Etmiş Dönem)'}</h4>
         <div className="form-grid-3">

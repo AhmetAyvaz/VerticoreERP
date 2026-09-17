@@ -35,6 +35,7 @@ import {
   Link2,
   ListChecks,
   ListOrdered,
+  ListPlus,
   ListTree,
   Mail,
   MapPinned,
@@ -192,6 +193,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/setup/leave-types': Palmtree,
   '/hr/setup/leave-type-rules': CalendarCheck,
   '/hr/setup/payroll-parameters': SlidersHorizontal,
+  '/hr/setup/payroll-item-definitions': ListPlus,
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
   // REFACTORING" bölüm 9.
   '/users': Users,
@@ -351,6 +353,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/hr/setup/leave-types',
   '/hr/setup/leave-type-rules',
   '/hr/setup/payroll-parameters',
+  '/hr/setup/payroll-item-definitions',
   '/accounting/reports/trial-balance',
   '/accounting/reports/balance-sheet',
   '/accounting/reports/income-statement',

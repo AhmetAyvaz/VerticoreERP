@@ -2234,6 +2234,34 @@ export interface PayrollLine {
   mealAllowance?: number
   transportAllowance?: number
   sgkIncentiveAmount?: number
+  // bkz. PROGRESS madde 237 FAZ 3 - Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi.
+  items?: PayrollLineItem[]
+}
+
+/** bkz. PROGRESS madde 237 FAZ 3 - "Bordro Kalem Tanımları" (Kurulum, /hr/setup/
+ * payroll-item-definitions): yeni bir yardım/ikramiye/kesinti TİPİ koda dokunmadan tanımlanır. */
+export interface PayrollItemDefinition {
+  id?: number
+  code: string
+  name: string
+  itemType: 'EARNING' | 'DEDUCTION'
+  taxTreatment: 'TAXABLE' | 'FULLY_EXEMPT' | 'EXEMPT_WITH_DAILY_CAP'
+  exemptDailyCapParamKey?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
+/** bkz. PayrollItemDefinition - bir bordro satırına eklenmiş somut kalem. */
+export interface PayrollLineItem {
+  id?: number
+  payrollLineId?: number
+  itemDefinitionId: number
+  itemDefinitionName?: string
+  itemType?: 'EARNING' | 'DEDUCTION'
+  amount: number
+  taxableAmount?: number
+  exemptAmount?: number
+  note?: string | null
 }
 
 /** bkz. PROGRESS madde 132 FAZ A ([TC-PUANTAJ-001]) - aylık puantaj günü. */
