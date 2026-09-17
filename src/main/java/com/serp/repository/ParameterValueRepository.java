@@ -28,10 +28,18 @@ public interface ParameterValueRepository extends JpaRepository<ParameterValue, 
     /**
      * bkz. test.md FP-01 FAZ 3 - Yıl-Bazlı Bordro Parametreleri ekranı: COMPANY kapsamlı, prefix'e
      * uyan tüm dilimler (eski {@code payroll_parameter_versions} listesinin karşılığı).
-     */
+     *
+     * <p>bkz. UI Standardizasyon turu - canlı doğrulamada bulunan bulgu: Hibernate 6, JPQL'de
+     * ESCAPE belirtilmeyen HER {@code LIKE} ifadesine otomatik olarak {@code ESCAPE ''} (boş
+     * escape) ekliyor - bu, PostgreSQL'in VARSAYILAN backslash-escape davranışını (ESCAPE
+     * belirtilmese bile geçerli olan) etkisiz kılıyor, dolayısıyla {@code "HR\\_%"} deseni
+     * ASLA eşleşmiyordu (kaçış karakteri olmadan `_` yine tek-karakter joker olduğundan pratikte
+     * zararsız, ama niyet net olsun diye açıkça escape edilir). Açık {@code ESCAPE '\'} eklenerek
+     * düzeltildi - bu ekran daha önce hiçbir zaman veri göstermiyordu (madde 235 sonrası UI
+     * Standardizasyon turunda, "Yıl-Bazlı Bordro Parametreleri" madde 6 canlı testinde bulundu). */
     @Query("SELECT v FROM ParameterValue v WHERE v.companyId = :companyId AND v.scopeType = "
             + "com.serp.domain.parameter.catalog.ScopeType.COMPANY AND v.scopeId IS NULL "
-            + "AND v.paramKey LIKE :prefix ORDER BY v.paramKey ASC, v.validFrom ASC")
+            + "AND v.paramKey LIKE :prefix ESCAPE '\\' ORDER BY v.paramKey ASC, v.validFrom ASC")
     List<ParameterValue> findCompanyScopedByPrefix(@Param("companyId") Long companyId, @Param("prefix") String prefix);
 
     @Query("SELECT v FROM ParameterValue v WHERE v.companyId = :companyId AND v.paramKey = :key "
