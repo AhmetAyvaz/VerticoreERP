@@ -6216,6 +6216,50 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     tamamlandı - önceki turdaki gibi testi teste devretme GEREKMEDİ): her modal aç/doldur/kaydet/
     listede-görün/düzenle/sil döngüsü gerçek veriyle çalıştırıldı, test kayıtları sonra temizlendi.
 
+- [x] **madde 237 — İK Modülü Komple Ele Alış, FAZ 1: Bordro Dönemleri (liste) + Dönem Detayı
+      Sayfa Bölünmesi** — **KAPANDI**. Devir/plan hafızası `hr-module-comprehensive-overhaul-
+      plan.md`'de (5 fazlı yol haritası, kullanıcı "hiç onay almadan tüm fazları sırasıyla bitir"
+      dedi - her faz sonunda test+Chrome doğrulama+commit ZORUNLU, onay BEKLENMEZ).
+  - **Özet**: eskiden `PayrollPage.tsx` tek başına hem dönem seçici + 4 KPI kart + 16 kolonlu
+    (her hücresi kendi başına `PUT` atan) canlı-düzenlenebilir dev bir tablo + "Geçmiş Dönemler"
+    listesini üst üste yığıyordu. Fatura Listesi'yle AYNI liste+detay-sayfası desenine bölündü.
+  - **Liste sayfası** (`PayrollPage.tsx`, route değişmedi `/hr/operations/payroll`): artık SADECE
+    `PayrollPeriod` kayıtlarının DataTable'ı (Dönem·Durum·Personel Sayısı·Toplam İşveren
+    Maliyeti·Ödenecek Net·Tahakkuk Tarihi - toplamlar `GET /periods`'ın zaten embed ettiği
+    `lines`'tan client-side hesaplanır, yeni backend endpoint GEREKMEDİ). "+ Yeni Dönem Oluştur"
+    modalı (Yıl/Ay) - seçilen (yıl,ay) için zaten bir kayıt varsa API'ye HİÇ gitmeden doğrudan
+    açar (backend'in `generatePeriod`'u POSTED_TO_FINANCE dönemde hata fırlatır - bu kontrol
+    sayesinde o hata yoluna hiç girilmez), yoksa `generatePeriod` çağırıp oluşturulan id'ye gider.
+    Dönem hücresi Fatura No'yla AYNI `doc-number-badge` tıklanabilir rozet deseninde.
+  - **Yeni Dönem Detayı sayfası** (`PayrollPeriodDetailPage.tsx`, YENİ route `/hr/operations/
+    payroll/:periodId` - Personel Formu'nun `:id/edit` deseniyle AYNI, sidebar'a/`AppLayout.tsx
+    IMPLEMENTED_ROUTES`'a EKLENMEDİ çünkü yalnızca liste sayfasından navigasyonla ulaşılıyor,
+    tıpkı o formun kendisi gibi): 4 KPI kart + aksiyon butonları (Listeye Dön/Yenile/Finansa
+    Tahakkuk Ettir/Excel/Banka EFT/PDF) hep burada; alttaki tablo artık 16 değil 5 KİLİT kolon
+    (Personel/Departman/Brüt/Ödenecek Net/İşveren Maliyeti), satır kalem ikonuna tıklayınca AÇIK
+    bir `Kaydet` butonlu modal açılır (5 düzenlenebilir girdi: FM%50/FM%100/Prim-İkramiye/İcra/
+    Avans - eskiyle BİREBİR aynı 5 alan, yeni alan EKLENMEDİ) - artık hiçbir tuş vuruşu kendi
+    başına sessizce bordro rakamı değiştirmiyor.
+  - **Canlı denetimde bulunan bulgu**: `mealAllowance`/`transportAllowance`/`sgkIncentiveAmount`
+    motor tarafında (`PayrollService#recalculateLine`) ZATEN tam hesaplanıyordu ama
+    `PayrollLineDto`'ya HİÇ kopyalanmadığından (ne `PayrollLineDto.java` alan tanımı ne
+    `PayrollController#toLineDto` ataması vardı) frontend'e ULAŞMIYORDU - `PayrollLine` TS
+    arayüzünde bile yoktu. Üçü de DTO/controller/types.ts'e eklendi, artık satır-detay
+    modalının "Hesaplanan Değerler" bölümünde (Yemek Yardımı/Yol Yardımı/SGK Teşvik Tutarı)
+    görünüyor - motor hep doğruydu, sorun sadece UI'ya hiç açılmamış olmasıydı.
+  - **Backend**: `GET /api/hr/payroll/periods/{id}` yeni uç noktası (Employee `getById` İLE AYNI
+    desen) - Dönem Detayı sayfası artık TÜM dönemleri çekmek yerine tek dönemi yükler.
+    `PayrollService#getPeriod` + `PayrollController#getPeriod`.
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz; `mvn -o clean test` 744 test, 2
+    hata (madde 235/236'dan beri AYNI 2 alakasız, önceden var olan hata). Canlı tarayıcıda tam
+    uçtan-uca doğrulandı: liste sayfası (dönem rozeti/durum/toplamlar) → "+ Yeni Dönem Oluştur"
+    (var olan dönemi API'ye gitmeden direkt açma DAHİL) → Dönem Detayı (KPI/slim tablo/export
+    butonları) → satır kalem ikonu → modal (girdi değiştir → Kaydet → toast + tablo anlık
+    güncellendi, sonra test değişikliği geri alındı) → "Yenile" (yeniden hesaplama) → "Listeye
+    Dön" - hepsi gerçek backend'e karşı çalıştırıldı, tarayıcı otomasyonunda `javascript_tool`
+    ile DOM üzerinden doğrudan tetikleme kullanıldı (bu turda da CDP tıklama gecikmesi gözlendi).
+  - **Sıradaki**: Faz 2 (Puantaj bağlantısı - deep-link + durum göstergesi).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
