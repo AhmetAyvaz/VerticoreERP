@@ -6,7 +6,8 @@ import { Trash2 } from 'lucide-react'
 import { DateField } from '../../components/DateField'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { useMasterData, masterDataValue } from '../../hooks/useMasterData'
 import { useAuth } from '../../auth/AuthContext'
 import { useNotification } from '../../layout/NotificationContext'
@@ -182,12 +183,18 @@ export function PurchaseRequisitionFormPage() {
                 <>
                   <label>
                     Giriş / Hedef Depo <span style={{ color: 'var(--color-danger)' }}> *</span>
-                    <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
-                      <option value="">- Seçiniz -</option>
-                      {warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>{w.warehouseName}</option>
-                      ))}
-                    </select>
+                    <LookupField
+                      options={warehouses}
+                      getId={(w) => w.id!}
+                      columns={warehouseLookupColumns}
+                      getDisplayLabel={warehouseDisplayLabel}
+                      searchText={warehouseSearchText}
+                      value={warehouseId ? Number(warehouseId) : ''}
+                      onChange={(id) => setWarehouseId(String(id))}
+                      disabled={readOnly}
+                      required
+                      placeholder="Depo ara..."
+                    />
                   </label>
                   <label>
                     Talep Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
@@ -226,10 +233,12 @@ export function PurchaseRequisitionFormPage() {
                     return (
                       <tr key={i}>
                         <td>
-                          <SearchableSelect
+                          <LookupField
                             options={products}
                             getId={(x) => x.id!}
-                            getLabel={(x) => `${x.productName}${x.unit ? ` (${x.unit})` : ''}`}
+                            columns={productLookupColumns}
+                            getDisplayLabel={productDisplayLabel}
+                            searchText={productSearchText}
                             value={l.productId ? Number(l.productId) : ''}
                             onChange={(v) => onProduct(i, v)}
                             placeholder="Ürün ara..."

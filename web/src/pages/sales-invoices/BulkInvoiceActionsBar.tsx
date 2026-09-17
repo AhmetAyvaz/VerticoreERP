@@ -2,6 +2,8 @@ import { CheckCircle2, ChevronDown, FileSpreadsheet, Mail, Search, Send, Wallet,
 import { useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Invoice } from '../../api/types'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
@@ -172,14 +174,16 @@ export function BulkInvoiceActionsBar({
             </label>
             <label>
               Kasa/Banka Hesabı
-              <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)}>
-                <option value="">Seçiniz</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.accountName}
-                  </option>
-                ))}
-              </select>
+              <LookupField
+                options={accounts}
+                getId={(a) => a.id!}
+                columns={cashBankAccountLookupColumns}
+                getDisplayLabel={cashBankAccountDisplayLabel}
+                searchText={cashBankAccountSearchText}
+                value={cashBankAccountId ? Number(cashBankAccountId) : ''}
+                onChange={(id) => setCashBankAccountId(String(id))}
+                placeholder="Hesap ara..."
+              />
             </label>
           </div>
           <p className="form-hint">

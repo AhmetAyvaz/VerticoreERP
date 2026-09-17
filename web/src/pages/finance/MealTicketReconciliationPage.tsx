@@ -4,6 +4,8 @@ import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { DateField } from '../../components/DateField'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
 import { useNotification } from '../../layout/NotificationContext'
@@ -192,10 +194,16 @@ export function MealTicketReconciliationPage() {
           <div className="report-toolbar" style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
             <label>
               Hakediş Bankası
-              <select value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value ? Number(e.target.value) : '')}>
-                <option value="">Seçiniz…</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.accountName}</option>)}
-              </select>
+              <LookupField
+                options={accounts}
+                getId={(a) => a.id!}
+                columns={cashBankAccountLookupColumns}
+                getDisplayLabel={cashBankAccountDisplayLabel}
+                searchText={cashBankAccountSearchText}
+                value={bankAccountId}
+                onChange={(id) => setBankAccountId(id)}
+                placeholder="Banka hesabı ara..."
+              />
             </label>
             <button type="button" className="btn btn-primary" onClick={settle} disabled={busy || preview.grossAmount <= 0}>
               <Zap size={14} /> Mutabakat Fişi Kes

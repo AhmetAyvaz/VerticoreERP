@@ -6,6 +6,8 @@ import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
 import { ProductImageGallery, type PendingProductImage } from '../../components/ProductImageGallery'
 import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Unit, Warehouse } from '../../api/types'
@@ -486,14 +488,16 @@ export function ProductFormPage() {
                 </label>
                 <label>
                   Varsayilan Depo
-                  <select value={defaultWarehouseId} onChange={(e) => setDefaultWarehouseId(e.target.value)}>
-                    <option value="">(secilmedi)</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={defaultWarehouseId ? Number(defaultWarehouseId) : ''}
+                    onChange={(id) => setDefaultWarehouseId(String(id))}
+                    placeholder="Depo ara..."
+                  />
                 </label>
                 <label>
                   Fiili Stok

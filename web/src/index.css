@@ -4121,7 +4121,8 @@ tbody tr:last-child td {
   font-size: 0.78rem;
   color: var(--color-text-muted);
 }
-.pos-header-field select {
+.pos-header-field select,
+.pos-header-field .searchable-select {
   min-width: 160px;
 }
 .pos-header-customer {

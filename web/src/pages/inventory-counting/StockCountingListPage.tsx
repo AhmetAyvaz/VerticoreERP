@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { StockCounting, StockCountingSummary, Warehouse } from '../../api/types'
+import { LookupField } from '../../components/LookupField'
+import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 
@@ -173,14 +175,16 @@ export function StockCountingListPage() {
           <div className="form-grid-2">
             <label>
               Depo *
-              <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-                <option value="">Seciniz</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.warehouseName}
-                  </option>
-                ))}
-              </select>
+              <LookupField
+                options={warehouses}
+                getId={(w) => w.id!}
+                columns={warehouseLookupColumns}
+                getDisplayLabel={warehouseDisplayLabel}
+                searchText={warehouseSearchText}
+                value={warehouseId ? Number(warehouseId) : ''}
+                onChange={(id) => setWarehouseId(String(id))}
+                placeholder="Depo ara..."
+              />
             </label>
             <label>
               Ana Sorumlu

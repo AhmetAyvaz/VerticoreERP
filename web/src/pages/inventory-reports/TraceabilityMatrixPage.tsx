@@ -3,7 +3,8 @@ import { GitBranch } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import type { Product } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
 interface Node {
@@ -137,12 +138,14 @@ export function TraceabilityMatrixPage() {
         <div className="report-toolbar">
           <label style={{ minWidth: '18rem' }}>
             Ürün
-            <SearchableSelect
+            <LookupField
               value={productId}
               onChange={(id) => setProductId(id)}
               options={products}
               getId={(p) => p.id ?? 0}
-              getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName ?? ''}`}
+              columns={productLookupColumns}
+              getDisplayLabel={productDisplayLabel}
+              searchText={productSearchText}
               placeholder="Ürün seçiniz…"
             />
           </label>

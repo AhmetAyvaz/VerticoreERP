@@ -16,7 +16,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { LookupField } from '../../components/LookupField'
-import { partyLookupColumns, partyDisplayLabel, partySearchText } from '../../components/lookupColumns'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
@@ -403,10 +403,12 @@ export function AgreementDetailPage() {
                           {r.scopeType === 'ALL_PRODUCTS' ? (
                             <span className="form-hint">Tüm ürünler kapsama dahil</span>
                           ) : r.scopeType === 'PRODUCT' ? (
-                            <SearchableSelect
+                            <LookupField
                               options={products}
                               getId={(p) => p.id!}
-                              getLabel={(p) => `${p.productName}${p.stockCode ? ` (${p.stockCode})` : ''}`}
+                              columns={productLookupColumns}
+                              getDisplayLabel={productDisplayLabel}
+                              searchText={productSearchText}
                               value={r.scopeId ?? ''}
                               onChange={(v) => setRow(r.key, { scopeId: v ? Number(v) : null })}
                               placeholder="Ürün ara..."

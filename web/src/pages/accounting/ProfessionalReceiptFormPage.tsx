@@ -7,6 +7,8 @@ import { todayLocalDate } from '../../utils/date'
 import { formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
 import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 
 /** bkz. "Tüm e-Dönüşüm Modülleri" 2.A - status (iş/muhasebe) + edocumentStatus (e-belge) → 7 statü. */
 function lifecycleLabel(status: string, ed: string): { label: string; cls: string } {
@@ -238,14 +240,16 @@ export function ProfessionalReceiptFormPage() {
             )}
             <label style={{ minWidth: '14rem' }}>
               Ödeme / Muhasebe Hesabı (Kasa/Banka)
-              <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value ? Number(e.target.value) : '')}>
-                <option value="">Seçiniz...</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.accountName}
-                  </option>
-                ))}
-              </select>
+              <LookupField
+                options={accounts}
+                getId={(a) => a.id!}
+                columns={cashBankAccountLookupColumns}
+                getDisplayLabel={cashBankAccountDisplayLabel}
+                searchText={cashBankAccountSearchText}
+                value={cashBankAccountId}
+                onChange={(id) => setCashBankAccountId(id)}
+                placeholder="Hesap ara..."
+              />
             </label>
           </div>
 

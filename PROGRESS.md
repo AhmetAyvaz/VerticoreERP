@@ -6014,54 +6014,68 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     birimi); Kur Politikası'nın olay bazında (yalnızca faturalar için farklı, ödemeler için
     farklı) ayrıştırılması - bilinçli olarak TEK, şirket-geneli bir politika seçildi.
 
-- [ ] **madde 234 — Cari/Ürün/Depo/Kasa-Banka Alanlarında Çok Kolonlu Arama (Lookup Grid)** —
-      **PLANLANDI, KOD YAZILMADI.** Kapsamlı denetim + kullanıcı onayı tamamlandı, detaylar ve
-      tam ekran/kolon listesi `HANDOFF_LOOKUP_GRID_AUDIT.md`'de (proje kök dizini) - bir sonraki
-      oturum/agent işe başlamadan önce o dosyayı OKUMALI.
+- [x] **madde 234 — Cari/Ürün/Depo/Kasa-Banka Alanlarında Çok Kolonlu Arama (Lookup Grid)** —
+      **KAPANDI**. Denetim detayları ve orijinal kolon planı `HANDOFF_LOOKUP_GRID_AUDIT.md`'de
+      (proje kök dizini) korunuyor - referans için, iş bitti.
   - **Özet**: kullanıcı gerçek ERP kullanıcısı gibi ekranları (Fatura/İrsaliye/Sipariş/Teklif/
     Tahsilat-Ödeme vb.) gezdirip denetletti - Cari/Ürün/Depo/Kasa-Banka seçim alanlarının çoğu
     ya düz `<select>` (arama YOK) ya da `SearchableSelect` (arama var ama TEK KOLON, isim
     dışında ayırt edici bilgi yok) - kullanıcı bunları "searchable multi-column lookup
-    grid/autocomplete data grid"e çevirmek istiyor.
-  - **Onaylanan kolon planı**: Cari 4 kolon (Cari Kodu · Ünvan · VKN/TCKN · Güncel Bakiye) ·
+    grid/autocomplete data grid"e çevirmek istedi, sonra "tüm alanlara getir" diyerek TAM
+    kapsamlı uygulamayı onayladı.
+  - **Kolon planı (uygulanan)**: Cari 4 kolon (Cari Kodu · Ünvan · VKN/TCKN · Güncel Bakiye) ·
     Ürün 3 kolon (Stok Kodu · Ürün Adı · Birim - **Birim Fiyat kullanıcı isteğiyle HARİÇ
     TUTULDU**) · Depo 3 kolon (Depo Kodu · Depo Adı · Tip) · Kasa/Banka 3 kolon (Hesap Adı ·
-    Tip · Bakiye) · Muhasebe Hesap Planı (`AccountOrTokenPicker`) zaten yeterli, DOKUNULMAYACAK
-    · Plasiyer/liste filtreleri düşük öncelik, sona bırakılacak.
-  - **Öncelik sırası**: Cari (en yüksek etki, İrsaliye/Satış Fat./Alış Fat./Tahsilat-Ödeme'den
-    başla) → Ürün → Depo → Kasa/Banka.
-  - **İLERLEME (parti 1, DEVAM EDİYOR)**: Yeni paylaşılan bileşen `web/src/components/
-    LookupField.tsx` (SearchableSelect.tsx'in portal/klavye-navigasyon iskeletini temel alır,
-    `getLabel` yerine hizalı `columns` dizisi render eder) + `web/src/components/
-    lookupColumns.tsx` (Cari/Ürün/Depo/Kasa-Banka için tek yerden yönetilen kolon presetleri -
+    Tip · Bakiye) · Muhasebe Hesap Planı (`AccountOrTokenPicker`) ve Plasiyer/Temsilci
+    seçimi BİLİNÇLİ olarak dokunulmadı (zaten yeterli / liste küçük).
+  - **Mimari**: Yeni paylaşılan bileşen `web/src/components/LookupField.tsx`
+    (`SearchableSelect.tsx`'in portal/klavye-navigasyon/pozisyonlama iskeletini BİREBİR temel
+    alır, `getLabel` yerine hizalı `columns` dizisi render eder) + `web/src/components/
+    lookupColumns.tsx` (Cari/Ürün/Depo/Kasa-Banka için TEK yerden yönetilen kolon presetleri -
     `partyLookupColumns`/`productLookupColumns`/`warehouseLookupColumns`/
-    `cashBankAccountLookupColumns`) yazıldı. CSS: `index.css`'e `.lookup-grid-*` sınıfları
-    eklendi (`.searchable-select-menu` ile aynı görsel aile, dış input sarmalayıcı BİLİNÇLİ
-    olarak `.searchable-select` sınıfını PAYLAŞIR - yeni bir sizing kuralı gerekmedi).
-    Dönüştürülen 13 dosya (Cari + bu dosyalarda rastlanan Ürün/Depo/Kasa-Banka alanları da
-    AYNI pasoda birlikte yapıldı): `SalesInvoiceFormPage.tsx` (Cari+Depo+Ürün),
-    `PurchaseInvoiceFormPage.tsx` (Cari+Depo+Ürün), `DeliveryNoteFormPage.tsx` (Cari+Depo+
-    Ürün), `PaymentFormPage.tsx` (Cari + 6 Kasa/Banka alanı: Virman kaynak/hedef, Nakit/
-    Havale/Kredi Kartı/Çek-Senet), `OfferFormPage.tsx` (Cari+Ürün), `OrderFormPage.tsx`
-    (Cari+Depo+Ürün), `PosTerminalPage.tsx` (Müşteri Seç modalı - LookupField portal yerine
-    AYNI `.lookup-grid-*` sınıfları modal içinde doğrudan kullanıldı), `AccountMappingRuleListPage
-    .tsx` (Hesap Eşleştirme Kuralları CARI boyutu - GROUP boyutu bilinçli SearchableSelect'te
-    bırakıldı, kod/VKN/bakiye alanı yok), `JournalEntryForm.tsx` (Yevmiye satırı Cari, 2 adet -
-    Hesap Kodu seçici kapsam dışı bırakıldı), `AgreementDetailPage.tsx` (Anlaşma Cari - GROUP
-    modu bilinçli SearchableSelect'te bırakıldı), `CampaignFormPage.tsx` (2 Cari + 3 Ürün -
-    Kategori/Cari Grubu seçiciler kapsam dışı bırakıldı), `InboundEDocumentsPage.tsx`
-    (Tedarikçi+Depo+Ürün eşleştirme), `StockVoucherFormPage.tsx` (Cari+Ürün+6 Depo alanı -
-    Lokasyon/raf seçiciler kapsam dışı bırakıldı, farklı bir entity). Orijinal denetimde
-    KAÇIRILMIŞ 6 genuine Cari kullanımı bu oturumda ek bir grep taramasıyla bulunup dahil
-    edildi (JournalEntryForm, AgreementDetailPage, CampaignFormPage x2, InboundEDocumentsPage,
-    StockVoucherFormPage). `npx tsc --noEmit` + `npm run build` temiz; tarayıcıda Satış
-    Faturası (Cari/Depo/Ürün üçü birden), Tahsilat/Ödeme (Cari+Kasa) ve POS Terminal modalı
-    canlı doğrulandı (arama, kolon hizası, satır seçimi, tablo-hücresi konumlanması hepsi
-    doğru). **Kalan**: `ProductFormPage.tsx` (Varsayılan Depo), `PurchaseRequisitionFormPage
-    .tsx` (Depo+Ürün), `CashBankAccountFormPage.tsx` (Bağlı Banka Hesabı),
-    `ProfessionalReceiptFormPage.tsx` (Hesap), ve düşük öncelikli liste/filtre ekranları
-    (`SupplierAgingAnalysisPage`/`SupplierPurchaseAnalysisPage`/`AgingAnalysisPage`/
-    `B2bSalesAnalysisPage`/`PosReceiptsPage`/`PaymentListPage` - Cari filtre alanları).
+    `cashBankAccountLookupColumns` + her biri için `...DisplayLabel`/`...SearchText`
+    yardımcıları). CSS: `index.css`'e `.lookup-grid-*` sınıfları eklendi (`.searchable-select-
+    menu` ile aynı görsel aile), dış input sarmalayıcı BİLİNÇLİ olarak `.searchable-select`
+    sınıfını PAYLAŞIR - mevcut TÜM form/tablo bağlamı genişlik/hizalama kuralları otomatik
+    uygulandı, yeni bir sizing kuralı GEREKMEDİ (`.pos-header-field` gibi `select`'e özel
+    birkaç kural için `.searchable-select` eşdeğeri eklendi).
+  - **Kapsam - 29 dosya dönüştürüldü** (Cari + o dosyalarda rastlanan Ürün/Depo/Kasa-Banka
+    alanları AYNI pasoda birlikte yapıldı): ana işlem formları -
+    `SalesInvoiceFormPage.tsx`/`PurchaseInvoiceFormPage.tsx`/`DeliveryNoteFormPage.tsx`/
+    `OrderFormPage.tsx` (Cari+Depo+Ürün), `OfferFormPage.tsx` (Cari+Ürün),
+    `PaymentFormPage.tsx` (Cari + 6 Kasa/Banka alanı: Virman kaynak/hedef, Nakit/Havale/
+    Kredi Kartı/Çek-Senet), `StockVoucherFormPage.tsx` (Cari+Ürün+6 Depo alanı - Lokasyon/raf
+    seçiciler farklı bir entity, kapsam dışı), `PurchaseRequisitionFormPage.tsx` (Depo+Ürün),
+    `InboundEDocumentsPage.tsx` (Tedarikçi+Depo+Ürün eşleştirme); POS - `PosTerminalPage.tsx`
+    (üst araç çubuğu Depo/Kasa-Nakit/Banka-POS + Müşteri Seç modalı - modal `.lookup-grid-*`
+    sınıflarını doğrudan kullanır, "Kasa" [POS register, farklı bir entity] ve modal dışı
+    kalan seçiciler bilinçli hariç), `PosReceiptsPage.tsx` (Gün Sonu modalı Depo); finans -
+    `CashBankAccountFormPage.tsx`, `ProfessionalReceiptFormPage.tsx`, `PaymentListPage.tsx`
+    (Çek/Senet tahsilat bankası), `BulkInvoiceActionsBar.tsx` (toplu tahsilat), `MealTicket
+    ReconciliationPage.tsx`/`MealTicketProviderFormPage.tsx` (Hakediş Bankası); muhasebe -
+    `AccountMappingRuleListPage.tsx` (CARI boyutu - GRUP boyutu bilinçli SearchableSelect'te),
+    `JournalEntryForm.tsx` (Yevmiye satırı Cari x2 - Hesap Kodu seçici kapsam dışı); fiyatlama
+    - `AgreementDetailPage.tsx` (Cari+Ürün - GRUP/Kategori dalları bilinçli SearchableSelect
+    'te), `CampaignFormPage.tsx` (2 Cari + 3 Ürün - Kategori/Cari Grubu kapsam dışı),
+    `PriceListDetailPage.tsx` (Ürün); stok - `ProductFormPage.tsx` (Varsayılan Depo -
+    Kategori kapsam dışı), `TraceabilityMatrixPage.tsx` (Ürün), `StockCountingListPage.tsx`/
+    `WarehouseLocationsPage.tsx` (Depo filtresi). Orijinal denetimde KAÇIRILMIŞ genuine
+    kullanımlar bu oturumda tekrarlı grep taramalarıyla (`<select>`+entity-id deseni,
+    `SearchableSelect`+`options={customers/suppliers/products}` deseni, `.companyName`/
+    `.productName`/`.warehouseName`/`.accountName` yakınında `<select>` deseni) sistematik
+    olarak bulunup dahil edildi - toplamda orijinal 7+1 dosyalık listeden 29 dosyaya çıktı.
+  - **Bilinçli kapsam dışı bırakılanlar**: Muhasebe Hesap Planı (`AccountOrTokenPicker`,
+    zaten yeterli), Plasiyer/Temsilci (liste küçük), Kategori/Cari Grubu/Lokasyon/POS-Register
+    seçiciler (farklı entity'ler, 4 kategoriye girmiyor), `MultiSelectDropdown` kullanan çoklu-
+    seçim depo filtreleri (`CurrentStockStatusPage.tsx`/`ReorderAlertsPage.tsx` - LookupField
+    tek-değerli, mimari olarak uyumsuz), rapor tablolarındaki salt-gösterim Cari/Ürün/Depo
+    kolonları (picker değil).
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` her partiden sonra ve sonda temiz.
+    Tarayıcıda canlı doğrulandı: Satış Faturası (Cari/Depo/Ürün üçü birden, form + tablo-
+    hücresi bağlamı), Tahsilat/Ödeme (Cari+Kasa), POS Terminal (üst araç çubuğu + Müşteri Seç
+    modalı), Fiyat Listesi (Ürün, tablo-hücresi) - hepsinde arama, kolon hizası, satır seçimi,
+    doğru form değeri ataması ve menü konumlanması (taşma yok) doğrulandı. Backend değişmedi
+    (saf frontend), backend testi gerekmedi.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

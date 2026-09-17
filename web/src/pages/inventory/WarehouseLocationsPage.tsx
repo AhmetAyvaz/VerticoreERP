@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { Warehouse, WarehouseLocation } from '../../api/types'
 import { LocationBarcodePrintView } from '../../components/LocationBarcodePrintView'
+import { LookupField } from '../../components/LookupField'
+import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -124,15 +126,16 @@ export function WarehouseLocationsPage() {
         title="Depo Lokasyon Listesi"
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            <select value={whId} onChange={(e) => setWhId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Depo Seçiniz...</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.warehouseName}
-                  {w.warehouseCode ? ` (${w.warehouseCode})` : ''}
-                </option>
-              ))}
-            </select>
+            <LookupField
+              options={warehouses}
+              getId={(w) => w.id!}
+              columns={warehouseLookupColumns}
+              getDisplayLabel={warehouseDisplayLabel}
+              searchText={warehouseSearchText}
+              value={whId}
+              onChange={(id) => setWhId(id)}
+              placeholder="Depo Seçiniz..."
+            />
             <button type="button" className="btn btn-primary" onClick={() => openCreate(null)} disabled={!whId}>
               + Yeni Lokasyon Ekle
             </button>

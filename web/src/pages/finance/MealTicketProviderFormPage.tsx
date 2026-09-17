@@ -5,6 +5,8 @@ import { apiClient } from '../../api/client'
 import type { CashBankAccount } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
@@ -130,11 +132,16 @@ export function MealTicketProviderFormPage() {
               </label>
               <label>
                 Mutabakat (Hakediş) Bankası
-                <select value={form.settlementBankAccountId}
-                  onChange={(e) => setForm({ ...form, settlementBankAccountId: e.target.value ? Number(e.target.value) : '' })}>
-                  <option value="">Seçiniz…</option>
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.accountName}</option>)}
-                </select>
+                <LookupField
+                  options={accounts}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={form.settlementBankAccountId}
+                  onChange={(id) => setForm({ ...form, settlementBankAccountId: id })}
+                  placeholder="Banka hesabı ara..."
+                />
               </label>
               <label>
                 Hakediş Günü (Ayın)

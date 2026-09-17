@@ -15,7 +15,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, PosReceipt, Product, Warehouse } from '../../api/types'
 import { Modal } from '../../components/Modal'
-import { customerLookupColumns, partySearchText } from '../../components/lookupColumns'
+import { customerLookupColumns, partySearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText, cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
+import { LookupField } from '../../components/LookupField'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 
@@ -458,39 +459,42 @@ export function PosTerminalPage() {
         </div>
         <div className="pos-header-field">
           <label>Depo</label>
-          <select value={warehouseId ?? ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.warehouseName}
-              </option>
-            ))}
-          </select>
+          <LookupField
+            options={warehouses}
+            getId={(w) => w.id!}
+            columns={warehouseLookupColumns}
+            getDisplayLabel={warehouseDisplayLabel}
+            searchText={warehouseSearchText}
+            value={warehouseId ?? ''}
+            onChange={(id) => setWarehouseId(id)}
+            placeholder="Depo ara..."
+          />
         </div>
         <div className="pos-header-field">
           <label>Kasa (Nakit)</label>
-          <select value={cashAccountId ?? ''} onChange={(e) => setCashAccountId(Number(e.target.value) || null)}>
-            <option value="">Seçiniz</option>
-            {accounts
-              .filter((a) => a.accountType === 'KASA')
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.accountName}
-                </option>
-              ))}
-          </select>
+          <LookupField
+            options={accounts.filter((a) => a.accountType === 'KASA')}
+            getId={(a) => a.id!}
+            columns={cashBankAccountLookupColumns}
+            getDisplayLabel={cashBankAccountDisplayLabel}
+            searchText={cashBankAccountSearchText}
+            value={cashAccountId ?? ''}
+            onChange={(id) => setCashAccountId(id)}
+            placeholder="Kasa ara..."
+          />
         </div>
         <div className="pos-header-field">
           <label>Banka/POS (Kart)</label>
-          <select value={cardAccountId ?? ''} onChange={(e) => setCardAccountId(Number(e.target.value) || null)}>
-            <option value="">Seçiniz</option>
-            {accounts
-              .filter((a) => a.accountType === 'POS' || a.accountType === 'BANKA')
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.accountName}
-                </option>
-              ))}
-          </select>
+          <LookupField
+            options={accounts.filter((a) => a.accountType === 'POS' || a.accountType === 'BANKA')}
+            getId={(a) => a.id!}
+            columns={cashBankAccountLookupColumns}
+            getDisplayLabel={cashBankAccountDisplayLabel}
+            searchText={cashBankAccountSearchText}
+            value={cardAccountId ?? ''}
+            onChange={(id) => setCardAccountId(id)}
+            placeholder="Hesap ara..."
+          />
         </div>
         <div className="pos-header-field pos-header-customer">
           <label>Aktif Müşteri</label>

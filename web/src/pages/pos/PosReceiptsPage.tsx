@@ -4,6 +4,8 @@ import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, PosReceipt, Warehouse } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { LookupField } from '../../components/LookupField'
+import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
@@ -433,14 +435,16 @@ function ZReportModal({
         </label>
         <label>
           Depo (opsiyonel — boş: tüm depolar)
-          <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">Tüm Depolar</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.warehouseName}
-              </option>
-            ))}
-          </select>
+          <LookupField
+            options={warehouses}
+            getId={(w) => w.id!}
+            columns={warehouseLookupColumns}
+            getDisplayLabel={warehouseDisplayLabel}
+            searchText={warehouseSearchText}
+            value={warehouseId}
+            onChange={(id) => setWarehouseId(id)}
+            placeholder="Tüm Depolar (ara...)"
+          />
         </label>
       </div>
       {preview == null ? (

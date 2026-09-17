@@ -6,6 +6,8 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { isFieldActive, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 
@@ -182,14 +184,17 @@ export function CashBankAccountFormPage() {
               <>
                 <label>
                   Bağlı Banka
-                  <select value={form.linkedBankAccountId} onChange={(e) => set('linkedBankAccountId', e.target.value)} required>
-                    <option value="">Seçiniz</option>
-                    {bankAccounts.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.accountName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={bankAccounts}
+                    getId={(b) => b.id!}
+                    columns={cashBankAccountLookupColumns}
+                    getDisplayLabel={cashBankAccountDisplayLabel}
+                    searchText={cashBankAccountSearchText}
+                    value={form.linkedBankAccountId ? Number(form.linkedBankAccountId) : ''}
+                    onChange={(id) => set('linkedBankAccountId', String(id))}
+                    required
+                    placeholder="Banka hesabı ara..."
+                  />
                 </label>
                 <label>
                   Komisyon Oranı (%)

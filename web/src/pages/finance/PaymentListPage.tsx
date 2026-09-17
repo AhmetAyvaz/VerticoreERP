@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, CheckNote, Customer, Payment, Supplier } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { LookupField } from '../../components/LookupField'
+import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
@@ -377,14 +379,17 @@ export function PaymentListPage() {
           </p>
           <label>
             {collectingCheck.paymentType === 'ODEME' ? 'Odeme Bankasi' : 'Tahsilat Bankasi'}
-            <select value={collectionAccountId} onChange={(e) => setCollectionAccountId(e.target.value)} required>
-              <option value="">Seciniz</option>
-              {checkAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.accountName} ({money(a.currentBalance)} {a.currency})
-                </option>
-              ))}
-            </select>
+            <LookupField
+              options={checkAccounts}
+              getId={(a) => a.id!}
+              columns={cashBankAccountLookupColumns}
+              getDisplayLabel={cashBankAccountDisplayLabel}
+              searchText={cashBankAccountSearchText}
+              value={collectionAccountId ? Number(collectionAccountId) : ''}
+              onChange={(id) => setCollectionAccountId(String(id))}
+              required
+              placeholder="Hesap ara..."
+            />
           </label>
           <div className="card-actions" style={{ marginTop: '1rem' }}>
             <button type="button" className="btn btn-primary" disabled={!collectionAccountId} onClick={confirmCollection}>

@@ -1,5 +1,10 @@
 # Devir Notu — madde 234: Çok Kolonlu Lookup Grid (Cari/Ürün/Depo/Kasa-Banka)
 
+> **DURUM: KAPANDI.** Kullanıcı "tüm alanlara lookupgrid yapısını getir" dedi ve iş tamamen
+> uygulandı (29 dosya, bkz. `PROGRESS.md` madde 234). Bu dosya artık yalnızca REFERANS içindir
+> (orijinal denetim/kolon planı) - yeni bir görev için tekrar okumaya GEREK YOK, madde 234
+> zaten `[x]` işaretli ve KAPANDI durumda.
+
 Bu dosya, önceki bir Claude Code oturumunun bağlamını YENİ bir oturuma/agent'a aktarmak için
 yazıldı. Aşağıdakileri OKU, sonra işe başla — kullanıcıya tekrar aynı soruları sorma, bu
 kararlar zaten netleşti ve ONAYLANDI.

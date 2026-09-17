@@ -6,7 +6,8 @@ import type { PriceList, PriceListItem, Product } from '../../api/types'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { Modal } from '../../components/Modal'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
@@ -305,10 +306,12 @@ export function PriceListDetailPage() {
                                 ↳ aynı ürün - ek kademe
                               </span>
                             )}
-                            <SearchableSelect
+                            <LookupField
                               options={products}
                               getId={(p) => p.id!}
-                              getLabel={(p) => `${p.productName} (${p.unit ?? '-'})`}
+                              columns={productLookupColumns}
+                              getDisplayLabel={productDisplayLabel}
+                              searchText={productSearchText}
                               value={r.productId || ''}
                               onChange={(v) => {
                                 const prod = products.find((p) => p.id === v)
