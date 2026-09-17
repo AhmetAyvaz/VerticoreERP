@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { PayrollAttendanceDay, PayrollItemDefinition, PayrollLine, PayrollPeriod } from '../../api/types'
-import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, Plus, Printer, Receipt, RefreshCw, Trash2, TrendingUp, Wallet, Zap } from 'lucide-react'
+import { ArrowLeft, Building, CalendarClock, CheckCircle2, FileSpreadsheet, FileText, Plus, Printer, Receipt, RefreshCw, Trash2, TrendingUp, Wallet, Zap } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
@@ -95,6 +95,21 @@ export function PayrollPeriodDetailPage() {
       ['Ad Soyad', 'IBAN', 'Net Odeme Tutari'],
       lines.map((l) => [l.employeeName ?? '', l.iban ?? '', l.netPayable]),
     )
+
+  // bkz. PROGRESS madde 237 FAZ 5 - MUHSGK XML Export (dürüstçe belgelenmiş kapsam sınırı için
+  // bkz. MuhsgkXmlGenerator.java sınıf yorumu - GİB resmi şemasına karşı doğrulanmamıştır).
+  const exportMuhsgkXml = async () => {
+    if (!period?.id) return
+    const res = await apiClient.get(`/api/hr/payroll/periods/${period.id}/muhsgk-xml`, { responseType: 'blob' })
+    const url = window.URL.createObjectURL(new Blob([res.data]))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `MUHSGK_${period.periodYear}_${String(period.periodMonth).padStart(2, '0')}.xml`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(url)
+  }
 
   const exportCsv = () =>
     exportRowsAsCsv(
@@ -211,6 +226,9 @@ export function PayrollPeriodDetailPage() {
         </button>
         <button type="button" className="btn btn-secondary" onClick={exportBankEft}>
           <FileSpreadsheet size={14} /> Banka EFT Listesi Al
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={exportMuhsgkXml} title="Resmi GİB şemasına karşı doğrulanmamıştır - kaynak veri amaçlıdır">
+          <FileText size={14} /> MUHSGK XML İndir
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
           <Printer size={14} /> PDF / Yazdır
