@@ -6288,6 +6288,51 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     deep-link uçtan uca çalışıyor).
   - **Sıradaki**: Faz 3 (Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi - en büyük/riskli faz).
 
+- [x] **madde 237 — İK Modülü Komple Ele Alış, FAZ 3: Genelleştirilmiş Kazanç/Kesinti Kalemi
+      Sistemi** — **KAPANDI** (en büyük/riskli faz). Kullanıcının 2026-09-17 mesajındaki "Dinamik
+      Kazanç & Kesinti Kalemleri (Yol, Yemek, İkramiye vb.)" isteğine cevap: Yemek/Yol dışında
+      yeni bir yardım/ikramiye/kesinti TİPİ eklemek artık kod değişikliği GEREKTİRMİYOR.
+  - **Yeni tablolar** (`V205__payroll_item_definitions.sql`): `payroll_item_definitions` (kod+ad+
+    `item_type` EARNING/DEDUCTION + `tax_treatment` TAXABLE/FULLY_EXEMPT/EXEMPT_WITH_DAILY_CAP +
+    `exempt_daily_cap_param_key` - EXEMPT_WITH_DAILY_CAP için Yemek/Yol'un `HR_MEAL_EXEMPT_DAILY`/
+    `HR_TRANSPORT_EXEMPT_DAILY` yıl-bazlı parametre mekanizmasını AYNEN yeniden kullanır) +
+    `payroll_line_items` (bir bordro SATIRINA o dönem için eklenmiş somut kalemler - Yemek/Yol'un
+    aksine personel kartına değil DOĞRUDAN satıra bağlı, ay ay değişen ad-hoc kalemler içindir).
+  - **Motor entegrasyonu** (`PayrollService#recalculateLine`): satıra eklenmiş kalemler
+    `PayrollItemDefinition`'ın kuralına göre işlenir - DEDUCTION her zaman net'ten düşer (Avans
+    Kesintisi İLE AYNI mantık, SGK/GV matrahını hiç etkilemez, `employerCost`'un DIŞINDA kalır);
+    EARNING/TAXABLE tamamı `bonus`'a (dolayısıyla brüte/SGK-GV matrahına) eklenir; EARNING/
+    FULLY_EXEMPT tamamı doğrudan nete; EARNING/EXEMPT_WITH_DAILY_CAP Yemek/Yol İLE BİREBİR AYNI
+    "günlük tavan × çalışılan gün" formülünü kullanır. Her kalemin `taxableAmount`/`exemptAmount`'ı
+    şeffaflık için `PayrollLineItem`'a yazılır (satır-detay modalında gösterilir).
+  - **Backend uçları**: `PayrollItemDefinitionController` (`/api/hr/payroll/item-definitions`,
+    `AccountMappingRuleController` İLE AYNI CRUD iskeleti) + `PayrollController`'a
+    `POST /lines/{id}/items` (ekle) / `DELETE /line-items/{id}` (kaldır) - ikisi de satırı
+    YENİDEN hesaplayıp güncel `PayrollLineDto`'yu (yeni `items[]` alanıyla) döner.
+  - **Frontend**: yeni `hr/setup/payroll-item-definitions` sayfası (İK &gt; Kurulum, DataTable+
+    Modal, Kazanç/Kesinti toggle + Vergi Muamelesi seçimi) + Dönem Detayı'ndaki satır-detay
+    modalına "Kalemler (Dinamik Kazanç/Kesinti)" bölümü (mevcut kalemler tablosu + Sil ikonu +
+    Kalem seç/Tutar gir/Ekle formu) - ekleme/kaldırma modalı KAPATMADAN anlık günceller (ayrı
+    `onItemsChanged` callback'i, ana "Kaydet" akışından bağımsız).
+  - **Canlı denetimde bulunan bulgu (Faz 3 kapsamı DIŞINDA, mimari not olarak kaydedildi)**:
+    NET-maaş tipi personelde (`LegalPayrollEngine.grossUp`) eklenen HERHANGİ bir vergiye-tabi
+    bileşen (yeni kalem sistemi DAHİL, ama önceden var olan `overtimeBonus`/Prim-İkramiye alanı
+    da AYNI şekilde - canlı test edilip doğrulandı) net'i DEĞİŞTİRMİYOR: `grossUp` her zaman
+    `employee.baseNetSalary`'yi sabit hedef alıp `mid` (temel brüt bileşeni) değerini buna göre
+    aşağı/yukarı ayarlıyor, bonus/kalem eklense bile arama SONUCU aynı net'e YAKINSIYOR. Bu,
+    Faz 3'ün İÇİNE GİRMEDEN ÖNCE de var olan bir motor davranışı (regresyon DEĞİL, doğrulandı) -
+    GROSS-maaş tipi personelde (aynı testte doğrulandı: Brüt +1.000, Net +714,91, İşveren
+    Maliyeti +1.227,50 - beklenen gibi) sorun YOK. Düzeltme gerekiyorsa (NET personelde bonus'un
+    net'e GERÇEKTEN yansıması) ayrı bir madde olarak ele alınmalı - kapsam dışı bırakıldı.
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz; `mvn -o clean test` 744 test, 2
+    hata (madde 235/236/237-Faz1'den beri AYNI 2 alakasız, önceden var olan hata). Canlı
+    tarayıcıda tam uçtan-uca: Bordro Kalem Tanımları sayfasında "İkramiye" (Kazanç/Vergiye Tabi)
+    ve "Kantin Borcu Kesintisi" (Kesinti) oluşturuldu → GROSS-tipi bir personelin satırına
+    İkramiye eklendi (Brüt/Net/İşveren Maliyeti doğru arttı) → Kesinti eklendi (Net/İşveren
+    Maliyeti aynı miktarda azaldı, Brüt/SGK/GV DEĞİŞMEDİ) → her ikisi Sil ile kaldırıldı, satır
+    orijinal değerlerine geri döndü - test verisi temizlendi.
+  - **Sıradaki**: Faz 4 (Kişi bazlı Bordro Fişi - payslip sayfası).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
