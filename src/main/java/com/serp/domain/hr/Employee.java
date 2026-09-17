@@ -39,6 +39,12 @@ public class Employee {
     @Column(name = "employee_no", nullable = false, length = 30)
     private String employeeNo;
 
+    /** bkz. UI Standardizasyon turu (madde 235 sonrası) - {@code employeeNo} ("Sicil No") ve
+     * {@code sgkRegistrationNo} ("SGK Sicil No")'dan TAMAMEN BAĞIMSIZ, kullanıcının açıkça
+     * istediği üçüncü, opsiyonel bir tanımlayıcı alan. */
+    @Column(name = "personnel_no", length = 30)
+    private String personnelNo;
+
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 

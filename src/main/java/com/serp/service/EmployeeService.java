@@ -200,6 +200,8 @@ public class EmployeeService {
     }
 
     private void applyFields(Employee employee, Employee request) {
+        employee.setPersonnelNo(request.getPersonnelNo() == null || request.getPersonnelNo().isBlank()
+                ? null : request.getPersonnelNo().trim());
         employee.setFullName(request.getFullName().trim());
         employee.setTckn(request.getTckn() == null || request.getTckn().isBlank() ? null : request.getTckn().trim());
         // bkz. GÖREV bölüm 3.A "IBAN alanı TR formatı maskesi" - depolanan değer her zaman

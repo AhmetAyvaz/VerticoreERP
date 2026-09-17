@@ -111,6 +111,7 @@ public class EmployeeController {
         EmployeeDto dto = new EmployeeDto();
         dto.setId(e.getId());
         dto.setEmployeeNo(e.getEmployeeNo());
+        dto.setPersonnelNo(e.getPersonnelNo());
         dto.setFullName(e.getFullName());
         dto.setTckn(e.getTckn());
         dto.setIban(e.getIban());
@@ -172,6 +173,7 @@ public class EmployeeController {
     private Employee fromDto(EmployeeDto dto) {
         Employee e = new Employee();
         e.setEmployeeNo(dto.getEmployeeNo());
+        e.setPersonnelNo(dto.getPersonnelNo());
         e.setFullName(dto.getFullName());
         e.setTckn(dto.getTckn());
         e.setIban(dto.getIban());

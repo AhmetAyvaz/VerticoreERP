@@ -13,6 +13,8 @@ import lombok.Setter;
 public class EmployeeDto {
     private Long id;
     private String employeeNo;
+    /** bkz. UI Standardizasyon turu - {@link #employeeNo}/sgkRegistrationNo'dan bağımsız, opsiyonel. */
+    private String personnelNo;
     private String fullName;
     private String tckn;
     private String iban;
