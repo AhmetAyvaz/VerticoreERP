@@ -6152,6 +6152,70 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Tevkifatı event'leri, kategori hiyerarşisi (yalnızca doğrudan kategori), 391/191/610
     hesapları.
 
+- [x] **madde 236 — UI Standardizasyon Turu (12 Ekran Görüntüsü Geri Bildirimi)** — **KAPANDI**.
+      Devir dosyası `HANDOFF_UI_STANDARDIZATION.md`'de tam kapsam korunuyor (iş bitti, "DURUM:
+      KAPANDI" damgalandı).
+  - **Özet**: kullanıcı 12 ekran görüntüsü üzerinden toplu bir tasarım tutarlılığı/UX geri
+    bildirimi verdi - referans standart Satış Faturası listesi (`InvoiceListPage.tsx`): DataTable
+    bileşeni + arama/filtre çubuğu + satır tıklaması aksiyon TETİKLEMEZ + oluşturma/düzenleme
+    Modal içinde. Netleştirme soruları (Personel Listesi satır tıklama davranışı, Personel No'nun
+    gerçekten YENİ bir alan olup olmadığı, Plasiyer ID kolonu, Bordro parametre versiyon
+    düzenlenebilirliği) `AskUserQuestion` ile netleştirildi, sonra kesin cevaplarla devir dosyası
+    yazıldı, yeni bir agent (bu oturum) o dosyayı okuyup 9 maddeyi uyguladı.
+  - **1. Sidebar ikon eksikleri** (`AppLayout.tsx` `ROUTE_ICONS`): `/accounting/setup/product-
+    account-mappings` (Boxes), `/inventory/consignment-settlement-purchase` (PackageCheck),
+    `/inventory/consignment-settlement` (Send) - üçü de `FolderCog` fallback'ine düşüyordu.
+  - **2. Plasiyer / Satış Temsilcisi lookup** → 3 kolonlu `LookupField` (ID · Ad Soyad · Bölge,
+    kullanıcı onayıyla ham DB id yeterli) - `OrderFormPage.tsx`/`OfferFormPage.tsx`. Backend
+    alanları (`code`/`region`) zaten vardı, saf frontend. Yeni `salesRepresentativeLookupColumns`
+    (`lookupColumns.tsx`).
+  - **3. Şoför lookup** → 4 kolonlu `LookupField` (Ad Soyad · Araç Plakası · Firması · TCKN/VKN)
+    - `DeliveryNoteFormPage.tsx`. Backend alanları zaten vardı. Eski `<select>`'in ilk "Manuel
+    giriş (şoför seçilmedi)" seçeneğini (LookupField'da yerleşik bir "temizle" mekanizması
+    olmadığından) korumak için mevcut `onDriverSelect` oto-doldurma mantığına dokunmadan küçük
+    bir "Temizle" butonu eklendi - canlı doğrulandı (seçim → 3 alan oto-dolar; Temizle → yalnızca
+    seçimi sıfırlar, elle girilmiş alanlara DOKUNMAZ - orijinal davranışla birebir).
+  - **4. Satınalma Talepleri "+ Yeni Talep"** - `className="btn-primary"` (temel `btn` sınıfı
+    eksikti) → `"btn btn-primary"`; aynı dosyadaki "Reddet" onay butonunda AYNI hata da düzeltildi.
+  - **5. İzin Hak Ediş Kuralları** (`LeaveTypeRulesPage.tsx`) - her zaman açık inline `<div
+    className="card">` formu + satıra tıklayınca dolduran plain `<table>` → Modal (`wide` - 3
+    kolonlu form standart 520px'e sığmadığından) + DataTable (`onEdit`/`onDelete`). Backend
+    zaten `id` ile upsert destekliyordu, değişmedi.
+  - **6. Yıl-Bazlı Bordro Parametreleri** (`PayrollParametersPage.tsx`) - AYNI dönüşüm, BİLİNÇLİ
+    FARKLA: kullanıcı onayıyla geçmiş versiyonlar SALT-OKUNUR (DataTable'a `onEdit` VERİLMEZ,
+    "+ Yeni Versiyon" her zaman BOŞ formla açılır). **Canlı testte bulunan gerçek, önceden var
+    olan backend hatası**: `ParameterValueRepository.findCompanyScopedByPrefix`'in JPQL'i `LIKE
+    :prefix` yazıyordu (ESCAPE belirtmeden) - Hibernate 6 bunu otomatik `ESCAPE ''` (boş escape)
+    olarak SQL'e çeviriyor, bu da PostgreSQL'in VARSAYILAN backslash-escape davranışını iptal
+    ediyor, dolayısıyla `"HR\\_%"` deseni ASLA eşleşmiyordu - ekran (seedlenmiş 26 satır olmasına
+    rağmen) HER ZAMAN boş görünüyordu, benim değişikliklerimden TAMAMEN bağımsız. Geçici bir
+    `@SpringBootTest` ile (raw SQL 26 satır döndü, Hibernate 0 döndü) kök neden doğrulandı, JPQL'e
+    açık `ESCAPE '\'` eklenerek düzeltildi, doğrulandı (26 satır), geçici test dosyası silindi.
+  - **7. Personel Listesi** (`PersonnelListPage.tsx`) - Ad Soyad linki KALDIRILDI (tek düzenleme
+    yolu artık İşlemler kolonundaki kalem ikonu - modal'a ÇEVRİLMEDİ, `EmployeeFormPage.tsx` tam
+    sayfa mimarisi BİLİNÇLİ olarak korundu, dosyanın kendi yorum bloğu bunu daha önce netleştirmiş
+    - "PERSONEL KARTLARI PAGE-BASED REFACTORING" master prompt). Plain `<table>` → DataTable.
+    **Yeni `personnelNo` alanı** (mevcut `employeeNo`="Sicil No" ve `sgkRegistrationNo`="SGK
+    Sicil No"dan TAMAMEN BAĞIMSIZ, kullanıcı onayıyla): migration `V204__employee_personnel_no.sql`
+    (`employees.personnel_no`, nullable), `Employee.java`/`EmployeeDto.java`/
+    `EmployeeController.java`(toDto/fromDto)/`EmployeeService.java`(applyFields) zinciri +
+    `EmployeeFormPage.tsx`'e "Personel No" input'u (Sicil No'nun yanına) + liste kolonu (salt-
+    okunur). Kolon sırası: Personel No, Ad Soyad, Sicil No, Departman, Unvan, Çalışma Türü, İşe
+    Giriş Tarihi, Durum, Net Maaş. Canlı uçtan-uca doğrulandı (form → kaydet → liste kolonu).
+  - **8. İzin Talepleri Listesi** (`LeaveRequestsPage.tsx`) - sadece tablo (Modal zaten vardı) →
+    DataTable, Onayla/Reddet ikonları `renderRowActions` ile korundu.
+  - **9. İcra/Nafaka Dosyaları** (`GarnishmentsPage.tsx`) - her zaman açık inline form → "+ Yeni
+    Dosya" → Modal (create/update, `remainingAmount` fallback mantığı DEĞİŞMEDEN) + DataTable.
+  - **Doğrulama**: her madde sonrası `npx tsc --noEmit` + `npm run build` temiz; madde 6/7 (gerçek
+    backend değişikliği) sonrası `mvn -o clean test` - 744 test, 2 hata (madde 235'ten beri AYNI
+    2 alakasız, önceden var olan hata - `ParameterCatalogConsistencyTest`,
+    `SourceDocumentServiceF2Test.crossCurrencyPurchaseOrder`). TÜM 9 madde gerçek backend'e karşı
+    canlı tarayıcıda tek tek doğrulandı (madde 235'teki CDP tıklama/ekran-görüntüsü gecikme
+    sorunu bu turda da tekrar gözlendi ama `find` aracının element-referans tıklaması ve
+    `javascript_tool` ile DOM üzerinden doğrudan tetikleme kullanılarak TÜMÜ başarıyla
+    tamamlandı - önceki turdaki gibi testi teste devretme GEREKMEDİ): her modal aç/doldur/kaydet/
+    listede-görün/düzenle/sil döngüsü gerçek veriyle çalıştırıldı, test kayıtları sonra temizlendi.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
