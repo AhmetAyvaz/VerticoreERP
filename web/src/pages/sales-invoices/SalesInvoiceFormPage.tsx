@@ -27,7 +27,8 @@ import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FxRateInfo } from '../../components/FxRateInfo'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { customerLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
 
@@ -992,41 +993,39 @@ export function SalesInvoiceFormPage() {
                 {customerIdActive && (
                   <label>
                     Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                    <select
+                    <LookupField
+                      options={customers}
+                      getId={(c) => c.id!}
+                      columns={customerLookupColumns}
+                      getDisplayLabel={partyDisplayLabel}
+                      searchText={partySearchText}
                       value={customerId}
-                      onChange={(e) => {
-                        setCustomerId(e.target.value ? Number(e.target.value) : '')
+                      onChange={(id) => {
+                        setCustomerId(id)
                         // bkz. Vade Tarihi otomatik doldurma efekti - cari değişince önceki
                         // "kullanıcı elle değiştirdi" kilidi sıfırlanır, yeni cariye göre
                         // taze bir öneri hesaplanabilsin.
                         dueDateTouchedRef.current = false
                       }}
                       required={customerIdRequired}
-                    >
-                      <option value="">Seciniz</option>
-                      {customers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.companyName}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Musteri ara..."
+                    />
                   </label>
                 )}
                 {warehouseIdActive && (
                   <label>
                     Depo{warehouseIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                    <select
+                    <LookupField
+                      options={warehouses}
+                      getId={(w) => w.id!}
+                      columns={warehouseLookupColumns}
+                      getDisplayLabel={warehouseDisplayLabel}
+                      searchText={warehouseSearchText}
                       value={warehouseId}
-                      onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}
+                      onChange={(id) => setWarehouseId(id)}
                       required={warehouseIdRequired}
-                    >
-                      <option value="">Seciniz</option>
-                      {warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.warehouseName}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Depo ara..."
+                    />
                   </label>
                 )}
                 {billingAddressIdActive && customerIdActive && customerId && (
@@ -1220,10 +1219,12 @@ export function SalesInvoiceFormPage() {
                       title={item.isPromotionalGift ? (item.pendingFulfillment ? 'Kampanya hediyesi - sonra gönderilmek üzere rezerve' : 'Kampanya hediyesi (bedelsiz)') : undefined}>
                     {productIdActive && (
                       <td>
-                        <SearchableSelect
+                        <LookupField
                           options={products}
                           getId={(p) => p.id!}
-                          getLabel={(p) => (p.categoryPathLabel ? `${p.productName} (${p.categoryPathLabel})` : p.productName)}
+                          columns={productLookupColumns}
+                          getDisplayLabel={productDisplayLabel}
+                          searchText={productSearchText}
                           value={item.productId || ''}
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}

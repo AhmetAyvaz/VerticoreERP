@@ -18,7 +18,8 @@ import {
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { supplierLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 
 interface InboundLine {
@@ -447,10 +448,12 @@ function ImportModal({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
           <label>
             Tedarikçi *
-            <SearchableSelect
+            <LookupField
               options={suppliers}
               getId={(s) => s.id!}
-              getLabel={(s) => `${s.companyName}${s.taxNumber ? ` (${s.taxNumber})` : ''}`}
+              columns={supplierLookupColumns}
+              getDisplayLabel={partyDisplayLabel}
+              searchText={partySearchText}
               value={supplierId}
               onChange={(id) => setSupplierId(id)}
               placeholder="Tedarikçi seç"
@@ -463,10 +466,12 @@ function ImportModal({
           </label>
           <label>
             Hedef Depo
-            <SearchableSelect
+            <LookupField
               options={warehouses}
               getId={(w) => w.id!}
-              getLabel={(w) => w.warehouseName}
+              columns={warehouseLookupColumns}
+              getDisplayLabel={warehouseDisplayLabel}
+              searchText={warehouseSearchText}
               value={warehouseId}
               onChange={(id) => setWarehouseId(id)}
               placeholder="(opsiyonel)"
@@ -503,10 +508,12 @@ function ImportModal({
                   <td style={{ textAlign: 'right' }}>{l.unitPrice != null ? nf.format(l.unitPrice) : '-'}</td>
                   <td style={{ textAlign: 'right' }}>{l.vatRate ?? '-'}</td>
                   <td>
-                    <SearchableSelect
+                    <LookupField
                       options={products}
                       getId={(p) => p.id!}
-                      getLabel={(p) => `${p.stockCode} — ${p.productName}`}
+                      columns={productLookupColumns}
+                      getDisplayLabel={productDisplayLabel}
+                      searchText={productSearchText}
                       value={lineProducts[l.index] ?? ''}
                       onChange={(id) => setLineProducts((prev) => ({ ...prev, [l.index]: id }))}
                       placeholder="Ürün eşle"

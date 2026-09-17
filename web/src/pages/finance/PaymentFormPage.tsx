@@ -10,6 +10,8 @@ import { todayLocalDate } from '../../utils/date'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { DateField } from '../../components/DateField'
 import { FxRateInfo } from '../../components/FxRateInfo'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 
 const SCREEN_KEY = 'finance.transactions.form'
 const BACK_ROUTE = '/finance/transactions'
@@ -373,21 +375,20 @@ export function PaymentFormPage() {
             {paymentType !== 'VIRMAN' && partyIdActive && (
               <label>
                 Cari{partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select
-                  value={partyId}
-                  onChange={(e) => {
-                    setPartyId(e.target.value)
+                <LookupField
+                  options={parties}
+                  getId={(p) => p.id!}
+                  columns={partyLookupColumns<Customer | Supplier>()}
+                  getDisplayLabel={partyDisplayLabel}
+                  searchText={partySearchText}
+                  value={partyId ? Number(partyId) : ''}
+                  onChange={(id) => {
+                    setPartyId(String(id))
                     setCounterpartyIban('')
                   }}
                   required={partyIdRequired}
-                >
-                  <option value="">Seçiniz</option>
-                  {parties.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.companyName}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Cari ara..."
+                />
               </label>
             )}
             {paymentDateActive && (
@@ -421,39 +422,37 @@ export function PaymentFormPage() {
             <div className="card-field-grid">
               <label>
                 Kaynak Hesap (Çıkan){internalSourceAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select
-                  value={internalSourceAccountId}
-                  onChange={(e) => {
-                    setInternalSourceAccountId(e.target.value)
+                <LookupField
+                  options={[...kasaAccounts, ...bankaAccounts]}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={internalSourceAccountId ? Number(internalSourceAccountId) : ''}
+                  onChange={(id) => {
+                    setInternalSourceAccountId(String(id))
                     setInternalTargetAmountTouched(false)
                   }}
                   required
-                >
-                  <option value="">Seçiniz</option>
-                  {[...kasaAccounts, ...bankaAccounts].map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.accountName} ({money(a.currentBalance)} {a.currency})
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Hesap ara..."
+                />
               </label>
               <label>
                 Hedef Hesap (Giren){internalTargetAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select
-                  value={internalTargetAccountId}
-                  onChange={(e) => {
-                    setInternalTargetAccountId(e.target.value)
+                <LookupField
+                  options={[...kasaAccounts, ...bankaAccounts]}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={internalTargetAccountId ? Number(internalTargetAccountId) : ''}
+                  onChange={(id) => {
+                    setInternalTargetAccountId(String(id))
                     setInternalTargetAmountTouched(false)
                   }}
                   required
-                >
-                  <option value="">Seçiniz</option>
-                  {[...kasaAccounts, ...bankaAccounts].map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.accountName} ({money(a.currentBalance)} {a.currency})
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Hesap ara..."
+                />
               </label>
               {internalSourceAccountId !== '' && internalSourceAccountId === internalTargetAccountId && (
                 // Kural 1 - Aynı Hesap Engeli: canlı uyarı.
@@ -502,14 +501,17 @@ export function PaymentFormPage() {
             <div className="card-field-grid">
               <label>
                 Kasa{cashBankAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seçiniz</option>
-                  {kasaAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.accountName} ({money(a.currentBalance)} {a.currency})
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={kasaAccounts}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={cashBankAccountId ? Number(cashBankAccountId) : ''}
+                  onChange={(id) => setCashBankAccountId(String(id))}
+                  required
+                  placeholder="Kasa ara..."
+                />
               </label>
               {amountActive && (
                 <label>
@@ -530,14 +532,17 @@ export function PaymentFormPage() {
             <div className="card-field-grid">
               <label>
                 Bizim Banka Hesabımız
-                <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seçiniz</option>
-                  {bankaAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.accountName} ({money(a.currentBalance)} {a.currency})
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={bankaAccounts}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={cashBankAccountId ? Number(cashBankAccountId) : ''}
+                  onChange={(id) => setCashBankAccountId(String(id))}
+                  required
+                  placeholder="Banka hesabı ara..."
+                />
               </label>
               {amountActive && (
                 <label>
@@ -579,14 +584,17 @@ export function PaymentFormPage() {
             <div className="card-field-grid">
               <label>
                 POS Cihazı
-                <select value={cashBankAccountId} onChange={(e) => setCashBankAccountId(e.target.value)} required>
-                  <option value="">Seçiniz</option>
-                  {posAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.accountName} (%{a.commissionRate ?? 0} komisyon)
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={posAccounts}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={cashBankAccountId ? Number(cashBankAccountId) : ''}
+                  onChange={(id) => setCashBankAccountId(String(id))}
+                  required
+                  placeholder="POS cihazı ara..."
+                />
               </label>
               <label>
                 Brüt Tahsilat Tutarı
@@ -637,16 +645,16 @@ export function PaymentFormPage() {
               </label>
               <label>
                 Kasa/Banka Hesabı (opsiyonel)
-                <select value={checkCashBankAccountId} onChange={(e) => setCheckCashBankAccountId(e.target.value)}>
-                  <option value="">Seçiniz</option>
-                  {accounts
-                    .filter((a) => a.accountType !== 'POS')
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.accountName}
-                      </option>
-                    ))}
-                </select>
+                <LookupField
+                  options={accounts.filter((a) => a.accountType !== 'POS')}
+                  getId={(a) => a.id!}
+                  columns={cashBankAccountLookupColumns}
+                  getDisplayLabel={cashBankAccountDisplayLabel}
+                  searchText={cashBankAccountSearchText}
+                  value={checkCashBankAccountId ? Number(checkCashBankAccountId) : ''}
+                  onChange={(id) => setCheckCashBankAccountId(String(id))}
+                  placeholder="Kasa/Banka ara..."
+                />
               </label>
               {/* bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet: para birimi +
                   deftere alınan kur. Dönem sonu "Kur Değerleme" ekranı bu bilgiyle çalışır. */}

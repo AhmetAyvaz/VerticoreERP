@@ -16,6 +16,8 @@ import type {
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { customerLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
@@ -383,10 +385,12 @@ export function CampaignFormPage() {
             </p>
             <label style={{ maxWidth: '22rem', display: 'block', marginBottom: '0.75rem' }}>
               Müşteri <span className="form-hint">(opsiyonel - kampanyalar yalnızca satış/müşteri tarafında çalışır)</span>
-              <SearchableSelect
+              <LookupField
                 options={customers}
                 getId={(c) => c.id!}
-                getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
+                columns={customerLookupColumns}
+                getDisplayLabel={partyDisplayLabel}
+                searchText={partySearchText}
                 value={simCustomerId}
                 onChange={(v) => setSimCustomerId(v)}
                 placeholder="Müşteri seçin…"
@@ -414,10 +418,12 @@ export function CampaignFormPage() {
                     return (
                       <tr key={l.key}>
                         <td>
-                          <SearchableSelect
+                          <LookupField
                             options={products}
                             getId={(p) => p.id!}
-                            getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
+                            columns={productLookupColumns}
+                            getDisplayLabel={productDisplayLabel}
+                            searchText={productSearchText}
                             value={l.productId}
                             onChange={(v) => setSimLine(l.key, { productId: v })}
                             placeholder="Ürün seçin…"
@@ -564,10 +570,12 @@ function ConditionRowEditor({
 
           {targetKind === 'PRODUCT' && (
             <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
-              <SearchableSelect
+              <LookupField
                 options={products}
                 getId={(p) => p.id!}
-                getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
+                columns={productLookupColumns}
+                getDisplayLabel={productDisplayLabel}
+                searchText={productSearchText}
                 value={row.targetProductId ?? ''}
                 onChange={(v) => onChange({ targetProductId: v })}
                 placeholder={evalKind === 'TRIGGER' ? 'Tetikleyici ürün seçin...' : 'Ürün seçin...'}
@@ -600,10 +608,12 @@ function ConditionRowEditor({
           )}
           {targetKind === 'CUSTOMER' && (
             <div style={{ marginTop: '0.5rem', maxWidth: '24rem' }}>
-              <SearchableSelect
+              <LookupField
                 options={customers}
                 getId={(c) => c.id!}
-                getLabel={(c) => `${c.customerCode ?? ''} — ${c.companyName ?? ''}`}
+                columns={customerLookupColumns}
+                getDisplayLabel={partyDisplayLabel}
+                searchText={partySearchText}
                 value={row.targetCustomerId ?? ''}
                 onChange={(v) => onChange({ targetCustomerId: v })}
                 placeholder="Müşteri seçin..."
@@ -750,10 +760,12 @@ function RewardRowEditor({
               <>
                 <label style={{ maxWidth: '20rem' }}>
                   Hediye / Hedef Ürün
-                  <SearchableSelect
+                  <LookupField
                     options={products}
                     getId={(p) => p.id!}
-                    getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName}`}
+                    columns={productLookupColumns}
+                    getDisplayLabel={productDisplayLabel}
+                    searchText={productSearchText}
                     value={row.giftProductId ?? ''}
                     onChange={(v) => onChange({ giftProductId: v })}
                     placeholder="Ürün seçin..."

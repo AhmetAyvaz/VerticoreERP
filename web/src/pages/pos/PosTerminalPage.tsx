@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { CashBankAccount, Customer, PosReceipt, Product, Warehouse } from '../../api/types'
 import { Modal } from '../../components/Modal'
+import { customerLookupColumns, partySearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 
@@ -411,7 +412,7 @@ export function PosTerminalPage() {
     }
   }
 
-  const filteredCustomers = customers.filter((c) => c.companyName.toLowerCase().includes(customerSearch.toLowerCase()))
+  const filteredCustomers = customers.filter((c) => partySearchText(c).toLowerCase().includes(customerSearch.toLowerCase()))
 
   if (locked) {
     return (
@@ -724,20 +725,38 @@ export function PosTerminalPage() {
       {showCustomerModal && (
         <Modal title="Müşteri Seç" onClose={() => setShowCustomerModal(false)}>
           <input placeholder="Müşteri ara..." value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)} style={{ width: '100%', marginBottom: '0.6rem' }} />
-          <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
-            {filteredCustomers.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="pos-customer-option"
-                onClick={() => {
-                  setCustomer(c)
-                  setShowCustomerModal(false)
-                }}
-              >
-                {c.companyName} {c.taxNumber && <span className="form-hint">({c.taxNumber})</span>}
-              </button>
-            ))}
+          {/* bkz. PROGRESS madde 234 - "searchable multi-column lookup grid": sadece unvan değil
+           * Cari Kodu/VKN-TCKN/Bakiye de hizalı kolonlarda gösterilir (LookupField.tsx'in menü
+           * görselini paylaşır, ama bu zaten bir Modal içinde olduğundan portal'lı LookupField
+           * yerine AYNI `.lookup-grid-*` sınıfları doğrudan burada kullanılır). */}
+          <div className="lookup-grid-menu" style={{ maxHeight: '320px', boxShadow: 'none', border: '1px solid var(--color-border)' }}>
+            <div className="lookup-grid-header" style={{ gridTemplateColumns: customerLookupColumns.map((c) => c.width ?? '1fr').join(' ') }}>
+              {customerLookupColumns.map((c) => (
+                <div key={c.header} className="lookup-grid-cell" style={{ textAlign: c.align ?? 'left' }}>
+                  {c.header}
+                </div>
+              ))}
+            </div>
+            <div className="lookup-grid-rows">
+              {filteredCustomers.length === 0 && <div className="searchable-select-empty">Sonuç bulunamadı</div>}
+              {filteredCustomers.map((c) => (
+                <div
+                  key={c.id}
+                  className="lookup-grid-row"
+                  style={{ gridTemplateColumns: customerLookupColumns.map((col) => col.width ?? '1fr').join(' ') }}
+                  onClick={() => {
+                    setCustomer(c)
+                    setShowCustomerModal(false)
+                  }}
+                >
+                  {customerLookupColumns.map((col) => (
+                    <div key={col.header} className="lookup-grid-cell" style={{ textAlign: col.align ?? 'left' }}>
+                      {col.render(c)}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </Modal>
       )}

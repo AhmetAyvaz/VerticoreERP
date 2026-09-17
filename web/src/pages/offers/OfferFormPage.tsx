@@ -9,7 +9,8 @@ import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
 import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, OFFER_STATUS_LABELS, money, statusBadgeClass } from '../orders/orderShared'
@@ -329,10 +330,12 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                 <>
                   <label>
                     {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
-                    <SearchableSelect
+                    <LookupField
                       options={parties}
                       getId={(p) => p.id!}
-                      getLabel={(p) => (p as any).companyName}
+                      columns={partyLookupColumns<Customer | Supplier>()}
+                      getDisplayLabel={partyDisplayLabel}
+                      searchText={partySearchText}
                       value={partyId ? Number(partyId) : ''}
                       onChange={(v) => setPartyId(String(v))}
                       placeholder={`${partyLabel} ara...`}
@@ -430,10 +433,12 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
                     return (
                     <tr key={i}>
                       <td>
-                        <SearchableSelect
+                        <LookupField
                           options={products}
                           getId={(p) => p.id!}
-                          getLabel={(p) => `${p.productName} (${p.unit ?? '-'})`}
+                          columns={productLookupColumns}
+                          getDisplayLabel={productDisplayLabel}
+                          searchText={productSearchText}
                           value={l.productId ? Number(l.productId) : ''}
                           onChange={(v) => onProductChange(i, v)}
                           placeholder="Ürün ara..."

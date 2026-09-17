@@ -12,7 +12,8 @@ import type {
   Warehouse,
   WarehouseLocation,
 } from '../../api/types'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
@@ -290,10 +291,6 @@ export function StockVoucherFormPage() {
   }
 
   const parties = partyType === 'CUSTOMER' ? customers : suppliers
-  const partyLabel = (p: Customer | Supplier) => {
-    const code = partyType === 'CUSTOMER' ? (p as Customer).customerCode : (p as Supplier).supplierCode
-    return code ? `${p.companyName} (${code})` : p.companyName
-  }
 
   const validRows = rows.filter((r) => r.productId !== '' && Number(r.quantity) > 0)
   const totalCost = validRows.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.unitCost) || 0), 0)
@@ -445,25 +442,29 @@ export function StockVoucherFormPage() {
                 </label>
                 <label style={{ minWidth: '15rem' }}>
                   İlişkili Cari ({partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi'})
-                  <SearchableSelect
+                  <LookupField
                     value={partyId}
                     onChange={(v) => setPartyId(v)}
                     options={parties}
                     getId={(p) => p.id ?? 0}
-                    getLabel={partyLabel}
+                    columns={partyLookupColumns<Customer | Supplier>()}
+                    getDisplayLabel={partyDisplayLabel}
+                    searchText={partySearchText}
                     placeholder="Cari seç..."
                   />
                 </label>
                 <label>
                   Depo
-                  <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={warehouseId}
+                    onChange={(id) => setWarehouseId(id)}
+                    placeholder="Depo ara..."
+                  />
                 </label>
               </>
             )}
@@ -486,14 +487,16 @@ export function StockVoucherFormPage() {
                 </label>
                 <label>
                   Depo
-                  <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={warehouseId}
+                    onChange={(id) => setWarehouseId(id)}
+                    placeholder="Depo ara..."
+                  />
                 </label>
                 <label className="field-checkbox" style={{ flex: '1 1 100%' }}>
                   <input type="checkbox" checked={vatAdjustment} onChange={(e) => setVatAdjustment(e.target.checked)} />
@@ -507,25 +510,29 @@ export function StockVoucherFormPage() {
               <>
                 <label>
                   Çıkış Deposu (Kaynak)
-                  <select value={sourceWarehouseId} onChange={(e) => setSourceWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={sourceWarehouseId}
+                    onChange={(id) => setSourceWarehouseId(id)}
+                    placeholder="Depo ara..."
+                  />
                 </label>
                 <label>
                   Hedef Depo
-                  <select value={targetWarehouseId} onChange={(e) => setTargetWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={targetWarehouseId}
+                    onChange={(id) => setTargetWarehouseId(id)}
+                    placeholder="Depo ara..."
+                  />
                 </label>
                 {sourceWarehouseId !== '' && sourceWarehouseId === targetWarehouseId && (
                   <div className="form-error" style={{ alignSelf: 'center' }}>Kaynak ve hedef depo aynı olamaz.</div>
@@ -536,14 +543,16 @@ export function StockVoucherFormPage() {
             {isLocationTransfer && (
               <label>
                 Depo
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                  <option value="">Seçiniz...</option>
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.warehouseName}
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={warehouses}
+                  getId={(w) => w.id!}
+                  columns={warehouseLookupColumns}
+                  getDisplayLabel={warehouseDisplayLabel}
+                  searchText={warehouseSearchText}
+                  value={warehouseId}
+                  onChange={(id) => setWarehouseId(id)}
+                  placeholder="Depo ara..."
+                />
               </label>
             )}
 
@@ -558,14 +567,16 @@ export function StockVoucherFormPage() {
                 </label>
                 <label>
                   Depo
-                  <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}>
-                    <option value="">Seçiniz...</option>
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.warehouseName}
-                      </option>
-                    ))}
-                  </select>
+                  <LookupField
+                    options={warehouses}
+                    getId={(w) => w.id!}
+                    columns={warehouseLookupColumns}
+                    getDisplayLabel={warehouseDisplayLabel}
+                    searchText={warehouseSearchText}
+                    value={warehouseId}
+                    onChange={(id) => setWarehouseId(id)}
+                    placeholder="Depo ara..."
+                  />
                 </label>
               </>
             )}
@@ -604,7 +615,7 @@ export function StockVoucherFormPage() {
                   return (
                     <tr key={i}>
                       <td>
-                        <SearchableSelect
+                        <LookupField
                           value={row.productId}
                           onChange={(pid) => onProductChange(i, pid)}
                           options={
@@ -613,7 +624,9 @@ export function StockVoucherFormPage() {
                               : products.filter((p) => inStockProductIds.has(p.id!) || p.id === row.productId)
                           }
                           getId={(p) => p.id ?? 0}
-                          getLabel={(p) => `${p.stockCode ?? ''} — ${p.productName ?? ''}`}
+                          columns={productLookupColumns}
+                          getDisplayLabel={productDisplayLabel}
+                          searchText={productSearchText}
                           placeholder="Ürün ara..."
                           tableCell
                         />

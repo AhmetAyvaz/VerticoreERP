@@ -15,6 +15,8 @@ import type {
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
@@ -276,15 +278,32 @@ export function AgreementDetailPage() {
             <label>
               {partyKind === 'GROUP' ? (partySide === 'CUSTOMER' ? 'Müşteri Grubu' : 'Tedarikçi Grubu') : 'Cari'}{' '}
               <span style={{ color: 'var(--color-danger)' }}>*</span>
-              <SearchableSelect
-                options={partyOptions}
-                getId={(p: { id?: number }) => p.id!}
-                getLabel={(p: { companyName: string }) => p.companyName}
-                value={partyId}
-                onChange={(v) => setPartyId(v)}
-                placeholder={partyKind === 'GROUP' ? (partySide === 'CUSTOMER' ? 'Müşteri grubu seçin...' : 'Tedarikçi grubu seçin...') : 'Cari ara...'}
-                disabled={readOnly}
-              />
+              {/* bkz. PROGRESS madde 234 - GROUP modunda cari grubu (kod/VKN/bakiye alanı YOK,
+               * farklı bir entity) tek kolonlu kalır; PARTY modunda gerçek Customer/Supplier
+               * dizisiyle 4 kolonlu LookupField kullanılır. */}
+              {partyKind === 'GROUP' ? (
+                <SearchableSelect
+                  options={partyOptions}
+                  getId={(p: { id?: number }) => p.id!}
+                  getLabel={(p: { companyName: string }) => p.companyName}
+                  value={partyId}
+                  onChange={(v) => setPartyId(v)}
+                  placeholder={partySide === 'CUSTOMER' ? 'Müşteri grubu seçin...' : 'Tedarikçi grubu seçin...'}
+                  disabled={readOnly}
+                />
+              ) : (
+                <LookupField
+                  options={partySide === 'CUSTOMER' ? customers : suppliers}
+                  getId={(p) => p.id!}
+                  columns={partyLookupColumns<Customer | Supplier>()}
+                  getDisplayLabel={partyDisplayLabel}
+                  searchText={partySearchText}
+                  value={partyId}
+                  onChange={(v) => setPartyId(v)}
+                  placeholder="Cari ara..."
+                  disabled={readOnly}
+                />
+              )}
             </label>
             <label>
               Öncelik

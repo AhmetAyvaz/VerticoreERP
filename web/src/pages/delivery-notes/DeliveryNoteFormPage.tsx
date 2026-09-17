@@ -23,7 +23,8 @@ import { SourceDocBadge } from '../../components/SourceDocBadge'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { FormCard } from '../../components/DocumentFormLayout'
 import { FormPageHeader } from '../../components/FormPageHeader'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { DateField } from '../../components/DateField'
 
 interface Line {
@@ -674,14 +675,18 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               <label>
                 {partyLabel}
                 {partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={partyId} onChange={(e) => setPartyId(e.target.value)} required={partyIdRequired} disabled={isReadOnly}>
-                  <option value="">Seciniz</option>
-                  {parties.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.companyName}
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={parties}
+                  getId={(p) => p.id!}
+                  columns={partyLookupColumns<Customer | Supplier>()}
+                  getDisplayLabel={partyDisplayLabel}
+                  searchText={partySearchText}
+                  value={partyId ? Number(partyId) : ''}
+                  onChange={(id) => setPartyId(String(id))}
+                  required={partyIdRequired}
+                  disabled={isReadOnly}
+                  placeholder={`${partyLabel} ara...`}
+                />
               </label>
             )}
             {shippingAddressIdActive && partyId && (
@@ -700,14 +705,18 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
             {warehouseIdActive && (
               <label>
                 Cikis Deposu{warehouseIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} required={warehouseIdRequired} disabled={isReadOnly}>
-                  <option value="">Seciniz</option>
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.warehouseName}
-                    </option>
-                  ))}
-                </select>
+                <LookupField
+                  options={warehouses}
+                  getId={(w) => w.id!}
+                  columns={warehouseLookupColumns}
+                  getDisplayLabel={warehouseDisplayLabel}
+                  searchText={warehouseSearchText}
+                  value={warehouseId ? Number(warehouseId) : ''}
+                  onChange={(id) => setWarehouseId(String(id))}
+                  required={warehouseIdRequired}
+                  disabled={isReadOnly}
+                  placeholder="Depo ara..."
+                />
               </label>
             )}
             {deliveryDateActive && (
@@ -843,7 +852,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                   {productIdActive && (
                     <td>
-                      <SearchableSelect
+                      <LookupField
                         options={
                           inStockProductIds == null
                             ? deliverableProducts
@@ -852,9 +861,9 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                               )
                         }
                         getId={(p) => p.id!}
-                        getLabel={(p) =>
-                          `${p.productName} (${p.unit ?? '-'})${p.categoryPathLabel ? ` - ${p.categoryPathLabel}` : ''}`
-                        }
+                        columns={productLookupColumns}
+                        getDisplayLabel={productDisplayLabel}
+                        searchText={productSearchText}
                         value={line.productId ? Number(line.productId) : ''}
                         onChange={(id) => onLineProductChange(index, id)}
                         required={productIdRequired}

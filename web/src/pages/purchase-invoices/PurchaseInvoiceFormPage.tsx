@@ -6,7 +6,8 @@ import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier, Warehouse
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { supplierLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { FxRateInfo } from '../../components/FxRateInfo'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
@@ -403,21 +404,20 @@ export function PurchaseInvoiceFormPage() {
             {supplierIdActive && (
               <label>
                 Tedarikci{supplierIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select
+                <LookupField
+                  options={suppliers}
+                  getId={(s) => s.id!}
+                  columns={supplierLookupColumns}
+                  getDisplayLabel={partyDisplayLabel}
+                  searchText={partySearchText}
                   value={supplierId}
-                  onChange={(e) => {
-                    setSupplierId(e.target.value ? Number(e.target.value) : '')
+                  onChange={(id) => {
+                    setSupplierId(id)
                     dueDateTouchedRef.current = false
                   }}
                   required={supplierIdRequired}
-                >
-                  <option value="">Seciniz</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.companyName}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Tedarikci ara..."
+                />
               </label>
             )}
             {/* bkz. PROGRESS madde 175 - canlı bulgu: PurchaseInvoiceService#confirmEfatura HER
@@ -426,18 +426,17 @@ export function PurchaseInvoiceFormPage() {
              * bir xxxActive gate'i OLMADAN, doğrudan zorunlu render edilir. */}
             <label>
               Depo<span style={{ color: 'var(--color-danger)' }}> *</span>
-              <select
+              <LookupField
+                options={warehouses}
+                getId={(w) => w.id!}
+                columns={warehouseLookupColumns}
+                getDisplayLabel={warehouseDisplayLabel}
+                searchText={warehouseSearchText}
                 value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value ? Number(e.target.value) : '')}
+                onChange={(id) => setWarehouseId(id)}
                 required
-              >
-                <option value="">Seciniz</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.warehouseName}
-                  </option>
-                ))}
-              </select>
+                placeholder="Depo ara..."
+              />
             </label>
             <label>
               Fatura Tarihi
@@ -567,10 +566,12 @@ export function PurchaseInvoiceFormPage() {
                   <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                     {productIdActive && (
                       <td>
-                        <SearchableSelect
+                        <LookupField
                           options={products}
                           getId={(p) => p.id!}
-                          getLabel={(p) => (p.categoryPathLabel ? `${p.productName} (${p.categoryPathLabel})` : p.productName)}
+                          columns={productLookupColumns}
+                          getDisplayLabel={productDisplayLabel}
+                          searchText={productSearchText}
                           value={item.productId || ''}
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}

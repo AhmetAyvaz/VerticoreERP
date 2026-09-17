@@ -6030,6 +6030,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     · Plasiyer/liste filtreleri düşük öncelik, sona bırakılacak.
   - **Öncelik sırası**: Cari (en yüksek etki, İrsaliye/Satış Fat./Alış Fat./Tahsilat-Ödeme'den
     başla) → Ürün → Depo → Kasa/Banka.
+  - **İLERLEME (parti 1, DEVAM EDİYOR)**: Yeni paylaşılan bileşen `web/src/components/
+    LookupField.tsx` (SearchableSelect.tsx'in portal/klavye-navigasyon iskeletini temel alır,
+    `getLabel` yerine hizalı `columns` dizisi render eder) + `web/src/components/
+    lookupColumns.tsx` (Cari/Ürün/Depo/Kasa-Banka için tek yerden yönetilen kolon presetleri -
+    `partyLookupColumns`/`productLookupColumns`/`warehouseLookupColumns`/
+    `cashBankAccountLookupColumns`) yazıldı. CSS: `index.css`'e `.lookup-grid-*` sınıfları
+    eklendi (`.searchable-select-menu` ile aynı görsel aile, dış input sarmalayıcı BİLİNÇLİ
+    olarak `.searchable-select` sınıfını PAYLAŞIR - yeni bir sizing kuralı gerekmedi).
+    Dönüştürülen 13 dosya (Cari + bu dosyalarda rastlanan Ürün/Depo/Kasa-Banka alanları da
+    AYNI pasoda birlikte yapıldı): `SalesInvoiceFormPage.tsx` (Cari+Depo+Ürün),
+    `PurchaseInvoiceFormPage.tsx` (Cari+Depo+Ürün), `DeliveryNoteFormPage.tsx` (Cari+Depo+
+    Ürün), `PaymentFormPage.tsx` (Cari + 6 Kasa/Banka alanı: Virman kaynak/hedef, Nakit/
+    Havale/Kredi Kartı/Çek-Senet), `OfferFormPage.tsx` (Cari+Ürün), `OrderFormPage.tsx`
+    (Cari+Depo+Ürün), `PosTerminalPage.tsx` (Müşteri Seç modalı - LookupField portal yerine
+    AYNI `.lookup-grid-*` sınıfları modal içinde doğrudan kullanıldı), `AccountMappingRuleListPage
+    .tsx` (Hesap Eşleştirme Kuralları CARI boyutu - GROUP boyutu bilinçli SearchableSelect'te
+    bırakıldı, kod/VKN/bakiye alanı yok), `JournalEntryForm.tsx` (Yevmiye satırı Cari, 2 adet -
+    Hesap Kodu seçici kapsam dışı bırakıldı), `AgreementDetailPage.tsx` (Anlaşma Cari - GROUP
+    modu bilinçli SearchableSelect'te bırakıldı), `CampaignFormPage.tsx` (2 Cari + 3 Ürün -
+    Kategori/Cari Grubu seçiciler kapsam dışı bırakıldı), `InboundEDocumentsPage.tsx`
+    (Tedarikçi+Depo+Ürün eşleştirme), `StockVoucherFormPage.tsx` (Cari+Ürün+6 Depo alanı -
+    Lokasyon/raf seçiciler kapsam dışı bırakıldı, farklı bir entity). Orijinal denetimde
+    KAÇIRILMIŞ 6 genuine Cari kullanımı bu oturumda ek bir grep taramasıyla bulunup dahil
+    edildi (JournalEntryForm, AgreementDetailPage, CampaignFormPage x2, InboundEDocumentsPage,
+    StockVoucherFormPage). `npx tsc --noEmit` + `npm run build` temiz; tarayıcıda Satış
+    Faturası (Cari/Depo/Ürün üçü birden), Tahsilat/Ödeme (Cari+Kasa) ve POS Terminal modalı
+    canlı doğrulandı (arama, kolon hizası, satır seçimi, tablo-hücresi konumlanması hepsi
+    doğru). **Kalan**: `ProductFormPage.tsx` (Varsayılan Depo), `PurchaseRequisitionFormPage
+    .tsx` (Depo+Ürün), `CashBankAccountFormPage.tsx` (Bağlı Banka Hesabı),
+    `ProfessionalReceiptFormPage.tsx` (Hesap), ve düşük öncelikli liste/filtre ekranları
+    (`SupplierAgingAnalysisPage`/`SupplierPurchaseAnalysisPage`/`AgingAnalysisPage`/
+    `B2bSalesAnalysisPage`/`PosReceiptsPage`/`PaymentListPage` - Cari filtre alanları).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

@@ -3,6 +3,8 @@ import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { ChartOfAccount, Customer, JournalEntry, JournalEntryLine, Supplier } from '../../api/types'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { customerLookupColumns, supplierLookupColumns, partyDisplayLabel, partySearchText } from '../../components/lookupColumns'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
 
@@ -282,20 +284,24 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                   </td>
                   <td>
                     {kind === 'CUSTOMER' ? (
-                      <SearchableSelect
+                      <LookupField
                         options={customers}
                         getId={(c) => c.id!}
-                        getLabel={(c) => `${c.companyName}${c.taxNumber ? ` (${c.taxNumber})` : ''}`}
+                        columns={customerLookupColumns}
+                        getDisplayLabel={partyDisplayLabel}
+                        searchText={partySearchText}
                         value={line.partyId ?? ''}
                         onChange={(id) => updateLine(line._key, { partyId: id, partyType: 'CUSTOMER' })}
                         placeholder="Musteri ara..."
                         tableCell
                       />
                     ) : kind === 'SUPPLIER' ? (
-                      <SearchableSelect
+                      <LookupField
                         options={suppliers}
                         getId={(s) => s.id!}
-                        getLabel={(s) => `${s.companyName}${s.taxNumber ? ` (${s.taxNumber})` : ''}`}
+                        columns={supplierLookupColumns}
+                        getDisplayLabel={partyDisplayLabel}
+                        searchText={partySearchText}
                         value={line.partyId ?? ''}
                         onChange={(id) => updateLine(line._key, { partyId: id, partyType: 'SUPPLIER' })}
                         placeholder="Tedarikci ara..."

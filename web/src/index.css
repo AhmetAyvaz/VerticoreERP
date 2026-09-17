@@ -3132,6 +3132,54 @@ tbody tr:last-child td {
   font-size: 0.875rem;
 }
 
+/* bkz. PROGRESS madde 234 - LookupField.tsx: `.searchable-select-menu` ile AYNI görsel aile
+ * (kart yüzeyi/kenarlık/gölge), ama hizalı, çok kolonlu satırlar gösterir - Cari/Ürün/Depo/
+ * Kasa-Banka seçiminde sadece isim değil kod/VKN/bakiye/tip gibi ayırt edici alanlar da
+ * görünür olsun diye. Başlık satırı (`.lookup-grid-header`) sabit kalır, yalnızca satırlar
+ * (`.lookup-grid-rows`) kaydırılır. */
+.lookup-grid-menu {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.lookup-grid-header {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-alt, #f8fafc);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+.lookup-grid-rows {
+  overflow-y: auto;
+}
+.lookup-grid-row {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.lookup-grid-row:hover,
+.lookup-grid-row-highlighted {
+  background: var(--color-primary-bg-soft);
+}
+.lookup-grid-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* =====================================================================
  * TAM SAYFA FORM DONUSUMU (bkz. GÖREV bölüm 1-3, madde 44) - Musteri/
  * Tedarikci/Stok Karti Ekle/Duzenle artik Modal/Sekme/Akordeon degil, bu

@@ -12,7 +12,8 @@ import { FormCard, HeaderGrid } from '../../components/DocumentFormLayout'
 import { LineNotePopover } from '../../components/LineNotePopover'
 import { PartySummaryCard } from '../../components/PartySummaryCard'
 import { DocumentTotalsCard } from '../../components/DocumentTotalsCard'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText, productLookupColumns, productDisplayLabel, productSearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
@@ -463,10 +464,12 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 <>
                   <label>
                     {partyLabel} <span style={{ color: 'var(--color-danger)' }}> *</span>
-                    <SearchableSelect
+                    <LookupField
                       options={parties}
                       getId={(p) => p.id!}
-                      getLabel={(p) => (p as any).companyName}
+                      columns={partyLookupColumns<Customer | Supplier>()}
+                      getDisplayLabel={partyDisplayLabel}
+                      searchText={partySearchText}
                       value={partyId ? Number(partyId) : ''}
                       onChange={(v) => setPartyId(String(v))}
                       placeholder={`${partyLabel} ara...`}
@@ -523,14 +526,18 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                 <>
                   <label>
                     {kind === 'SALES' ? 'Çıkış Deposu' : 'Giriş Deposu'} <span style={{ color: 'var(--color-danger)' }}> *</span>
-                    <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} disabled={readOnly} required>
-                      <option value="">- Seçiniz -</option>
-                      {warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.warehouseName}
-                        </option>
-                      ))}
-                    </select>
+                    <LookupField
+                      options={warehouses}
+                      getId={(w) => w.id!}
+                      columns={warehouseLookupColumns}
+                      getDisplayLabel={warehouseDisplayLabel}
+                      searchText={warehouseSearchText}
+                      value={warehouseId ? Number(warehouseId) : ''}
+                      onChange={(id) => setWarehouseId(String(id))}
+                      disabled={readOnly}
+                      required
+                      placeholder="Depo ara..."
+                    />
                   </label>
                   <label>
                     Sipariş Tarihi <span style={{ color: 'var(--color-danger)' }}> *</span>
@@ -596,14 +603,16 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                     return (
                       <tr key={i} style={productLocked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                         <td>
-                          <SearchableSelect
+                          <LookupField
                             options={
                               inStockProductIds == null
                                 ? products
                                 : products.filter((p) => inStockProductIds.has(p.id!) || p.id === Number(l.productId))
                             }
                             getId={(x) => x.id!}
-                            getLabel={(x) => `${x.productName} (${x.unit ?? '-'})`}
+                            columns={productLookupColumns}
+                            getDisplayLabel={productDisplayLabel}
+                            searchText={productSearchText}
                             value={l.productId ? Number(l.productId) : ''}
                             onChange={(v) => onProductChange(i, v)}
                             placeholder="Ürün ara..."

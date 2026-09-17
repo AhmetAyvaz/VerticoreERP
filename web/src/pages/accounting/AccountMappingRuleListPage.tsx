@@ -7,6 +7,8 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { LookupField } from '../../components/LookupField'
+import { partyLookupColumns, partyDisplayLabel, partySearchText } from '../../components/lookupColumns'
 import { usePartyGroups, partyGroupLabel } from '../../hooks/usePartyGroups'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useNotification } from '../../layout/NotificationContext'
@@ -234,10 +236,12 @@ function AccountMappingRuleForm({
           {dimensionType === 'CARI' ? (partyType === 'CUSTOMER' ? 'Müşteri' : 'Tedarikçi') : 'Cari Grubu'}{' '}
           <span style={{ color: 'var(--color-danger)' }}>*</span>
           {dimensionType === 'CARI' ? (
-            <SearchableSelect
+            <LookupField
               options={partyType === 'CUSTOMER' ? customers : suppliers}
               getId={(p) => p.id!}
-              getLabel={(p) => `${(p as Customer).customerCode ?? (p as Supplier).supplierCode ?? ''} — ${p.companyName}`}
+              columns={partyLookupColumns<Customer | Supplier>()}
+              getDisplayLabel={partyDisplayLabel}
+              searchText={partySearchText}
               value={dimensionValueId}
               onChange={(id) => setDimensionValueId(id)}
               placeholder={partyType === 'CUSTOMER' ? 'Müşteri seçin...' : 'Tedarikçi seçin...'}
