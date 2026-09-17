@@ -394,6 +394,8 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
   '/accounting/setup/tax-account-mappings',
   '/accounting/setup/cash-bank-account-mappings',
+  // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153).
+  '/accounting/setup/product-account-mappings',
   // bkz. GÖREV bölüm 2-3.
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',
