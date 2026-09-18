@@ -7,6 +7,7 @@ import com.serp.domain.accounting.JournalStatus;
 import com.serp.engine.PostingContext;
 import com.serp.engine.PostingRuleEngine;
 import com.serp.engine.ResolvedPosting;
+import com.serp.engine.dynamic.DynamicPostingEngine;
 import com.serp.repository.JournalEntryRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class JournalPostingService {
 
     private final PostingRuleEngine postingRuleEngine;
+    private final DynamicPostingEngine dynamicPostingEngine;
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountingPeriodLockService accountingPeriodLockService;
@@ -39,6 +41,7 @@ public class JournalPostingService {
 
     public JournalPostingService(
             PostingRuleEngine postingRuleEngine,
+            DynamicPostingEngine dynamicPostingEngine,
             JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             AccountingPeriodLockService accountingPeriodLockService,
@@ -48,6 +51,7 @@ public class JournalPostingService {
             ResilientJournalNumberService resilientJournalNumberService) {
         this.systemParameterService = systemParameterService;
         this.postingRuleEngine = postingRuleEngine;
+        this.dynamicPostingEngine = dynamicPostingEngine;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.accountingPeriodLockService = accountingPeriodLockService;
@@ -93,7 +97,16 @@ public class JournalPostingService {
                         .build()
                 : context;
 
-        Optional<ResolvedPosting> resolvedPosting = postingRuleEngine.resolve(effectiveContext);
+        // bkz. PROGRESS madde 241 FAZ 4 - kademeli geçiş anahtarı: `DynamicPostingEngine` bu olay
+        // tipi için bir blueprint'e sahipse (bkz. `PostingBlueprintRegistry`) ONU kullanır - TÜM
+        // olay aileleri gölge karşılaştırma testleriyle eski motorla birebir eşleştiği kanıtlandı.
+        // Henüz taşınmamış/kaydedilmemiş bir olay tipi için `componentsFor` `null` döner,
+        // `DynamicPostingEngine#resolve` boş `Optional` döner, bu da BURADA eski `PostingRuleEngine`'e
+        // düşülmesine yol açar - geri dönüşü kolay, olay-bazlı, birbirinden bağımsız bir geçiş.
+        Optional<ResolvedPosting> resolvedPosting = dynamicPostingEngine.resolve(effectiveContext);
+        if (resolvedPosting.isEmpty()) {
+            resolvedPosting = postingRuleEngine.resolve(effectiveContext);
+        }
         if (resolvedPosting.isEmpty()) {
             return Optional.empty();
         }
