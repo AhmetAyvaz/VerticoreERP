@@ -15,6 +15,7 @@ import com.serp.domain.inventory.StockVoucherStatus;
 import com.serp.domain.inventory.StockVoucherType;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.engine.PostingContext;
+import com.serp.engine.ProductAccountBreakdownLine;
 import com.serp.events.DomainEvent;
 import com.serp.events.DomainEventDispatcher;
 import com.serp.events.DomainEventType;
@@ -29,8 +30,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -331,6 +336,7 @@ public class StockVoucherService {
                     .vatTotal(totalVat)
                     .entryDate(v.getVoucherDate())
                     .description(voucherLabel(v))
+                    .productAccountBreakdown(productAccountBreakdownOf(v))
                     .build();
             journalPostingService.postOrWarn(ctx).ifPresent(je -> v.setJournalEntryId(je.getId()));
         }
@@ -434,6 +440,7 @@ public class StockVoucherService {
                     .vatTotal(v.getTotalVatAdjustment())
                     .entryDate(LocalDate.now())
                     .description("İptal - " + voucherLabel(v))
+                    .productAccountBreakdown(productAccountBreakdownOf(v))
                     .build();
             journalPostingService.postOrWarn(ctx).ifPresent(je -> v.setReversalJournalEntryId(je.getId()));
         }
@@ -736,6 +743,36 @@ public class StockVoucherService {
 
     private static boolean isOut(StockVoucher v) {
         return "OUT".equalsIgnoreCase(v.getDirection());
+    }
+
+    /** bkz. PROGRESS madde 239 FAZ 3 - "Stok Hesap Bağlantısı" (madde 235)'in {@code
+     * ProductAccountRouter}'ını SCRAP/SURPLUS/OPENING fişlerinin 153 satırına bağlar. {@code
+     * vatRatePercent} bilinçli olarak sabit {@link BigDecimal#ONE} verilir: bu fişlerin 153
+     * hattı (COGS'un aksine) hiçbir zaman KDV oranına göre BÖLÜNMEDİ - ürün/kategori override'ı
+     * yoksa {@code VatSubAccounts.suffix(1)="01"} formülü BUGÜNKÜ sabit "153.01" ile BİREBİR
+     * aynı sonucu üretir (gerçek ürün KDV oranı - örn. %0 istisna - kullanılsaydı bazı
+     * şirketlerde zaten var olan "153.00" hesabına sızıp regresyona yol açabilirdi). */
+    private List<ProductAccountBreakdownLine> productAccountBreakdownOf(StockVoucher v) {
+        Map<Long, Long> categoryByProductId = categoryByProductId(v);
+        List<ProductAccountBreakdownLine> lines = new ArrayList<>();
+        for (StockVoucherItem it : v.getItems()) {
+            BigDecimal lineCost = it.getQuantity().multiply(it.getUnitCost()).setScale(2, RoundingMode.HALF_UP);
+            lines.add(new ProductAccountBreakdownLine(
+                    it.getProductId(), categoryByProductId.get(it.getProductId()), BigDecimal.ONE,
+                    BigDecimal.ZERO, BigDecimal.ZERO, lineCost));
+        }
+        return lines;
+    }
+
+    private Map<Long, Long> categoryByProductId(StockVoucher v) {
+        var productIds = v.getItems().stream().map(StockVoucherItem::getProductId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        return productRepository.findAllById(productIds).stream()
+                .filter(p -> p.getCategoryId() != null)
+                .collect(Collectors.toMap(Product::getId, Product::getCategoryId));
     }
 
     private static void requireDraft(StockVoucher v) {
