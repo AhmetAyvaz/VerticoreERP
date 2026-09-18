@@ -1,0 +1,39 @@
+package com.serp.engine.dynamic;
+
+import com.serp.domain.accounting.AmountBasis;
+import com.serp.domain.accounting.PostingSide;
+import com.serp.engine.ProductAccountRouter;
+import com.serp.engine.amount.AmountBasisResolver;
+import com.serp.engine.dynamic.component.FixedAccountComponent;
+import com.serp.engine.dynamic.component.ProductSubAccountComponent;
+import org.springframework.stereotype.Component;
+
+/**
+ * bkz. PROGRESS madde 241 - {@link PostingComponent} örneklerini üreten tek fabrika. Blueprint
+ * kayıt defterleri (bkz. {@link PostingBlueprintRegistry}) bir olayın satırlarını bu fabrikanın
+ * metodlarını zincirleyerek tanımlar - Spring bean'lerini (router/resolver) burada bir kez
+ * enjekte edip her çağrıda yeni, parametreli bir bileşen örneği döner (aynı `ConditionEvaluator`/
+ * `AmountBasisResolver`'ın Strategy deseniyle TUTARLI, farkı: bileşenler singleton DEĞİL, blueprint
+ * başına PARAMETRELİ örneklenir).
+ */
+@Component
+public class PostingComponentFactory {
+
+    private final AmountBasisResolver amountBasisResolver;
+    private final ProductAccountRouter productAccountRouter;
+
+    public PostingComponentFactory(AmountBasisResolver amountBasisResolver, ProductAccountRouter productAccountRouter) {
+        this.amountBasisResolver = amountBasisResolver;
+        this.productAccountRouter = productAccountRouter;
+    }
+
+    /** bkz. FixedAccountComponent - literal TDHP kodlu satır (ör. 689.05, 679.02, 500.01). */
+    public PostingComponent fixedAccount(String accountCode, PostingSide side, AmountBasis basis) {
+        return new FixedAccountComponent(accountCode, side, basis, amountBasisResolver);
+    }
+
+    /** bkz. ProductSubAccountComponent - ürün/kategori override'lı TDHP tabanı (600/621/153). */
+    public PostingComponent productSubAccount(String tdhpBase, PostingSide side, AmountBasis basis) {
+        return new ProductSubAccountComponent(tdhpBase, side, basis, amountBasisResolver, productAccountRouter);
+    }
+}

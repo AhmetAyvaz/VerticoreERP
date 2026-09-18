@@ -1,0 +1,78 @@
+package com.serp.engine.dynamic;
+
+import com.serp.domain.accounting.AmountBasis;
+import com.serp.domain.accounting.PostingEventType;
+import com.serp.domain.accounting.PostingSide;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+/**
+ * bkz. PROGRESS madde 241 - bir olayın kaç satır ürettiğini, hangi tarafta, hangi bileşenlerle
+ * tanımlayan kayıt defteri. Bugünkü `posting_rules`/`posting_rule_lines`'ın (Yevmiye Otomasyonu)
+ * KOD-düzeyi karşılığı - ama bileşenler (bkz. {@link PostingComponentFactory}) MEVCUT router/
+ * resolver'ları yeniden kullandığından, aynı satırı üretmek için çok daha az/basit kod yeterli
+ * (bir kural satırı ~1 satır Java, "hesabın nereye gideceği" ayrıca hiç yazılmıyor).
+ *
+ * <p><b>Kademeli geçiş (bkz. plan dosyası Faz 2-4)</b>: bu registry SADECE yeni motora
+ * TAŞINMIŞ olay tiplerini içerir - burada olmayan bir {@code PostingEventType} için {@link
+ * DynamicPostingEngine#resolve} boş {@link java.util.Optional} döner, çağıran
+ * ({@code JournalPostingService}) o durumda eski {@code PostingRuleEngine}'e düşmeye devam eder
+ * (bkz. `JournalPostingService` içindeki geçiş anahtarı - Faz 2'de eklenecek). Böylece taşıma
+ * TEK TEK olay bazında, geri dönüşü kolay, birbirinden bağımsız yapılabilir.
+ *
+ * <p><b>Faz 1 kapsamı - ilk kanıtlanan olay ailesi</b>: Stok Fişleri (SCRAP/SURPLUS/OPENING ×
+ * APPROVED/CANCELLED, bkz. madde 239 FAZ 3, `V125__madde137_stock_voucher_engine.sql` +
+ * `V207__stock_voucher_product_subaccount_tokens.sql`'in tanımladığı 6 kuralın BİREBİR karşılığı
+ * - satır satır, hesap/taraf/tutar bazı AYNI).
+ */
+@Component
+public class PostingBlueprintRegistry {
+
+    private final Map<PostingEventType, List<PostingComponent>> blueprints = new EnumMap<>(PostingEventType.class);
+
+    public PostingBlueprintRegistry(PostingComponentFactory f) {
+        // bkz. V125 satır 78-85 (STOCK_VOUCHER_SCRAP_APPROVED): 689.05 BORÇ (COST_TOTAL) /
+        // {PRODUCT_SUBACCOUNT_153} ALACAK (COST_TOTAL) / 689.05 BORÇ (VAT_TOTAL) / 391.20 ALACAK
+        // (VAT_TOTAL) - KDV 30/c düzeltmesi (yalnızca vatAdjustment=true VE vatTotal>0 iken devreye
+        // girer, StockVoucherService zaten vatTotal'ı o durumda dolduruyor - bkz. appliesTo).
+        blueprints.put(PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED, List.of(
+                f.fixedAccount("689.05", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("689.05", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.fixedAccount("391.20", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+
+        // bkz. V125 satır 91-98 (STOCK_VOUCHER_SCRAP_CANCELLED) - APPROVED'ın BİREBİR tersi.
+        blueprints.put(PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED, List.of(
+                f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("689.05", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("391.20", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.fixedAccount("689.05", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+
+        // bkz. V125 satır 106-111 (STOCK_VOUCHER_SURPLUS_APPROVED).
+        blueprints.put(PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED, List.of(
+                f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("679.02", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. V125 satır 118-123 (STOCK_VOUCHER_SURPLUS_CANCELLED).
+        blueprints.put(PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED, List.of(
+                f.fixedAccount("679.02", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. V125 satır 131-136 (STOCK_VOUCHER_OPENING_APPROVED).
+        blueprints.put(PostingEventType.STOCK_VOUCHER_OPENING_APPROVED, List.of(
+                f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("500.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. V125 satır 143-148 (STOCK_VOUCHER_OPENING_CANCELLED).
+        blueprints.put(PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED, List.of(
+                f.fixedAccount("500.01", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+    }
+
+    /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */
+    public List<PostingComponent> componentsFor(PostingEventType eventType) {
+        return blueprints.get(eventType);
+    }
+}
