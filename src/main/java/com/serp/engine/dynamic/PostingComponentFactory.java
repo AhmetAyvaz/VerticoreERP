@@ -2,15 +2,20 @@ package com.serp.engine.dynamic;
 
 import com.serp.domain.accounting.AmountBasis;
 import com.serp.domain.accounting.PostingSide;
-import com.serp.engine.ProductAccountRouter;
-import com.serp.engine.amount.AmountBasisResolver;
 import com.serp.engine.PostingContext;
+import com.serp.engine.ProductAccountRouter;
+import com.serp.engine.SpecialTaxAccountRouter;
+import com.serp.engine.VatRateAccountRouter;
+import com.serp.engine.amount.AmountBasisResolver;
 import com.serp.engine.dynamic.component.ConditionalComponent;
 import com.serp.engine.dynamic.component.ExtraFieldAccountComponent;
 import com.serp.engine.dynamic.component.FixedAccountComponent;
 import com.serp.engine.dynamic.component.GuardedComponent;
 import com.serp.engine.dynamic.component.PreResolvedLinesComponent;
 import com.serp.engine.dynamic.component.ProductSubAccountComponent;
+import com.serp.engine.dynamic.component.RoutedAccountComponent;
+import com.serp.engine.dynamic.component.TokenAccountComponent;
+import com.serp.engine.token.AccountCodeResolver;
 import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
@@ -27,10 +32,21 @@ public class PostingComponentFactory {
 
     private final AmountBasisResolver amountBasisResolver;
     private final ProductAccountRouter productAccountRouter;
+    private final VatRateAccountRouter vatRateAccountRouter;
+    private final SpecialTaxAccountRouter specialTaxAccountRouter;
+    private final AccountCodeResolver accountCodeResolver;
 
-    public PostingComponentFactory(AmountBasisResolver amountBasisResolver, ProductAccountRouter productAccountRouter) {
+    public PostingComponentFactory(
+            AmountBasisResolver amountBasisResolver,
+            ProductAccountRouter productAccountRouter,
+            VatRateAccountRouter vatRateAccountRouter,
+            SpecialTaxAccountRouter specialTaxAccountRouter,
+            AccountCodeResolver accountCodeResolver) {
         this.amountBasisResolver = amountBasisResolver;
         this.productAccountRouter = productAccountRouter;
+        this.vatRateAccountRouter = vatRateAccountRouter;
+        this.specialTaxAccountRouter = specialTaxAccountRouter;
+        this.accountCodeResolver = accountCodeResolver;
     }
 
     /** bkz. FixedAccountComponent - literal TDHP kodlu satır (ör. 689.05, 679.02, 500.01). */
@@ -64,5 +80,27 @@ public class PostingComponentFactory {
     /** bkz. GuardedComponent - serbest bir koşulla (extraField eşitliğiyle sınırlı olmayan) sarar. */
     public PostingComponent guardedBy(Predicate<PostingContext> guard, PostingComponent delegate) {
         return new GuardedComponent(delegate, guard);
+    }
+
+    /** bkz. TokenAccountComponent - {@link AccountCodeResolver}'a delege eder; {@code
+     * {PARTY_OVERRIDE_ACCOUNT_120}}/{@code {PARTY_ACCOUNT}}/{@code {SELECTED_CASH_ACCOUNT}}/
+     * {@code {SOURCE_ACCOUNT}}/{@code {TARGET_ACCOUNT}} gibi TÜM "basit" (kırılımsız) token'lar
+     * VE literal TDHP kodları için TEK, genel giriş noktası. */
+    public PostingComponent token(String rawAccountCodeOrToken, PostingSide side, AmountBasis basis) {
+        return new TokenAccountComponent(rawAccountCodeOrToken, side, basis, amountBasisResolver, accountCodeResolver);
+    }
+
+    /** bkz. RoutedAccountComponent + VatRateAccountRouter - {@code {VAT_SUBACCOUNT_xxx}} kırılımlı
+     * KDV-oranı tabanı (600/391/153/191/610). */
+    public PostingComponent vatSubAccount(String tdhpBase, PostingSide side, AmountBasis basis) {
+        return new RoutedAccountComponent(
+                "{VAT_SUBACCOUNT_" + tdhpBase + "}", side, basis, amountBasisResolver, vatRateAccountRouter::route);
+    }
+
+    /** bkz. RoutedAccountComponent + SpecialTaxAccountRouter - {@code {SPECIAL_TAX_SUBACCOUNT_xxx}}
+     * kırılımlı ÖTV/ÖİV tabanı (360). */
+    public PostingComponent specialTaxSubAccount(String tdhpBase, PostingSide side, AmountBasis basis) {
+        return new RoutedAccountComponent(
+                "{SPECIAL_TAX_SUBACCOUNT_" + tdhpBase + "}", side, basis, amountBasisResolver, specialTaxAccountRouter::route);
     }
 }

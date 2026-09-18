@@ -3,9 +3,12 @@ package com.serp.engine.dynamic;
 import com.serp.domain.accounting.AmountBasis;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.accounting.PostingSide;
+import com.serp.engine.PostingContext;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -151,6 +154,108 @@ public class PostingBlueprintRegistry {
                 f.fixedAccount("191.20", PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
                 f.fixedAccount("360.09", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.extraFieldAccount("selected_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
+
+        registerSalesInvoiceFamily(f);
+        registerCogsAndSpecialTaxFamily(f);
+    }
+
+    /** bkz. Yevmiye Otomasyonu'nun bugünkü SALES_INVOICE_APPROVED 5-kural ÖNCELİK zinciri
+     * (5/6/7/10/20) - PostingRuleEngine "ilk eşleşen kazanır" mantığıyla çalışıyordu; bileşen
+     * modeli TOPLAMSAL olduğundan, HER dalın guard'ı diğer TÜM daha-yüksek-öncelikli dalların
+     * OLUMSUZUYLA birleştirilerek KARŞILIKLI DIŞLAYICI hale getirildi (bkz. PROGRESS madde 241
+     * FAZ 3 yorumu/commit mesajı - guard cebiri elle türetildi, gölge testlerle doğrulandı). */
+    private void registerSalesInvoiceFamily(PostingComponentFactory f) {
+        Predicate<PostingContext> withholding = ctx -> "true".equals(ctx.getField("withholding_present"));
+        Predicate<PostingContext> isCredit = ctx -> "CREDIT".equals(ctx.getField("payment_type"));
+        Predicate<PostingContext> isCash = ctx -> "CASH".equals(ctx.getField("payment_type"));
+        Predicate<PostingContext> knownCashSource = ctx -> {
+            Object src = ctx.getField("source");
+            return src != null && Set.of("STANDARD", "VAN_SALES", "POS").contains(src.toString());
+        };
+        Predicate<PostingContext> isIstisna = ctx -> "ISTISNA".equals(ctx.getField("invoice_type"));
+
+        // Öncelik 5 - Tevkifatli Satis Faturasi (Vadeli): withholding AND CREDIT.
+        Predicate<PostingContext> guardTevkifatliVadeli = withholding.and(isCredit);
+        // Öncelik 6 - Tevkifatli Satis Faturasi (Pesin): withholding AND CASH AND kaynak bilinen
+        // (CREDIT ile zaten ayrık, üst dalla çakışmaz).
+        Predicate<PostingContext> guardTevkifatliPesin = withholding.and(isCash).and(knownCashSource);
+        // Öncelik 7 - Istisna: NOT withholding AND ISTISNA (withholding varsa üst 2 dal zaten
+        // kazanmış olurdu, bkz. sınıf yorumu türetme notu).
+        Predicate<PostingContext> guardIstisna = withholding.negate().and(isIstisna);
+        // Öncelik 10 - Vadeli: CREDIT AND NOT withholding AND NOT ISTISNA.
+        Predicate<PostingContext> guardVadeli = isCredit.and(withholding.negate()).and(isIstisna.negate());
+        // Öncelik 20 - Peşin: CASH AND kaynak bilinen AND NOT withholding AND NOT ISTISNA.
+        Predicate<PostingContext> guardPesin = isCash.and(knownCashSource).and(withholding.negate()).and(isIstisna.negate());
+
+        blueprints.put(PostingEventType.SALES_INVOICE_APPROVED, List.of(
+                f.guardedBy(guardTevkifatliVadeli, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.DEBIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
+                f.guardedBy(guardTevkifatliVadeli, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(guardTevkifatliVadeli, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_MINUS_WITHHOLDING)),
+
+                f.guardedBy(guardTevkifatliPesin, f.token("100.01", PostingSide.DEBIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
+                f.guardedBy(guardTevkifatliPesin, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(guardTevkifatliPesin, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_MINUS_WITHHOLDING)),
+
+                f.guardedBy(guardIstisna, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(guardIstisna, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
+
+                f.guardedBy(guardVadeli, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.guardedBy(guardVadeli, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(guardVadeli, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)),
+
+                f.guardedBy(guardPesin, f.token("100.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.guardedBy(guardPesin, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(guardPesin, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_TOTAL))));
+
+        // bkz. SALES_INVOICE_CANCELLED - yalnızca 2 dal var (Vadeli/Nakit, öncelik 10/20) -
+        // tevkifatlı/istisna faturalar da İPTALDE bu genel 2 daldan birine düşer (posting_rules'ta
+        // ayrı bir tevkifat/istisna iptal kuralı YOK - eski motorun kendi tasarımı, BİREBİR taşındı).
+        Predicate<PostingContext> cancelVadeli = isCredit;
+        Predicate<PostingContext> cancelPesin = isCash.and(knownCashSource);
+        blueprints.put(PostingEventType.SALES_INVOICE_CANCELLED, List.of(
+                f.guardedBy(cancelVadeli, f.productSubAccount("600", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(cancelVadeli, f.vatSubAccount("391", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
+                f.guardedBy(cancelVadeli, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
+
+                f.guardedBy(cancelPesin, f.productSubAccount("600", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(cancelPesin, f.vatSubAccount("391", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
+                f.guardedBy(cancelPesin, f.token("100.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
+
+        // bkz. Satış İadesi - koşulsuz, TEK şablon (KDV+STMM ters kaydı birlikte).
+        blueprints.put(PostingEventType.SALES_RETURN_APPROVED, List.of(
+                f.vatSubAccount("610", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.vatSubAccount("391", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
+                f.vatSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("621.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+    }
+
+    /** bkz. COGS/Kampanya Hediye Maliyeti/ÖTV Reklasifikasyonu - hepsi koşulsuz, TEK şablonlu. */
+    private void registerCogsAndSpecialTaxFamily(PostingComponentFactory f) {
+        blueprints.put(PostingEventType.COGS_POSTED, List.of(
+                f.productSubAccount("621", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+        blueprints.put(PostingEventType.COGS_CANCELLED, List.of(
+                f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.productSubAccount("621", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. madde 143 FAZ 4 - kampanya hediyesi, madde 235'in kapsamı DIŞINDA bırakılmıştı
+        // (631/153, ürün-kategori override'ı YOK, hâlâ {VAT_SUBACCOUNT_153} kullanıyor).
+        blueprints.put(PostingEventType.PROMO_GIFT_COGS_POSTED, List.of(
+                f.fixedAccount("631.01", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.vatSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+        blueprints.put(PostingEventType.PROMO_GIFT_COGS_CANCELLED, List.of(
+                f.vatSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.fixedAccount("631.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        blueprints.put(PostingEventType.SPECIAL_TAX_POSTED, List.of(
+                f.fixedAccount("600.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
+                f.specialTaxSubAccount("360", PostingSide.CREDIT, AmountBasis.SPECIAL_TAX_TOTAL),
+                f.fixedAccount("360.06", PostingSide.CREDIT, AmountBasis.ACCOMMODATION_TAX_TOTAL)));
+        blueprints.put(PostingEventType.SPECIAL_TAX_CANCELLED, List.of(
+                f.specialTaxSubAccount("360", PostingSide.DEBIT, AmountBasis.SPECIAL_TAX_TOTAL),
+                f.fixedAccount("360.06", PostingSide.DEBIT, AmountBasis.ACCOMMODATION_TAX_TOTAL),
+                f.fixedAccount("600.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
     }
 
     /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */
