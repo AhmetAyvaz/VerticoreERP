@@ -6660,6 +6660,42 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     "hangi kasaya postalanacağını faturadan seçtirme" özelliği gerektirdiği için bu oturumda
     İNCELENMEDİ/UYGULANMADI - ayrı bir madde adayı olarak not düşüldü.
 
+- [ ] **madde 241 — Bileşen Tabanlı Dinamik Muhasebe Motoru (Yevmiye Otomasyonu'nun Yerine)**
+      — **FAZ 0 KAPANDI, FAZ 1-5 SÜRÜYOR**. Kullanıcıyla madde 240 sonrası derinleşen mimari
+      tartışma yeni bir karara vardı (madde 240'ın "silinmemeli" sonucunun YERİNE geçer, o karar
+      o ANKİ bilgiyle doğruydu, sonraki tartışma resmi değiştirdi): statik kural tablosu
+      (`posting_rules`/Yevmiye Otomasyonu) TAMAMEN kaldırılıp, bir belgeden hangi muhasebe
+      boyutlarının (KDV/ÖTV/tevkifat/cari/ürün-kategori/banka komisyonu...) DOLU geldiğine bakıp
+      otomatik doğru yevmiye satırı üreten **bileşen tabanlı bir motor** kuruluyor. Araştırmada
+      Yevmiye Otomasyonu'nun kapsamadığı 2 PARALEL otomatik-yevmiye mekanizması daha bulundu
+      (Amortisman/Tazminat'ın doğrudan JournalEntry yazması + `FinanceJournalPostingService`
+      kullanan Senet Reeskontu/Yemek Çeki/Çek-Senet) - kullanıcı hepsinin TEK motora toplanmasını
+      onayladı. Tam plan: `/home/ahmetayvaz/.claude/plans/fluttering-bubbling-puddle.md`.
+  - **FAZ 0 (ön temizlik, EK/katkılı, yok edici DEĞİL)**: `PostingContext.ofPayroll`/
+    `.ofProfessionalReceipt` bugüne kadar `netTotal/vatTotal/grandTotal/costTotal` alanlarını HER
+    OLAYDA FARKLI anlamla yeniden kullanıyordu (örn. bordroda `vatTotal`=SGK işveren payı, KDV
+    DEĞİL) - "alan doluysa bileşen tetiklenir" kuralını güvensiz yapan tek 2 istisna. Bu 2 olayın
+    hâlâ CANLI `PostingRuleEngine`/`AmountBasisResolver` tarafından okunduğu DOĞRULANDI (silmek
+    bugün çalışan bordro/e-SMM postalamasını KIRARDI) - bu yüzden eski alanlar KORUNDU, yanına
+    açık isimli `extraFields` EKLENDİ (`payroll_employer_cost`/`payroll_sgk_employer`/
+    `payroll_net_payable`/`payroll_income_tax_withholding`, `receipt_gross_amount`/
+    `receipt_vat_amount`/`receipt_withholding_amount`/`receipt_net_payable`) - saf ekleme, sıfır
+    davranış değişikliği. Eski alanlar bu 2 olay yeni motora taşınınca (FAZ 2) kaldırılacak.
+  - **Uygulama sırasında bulunan plan hatası (düzeltildi)**: plan taslağı `StockScrapService`'i
+    "ölü kod, silinecek" olarak işaretlemişti - PROGRESS.md madde 201 kontrol edilince bunun
+    YANLIŞ olduğu görüldü: bu servis madde 137 ile kullanımdan kaldırılmış (`@Deprecated`) ama
+    BİLİNÇLİ olarak canlı/erişilebilir bırakılmış bir geriye-dönük-uyumluluk API'si (madde 201'de
+    içinde gerçek bir bug bile düzeltilmiş, silinmemiş) - **silinme planı iptal edildi**, plan
+    dosyası güncellendi. Bu, "hafızadan/plandan önce doğrula" prensibinin bu oturumda da işe
+    yaradığı bir örnek.
+  - **Doğrulama**: yeni `PostingContextNamedAmountsTest.java` (2 test, saf JUnit - Spring context
+    yok, hızlı) eski overload alanlarının BİREBİR korunduğunu VE yeni extraFields'in doğru
+    değerlerle dolduğunu kilitliyor + `mvn -o clean test` TAM suite 764 test (762+2 yeni), 2 hata
+    (aynı 2 alakasız, önceden var olan hata) - sıfır regresyon.
+  - **Sıradaki**: FAZ 1 (motor çekirdeği: `PostingComponent` arayüzü + ~16 bileşen sınıfı + gölge
+    karşılaştırma regresyon testi - hiçbir olay canlıya alınmadan ÖNCE eski/yeni motorun HER
+    senaryoda birebir aynı çıktıyı ürettiği kanıtlanacak).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
