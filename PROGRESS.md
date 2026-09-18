@@ -6563,6 +6563,40 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     kaldı, madde 238'deki AYNI precedent).
   - **Sıradaki**: Faz 3 (Stok Fişleri Fire/Fazla/Açılış → madde 235 altyapısına bağlama).
 
+- [x] **madde 239 — Hesap Bağlantısı Eksikleri Denetimi, FAZ 3: Stok Fişleri (Fire/Fazla/Açılış) →
+      madde 235 Altyapısına Bağlama** — **KAPANDI**. `StockVoucherService`'in SCRAP/COUNT_DIFF/
+      OPENING fişleri bugüne kadar (bu düzeltme ÖNCESİ) 153 (Stok) satırını HER ZAMAN sabit
+      `153.01`'e postalıyordu - madde 235'in Satış/Alış Faturası için çözdüğü SORUNUN AYNISI, ama
+      stok fişleri bundan hiç faydalanmıyordu.
+  - **Migration** `V207__stock_voucher_product_subaccount_tokens.sql` - V203 İLE AYNI scoped-UPDATE
+    deseni: yalnızca 6 `STOCK_VOUCHER_{SCRAP,SURPLUS,OPENING}_{APPROVED,CANCELLED}` event'ine ait
+    `posting_rule_lines.account_code = '153.01'` satırları `{PRODUCT_SUBACCOUNT_153}`'e çevrildi
+    (`STOCK_COUNT_ADJUSTED`'ın kendi AYRI motoru - madde 239 FAZ 4 - DOKUNULMADI).
+  - **Motor** (`StockVoucherService.java`): `ProductAccountRouter`/`ProductAccountMappingResolverService`
+    madde 235'ten AYNEN yeniden kullanıldı (SIFIR yeni router kodu) - `approve()`/`cancel()`'ın
+    `PostingContext.builder()` çağrılarına yeni `productAccountBreakdownOf(v)` helper'ı ile
+    `.productAccountBreakdown(...)` eklendi (kalem başına `productId`/`categoryId`/`costAmount`,
+    bulk `categoryByProductId` sorgusu N+1 önler). **Kritik tasarım kararı**: breakdown satırının
+    `vatRatePercent` alanı BİLİNÇLİ olarak sabit `BigDecimal.ONE` verildi - bu fişlerin 153 hattı
+    (COGS'un aksine) hiçbir zaman KDV oranına göre bölünmedi; gerçek ürün KDV oranı (örn. %0
+    istisna) kullanılsaydı `VatSubAccounts.suffix(0)="00"` formülü bazı şirketlerde (company 1
+    dahil, canlı DB'de doğrulandı - `153.00` "İstisna" hesabı zaten VAR) mevcut `153.00` hesabına
+    sızıp SESSİZ bir regresyona yol açardı; `suffix(1)="01"` formülü ise override yokken HER ZAMAN
+    bugünkü sabit `153.01`'i üretir (zero regression garantisi hem hesaplama hem KANIT yoluyla).
+  - **Doğrulama**: yeni `Madde239StockVoucherAccountRoutingTest.java` (4 test - eşleştirmesiz
+    OPENING regresyonu: sabit 153.01/500.01; ürün-özel OPENING override; kategori-özel SURPLUS
+    override; ürün-özel OPENING onay+iptal reversal simetrisi) + `mvn -o clean test` TAM suite 759
+    test (755+4 yeni), 2 hata (aynı 2 alakasız, ÖNCEDEN VAR OLAN hata - tek başına da başarısız,
+    sıfır regresyon; `ProductAccountMappingPostingIntegrationTest`'in 6 testi de DEĞİŞMEDEN geçti).
+    Canlı tarayıcıda: "Stok Hesap Bağlantısı" sayfasından "silgi" ürününe Stok(153)→153.90 (Stok
+    Sayım Farkı hesabı, bilinçli olarak farklı seçildi) eşleştirmesi tanımlandı → gerçek bir Stok
+    Açılış fişi (SAF-2026-000068, 10 adet × 150,00 = 1.500,00) onaylandı → Yevmiye Fişi'nde
+    153.90=1.500,00 (BORÇ, ÖZEL hesap) + 500.01=1.500,00 (ALACAK) - SQL ile doğrulandı, fiş dengeli
+    → fiş iptal edildi → ters kayıtta 153.90=1.500,00 (ALACAK) + 500.01=1.500,00 (BORÇ) - BİREBİR
+    simetrik - SQL ile doğrulandı; test mapping'i temizlendi (postalanan+iptal edilen fişler kalıcı
+    kaldı, madde 238/239-FAZ2'deki AYNI precedent).
+  - **Sıradaki**: Faz 4 (Stok Sayım Farkları → aynı desen, en düşük öncelik).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
