@@ -189,6 +189,20 @@ public class PostingBlueprintRegistry {
         blueprints.put(PostingEventType.NOTE_REDISCOUNT_REVERSED, List.of(f.preResolvedLines()));
         blueprints.put(PostingEventType.MEAL_TICKET_SETTLEMENT_POSTED, List.of(f.preResolvedLines()));
         blueprints.put(PostingEventType.MEAL_TICKET_SETTLEMENT_REVERSED, List.of(f.preResolvedLines()));
+        // bkz. PROGRESS madde 135 [TC-DEPO-009] - StockScrapService (madde 201'de BİLİNÇLİ olarak
+        // canlı bırakılan eski Fire/Zayi akışı, bkz. plan dosyası "uygulama sırasında bulunan plan
+        // hatası" notu) da AYNI pathway C'yi (`financeJournalPostingService.post`) kullanıyor.
+        blueprints.put(PostingEventType.STOCK_SCRAP_POSTED, List.of(f.preResolvedLines()));
+
+        // bkz. PROGRESS madde 134 FAZ C - DepreciationService#dispose/#revalue DEPRECIATION_POSTED
+        // İLE AYNI şekilde HİÇBİR engine katmanından (JournalPostingService/PostingRuleEngine/
+        // FinanceJournalPostingService) geçmiyor, JournalEntry'yi doğrudan inşa edip
+        // `journalEntryRepository.save()` ile yazıyor - bu 2 blueprint şu an İNERT (hiçbir canlı
+        // çağıran kullanmıyor), yalnızca "motor bu olayı da doğru taşıyabilir" garantisini
+        // TAMAMLAMAK için eklendi (Depreciation ile TUTARLI, madde 241'in "hiçbir olayı eksik
+        // bırakma" disiplini).
+        blueprints.put(PostingEventType.ASSET_DISPOSAL_POSTED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.ASSET_REVALUATION_POSTED, List.of(f.preResolvedLines()));
     }
 
     /** bkz. PROGRESS madde 241 FAZ 4 - Tahsilat/Ödeme (FINANCE_PAYMENT_POSTED), 5 dallı öncelik
