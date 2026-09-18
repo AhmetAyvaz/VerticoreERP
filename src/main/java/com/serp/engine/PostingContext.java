@@ -127,6 +127,15 @@ public class PostingContext {
      * {@code grandTotal}=net ödenecek · {@code costTotal}=gelir vergisi stopajı.
      */
     public static PostingContext ofPayroll(PayrollPostingRequest r) {
+        // bkz. PROGRESS madde 241 FAZ 0 - net/vat/grand/cost overload'ı henüz CANLI
+        // PostingRuleEngine'in (AmountBasisResolver) okuduğu tek kaynak - bu yüzden BURADA
+        // SİLİNMEDİ, yanına açık isimli extraFields EKLENDİ (yeni motor bunları kullanacak; olay
+        // yeni motora taşındığında eski alanlar kaldırılacak, bkz. sınıf yorumu).
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("payroll_employer_cost", r.employerCost());
+        extra.put("payroll_sgk_employer", r.sgkEmployer());
+        extra.put("payroll_net_payable", r.netPayable());
+        extra.put("payroll_income_tax_withholding", r.incomeTaxWithholding());
         return PostingContext.builder()
                 .companyId(r.companyId())
                 .eventType(r.eventType())
@@ -138,6 +147,7 @@ public class PostingContext {
                 .entryDate(r.entryDate())
                 .createdBy(r.createdBy())
                 .description(r.description())
+                .extraFields(extra)
                 .build();
     }
 
@@ -168,6 +178,14 @@ public class PostingContext {
      * mekanizma).
      */
     public static PostingContext ofProfessionalReceipt(ProfessionalReceiptPostingRequest r) {
+        // bkz. PROGRESS madde 241 FAZ 0 - ofPayroll İLE AYNI gerekçe: eski alanlar henüz
+        // SİLİNMEDİ (CANLI PostingRuleEngine hâlâ okuyor), yanına açık isimli extraFields EKLENDİ.
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("selected_account_code", r.cashAccountCode());
+        extra.put("receipt_gross_amount", r.grossAmount());
+        extra.put("receipt_vat_amount", r.vatAmount());
+        extra.put("receipt_withholding_amount", r.withholdingAmount());
+        extra.put("receipt_net_payable", r.netPayable());
         return PostingContext.builder()
                 .companyId(r.companyId())
                 .eventType(r.eventType())
@@ -179,7 +197,7 @@ public class PostingContext {
                 .entryDate(r.entryDate())
                 .createdBy(r.createdBy())
                 .description(r.description())
-                .extraFields(new HashMap<>(Map.of("selected_account_code", r.cashAccountCode())))
+                .extraFields(extra)
                 .build();
     }
 
