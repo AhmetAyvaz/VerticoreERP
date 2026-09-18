@@ -6695,6 +6695,40 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Sıradaki**: FAZ 1 (motor çekirdeği: `PostingComponent` arayüzü + ~16 bileşen sınıfı + gölge
     karşılaştırma regresyon testi - hiçbir olay canlıya alınmadan ÖNCE eski/yeni motorun HER
     senaryoda birebir aynı çıktıyı ürettiği kanıtlanacak).
+  - **FAZ 1 (motor çekirdeği) — İLK aile için TAMAMLANDI, kalan ~12 aile SÜRÜYOR**: yeni
+    `com.serp.engine.dynamic` paketi - `PostingComponent` arayüzü (her bileşen SAF/bağımsız bir
+    fonksiyon, bkz. sınıf yorumu "Mimari Karar" - ayrı bir "olay × bileşen matrisi" TABLOSU
+    GEREKMEDİĞİ araştırmada netleşti, bir alanın DOLU olması bileşenin geçerliliğinin kendisi),
+    `AbstractAmountGatedComponent` (tetikleyici: mevcut, test edilmiş `AmountBasisResolver`'ın
+    17 isimlendirilmiş stratejisi - YENİ tutar-okuma mantığı YAZILMADI), 2 genel amaçlı bileşen
+    (`FixedAccountComponent` - literal TDHP kodu; `ProductSubAccountComponent` - mevcut
+    `ProductAccountRouter`'a TAMAMEN delege eder), `PostingComponentFactory`,
+    `PostingBlueprintRegistry` (olay→bileşen listesi kayıt defteri, henüz sadece Stok Fişleri 6
+    olayı içeriyor - kayıtlı olmayan olaylar için `DynamicPostingEngine` boş dönüyor, çağıran eski
+    motora düşmeye devam ediyor), `DynamicPostingEngine` (`PostingRuleEngine.resolve()` İLE AYNI
+    dar sözleşme, KATI denge kontrolü - kuruş toleransı BİLİNÇLİ olarak FAZ 4'e ertelendi, gölge
+    testlerin eski motorla TAM örtüşmesi için).
+  - **Doğrulama**: yeni `DynamicPostingEngineStockVoucherShadowTest.java` (7 senaryo - eşleştirmesiz/
+    ürün-özel override/KDV 30-c düzeltmeli-düzeltmesiz, hem APPROVED hem CANCELLED yönü) hem eski
+    `PostingRuleEngine` hem yeni `DynamicPostingEngine`'i AYNI `PostingContext`'ten geçirip
+    sonuçların (sıfırdan farklı satırlarda) BİREBİR eşleştiğini kanıtlıyor. **Canlı bulgu**: eski
+    motor VAT_TOTAL=0 olan SCRAP fişlerinde 391.20/689.05'e 0.00 tutarlı, hesap bakiyesine SIFIR
+    etkisi olan "gürültü" satırlar ekliyormuş (`VatRateAccountRouter`'ın literal kod için sıfır
+    kontrolü yapmaması) - yeni motor bunu bilinçli olarak YAPMIYOR (`appliesTo` sıfır tutarda
+    hiç satır üretmiyor); karşılaştırma bu yüzden sıfır tutarlı satırları filtreleyip "aynı
+    finansal SONUCU üretiyor mu" sorusuna bakıyor - ham satır listesi eşitliğine değil. `mvn -o
+    clean test` TAM suite 773 test (764+9 yeni), 2 hata (aynı 2 alakasız, önceden var olan hata) -
+    sıfır regresyon.
+  - **Henüz YAPILMADI (açıkça not düşülüyor, "yarım" bırakılan kısım gizlenmiyor)**: (a) kalan
+    ~12 olay ailesi (Kur Değerleme/Cari Mahsup/İç Transfer/Amortisman/Kıdem-İhbar/Bordro/e-SMM/
+    Satış-Alış Faturası/POS/Tahsilat-Ödeme/Çek-Senet/Senet Reeskontu/Yemek Çeki) için bileşen+
+    blueprint+gölge test YAZILMADI; (b) `JournalPostingService`'e yeni motoru devreye alacak
+    olay-bazlı geçiş anahtarı EKLENMEDİ - yeni motor şu an TAMAMEN pasif, hiçbir canlı işlemi
+    etkilemiyor; (c) Vergi/Stok Hesap Bağlantısı ekran genişletmeleri (360-Tevkifat, 679/689/500
+    stok rolleri) ve "Yevmiye Önizleme" ekranı YAPILMADI.
+  - **Sıradaki**: plan dosyasındaki (`/home/ahmetayvaz/.claude/plans/fluttering-bubbling-puddle.md`)
+    Faz 2 kapsamındaki bir sonraki basit olay ailesi (Kur Değerleme/Cari Mahsup/İç Transfer gibi)
+    için AYNI desenle (bileşen + blueprint + gölge test) devam edilecek.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
