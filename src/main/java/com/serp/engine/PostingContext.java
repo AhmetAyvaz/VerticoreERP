@@ -95,6 +95,17 @@ public class PostingContext {
     @Builder.Default
     private final List<ProductAccountBreakdownLine> productAccountBreakdown = List.of();
 
+    /** bkz. PROGRESS madde 241 - "hesaba göre merge" deseninin (madde 239'daki
+     * {@code DepreciationService}/{@code SeveranceService}'in doğrudan {@code JournalEntry}
+     * inşa ettiği yol) yeni motora TAŞINMASI için: çağıran servis kendi router/resolver'ını
+     * (ör. {@link com.serp.service.PayrollAccountMappingResolverService}, varlığın kendi hesap
+     * alanları) KULLANARAK zaten hesap bazında BİRLEŞTİRDİĞİ satırları burada taşır - motor
+     * burada YENİ bir yönlendirme mantığı YAZMAZ, {@link
+     * com.serp.engine.dynamic.component.PreResolvedLinesComponent} bunları OLDUĞU GİBİ
+     * yevmiyeye aktarır. Boşsa (varsayılan, bugüne kadar olduğu gibi) hiçbir etkisi yok.*/
+    @Builder.Default
+    private final List<ResolvedPostingLine> preResolvedLines = List.of();
+
     /** Dövizli tutarların TL'ye çevrileceği kur tarihi ({@code fxRateDate} verilmemişse {@code entryDate}). */
     public LocalDate effectiveFxRateDate() {
         return fxRateDate != null ? fxRateDate : entryDate;

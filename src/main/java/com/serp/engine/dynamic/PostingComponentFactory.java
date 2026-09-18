@@ -4,10 +4,14 @@ import com.serp.domain.accounting.AmountBasis;
 import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.ProductAccountRouter;
 import com.serp.engine.amount.AmountBasisResolver;
+import com.serp.engine.PostingContext;
 import com.serp.engine.dynamic.component.ConditionalComponent;
 import com.serp.engine.dynamic.component.ExtraFieldAccountComponent;
 import com.serp.engine.dynamic.component.FixedAccountComponent;
+import com.serp.engine.dynamic.component.GuardedComponent;
+import com.serp.engine.dynamic.component.PreResolvedLinesComponent;
 import com.serp.engine.dynamic.component.ProductSubAccountComponent;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,5 +53,16 @@ public class PostingComponentFactory {
     /** bkz. ProductSubAccountComponent - ürün/kategori override'lı TDHP tabanı (600/621/153). */
     public PostingComponent productSubAccount(String tdhpBase, PostingSide side, AmountBasis basis) {
         return new ProductSubAccountComponent(tdhpBase, side, basis, amountBasisResolver, productAccountRouter);
+    }
+
+    /** bkz. PreResolvedLinesComponent - "hesaba göre merge" desenli (Amortisman/Kıdem-İhbar)
+     * çağıranın ÖNCEDEN birleştirdiği satırları taşır. */
+    public PostingComponent preResolvedLines() {
+        return new PreResolvedLinesComponent();
+    }
+
+    /** bkz. GuardedComponent - serbest bir koşulla (extraField eşitliğiyle sınırlı olmayan) sarar. */
+    public PostingComponent guardedBy(Predicate<PostingContext> guard, PostingComponent delegate) {
+        return new GuardedComponent(delegate, guard);
     }
 }

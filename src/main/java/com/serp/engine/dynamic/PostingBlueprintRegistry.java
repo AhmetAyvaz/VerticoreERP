@@ -92,6 +92,29 @@ public class PostingBlueprintRegistry {
         blueprints.put(PostingEventType.INTERNAL_TRANSFER_POSTED, List.of(
                 f.extraFieldAccount("target_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
                 f.extraFieldAccount("source_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
+
+        // bkz. PROGRESS madde 239 FAZ 1 - DepreciationService#postPeriod ARTIK HİÇBİR ZAMAN
+        // PostingRuleEngine'e düşmüyor (`posting_rules`'taki "Donem Sonu Amortisman Fisi" satırı
+        // bu yüzden ÖLÜ/erişilemez - eski motorda BİLE aktif olarak kullanılmıyor, "Yevmiye
+        // Otomasyonu" ekranında görünmesi yanıltıcı). Her varlığın KENDİ expenseAccount/
+        // accumDeprAccount alanına göre çağıran zaten hesap bazında birleştiriyor - tek bileşen
+        // yeterli, koşul/bulk-rule fallback YOK.
+        blueprints.put(PostingEventType.DEPRECIATION_POSTED, List.of(f.preResolvedLines()));
+
+        // bkz. PROGRESS madde 239 FAZ 2 - SeveranceService#post: `hasAnyMapping` opt-in deseni
+        // (madde 238'den beri) - eşleştirme VARSA çağıran PayrollAccountMappingResolverService
+        // ile ÖNCEDEN birleştirip preResolvedLines'a yazar (bileşen sadece taşır); eşleştirme
+        // YOKSA (varsayılan) bugünkü sabit 770.10/335.01/360.01 - BU YOL HÂLÂ PostingRuleEngine
+        // üzerinden çalışıyor (bkz. `postViaBulkRule`), bu yüzden `guardedBy` ile SADECE
+        // preResolvedLines BOŞSA devreye giriyor (madde 239'un `hasAnyMapping` dalıyla BİREBİR
+        // aynı "ya/ya da" mantığı).
+        java.util.function.Predicate<com.serp.engine.PostingContext> noPreResolvedLines =
+                ctx -> ctx.getPreResolvedLines() == null || ctx.getPreResolvedLines().isEmpty();
+        blueprints.put(PostingEventType.SEVERANCE_POSTED, List.of(
+                f.preResolvedLines(),
+                f.guardedBy(noPreResolvedLines, f.fixedAccount("770.10", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(noPreResolvedLines, f.fixedAccount("335.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
+                f.guardedBy(noPreResolvedLines, f.fixedAccount("360.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL))));
     }
 
     /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */
