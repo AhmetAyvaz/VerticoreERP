@@ -6531,6 +6531,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     BEKLENDİĞİ GİBİ çıktı - test verisi (fiş+satırlar+demirbaş) temizlendi.
   - **Sıradaki**: Faz 2 (Kıdem/İhbar Tazminatı → madde 238 altyapısına bağlama).
 
+- [x] **madde 239 — Hesap Bağlantısı Eksikleri Denetimi, FAZ 2: Kıdem/İhbar Tazminatı →
+      madde 238 Altyapısına Bağlama** — **KAPANDI**. `SeveranceService#post` bugüne kadar (bu
+      düzeltme ÖNCESİ) sabit 770.10 (gider) / 335.01 (net borç) / 360.01 (vergi) 3 hesabına
+      postalıyordu - madde 238'in bordro için çözdüğü SORUNUN AYNISI, ama kıdem tazminatı bundan
+      hiç faydalanmıyordu.
+  - **5 yeni hesap rolü** (`PayrollAccountRole.java`, "Personel Hesap Bağlantısı" sayfasının
+    dropdown'una OTOMATİK eklendi, HİÇBİR UI değişikliği GEREKMEDİ - madde 239 FAZ 1'in aksine bu
+    sefer denetim ajanının "mevcut sayfaya yediriliyor" varsayımı DOĞRU çıktı): `KIDEM_GIDERI`/
+    `IHBAR_GIDERI`/`TAZMINAT_IZIN_GIDERI` (DEBİT, varsayılan 770.10 - `SeveranceCalculation`
+    zaten kıdem/ihbar/izin brütünü AYRI AYRI hesaplıyordu, "pure split" fırsatı) +
+    `TAZMINAT_BORCLAR` (CREDİT, varsayılan 335.01) + `TAZMINAT_VERGI` (CREDİT, varsayılan 360.01).
+  - **Motor** (`SeveranceService.java`): madde 238'in `PayrollService#postToFinance` İLE AYNI
+    "hasAnyMapping" opt-in deseni - şirkette HİÇ aktif eşleştirme yoksa (varsayılan) bugünkü
+    `PostingRuleEngine` yoluna AYNEN düşülür (`postViaBulkRule`, kod DEĞİŞMEDEN); en az bir
+    eşleştirme varsa `postViaPayrollAccountMappings` `PayrollAccountMappingResolverService`'in
+    3 katmanlı (Personel→Departman→Şirket Geneli→kod içi son çare) önceliğine göre KENDİ
+    `JournalEntry`'sini inşa eder (`PostingRuleEngine` bypass, madde 239 FAZ 1'in
+    `DepreciationService`'teki AYNI gerekçesiyle). Toplam borç/alacak formülü `postViaBulkRule`
+    İLE MATEMATİKSEL OLARAK BİREBİR AYNI türetildi (regresyon paritesi kanıtlandı).
+  - **Doğrulama**: yeni `Madde239SeveranceAccountRoutingTest.java` (2 test - eşleştirmesiz
+    regresyon: 3 sabit hesap + personel-özel: kıdem/ihbar AYRI hesaplara) + `mvn -o clean test`
+    TAM suite 755 test (753+2 yeni), 2 hata (aynı 2 alakasız, önceden var olan hata - sıfır
+    regresyon; `Madde132LegalPayrollTest`'in mevcut severance testi de DEĞİŞMEDEN geçti). Canlı
+    tarayıcıda: "Personel Hesap Bağlantısı" sayfasının Hesap Rolü dropdown'unda 5 yeni rol
+    OTOMATİK göründü → gerçek bir personele (Mustafa Yılmaz) UI'dan Kıdem Tazminatı Gideri→770.02
+    eşleştirmesi tanımlandı → var olan bir TASLAK tazminat hesabı "Finansa Aktar" ile GERÇEKTEN
+    postalandı → Yevmiye Fişi'nde 770.02=73.849,32 (kıdem gideri, ÖZEL hesap) + 770.10=63.000,00
+    (ihbar gideri, VARSAYILAN - eşleştirilmedi, "karışık senaryo") + 335.01/360.01 varsayılanda,
+    fiş TAM dengeli (136.849,32=136.849,32) - test mapping'i temizlendi (postalanan fiş kalıcı
+    kaldı, madde 238'deki AYNI precedent).
+  - **Sıradaki**: Faz 3 (Stok Fişleri Fire/Fazla/Açılış → madde 235 altyapısına bağlama).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
