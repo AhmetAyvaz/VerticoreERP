@@ -40,7 +40,6 @@ import { MealTicketProvidersPage } from './pages/finance/MealTicketProvidersPage
 import { MealTicketReconciliationPage } from './pages/finance/MealTicketReconciliationPage'
 import { TraceabilityMatrixPage } from './pages/inventory-reports/TraceabilityMatrixPage'
 import { FiscalYearListPage } from './pages/accounting/FiscalYearListPage'
-import { PostingRulesPage } from './pages/accounting/PostingRulesPage'
 import { CustomerFormPage } from './pages/customers/CustomerFormPage'
 import { CustomerListPage } from './pages/customers/CustomerListPage'
 import { DeliveryNoteFormPage } from './pages/delivery-notes/DeliveryNoteFormPage'
@@ -534,7 +533,10 @@ function App() {
           <Route path="sales/pos/terminal" element={<PosTerminalPage />} />
           <Route path="sales/pos/receipts" element={<Navigate to="/sales/pos-operations" replace />} />
           <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
-          <Route path="accounting/posting-rules" element={<PostingRulesPage />} />
+          {/* bkz. PROGRESS madde 241 FAZ 5 - "Yevmiye Otomasyonu" (posting-rules) sayfası
+              SİLİNDİ: dinamik yevmiye motoru artık Hesap Bağlantısı ekranlarını kullanıyor,
+              ayrı bir kural tanımlama ekranına gerek kalmadı - eski yer imleri buraya yönlenir. */}
+          <Route path="accounting/posting-rules" element={<Navigate to="/accounting/setup/account-mappings" replace />} />
           <Route path="soon/*" element={<PlaceholderPage />} />
           {/* bkz. PROGRESS madde 130 (test.md OBS-L-003) - tanımsız her yol için 404 sayfası
               (AppLayout içinde: sidebar korunur). Eskiden boş ekran veriyordu. */}

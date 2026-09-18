@@ -282,15 +282,10 @@ public class MenuService {
             // Operasyon Konsolu sekmelerine, üçüncüsü İrsaliye Listesi > İşlemler dropdown'ına taşındı.
             MenuEntryDefinition.always("/settings/document-templates", "Belge Şablonları", "SYSTEM"),
             // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
-            // bölüm 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" artık MUHASEBE -> KURULUM
-            // (AppLayout.tsx'teki YENİ, "Tanımlamalar"tan AYRI KURULUM alt-kategorisi) altında -
-            // rota DEĞİŞMEDİ, sadece AppLayout.tsx'in categorize() fonksiyonu bu rotayı artık
-            // SETUP degil KURULUM'a yerlestiriyor.
-            // bkz. "YEVMİYE OTOMASYONU MİMARİSİ VE GÖRSEL KURAL OLUŞTURUCU (PHASE 2)" master
-            // promptu bölüm 1 - menü adı "Otomatik Yevmiye Entegrasyon Kuralları" -> "Yevmiye
-            // Otomasyonu" olarak kısaltıldı (sayfa artık salt-okunur DEĞİL, tam interaktif bir
-            // panel olduğundan eski isim artık yetersiz/uzun kalıyordu).
-            MenuEntryDefinition.always("/accounting/posting-rules", "Yevmiye Otomasyonu", "ACCOUNTING"),
+            // bkz. PROGRESS madde 241 FAZ 5 - "Yevmiye Otomasyonu" menü girdisi SİLİNDİ: statik
+            // kural tablosu/ekranı, bileşen tabanlı dinamik yevmiye motoruyla DEĞİŞTİRİLDİ (motor
+            // artık Hesap Bağlantısı ekranlarını kullanıyor, ayrı bir kural tanımlama ekranına
+            // gerek kalmadı - bkz. `com.serp.engine.dynamic.PostingBlueprintRegistry`).
             // bkz. yukarıdaki GÖREV bölüm 4.A - "Muhasebe Hareketleri" MUHASEBE -> İŞLEMLER'den
             // MUHASEBE -> RAPORLAR'a taşındı; madde 90'ın Satış/Satın Alma/Stok Hareketleri'nde
             // kullandığı AYNI teknik (rota adına "/reports/" eklemek, AppLayout.tsx'teki

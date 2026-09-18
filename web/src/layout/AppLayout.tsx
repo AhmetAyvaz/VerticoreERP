@@ -215,7 +215,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/meal-tickets': CreditCard,
   '/finance/meal-tickets/reconciliation': CreditCard,
   '/accounting/fiscal-years': CalendarRange,
-  '/accounting/posting-rules': Link2,
   '/accounting/reports/transactions': Repeat,
   '/accounting/reports/trial-balance': Scale,
   '/accounting/reports/sub-ledger-reconciliation': Scale,
@@ -386,7 +385,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/sales/pos/terminal',
   '/sales/pos-operations',
   '/settings/preset-wizard',
-  '/accounting/posting-rules',
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
   // master prompt bölüm 1 - eski "/settings/finance-parameters"/"/settings/invoicing-parameters"
   // YERİNE 6 bağımsız Muhasebe > Kurulum sayfası (eski rotalar App.tsx'te <Navigate replace>
@@ -498,7 +496,7 @@ const SUBCATEGORY_ICONS: Record<SubCategory, LucideIcon> = {
   KURULUM: Wrench,
 }
 // bkz. GÖREV bölüm 4.A "KURULUM akordiyonunu RAPORLAR'ın ALTINA yerleştir" - sıralamanın EN
-// SONUNA eklendi. Şu an yalnızca MUHASEBE modülünde (posting-rules rotası) dolu olduğundan
+// SONUNA eklendi. Şu an yalnızca MUHASEBE modülünde (Hesap Bağlantısı rotaları) dolu olduğundan
 // diğer modüllerde bu akordiyon hiç RENDER EDİLMEZ (bkz. asagida "bySub[sub].length > 0" filtresi).
 const SUBCATEGORY_ORDER: SubCategory[] = ['SETUP', 'OPERATIONS', 'REPORTS', 'KURULUM']
 
@@ -528,18 +526,15 @@ function categorize(route: string, module?: string): SubCategory {
     }
   }
   // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu bölüm
-  // 4.A - "Otomatik Yevmiye Entegrasyon Kuralları" (posting-rules) artık MUHASEBE ->
-  // TANIMLAMALAR (SETUP) DEĞİL, YENİ, ayrı MUHASEBE -> KURULUM akordiyonuna gider - bu kontrol
-  // aşağıdaki genel `/reports`/SETUP kontrollerinden ÖNCE gelir (posting-rules rotası hiçbiriyle
-  // eşleşmiyor zaten, ama açıklık için en üstte).
-  // bkz. "Hesap Eşleştirme Kuralları" Faz 1 - Otomatik Yevmiye Kuralları'nın (posting-rules)
-  // doğrudan tamamlayıcısı olduğundan AYNI KURULUM akordiyonuna gider, genel /setup akışına
-  // (Tanımlamalar) DÜŞMEMELİ.
-  if (route.includes('posting-rules') || route.includes('account-mappings')) return 'KURULUM'
+  // 4.A + PROGRESS madde 241 FAZ 5 - Hesap Bağlantısı sayfaları MUHASEBE -> TANIMLAMALAR (SETUP)
+  // DEĞİL, ayrı MUHASEBE -> KURULUM akordiyonuna gider (eski "Yevmiye Otomasyonu"/posting-rules
+  // sayfası madde 241 ile SİLİNDİ - dinamik motor artık Hesap Bağlantısı ekranlarının kendisini
+  // kullanıyor, ayrı bir kural tanımlama ekranına gerek kalmadı).
+  if (route.includes('account-mappings')) return 'KURULUM'
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - Kullanıcı
   // Yönetimi modülünün TANIMLAMALAR/RAPORLAR akordiyonlarına giren 2 sayfasının rotaları genel
   // "/settings"/"/reports" desenine UYMUYOR ("/security-settings", "/audit-logs") - bu yüzden
-  // (posting-rules ile AYNI ilkeyle) açık özel-durum kontrolleri gerekti. Kullanıcı Listesi
+  // (account-mappings ile AYNI ilkeyle) açık özel-durum kontrolleri gerekti. Kullanıcı Listesi
   // (/users) ve Rol ve İzin Yönetimi (/roles) ise zaten varsayılan İŞLEMLER (OPERATIONS)'a düşer.
   if (route === '/security-settings') return 'SETUP'
   if (route === '/audit-logs') return 'REPORTS'

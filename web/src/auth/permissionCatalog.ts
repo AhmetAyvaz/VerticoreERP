@@ -165,8 +165,6 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
   ...buttons('ACCOUNTING', 'ACCOUNTING.CHART_OF_ACCOUNTS', 'Hesap', { export: true }),
   page('ACCOUNTING', 'ACCOUNTING.FISCAL_YEARS', 'Mali Yıllar'),
   ...buttons('ACCOUNTING', 'ACCOUNTING.FISCAL_YEARS', 'Mali Yıl'),
-  page('ACCOUNTING', 'ACCOUNTING.POSTING_RULES', 'Yevmiye Otomasyonu'),
-  ...buttons('ACCOUNTING', 'ACCOUNTING.POSTING_RULES', 'Otomasyon Kuralı'),
 
   // --- HR ---
   page('HR', 'HR.EMPLOYEES', 'Personel'),

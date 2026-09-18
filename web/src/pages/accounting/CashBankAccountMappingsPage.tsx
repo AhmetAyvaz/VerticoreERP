@@ -45,7 +45,7 @@ export function CashBankAccountMappingsPage() {
     load()
   }
 
-  // bkz. PostingRulesPage.tsx'teki AYNI fikir - "Tek Düzen Hesap Planı" ekranı her kodu ismiyle
+  // bkz. diğer Hesap Bağlantısı sayfalarındaki AYNI fikir - "Tek Düzen Hesap Planı" ekranı her kodu ismiyle
   // gösteriyor, burada da AYNI tutarlılık sağlanır. Kod hesap planında bulunamazsa (bozuk/silinmiş
   // bir veri - canlı bulunan "CB-0001" gibi sahte kodlar örneği) "?" ile GÖRÜNÜR kalır, sessizce
   // yutulmaz - kullanıcı sorunu hemen fark eder.

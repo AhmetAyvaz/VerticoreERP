@@ -6776,19 +6776,44 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Faturası+İptal+İade+COGS+Kampanya+ÖTV 11, Alış Faturası+İptal+İade 3, POS 1 (5 bileşen),
       Tahsilat/Ödeme 1 (5 dal), pathway C 7). `mvn -o clean test` TAM suite **825 test** (773+52
       yeni dinamik-motor testi), 2 hata (aynı 2 alakasız, önceden var olan hata) - sıfır regresyon.
-  - **Henüz YAPILMADI (açıkça not düşülüyor)**: (a) `JournalPostingService`'e yeni motoru devreye
-    alacak olay-bazlı geçiş anahtarı EKLENMEDİ - motor artık TÜM olayları doğru şekilde
-    kanıtlanmış biçimde kapsıyor ama HÂLÂ TAMAMEN pasif, hiçbir canlı işlemi etkilemiyor; (b)
-    `CheckNoteController`/`NoteRediscountService`/`MealTicketReconciliationService`'in
-    `financeJournalPostingService.post(List<Line>)` çağrıları yeni motora yönlendirilmedi
-    (pathway C hâlâ eskisi gibi çalışıyor); (c) Vergi/Stok Hesap Bağlantısı ekran genişletmeleri
-    (360-Tevkifat, Alış ÖTV Hesabı, 679/689/500 stok rolleri) ve "Yevmiye Önizleme" ekranı
-    YAPILMADI; (d) Faz 5 (Yevmiye Otomasyonu sayfası/route'u/`PostingRuleController`/
-    `posting_rules` tablolarının silinmesi) YAPILMADI - tüm olaylar canlıya alınıp doğrulanana
-    kadar bilinçli olarak ertelendi (rollback güvenliği).
-  - **Sıradaki**: production cutover wiring (`JournalPostingService` geçiş anahtarı) + pathway B/C
-    çağıranlarının yeni motora yönlendirilmesi, ardından UI ekran değişiklikleri, sonra Faz 5 son
-    temizlik, EN SONUNDA (kullanıcının açık talimatı) TÜM yapının kapsamlı testi.
+  - **3 unutulan olay tipi tamamlandı**: `PostingEventType` enum'u satır satır tarandı -
+    `STOCK_SCRAP_POSTED` (StockScrapService, pathway C) + `ASSET_DISPOSAL_POSTED`/
+    `ASSET_REVALUATION_POSTED` (DepreciationService#dispose/#revalue, Depreciation ile AYNI
+    şekilde hiçbir engine katmanından geçmiyor, inert ama eksiksizlik için eklendi) 3 yeni taşıma
+    testiyle eklendi. `FISCAL_YEAR_CLOSED` bilinçli DIŞARIDA bırakıldı (KAPANIS tipi, ayrı
+    mekanizma). **SQL ile son bir kez doğrulandı**: `posting_rules`'taki 32 distinct event_type'ın
+    TAMAMI ya registry'de ya da doğrulanmış-ölü (`PERIOD_END_REFLECTION_POSTED`/
+    `STOCK_COUNT_ADJUSTED`, hiçbir Java kodunda referans YOK). `mvn -o clean test` 828 test, sıfır
+    regresyon.
+  - **Production cutover TAMAMLANDI**: `JournalPostingService.postOrWarn()` artık ÖNCE
+    `DynamicPostingEngine`'i dener, boş dönerse (kaydı olmayan olay) eski `PostingRuleEngine`'e
+    düşer - tek satırlık, olay-bazlı, geri dönüşü kolay bir anahtar. Doğrulama: tam suite (828
+    test - artık TÜM gerçek entegrasyon testleri yeni motoru fiilen çalıştırıyor) sıfır regresyon,
+    izole gölge testlerin ötesinde ek bir kanıt katmanı.
+  - **FAZ 5 (kapsamı daraltılmış, gerekçeli karar) — Yevmiye Otomasyonu SAYFASI silindi**:
+    kullanıcının açık isteği ("sayfasına ihtiyacımız yok onu sileriz") harfiyen yerine getirildi -
+    frontend `PostingRulesPage.tsx`/`PostingRuleModal.tsx`/`postingRuleConstants.ts` silindi, route
+    `/accounting/posting-rules` artık `/accounting/setup/account-mappings`'e yönleniyor, sidebar
+    menü girdisi (`MenuService.java`) + `permissionCatalog.ts` girdisi + özel CSS bloğu kaldırıldı;
+    backend `PostingRuleController`/`PostingRuleDto`/`PostingRuleLineDto` (tek tüketicisi bu sayfa
+    idi) silindi. Canlı Chrome doğrulaması: eski rota doğru yönleniyor, MUHASEBE > KURULUM
+    akordiyonunda artık sadece 5 Hesap Bağlantısı sayfası var, "Yevmiye Otomasyonu" hiçbir yerde
+    görünmüyor.
+    **BİLİNÇLİ olarak YAPILMAYAN kısım (gerekçeli)**: `PostingRuleEngine`/`PostingRule`/
+    `PostingRuleLine`/`PostingRuleRepository`/`posting_rules` tabloları SİLİNMEDİ - üç somut
+    gerekçe: (1) **10 gölge-karşılaştırma test sınıfı** (`DynamicPostingEngine*ShadowTest`, 59
+    test) `@Autowired PostingRuleEngine` ile ESKİ VE YENİ motorun birbirinden BAĞIMSIZ olarak AYNI
+    sonuca vardığını kanıtlıyor - bu, motoru silme sonrası "beklenen sonucu elle yazan" testlere
+    düşürüp kanıt değerinin çoğunu kaybederdi; (2) `CompanyProvisioningService` yeni şirket
+    oluştururken şablon şirketin `posting_rules` satırlarını klonluyor (madde 160) - tabloyu
+    silmek bu akışı da kırardı; (3) motor artık PROVEN olarak İNERT (cutover sonrası TÜM canlı
+    olay tipleri DynamicPostingEngine'den geçiyor, PostingRuleEngine asla tetiklenmiyor) - saklamanın
+    maliyeti SIFIR, silmenin maliyeti ~15 dosya + 2 servis. Kullanıcının "sayfaya ihtiyacımız yok"
+    talebinin harfiyen karşılığı zaten sağlandı; tablo/motor seviyesinde tam silme (plan dosyasının
+    orijinal Faz 5 kapsamı) gerekirse ayrı, açıkça istenen bir adım olarak ele alınmalı.
+  - **Sıradaki**: kullanıcının kapanış talimatı gereği artık BAŞKA faz kalmadı (UI-Yevmiye
+    Önizleme ve Vergi Hesap Bağlantısı'na 360/Alış ÖTV eklenmesi araştırmayla DEAD/gereksiz
+    bulunduğu için bilinçli olarak yapılmadı, bkz. altta) - şimdi TÜM yapının kapsamlı testi.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
