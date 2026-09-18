@@ -228,6 +228,59 @@ public class PostingBlueprintRegistry {
                 f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
                 f.vatSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.fixedAccount("621.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        registerPurchaseInvoiceFamily(f);
+    }
+
+    /** bkz. Alış tarafı - Satış'tan çok daha basit: PURCHASE_INVOICE_APPROVED'ın SADECE 2 dalı
+     * var (Tevkifatli/Normal, öncelik 5/10), tek ayrımcı `withholding_present`. */
+    private void registerPurchaseInvoiceFamily(PostingComponentFactory f) {
+        Predicate<PostingContext> withholding = ctx -> "true".equals(ctx.getField("withholding_present"));
+
+        blueprints.put(PostingEventType.PURCHASE_INVOICE_APPROVED, List.of(
+                f.guardedBy(withholding, f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(withholding, f.vatSubAccount("191", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
+                f.guardedBy(withholding, f.token("{PARTY_OVERRIDE_ACCOUNT_320}", PostingSide.CREDIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
+                f.guardedBy(withholding, f.fixedAccount("360.03", PostingSide.CREDIT, AmountBasis.WITHHOLDING_VAT_TOTAL)),
+
+                f.guardedBy(withholding.negate(), f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(withholding.negate(), f.vatSubAccount("191", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
+                f.guardedBy(withholding.negate(), f.token("{PARTY_OVERRIDE_ACCOUNT_320}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
+
+        // bkz. Alış Faturası İptali - koşulsuz, TEK şablon (tevkifatlı alış da BU genel dala
+        // düşer - eski motorda da ayrı bir tevkifat-iptal kuralı YOK, BİREBİR taşındı).
+        blueprints.put(PostingEventType.PURCHASE_INVOICE_CANCELLED, List.of(
+                f.token("{PARTY_OVERRIDE_ACCOUNT_320}", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
+                f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.vatSubAccount("191", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+
+        // bkz. Satın Alma İadesi - koşulsuz, TEK şablon.
+        blueprints.put(PostingEventType.PURCHASE_RETURN_APPROVED, List.of(
+                f.token("{PARTY_OVERRIDE_ACCOUNT_320}", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
+                f.vatSubAccount("153", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.vatSubAccount("191", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+
+        registerPosReceiptFamily(f);
+    }
+
+    /** bkz. "Yevmiye Otomasyonu {} Token Sadeleştirmesi" - POS'un 5 ödeme bileşeni
+     * (Nakit/Kredi Kartı/Yemek Çeki/Hediye Çeki/Havale), `pos_leg_method`'a göre KARŞILIKLI
+     * DIŞLAYICI (PosReceiptService HER bileşen için AYRI, tek-bacaklı bir postOrWarn çağrısı
+     * yapıyor - bkz. madde 133 FAZ B - tek context'te en fazla BİR yöntem olur). */
+    private void registerPosReceiptFamily(PostingComponentFactory f) {
+        Map<String, String> accountByMethod = Map.of(
+                "NAKIT", "100.01",
+                "KREDI_KARTI", "108.01",
+                "YEMEK_CEKI", "108.02",
+                "HEDIYE_CEKI", "108.03",
+                "HAVALE", "102.01");
+        List<PostingComponent> components = new java.util.ArrayList<>();
+        accountByMethod.forEach((method, account) -> {
+            Predicate<PostingContext> guard = ctx -> method.equals(ctx.getField("pos_leg_method"));
+            components.add(f.guardedBy(guard, f.fixedAccount(account, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
+            components.add(f.guardedBy(guard, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
+        });
+        blueprints.put(PostingEventType.POS_RECEIPT_POSTED, List.copyOf(components));
     }
 
     /** bkz. COGS/Kampanya Hediye Maliyeti/ÖTV Reklasifikasyonu - hepsi koşulsuz, TEK şablonlu. */
