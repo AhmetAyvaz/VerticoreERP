@@ -6461,6 +6461,39 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - **Personel Hesap Bağlantısı PROJESİ TAMAMLANDI**: FAZ 1-2 kapandı (şema+motor, CRUD sayfası).
     bkz. hafıza `personnel-account-mapping-project-238.md`.
 
+- [x] **madde 238 — Personel Hesap Bağlantısı, FAZ 3: Şirket Geneli Katmanı + Sayfa Taşıma**
+      — **KAPANDI**. Kullanıcının (2026-09-18) iki isteği: (1) *"verilerin hepsini ekle bu
+      sayfalarda ne varsa sistem bu sayfalara göre çalışır ondan dolayı hiçbişi kodda kalmıyor
+      bunlarla kullanıcı tanımlıyor"* - bir rolün VARSAYILAN (kod içi) hesabı artık kod
+      değişikliği/deploy GEREKMEDEN bu sayfadan şirket bazında değiştirilebilsin; (2) *"ik >
+      kurulum sayfasını sil personel hesap bağlantısı sayfasını muhasebe kurulum altında olması
+      lazım oraya taşı"* - sayfa Muhasebe &gt; Kurulum'a taşınsın.
+  - **Şirket Geneli katmanı**: `PayrollAccountMappingDimensionType`'a `SIRKET` eklendi
+    (`dimensionValueId=0` sabit sentinel - Employee.id/MasterDataItem.id hiçbir zaman 0 olamaz,
+    IDENTITY üretimi 1'den başlar). `PayrollAccountMappingResolverService` artık 3 katmanlı:
+    Personel-özel → Departman-özel → **Şirket-geneli (YENİ, veritabanı-güdümlü)** → yalnızca HİÇ
+    şirket-geneli eşleştirme tanımlanmamışsa `PayrollAccountRole.defaultAccountCode()` (kod içi
+    son çare). `PayrollJournalBuilder`'a HİÇBİR değişiklik gerekmedi - resolver'ın kendi içinde
+    genişletildi, motor şeffaf şekilde faydalandı. UI'da "Boyut Tipi" toggle'ına 3. seçenek
+    ("Şirket Geneli") eklendi - seçildiğinde personel/departman seçimi GİZLENİR.
+  - **Sayfa taşıma**: `web/src/pages/hr/setup/PayrollAccountMappingsPage.tsx` silinip
+    `web/src/pages/accounting/PayrollAccountMappingsPage.tsx`'e taşındı; rota `/hr/setup/
+    payroll-account-mappings` → `/accounting/setup/payroll-account-mappings`; `MenuService.java`
+    HR grubundan silinip ACCOUNTING grubuna (diğer *-account-mappings girişlerinin yanına)
+    eklendi. **Kritik ek düzeltme (canlı denetimde fark edildi)**: backend uç noktası da `/api/hr/
+    payroll/account-mappings` → `/api/accounting/payroll-account-mappings`'e taşındı - aksi halde
+    `RbacGuardInterceptor` `/api/hr/**` için HR modül RBAC'i uygulamaya devam ederdi, sayfa artık
+    Muhasebe menüsünden erişilse bile YALNIZCA Muhasebe yetkisi olan (İK yetkisi OLMAYAN) bir
+    kullanıcı bu sayfayı KULLANAMAZDI - path taşınmasaydı sessiz bir yetki tutarsızlığı olurdu.
+  - **Doğrulama**: 2 yeni entegrasyon testi (şirket-geneli varsayılan TÜM personel için devreye
+    girer + personel-özel override şirket-geneliye rağmen önceliklidir) + `mvn -o clean test` TAM
+    suite 751 test (749+2 yeni), 2 hata (aynı 2 alakasız, önceden var olan hata - sıfır
+    regresyon). Canlı tarayıcıda: yeni rota (`/accounting/setup/payroll-account-mappings`)
+    breadcrumb'ı "Muhasebe › Kurulum" gösterdi → "Şirket Geneli" boyutu seçilip SGK İşçi Payı
+    rolü 770.02'ye eşleştirildi, personel seçimi doğru şekilde gizlendi, kayıt/silme çalıştı →
+    `/api/config/menu` sorgusuyla rotanın YALNIZCA `module: "ACCOUNTING"` altında TEK bir girdi
+    olarak göründüğü (HR'da hiç kalmadığı) doğrulandı.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
