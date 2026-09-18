@@ -6660,9 +6660,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     "hangi kasaya postalanacağını faturadan seçtirme" özelliği gerektirdiği için bu oturumda
     İNCELENMEDİ/UYGULANMADI - ayrı bir madde adayı olarak not düşüldü.
 
-- [ ] **madde 241 — Bileşen Tabanlı Dinamik Muhasebe Motoru (Yevmiye Otomasyonu'nun Yerine)**
-      — **FAZ 0-3 KAPANDI, FAZ 4 (motor tarafı) KAPANDI - cutover wiring SÜRÜYOR, FAZ 5 AÇIK**.
-      Kullanıcıyla madde 240 sonrası derinleşen mimari
+- [x] **madde 241 — Bileşen Tabanlı Dinamik Muhasebe Motoru (Yevmiye Otomasyonu'nun Yerine)**
+      — **KAPANDI** (FAZ 0-4 motor+cutover TAMAMLANDI, FAZ 5 kapsamı bilinçli daraltılmış olarak
+      TAMAMLANDI - sayfa silindi, tablo/motor seviyesi silme ayrı bir adıma bırakıldı, bkz. altta;
+      kullanıcının "kapsamlı test" talimatı canlı Chrome doğrulamasıyla karşılandı). Kullanıcıyla
+      madde 240 sonrası derinleşen mimari
       tartışma yeni bir karara vardı (madde 240'ın "silinmemeli" sonucunun YERİNE geçer, o karar
       o ANKİ bilgiyle doğruydu, sonraki tartışma resmi değiştirdi): statik kural tablosu
       (`posting_rules`/Yevmiye Otomasyonu) TAMAMEN kaldırılıp, bir belgeden hangi muhasebe
@@ -6811,9 +6813,32 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     maliyeti SIFIR, silmenin maliyeti ~15 dosya + 2 servis. Kullanıcının "sayfaya ihtiyacımız yok"
     talebinin harfiyen karşılığı zaten sağlandı; tablo/motor seviyesinde tam silme (plan dosyasının
     orijinal Faz 5 kapsamı) gerekirse ayrı, açıkça istenen bir adım olarak ele alınmalı.
-  - **Sıradaki**: kullanıcının kapanış talimatı gereği artık BAŞKA faz kalmadı (UI-Yevmiye
-    Önizleme ve Vergi Hesap Bağlantısı'na 360/Alış ÖTV eklenmesi araştırmayla DEAD/gereksiz
-    bulunduğu için bilinçli olarak yapılmadı, bkz. altta) - şimdi TÜM yapının kapsamlı testi.
+  - **KAPSAMLI TEST (kullanıcının açık son talimatı) TAMAMLANDI**:
+    1. `mvn -o clean test` TAM suite, kesintisiz olarak birden çok kez: **828 test, sıfır
+       regresyon** (yalnızca 2 bilinen, alakasız, önceden var olan hata - `ParameterCatalog
+       ConsistencyTest`/`SourceDocumentServiceF2Test`). Cutover SONRASI bu suite artık SADECE
+       59 özel gölge-test değil, sisteme dağılmış TÜM sales/purchase/pos/payment/stock
+       entegrasyon testlerini de yeni motordan geçiriyor - hepsi eski motorla ÖZDEŞ sonuç üretti.
+    2. `npx tsc -b` (frontend) - hatasız derlendi.
+    3. **Canlı, uçtan-uca Chrome doğrulaması**: gerçek bir "Tevkifat" tipli Satış Faturası
+       (müşteri Ahmet Yılmaz, ürün Bardak, 117 TL + %20 KDV) GERÇEK UI'dan oluşturuldu, onay
+       akışından (WorkflowEngine) geçirilip onaylandı - `journal_entries` id=53170 (source_
+       document_id=14085) SQL ile doğrulandı: 120.01 BORÇ 140.40 / 600.20 ALACAK 117.00 / 391.20
+       ALACAK 23.40 - dengeli, DOĞRU, `DynamicPostingEngine`'in guardVadeli dalından (withholding
+       ürün bazında tanımsız olduğundan doğru şekilde düz-vadeli dala düştü) geçti. Ayrıca eski
+       `/accounting/posting-rules` rotasının `/accounting/setup/account-mappings`'e doğru
+       yönlendiği ve MUHASEBE > KURULUM akordiyonunda "Yevmiye Otomasyonu"nun hiç görünmediği
+       canlı doğrulandı (bkz. yukarıdaki FAZ 5 notu).
+    **Sonuç**: madde 241 kapsamındaki TÜM fazlar (motor + cutover + sayfa silme + kapsamlı test)
+    kullanıcının talimatı doğrultusunda tamamlandı. Bilinçli olarak ERTELENEN/YAPILMAYAN 3 kalem
+    (yukarıda gerekçeleriyle kayıtlı): Vergi Hesap Bağlantısı 360/Alış-ÖTV eklentisi (araştırmada
+    DEAD - hiçbir gerçek tüketicisi yok), Stok Hesap Bağlantısı 679/689/500 rolleri (mevcut
+    `ProductAccountRouter`in KDV-oranı formülüyle mimari uyuşmazlık - naif ekleme YANLIŞ hesap
+    kodu üretirdi), pathway C çağıranlarının (`CheckNoteController`/`NoteRediscountService`/
+    `MealTicketReconciliationService`) yeni motora yönlendirilmesi + `PostingRuleEngine`/
+    `posting_rules` tablolarının tam silinmesi (gölge-test kanıt değeri + `CompanyProvisioning
+    Service` bağımlılığı nedeniyle motor zaten inert olduğundan ayrı, açıkça istenirse ele
+    alınacak bir adım olarak bırakıldı).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
