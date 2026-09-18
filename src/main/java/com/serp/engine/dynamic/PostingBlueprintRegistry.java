@@ -115,6 +115,42 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(noPreResolvedLines, f.fixedAccount("770.10", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(noPreResolvedLines, f.fixedAccount("335.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
                 f.guardedBy(noPreResolvedLines, f.fixedAccount("360.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL))));
+
+        // bkz. PROGRESS madde 131 (test.md CODE-04) - "Toplu Maaş Tahakkuk Fişi". NOT: bu blueprint
+        // BİLİNÇLİ olarak (Faz 0'da eklenen açık isimli extraFields DEĞİL) bugünkü net/vat/grand/
+        // cost overload'ını okuyan AmountBasis.NET_TOTAL/vb kullanıyor - eski motorla TAM aynı
+        // baz, gölge testin doğrudan (dönüştürme YAPMADAN) karşılaştırılabilmesi için. Bu olay
+        // HENÜZ per-event blueprint izolasyonu dışında bir riske girmiyor (bkz. plan dosyası "alan
+        // çakışması" notu - risk YALNIZCA tek bir bileşenin TÜM olaylara körlemesine uygulanmasıyla
+        // doğardı, burada YOK); extraFields'e taşıma + eski alanların kaldırılması AYRI, sonraki
+        // bir temizlik adımı (cutover sonrası) olarak bırakıldı.
+        blueprints.put(PostingEventType.HR_PAYROLL_POSTED, List.of(
+                f.fixedAccount("770.01", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.fixedAccount("335.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
+                f.fixedAccount("361.01", PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
+                f.fixedAccount("360.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. PROGRESS madde 140 - e-Müstahsil Makbuzu (GVK 94, KDV'siz).
+        blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED, List.of(
+                f.fixedAccount("153.01", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.fixedAccount("360.09", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.extraFieldAccount("selected_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
+        blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_CANCELLED, List.of(
+                f.fixedAccount("153.01", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.fixedAccount("360.09", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.extraFieldAccount("selected_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
+
+        // bkz. PROGRESS madde 140 - e-Serbest Meslek Makbuzu (e-SMM).
+        blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_SMM_POSTED, List.of(
+                f.fixedAccount("770.30", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.fixedAccount("191.20", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.fixedAccount("360.09", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.extraFieldAccount("selected_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
+        blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_SMM_CANCELLED, List.of(
+                f.fixedAccount("770.30", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.fixedAccount("191.20", PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
+                f.fixedAccount("360.09", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.extraFieldAccount("selected_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
     }
 
     /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */
