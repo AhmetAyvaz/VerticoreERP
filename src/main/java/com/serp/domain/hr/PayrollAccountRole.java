@@ -31,6 +31,15 @@ public record PayrollAccountRole(String code, String label, PostingSide side, St
     public static final String OZEL_SIGORTA_KESINTISI = "OZEL_SIGORTA_KESINTISI";
     public static final String AVANS_MAHSUP = "AVANS_MAHSUP";
     public static final String SGK_TESVIK_GELIRI = "SGK_TESVIK_GELIRI";
+    // bkz. PROGRESS madde 239 FAZ 2 - Kıdem/İhbar Tazminatı (SeveranceService) da bordro İLE AYNI
+    // "sabit hesap, kişi/departman/şirket bazlı DEĞİŞMESİ gerekir" sorununu yaşıyordu (770.10/
+    // 335.01/360.01 sabit). SeveranceCalculation zaten kıdem/ihbar/izin brütünü AYRI AYRI
+    // hesaplıyordu ("pure split" fırsatı) - bu 5 rol o kırılımı hesap eşleştirmesine açar.
+    public static final String KIDEM_GIDERI = "KIDEM_GIDERI";
+    public static final String IHBAR_GIDERI = "IHBAR_GIDERI";
+    public static final String TAZMINAT_IZIN_GIDERI = "TAZMINAT_IZIN_GIDERI";
+    public static final String TAZMINAT_BORCLAR = "TAZMINAT_BORCLAR";
+    public static final String TAZMINAT_VERGI = "TAZMINAT_VERGI";
 
     public static final List<PayrollAccountRole> ALL = List.of(
             new PayrollAccountRole(PERSONEL_GIDERI, "Personel Gideri (Brüt İşveren Maliyeti)", PostingSide.DEBIT, "GIDER", "770.01"),
@@ -53,7 +62,12 @@ public record PayrollAccountRole(String code, String label, PostingSide side, St
             // korunabilir; null default, diğer 14 rolün "pure split" varsayılanlarından FARKLI
             // olarak motorun bu ikisini HİÇ unbundle ETMEMESİNİ (ekstra satır açmamasını) sağlar.
             new PayrollAccountRole(AVANS_MAHSUP, "Avans Mahsubu (Personele Verilen Avanslar)", PostingSide.CREDIT, "KESINTI", null),
-            new PayrollAccountRole(SGK_TESVIK_GELIRI, "SGK Teşvik Geliri (Görünür)", PostingSide.CREDIT, "GELIR", null));
+            new PayrollAccountRole(SGK_TESVIK_GELIRI, "SGK Teşvik Geliri (Görünür)", PostingSide.CREDIT, "GELIR", null),
+            new PayrollAccountRole(KIDEM_GIDERI, "Kıdem Tazminatı Gideri", PostingSide.DEBIT, "TAZMINAT", "770.10"),
+            new PayrollAccountRole(IHBAR_GIDERI, "İhbar Tazminatı Gideri", PostingSide.DEBIT, "TAZMINAT", "770.10"),
+            new PayrollAccountRole(TAZMINAT_IZIN_GIDERI, "Kullanılmayan İzin Tazminatı Gideri", PostingSide.DEBIT, "TAZMINAT", "770.10"),
+            new PayrollAccountRole(TAZMINAT_BORCLAR, "Tazminat - Personele Borçlar", PostingSide.CREDIT, "TAZMINAT", "335.01"),
+            new PayrollAccountRole(TAZMINAT_VERGI, "Tazminat - Gelir/Damga Vergisi Kesintisi", PostingSide.CREDIT, "TAZMINAT", "360.01"));
 
     /** bkz. sınıf yorumu - Faz 3'ün (madde 237) "Bordro Kalem Tanımları" (Kurulum) ekranındaki her
      * kalemin KENDİ {@code accountCode} alanı zaten var (şirket-geneli varsayılan, personel/

@@ -1,8 +1,10 @@
 package com.serp.service;
 
 import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.hr.Employee;
+import com.serp.domain.hr.PayrollAccountRole;
 import com.serp.domain.hr.SeveranceCalculation;
 import com.serp.engine.PostingContext;
 import com.serp.domain.parameter.ScopeContext;
@@ -14,7 +16,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,16 +44,31 @@ public class SeveranceService {
     private final EmployeeRepository employeeRepository;
     private final ParameterResolver parameterResolver;
     private final JournalPostingService journalPostingService;
+    private final PayrollAccountMappingResolverService payrollAccountMappingResolverService;
+    private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final ResilientJournalNumberService resilientJournalNumberService;
+    private final JournalVoucherTypeResolver journalVoucherTypeResolver;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public SeveranceService(
             SeveranceCalculationRepository severanceRepository,
             EmployeeRepository employeeRepository,
             ParameterResolver parameterResolver,
-            JournalPostingService journalPostingService) {
+            JournalPostingService journalPostingService,
+            PayrollAccountMappingResolverService payrollAccountMappingResolverService,
+            com.serp.repository.JournalEntryRepository journalEntryRepository,
+            ResilientJournalNumberService resilientJournalNumberService,
+            JournalVoucherTypeResolver journalVoucherTypeResolver,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.severanceRepository = severanceRepository;
         this.employeeRepository = employeeRepository;
         this.parameterResolver = parameterResolver;
         this.journalPostingService = journalPostingService;
+        this.payrollAccountMappingResolverService = payrollAccountMappingResolverService;
+        this.journalEntryRepository = journalEntryRepository;
+        this.resilientJournalNumberService = resilientJournalNumberService;
+        this.journalVoucherTypeResolver = journalVoucherTypeResolver;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     /** bkz. test.md FP-01 FAZ 3 - eski {@code payroll_parameter_versions.effectiveValue} davranış-korumalı karşılığı. */
@@ -161,7 +180,14 @@ public class SeveranceService {
         return severanceRepository.save(s);
     }
 
-    /** DRAFT bir hesabı yevmiyeye aktarır (SEVERANCE_POSTED). */
+    /** bkz. PROGRESS madde 239 FAZ 2 - DRAFT bir hesabı yevmiyeye aktarır (SEVERANCE_POSTED).
+     * Şirkette HİÇ aktif "Personel Hesap Bağlantısı" eşleştirmesi yoksa (varsayılan, opt-in),
+     * bugünkü (bu düzeltme ÖNCESİ) `PostingRuleEngine`/sabit 770.10-335.01-360.01 yoluna AYNEN
+     * düşülür - sıfır regresyon garantisi (madde 238'in `PayrollService#postToFinance` İLE AYNI
+     * gerekçe/desen). En az bir eşleştirme varsa kıdem/ihbar/izin brütü AYRI AYRI (madde 238'in
+     * "pure split" deseniyle) {@link PayrollAccountRole#KIDEM_GIDERI}/{@link
+     * PayrollAccountRole#IHBAR_GIDERI}/{@link PayrollAccountRole#TAZMINAT_IZIN_GIDERI} rollerine
+     * çözülüp postalanır. */
     @Transactional
     public SeveranceCalculation post(Long companyId, Long userId, Long id) {
         SeveranceCalculation s = severanceRepository.findById(id)
@@ -170,6 +196,19 @@ public class SeveranceService {
         if ("POSTED".equals(s.getStatus())) {
             throw new BusinessRuleViolationException("Bu tazminat hesabı zaten finansa aktarıldı");
         }
+
+        JournalEntry entry = payrollAccountMappingResolverService.hasAnyMapping(companyId)
+                ? postViaPayrollAccountMappings(companyId, userId, s)
+                : postViaBulkRule(companyId, userId, s);
+
+        s.setPostedJournalEntryId(entry.getId());
+        s.setStatus("POSTED");
+        return severanceRepository.save(s);
+    }
+
+    /** bkz. #post sınıf yorumu - eşleştirme yokken (varsayılan) bugünkü (bu düzeltme ÖNCESİ)
+     * `PostingRuleEngine`/sabit 3-satırlık yolun AYNEN korunmuş hali. */
+    private JournalEntry postViaBulkRule(Long companyId, Long userId, SeveranceCalculation s) {
         BigDecimal totalGross = s.getSeveranceGross().add(s.getNoticeGross()).add(s.getUnusedLeaveGross());
         BigDecimal totalTax = s.getSeveranceStampTax()
                 .add(s.getNoticeIncomeTax()).add(s.getNoticeStampTax())
@@ -187,11 +226,84 @@ public class SeveranceService {
                 .createdBy(userId)
                 .description("Kıdem/İhbar Tazminatı Tahakkuku - personel #" + s.getEmployeeId())
                 .build();
-        JournalEntry entry = journalPostingService.post(ctx);
+        return journalPostingService.post(ctx);
+    }
 
-        s.setPostedJournalEntryId(entry.getId());
-        s.setStatus("POSTED");
-        return severanceRepository.save(s);
+    /** bkz. #post sınıf yorumu - {@link PayrollAccountMappingResolverService}'in 3 katmanlı
+     * (Personel → Departman → Şirket Geneli → kod içi son çare) önceliğine göre KENDİ JournalEntry'sini
+     * inşa eder; {@code PostingRuleEngine}/{@code posting_rules} BİLİNÇLİ olarak BYPASS edilir
+     * (madde 239 FAZ 1'in `DepreciationService#postPeriod`'daki AYNI gerekçesi). */
+    private JournalEntry postViaPayrollAccountMappings(Long companyId, Long userId, SeveranceCalculation s) {
+        accountingPeriodLockService.assertNotLocked(companyId, s.getExitDate());
+        Employee employee = employeeRepository.findById(s.getEmployeeId())
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + s.getEmployeeId()));
+        Long deptDimId = employee.getDepartment() == null || employee.getDepartment().isBlank() ? null
+                : payrollAccountMappingResolverService.resolveDepartmentDimensionId(companyId, employee.getDepartment());
+
+        // bkz. postViaBulkRule İLE BİREBİR AYNI formül (regresyon paritesi) - kıdem damga +
+        // ihbar gelir+damga + izin (brüt-net farkı = izin'in kendi gelir+damga vergisi).
+        BigDecimal totalTax = nz(s.getSeveranceStampTax())
+                .add(nz(s.getNoticeIncomeTax())).add(nz(s.getNoticeStampTax()))
+                .add(nz(s.getUnusedLeaveGross()).subtract(nz(s.getUnusedLeaveNet())));
+
+        Map<String, BigDecimal> debitByAccount = new LinkedHashMap<>();
+        Map<String, BigDecimal> creditByAccount = new LinkedHashMap<>();
+        addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.KIDEM_GIDERI, employee, deptDimId), nz(s.getSeveranceGross()));
+        addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.IHBAR_GIDERI, employee, deptDimId), nz(s.getNoticeGross()));
+        addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_IZIN_GIDERI, employee, deptDimId), nz(s.getUnusedLeaveGross()));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_BORCLAR, employee, deptDimId), nz(s.getTotalNet()));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_VERGI, employee, deptDimId), totalTax);
+
+        JournalEntry entry = new JournalEntry();
+        entry.setCompanyId(companyId);
+        entry.setEntryNumber(resilientJournalNumberService.next(companyId));
+        entry.setEntryDate(s.getExitDate());
+        entry.setEntryType(com.serp.domain.accounting.JournalEntryType.OTOMATIK);
+        entry.setSourceEvent(PostingEventType.SEVERANCE_POSTED);
+        entry.setSourceDocumentId(s.getId());
+        entry.setDescription("Kıdem/İhbar Tazminatı Tahakkuku - personel #" + s.getEmployeeId());
+        entry.setCreatedBy(userId);
+        entry.setCreatedAt(LocalDateTime.now());
+        entry.setStatus(com.serp.domain.accounting.JournalStatus.POSTED);
+        debitByAccount.forEach((account, amount) -> {
+            if (amount.signum() != 0) {
+                entry.addLine(jline(account, amount, true));
+            }
+        });
+        creditByAccount.forEach((account, amount) -> {
+            if (amount.signum() != 0) {
+                entry.addLine(jline(account, amount, false));
+            }
+        });
+        entry.setVoucherType(journalVoucherTypeResolver.resolve(entry.getLines()));
+        return journalEntryRepository.save(entry);
+    }
+
+    private String resolve(Long companyId, String baseCode, Employee employee, Long deptDimId) {
+        return payrollAccountMappingResolverService.resolveOrDefault(companyId, baseCode, employee, deptDimId);
+    }
+
+    private static void addAmount(Map<String, BigDecimal> byAccount, String accountCode, BigDecimal amount) {
+        if (accountCode == null || amount == null || amount.signum() == 0) {
+            return;
+        }
+        byAccount.merge(accountCode, amount, BigDecimal::add);
+    }
+
+    private static JournalEntryLine jline(String accountCode, BigDecimal amount, boolean debit) {
+        JournalEntryLine l = new JournalEntryLine();
+        l.setAccountCode(accountCode);
+        BigDecimal a = amount.abs().setScale(2, RoundingMode.HALF_UP);
+        if (debit) {
+            l.setDebit(a);
+        } else {
+            l.setCredit(a);
+        }
+        return l;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     private static int noticeWeeks(long totalDays) {
