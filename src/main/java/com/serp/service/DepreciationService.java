@@ -5,14 +5,17 @@ import com.serp.domain.accounting.FixedAsset;
 import com.serp.domain.accounting.JournalEntry;
 import com.serp.domain.accounting.JournalEntryLine;
 import com.serp.domain.accounting.PostingEventType;
-import com.serp.engine.PostingContext;
 import com.serp.repository.DepreciationScheduleRepository;
 import com.serp.repository.FixedAssetRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,19 +24,23 @@ import org.springframework.transaction.annotation.Transactional;
  * motoru. Eşit Tutarlı (STRAIGHT_LINE) veya Azalan Bakiyeler (DECLINING_BALANCE); {@code
  * proRataFirstYear} ise kıst amortisman (ilk yıl aktife giriş ayından itibaren). Aylık plan
  * ({@code depreciation_schedule}) üretilir; "Amortisman Fişi Üret" ile bir dönemin tüm varlık
- * satırları TEK dengeli yevmiye fişine (770.20 / 257.01) toplanır (DEPRECIATION_POSTED).
+ * satırları KENDİ hesaplarına (bkz. {@link FixedAsset#getExpenseAccount()}/{@link
+ * FixedAsset#getAccumDeprAccount()}) göre postalanır, AYNI hesaba düşenler TEK satırda birleşir
+ * (DEPRECIATION_POSTED) - bkz. {@link #postPeriod} sınıf içi yorumu (PROGRESS madde 239 FAZ 1,
+ * madde 235'in {@code ProductAccountRouter}/madde 238'in {@code PayrollJournalBuilder}'ındaki
+ * "hesaba göre merge" deseniyle AYNI).
  */
 @Service
 public class DepreciationService {
 
     private final FixedAssetRepository assetRepository;
     private final DepreciationScheduleRepository scheduleRepository;
-    private final JournalPostingService journalPostingService;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final SystemParameterService systemParameterService;
+    private final JournalVoucherTypeResolver journalVoucherTypeResolver;
 
     // bkz. test.md HC-04 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
     // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
@@ -43,20 +50,20 @@ public class DepreciationService {
     private static final String DEFAULT_DISPOSAL_COLLECTION_ACCOUNT = "100.01";
 
     public DepreciationService(FixedAssetRepository assetRepository, DepreciationScheduleRepository scheduleRepository,
-            JournalPostingService journalPostingService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             AccountingPeriodLockService accountingPeriodLockService,
             ResilientJournalNumberService resilientJournalNumberService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            JournalVoucherTypeResolver journalVoucherTypeResolver) {
         this.assetRepository = assetRepository;
         this.scheduleRepository = scheduleRepository;
-        this.journalPostingService = journalPostingService;
         this.journalEntryRepository = journalEntryRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.resilientJournalNumberService = resilientJournalNumberService;
         this.systemParameterService = systemParameterService;
+        this.journalVoucherTypeResolver = journalVoucherTypeResolver;
     }
 
     public List<FixedAsset> list(Long companyId) {
@@ -160,8 +167,20 @@ public class DepreciationService {
         return e;
     }
 
-    /** Bir dönemin (yıl+ay) aktarılmamış tüm amortisman satırlarını TEK dengeli yevmiye
-     * fişine toplar (770.20 borç / 257.01 alacak). */
+    /** bkz. PROGRESS madde 239 FAZ 1 - bir dönemin (yıl+ay) aktarılmamış tüm amortisman
+     * satırları artık HER varlığın KENDİ {@code expenseAccount}/{@code accumDeprAccount}
+     * alanlarına göre postalanır, AYNI hesaba düşen varlıklar TEK satırda birleşir (madde 235/
+     * 238'in "hesaba göre merge" deseniyle AYNI). {@link com.serp.engine.PostingRuleEngine}/
+     * {@code posting_rules} BİLİNÇLİ olarak BYPASS edilir - o motor "sabit N satır" varsayımıyla
+     * tasarlanmış, varlık başına DEĞİŞKEN hesap/satır sayısını desteklemez (madde 238'deki
+     * {@code PayrollService#postViaPayrollAccountMappings} İLE AYNI gerekçe) - ama numara
+     * üretimi/fiş tipi tespiti/kilitli dönem kontrolü İÇİN AYNI paylaşılan servisler kullanılır.
+     *
+     * <p><b>Sıfır regresyon</b>: tüm varlıklar hâlâ varsayılan hesaplardaysa (770.20/257.01,
+     * {@link FixedAsset} sınıf varsayılanı) çıktı BUGÜNKÜYLE (bu düzeltme ÖNCESİ) BİREBİR aynı
+     * 2 satıra ("hesaba göre merge" TEK hesaba düştüğünden) toplanır - yeni bir "opt-in" bayrağı
+     * GEREKMEDİ, çünkü hesap kodları zaten {@link FixedAsset} satırının KENDİSİNDE (ayrı bir
+     * eşleştirme tablosunda değil) tutuluyor. */
     @Transactional
     public JournalEntry postPeriod(Long companyId, int year, int month, Long userId) {
         List<DepreciationScheduleEntry> due = scheduleRepository
@@ -170,24 +189,42 @@ public class DepreciationService {
             throw new BusinessRuleViolationException(year + "-" + String.format("%02d", month)
                     + " döneminde aktarılacak amortisman satırı yok.");
         }
-        BigDecimal total = due.stream().map(DepreciationScheduleEntry::getDepreciationAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        LocalDate entryDate = LocalDate.of(year, month, 1).withDayOfMonth(LocalDate.of(year, month, 1).lengthOfMonth());
+        accountingPeriodLockService.assertNotLocked(companyId, entryDate);
 
-        JournalEntry entry = journalPostingService.post(PostingContext.builder()
-                .companyId(companyId)
-                .eventType(PostingEventType.DEPRECIATION_POSTED)
-                .sourceDocumentId((long) (year * 100 + month))
-                .netTotal(total)
-                .entryDate(LocalDate.of(year, month, 1).withDayOfMonth(LocalDate.of(year, month, 1).lengthOfMonth()))
-                .createdBy(userId)
-                .description("Dönem Sonu Amortisman Fişi - " + year + "/" + String.format("%02d", month))
-                .build());
+        Map<Long, FixedAsset> assetCache = new HashMap<>();
+        Map<String, BigDecimal> debitByAccount = new LinkedHashMap<>();
+        Map<String, BigDecimal> creditByAccount = new LinkedHashMap<>();
+        for (DepreciationScheduleEntry e : due) {
+            FixedAsset asset = assetCache.computeIfAbsent(e.getAssetId(), id -> assetRepository.findById(id).orElse(null));
+            if (asset == null) {
+                continue;
+            }
+            debitByAccount.merge(asset.getExpenseAccount(), e.getDepreciationAmount(), BigDecimal::add);
+            creditByAccount.merge(asset.getAccumDeprAccount(), e.getDepreciationAmount(), BigDecimal::add);
+        }
+
+        JournalEntry entry = new JournalEntry();
+        entry.setCompanyId(companyId);
+        entry.setEntryNumber(resilientJournalNumberService.next(companyId));
+        entry.setEntryDate(entryDate);
+        entry.setEntryType(com.serp.domain.accounting.JournalEntryType.OTOMATIK);
+        entry.setSourceEvent(PostingEventType.DEPRECIATION_POSTED);
+        entry.setSourceDocumentId((long) (year * 100 + month));
+        entry.setDescription("Dönem Sonu Amortisman Fişi - " + year + "/" + String.format("%02d", month));
+        entry.setCreatedBy(userId);
+        entry.setCreatedAt(LocalDateTime.now());
+        entry.setStatus(com.serp.domain.accounting.JournalStatus.POSTED);
+        debitByAccount.forEach((account, amount) -> entry.addLine(jline(account, amount, true, null)));
+        creditByAccount.forEach((account, amount) -> entry.addLine(jline(account, amount, false, null)));
+        entry.setVoucherType(journalVoucherTypeResolver.resolve(entry.getLines()));
+        JournalEntry saved = journalEntryRepository.save(entry);
 
         for (DepreciationScheduleEntry e : due) {
             e.setPosted(true);
-            e.setJournalEntryId(entry.getId());
+            e.setJournalEntryId(saved.getId());
             scheduleRepository.save(e);
-            FixedAsset asset = assetRepository.findById(e.getAssetId()).orElse(null);
+            FixedAsset asset = assetCache.get(e.getAssetId());
             if (asset != null) {
                 asset.setAccumulatedDepreciation(nz(asset.getAccumulatedDepreciation()).add(e.getDepreciationAmount()));
                 if (asset.getAccumulatedDepreciation().compareTo(asset.getAcquisitionCost().subtract(nz(asset.getSalvageValue()))) >= 0) {
@@ -196,7 +233,7 @@ public class DepreciationService {
                 assetRepository.save(asset);
             }
         }
-        return entry;
+        return saved;
     }
 
     /** bkz. PROGRESS madde 134 FAZ C ([TC-MIZAN-005]) - Duran Varlık Elden Çıkarma. proceeds =
