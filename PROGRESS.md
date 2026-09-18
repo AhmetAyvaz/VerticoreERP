@@ -6661,7 +6661,8 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     İNCELENMEDİ/UYGULANMADI - ayrı bir madde adayı olarak not düşüldü.
 
 - [ ] **madde 241 — Bileşen Tabanlı Dinamik Muhasebe Motoru (Yevmiye Otomasyonu'nun Yerine)**
-      — **FAZ 0 KAPANDI, FAZ 1-5 SÜRÜYOR**. Kullanıcıyla madde 240 sonrası derinleşen mimari
+      — **FAZ 0-3 KAPANDI, FAZ 4 (motor tarafı) KAPANDI - cutover wiring SÜRÜYOR, FAZ 5 AÇIK**.
+      Kullanıcıyla madde 240 sonrası derinleşen mimari
       tartışma yeni bir karara vardı (madde 240'ın "silinmemeli" sonucunun YERİNE geçer, o karar
       o ANKİ bilgiyle doğruydu, sonraki tartışma resmi değiştirdi): statik kural tablosu
       (`posting_rules`/Yevmiye Otomasyonu) TAMAMEN kaldırılıp, bir belgeden hangi muhasebe
@@ -6733,16 +6734,61 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `mvn -o clean test` TAM suite 777 test (773+4), 2 hata (aynı 2 alakasız) - sıfır regresyon.
     **Şu an kapsanan**: 4 aile / 9 olay tipi (Stok Fişleri 6 + Kur Değerleme 1 + Cari Mahsup 1 +
     İç Transfer 1).
-  - **Henüz YAPILMADI (açıkça not düşülüyor, "yarım" bırakılan kısım gizlenmiyor)**: (a) kalan
-    ~9 olay ailesi (Amortisman/Kıdem-İhbar/Bordro/e-SMM/Satış-Alış Faturası/POS/Tahsilat-Ödeme/
-    Çek-Senet/Senet Reeskontu/Yemek Çeki) için bileşen+blueprint+gölge test YAZILMADI; (b)
-    `JournalPostingService`'e yeni motoru devreye alacak olay-bazlı geçiş anahtarı EKLENMEDİ -
-    yeni motor şu an TAMAMEN pasif, hiçbir canlı işlemi etkilemiyor; (c) Vergi/Stok Hesap
-    Bağlantısı ekran genişletmeleri (360-Tevkifat, 679/689/500 stok rolleri) ve "Yevmiye
-    Önizleme" ekranı YAPILMADI.
-  - **Sıradaki**: plan dosyasındaki (`/home/ahmetayvaz/.claude/plans/fluttering-bubbling-puddle.md`)
-    Faz 2 kapsamındaki kalan aileler (Amortisman/Kıdem-İhbar/Bordro/e-SMM) için AYNI desenle
-    devam edilecek.
+  - **DEVAM (aynı oturum) — kalan TÜM olay aileleri eklendi, motor artık TÜM olayları kapsıyor**:
+    - **Amortisman + Kıdem/İhbar Tazminatı** (`DEPRECIATION_POSTED` tam "hesaba göre merge"
+      pass-through - eski motorda ZATEN erişilemez/ölü, bu yüzden şablon "taşıma" testiyle
+      (`Madde239DepreciationAccountRoutingTest`in kanıtladığı gerçek çok-varlıklı birleştirme
+      şeklini kullanır) doğrulandı; `SEVERANCE_POSTED` `hasAnyMapping` opt-in desenini
+      `guardedBy(noPreResolvedLines, ...)` ile BİREBİR yeniden üretti - eşleştirme YOKSA sabit
+      770.10/335.01/360.01, VARSA `preResolvedLines`).
+    - **Bordro (`HR_PAYROLL_POSTED`) + e-Müstahsil/e-SMM Makbuzu** (4 olay) - FAZ 0'da eklenen
+      açık isimli extraFields yerine BİLİNÇLİ olarak eski `netTotal/vatTotal/grandTotal/
+      costTotal` overload'ını okuyan `AmountBasis.NET_TOTAL`/vb kullanıldı (gölge testin
+      DÖNÜŞTÜRME yapmadan doğrudan karşılaştırılabilmesi için) - extraFields'e geçiş + eski
+      overload'ın kaldırılması cutover SONRASI ayrı bir temizlik adımına bırakıldı.
+    - **Satış Faturası ailesi** (motorun ele aldığı EN karmaşık aile) - `SALES_INVOICE_APPROVED`'ın
+      5 dallı ÖNCELİK zincirini (Tevkifatli-Vadeli/Tevkifatli-Peşin/İstisna/Vadeli/Peşin) guard
+      cebiriyle (her dalın guard'ı, daha yüksek öncelikli TÜM dalların OLUMSUZUYLA birleştirilerek
+      karşılıklı dışlayıcı hale getirildi) yeniden üretti + İptal (2 dal) + İade + COGS/Kampanya
+      Hediyesi/ÖTV Reklasifikasyonu (hepsi koşulsuz). 15 gölge test - hepsi eski motorla birebir
+      eşleşti (guard cebirinde hata YOK, sadece test-verisi dengesizliği - 2 kez düzeltildi).
+    - **Alış Faturası ailesi + POS** - `PURCHASE_INVOICE_APPROVED`'ın 2 dallı (Tevkifatli/Normal)
+      zinciri + İptal + İade; `POS_RECEIPT_POSTED`'ın 5 ödeme bileşeni (Nakit/Kredi Kartı/Yemek
+      Çeki/Hediye Çeki/Havale) `pos_leg_method`'a göre karşılıklı dışlayıcı. 9 gölge test.
+    - **Tahsilat/Ödeme (`FINANCE_PAYMENT_POSTED`)** - 5 dallı öncelik zinciri (Komisyonlu POS
+      Tahsilat, Masraflı Banka Havale Ödeme/Tahsilat, Nakit/Havale Tahsilat/Ödeme Masrafsız);
+      id 19 (POS Tahsilat) diğer TÜM "Tahsilat" dallarından ÖNCE denendiği için id 21'in
+      (Masraflı Banka Havale Tahsilat) guard'ı `account_type≠POS` ile daraltıldı - Satış Faturası
+      ailesindeki TUTARLI guard-türetme yöntemiyle. 5 gölge test.
+    - **Pathway C (Çek/Senet Kabul/Tahsil/Reversed, Senet Reeskontu Posted/Reversed, Yemek Çeki
+      Mutabakatı Posted/Reversed, 7 olay)** - SQL ile doğrulandı: bu 7 olay için `posting_rules`'ta
+      HİÇ satır yok (eski motor bu olaylarda HER ZAMAN boş döner) - Amortisman/Kıdem-İhbar ile
+      AYNI "hesaba göre merge" pass-through deseni (`CheckNoteController`/`NoteRediscountService`/
+      `MealTicketReconciliationService` zaten çağıran tarafında hangi hesabın borç/alacak
+      alacağını kendi iş kuralıyla çözüp `List<Line>` üretiyor). 7 taşıma testi.
+    - **`DynamicPostingEngine`'e evrensel kuruş-yuvarlama toleransı eklendi**: `FinanceJournalPostingService.
+      withRoundingBalanceLine` ile BİREBİR aynı mantık (≤1.00 TL fark → `FIN_ROUNDING_GAIN_ACCOUNT`/
+      `FIN_ROUNDING_LOSS_ACCOUNT`, varsayılan 679.01/689.01, TÜM olaylara EVRENSEL - Faz 1-3'te
+      bilinçli olarak KATI eşitlikti); büyük dengesizlik hâlâ reddediliyor. 3 yeni test (2 tolerans
+      senaryosu + 1 büyük-fark-reddi).
+    - **Artık kapsanan**: **20 aile / TÜM olay tipleri** (Stok Fişleri 6, Kur Değerleme 1, Cari
+      Mahsup 1, İç Transfer 1, Amortisman 1, Kıdem-İhbar 1, Bordro 1, e-Müstahsil/e-SMM 4, Satış
+      Faturası+İptal+İade+COGS+Kampanya+ÖTV 11, Alış Faturası+İptal+İade 3, POS 1 (5 bileşen),
+      Tahsilat/Ödeme 1 (5 dal), pathway C 7). `mvn -o clean test` TAM suite **825 test** (773+52
+      yeni dinamik-motor testi), 2 hata (aynı 2 alakasız, önceden var olan hata) - sıfır regresyon.
+  - **Henüz YAPILMADI (açıkça not düşülüyor)**: (a) `JournalPostingService`'e yeni motoru devreye
+    alacak olay-bazlı geçiş anahtarı EKLENMEDİ - motor artık TÜM olayları doğru şekilde
+    kanıtlanmış biçimde kapsıyor ama HÂLÂ TAMAMEN pasif, hiçbir canlı işlemi etkilemiyor; (b)
+    `CheckNoteController`/`NoteRediscountService`/`MealTicketReconciliationService`'in
+    `financeJournalPostingService.post(List<Line>)` çağrıları yeni motora yönlendirilmedi
+    (pathway C hâlâ eskisi gibi çalışıyor); (c) Vergi/Stok Hesap Bağlantısı ekran genişletmeleri
+    (360-Tevkifat, Alış ÖTV Hesabı, 679/689/500 stok rolleri) ve "Yevmiye Önizleme" ekranı
+    YAPILMADI; (d) Faz 5 (Yevmiye Otomasyonu sayfası/route'u/`PostingRuleController`/
+    `posting_rules` tablolarının silinmesi) YAPILMADI - tüm olaylar canlıya alınıp doğrulanana
+    kadar bilinçli olarak ertelendi (rollback güvenliği).
+  - **Sıradaki**: production cutover wiring (`JournalPostingService` geçiş anahtarı) + pathway B/C
+    çağıranlarının yeni motora yönlendirilmesi, ardından UI ekran değişiklikleri, sonra Faz 5 son
+    temizlik, EN SONUNDA (kullanıcının açık talimatı) TÜM yapının kapsamlı testi.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
