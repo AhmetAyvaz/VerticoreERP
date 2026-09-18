@@ -69,6 +69,29 @@ public class PostingBlueprintRegistry {
         blueprints.put(PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED, List.of(
                 f.fixedAccount("500.01", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+
+        // bkz. V105__madde132_kur_farki_degerleme.sql - TEK olay tipi, KOŞULA (fx_result) göre
+        // 2 KARŞILIKLI ŞABLON arasında dallanıyor ("yapısal iki istisna"dan biri, bkz. plan
+        // dosyası) - `f.when(...)` dekoratörüyle 4 bileşen (2 GAIN + 2 LOSS) tanımlanır, aynı
+        // anda en fazla biri appliesTo=true döner (GAIN/LOSS birbirini dışlar).
+        blueprints.put(PostingEventType.FX_REVALUATION_POSTED, List.of(
+                f.when("fx_result", "GAIN", f.extraFieldAccount("party_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.when("fx_result", "GAIN", f.fixedAccount("646.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
+                f.when("fx_result", "LOSS", f.fixedAccount("656.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.when("fx_result", "LOSS", f.extraFieldAccount("party_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
+
+        // bkz. PROGRESS madde 114 bölüm 3 - Cari Bakiyeden Fatura Kapama: {PARTY_ACCOUNT} HEM
+        // borç HEM alacak tarafında (fişte 100/102 hiç yer almaz, tek carinin fazla bakiyesi
+        // kendi hesabı içinde mahsup edilir - bkz. BalanceOffsetController).
+        blueprints.put(PostingEventType.CUSTOMER_BALANCE_OFFSET, List.of(
+                f.extraFieldAccount("party_account_code", PostingSide.DEBIT, AmountBasis.OFFSET_AMOUNT),
+                f.extraFieldAccount("party_account_code", PostingSide.CREDIT, AmountBasis.OFFSET_AMOUNT)));
+
+        // bkz. "KASA/BANKA İÇ TRANSFER (VİRMAN)" master promptu - {TARGET_ACCOUNT}/
+        // {SOURCE_ACCOUNT} işlem anında kullanıcının seçtiği Giriş/Çıkış kartı.
+        blueprints.put(PostingEventType.INTERNAL_TRANSFER_POSTED, List.of(
+                f.extraFieldAccount("target_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
+                f.extraFieldAccount("source_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
     }
 
     /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */
