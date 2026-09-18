@@ -6719,16 +6719,30 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     finansal SONUCU üretiyor mu" sorusuna bakıyor - ham satır listesi eşitliğine değil. `mvn -o
     clean test` TAM suite 773 test (764+9 yeni), 2 hata (aynı 2 alakasız, önceden var olan hata) -
     sıfır regresyon.
+  - **DEVAM (aynı oturum, hemen ardından)**: 3 olay ailesi daha eklendi - **Kur Değerleme**
+    (`FX_REVALUATION_POSTED`, TEK olay tipi ama `fx_result=GAIN|LOSS` koşuluna göre 2 karşılıklı
+    şablon arasında dallanıyor - bunun için yeni `ConditionalComponent` dekoratörü yazıldı: bir
+    bileşeni ek bir extraField koşuluyla sarar, "yapısal istisna"nın kod karşılığı), **Cari Bakiye
+    Mahsup Fişi** (`CUSTOMER_BALANCE_OFFSET`), **Kasa/Banka İç Transfer** (`INTERNAL_TRANSFER_
+    POSTED`). Bu 3'ü için yeni `ExtraFieldAccountComponent` yazıldı (çağıranın ÖNCEDEN çözüp
+    extraFields'e yazdığı hesap kodunu taşır - `{PARTY_ACCOUNT}`/`{SOURCE_ACCOUNT}`/
+    `{TARGET_ACCOUNT}` token'larının karşılığı; eksik alanda eski token'larla BİREBİR AYNI
+    şekilde gürültülü `IllegalStateException` fırlatır - sessizce "null" hesap koduyla yanlış fiş
+    üretmez). 4 yeni gölge test (`DynamicPostingEngineFxRevaluationShadowTest` 2,
+    `DynamicPostingEngineOffsetAndTransferShadowTest` 2) hepsi eski motorla birebir eşleşti.
+    `mvn -o clean test` TAM suite 777 test (773+4), 2 hata (aynı 2 alakasız) - sıfır regresyon.
+    **Şu an kapsanan**: 4 aile / 9 olay tipi (Stok Fişleri 6 + Kur Değerleme 1 + Cari Mahsup 1 +
+    İç Transfer 1).
   - **Henüz YAPILMADI (açıkça not düşülüyor, "yarım" bırakılan kısım gizlenmiyor)**: (a) kalan
-    ~12 olay ailesi (Kur Değerleme/Cari Mahsup/İç Transfer/Amortisman/Kıdem-İhbar/Bordro/e-SMM/
-    Satış-Alış Faturası/POS/Tahsilat-Ödeme/Çek-Senet/Senet Reeskontu/Yemek Çeki) için bileşen+
-    blueprint+gölge test YAZILMADI; (b) `JournalPostingService`'e yeni motoru devreye alacak
-    olay-bazlı geçiş anahtarı EKLENMEDİ - yeni motor şu an TAMAMEN pasif, hiçbir canlı işlemi
-    etkilemiyor; (c) Vergi/Stok Hesap Bağlantısı ekran genişletmeleri (360-Tevkifat, 679/689/500
-    stok rolleri) ve "Yevmiye Önizleme" ekranı YAPILMADI.
+    ~9 olay ailesi (Amortisman/Kıdem-İhbar/Bordro/e-SMM/Satış-Alış Faturası/POS/Tahsilat-Ödeme/
+    Çek-Senet/Senet Reeskontu/Yemek Çeki) için bileşen+blueprint+gölge test YAZILMADI; (b)
+    `JournalPostingService`'e yeni motoru devreye alacak olay-bazlı geçiş anahtarı EKLENMEDİ -
+    yeni motor şu an TAMAMEN pasif, hiçbir canlı işlemi etkilemiyor; (c) Vergi/Stok Hesap
+    Bağlantısı ekran genişletmeleri (360-Tevkifat, 679/689/500 stok rolleri) ve "Yevmiye
+    Önizleme" ekranı YAPILMADI.
   - **Sıradaki**: plan dosyasındaki (`/home/ahmetayvaz/.claude/plans/fluttering-bubbling-puddle.md`)
-    Faz 2 kapsamındaki bir sonraki basit olay ailesi (Kur Değerleme/Cari Mahsup/İç Transfer gibi)
-    için AYNI desenle (bileşen + blueprint + gölge test) devam edilecek.
+    Faz 2 kapsamındaki kalan aileler (Amortisman/Kıdem-İhbar/Bordro/e-SMM) için AYNI desenle
+    devam edilecek.
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
