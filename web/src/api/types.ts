@@ -2342,6 +2342,30 @@ export interface PayrollPayslip {
   line: PayrollLine
 }
 
+/** bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (/hr/setup/payroll-account-mappings):
+ * kişi/departman bazlı bordro hesap eşleştirmesi (Cari/Stok Hesap Bağlantısı İLE AYNI aile). */
+export interface PayrollAccountMapping {
+  id?: number
+  dimensionType: 'PERSONEL' | 'DEPARTMAN'
+  dimensionValueId: number
+  dimensionValueLabel?: string
+  baseCode: string
+  baseCodeLabel?: string
+  targetAccountCode: string
+  targetAccountName?: string
+  isActive?: boolean
+}
+
+/** bkz. PayrollAccountMapping - GET /api/hr/payroll/account-mappings/roles'ün döndürdüğü sabit
+ * rol listesi (PayrollAccountRole.java Java record'unun JSON karşılığı). */
+export interface PayrollAccountRole {
+  code: string
+  label: string
+  side: 'DEBIT' | 'CREDIT'
+  category: string
+  defaultAccountCode: string | null
+}
+
 /** bkz. master prompt bölüm 3.D (Personel Maliyet & Departman Analizi). */
 export interface HrDepartmentCostRow {
   department: string
