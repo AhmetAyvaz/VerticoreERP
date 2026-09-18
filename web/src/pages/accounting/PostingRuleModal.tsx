@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { useNotification } from '../../layout/NotificationContext'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
+import { masterDataValue, useMasterData } from '../../hooks/useMasterData'
 import type { ChartOfAccount, PostingRule, PostingRuleCondition, PostingRuleLine } from '../../api/types'
 import {
   ACCOUNT_TOKENS,
@@ -14,6 +15,7 @@ import {
   OPERATOR_LABELS,
   SIDE_LABELS,
   checkBalance,
+  type ConditionFieldDef,
 } from './postingRuleConstants'
 
 let rowKeySeq = 0
@@ -100,6 +102,21 @@ export function PostingRuleModal({
   )
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
+
+  // bkz. postingRuleConstants.ts `invoice_type` yorumu - şirketten şirkete farklılaşabilen
+  // Fatura Tipi listesi Kurulum > Sistem Tanımlamaları'ndaki INVOICE_TYPE master verisinden
+  // canlı çekilip statik başlangıç listesiyle BİRLEŞTİRİLİR - şirket kendi tipini eklerse
+  // (örn. "TEVKIFATLI") bu ekran kod değişikliği OLMADAN o değeri de sunar.
+  const { items: invoiceTypeMasterItems } = useMasterData('INVOICE_TYPE')
+  const conditionFields = useMemo((): Record<string, ConditionFieldDef> => {
+    const invoiceTypeDef = CONDITION_FIELDS.invoice_type
+    const merged = [...(invoiceTypeDef?.options ?? [])]
+    for (const it of invoiceTypeMasterItems) {
+      const value = masterDataValue(it)
+      if (!merged.some((m) => m.value === value)) merged.push({ value, label: it.name })
+    }
+    return { ...CONDITION_FIELDS, invoice_type: { ...invoiceTypeDef, options: merged } }
+  }, [invoiceTypeMasterItems])
 
   const addCondition = () =>
     setConditions((prev) => [...prev, { _key: nextKey(), field: 'payment_type', operator: 'EQUALS', value: '', values: [] }])
@@ -198,7 +215,7 @@ export function PostingRuleModal({
         {conditions.length === 0 && <div className="dynamic-row-empty">Şart eklenmedi - bu kural her zaman eşleşir (koşulsuz).</div>}
         <div className="dynamic-row-list">
           {conditions.map((cond) => {
-            const fieldDef = CONDITION_FIELDS[cond.field]
+            const fieldDef = conditionFields[cond.field]
             const operators = fieldDef?.type === 'number' ? NUMBER_OPERATORS : ENUM_OPERATORS
             return (
               <div key={cond._key} className="posting-rule-condition-row">
@@ -206,11 +223,11 @@ export function PostingRuleModal({
                   value={cond.field}
                   onChange={(e) => {
                     const nextField = e.target.value
-                    const nextType = CONDITION_FIELDS[nextField]?.type
+                    const nextType = conditionFields[nextField]?.type
                     updateCondition(cond._key, { field: nextField, operator: nextType === 'number' ? 'EQUALS' : 'EQUALS', value: '', values: [] })
                   }}
                 >
-                  {Object.entries(CONDITION_FIELDS).map(([f, def]) => (
+                  {Object.entries(conditionFields).map(([f, def]) => (
                     <option key={f} value={f}>
                       {def.label} ({f})
                     </option>

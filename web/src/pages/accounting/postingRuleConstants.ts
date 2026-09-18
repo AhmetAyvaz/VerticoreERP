@@ -129,6 +129,45 @@ export const CONDITION_FIELDS: Record<string, ConditionFieldDef> = {
   vat_total: { label: 'KDV Tutarı', type: 'number' },
   grand_total: { label: 'Genel Toplam', type: 'number' },
   cost_total: { label: 'Maliyet Tutarı', type: 'number' },
+  // bkz. backend PostingContext#getField - hesaplanmış (extraFields'tan DEĞİL) alan;
+  // withholdingVatTotal > 0 ise "true". Var olan tevkifatlı kurallar (madde 132) bu şart
+  // üzerine kuruluydu ama alan bu sözlükte HİÇ TANIMLI DEĞİLDİ - modal düzenlerken şart
+  // satırı boş/kırık görünüyordu (kullanıcı bu koşulu göremiyor/değiştiremiyordu).
+  withholding_present: {
+    label: 'Tevkifat Var mı?',
+    type: 'enum',
+    options: [
+      { value: 'true', label: 'Evet' },
+      { value: 'false', label: 'Hayır' },
+    ],
+  },
+  // bkz. FxRevaluationService.java - extraFields.fx_result (GAIN|LOSS), "Kur Değerleme"
+  // kurallarının şartı; withholding_present İLE AYNI eksiklik - burada TANIMLI değildi.
+  fx_result: {
+    label: 'Kur Değerleme Sonucu',
+    type: 'enum',
+    options: [
+      { value: 'GAIN', label: 'Kambiyo Karı' },
+      { value: 'LOSS', label: 'Kambiyo Zararı' },
+    ],
+  },
+  // bkz. Invoice.invoiceType - serbest metin ama Kurulum > Sistem Tanımlamaları'ndaki
+  // INVOICE_TYPE master verisinden besleniyor (şirketten şirkete FARKLI değerler
+  // olabilir - bkz. SalesInvoiceFormPage.tsx `useMasterData('INVOICE_TYPE')`). Burada statik
+  // bir başlangıç listesi (bugün gerçekten kullanılan değerler) veriliyor; PostingRuleModal
+  // bunu şirketin GERÇEK master verisiyle çalışma zamanında birleştirir (bkz. orada
+  // `invoiceTypeOptions`) - yeni bir tip eklense bile kod değişikliği GEREKMEZ.
+  invoice_type: {
+    label: 'Fatura Tipi',
+    type: 'enum',
+    options: [
+      { value: 'SATIS', label: 'Satış' },
+      { value: 'IADE', label: 'İade' },
+      { value: 'ISTISNA', label: 'İstisna' },
+      { value: 'IHRACAT', label: 'İhracat' },
+      { value: 'KUR_FARKI', label: 'Kur Farkı' },
+    ],
+  },
 }
 
 export const OPERATOR_LABELS: Record<string, string> = {
