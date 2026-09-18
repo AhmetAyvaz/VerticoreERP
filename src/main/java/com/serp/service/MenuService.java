@@ -345,6 +345,9 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/setup/cash-bank-account-mappings", "Banka/Kasa Hesap Bağlantısı", "ACCOUNTING"),
             // bkz. PROGRESS madde 235 - aynı desen, Ürün/Ürün Kategorisi × 600/621/153.
             MenuEntryDefinition.always("/accounting/setup/product-account-mappings", "Stok Hesap Bağlantısı", "ACCOUNTING"),
+            // bkz. PROGRESS madde 238 - aynı desen, Personel/Departman/Şirket Geneli × 15 bordro
+            // hesap rolü (kullanıcı 2026-09-18'de İK > Kurulum'dan buraya taşınmasını istedi).
+            MenuEntryDefinition.always("/accounting/setup/payroll-account-mappings", "Personel Hesap Bağlantısı", "ACCOUNTING"),
 
             // İNSAN KAYNAKLARI (bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING
             // GELİŞTİRME SPESİFİKASYONU" master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi:
@@ -373,9 +376,6 @@ public class MenuService {
             // bkz. PROGRESS madde 237 FAZ 3 - Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi:
             // yeni bir yardım/ikramiye/kesinti TİPİ artık koda dokunmadan buradan tanımlanır.
             MenuEntryDefinition.always("/hr/setup/payroll-item-definitions", "Bordro Kalem Tanımları", "HR"),
-            // bkz. PROGRESS madde 238 - kişi/departman bazlı bordro hesap eşleştirmesi (Cari/
-            // Stok Hesap Bağlantısı İLE AYNI aile).
-            MenuEntryDefinition.always("/hr/setup/payroll-account-mappings", "Personel Hesap Bağlantısı", "HR"),
 
             // KULLANICI YONETIMI (bkz. kullanicinin "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE
             // LOGİN EKRANI YENİLEMESİ" talimati bolum 1 - bu 4 sayfa bir onceki turda GECICI

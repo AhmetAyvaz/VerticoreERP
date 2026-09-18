@@ -12,9 +12,12 @@ import org.springframework.stereotype.Service;
 
 /**
  * bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" çözümleme katmanı. {@code
- * AccountMappingResolverService} (Cari) İLE AYNI öncelik ilkesi: (1) PERSONEL-özel override →
- * (2) DEPARTMAN-özel override → (3) çağıranın verdiği varsayılan (bkz. {@link PayrollAccountRole
- * #defaultAccountCode()} - bugünkü, bu proje ÖNCESİ davranışla BİREBİR aynı 4 sabit hesap).
+ * AccountMappingResolverService} (Cari) İLE AYNI öncelik ilkesi, 3 katmanlı: (1) PERSONEL-özel
+ * override → (2) DEPARTMAN-özel override → (3) ŞİRKET-geneli override (kullanıcının 2026-09-18
+ * isteği: "sistem bu sayfalara göre çalışır, hiçbir şey kodda kalmıyor" - bir rolün varsayılan
+ * hesabı artık kod değişikliği GEREKMEDEN, bu sayfadan şirket bazında değiştirilebilir) →
+ * (4) yalnızca HİÇ ŞİRKET-geneli eşleştirme YOKSA {@link PayrollAccountRole#defaultAccountCode()}
+ * (kod içi, bugünkü/bu proje ÖNCESİ davranışla BİREBİR aynı 4 sabit hesaba düşen SON ÇARE).
  *
  * <p>DEPARTMAN boyutu için {@code Employee.department} bir SERBEST METİN KOD'dur (master_data_items
  * HR_DEPARTMENT kategorisine "gevşek bağlanma" - {@link MasterDataItem} sınıf yorumuna bakınız,
@@ -24,6 +27,11 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class PayrollAccountMappingResolverService {
+
+    /** bkz. sınıf yorumu - ŞİRKET boyutu gerçek bir varlığa (Employee/MasterDataItem) bağlı
+     * değildir, sabit bir sentinel id kullanır (Employee.id/MasterDataItem.id hiçbir zaman 0
+     * olamaz - IDENTITY üretimi 1'den başlar). */
+    public static final Long COMPANY_WIDE_DIMENSION_VALUE_ID = 0L;
 
     private final PayrollAccountMappingRepository repository;
     private final MasterDataItemRepository masterDataItemRepository;
@@ -72,7 +80,10 @@ public class PayrollAccountMappingResolverService {
                 return Optional.of(deptMatch.get().getTargetAccountCode());
             }
         }
-        return Optional.empty();
+        Optional<PayrollAccountMapping> companyMatch = repository
+                .findByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCodeAndIsActiveTrue(
+                        companyId, PayrollAccountMappingDimensionType.SIRKET, COMPANY_WIDE_DIMENSION_VALUE_ID, baseCode);
+        return companyMatch.map(PayrollAccountMapping::getTargetAccountCode);
     }
 
     /** bkz. {@link #resolveOverride} - override yoksa {@link PayrollAccountRole#defaultAccountCode()}

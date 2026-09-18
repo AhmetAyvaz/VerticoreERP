@@ -9,11 +9,16 @@ import lombok.Setter;
 /**
  * bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı". {@code AccountMappingRule} (Cari, madde
  * "Hesap Eşleştirme Kuralları") / {@code ProductAccountMapping} (Stok, madde 235) İLE AYNI mimari:
- * belirli bir PERSONEL ya da DEPARTMAN için, bordronun belirli bir "hesap rolünün" (bkz. {@link
- * PayrollAccountRole} - PERSONEL_GIDERI/PERSONELE_BORCLAR/SGK_ISCI/... 15+ rol) sistemdeki sabit
- * hesabının yerine geçecek özel bir hesap kodu tanımlar. {@code dimensionValueId} bilinçli olarak
- * FK DEĞİL - {@code Employee.id} (PERSONEL) / {@code MasterDataItem.id} (DEPARTMAN, HR_DEPARTMENT
- * kategorisi) aynı id uzayını paylaşabileceğinden {@code dimensionType} ile ayırt edilir.
+ * belirli bir PERSONEL, DEPARTMAN ya da ŞİRKET-GENELİ için, bordronun belirli bir "hesap rolünün"
+ * (bkz. {@link PayrollAccountRole} - PERSONEL_GIDERI/PERSONELE_BORCLAR/SGK_ISCI/... 15 rol)
+ * sistemdeki sabit hesabının yerine geçecek özel bir hesap kodu tanımlar. {@code dimensionValueId}
+ * bilinçli olarak FK DEĞİL - {@code Employee.id} (PERSONEL) / {@code MasterDataItem.id} (DEPARTMAN,
+ * HR_DEPARTMENT kategorisi) aynı id uzayını paylaşabileceğinden {@code dimensionType} ile ayırt
+ * edilir; {@code SIRKET} için {@code dimensionValueId=0} sabit sentinel kullanılır (gerçek bir
+ * varlığa bağlı değil - bkz. kullanıcının 2026-09-18 isteği: "sistem bu sayfalara göre çalışır,
+ * hiçbir şey kodda kalmıyor" - bir rolün VARSAYILAN hesabı artık kod değişikliği/deploy GEREKMEDEN
+ * bu sayfadan şirket bazında değiştirilebilir, {@link PayrollAccountRole#defaultAccountCode()}
+ * yalnızca HİÇ SIRKET-geneli eşleştirme tanımlanmamışsa devreye giren son-çare değeridir).
  */
 @Entity
 @Table(name = "payroll_account_mappings")

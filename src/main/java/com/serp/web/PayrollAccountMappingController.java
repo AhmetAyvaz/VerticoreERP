@@ -10,10 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** bkz. PROGRESS madde 238 FAZ 2 - "Personel Hesap Bağlantısı" REST API. Desen {@link
- * AccountMappingRuleController} İLE AYNI. */
+/** bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" REST API. Desen {@link
+ * AccountMappingRuleController} İLE AYNI. `/api/accounting/**` altında (`/api/hr/**` DEĞİL) -
+ * sayfa Muhasebe &gt; Kurulum'da olduğundan {@link RbacGuardInterceptor} da ACCOUNTING modül
+ * RBAC'ini uygulasın diye (kullanıcı 2026-09-18'de sayfayı İK'dan buraya taşınmasını istedi;
+ * uç nokta HR'da kalsaydı yalnızca Muhasebe yetkisi olan bir kullanıcı bu sayfayı kullanamazdı). */
 @RestController
-@RequestMapping("/api/hr/payroll/account-mappings")
+@RequestMapping("/api/accounting/payroll-account-mappings")
 public class PayrollAccountMappingController {
 
     private final PayrollAccountMappingService service;

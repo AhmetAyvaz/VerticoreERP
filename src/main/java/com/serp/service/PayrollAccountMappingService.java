@@ -51,7 +51,7 @@ public class PayrollAccountMappingService {
     @Transactional
     public PayrollAccountMappingDto create(Long companyId, PayrollAccountMappingDto request) {
         PayrollAccountMappingDimensionType dimensionType = requireDimensionType(request);
-        Long dimensionValueId = requireDimensionValueId(request);
+        Long dimensionValueId = requireDimensionValueId(dimensionType, request);
         String baseCode = requireBaseCode(request);
         String targetAccountCode = requireTargetAccountCode(companyId, request);
         if (repository.existsByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCode(
@@ -124,6 +124,9 @@ public class PayrollAccountMappingService {
                     .filter(e -> companyId.equals(e.getCompanyId()))
                     .map(Employee::getFullName).orElse("#" + m.getDimensionValueId());
         }
+        if (m.getDimensionType() == PayrollAccountMappingDimensionType.SIRKET) {
+            return "Şirket Geneli";
+        }
         return masterDataItemRepository.findByIdAndCompanyId(m.getDimensionValueId(), companyId)
                 .map(MasterDataItem::getName).orElse("#" + m.getDimensionValueId());
     }
@@ -138,12 +141,19 @@ public class PayrollAccountMappingService {
 
     private PayrollAccountMappingDimensionType requireDimensionType(PayrollAccountMappingDto request) {
         if (request.getDimensionType() == null) {
-            throw new IllegalArgumentException("Boyut Tipi (Personel/Departman) zorunludur");
+            throw new IllegalArgumentException("Boyut Tipi (Personel/Departman/Şirket Geneli) zorunludur");
         }
         return request.getDimensionType();
     }
 
-    private Long requireDimensionValueId(PayrollAccountMappingDto request) {
+    /** bkz. sınıf yorumu - ŞİRKET boyutu için personel/departman seçimi YOKTUR, {@code
+     * dimensionValueId} her zaman {@link PayrollAccountMappingResolverService
+     * #COMPANY_WIDE_DIMENSION_VALUE_ID} sentinel'ine normalize edilir (frontend'in gönderdiği
+     * değerden BAĞIMSIZ - savunmacı). */
+    private Long requireDimensionValueId(PayrollAccountMappingDimensionType dimensionType, PayrollAccountMappingDto request) {
+        if (dimensionType == PayrollAccountMappingDimensionType.SIRKET) {
+            return PayrollAccountMappingResolverService.COMPANY_WIDE_DIMENSION_VALUE_ID;
+        }
         if (request.getDimensionValueId() == null) {
             throw new IllegalArgumentException("Personel/Departman seçimi zorunludur");
         }

@@ -240,4 +240,80 @@ class Madde238PayrollAccountMappingTest {
         // denge (üstte) zaten "361 DEĞİŞMEZ, 770 debit ve mapped credit ikisi birlikte +teşvik
         // artar" ilkesinin (bkz. PayrollJournalBuilder sınıf yorumu) matematiksel kanıtıdır.
     }
+
+    /** bkz. PROGRESS madde 238 - kullanıcının 2026-09-18 isteği ("sistem bu sayfalara göre
+     * çalışır, hiçbir şey kodda kalmıyor"): ŞİRKET-geneli eşleştirme, kod içi {@link
+     * PayrollAccountRole#defaultAccountCode()}'un YERİNE geçer - kişi/departman-özel override'ı
+     * OLMAYAN HER personel bu hesaba düşer (şirketteki TÜM personel dahil, company=1 paylaşılan
+     * demo şirketi olduğundan bu testte TÜM dönemin toplam employerCost'u kadar). */
+    @Test
+    void companyWideDefault_replacesCodeDefault_forEveryoneWithoutPersonalOrDepartmentOverride() {
+        employeeRepository.save(newEmployee("GROSS", new BigDecimal("20000")));
+
+        PayrollAccountMapping mapping = new PayrollAccountMapping();
+        mapping.setCompanyId(COMPANY);
+        mapping.setDimensionType(PayrollAccountMappingDimensionType.SIRKET);
+        mapping.setDimensionValueId(PayrollAccountMappingResolverService.COMPANY_WIDE_DIMENSION_VALUE_ID);
+        mapping.setBaseCode(PayrollAccountRole.PERSONEL_GIDERI);
+        mapping.setTargetAccountCode("999.SIRKET-GIDER");
+        mapping.setIsActive(true);
+        payrollAccountMappingRepository.save(mapping);
+
+        PayrollPeriod period = payrollService.generatePeriod(COMPANY, 2032, 9);
+        BigDecimal totalEmployerCost = payrollLineRepository.findByPayrollPeriodId(period.getId()).stream()
+                .map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        PayrollPeriod posted = payrollService.postToFinance(COMPANY, period.getId(), 1L);
+        JournalEntry entry = journalEntryRepository.findById(posted.getPostedJournalEntryId()).orElseThrow();
+
+        assertThat(totalDebit(entry)).isEqualByComparingTo(totalCredit(entry));
+        JournalEntryLine routed = entry.getLines().stream()
+                .filter(l -> "999.SIRKET-GIDER".equals(l.getAccountCode())).findFirst()
+                .orElseThrow(() -> new AssertionError("Şirket geneli hesabı fişte yok"));
+        // hiç kişi/departman override'ı yokken TÜM dönemin employerCost'u bu tek hesaba düşmeli -
+        // kod içi 770.01 fişte HİÇ görünmemeli.
+        assertThat(routed.getDebit()).isEqualByComparingTo(totalEmployerCost);
+        assertThat(entry.getLines().stream().anyMatch(l -> "770.01".equals(l.getAccountCode()))).isFalse();
+    }
+
+    /** bkz. #companyWideDefault_replacesCodeDefault... - PERSONEL-özel override, ŞİRKET-geneli
+     * eşleştirme TANIMLI OLSA BİLE önceliklidir (3 katmanlı sıralama: Personel → Departman →
+     * Şirket → kod içi son çare). */
+    @Test
+    void personnelOverride_takesPriorityOverCompanyWideDefault() {
+        Employee e = newEmployee("GROSS", new BigDecimal("22000"));
+        e = employeeRepository.save(e);
+        final Long empId = e.getId();
+
+        PayrollAccountMapping companyMapping = new PayrollAccountMapping();
+        companyMapping.setCompanyId(COMPANY);
+        companyMapping.setDimensionType(PayrollAccountMappingDimensionType.SIRKET);
+        companyMapping.setDimensionValueId(PayrollAccountMappingResolverService.COMPANY_WIDE_DIMENSION_VALUE_ID);
+        companyMapping.setBaseCode(PayrollAccountRole.PERSONEL_GIDERI);
+        companyMapping.setTargetAccountCode("999.SIRKET-ONCELIK");
+        companyMapping.setIsActive(true);
+        payrollAccountMappingRepository.save(companyMapping);
+
+        PayrollAccountMapping personelMapping = new PayrollAccountMapping();
+        personelMapping.setCompanyId(COMPANY);
+        personelMapping.setDimensionType(PayrollAccountMappingDimensionType.PERSONEL);
+        personelMapping.setDimensionValueId(empId);
+        personelMapping.setBaseCode(PayrollAccountRole.PERSONEL_GIDERI);
+        personelMapping.setTargetAccountCode("999.KISI-ONCELIK");
+        personelMapping.setIsActive(true);
+        payrollAccountMappingRepository.save(personelMapping);
+
+        PayrollPeriod period = payrollService.generatePeriod(COMPANY, 2032, 10);
+        PayrollLine line = payrollLineRepository.findByPayrollPeriodId(period.getId()).stream()
+                .filter(l -> l.getEmployeeId().equals(empId)).findFirst().orElseThrow();
+
+        PayrollPeriod posted = payrollService.postToFinance(COMPANY, period.getId(), 1L);
+        JournalEntry entry = journalEntryRepository.findById(posted.getPostedJournalEntryId()).orElseThrow();
+
+        assertThat(totalDebit(entry)).isEqualByComparingTo(totalCredit(entry));
+        JournalEntryLine personelRouted = entry.getLines().stream()
+                .filter(l -> "999.KISI-ONCELIK".equals(l.getAccountCode())).findFirst()
+                .orElseThrow(() -> new AssertionError("Personel-özel hesabı fişte yok"));
+        assertThat(personelRouted.getDebit()).isEqualByComparingTo(line.getEmployerCost());
+    }
 }
