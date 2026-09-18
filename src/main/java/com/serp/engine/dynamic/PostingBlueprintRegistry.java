@@ -157,6 +157,60 @@ public class PostingBlueprintRegistry {
 
         registerSalesInvoiceFamily(f);
         registerCogsAndSpecialTaxFamily(f);
+        registerFinancePaymentFamily(f);
+    }
+
+    /** bkz. PROGRESS madde 241 FAZ 4 - Tahsilat/Ödeme (FINANCE_PAYMENT_POSTED), 5 dallı öncelik
+     * zinciri (id 19/20/21 öncelik 5, id 17/18 öncelik 10 - bkz. PostingRuleEngine "priority ASC,
+     * id ASC" sıralaması). Guard cebiri: id 19 (Komisyonlu POS Tahsilat) diğer TÜM "Tahsilat"
+     * dallarından ÖNCE denendiği için, id 21'in (Masraflı Banka Havale Tahsilat) guard'ı
+     * account_type≠POS ile daraltılmalı (aksi halde TAHSILAT+POS+has_bank_fee=true durumunda iki
+     * dal da eşleşirdi) - diğer 4 dal zaten payment_direction/has_bank_fee/account_type
+     * kombinasyonuyla doğal olarak ayrık (bkz. Satış Faturası ailesindeki türetme yöntemiyle
+     * TUTARLI). */
+    private void registerFinancePaymentFamily(PostingComponentFactory f) {
+        Predicate<PostingContext> isTahsilat = ctx -> "TAHSILAT".equals(ctx.getField("payment_direction"));
+        Predicate<PostingContext> isOdeme = ctx -> "ODEME".equals(ctx.getField("payment_direction"));
+        Predicate<PostingContext> isPos = ctx -> "POS".equals(ctx.getField("account_type"));
+        Predicate<PostingContext> hasBankFee = ctx -> "true".equals(ctx.getField("has_bank_fee"));
+        Predicate<PostingContext> noBankFee = ctx -> "false".equals(ctx.getField("has_bank_fee"));
+        Predicate<PostingContext> knownCashOrBank = ctx -> {
+            Object accountType = ctx.getField("account_type");
+            return accountType != null && Set.of("KASA", "BANKA").contains(accountType.toString());
+        };
+
+        // Öncelik 5, id 19 - Komisyonlu POS Tahsilat.
+        Predicate<PostingContext> guardKomisyonluPos = isTahsilat.and(isPos);
+        // Öncelik 5, id 20 - Masraflı Banka Havale Ödeme (ODEME ile guardKomisyonluPos'tan zaten ayrık).
+        Predicate<PostingContext> guardMasrafliOdeme = isOdeme.and(hasBankFee);
+        // Öncelik 5, id 21 - Masraflı Banka Havale Tahsilat: guardKomisyonluPos'un OLUMSUZU eklendi.
+        Predicate<PostingContext> guardMasrafliTahsilat = isTahsilat.and(hasBankFee).and(isPos.negate());
+        // Öncelik 10, id 17 - Nakit/Havale Tahsilat (Masrafsız).
+        Predicate<PostingContext> guardMasrafsizTahsilat = isTahsilat.and(noBankFee).and(knownCashOrBank);
+        // Öncelik 10, id 18 - Nakit/Havale Ödeme (Masrafsız).
+        Predicate<PostingContext> guardMasrafsizOdeme = isOdeme.and(noBankFee).and(knownCashOrBank);
+
+        blueprints.put(PostingEventType.FINANCE_PAYMENT_POSTED, List.of(
+                f.guardedBy(guardKomisyonluPos, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.DEBIT, AmountBasis.NET_CASH_AMOUNT)),
+                f.guardedBy(guardKomisyonluPos, f.token("{SELECTED_COMMISSION_EXPENSE_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_AMOUNT)),
+                f.guardedBy(guardKomisyonluPos, f.token("{SELECTED_COMMISSION_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_VAT_AMOUNT)),
+                f.guardedBy(guardKomisyonluPos, f.token("{PARTY_ACCOUNT}", PostingSide.CREDIT, AmountBasis.GROSS_AMOUNT)),
+
+                f.guardedBy(guardMasrafliOdeme, f.token("{PARTY_ACCOUNT}", PostingSide.DEBIT, AmountBasis.GROSS_AMOUNT)),
+                f.guardedBy(guardMasrafliOdeme, f.fixedAccount("770.03", PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
+                f.guardedBy(guardMasrafliOdeme, f.token("{BANK_FEE_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.BANK_FEE_VAT_AMOUNT)),
+                f.guardedBy(guardMasrafliOdeme, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.CREDIT, AmountBasis.NET_CASH_AMOUNT)),
+
+                f.guardedBy(guardMasrafliTahsilat, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.DEBIT, AmountBasis.NET_CASH_AMOUNT)),
+                f.guardedBy(guardMasrafliTahsilat, f.fixedAccount("770.03", PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
+                f.guardedBy(guardMasrafliTahsilat, f.token("{BANK_FEE_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.BANK_FEE_VAT_AMOUNT)),
+                f.guardedBy(guardMasrafliTahsilat, f.token("{PARTY_ACCOUNT}", PostingSide.CREDIT, AmountBasis.GROSS_AMOUNT)),
+
+                f.guardedBy(guardMasrafsizTahsilat, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.DEBIT, AmountBasis.NET_CASH_AMOUNT)),
+                f.guardedBy(guardMasrafsizTahsilat, f.token("{PARTY_ACCOUNT}", PostingSide.CREDIT, AmountBasis.GROSS_AMOUNT)),
+
+                f.guardedBy(guardMasrafsizOdeme, f.token("{PARTY_ACCOUNT}", PostingSide.DEBIT, AmountBasis.GROSS_AMOUNT)),
+                f.guardedBy(guardMasrafsizOdeme, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.CREDIT, AmountBasis.NET_CASH_AMOUNT))));
     }
 
     /** bkz. Yevmiye Otomasyonu'nun bugünkü SALES_INVOICE_APPROVED 5-kural ÖNCELİK zinciri
