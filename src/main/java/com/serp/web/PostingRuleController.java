@@ -59,10 +59,24 @@ public class PostingRuleController {
                 // Yevmiye Otomasyonu'ndan düzenlenip yeniden kaydedilseydi "Geçersiz Hesap Kodu"
                 // hatası alırdı.
                 com.serp.engine.token.SourceAccountTokenStrategy.TOKEN,
-                com.serp.engine.token.TargetAccountTokenStrategy.TOKEN));
+                com.serp.engine.token.TargetAccountTokenStrategy.TOKEN,
+                // bkz. canlı doğrulamada bulunan İKİNCİ eksik-liste bulgusu (madde 239 sonrası
+                // mimari denetim) - {PARTY_OVERRIDE_ACCOUNT_120}/{_320} (Cari Hesap Bağlantısı,
+                // "Hesap Eşleştirme Kuralları" Faz 1'den beri VAR) bu listede HİÇ yoktu; onu
+                // kullanan (Vadeli Satış Faturası gibi) EN ÇOK kullanılan kurallar Yevmiye
+                // Otomasyonu'ndan düzenlenip kaydedilseydi "Geçersiz Hesap Kodu" hatası alırdı.
+                com.serp.engine.token.CustomerOverrideAccountTokenStrategy.TOKEN,
+                com.serp.engine.token.SupplierOverrideAccountTokenStrategy.TOKEN));
         // bkz. PROGRESS madde 115 QA (FINDING-26) - {VAT_SUBACCOUNT_600} vb. KDV oran alt-hesap
         // token'ları (motor VatRateAccountRouter'da belgenin KDV kırılımına göre böler).
         tokens.addAll(com.serp.engine.token.VatRateSubAccountToken.KNOWN);
+        // bkz. PROGRESS madde 235/239 - {PRODUCT_SUBACCOUNT_xxx} (Stok Hesap Bağlantısı) VE
+        // "Hesap Eşleştirme Kuralları" ÖTV'nin {SPECIAL_TAX_SUBACCOUNT_360}'ı - ikisinin de kendi
+        // sınıf yorumu AÇIKÇA "Yevmiye Otomasyonu / doğrulama için bilinen token listesi" diyordu
+        // ama bu listeye HİÇ eklenmemişlerdi (aynı unutulma deseni - yeni bir token eklendiğinde
+        // bu listenin de güncellenmesi GEREKİYOR, tek başına router'a eklemek YETMİYOR).
+        tokens.addAll(com.serp.engine.token.ProductSubAccountToken.KNOWN);
+        tokens.addAll(com.serp.engine.token.SpecialTaxSubAccountToken.KNOWN);
         KNOWN_ACCOUNT_TOKENS = List.copyOf(tokens);
     }
 
