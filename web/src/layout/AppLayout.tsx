@@ -194,7 +194,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/hr/setup/leave-type-rules': CalendarCheck,
   '/hr/setup/payroll-parameters': SlidersHorizontal,
   '/hr/setup/payroll-item-definitions': ListPlus,
-  '/hr/setup/payroll-account-mappings': Link2,
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
   // REFACTORING" bölüm 9.
   '/users': Users,
@@ -248,6 +247,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/cash-bank-account-mappings': Landmark,
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı".
   '/accounting/setup/product-account-mappings': Boxes,
+  // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
+  '/accounting/setup/payroll-account-mappings': Users,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
@@ -355,7 +356,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/hr/setup/leave-type-rules',
   '/hr/setup/payroll-parameters',
   '/hr/setup/payroll-item-definitions',
-  '/hr/setup/payroll-account-mappings',
   '/accounting/reports/trial-balance',
   '/accounting/reports/balance-sheet',
   '/accounting/reports/income-statement',
@@ -406,6 +406,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/cash-bank-account-mappings',
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153).
   '/accounting/setup/product-account-mappings',
+  // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
+  '/accounting/setup/payroll-account-mappings',
   // bkz. GÖREV bölüm 2-3.
   '/sales/settings/customer-groups',
   '/purchases/settings/supplier-groups',

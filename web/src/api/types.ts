@@ -2346,7 +2346,7 @@ export interface PayrollPayslip {
  * kişi/departman bazlı bordro hesap eşleştirmesi (Cari/Stok Hesap Bağlantısı İLE AYNI aile). */
 export interface PayrollAccountMapping {
   id?: number
-  dimensionType: 'PERSONEL' | 'DEPARTMAN'
+  dimensionType: 'PERSONEL' | 'DEPARTMAN' | 'SIRKET'
   dimensionValueId: number
   dimensionValueLabel?: string
   baseCode: string
