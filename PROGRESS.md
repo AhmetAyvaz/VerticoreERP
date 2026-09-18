@@ -6436,6 +6436,31 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sonra temizlendi.
   - **Sıradaki**: Faz 2 (CRUD sayfası - "Personel Hesap Bağlantısı").
 
+- [x] **madde 238 — Personel Hesap Bağlantısı, FAZ 2: CRUD Sayfası** — **KAPANDI** (PROJE
+      TAMAMLANDI - orijinal yol haritasındaki Faz 3 "Test + Canlı Doğrulama" AYRI bir faz olarak
+      GEREKMEDİ, çünkü hedefleri - regresyon/kişi-özel/departman-özel/karışık senaryo/canlı
+      doğrulama - Faz 1+2'de zaten TAMAMEN karşılandı, bkz. aşağı).
+  - **Backend**: `PayrollAccountMappingController` (`/api/hr/payroll/account-mappings`,
+    `AccountMappingRuleController` İLE AYNI CRUD iskeleti) + `/roles` alt uç noktası
+    (`PayrollAccountRole.ALL`'u JSON olarak döner, Kurulum ekranının dropdown'unu besler) +
+    `PayrollAccountMappingService` (list/create/update/setStatus/delete, hedef hesap kaydetme
+    anında hesap planına karşı doğrulanır, aynı boyut+rol ikinci kez eşleştirilemez).
+  - **Frontend**: yeni `hr/setup/payroll-account-mappings` sayfası (İK &gt; Kurulum) - Personel/
+    Departman boyut toggle'ı + 15 rollük Hesap Rolü dropdown'u + `SearchableSelect` ile Personel/
+    Departman seçimi + `AccountOrTokenPicker` ile hedef hesap - Cari Hesap Bağlantısı ile AYNI
+    tasarım (DataTable+Modal, fiziksel silme VAR).
+  - **Doğrulama**: `npx tsc --noEmit` + `npm run build` temiz; `mvn -o clean test` TAM suite 749
+    test, 2 hata (aynı 2 alakasız, önceden var olan hata - sıfır regresyon). Canlı tarayıcıda uçtan
+    uca: Hesap Rolü dropdown'unda 15 rolün TAMAMI doğru göründü → gerçek bir personele (Mustafa
+    Yılmaz) UI üzerinden PERSONEL_GIDERI→770.02 eşleştirmesi OLUŞTURULDU (SQL DEĞİL, gerçek CRUD) →
+    yeni test dönemi (2027-Şubat) oluşturulup Finansa Tahakkuk Ettirildi → üretilen Yevmiye
+    Fişi'nde 770.02=71.233,00 (TAM Mustafa'nın işveren maliyeti) + 770.01=132.608,00 (diğer 2
+    personelin toplamı, "karışık senaryo" - aynı fişte bazı satırlar override'lı bazıları değil) +
+    fiş TAM dengeli → eşleştirme UI'dan Sil ile kaldırıldı, liste boş duruma döndü (fiziksel silme
+    doğrulandı, şirket "eşleştirmesiz" varsayılan davranışa geri döndü).
+  - **Personel Hesap Bağlantısı PROJESİ TAMAMLANDI**: FAZ 1-2 kapandı (şema+motor, CRUD sayfası).
+    bkz. hafıza `personnel-account-mapping-project-238.md`.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
