@@ -50,6 +50,7 @@ public class PayrollItemDefinitionService {
                 ? (request.getTaxTreatment() == null ? PayrollTaxTreatment.TAXABLE : request.getTaxTreatment())
                 : PayrollTaxTreatment.TAXABLE);
         d.setExemptDailyCapParamKey(requireCapKeyIfNeeded(d.getTaxTreatment(), request));
+        d.setAccountCode(blankToNull(request.getAccountCode()));
         d.setIsActive(request.getIsActive() == null || request.getIsActive());
         d.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
         d.setCreatedAt(LocalDateTime.now());
@@ -74,6 +75,7 @@ public class PayrollItemDefinitionService {
                 : PayrollTaxTreatment.TAXABLE;
         d.setTaxTreatment(treatment);
         d.setExemptDailyCapParamKey(requireCapKeyIfNeeded(treatment, request));
+        d.setAccountCode(blankToNull(request.getAccountCode()));
         if (request.getSortOrder() != null) {
             d.setSortOrder(request.getSortOrder());
         }
@@ -110,9 +112,14 @@ public class PayrollItemDefinitionService {
         dto.setItemType(d.getItemType());
         dto.setTaxTreatment(d.getTaxTreatment());
         dto.setExemptDailyCapParamKey(d.getExemptDailyCapParamKey());
+        dto.setAccountCode(d.getAccountCode());
         dto.setIsActive(d.getIsActive());
         dto.setSortOrder(d.getSortOrder());
         return dto;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     private String requireCode(PayrollItemDefinitionDto request) {

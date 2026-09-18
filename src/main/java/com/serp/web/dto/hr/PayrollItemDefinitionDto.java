@@ -17,6 +17,7 @@ public class PayrollItemDefinitionDto {
     private PayrollItemType itemType;
     private PayrollTaxTreatment taxTreatment;
     private String exemptDailyCapParamKey;
+    private String accountCode;
     private Boolean isActive;
     private Integer sortOrder;
 }

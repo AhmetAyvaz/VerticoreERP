@@ -101,6 +101,12 @@ public class PayrollLine {
     private BigDecimal bonus = BigDecimal.ZERO;
     @Column(name = "sgk_incentive_amount", precision = 18, scale = 2, nullable = false)
     private BigDecimal sgkIncentiveAmount = BigDecimal.ZERO;
+    // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (SGK_ISVEREN rolü): işverenin
+    // KENDİ SGK katkısı (LegalPayrollEngine.Breakdown#sgkEmployer) bugüne kadar hiç persiste
+    // edilmiyordu, yalnızca `sgkEmployer` alanının (adına rağmen İŞÇİ+İŞVEREN+İŞSİZLİK toplamını
+    // taşıyan "361 kovası") İÇİNE karışıp kayboluyordu.
+    @Column(name = "sgk_employer_share", precision = 18, scale = 2, nullable = false)
+    private BigDecimal sgkEmployerShare = BigDecimal.ZERO;
     @Column(name = "worked_days", precision = 5, scale = 2, nullable = false)
     private BigDecimal workedDays = new BigDecimal("30");
     @Column(name = "missing_days", precision = 5, scale = 2, nullable = false)

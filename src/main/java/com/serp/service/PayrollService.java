@@ -1,7 +1,11 @@
 package com.serp.service;
 
 import com.serp.domain.accounting.JournalEntry;
+import com.serp.domain.accounting.JournalEntryLine;
+import com.serp.domain.accounting.JournalEntryType;
+import com.serp.domain.accounting.JournalStatus;
 import com.serp.domain.accounting.PostingEventType;
+import com.serp.domain.accounting.PostingSide;
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
 import com.serp.domain.hr.LeaveRequest;
@@ -61,6 +65,12 @@ public class PayrollService {
     private final JournalPostingService journalPostingService;
     private final PayrollItemDefinitionRepository payrollItemDefinitionRepository;
     private final PayrollLineItemRepository payrollLineItemRepository;
+    private final PayrollAccountMappingResolverService payrollAccountMappingResolverService;
+    private final PayrollJournalBuilder payrollJournalBuilder;
+    private final com.serp.repository.JournalEntryRepository journalEntryRepository;
+    private final ResilientJournalNumberService resilientJournalNumberService;
+    private final JournalVoucherTypeResolver journalVoucherTypeResolver;
+    private final AccountingPeriodLockService accountingPeriodLockService;
 
     public PayrollService(
             PayrollPeriodRepository payrollPeriodRepository,
@@ -74,7 +84,13 @@ public class PayrollService {
             com.serp.repository.EmployeeGarnishmentRepository employeeGarnishmentRepository,
             JournalPostingService journalPostingService,
             PayrollItemDefinitionRepository payrollItemDefinitionRepository,
-            PayrollLineItemRepository payrollLineItemRepository) {
+            PayrollLineItemRepository payrollLineItemRepository,
+            PayrollAccountMappingResolverService payrollAccountMappingResolverService,
+            PayrollJournalBuilder payrollJournalBuilder,
+            com.serp.repository.JournalEntryRepository journalEntryRepository,
+            ResilientJournalNumberService resilientJournalNumberService,
+            JournalVoucherTypeResolver journalVoucherTypeResolver,
+            AccountingPeriodLockService accountingPeriodLockService) {
         this.employeeGarnishmentRepository = employeeGarnishmentRepository;
         this.payrollPeriodRepository = payrollPeriodRepository;
         this.payrollLineRepository = payrollLineRepository;
@@ -87,6 +103,12 @@ public class PayrollService {
         this.journalPostingService = journalPostingService;
         this.payrollItemDefinitionRepository = payrollItemDefinitionRepository;
         this.payrollLineItemRepository = payrollLineItemRepository;
+        this.payrollAccountMappingResolverService = payrollAccountMappingResolverService;
+        this.payrollJournalBuilder = payrollJournalBuilder;
+        this.journalEntryRepository = journalEntryRepository;
+        this.resilientJournalNumberService = resilientJournalNumberService;
+        this.journalVoucherTypeResolver = journalVoucherTypeResolver;
+        this.accountingPeriodLockService = accountingPeriodLockService;
     }
 
     public List<PayrollPeriod> listPeriods(Long companyId) {
@@ -309,6 +331,7 @@ public class PayrollService {
         line.setSgkEmployee(b.sgkEmployee());
         line.setUnemploymentEmployee(b.unemploymentEmployee());
         line.setUnemploymentEmployer(b.unemploymentEmployer());
+        line.setSgkEmployerShare(b.sgkEmployer());
         line.setIncomeTaxBase(b.incomeTaxBase());
         line.setIncomeTaxBaseCumulative(b.cumulativeBaseAfter());
         line.setIncomeTax(b.incomeTax());
@@ -547,23 +570,13 @@ public class PayrollService {
             throw new BusinessRuleViolationException("Bu dönemde bordro satırı yok - önce dönemi oluşturun");
         }
 
-        BigDecimal totalNetPayable = lines.stream().map(PayrollLine::getNetPayable).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalSgk = lines.stream().map(PayrollLine::getSgkEmployer).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalTax = lines.stream().map(PayrollLine::getTaxWithholding).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalEmployerCost = lines.stream().map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        PostingContext context = PostingContext.ofPayroll(new PostingContext.PayrollPostingRequest(
-                companyId,
-                PostingEventType.HR_PAYROLL_POSTED,
-                period.getId(),
-                totalEmployerCost,
-                totalSgk,
-                totalNetPayable,
-                totalTax,
-                YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth(),
-                actingUserId,
-                "Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")"));
-        JournalEntry saved = journalPostingService.post(context);
+        // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı": şirkette HİÇ aktif eşleştirme
+        // yoksa (varsayılan, opt-in), bugünkü (bu proje ÖNCESİ) toplu-postalama yoluna AYNEN
+        // düşülür - sıfır regresyon garantisi. En az bir eşleştirme varsa kişi/departman bazlı
+        // çözüp AYNI hesaba düşenleri birleştiren motor (bkz. PayrollJournalBuilder) devreye girer.
+        JournalEntry saved = payrollAccountMappingResolverService.hasAnyMapping(companyId)
+                ? postViaPayrollAccountMappings(companyId, period, lines, actingUserId)
+                : postViaBulkRule(companyId, period, lines, actingUserId);
 
         // bkz. PROGRESS madde 133 FAZ B ([TC-BORDRO-008]) - icra dosya bakiyeleri tahakkukta
         // düşülür (NAFAKA önce), bakiye biten dosya CLOSED.
@@ -598,6 +611,79 @@ public class PayrollService {
         period.setPostedJournalEntryId(saved.getId());
         period.setPostedAt(LocalDateTime.now());
         return payrollPeriodRepository.save(period);
+    }
+
+    /** bkz. #postToFinance sınıf yorumu - eşleştirme yokken (varsayılan) bugünkü (bu proje
+     * ÖNCESİ) toplu 4-satırlık posting_rule_lines/PostingRuleEngine yolunun AYNEN korunmuş hali. */
+    private JournalEntry postViaBulkRule(Long companyId, PayrollPeriod period, List<PayrollLine> lines, Long actingUserId) {
+        BigDecimal totalNetPayable = lines.stream().map(PayrollLine::getNetPayable).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalSgk = lines.stream().map(PayrollLine::getSgkEmployer).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalTax = lines.stream().map(PayrollLine::getTaxWithholding).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalEmployerCost = lines.stream().map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        PostingContext context = PostingContext.ofPayroll(new PostingContext.PayrollPostingRequest(
+                companyId,
+                PostingEventType.HR_PAYROLL_POSTED,
+                period.getId(),
+                totalEmployerCost,
+                totalSgk,
+                totalNetPayable,
+                totalTax,
+                YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth(),
+                actingUserId,
+                "Toplu Maaş Tahakkuk Fişi (" + period.getPeriodYear() + "-" + String.format("%02d", period.getPeriodMonth()) + ")"));
+        return journalPostingService.post(context);
+    }
+
+    /** bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" - {@link PayrollJournalBuilder}'ın
+     * ürettiği (hesaba göre birleştirilmiş) satırlardan doğrudan bir {@link JournalEntry} inşa
+     * eder. {@code PostingRuleEngine}/{@code posting_rule_lines} BİLİNÇLİ olarak BYPASS edilir
+     * (o motor "sabit N satır" varsayımıyla tasarlanmış, kişi bazlı DEĞİŞKEN satır sayısını
+     * desteklemez) - ama numara üretimi/fiş tipi tespiti/kilitli dönem kontrolü İÇİN AYNI paylaşılan
+     * servisler ({@link ResilientJournalNumberService}/{@link JournalVoucherTypeResolver}/
+     * {@link AccountingPeriodLockService}) kullanılır, {@link JournalPostingService}'in KENDİSİ
+     * hiç değiştirilmez (diğer TÜM modüllerin ona olan bağımlılığı sıfır risk altında kalır). */
+    private JournalEntry postViaPayrollAccountMappings(Long companyId, PayrollPeriod period, List<PayrollLine> lines, Long actingUserId) {
+        accountingPeriodLockService.assertNotLocked(companyId, YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth());
+
+        java.util.Map<Long, Employee> employeesById = employeeRepository.findByCompanyId(companyId).stream()
+                .collect(java.util.stream.Collectors.toMap(Employee::getId, e -> e));
+        List<Long> lineIds = lines.stream().map(PayrollLine::getId).toList();
+        List<PayrollLineItem> allItems = payrollLineItemRepository.findByPayrollLineIdIn(lineIds);
+        java.util.Map<Long, List<PayrollLineItem>> itemsByLineId = allItems.stream()
+                .collect(java.util.stream.Collectors.groupingBy(PayrollLineItem::getPayrollLineId));
+        java.util.Map<Long, PayrollItemDefinition> itemDefinitionsById = payrollItemDefinitionRepository
+                .findByCompanyIdOrderBySortOrderAscIdAsc(companyId).stream()
+                .collect(java.util.stream.Collectors.toMap(PayrollItemDefinition::getId, d -> d));
+
+        List<PayrollJournalBuilder.BuiltLine> builtLines = payrollJournalBuilder.build(
+                companyId, lines, employeesById, itemsByLineId, itemDefinitionsById);
+
+        JournalEntry journalEntry = new JournalEntry();
+        journalEntry.setCompanyId(companyId);
+        journalEntry.setEntryNumber(resilientJournalNumberService.next(companyId));
+        journalEntry.setEntryDate(YearMonth.of(period.getPeriodYear(), period.getPeriodMonth()).atEndOfMonth());
+        journalEntry.setEntryType(JournalEntryType.OTOMATIK);
+        journalEntry.setSourceEvent(PostingEventType.HR_PAYROLL_POSTED);
+        journalEntry.setSourceDocumentId(period.getId());
+        journalEntry.setDescription("Maaş Tahakkuk Fişi - Personel Hesap Bağlantısı (" + period.getPeriodYear() + "-"
+                + String.format("%02d", period.getPeriodMonth()) + ")");
+        journalEntry.setCreatedBy(actingUserId);
+        journalEntry.setCreatedAt(LocalDateTime.now());
+        journalEntry.setStatus(JournalStatus.POSTED);
+
+        for (PayrollJournalBuilder.BuiltLine bl : builtLines) {
+            JournalEntryLine line = new JournalEntryLine();
+            line.setAccountCode(bl.accountCode());
+            if (bl.side() == PostingSide.DEBIT) {
+                line.setDebit(bl.amount());
+            } else {
+                line.setCredit(bl.amount());
+            }
+            journalEntry.addLine(line);
+        }
+        journalEntry.setVoucherType(journalVoucherTypeResolver.resolve(journalEntry.getLines()));
+        return journalEntryRepository.save(journalEntry);
     }
 
     private static BigDecimal nz(BigDecimal value) {

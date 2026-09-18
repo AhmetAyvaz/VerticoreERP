@@ -54,6 +54,12 @@ public class PayrollItemDefinition {
     @Column(name = "exempt_daily_cap_param_key", length = 100)
     private String exemptDailyCapParamKey;
 
+    /** bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" motoru (bkz. {@link
+     * com.serp.service.PayrollJournalBuilder}) doluysa bu kalemi kendi hesabına yönlendirir;
+     * boşsa kalem bugünkü gibi bordronun genel kovalarına ("gömülü") gitmeye devam eder. */
+    @Column(name = "account_code", length = 20)
+    private String accountCode;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
