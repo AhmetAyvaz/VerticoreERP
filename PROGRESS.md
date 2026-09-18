@@ -6386,6 +6386,56 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     sayfa bölünmesi, puantaj bağlantısı, genelleştirilmiş kazanç/kesinti kalemi sistemi, kişi
     bazlı bordro fişi, MUHSGK XML export). bkz. hafıza `hr-module-comprehensive-overhaul-plan.md`.
 
+- [x] **madde 238 — Personel Hesap Bağlantısı, FAZ 1: Şema + Motor** — **KAPANDI** (en riskli
+      faz - gerçek muhasebe fişi üreten `postToFinance()`'a dokunuldu). Kullanıcı "kişi bazlısına
+      kadar, en ince ayrıntısına kadar eşleştirme yapmamız lazım... ne varsa tüm eşleştirmeleri
+      yapılabilir hale getirelim" dedi, kapsam daraltma teklifim REDDEDİLDİ ("tam kapsamla devam
+      edelim, hiçbirini çıkarma") - bkz. hafıza `personnel-account-mapping-project-238.md`.
+  - **Mimari bulgu**: bordro bugüne kadar (bu proje ÖNCESİ) TEK toplu yevmiye fişiyle
+    postalanıyordu (4 sabit hesap - 770.01/335.01/361.01/360.01 - `V59__payroll_posting_rule.sql`),
+    kişi/departman ayrımı HİÇ yoktu. `Employee.costCenterCode` diye bir alan VARDI ama hiçbir
+    yerde okunmuyordu (ölü alan).
+  - **Yeni tablo** (`V206__payroll_account_mappings.sql`): `payroll_account_mappings`
+    (`dimension_type` PERSONEL|DEPARTMAN + `dimension_value_id` + `base_code` - Cari/Stok Hesap
+    Bağlantısı İLE AYNI iskelet, serbest-metin `base_code` çünkü bordroda 15 farklı "hesap rolü"
+    var, sabit enum yerine `PayrollAccountRole.java`'da Java-seviyesi kayıt). Aynı migration'da
+    2 eksik alan da eklendi: `payroll_lines.sgk_employer_share` (işverenin KENDİ SGK katkısı -
+    bugüne kadar hiç persiste edilmiyordu) ve `payroll_item_definitions.account_code` (Faz 3'te
+    "zaten var" diye belgelenmişti ama GERÇEKTE hiç eklenmemişti - bu oturumda fark edilip
+    düzeltildi, artık gerçekten var ve `PayrollItemDefinitionsPage.tsx`'te düzenlenebiliyor).
+  - **15 Hesap Rolü** (`PayrollAccountRole.java`): PERSONEL_GIDERI/YEMEK_YARDIMI/YOL_YARDIMI
+    (DEBİT) + PERSONELE_BORCLAR/SGK_ISCI/SGK_ISVEREN/ISSIZLIK_ISCI/ISSIZLIK_ISVEREN/
+    GELIR_VERGISI/DAMGA_VERGISI/BES_KESINTISI/ICRA_KESINTISI/OZEL_SIGORTA_KESINTISI (CREDİT,
+    bugünkü 4 kovanın "pure split"i - hiç eşleştirme yoksa AYNI 4 hesapta birleşip çıktı
+    DEĞİŞMEZ) + AVANS_MAHSUP/SGK_TESVIK_GELIRI (CREDİT, bugün HİÇ ayrı hesabı olmayan 2 kalem -
+    yalnızca AÇIKÇA eşleştirilmişse "bağımsız dengeli çift" deseniyle - mapped hesaba credit +
+    ana tarafın (335/770) KENDİ çözümlenmiş hesabına aynı tutarda debit - eklenir, matematiksel
+    olarak dengeyi HER ZAMAN korur).
+  - **Motor** (`PayrollJournalBuilder.java` + `PayrollAccountMappingResolverService.java`):
+    her bordro satırını (personeli) 15 role göre tek tek çözer, AYNI hesaba düşen tutarları
+    birleştirir (madde 235 `ProductAccountRouter`'ın "hesaba göre merge" deseniyle AYNI). Öncelik:
+    PERSONEL-özel → DEPARTMAN-özel (Employee.department kod→master_data_items.id "gevşek
+    bağlanma" çözümü) → sistemdeki sabit hesap. `PayrollService#postToFinance()`: şirkette HİÇ
+    aktif eşleştirme yoksa (`hasAnyMapping`) BUGÜNKÜ (bu proje ÖNCESİ) `PostingRuleEngine`
+    yoluna AYNEN düşer (`postViaBulkRule`, sıfır kod değişikliği, sıfır risk); en az bir
+    eşleştirme varsa yeni motor (`postViaPayrollAccountMappings`) `JournalEntry`'yi DOĞRUDAN inşa
+    eder (`PostingRuleEngine`/`posting_rule_lines` BİLİNÇLİ bypass edilir - o motor sabit-N-satır
+    varsayımıyla tasarlanmış, kişi bazlı DEĞİŞKEN satır sayısını desteklemez - ama numara
+    üretimi/fiş tipi/kilitli dönem kontrolü İÇİN AYNI paylaşılan servisler kullanılır,
+    `JournalPostingService`'in KENDİSİ hiç değiştirilmedi). Her üretilen fiş kaydedilmeden ÖNCE
+    borç=alacak assertion'ından geçer (`assertBalanced` - hesaplama hatası SESSİZCE değil YÜKSEK
+    SESLE patlar).
+  - **Doğrulama**: yeni `Madde238PayrollAccountMappingTest.java` (5 test - regresyon/departman
+    override/personel-önceliği/avans-mahsup/SGK-teşvik, hepsi gerçek PostgreSQL'e karşı) +
+    `mvn -o clean test` TAM suite 749 test (744+5 yeni), 2 hata (aynı 2 alakasız, önceden var
+    olan hata - SIFIR regresyon). Canlı tarayıcıda uçtan uca: gerçek bir personele (Mustafa
+    Yılmaz) SQL ile PERSONEL_GIDERI→770.02 eşleştirmesi tanımlandı → yeni test dönemi (2027-Ocak)
+    oluşturulup Finansa Tahakkuk Ettirildi → üretilen Yevmiye Fişi'nde 770.02=71.233,00 (TAM
+    Mustafa'nın işveren maliyeti) + 770.01=132.608,00 (diğer 2 personelin toplamı) + fiş TAM
+    dengeli + UI KPI'larıyla (203.841,00 TRY toplam) BİREBİR eşleşti - test eşleştirmesi
+    sonra temizlendi.
+  - **Sıradaki**: Faz 2 (CRUD sayfası - "Personel Hesap Bağlantısı").
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
