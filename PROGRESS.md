@@ -6494,6 +6494,43 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     `/api/config/menu` sorgusuyla rotanın YALNIZCA `module: "ACCOUNTING"` altında TEK bir girdi
     olarak göründüğü (HR'da hiç kalmadığı) doğrulandı.
 
+- [x] **madde 239 — Hesap Bağlantısı Eksikleri Denetimi, FAZ 1: Sabit Kıymet Amortismanı
+      Motor + UI Düzeltmesi** — **KAPANDI**. Kullanıcının (2026-09-19) "sistemi komple tara,
+      eksik hesap bağlantısı var mı" isteği üzerine bir fork-ajanın yaptığı tam sistem
+      taramasının (bkz. hafıza `account-mapping-gaps-audit-239.md`) EN GÜÇLÜ bulgusu: `FixedAsset`
+      entity'sinde her varlığın KENDİ `assetAccount`(255.01)/`accumDeprAccount`(257.01)/
+      `expenseAccount`(770.20) alanları VARDI, `FixedAssetController` bunları CRUD'dan
+      okuyup/yazmayı zaten DESTEKLİYORDU - ama `DepreciationService#postPeriod`
+      (Dönem Sonu Amortisman Fişi) bu alanları TAMAMEN görmezden gelip TÜM varlıkları sabit
+      770.20/257.01'e postalıyordu.
+  - **Ek bulgu (bu fazda kendi başıma fark edildi, denetim ajanının varsayımı YANLIŞTI)**: "form
+    zaten destekliyor" denmişti ama `FixedAssetsPage.tsx`'in "Yeni Demirbaş" formu bu 3 alanı
+    HİÇ göstermiyordu - backend desteklese bile kullanıcı fiilen hiçbir zaman özel hesap
+    seçemiyordu. Bu yüzden Faz 1 SADECE motor değil, UI'yı da kapsayacak şekilde genişletildi.
+  - **Motor** (`DepreciationService.java`): `postPeriod` artık `PostingRuleEngine`/
+    `posting_rules`'ı BİLİNÇLİ olarak BYPASS eder (madde 235/238'deki "sabit N satır"
+    gerekçesiyle AYNI) - her varlığın KENDİ `expenseAccount`/`accumDeprAccount`'ına göre
+    borç/alacak satırları üretir, AYNI hesaba düşen varlıklar TEK satırda birleşir (madde 235'in
+    `ProductAccountRouter`/madde 238'in `PayrollJournalBuilder`'ındaki "hesaba göre merge"
+    deseniyle AYNI). Ayrı bir eşleştirme tablosu/opt-in bayrağı GEREKMEDİ - hesap kodları zaten
+    {@code FixedAsset} satırının KENDİSİNDE tutulduğundan, tüm varlıklar varsayılan hesaptaysa
+    "merge" doğal olarak TEK 770.20/257.01 çiftine toplanır (sıfır regresyon, kod değişikliği
+    GEREKMEDEN garanti edilir). Kullanılmayan `journalPostingService`/`PostingContext` bağımlılığı
+    kaldırıldı, `JournalVoucherTypeResolver` (paylaşılan, değişmeyen) enjekte edildi.
+  - **UI** (`FixedAssetsPage.tsx`): "Yeni Demirbaş"/"Demirbaş Düzenle" formuna yeni "Hesaplar
+    (opsiyonel)" bölümü eklendi - 3 `AccountOrTokenPicker` alanı (Varlık/Birikmiş Amortisman/
+    Amortisman Gideri Hesabı), boş bırakılırsa backend varsayılanı (255.01/257.01/770.20) kullanır.
+  - **Doğrulama**: yeni `Madde239DepreciationAccountRoutingTest.java` (2 test - özel hesaplı
+    varlıkların birleşerek doğru hesaba düşmesi + tüm varlıklar varsayılandayken TAM eski
+    çıktıyla birebir aynı 2 satır) + `mvn -o clean test` TAM suite 753 test (751+2 yeni), 2 hata
+    (aynı 2 alakasız, önceden var olan hata - sıfır regresyon). Canlı tarayıcıda: yeni "Hesaplar"
+    bölümü göründü → gerçek bir demirbaş (Amortisman Gideri Hesabı=770.02, diğerleri varsayılan)
+    UI'dan oluşturuldu, "Düzenle" ile 770.02'nin GERÇEKTEN kaydedildiği teyit edildi →
+    "Amortisman Fişi Oluştur" ile gerçek dönem postalandı, Yevmiye Fişi'nde (YEV-2026-000404)
+    770.02=1.000,00 DEBİT + 257.01=1.000,00 CREDİT (varsayılan, boş bırakıldığı için) olarak
+    BEKLENDİĞİ GİBİ çıktı - test verisi (fiş+satırlar+demirbaş) temizlendi.
+  - **Sıradaki**: Faz 2 (Kıdem/İhbar Tazminatı → madde 238 altyapısına bağlama).
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
