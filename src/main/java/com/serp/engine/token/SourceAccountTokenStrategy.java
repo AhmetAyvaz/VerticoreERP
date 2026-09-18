@@ -22,7 +22,8 @@ public class SourceAccountTokenStrategy implements AccountTokenResolverStrategy 
     public String resolve(PostingContext context) {
         Object code = context.getField("source_account_code");
         if (code == null) {
-            throw new IllegalStateException(TOKEN + " cozumlenemedi: PostingContext.extraFields.source_account_code bos");
+            throw new IllegalStateException(AccountFieldGuidance.describe("source_account_code")
+                    + " (teknik: " + TOKEN + " -> extraFields.source_account_code, olay: " + context.getEventType() + ")");
         }
         return code.toString();
     }

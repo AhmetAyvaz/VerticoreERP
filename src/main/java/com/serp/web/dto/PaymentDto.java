@@ -16,9 +16,8 @@ public class PaymentDto {
     private String paymentNumber;
     /** bkz. PROGRESS madde 114 bölüm 3 - "Cari Bakiyeden Fatura Kapama (Mahsup)" kaydı. */
     private Boolean isBalanceOffset;
-    /** bkz. PROGRESS madde 114 bölüm 4.3 - eşleşen aktif yevmiye otomasyon kuralı bulunamadığında
-     * ("Uygun yevmiye otomasyon kuralı bulunamadı") frontend'in toast göstermesi için;
-     * yalnızca create yanıtında dolar. */
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - bu olay için tanımlı bir yevmiye kayıt şablonu
+     * bulunamadığında frontend'in toast göstermesi için; yalnızca create yanıtında dolar. */
     private String warning;
     private String paymentType;
     private String paymentMethod;

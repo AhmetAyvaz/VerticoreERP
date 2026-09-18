@@ -5,6 +5,7 @@ import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.PostingContext;
 import com.serp.engine.ResolvedPostingLine;
 import com.serp.engine.amount.AmountBasisResolver;
+import com.serp.engine.token.AccountFieldGuidance;
 import java.util.List;
 
 /**
@@ -34,8 +35,8 @@ public final class ExtraFieldAccountComponent extends AbstractAmountGatedCompone
         // yanlış bir yevmiye satırı üretmek yerine) - AYNI davranış burada da korunuyor.
         Object accountCode = context.getField(accountFieldName);
         if (accountCode == null || accountCode.toString().isBlank()) {
-            throw new IllegalStateException(
-                    "extraFields." + accountFieldName + " boş - hesap kodu çözülemedi (olay: " + context.getEventType() + ")");
+            throw new IllegalStateException(AccountFieldGuidance.describe(accountFieldName)
+                    + " (teknik: extraFields." + accountFieldName + ", olay: " + context.getEventType() + ")");
         }
         return List.of(new ResolvedPostingLine(accountCode.toString(), side, amountBasisResolver.resolve(basis, context)));
     }

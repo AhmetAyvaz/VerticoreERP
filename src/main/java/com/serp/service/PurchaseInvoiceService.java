@@ -541,9 +541,8 @@ public class PurchaseInvoiceService {
         // (SalesInvoiceService#confirmEfatura ile simetrik): @Transactional rollback → 409.
         if (journalPostingService.postOrWarn(context).isEmpty()) {
             throw new BusinessRuleViolationException(
-                    "Alış Faturası onaylanamadı: eşleşen aktif yevmiye otomasyon kuralı"
-                            + " (PURCHASE_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
-                            + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
+                    "Alış Faturası onaylanamadı: bu fatura için yevmiye kaydı oluşturulamadı"
+                            + " (tanımlı bir kayıt şablonu yok). Sistem yöneticinizle görüşün.");
         }
 
         // bkz. test.md OBS-C - tedarikçi cari bakiyesi (Supplier.balance alt-defteri) burada,

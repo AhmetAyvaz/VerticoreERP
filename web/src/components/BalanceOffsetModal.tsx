@@ -84,7 +84,7 @@ export function BalanceOffsetModal({
           <div className="card-title">A) Carinin İçerideki Bakiyesinden Öde (Mahsup Et)</div>
           <p className="form-hint">
             Nakit/banka hareketi OLUŞMAZ. Fatura tutarı carinin fazla bakiyesinden düşülür ve otomatik bir <strong>Mahsup Fişi</strong>
-            (Yevmiye Otomasyonu kural motoru) oluşturulur. Fatura kapalı duruma geçer.
+            oluşturulur. Fatura kapalı duruma geçer.
           </p>
           <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', maxWidth: '16rem' }}>
             <span>Mahsup Tutarı (en fazla {money(maxOffset)})</span>

@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.common.DocumentSource;
 import com.serp.domain.finance.CashBankAccount;
+import com.serp.domain.parameter.catalog.ParameterCatalog;
 import com.serp.repository.CashBankAccountRepository;
 import org.springframework.stereotype.Service;
 
@@ -41,11 +42,19 @@ public class CashBankAccountResolverService {
     private CashBankAccount findByParam(Long companyId, String paramKey) {
         Long accountId = systemParameterService.getLong(companyId, paramKey);
         if (accountId == null) {
-            throw new IllegalStateException(
-                    "Kasa/banka hesabi parametresi tanimli degil: " + paramKey + " (company " + companyId + ")");
+            throw new IllegalStateException("'" + paramLabel(paramKey) + "' ayarlanmamış. Sistem > Kontrol "
+                    + "Paneli ekranından bu parametreye bir Kasa/Banka kartı seçin.");
         }
         return cashBankAccountRepository
                 .findById(accountId)
-                .orElseThrow(() -> new IllegalStateException("Kasa/banka hesabi bulunamadi: id=" + accountId));
+                .orElseThrow(() -> new IllegalStateException("'" + paramLabel(paramKey) + "' parametresinde "
+                        + "seçili Kasa/Banka kartı artık mevcut değil (silinmiş olabilir). Sistem > Kontrol "
+                        + "Paneli ekranından bu parametreyi geçerli bir karta yeniden ayarlayın."));
+    }
+
+    /** bkz. `ParameterCatalog` - Kontrol Paneli'nde bu parametrenin gösterildiği başlık; teknik
+     * anahtar (ör. {@code SALES_INV_DEFAULT_CASH_ACCOUNT_ID}) yerine kullanıcıya BUNU gösteririz. */
+    private static String paramLabel(String paramKey) {
+        return ParameterCatalog.byKey(paramKey).map(def -> def.displayTitle()).orElse(paramKey);
     }
 }

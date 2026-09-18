@@ -237,7 +237,8 @@ public class PaymentController {
                     companyId, saved, paymentType, request.getPaymentMethod(), account, partyType, computed);
             Optional<JournalEntry> entryOpt = journalPostingService.postOrWarn(context);
             if (entryOpt.isEmpty()) {
-                warning = "Uygun yevmiye otomasyon kuralı bulunamadı";
+                warning = "Bu ödeme/tahsilat tipi için tanımlı bir yevmiye kayıt şablonu bulunamadı - "
+                        + "fiş otomatik oluşturulamadı. Sistem yöneticinizle görüşün.";
             } else {
                 JournalEntry entry = entryOpt.get();
                 // bkz. AUDIT_REPORT.md bulgu 1.1 - "kur farkı" istisnası kural motorunun

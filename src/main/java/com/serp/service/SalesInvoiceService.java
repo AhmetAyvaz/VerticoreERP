@@ -700,9 +700,8 @@ public class SalesInvoiceService {
                 entry -> pricingAccountingBridge.reclassifySalesDiscountsOnApproval(entry, invoice),
                 () -> {
                     throw new BusinessRuleViolationException(
-                            "Satış Faturası onaylanamadı: eşleşen aktif yevmiye otomasyon kuralı"
-                                    + " (SALES_INVOICE_APPROVED) bulunamadı. Muhasebe > Yevmiye Otomasyon"
-                                    + " Kuralları ekranından kuralı tanımlayın/aktifleştirin.");
+                            "Satış Faturası onaylanamadı: bu fatura için yevmiye kaydı oluşturulamadı"
+                                    + " (tanımlı bir kayıt şablonu yok). Sistem yöneticinizle görüşün.");
                 });
         postCogs(invoice, userId);
         postPromotionalGiftCogs(invoice, userId);

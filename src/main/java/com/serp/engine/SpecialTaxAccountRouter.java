@@ -126,6 +126,10 @@ public class SpecialTaxAccountRouter {
         if (accountCodes.contains(candidate)) {
             return candidate;
         }
+        PostingWarningCollector.add("'" + specialTaxCode + "' kodlu ÖTV/ÖİV tanımında ayarlı '" + candidate
+                + "' hesabı Tek Düzen Hesap Planı'nda tanımlı değil - bunun yerine '" + fallback + "' hesabı "
+                + "kullanıldı. Muhasebe > Kurulum > Vergi Hesap Bağlantısı ekranından '" + specialTaxCode
+                + "' tanımını düzeltin ya da hesap planına '" + candidate + "' kodunu ekleyin.");
         log.warn("ÖTV/ÖİV hesabı '{}' (özel vergi tanımı '{}') hesap planında yok - '{}' hesabına "
                 + "yönlendirildi. Vergi Hesap Bağlantısı ekranından tanımı düzeltin ya da hesap "
                 + "planına bu hesabı ekleyin.", candidate, specialTaxCode, fallback);

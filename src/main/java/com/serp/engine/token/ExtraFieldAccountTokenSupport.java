@@ -24,9 +24,9 @@ abstract class ExtraFieldAccountTokenSupport implements AccountTokenResolverStra
     public String resolve(PostingContext context) {
         Object code = context.getField(fieldName());
         if (code == null || code.toString().isBlank()) {
-            throw new IllegalStateException(
-                    token() + " cozumlenemedi: PostingContext.extraFields." + fieldName() + " bos "
-                            + "(seçilen Kasa/Banka/POS kartında ilgili TDHP hesap kodu tanımlı olmalı).");
+            throw new IllegalStateException(AccountFieldGuidance.describe(fieldName())
+                    + " (teknik: " + token() + " -> extraFields." + fieldName()
+                    + ", olay: " + context.getEventType() + ")");
         }
         return code.toString();
     }

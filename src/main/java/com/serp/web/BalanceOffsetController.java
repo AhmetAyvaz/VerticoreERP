@@ -203,8 +203,8 @@ public class BalanceOffsetController {
             // bkz. sınıf yorumu - mahsup, muhasebe kaydı olmadan anlamsız => işlemi tümden reddet
             // (@Transactional rollback - Payment kaydı da geri alınır).
             throw new BusinessRuleViolationException(
-                    "Uygun yevmiye otomasyon kuralı bulunamadı (CUSTOMER_BALANCE_OFFSET) - mahsup yapılamadı. "
-                            + "Yevmiye Otomasyonu ekranından ilgili kuralı tanımlayın.");
+                    "Cari Bakiye Mahsubu için yevmiye kaydı oluşturulamadı - tanımlı bir kayıt şablonu yok. "
+                            + "Mahsup işlemi yapılamadı, sistem yöneticinizle görüşün.");
         }
         saved.setJournalEntryId(entryOpt.get().getId());
         saved = paymentRepository.save(saved);

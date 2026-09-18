@@ -134,8 +134,8 @@ public class InvoiceDto {
      * PENDING (Cevap Bekleniyor) iken doludur. */
     private String gibStatusMessage;
 
-    /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında eşleşen yevmiye otomasyon kuralı
-     * bulunamadığında frontend'in toast göstermesi için (yalnızca confirm-efatura yanıtında). */
+    /** bkz. PROGRESS madde 114 bölüm 4.3 - GİB onayında bu olay için tanımlı bir yevmiye kayıt
+     * şablonu bulunamadığında frontend'in toast göstermesi için (yalnızca confirm-efatura yanıtında). */
     private String journalWarning;
     private java.time.LocalDateTime efaturaSentAt;
 

@@ -18,7 +18,8 @@ public class TargetAccountTokenStrategy implements AccountTokenResolverStrategy 
     public String resolve(PostingContext context) {
         Object code = context.getField("target_account_code");
         if (code == null) {
-            throw new IllegalStateException(TOKEN + " cozumlenemedi: PostingContext.extraFields.target_account_code bos");
+            throw new IllegalStateException(AccountFieldGuidance.describe("target_account_code")
+                    + " (teknik: " + TOKEN + " -> extraFields.target_account_code, olay: " + context.getEventType() + ")");
         }
         return code.toString();
     }

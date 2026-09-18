@@ -6,11 +6,13 @@ import com.serp.domain.accounting.JournalEntryType;
 import com.serp.domain.accounting.JournalStatus;
 import com.serp.engine.PostingContext;
 import com.serp.engine.PostingRuleEngine;
+import com.serp.engine.PostingWarningCollector;
 import com.serp.engine.ResolvedPosting;
 import com.serp.engine.dynamic.DynamicPostingEngine;
 import com.serp.repository.JournalEntryRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * yoksa HÂLÂ istisna fırlatır (fatura iptali/iade/bordro/stok sayımı/iç transfer akışları bu
  * garantiye dayanır); {@link #postOrWarn(PostingContext)} ise boş {@link Optional} döner -
  * çağıran (Fatura onayı, Tahsilat/Ödeme, Cari Mahsup) işlemi rollback ETMEDEN devam eder ve
- * kullanıcıya "Uygun yevmiye otomasyon kuralı bulunamadı" uyarısını gösterir.
+ * kullanıcıya "bu olay için tanımlı bir yevmiye kayıt şablonu bulunamadı" uyarısını gösterir.
  */
 @Service
 public class JournalPostingService {
@@ -107,6 +109,13 @@ public class JournalPostingService {
         if (resolvedPosting.isEmpty()) {
             resolvedPosting = postingRuleEngine.resolve(effectiveContext);
         }
+        // bkz. PROGRESS madde 241 sonrası UX denetimi - VatRateAccountRouter/SpecialTaxAccountRouter
+        // resolve() SIRASINDA bir hesap eşleştirmesi eksik/bozuk bulup FORMÜL tabanlı bir hesaba
+        // (ör. 600.01) sessizce düştüyse, bunu burada topluyoruz (bkz. PostingWarningCollector) -
+        // her resolve() çağrısından HEMEN sonra drain edilir ki aynı thread'de art arda postalanan
+        // BAŞKA bir belgenin (ör. SalesInvoiceService'in ana fatura + COGS + ÖTV ayrı postOrWarn
+        // çağrıları) uyarılarıyla KARIŞMASIN.
+        List<String> fallbackWarnings = PostingWarningCollector.drainAndClear();
         if (resolvedPosting.isEmpty()) {
             return Optional.empty();
         }
@@ -128,7 +137,7 @@ public class JournalPostingService {
         journalEntry.setEntryType(JournalEntryType.OTOMATIK);
         journalEntry.setSourceEvent(context.getEventType());
         journalEntry.setSourceDocumentId(context.getSourceDocumentId());
-        journalEntry.setDescription(context.getDescription());
+        journalEntry.setDescription(withFallbackWarnings(context.getDescription(), fallbackWarnings));
         journalEntry.setCreatedBy(context.getCreatedBy());
         journalEntry.setCreatedAt(java.time.LocalDateTime.now());
         journalEntry.setStatus(JournalStatus.POSTED);
@@ -160,6 +169,21 @@ public class JournalPostingService {
         journalEntry.setVoucherType(journalVoucherTypeResolver.resolve(journalEntry.getLines()));
 
         return Optional.of(journalEntryRepository.save(journalEntry));
+    }
+
+    /** bkz. {@link PostingWarningCollector} sınıf yorumu - toplanan uyarılar (varsa) fişin
+     * açıklamasına ⚠ önekiyle eklenir; bu, ayrı bir toast/DTO alanı GEREKTİRMEDEN (yaklaşık 20
+     * çağıran servisin HİÇBİRİ değişmeden) uyarıyı fişin kendisinde KALICI ve Yevmiye Defteri'nde
+     * her zaman görünür kılar - bir toast'ın aksine kullanıcı kapatıp unutamaz. */
+    private static String withFallbackWarnings(String description, List<String> fallbackWarnings) {
+        if (fallbackWarnings.isEmpty()) {
+            return description;
+        }
+        StringBuilder sb = new StringBuilder(description == null ? "" : description);
+        for (String warning : fallbackWarnings) {
+            sb.append(" ⚠ ").append(warning);
+        }
+        return sb.toString();
     }
 
     private static BigDecimal convert(BigDecimal amount, BigDecimal rate) {

@@ -159,19 +159,39 @@ public class VatRateAccountRouter {
             if (accountCodes.contains(overrideCode)) {
                 return overrideCode;
             }
+            String fallbackForBrokenOverride = fallbackAccount(baseCode, ratePercent, accountCodes);
+            String msg = "Vergi Hesap Bağlantısı'nda '" + baseCode + "' tabanı / %" + rate
+                    + " oranı için tanımlı '" + overrideCode + "' hesabı, Tek Düzen Hesap Planı'nda BULUNAMADI - "
+                    + "bunun yerine '" + fallbackForBrokenOverride + "' hesabı kullanıldı. Muhasebe > Kurulum > "
+                    + "Vergi Hesap Bağlantısı ekranından bu eşleştirmeyi düzeltin ya da hesap planına '"
+                    + overrideCode + "' kodunu ekleyin.";
+            PostingWarningCollector.add(msg);
             log.warn("KDV hesap eşleştirmesi '{}' (taban '{}', oran %{}) hesap planında yok - "
                     + "formül tabanlı varsayılana düşülüyor. Vergi Hesap Bağlantısı ekranından "
                     + "eşleştirmeyi düzeltin ya da hesap planına bu kodu ekleyin.",
                     overrideCode, baseCode, rate);
+            return fallbackForBrokenOverride;
         }
+        return fallbackAccount(baseCode, ratePercent, accountCodes);
+    }
+
+    /** bkz. {@link #resolveRateAccount} - override YOKSA (ya da bozuksa) formül-tabanlı hesabı
+     * (ör. {@code 600.20}) dener, o da hesap planında yoksa {@code taban + ".01"}'e düşer VE
+     * bunu {@link PostingWarningCollector}'a bildirir (kullanıcı fişin kendisinde görür). */
+    private String fallbackAccount(String baseCode, BigDecimal ratePercent, Set<String> accountCodes) {
         String candidate = com.serp.engine.VatSubAccounts.account(baseCode, ratePercent);
         if (accountCodes.contains(candidate)) {
             return candidate;
         }
         String fallback = baseCode + ".01";
+        String rateLabel = ratePercent == null ? "0" : ratePercent.stripTrailingZeros().toPlainString();
+        PostingWarningCollector.add("'" + candidate + "' (KDV %" + rateLabel + " alt hesabı) Tek Düzen Hesap "
+                + "Planı'nda tanımlı değil - bunun yerine '" + fallback + "' hesabı kullanıldı. Hesap planınıza "
+                + "'" + candidate + "' kodunu ekleyin ya da Muhasebe > Kurulum > Vergi Hesap Bağlantısı "
+                + "ekranından bu oran için özel bir hesap tanımlayın.");
         log.warn("KDV alt hesabı '{}' (oran %{}) hesap planında yok - '{}' hesabına yönlendirildi. "
                 + "KDV oran-bazlı beyanı etkilenebilir; hesap planına bu alt hesabı ekleyin.",
-                candidate, ratePercent == null ? "0" : ratePercent.stripTrailingZeros().toPlainString(), fallback);
+                candidate, rateLabel, fallback);
         return fallback;
     }
 
