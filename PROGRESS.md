@@ -6613,6 +6613,53 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       konfigürasyon olarak DOKUNULMADAN bırakıldı (kod değişikliği = spekülatif, hiçbir
       canlı akışı etkilemeyecek iş). **madde 239'un 4 fazı da KAPANDI.**
 
+- [x] **madde 240 — Yevmiye Otomasyonu Mimari Denetimi ve Temizliği** — **KAPANDI**. Kullanıcıyla
+      "Yevmiye Otomasyonu silinip yerine tamamen dinamik bir motor mu konmalı?" sorusu üzerine
+      yapılan mimari değerlendirme sonucu: **silinmedi** (motor + Hesap Bağlantısı sayfaları AYRI
+      katmanlar - biri yevmiye fişinin YAPISINI, diğerleri belirli token'lı satırların HANGİ
+      HESABA gideceğini tanımlıyor; KDV oranı/cari/ürün/personel/banka komisyonu zaten TAM dinamik
+      - rakam başına/cari başına ayrı kural GEREKMİYOR), bunun yerine somut, düşük riskli 3 iyileştirme
+      yapıldı:
+  1. **Kural tekrarı temizliği** (`V208__posting_rule_source_channel_consolidation.sql`) - "Peşin
+     Satış Faturası", "Satış Faturası İptali Nakit", "Tevkifatli Satis Faturasi (Pesin)" her biri
+     Kaynak (Standart/Sıcak Satış/POS) için satır satır BİREBİR AYNI 3 kuraldan oluşuyordu (yalnızca
+     `source` koşulu farklıydı); motorun zaten desteklediği `IN` operatörüyle TEK kurala indirgendi
+     (45→39 kural, zero regresyon - davranış BİREBİR AYNI, üç kaynak da zaten birbirini dışlıyordu).
+  2. **Kırık koşul editörü düzeltmesi** (`postingRuleConstants.ts`/`PostingRuleModal.tsx`) - DB'deki
+     TÜM kuralların kullandığı koşul alanları (`select distinct field from condition_json`) ile
+     frontend'in `CONDITION_FIELDS` sözlüğü karşılaştırıldı: `withholding_present` (Tevkifat),
+     `fx_result` (Kur Değerleme Kâr/Zarar) ve `invoice_type` (Fatura Tipi) TANIMLI DEĞİLDİ - bu
+     3 alanı kullanan kurallar (Tevkifatli Satış/Alış, Kur Değerleme Karı/Zararı, KDV İstisnalı)
+     "Kuralı Düzenle" ile açıldığında şart satırı BOŞ/KIRIK görünüyordu (kullanıcı göremiyor,
+     değiştiremiyor, YENİ bir tevkifat/kur kuralı asla oluşturamıyordu). 3 alan da eklendi;
+     `invoice_type` ayrıca statik başlangıç listesiyle Kurulum > Sistem Tanımlamaları'ndaki
+     `INVOICE_TYPE` master verisini ÇALIŞMA ZAMANINDA birleştiriyor (`useMasterData` hook, satış
+     faturası formunun kendisiyle AYNI desen) - şirket kendi fatura tipini eklerse kod değişikliği
+     GEREKMEZ.
+  3. **Token doğrulama listesi düzeltmesi** (`PostingRuleController.KNOWN_ACCOUNT_TOKENS`) - EN
+     KRİTİK canlı bulgu: bu elle bakımlı liste madde 235 (`{PRODUCT_SUBACCOUNT_xxx}`, Stok Hesap
+     Bağlantısı) ve "Hesap Eşleştirme Kuralları" Faz 1'in (`{PARTY_OVERRIDE_ACCOUNT_120}`/`{_320}`,
+     Cari Hesap Bağlantısı - EN ÇOK kullanılan token!) tanıtıldığı zaman GÜNCELLENMEMİŞTİ - motor
+     bu token'ları GERÇEKTEN destekliyordu ama Yevmiye Otomasyonu'ndan bu token'ları kullanan HER
+     hangi bir kural (örn. "Vadeli Satış Faturası") düzenlenip kaydedilmeye çalışılsa "Geçersiz
+     Hesap Kodu" (409) hatasıyla REDDEDİLİYORDU - canlı Chrome'da "KDV İstisnalı / İhracat Satış
+     Faturası" kuralını sadece açıp kaydetmeye çalışarak bulundu. 4 eksik token eklendi
+     (`{PARTY_OVERRIDE_ACCOUNT_120}`/`{_320}`/`{PRODUCT_SUBACCOUNT_*}`/`{SPECIAL_TAX_SUBACCOUNT_360}`).
+  - **Doğrulama**: yeni `Madde240PostingRuleTokenValidationTest.java` (5 test, MockMvc+JWT ile
+    gerçek HTTP katmanı - 4 önceden reddedilen token artık kabul ediliyor + gerçekten bilinmeyen
+    bir token'ın HÂLÂ reddedildiği doğrulanıyor) + `mvn -o clean test` TAM suite 764 test (759+5
+    yeni), 2 hata (aynı 2 alakasız, önceden var olan hata) + `npx tsc --noEmit`/`npm run build`
+    temiz + canlı Chrome'da: birleştirilmiş 3 kural doğru render edildi (IN checklist çalışıyor,
+    "Borç ve Alacak dengeli"), kırık 2 koşul (fx_result/invoice_type) artık düzgün dropdown
+    gösteriyor, önceden 409 ile reddedilen "KDV İstisnalı / İhracat Satış Faturası" kuralı artık
+    BAŞARIYLA kaydedildi (toast doğrulandı).
+  - **Bilinçli DOKUNULMADI**: Yevmiye Otomasyonu SİLİNMEDİ/yeniden yazılmadı (mimari değerlendirme
+    - bkz. konuşma kaydı - "yapısal" koşulların, yani hangi satırların DOĞDUĞUNUN, kod dışında
+    tutulması GEREKİYOR, aksi halde esneklik kaybedilir); "Peşin Satış Faturası"nın 100.01'i sabit
+    literal kullanması (bkz. `{SELECTED_CASH_ACCOUNT}` yerine) BİLİNÇLİ olarak ayrı, daha büyük bir
+    "hangi kasaya postalanacağını faturadan seçtirme" özelliği gerektirdiği için bu oturumda
+    İNCELENMEDİ/UYGULANMADI - ayrı bir madde adayı olarak not düşüldü.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
