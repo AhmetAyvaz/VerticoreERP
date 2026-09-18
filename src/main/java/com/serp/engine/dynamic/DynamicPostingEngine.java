@@ -4,7 +4,10 @@ import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.PostingContext;
 import com.serp.engine.ResolvedPosting;
 import com.serp.engine.ResolvedPostingLine;
+import com.serp.service.SystemParameterService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -17,18 +20,25 @@ import org.springframework.stereotype.Service;
  * tipi/cari damgalama gibi HİÇBİR şey burada tekrarlanmaz - hepsi zaten
  * {@code JournalPostingService}'te, motor değişse de DEĞİŞMEDEN çalışmaya devam eder.
  *
- * <p>Denge kontrolü BİLİNÇLİ olarak {@code PostingRuleEngine#assertBalanced} ile BİREBİR AYNI
- * (KATI eşitlik, yuvarlama toleransı YOK) - Faz 1-3'te gölge karşılaştırma testlerinin eski
- * motorla TAM örtüşmesi için gerekli; {@code FinanceJournalPostingService}'in kuruş-yuvarlama
- * güvenlik ağı, o mekanizma (pathway C) buraya taşınırken (Faz 4) EVRENSEL hale getirilecek.
+ * <p>bkz. PROGRESS madde 241 FAZ 4 - denge kontrolü artık {@code FinanceJournalPostingService}
+ * (pathway C) ile AYNI kuruş-yuvarlama toleransını (≤1.00 TL, {@code FIN_ROUNDING_GAIN_ACCOUNT}/
+ * {@code FIN_ROUNDING_LOSS_ACCOUNT} - varsayılan 679.01/689.01) EVRENSEL olarak TÜM olaylara
+ * uyguluyor (Faz 1-3'te bu SADECE {@code PostingRuleEngine#assertBalanced} ile BİREBİR eşleşen
+ * KATI eşitlikti - gölge testleri kırmadığı doğrulandı, çünkü fark sıfırsa tolerans dalı hiç
+ * devreye girmiyor; ≤1.00 TL'lik gerçek yuvarlama farkları YALNIZCA pathway C'nin (Çek/Senet,
+ * Senet Reeskontu, Yemek Çeki) o güvenlik ağına muhtaç senaryolarında görülür).
  */
 @Service
 public class DynamicPostingEngine {
 
-    private final PostingBlueprintRegistry blueprintRegistry;
+    private static final BigDecimal ROUNDING_TOLERANCE = new BigDecimal("1.00");
 
-    public DynamicPostingEngine(PostingBlueprintRegistry blueprintRegistry) {
+    private final PostingBlueprintRegistry blueprintRegistry;
+    private final SystemParameterService systemParameterService;
+
+    public DynamicPostingEngine(PostingBlueprintRegistry blueprintRegistry, SystemParameterService systemParameterService) {
         this.blueprintRegistry = blueprintRegistry;
+        this.systemParameterService = systemParameterService;
     }
 
     public Optional<ResolvedPosting> resolve(PostingContext context) {
@@ -43,8 +53,29 @@ public class DynamicPostingEngine {
         if (lines.isEmpty()) {
             return Optional.empty();
         }
+        lines = withRoundingBalanceLine(context, lines);
         assertBalanced(context, lines);
         return Optional.of(new ResolvedPosting(null, lines));
+    }
+
+    private List<ResolvedPostingLine> withRoundingBalanceLine(PostingContext context, List<ResolvedPostingLine> lines) {
+        BigDecimal debit = sumSide(lines, PostingSide.DEBIT);
+        BigDecimal credit = sumSide(lines, PostingSide.CREDIT);
+        BigDecimal diff = debit.subtract(credit).setScale(2, RoundingMode.HALF_UP);
+        if (diff.compareTo(BigDecimal.ZERO) == 0 || diff.abs().compareTo(ROUNDING_TOLERANCE) > 0) {
+            return lines;
+        }
+        String gainAccount = systemParameterService.getString(context.getCompanyId(), "FIN_ROUNDING_GAIN_ACCOUNT", "679.01");
+        String lossAccount = systemParameterService.getString(context.getCompanyId(), "FIN_ROUNDING_LOSS_ACCOUNT", "689.01");
+        List<ResolvedPostingLine> withBalance = new ArrayList<>(lines);
+        if (diff.compareTo(BigDecimal.ZERO) > 0) {
+            // Borç fazla -> ALACAK tarafına "Diğer Olağandışı Gelir" satırı eklenerek dengelenir.
+            withBalance.add(new ResolvedPostingLine(gainAccount, PostingSide.CREDIT, diff.abs()));
+        } else {
+            // Alacak fazla -> borç tarafına "Diğer Olağandışı Gider" eklenir.
+            withBalance.add(new ResolvedPostingLine(lossAccount, PostingSide.DEBIT, diff.abs()));
+        }
+        return withBalance;
     }
 
     private void assertBalanced(PostingContext context, List<ResolvedPostingLine> lines) {

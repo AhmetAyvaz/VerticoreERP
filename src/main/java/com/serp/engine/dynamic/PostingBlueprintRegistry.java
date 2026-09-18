@@ -158,6 +158,37 @@ public class PostingBlueprintRegistry {
         registerSalesInvoiceFamily(f);
         registerCogsAndSpecialTaxFamily(f);
         registerFinancePaymentFamily(f);
+        registerPathwayCFamily(f);
+    }
+
+    /** bkz. PROGRESS madde 241 FAZ 4 - (C) mekanizmasının ("FinanceJournalPostingService.post
+     * (companyId, date, event, sourceId, description, createdBy, List&lt;Line&gt;)") kapsadığı
+     * 7 olay tipi: `posting_rules`'ta BUNLARIN HİÇBİRİ için satır YOK (SQL ile doğrulandı - eski
+     * `PostingRuleEngine` bu olaylar için ZATEN hep {@link java.util.Optional#empty()} döner),
+     * dolayısıyla shadow-compare YAPILAMAZ (kıyaslanacak bir "eski davranış" yok). Üçü de
+     * ({@code CheckNoteController}/{@code NoteRediscountService}/
+     * {@code MealTicketReconciliationService}) zaten çağıran tarafında TAM olarak hangi hesabın
+     * borç/alacak alacağını (banka kartı seçimi, komisyon var/yok, enstrüman yönü ALINAN/VERİLEN)
+     * kendi iş kuralıyla çözüp `List&lt;Line&gt;` üretiyor - bu, Amortisman/Kıdem-İhbar'daki
+     * "hesaba göre merge" deseniyle BİREBİR aynı şekil; bu yüzden burada da TEK bileşen
+     * ({@link PostingComponentFactory#preResolvedLines()}) yeterli, ayrı bir routing bileşeni
+     * İCAT ETMEYE gerek yok (bkz. plan dosyası - kuruş-yuvarlama güvenlik ağı {@link
+     * DynamicPostingEngine#resolve} içinde EVRENSEL hale getirildi, bu 7 olay dahil TÜM olaylar
+     * için geçerli). Faz 4'ün son adımı (ayrı, riski daha yüksek): bu 3 servisin ÇAĞRI NOKTASI
+     * `financeJournalPostingService.post(List&lt;Line&gt;)` yerine `preResolvedLines` alanlı bir
+     * `PostingContext` + `journalPostingService.postOrWarn()`'a yönlendirilip, sonra
+     * `FinanceJournalPostingService`/inline kod kaldırılacak - HENÜZ YAPILMADI (çağıran servisler
+     * bugünküyle AYNI, hâlâ pathway C üzerinden postalıyor; bu blueprint'ler şimdilik SADECE
+     * motorun bu olayları da doğru şekilde "geçirebildiğini" kanıtlıyor, canlı akışı henüz
+     * DEĞİŞTİRMİYOR). */
+    private void registerPathwayCFamily(PostingComponentFactory f) {
+        blueprints.put(PostingEventType.CHECK_NOTE_ACCEPTED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.CHECK_NOTE_COLLECTED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.CHECK_NOTE_REVERSED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.NOTE_REDISCOUNT_POSTED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.NOTE_REDISCOUNT_REVERSED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.MEAL_TICKET_SETTLEMENT_POSTED, List.of(f.preResolvedLines()));
+        blueprints.put(PostingEventType.MEAL_TICKET_SETTLEMENT_REVERSED, List.of(f.preResolvedLines()));
     }
 
     /** bkz. PROGRESS madde 241 FAZ 4 - Tahsilat/Ödeme (FINANCE_PAYMENT_POSTED), 5 dallı öncelik
