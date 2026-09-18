@@ -6597,6 +6597,22 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     kaldı, madde 238/239-FAZ2'deki AYNI precedent).
   - **Sıradaki**: Faz 4 (Stok Sayım Farkları → aynı desen, en düşük öncelik).
 
+- [x] **madde 239 — Hesap Bağlantısı Eksikleri Denetimi, FAZ 4: Stok Sayım Farkları** —
+      **KAPANDI (kod değişikliği gerekmedi)**. Denetim; `PostingEventType.STOCK_COUNT_ADJUSTED`
+      (V60 migration, yalnızca `company_id=1`, 153.90/679.02/689.02) hiçbir Java servisinden
+      TETİKLENMEDİĞİNİ kanıtladı - `grep -rn "STOCK_COUNT_ADJUSTED"` yalnızca enum tanımını,
+      V60'ın kendisini ve posting-rules admin ekranının statik etiket listesini buluyor;
+      `StockCountingService`'in enjekte edilen `journalPostingService` alanı DA hiç
+      çağrılmıyor. **Gerçek** "Stok Sayım Farkı" muhasebe akışı (madde 137/179/183)
+      `StockCountingService#approve` → `StockVoucherService#createFromCountDiffs` → `COUNT_DIFF`
+      tipli `StockVoucher` (eksik→`direction=OUT`→`STOCK_VOUCHER_SCRAP_APPROVED`, fazla→
+      `direction=IN`→`STOCK_VOUCHER_SURPLUS_APPROVED`) - BUNLAR Faz 3'te ZATEN
+      `ProductAccountRouter`'a bağlandı (`approve()`/`cancel()` HER `StockVoucher` için,
+      voucher tipinden bağımsız, `productAccountBreakdownOf(v)` inşa ediyor). Yani Faz 4'ün
+      hedeflediği canlı davranış Faz 3 ile ZATEN kapandı; `STOCK_COUNT_ADJUSTED`/V60 ölü
+      konfigürasyon olarak DOKUNULMADAN bırakıldı (kod değişikliği = spekülatif, hiçbir
+      canlı akışı etkilemeyecek iş). **madde 239'un 4 fazı da KAPANDI.**
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
