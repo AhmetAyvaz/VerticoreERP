@@ -2247,6 +2247,9 @@ export interface PayrollItemDefinition {
   itemType: 'EARNING' | 'DEDUCTION'
   taxTreatment: 'TAXABLE' | 'FULLY_EXEMPT' | 'EXEMPT_WITH_DAILY_CAP'
   exemptDailyCapParamKey?: string | null
+  // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı": doluysa PayrollJournalBuilder bu
+  // kalemi kendi hesabına yönlendirir, boşsa bordronun genel kovalarına gömülü kalmaya devam eder.
+  accountCode?: string | null
   isActive?: boolean
   sortOrder?: number
 }

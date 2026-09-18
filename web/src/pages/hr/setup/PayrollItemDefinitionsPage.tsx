@@ -1,7 +1,8 @@
 import { ListPlus } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../../api/client'
-import type { PayrollItemDefinition } from '../../../api/types'
+import type { ChartOfAccount, PayrollItemDefinition } from '../../../api/types'
+import { AccountOrTokenPicker } from '../../../components/AccountOrTokenPicker'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../../components/DataTable'
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
@@ -24,6 +25,7 @@ const TAX_TREATMENT_LABEL: Record<string, string> = {
  */
 export function PayrollItemDefinitionsPage() {
   const [rows, setRows] = useState<PayrollItemDefinition[]>([])
+  const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [editing, setEditing] = useState<PayrollItemDefinition | undefined>(undefined)
   const [modalOpen, setModalOpen] = useState(false)
 
@@ -31,6 +33,9 @@ export function PayrollItemDefinitionsPage() {
     apiClient.get<PayrollItemDefinition[]>('/api/hr/payroll/item-definitions').then((res) => setRows(res.data))
   }
   useEffect(load, [])
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data))
+  }, [])
 
   const openNew = () => {
     setEditing(undefined)
@@ -122,20 +127,21 @@ export function PayrollItemDefinitionsPage() {
       />
       {modalOpen && (
         <Modal title={editing ? 'Bordro Kalemi Düzenle' : 'Yeni Bordro Kalemi'} onClose={() => setModalOpen(false)}>
-          <PayrollItemDefinitionForm definition={editing} onSaved={onSaved} />
+          <PayrollItemDefinitionForm definition={editing} accounts={accounts} onSaved={onSaved} />
         </Modal>
       )}
     </div>
   )
 }
 
-function PayrollItemDefinitionForm({ definition, onSaved }: { definition?: PayrollItemDefinition; onSaved: () => void }) {
+function PayrollItemDefinitionForm({ definition, accounts, onSaved }: { definition?: PayrollItemDefinition; accounts: ChartOfAccount[]; onSaved: () => void }) {
   const { showNotification } = useNotification()
   const [code, setCode] = useState(definition?.code ?? '')
   const [name, setName] = useState(definition?.name ?? '')
   const [itemType, setItemType] = useState<'EARNING' | 'DEDUCTION'>(definition?.itemType ?? 'EARNING')
   const [taxTreatment, setTaxTreatment] = useState<'TAXABLE' | 'FULLY_EXEMPT' | 'EXEMPT_WITH_DAILY_CAP'>(definition?.taxTreatment ?? 'TAXABLE')
   const [exemptDailyCapParamKey, setExemptDailyCapParamKey] = useState(definition?.exemptDailyCapParamKey ?? '')
+  const [accountCode, setAccountCode] = useState(definition?.accountCode ?? '')
   const [isActive, setIsActive] = useState(definition?.isActive ?? true)
   const [saving, setSaving] = useState(false)
 
@@ -157,6 +163,7 @@ function PayrollItemDefinitionForm({ definition, onSaved }: { definition?: Payro
         itemType,
         taxTreatment: itemType === 'EARNING' ? taxTreatment : 'TAXABLE',
         exemptDailyCapParamKey: itemType === 'EARNING' && taxTreatment === 'EXEMPT_WITH_DAILY_CAP' ? exemptDailyCapParamKey.trim() : null,
+        accountCode: accountCode.trim() ? accountCode.trim() : null,
         isActive,
       }
       if (definition?.id) {
@@ -221,6 +228,21 @@ function PayrollItemDefinitionForm({ definition, onSaved }: { definition?: Payro
             </span>
           </label>
         )}
+        <label className="form-col-span-2">
+          Hesap Kodu (opsiyonel)
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={accountCode}
+            onChange={setAccountCode}
+            placeholder="Boş bırakılırsa bordronun genel hesaplarına gömülü kalır..."
+          />
+          <span className="form-hint">
+            Doldurulursa bu kalemin tutarı, Finansa Tahakkuk Ettirilirken doğrudan bu hesaba
+            yazılır (Personel Hesap Bağlantısı motoru) - boş bırakılırsa bugünkü gibi bordronun
+            genel gider/kesinti hesaplarının içinde görünmeye devam eder.
+          </span>
+        </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Aktif
