@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Building, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import type { ChartOfAccount } from '../../api/types'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
@@ -18,6 +20,13 @@ interface FixedAsset {
   method: 'STRAIGHT_LINE' | 'DECLINING_BALANCE'
   decliningRate?: number | null
   proRataFirstYear?: boolean
+  // bkz. PROGRESS madde 239 FAZ 1 - bu 3 alan backend'de (FixedAsset entity) ZATEN vardı ve
+  // DepreciationService#postPeriod artık BUNLARI okuyor (madde 235/238'in "hesaba göre merge"
+  // deseniyle) - ama form bugüne kadar bunları hiç GÖSTERMİYORDU, kullanıcı fiilen hiçbir zaman
+  // değiştiremiyordu. Boş bırakılırsa backend kendi varsayılanını (255.01/257.01/770.20) kullanır.
+  assetAccount?: string
+  accumDeprAccount?: string
+  expenseAccount?: string
   accumulatedDepreciation?: number
   bookValue?: number
   status?: string
@@ -50,6 +59,7 @@ const emptyAsset: FixedAsset = {
 export function FixedAssetsPage() {
   const { showNotification } = useNotification()
   const [assets, setAssets] = useState<FixedAsset[]>([])
+  const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [form, setForm] = useState<FixedAsset>(emptyAsset)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
@@ -63,6 +73,9 @@ export function FixedAssetsPage() {
     apiClient.get<FixedAsset[]>('/api/accounting/fixed-assets').then((r) => setAssets(r.data))
   }
   useEffect(load, [])
+  useEffect(() => {
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((r) => setAccounts(r.data))
+  }, [])
 
   const resetForm = () => {
     setForm(emptyAsset)
@@ -171,6 +184,45 @@ export function FixedAssetsPage() {
               <option value="0">Hayır</option>
               <option value="1">Evet</option>
             </select>
+          </label>
+        </div>
+
+        <h4 style={{ marginTop: 'var(--space-4)' }}>Hesaplar (opsiyonel)</h4>
+        <p className="form-hint" style={{ marginTop: 0 }}>
+          Boş bırakılırsa varsayılan hesaplar (255.01 / 257.01 / 770.20) kullanılır. Bu varlığa
+          özel bir hesap seçerseniz, Dönem Sonu Amortisman Fişi'nde bu varlığın payı - aynı
+          hesabı paylaşan diğer varlıklarla birlikte - kendi hesabına düşer.
+        </p>
+        <div className="form-grid-2">
+          <label>
+            Varlık Hesabı (255.xx)
+            <AccountOrTokenPicker
+              accounts={accounts}
+              tokens={[]}
+              value={form.assetAccount ?? ''}
+              onChange={(code) => setForm({ ...form, assetAccount: code })}
+              placeholder="Varsayılan: 255.01"
+            />
+          </label>
+          <label>
+            Birikmiş Amortisman Hesabı (257.xx)
+            <AccountOrTokenPicker
+              accounts={accounts}
+              tokens={[]}
+              value={form.accumDeprAccount ?? ''}
+              onChange={(code) => setForm({ ...form, accumDeprAccount: code })}
+              placeholder="Varsayılan: 257.01"
+            />
+          </label>
+          <label>
+            Amortisman Gideri Hesabı (770.xx)
+            <AccountOrTokenPicker
+              accounts={accounts}
+              tokens={[]}
+              value={form.expenseAccount ?? ''}
+              onChange={(code) => setForm({ ...form, expenseAccount: code })}
+              placeholder="Varsayılan: 770.20"
+            />
           </label>
         </div>
         <div style={{ marginTop: 'var(--space-3)' }}>
