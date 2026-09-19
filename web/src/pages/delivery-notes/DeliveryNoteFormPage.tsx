@@ -595,13 +595,17 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                 🔗 Belge Çağır
               </button>
             )}
-            {isReadOnly && (
+            {/* bkz. kullanıcı talebi - bu buton (ve açtığı e-Belge) yalnızca GİB_ONAYLANDI'da
+                gösterilir: e-İrsaliye GERÇEKTEN GİB/Uyumsoft'tan onaylanmadan "resmi belge"
+                diye bir şey YOKTUR - eskiden Taslak DIŞINDAKİ her salt-okunur durumda
+                (Kaydedildi/Onaylandı dahil) görünüyordu ve yerel/sahte bir şablon açıyordu. */}
+            {isReadOnly && noteState === 'GIB_ONAYLANDI' && (
               <button
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => navigate(`${listRoute}?despatch_no=${encodeURIComponent(deliveryNoteNumber)}&open_ebelge=1`)}
               >
-                <Printer size={14} /> Yazdır / e-Belge
+                <Printer size={14} /> e-Belge
               </button>
             )}
           </>

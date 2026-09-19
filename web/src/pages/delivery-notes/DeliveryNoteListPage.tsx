@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { Customer, DeliveryNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, CalendarRange, CheckCircle2, ChevronDown, FileText, FileOutput, FileScan, Link2, ListChecks, Loader2, Pencil, Plus, Printer, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarRange, CheckCircle2, ChevronDown, FileOutput, FileScan, Link2, ListChecks, Loader2, Pencil, Plus, Search, Send, Trash2, Truck, XCircle } from 'lucide-react'
 import type { CompanyProfile, Product } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Drawer } from '../../components/Drawer'
@@ -81,12 +81,8 @@ const DESPATCH_STATE_BADGE_CLASS: Record<DespatchUiState, string> = {
   IPTAL: 'status-cancelled',
 }
 
-/** bkz. GÖREV bölüm 3 "Frontend Action Matrix" - Taslak'ta Yazdır/GİB'e Gönder/İptal Et YOKTUR;
- * Yazdır DİĞER tüm durumlarda baseline bir aksiyondur. İptal Et yalnızca HENÜZ sonuçlanmamış
+/** bkz. GÖREV bölüm 3 "Frontend Action Matrix" - İptal Et yalnızca HENÜZ sonuçlanmamış
  * (Kaydedildi/Onaylandı/Hata Alındı) durumlarda anlamlıdır. */
-function canPrint(state: DespatchUiState): boolean {
-  return state !== 'TASLAK'
-}
 function canCancelDespatch(state: DespatchUiState): boolean {
   return state === 'KAYDEDILDI' || state === 'ONAYLANDI' || state === 'HATA_ALINDI'
 }
@@ -121,9 +117,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [opsMenuOpen, setOpsMenuOpen] = useState(false)
   const [bulkInvoiceDrawerOpen, setBulkInvoiceDrawerOpen] = useState(false)
-  const [detail, setDetail] = useState<DeliveryNote | null>(null)
   const [eBelgeNote, setEBelgeNote] = useState<DeliveryNote | null>(null)
-  const [printMode, setPrintMode] = useState(false)
   // bkz. sınıf yorumu - "Sorgula UX Kuralı": tıklanan satırın id'si burada tutulur, buton
   // ANINDA (senkron) disabled+spinner olur - double-click/mükerrer istek KESİN engellenir.
   const [sorgulaLoadingIds, setSorgulaLoadingIds] = useState<Set<number>>(new Set())
@@ -309,32 +303,17 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     navigate(invoiceFormRoute, { state: { prefillInvoice } })
   }
 
-  const openDetail = (note: DeliveryNote) => setDetail(note)
-
-  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
-  // Salt Okunur form sayfasındaki "[Yazdır / e-Belge]" butonu buraya `?despatch_no=...&
-  // open_ebelge=1` ile döner; eşleşen kayıt yüklenince e-Belge modalı OTOMATİK açılır
-  // (mevcut `despatch_no` cross-navigation filtresiyle AYNI parametre, yeni bir uç nokta/
-  // state GEREKMEDİ).
+  // bkz. kullanıcı talebi - Salt Okunur form sayfasındaki "[e-Belge]" butonu (yalnızca
+  // GİB_ONAYLANDI'da görünür, bkz. DeliveryNoteFormPage.tsx) buraya `?despatch_no=...&
+  // open_ebelge=1` ile döner; eşleşen kayıt yüklenince GERÇEK (Uyumsoft kaynaklı)
+  // e-Belge modalı açılır - eskiden yerel/sahte şablonu (her durumda, TASLAK'ta bile
+  // görünen "e-İrsaliye" önizlemesi) açan AYRI bir modal vardı, o TAMAMEN kaldırıldı.
   useEffect(() => {
     if (searchParams.get('open_ebelge') !== '1' || !despatchNoFilter || notes.length === 0) return
     const match = notes.find((n) => n.deliveryNoteNumber === despatchNoFilter)
-    if (match) openDetail(match)
+    if (match) setEBelgeNote(match)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, despatchNoFilter])
-  const onPrint = (note: DeliveryNote) => {
-    setDetail(note)
-    setPrintMode(true)
-  }
-  useEffect(() => {
-    if (detail && printMode) {
-      const timer = setTimeout(() => {
-        window.print()
-        setPrintMode(false)
-      }, 200)
-      return () => clearTimeout(timer)
-    }
-  }, [detail, printMode])
 
   const openNotes = notes.filter((n) => n.status === 'OPEN')
   const selectedOpenNotes = openNotes.filter((n) => n.id != null && selectedIds.has(n.id))
@@ -583,11 +562,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
           const sorgulaLoading = n.id != null && sorgulaLoadingIds.has(n.id)
           return (
             <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              {/* bkz. master prompt bölüm 4 - eski "Detay" (göz ikonu) aksiyonu, resmi GİB
-               * e-İrsaliye şablonunu açan "e-Belge" (belge ikonu) aksiyonuyla DEĞİŞTİRİLDİ. */}
-              <button type="button" title="e-Belge" onClick={() => openDetail(n)}>
-                <FileText size={16} />
-              </button>
               {/* TASLAK: Kaydet (TASLAK -&gt; KAYDEDILDI, stoğa DOKUNMAZ), Düzenle, Sil. */}
               {state === 'TASLAK' && (
                 <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(n)}>
@@ -686,12 +660,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   </button>
                 </>
               )}
-              {/* Baseline (Taslak/Kabul Edildi DIŞINDaki tüm durumlarda): Yazdır. */}
-              {canPrint(state) && (
-                <button type="button" title="Yazdır / PDF" onClick={() => onPrint(n)}>
-                  <Printer size={16} />
-                </button>
-              )}
               {/* Baseline: İptal Et (yalnızca sonuçlanmamış durumlarda). */}
               {canCancelDespatch(state) && (
                 <button type="button" title="İptal Et" onClick={() => cancel(n)}>
@@ -719,42 +687,6 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       {chainDrawer && (
         <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
       )}
-      {/* bkz. master prompt bölüm 4 - eski basit "Irsaliye Detayi" modalı, resmi GİB e-İrsaliye
-       * görsel şablonuyla DEĞİŞTİRİLDİ (bkz. EDespatchOfficialTemplate.tsx). Bu modal AYNI
-       * ZAMANDA "e-İRSALİYE..." master prompt bölüm 4.B'nin (madde 73) TASLAK-olmayan
-       * kayıtlarda numaraya tıklayınca açtığı salt-okunur görünümdür - iki aksiyon artık AYNI,
-       * daha zengin şablonu paylaşır. */}
-      {detail && (
-        <Modal title={`e-İrsaliye - ${detail.deliveryNoteNumber}`} onClose={() => setDetail(null)} wide>
-          <div>
-            {(detail.originalDeliveryNoteId || (detail.status === 'INVOICED' && detail.linkedInvoiceNumber)) && (
-              <div className="no-print" style={{ marginBottom: 'var(--space-3)', fontSize: '0.85rem' }}>
-                {detail.originalDeliveryNoteId && (
-                  <div>
-                    <strong>Kopyalandığı İrsaliye:</strong> #{detail.originalDeliveryNoteId}
-                  </div>
-                )}
-                {detail.status === 'INVOICED' && detail.linkedInvoiceNumber && (
-                  <div>
-                    <strong>Fatura No:</strong> {detail.linkedInvoiceNumber}{' '}
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(invoiceListRoute)}>
-                      Faturaya Git
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-            <EDespatchOfficialTemplate
-              note={detail}
-              direction={direction}
-              company={companyProfile}
-              party={parties.find((p) => p.id === detail.partyId)}
-              products={products}
-            />
-          </div>
-        </Modal>
-      )}
-
       {eBelgeNote && eBelgeNote.id != null && (
         <EDocumentViewerModal
           documentType="DESPATCH_ADVICE"
