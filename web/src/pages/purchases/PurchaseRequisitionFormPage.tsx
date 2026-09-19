@@ -129,6 +129,20 @@ export function PurchaseRequisitionFormPage() {
       const res = id
         ? await apiClient.put<PurchaseRequisition>(`/api/purchases/requisitions/${id}`, payload)
         : await apiClient.post<PurchaseRequisition>('/api/purchases/requisitions', payload)
+      // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Onay Bekliyor'a taşır (salt statü
+      // geçişi). Başarısız olursa talep Taslak olarak GÜVENDE kalır.
+      if (res.data.status === 'DRAFT' && res.data.id) {
+        try {
+          await apiClient.post(`/api/purchases/requisitions/${res.data.id}/submit`)
+        } catch (submitErr) {
+          const e3 = submitErr as { response?: { data?: { message?: string } } }
+          showNotification({
+            type: 'warning',
+            title: 'Taslak Olarak Kaydedildi',
+            message: e3.response?.data?.message ?? 'Talep kaydedildi ancak onaya gönderilemedi - Taslak durumunda kaldı.',
+          })
+        }
+      }
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.requisitionNo} kaydedildi.` })
       navigate('/purchases/requisitions')
     } catch (err) {

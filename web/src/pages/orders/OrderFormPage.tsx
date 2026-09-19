@@ -414,6 +414,20 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       const res = id
         ? await apiClient.put<Order>(`${base}/${id}`, payload)
         : await apiClient.post<Order>(base, payload)
+      // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Onay Bekliyor'a taşır (hiçbir
+      // stok/muhasebe etkisi yok, salt statü geçişi). Başarısız olursa sipariş Taslak olarak
+      // GÜVENDE kalır, kullanıcıya bilgilendirici bir uyarı gösterilir.
+      if (res.data.status === 'DRAFT' && res.data.id) {
+        try {
+          await apiClient.post(`${base}/${res.data.id}/submit-for-approval`)
+        } catch (submitErr: any) {
+          showNotification({
+            type: 'warning',
+            title: 'Taslak Olarak Kaydedildi',
+            message: submitErr.response?.data?.message ?? 'Sipariş kaydedildi ancak onaya gönderilemedi - Taslak durumunda kaldı.',
+          })
+        }
+      }
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.orderNumber} kaydedildi.` })
       navigate(uiBase)
     } catch (err: any) {

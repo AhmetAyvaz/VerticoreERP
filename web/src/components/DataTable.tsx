@@ -929,6 +929,8 @@ export function DataTable<T>({
             return (
               <div
                 key={rowId}
+                ref={rowVirtualizer.measureElement}
+                data-index={virtualRow.index}
                 role="row"
                 className="data-table-row"
                 style={{
@@ -937,7 +939,11 @@ export function DataTable<T>({
                   top: 0,
                   left: 0,
                   width: '100%',
-                  height: virtualRow.size,
+                  // bkz. kullanıcı talebi - metin artık kesilmeyip kırıldığından satır
+                  // yüksekliği içeriğe göre DİNAMİK: `measureElement` (yukarıda) gerçek
+                  // render edilmiş yüksekliği ölçüp virtualizer'a bildirir; `estimateSize`
+                  // (40px) yalnızca ilk/ölçülmemiş tahmindir - min-height ile alt sınır korunur.
+                  minHeight: virtualRow.size,
                   // bkz. madde 119 bölüm 4 - `virtualRow.start` scrollMargin'i (header
                   // yüksekliği) İÇERİR; satırlar zaten header'dan SONRA başlayan spacer'ın
                   // içinde konumlandığından bu ofset düşülür.

@@ -246,6 +246,22 @@ export function PurchaseInvoiceFormPage() {
   const listRoute = '/purchases/invoices'
   const isReadOnly = !!editId && invoiceStatus !== undefined && invoiceStatus !== 'DRAFT'
 
+  // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Onay Bekliyor'a taşır (hiçbir
+  // stok/muhasebe etkisi yok, salt statü geçişi). Başarısız olsa bile fatura Taslak olarak
+  // GÜVENDE kalır - kullanıcıya sadece bilgilendirici bir uyarı gösterilir, kayıt kaybolmaz.
+  const submitForApprovalIfDraft = async (id: number | undefined) => {
+    if (!id) return
+    try {
+      await apiClient.post(`/api/purchases/invoices/${id}/submit-for-approval`)
+    } catch (err: any) {
+      showNotification({
+        type: 'warning',
+        title: 'Taslak Olarak Kaydedildi',
+        message: err.response?.data?.message ?? 'Fatura kaydedildi ancak onaya gönderilemedi - Taslak durumunda kaldı.',
+      })
+    }
+  }
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
@@ -293,6 +309,7 @@ export function PurchaseInvoiceFormPage() {
       }
       if (editId) {
         await apiClient.put(`/api/purchases/invoices/${editId}`, payload)
+        await submitForApprovalIfDraft(Number(editId))
         showNotification({ type: 'success', title: 'Fatura Güncellendi', message: 'Satın alma faturası başarıyla güncellendi.' })
         navigate('/purchases/invoices')
         return
@@ -309,17 +326,16 @@ export function PurchaseInvoiceFormPage() {
         created = res.data
       })
       if (!ok) return
-      // bkz. test.md OBS-B - oluşan faturaya yönlendir + numarasını göster (form sessizce sıfırlanmasın).
+      // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Onay Bekliyor'a taşır +
+      // listeye döner (eskiden oluşan faturanın düzenleme ekranına yönlendirip Taslak'ta
+      // bırakıyordu, bkz. test.md OBS-B - numara artık toast'ta gösteriliyor, ekranda değil).
+      await submitForApprovalIfDraft(created?.id)
       showNotification({
         type: 'success',
         title: 'Fatura Oluşturuldu',
         message: `${created?.invoiceNumber ?? 'Satın alma faturası'} başarıyla oluşturuldu.`,
       })
-      if (created?.id) {
-        navigate(`/purchases/invoices/form?editId=${created.id}`, { replace: true })
-      } else {
-        navigate('/purchases/invoices')
-      }
+      navigate('/purchases/invoices')
       return
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })

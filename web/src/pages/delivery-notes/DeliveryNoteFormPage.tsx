@@ -472,6 +472,22 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
     updateLine(index, { unitCode, unitMultiplier: isBase ? 1 : Number(u?.baseMultiplier ?? 1), isSecondaryUnit: !isBase })
   }
 
+  // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Kaydedildi'ye taşır (stoğa DOKUNMAZ,
+  // bkz. DeliveryNoteController#submitForApproval). Başarısız olursa irsaliye Taslak olarak
+  // GÜVENDE kalır, kullanıcıya bilgilendirici bir uyarı gösterilir.
+  const submitForApprovalIfDraft = async (id: number | undefined) => {
+    if (!id) return
+    try {
+      await apiClient.post(`/api/delivery-notes/${id}/submit-for-approval`)
+    } catch (err: any) {
+      showNotification({
+        type: 'warning',
+        title: 'Taslak Olarak Kaydedildi',
+        message: err.response?.data?.message ?? 'İrsaliye kaydedildi ancak onaya gönderilemedi - Taslak durumunda kaldı.',
+      })
+    }
+  }
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
@@ -536,15 +552,22 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
           return ids.length ? ids : undefined
         })(),
       }
+      const listRoute = direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes'
       if (editId) {
         await apiClient.put(`/api/delivery-notes/${editId}`, payload)
+        await submitForApprovalIfDraft(Number(editId))
         showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye başarıyla güncellendi.' })
-        navigate(direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes')
+        navigate(listRoute)
         return
       }
-      await apiClient.post('/api/delivery-notes', payload)
-      showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye kaydedildi, stok güncellendi.' })
-      setLines([emptyLine()])
+      const created = await apiClient.post<{ id?: number }>('/api/delivery-notes', payload)
+      // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Kaydedildi'ye taşır (stoğa
+      // HÂLÂ dokunmaz, bkz. DeliveryNoteService#create/#submitForApproval - stok yalnızca
+      // Onayla'da uygulanır) + listeye döner (eskiden formu sıfırlayıp sayfada kalıyordu, ve
+      // "stok güncellendi" diyen toast METNİ de YANLIŞTI - stok bu aşamada hiç uygulanmaz).
+      await submitForApprovalIfDraft(created.data?.id)
+      showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye kaydedildi.' })
+      navigate(listRoute)
     } catch (err: any) {
       showNotification({ type: 'error', title: 'İrsaliye Kaydedilemedi', message: err.response?.data?.message ?? 'Irsaliye kaydedilemedi' })
     }

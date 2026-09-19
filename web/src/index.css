@@ -2652,7 +2652,6 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  overflow: hidden;
   position: relative;
 }
 /* bkz. GÖREV bölüm 5.5 - en soldaki checkbox kolonu (dar, ortalanmis, her
@@ -2697,9 +2696,10 @@ tbody tr:last-child td {
 .data-table-th-label {
   cursor: pointer;
   user-select: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* bkz. kullanıcı talebi - kolon başlıkları da artık kesilmiyor, gerektiğinde kırılıyor
+   * (bkz. `.data-table-td` ile AYNI karar - madde 119'un "Akıllı Metin Taşma"sı kaldırıldı). */
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 /* bkz. PROGRESS.md madde 40 - kolon basligi pin (sabitleme) ikonu; varsayilan
  * gizli, hover'da belirir (asiri gorsel kalabalik onlenir), sabitken hep gorunur. */
@@ -2799,9 +2799,12 @@ tbody tr:last-child td {
   font-size: 0.75rem;
   font-weight: 500;
   color: #334155;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* bkz. kullanıcı talebi - eskiden hücre içeriği kolon genişliğinden uzunsa "..." ile
+   * kesilip tam metin yalnızca hover tooltip'inde görünüyordu ("Akıllı Metin Taşma",
+   * madde 119) - artık metin HİÇ kesilmiyor, gerektiğinde satır içi kırılıyor; satır
+   * yüksekliği DataTable.tsx'teki `measureElement` ile buna göre otomatik büyüyor. */
+  overflow-wrap: break-word;
+  white-space: normal;
   display: flex;
   align-items: center;
 }

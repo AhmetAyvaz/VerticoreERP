@@ -770,6 +770,23 @@ export function SalesInvoiceFormPage() {
   // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - kolon yalnızca en az bir kalemde ÖTV varsa gösterilir.
   const hasSpecialTax = totals.specialTax > 0
 
+  // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Onay Bekliyor'a taşır (hiçbir
+  // stok/muhasebe/GİB etkisi yok, salt statü geçişi - bkz. SalesInvoiceController#submitForApproval).
+  // Bu ikinci adım (ör. eksik zorunlu alan) başarısız olsa bile fatura Taslak olarak
+  // GÜVENDE kalır - kullanıcıya sadece bilgilendirici bir uyarı gösterilir, kayıt kaybolmaz.
+  const submitForApprovalIfDraft = async (id: number | undefined) => {
+    if (!id) return
+    try {
+      await apiClient.post(`/api/sales/invoices/${id}/submit-for-approval`)
+    } catch (err: any) {
+      showNotification({
+        type: 'warning',
+        title: 'Taslak Olarak Kaydedildi',
+        message: err.response?.data?.message ?? 'Fatura kaydedildi ancak onaya gönderilemedi - Taslak durumunda kaldı.',
+      })
+    }
+  }
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
@@ -857,26 +874,26 @@ export function SalesInvoiceFormPage() {
             ...(pricing ? pricingSnapshotFields(pricing) : {}),
           })),
       }
+      const invoiceId = editId ? Number(editId) : undefined
       if (editId) {
         await apiClient.put(`/api/sales/invoices/${editId}`, payload)
-        showNotification({ type: 'success', title: 'Fatura Güncellendi', message: 'Satış faturası başarıyla güncellendi.' })
+      } else {
+        const created = await apiClient.post<{ id?: number; invoiceNumber?: string }>('/api/sales/invoices', payload)
+        // bkz. kullanıcı talebi - "Kaydet" artık Taslak'ta BEKLETMEDEN Onay Bekliyor'a
+        // taşır (submitForApprovalIfDraft) + listeye döner; eskiden oluşan faturanın
+        // düzenleme ekranına yönlendirip Taslak'ta bırakıyordu.
+        await submitForApprovalIfDraft(created.data?.id)
+        showNotification({
+          type: 'success',
+          title: 'Fatura Oluşturuldu',
+          message: `${created.data?.invoiceNumber ?? 'Satış faturası'} başarıyla oluşturuldu.`,
+        })
         navigate('/sales/invoices')
         return
       }
-      const created = await apiClient.post<{ id?: number; invoiceNumber?: string }>('/api/sales/invoices', payload)
-      // bkz. test.md OBS-B - eskiden form sessizce sıfırlanıp form sayfasında KALIYORDU;
-      // kullanıcı hangi faturayı oluşturduğunu göremiyor + mükerrer "Oluştur" riski. Artık
-      // oluşan faturaya (düzenleme) yönlendirilir, numarası toast'ta gösterilir.
-      showNotification({
-        type: 'success',
-        title: 'Fatura Oluşturuldu',
-        message: `${created.data?.invoiceNumber ?? 'Satış faturası'} başarıyla oluşturuldu.`,
-      })
-      if (created.data?.id) {
-        navigate(`/sales/invoices/form?editId=${created.data.id}`, { replace: true })
-      } else {
-        navigate('/sales/invoices')
-      }
+      await submitForApprovalIfDraft(invoiceId)
+      showNotification({ type: 'success', title: 'Fatura Güncellendi', message: 'Satış faturası başarıyla güncellendi.' })
+      navigate('/sales/invoices')
       return
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })

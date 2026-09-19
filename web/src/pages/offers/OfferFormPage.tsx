@@ -299,6 +299,20 @@ export function OfferFormPage({ kind }: { kind: ModuleKind }) {
       const res = id
         ? await apiClient.put<Offer>(`${base}/${id}`, payload)
         : await apiClient.post<Offer>(base, payload)
+      // bkz. kullanıcı talebi - "Kaydet" Taslak'ta bırakmadan Gönderildi'ye taşır (salt statü
+      // geçişi, gerçekten mail/bildirim GÖNDERMEZ - bkz. SalesOfferService#transition).
+      // Başarısız olursa teklif Taslak olarak GÜVENDE kalır.
+      if (res.data.status === 'DRAFT' && res.data.id) {
+        try {
+          await apiClient.post(`${base}/${res.data.id}/send`)
+        } catch (sendErr: any) {
+          showNotification({
+            type: 'warning',
+            title: 'Taslak Olarak Kaydedildi',
+            message: sendErr.response?.data?.message ?? 'Teklif kaydedildi ancak durumu ilerletilemedi - Taslak durumunda kaldı.',
+          })
+        }
+      }
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${res.data.offerNumber} kaydedildi.` })
       navigate(uiBase)
     } catch (err: any) {
