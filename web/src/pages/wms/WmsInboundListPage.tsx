@@ -1,4 +1,4 @@
-import { ChevronDown, Eye, FileSpreadsheet, Printer, Trash2 } from 'lucide-react'
+import { ChevronDown, FileSpreadsheet, PackageCheck, Printer, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
+import { WmsInboundItemsCell } from '../../components/WmsInboundItemsCell'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
 // bkz. PROGRESS madde 180 - canlı bulgu: PARTIAL'ın (eksik teslimat) simetriği OVER_RECEIVED
@@ -28,7 +29,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 /**
  * bkz. PROGRESS madde 141 FAZ 2 - Mal Kabul Listesi (`/wms/inbound`). Kolonlar: WMS Kabul No,
- * Tedarikçi Cari, Hedef Depo, İçerik Özet (hover), Bağlı Belgeler (madde 118'deki AYNI
+ * Tedarikçi Cari, Hedef Depo, Kalemler (hover + tıkla-aç modal), Bağlı Belgeler (madde 118'deki AYNI
  * `RelatedDocsCell`/`RelatedDocumentsDrawer` bileşenleri, `type="WMS_INBOUND"`), Durum, İşlemler
  * (`[Mal Kabul Yap]` → AYRI TAM SAYFA `/wms/inbound/process/:id`, drawer/modal DEĞİL).
  *
@@ -75,7 +76,7 @@ export function WmsInboundListPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       `mal_kabul_listesi_${new Date().toISOString().slice(0, 10)}.csv`,
-      ['WMS Kabul No', 'Tedarikçi Cari', 'Hedef Depo', 'İçerik Özet', 'Durum'],
+      ['WMS Kabul No', 'Tedarikçi Cari', 'Hedef Depo', 'Kalemler', 'Durum'],
       rows.map((h) => [
         h.inboundNo ?? '',
         h.partyName ?? '',
@@ -90,14 +91,12 @@ export function WmsInboundListPage() {
     { key: 'partyName', header: 'Tedarikçi Cari', accessor: (h) => h.partyName ?? '-', filterType: 'text' },
     { key: 'warehouseName', header: 'Hedef Depo', accessor: (h) => h.warehouseName ?? warehouseName(h.warehouseId), filterType: 'text' },
     {
+      // bkz. kullanıcı talebi - "İçerik Özet" -> "Kalemler"; hover'da küçük bir özet
+      // popover'ı, tıklayınca tam modal (Yevmiye Listesi "Satır (Hesaplar)" ile AYNI desen).
       key: 'contentSummary',
-      header: 'İçerik Özet',
+      header: 'Kalemler',
       accessor: contentSummary,
-      render: (h) => (
-        <span title={contentSummary(h)} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', cursor: 'help' }}>
-          <Eye size={13} /> {h.items.length} kalem
-        </span>
-      ),
+      render: (h) => <WmsInboundItemsCell items={h.items} title={h.inboundNo} />,
       width: '130px',
     },
     {
@@ -149,33 +148,35 @@ export function WmsInboundListPage() {
         storageKey="table_wms_inbound_v1"
         emptyMessage="Henüz Mal Kabul fişi yok. Kayıtlar Sipariş/İrsaliye üzerinden otomatik oluşur."
         renderRowActions={(h) => (
+          // bkz. kullanıcı talebi - metin butonları yerine, Fatura Listesi ile TUTARLI
+          // ikon-only aksiyon butonları (title tooltip'i ile).
           <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
             {h.status === 'PENDING' && (
               <>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(`/wms/inbound/process/${h.id}`)}>
-                  Mal Kabul Yap
+                <button type="button" title="Mal Kabul Yap" onClick={() => navigate(`/wms/inbound/process/${h.id}`)}>
+                  <PackageCheck size={16} />
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={busyId === h.id} onClick={() => deleteHeader(h)}>
-                  <Trash2 size={13} />
+                <button type="button" title="Sil" disabled={busyId === h.id} onClick={() => deleteHeader(h)}>
+                  <Trash2 size={16} />
                 </button>
               </>
             )}
             {(h.status === 'COMPLETED' || h.status === 'PARTIAL' || h.status === 'OVER_RECEIVED') && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                title="İptal Et"
                 onClick={async () => {
                   if (!window.confirm(`${h.inboundNo} iptal edilsin mi? Ters stok hareketi oluşturulur.`)) return
                   await apiClient.post(`/api/wms/inbound/${h.id}/cancel`)
                   load()
                 }}
               >
-                İptal
+                <XCircle size={16} />
               </button>
             )}
           </div>
         )}
-        actionsWidth="220px"
+        actionsWidth="120px"
       />
 
       {chainDrawer && <RelatedDocumentsDrawer type="WMS_INBOUND" id={chainDrawer.id} onClose={() => setChainDrawer(null)} />}
