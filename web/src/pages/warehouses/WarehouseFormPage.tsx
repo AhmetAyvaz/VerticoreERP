@@ -399,7 +399,7 @@ export function WarehouseFormPage() {
            * bakıyordu). Checkbox kapalıyken zaten TANIMLI lokasyonlar varsa (sonradan kapatıldıysa)
            * kullanıcı şaşırmasın diye kısa bir bilgi notu gösterilir. */}
           {id && isLocationRequired && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-full">
+            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-2">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
                 <span className="form-hint">{locations.length} lokasyon tanımlı</span>
                 <button
@@ -437,7 +437,7 @@ export function WarehouseFormPage() {
             </FormSectionCard>
           )}
           {id && !isLocationRequired && locations.length > 0 && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-full">
+            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-2">
               <p className="form-hint">
                 Bu depoda {locations.length} lokasyon tanımlı ama "Lokasyon Takibi Gerekli mi?" şu an kapalı - yeni lokasyon
                 eklenemez. Mevcut lokasyonlar silinmedi, yönetmek için checkbox'ı tekrar açın.

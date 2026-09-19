@@ -377,7 +377,6 @@ export function EmployeeFormPage() {
             icon={MapPin}
             title="Iletisim & Adres Bilgileri"
             description="Personelin ikametgah, is veya acil durum adresleri - birden fazla adres eklenebilir."
-            className="form-section-card-span-full"
           >
             <EmployeeAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -386,7 +385,7 @@ export function EmployeeFormPage() {
             icon={Paperclip}
             title="Ekli Dosyalar"
             description="Ehliyet, Kimlik Fotokopisi, Is Sozlesmesi, Adli Sicil Kaydi vb. - hem yeni ekleme hem duzenleme sirasinda yuklenebilir."
-            className="form-section-card-span-full"
+            className="form-section-card-span-2"
           >
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)', alignItems: 'flex-end' }}>
               <label>
