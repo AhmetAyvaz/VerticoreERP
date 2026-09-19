@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Download, FileScan, FileText, Link2, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, FileScan, FileText, Link2, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
+import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { RelatedDocsCell, RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
@@ -118,12 +119,7 @@ export function PurchaseInvoiceListPage() {
   const [printMode, setPrintMode] = useState(false)
   // bkz. InvoiceListPage.tsx'teki AYNI GÖREV bölüm 2 çözümü.
   const [eBelgeInvoice, setEBelgeInvoice] = useState<PurchaseInvoice | null>(null)
-  // bkz. PROGRESS madde 153 - "PDF İndir" e-Belge (resmi fatura şeması) modalını açıp yazdırır.
-  const [eBelgeAutoPrint, setEBelgeAutoPrint] = useState(false)
-  const openEBelge = (invoice: PurchaseInvoice, print: boolean) => {
-    setEBelgeAutoPrint(print)
-    setEBelgeInvoice(invoice)
-  }
+  const openEBelge = (invoice: PurchaseInvoice) => setEBelgeInvoice(invoice)
   // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
   const { hasPermission } = usePermissions()
@@ -284,13 +280,6 @@ export function PurchaseInvoiceListPage() {
     await openDetail(invoice)
     setPrintMode(true)
   }
-
-  // bkz. PROGRESS madde 153 - e-Belge modalı açılınca (PDF İndir yolu) resmi şablonu yazdır.
-  useEffect(() => {
-    if (!eBelgeInvoice || !eBelgeAutoPrint) return
-    const t = setTimeout(() => window.print(), 450)
-    return () => clearTimeout(t)
-  }, [eBelgeInvoice, eBelgeAutoPrint])
 
   useEffect(() => {
     if (detail && printMode) {
@@ -578,11 +567,11 @@ export function PurchaseInvoiceListPage() {
               )}
               {eState === 'GIB_ONAYLANDI' && (
                 <>
-                  <button type="button" title="E-Belge Gör" onClick={() => openEBelge(invoice, false)}>
+                  {/* bkz. kullanıcı talebi - ayrı "PDF İndir / Yazdır" butonu kaldırıldı; e-Belge
+                      modalının kendi içinde zaten bir Yazdır/PDF butonu var, ikinci bir "otomatik
+                      yazdırarak aç" kısayoluna gerek yoktu (Giden İrsaliye ile AYNI temizlik). */}
+                  <button type="button" title="E-Belge" onClick={() => openEBelge(invoice)}>
                     <FileScan size={16} />
-                  </button>
-                  <button type="button" title="PDF İndir / Yazdır" onClick={() => openEBelge(invoice, true)}>
-                    <Download size={16} />
                   </button>
                   <button type="button" title="E-Posta Gönder" onClick={onMailSend}>
                     <Mail size={16} />
@@ -746,22 +735,26 @@ export function PurchaseInvoiceListPage() {
           </div>
         </Modal>
       )}
-      {eBelgeInvoice && (
-        <Modal
-          title={`E-Fatura - ${eBelgeInvoice.invoiceNumber}`}
-          onClose={() => {
-            setEBelgeInvoice(null)
-            setEBelgeAutoPrint(false)
-          }}
-          wide
-        >
-          <EInvoiceOfficialTemplate
-            invoice={purchaseInvoiceToEBelgeShape(eBelgeInvoice)}
-            direction="PURCHASE"
-            company={companyProfile}
-            party={suppliers.find((s) => s.id === eBelgeInvoice.supplierId)}
-          />
-        </Modal>
+      {/* bkz. kullanıcı talebi - eskiden bu modal HER ZAMAN kendi ürettiğimiz yerel şablonu
+          (EInvoiceOfficialTemplate) gösteriyordu; artık GERÇEK Uyumsoft kaynaklı belgeyi
+          çeken EDocumentViewerModal kullanılıyor (InvoiceListPage.tsx/DeliveryNoteListPage.tsx
+          ile AYNI desen) - yerel şablon SADECE resmi HTML henüz gelmediyse fallback olarak
+          gösterilir. */}
+      {eBelgeInvoice && eBelgeInvoice.id != null && (
+        <EDocumentViewerModal
+          documentType="PURCHASE_INVOICE"
+          documentId={eBelgeInvoice.id}
+          title={`E-Fatura ${eBelgeInvoice.invoiceNumber}`}
+          onClose={() => setEBelgeInvoice(null)}
+          fallback={
+            <EInvoiceOfficialTemplate
+              invoice={purchaseInvoiceToEBelgeShape(eBelgeInvoice)}
+              direction="PURCHASE"
+              company={companyProfile}
+              party={suppliers.find((s) => s.id === eBelgeInvoice.supplierId)}
+            />
+          }
+        />
       )}
       {offsetInvoice && offsetInvoice.supplierId != null && (
         <BalanceOffsetModal
